@@ -48,7 +48,7 @@ vi.mock('../../src/services/organism/groups.js', async (importOriginal) => {
 const { mscClaimAccess } = await import('../../src/services/app/msc-roles/claim.js');
 const { callerClaims, claimRoles } = await import('../../src/services/extension/caller-attestation.js');
 const { MSC_ROLES_NS } = await import('../../src/services/app/msc-roles/records.js');
-const { buildExtensionCtx } = await import('../../src/services/extension/ctx.js');
+const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { initNodeKeys } = await import('../../src/auth/jwt.js');
 const { generateKeyPair } = await import('../../src/auth/keypair.js');
 

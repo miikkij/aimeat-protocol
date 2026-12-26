@@ -181,7 +181,7 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
                 // A liveness signal proves the peer is up. It does not undo a decision about whether we
                 // want to talk to it: `depeering`, `suspended`, `pending` and `approved` are states an
                 // operator or an admission flow put the peer in, and only that flow may leave them.
-                // A home computer is up when its connection is open (services/home-link/hub.ts), not when it calls.
+                // A home computer is up when its connection is open (services/home-link/internal/hub.ts), not when it calls.
                 const home = isHomePeer(peer);
                 if (LIVENESS_RECOVERABLE.has(peer.status) && !home) peer.status = 'active';
                 // Federation version visibility: record the peer's advertised AIMEAT version.

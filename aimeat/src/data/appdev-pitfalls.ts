@@ -27,8 +27,8 @@
  *     two had given opposite advice. grid-track-blowout names both ways scrollWidth misleads.
  *   2026-12-14 — apps-localhost-cross-site names the fix: a node at aimeat.localhost with apps at
  *     apps.aimeat.localhost, as pnpm sandbox now runs, where an app signs itself in.
- *   2026-12-08 — +inline-assets-and-data, warned by services/app/inline-data.ts.
- *   2026-12-08 — +game-without-phaser-base, warned by services/app/game-frame.ts.
+ *   2026-12-08 — +inline-assets-and-data, warned by services/app/internal/inline-data.ts.
+ *   2026-12-08 — +game-without-phaser-base, warned by services/app/internal/game-frame.ts.
  *   2026-12-03 — +app-name-is-its-address, enforced by the refusal (services/app/new-app-name.ts).
  *   2026-11-26 — The 4.0.3 entries re-read against 4.3.1 (RECHECKED): fourteen held, and five were
  *     corrected: namespace-rule, handle-both-auth-paths, no-max-tokens, keyboard-viewport and
@@ -46,10 +46,10 @@
  *     problem at once).
  *   2026-11-21 — +html-comment-closes-early, +offline-parts-other-origin, +leaflet-l-shadowed,
  *     +keyframe-hides-under-less-motion, +body-first-child-is-node-block, each enforced by a publish
- *     warning (services/app/page-code-lint.ts); they replace learned entries builders met (pitfall
+ *     warning (services/app/internal/page-code-lint.ts); they replace learned entries builders met (pitfall
  *     round A8). session-fetch-parsed is named by the same module and stays in the research list,
  *     because the check sees only `.json()`.
- *   2026-11-21 — +display-version-carried, enforced by the publish warning (services/app/version-label.ts).
+ *   2026-11-21 — +display-version-carried, enforced by the publish warning (services/app/internal/version-label.ts).
  *     team-data-in-personal-memory takes the data-map table, "whose question does this answer?", the one
  *     owner-level key and the group switcher; three-namespaces takes the app tool that cannot read the
  *     caller's records (two learned duplicates merged, pitfall round B6).
@@ -750,7 +750,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     verifiedVersion: '4.3.0',
   }),
 
-  // ---- page code read at publish (services/app/page-code-lint.ts) ----------
+  // ---- page code read at publish (services/app/internal/page-code-lint.ts) ----------
   // Each one was a learned entry builders met more than once; the publish answer now names it.
   E({
     id: 'html-comment-closes-early',

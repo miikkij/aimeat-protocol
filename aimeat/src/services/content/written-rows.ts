@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The content risk marks of the rows of one answer whose words another account wrote, for a
  *   list the node builds from its own tables and not from stored content: the waiting list of the home
- *   (services/home/waiting-risk.ts) and Ask someone who knows (services/help/risk.ts). The caller says of
+ *   (services/home/waiting-risk.ts) and Ask someone who knows (services/help/internal/risk.ts). The caller says of
  *   each row whether somebody else wrote it. One risk read for all rows. The person in person gets no
  *   field, and a row of the person's own words is left as it is.
  *

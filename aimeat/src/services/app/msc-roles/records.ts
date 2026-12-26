@@ -117,7 +117,7 @@ export async function updateMscRoles(
 }
 
 /**
- * Take the roles of a removed agent off every app of the node (services/agent/forget-agent-grants.ts):
+ * Take the roles of a removed agent off every app of the node (services/agent/internal/forget-agent-grants.ts):
  * the claim names an agent by its GAII, which a new agent of the same name has too.
  */
 export async function forgetAgentMscRoles(storage: Storage, gaii: string): Promise<void> {
@@ -126,7 +126,7 @@ export async function forgetAgentMscRoles(storage: Storage, gaii: string): Promi
 
 /**
  * Take the roles of an erased account and of its agents off every app of the node
- * (services/owner/erasure-shared-records.ts). The claim refuses a role older than the account that holds
+ * (services/owner/internal/erasure-shared-records.ts). The claim refuses a role older than the account that holds
  * the name now (claim.ts); the record still named the erased person. Answers how many apps did.
  */
 export async function forgetAccountMscRoles(storage: Storage, name: string, ghii: string): Promise<number> {

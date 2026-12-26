@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The owner allowed a crew model choice with its own address that an app set
- *   (services/crews/model-ask.ts filed it). The choice that was asked is written as the owner, through
+ *   (services/crews/internal/model-ask.ts filed it). The choice that was asked is written as the owner, through
  *   writeLlmChoice, which checks it again: an address that is no longer public https, or a key
  *   variable that is not a provider key, ends the request `outdated` with the check's own words. An
  *   agent removed since ends it the same way.

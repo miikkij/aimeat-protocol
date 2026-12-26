@@ -65,7 +65,7 @@ import { finvoiceBlockerFor, submitInvoice, submittedBefore, refreshDeliveryStat
 import {
   fileSendRequest, clearSendRequest, listSendRequests, sendRequestView, type SendCaller, type SendRequest, type SendRequestView, type WaitingForOwner,
 } from './send-approval.js';
-import { waitsForMethod } from './send-method.js';
+import { waitsForMethod } from './internal/send-method.js';
 import { assertShown, invoiceContent } from './send-content.js';
 import { readFinanceSettings } from './finance-settings.js';
 import { booksForWrite, resolveInvoiceCompanyScope } from './company-scope.js';

@@ -236,7 +236,7 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
   }
   for (const c of caps.cortexes) { items.push(`cortex:${c.component}`); for (const k of c.schema_locks) items.push(`cortex:${c.component}:lock:${k}`); }
   // A skill's `visible_to` is shown but is no item: only a set install shares it, and it shows its own
-  // plan first (install/set-skills.ts). An update never changes a skill's visibility, so the field is
+  // plan first (install/internal/set-skills.ts). An update never changes a skill's visibility, so the field is
   // not a widening that would hold an automatic update for the owner.
   for (const s of caps.skills) items.push(`skill:${s.name}`);
   for (const m of caps.memory) for (const k of m.keys) items.push(`memory:${k}`);

@@ -14,7 +14,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { executeExtensionAction, isEngineAbort, extensionWallClockMs } from '../../src/services/extension/runtime.js';
 import type { ExtensionCtx, ExtensionLimits } from '../../src/services/extension/runtime.js';
-import { newGuestPromise } from '../../src/services/extension/host-bridge.js';
+import { newGuestPromise } from '../../src/services/extension/internal/host-bridge.js';
 import { newQuickJSWASMModule } from 'quickjs-emscripten';
 
 // ── Helpers ──────────────────────────────────────────────────

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description How long a company's own mail server can hold the node, and what the node signs in with over
- *   an open connection (services/company/company-smtp.ts sendAsCompany; services/payment-reminders/send.ts).
+ *   an open connection (services/company/company-smtp.ts sendAsCompany; services/payment-reminders/internal/send.ts).
  *   Real TCP servers on loopback: one is silent, one sends a byte now and then, one takes the mail.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-smtp-limits.test.ts
  * @version-history
@@ -19,7 +19,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { createCompany } from '../../src/services/company/company-service.js';
 import { mustUseTls, resolveCompanySender, sendAsCompany, type CompanySender } from '../../src/services/company/company-smtp.js';
 import { ensureReminders } from '../../src/services/payment-reminders/reminders.js';
-import { readReminderBook } from '../../src/services/payment-reminders/book.js';
+import { readReminderBook } from '../../src/services/payment-reminders/internal/book.js';
 
 const servers: Server[] = [];
 const open = new Set<Socket>();

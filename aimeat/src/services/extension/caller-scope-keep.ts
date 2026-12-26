@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The once-only step that keeps the callers of an extension working when
- *   services/extension/caller-scope-ask.ts starts to ask the calling credential for a permission word:
+ *   services/extension/internal/caller-scope-ask.ts starts to ask the calling credential for a permission word:
  *   storage:read for ctx.files.read and ctx.datapackage.open / rows, storage:write and memory:write for
  *   ctx.datapackage.publish / fail.
  *

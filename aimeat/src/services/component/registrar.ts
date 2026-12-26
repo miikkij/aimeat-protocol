@@ -199,7 +199,7 @@ export interface ComponentRegistrationInput {
    * `{ success }` shape. For a caller that has to know whether a component will register BEFORE it
    * does something it cannot take back.
    *
-   * services/packages/install/package-migrate.ts is that caller: its `replace` and `custom` actions delete the
+   * services/packages/install/internal/package-migrate.ts is that caller: its `replace` and `custom` actions delete the
    * owner's installed component and then register the replacement, because storage.createCsm and
    * its siblings throw NAME_TAKEN rather than overwrite. A refusal after the delete — an app whose
    * artifact lint fails, a crew-def that does not validate, a quota ceiling, an extension the

@@ -85,7 +85,7 @@
  *   2026-12-23 — Section 6: the node's chat program keeps its own copy of the conversations after an erasure
  *     (services/chat/threads.ts accountChatToolCopy; security review portion 42).
  *   2026-12-22 — Section 6: erasure clears what other people gave the person's agents by name
- *     (services/owner/erasure-shared-records.ts; security review portion 31).
+ *     (services/owner/internal/erasure-shared-records.ts; security review portion 31).
  *   2026-12-23 — Section 6: erasure takes the person out of the Security page's entries and the operator's
  *     notices, and deletes their kept upload (services/incident/erasure.ts; security review portion 45).
  *   2026-12-23 — Section 6: erasure removes the person's shared matters (services/owner/erasure.ts step matters).
@@ -125,7 +125,7 @@
  *     (services/federation/work/outbox.ts purgeOutboxFor; federation phase 5.4).
  *   v1.3.23 — 2026-12-15 — Erasure: work with another server, the other server told and the signed steps gone (federation phase 5.3).
  *   v1.3.22 — 2026-12-15 — Section 6: a group the person alone owns goes to the first admin or member with
- *     an active account here (services/owner/erasure-organisms.ts), and a record a session of theirs wrote
+ *     an active account here (services/owner/internal/erasure-organisms.ts), and a record a session of theirs wrote
  *     during the erasure is deleted after it (services/owner/erasure.ts; F-1d2631d8c2).
  *   v1.3.21 — 2026-12-14 — Section 6: moving with the move key when the old server is gone (4.3).
  *   v1.3.20 — 2026-12-14 — Section 6: moving the home to another server, keeping the account and its

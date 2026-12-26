@@ -13,7 +13,7 @@
  *
  *   WHO USES A PART is the apps that hold a copy of it, each with the version it took and whether
  *   the copy is as taken or changed. An app of somebody else that the person may not see is counted,
- *   never named (services/cultivar/users.ts).
+ *   never named (services/cultivar/internal/users.ts).
  *
  *   The page explains itself the designed way (.claude/rules/page-guidance.md): the head's sentence,
  *   PageStart "cultivar", and the title's question mark concept.cultivar.

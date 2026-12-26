@@ -63,7 +63,7 @@ import { booksOfInvoice, numberSeriesOf } from './company-scope.js';
 import { assertCreditFits, evenedToWhatIsLeft, moneyExpected, sentCreditNotes, whatIsLeft } from './credit-notes.js';
 import { FinanceError } from './errors.js';
 import { ensureVatCodesSeeded, requireVatCode } from './vat-codes.js';
-import { finnishReference, rfReference } from './reference-number.js';
+import { finnishReference, rfReference } from './internal/reference-number.js';
 import { bookVoucher } from './vouchers.js';
 import { fiscalYearForDate } from './fiscal-years.js';
 import { assertLinesFitSeller } from './seller-vat.js';

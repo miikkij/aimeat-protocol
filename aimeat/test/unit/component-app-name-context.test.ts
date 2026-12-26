@@ -28,7 +28,7 @@ import { useComponentNaming } from '../../src/services/component/name-context.js
 import { withOwnLibraries } from '../../src/services/component/page-libraries.js';
 import { refreshAppDependencies, usersOf } from '../../src/services/dependency-map.js';
 import { forkApp } from '../../src/services/app/lifecycle.js';
-import { TRANSFER_STEPS } from '../../src/services/app/transfer/steps.js';
+import { TRANSFER_STEPS } from '../../src/services/app/transfer/internal/steps.js';
 
 requirePostgresWhenAsked('component-app-name-context');
 

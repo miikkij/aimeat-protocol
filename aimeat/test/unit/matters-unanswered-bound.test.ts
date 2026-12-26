@@ -18,7 +18,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { startMatter, joinMatter, leaveMatter, sendWork } from '../../src/services/matters/actions.js';
+import { startMatter, joinMatter, leaveMatter, sendWork } from '../../src/services/matters/internal/actions.js';
 import { listMatters } from '../../src/services/matters/view.js';
 import { answering, UNANSWERED_WITH_ONE, STARTS_PER_DAY } from '../../src/services/matters/types.js';
 

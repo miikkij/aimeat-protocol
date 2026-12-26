@@ -53,7 +53,7 @@ import { LIVENESS_RECOVERABLE } from '../../peer/registry.js';
 import { reportPeerIncident } from '../../peer/incidents.js';
 import type { MembershipCredential } from './documents.js';
 import { isLiveMember, listHubNetworks, listMemberships, NETWORK_GAII, type HubMember, type Membership, type MembershipRef } from './store.js';
-import { askHub } from './hub-lookup.js';
+import { askHub } from './internal/hub-lookup.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });

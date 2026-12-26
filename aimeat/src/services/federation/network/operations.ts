@@ -43,7 +43,7 @@ import { emitChange } from '../../event-bus.js';
 import { mintLinkInvite } from '../../link-invites.js';
 import { coerceTier, tierRank } from '../tiers.js';
 import { OWN_NODE_KINDS, ROLE_FLAG_NAMES, defaultRoles, networkIdProblem, roleIdProblem, type NetworkRole, type OwnNodesRule, type RoleFlags } from './documents.js';
-import { provisionNetworkOrganism, readRoleRows, writeRoleRows } from './roles-organism.js';
+import { provisionNetworkOrganism, readRoleRows, writeRoleRows } from './internal/roles-organism.js';
 import {
   createNetwork, getHubNetwork, listHubNetworks, listMemberships, publishRoles, revokeMember, NetworkStoreError,
   type HubNetwork, type Membership,
@@ -61,7 +61,7 @@ import { getSoftwareVersion } from '../../../utils/version.js';
 import { relayCounts } from './relay-hub.js';
 import { dropAllHeld } from './relay-hold.js';
 import { ROLE_CALL_RE } from './role-calls.js';
-import { changesInWords, rulesPreview, type RoleChange, type RulesPreview } from './rules-preview.js';
+import { changesInWords, rulesPreview, type RoleChange, type RulesPreview } from './internal/rules-preview.js';
 import { PUBLISH_WITHOUT_DIGEST_REMOVED_IN } from '../../../config/federation.js';
 import { noteDeprecatedUse, removedFrom } from '../../deprecation.js';
 

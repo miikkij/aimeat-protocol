@@ -33,7 +33,7 @@ import { resetClassificationAudit, pendingClassificationAudit } from '../../src/
 import { loadWorkspaceContent } from '../../src/services/workspace/content.js';
 import { collectWorkspaceSummary } from '../../src/services/structure/overview.js';
 import { readWorkspaceOp } from '../../src/services/workspace/tool-ops.js';
-import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
+import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { readAttachments, type Ctx } from '../../src/services/refinery/pipeline.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { storageFilesRouter } from '../../src/routes/storage-files.js';

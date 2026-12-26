@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A sold AI function (payers buyer, `sale` { price, currency }): the charge of one run,
  *   under its exchange coordinate (./coordinate.ts). A sold function is offered on the exchange like a priced app tool
- *   (services/exchange/projection-ai-function.ts); a buyer accepts the offering with
+ *   (services/exchange/internal/projection-ai-function.ts); a buyer accepts the offering with
  *   aimeat_exchange_accept, and each run is settled through the one metered chokepoint
  *   (services/metered/access.ts authoriseMeteredCall): the buyer's contract is found and charged, the
  *   operator's fee is taken and the author is credited with the rest, and a run that fails is refunded.

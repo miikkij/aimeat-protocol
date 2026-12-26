@@ -16,7 +16,7 @@
  *   2026-12-26 — The builder counts cells, and repeated headings are numbered in one pass (security review, portion 80).
  *   2026-12-24 — A part of a table: the builder keeps the rows and columns `pick` names. HeadedRows and
  *     ColumnTyper are shared with survey.ts.
- *   v1.0.0 — 2026-12-24 — Initial. The type rules moved here from dataproduct/sources-io.ts, with
+ *   v1.0.0 — 2026-12-24 — Initial. The type rules moved here from dataproduct/internal/sources-io.ts, with
  *     identifiers and decimal commas, which the publish refused before.
  */
 import type { FieldType } from '../datapackage/contract.js';

@@ -2,7 +2,7 @@
  * @file test/unit/dataproduct-history-origin.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a collected history was made of (services/dataproduct/history.ts): its earlier days stay
+ * @description What a collected history was made of (services/dataproduct/internal/history.ts): its earlier days stay
  *   under the audience they were read under, its personal columns stay personal after the definition is
  *   deleted and made again, and the owner's confirmation holds for the source column and the keeping time
  *   it was given for. Two acts at once are here too, one done while the other reads its sources. Each

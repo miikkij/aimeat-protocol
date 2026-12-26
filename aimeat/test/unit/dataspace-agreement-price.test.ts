@@ -2,7 +2,7 @@
  * @file test/unit/dataspace-agreement-price.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The price of a priced Dataspace agreement (services/dataspace/agreement.ts and owner.ts), on an
+ * @description The price of a priced Dataspace agreement (services/dataspace/internal/agreement.ts and owner.ts), on an
  *   in-memory SQLite store with the consumer's callback stubbed and the sale booking captured. The seller
  *   changes the listing between the participant's request and the approval.
  *
@@ -17,14 +17,14 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async () => ({ ok: true })),
 }));
 interface Sale { gross: number; currency: string }
 const booked: Sale[] = [];
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async (_deps: unknown, _n: unknown, sale: Sale) => { booked.push(sale); }),
 }));
 
@@ -39,10 +39,10 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { createNegotiation } from '../../src/services/dataspace/store.js';
+import { createNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { approveNegotiation, getOwnerNegotiation, listOwnerNegotiations } from '../../src/services/dataspace/owner.js';
-import { dataspacePartyName } from '../../src/services/dataspace/participant.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { dataspacePartyName } from '../../src/services/dataspace/internal/participant.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 
 const NODE = 'unit-dspprice-001';
 const GHII = `alice@${NODE}`;

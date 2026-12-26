@@ -77,7 +77,7 @@ import { managesPlaceHeld } from '../workspace/place-held.js';
 import { accountOfNamespace, lockAccountFor } from './account.js';
 import { accountLockLimit, accountLockMax } from './limit.js';
 import { lockPlace, storeLocks } from './place.js';
-import { locksShownTo } from './shown.js';
+import { locksShownTo } from './internal/shown.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 

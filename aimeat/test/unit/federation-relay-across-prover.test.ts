@@ -42,7 +42,7 @@ import { encryptionBundle } from '../../src/auth/node-enc-key.js';
 import { createNetwork, issueCredential, saveMembership, getHubNetwork, type HubMember, type Membership } from '../../src/services/federation/network/store.js';
 import { defaultRoles, type SignedDocument } from '../../src/services/federation/network/documents.js';
 import { AGREEMENT_KIND, putAgreement, type AgreementRecord, type NetworkAgreement } from '../../src/services/federation/network/agreement.js';
-import { buildEnvelope, openEnvelope } from '../../src/services/federation/network/relay-envelope.js';
+import { buildEnvelope, openEnvelope } from '../../src/services/federation/network/internal/relay-envelope.js';
 import { relayAcross, relayFromPartner } from '../../src/services/federation/network/relay-agreement.js';
 
 const tag = `${process.pid}`;

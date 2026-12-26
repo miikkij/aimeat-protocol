@@ -9,7 +9,7 @@
  *
  *   WHY. A vault secret stored without a host is bound to the host of its first use. Through the
  *   owner's own extension, a first use to a host the manifest declares for that secret, by code a
- *   trusted principal wrote, binds by itself (services/extension/secret-authority.ts), so the owner's
+ *   trusted principal wrote, binds by itself (services/extension/internal/secret-authority.ts), so the owner's
  *   apps, chat connector and schedules keep working without the owner signed in. Anything else asks
  *   the owner (services/secret/approvals.ts), and the question quotes `why`. Declaring is transparency
  *   in the data-map sense: a reader of the extension sees where a person's key goes before running it.

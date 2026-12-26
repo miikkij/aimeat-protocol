@@ -8,7 +8,7 @@
  *   v1.10.3 - 2026-12-26 - An app that opens for some people only makes capabilities of the tools it
  *     sells and of no other: anybody reads the registry (services/app/tools-manifest-reach.ts).
  *   v1.10.2 - 2026-12-26 - The tools of an app only its owner opens make no capability, and
- *     removeAppToolCapabilities (services/app/tool-capabilities.ts) takes the rows they had away when the owner closes the app.
+ *     removeAppToolCapabilities (services/app/internal/tool-capabilities.ts) takes the rows they had away when the owner closes the app.
  *   v1.10.1 - 2026-12-26 - The cleanup step leaves a row written after the scan began, and reads an
  *     extension itself before and after it changes a row of it: an extension that went live while the
  *     scan ran was disabled, and its actions answered 410 until the next scan.

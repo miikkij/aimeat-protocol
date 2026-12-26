@@ -19,10 +19,10 @@ export * from './classify.js';
 export * from './registry.js';
 export * from './facets.js';
 export * from './run.js';
-export { createMemorySource, MEMORY_SOURCE_ID } from './sources/memory-source.js';
+export { createMemorySource, MEMORY_SOURCE_ID } from './internal/sources/memory-source.js';
 export {
   createCapabilitiesSource, createAppsSource, createAgentTasksSource,
   CAPABILITIES_SOURCE_ID, APPS_SOURCE_ID, AGENT_TASKS_SOURCE_ID,
-} from './sources/table-sources.js';
-export { buildDiscoveryRegistry } from './setup.js';
-export { discoveryCaller } from './caller.js';
+} from './internal/sources/table-sources.js';
+export { buildDiscoveryRegistry } from './internal/setup.js';
+export { discoveryCaller } from './internal/caller.js';

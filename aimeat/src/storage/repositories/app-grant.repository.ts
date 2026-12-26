@@ -92,7 +92,7 @@ export interface AppGrantRepository {
   /**
    * Re-key every live grant for the app `fromApp` ("owner/filename") to `toApp`, in one statement,
    * compared as revokeAppGrantsForApp compares. Answers how many it moved. An organism's app given to
-   * another of the organism's members keeps the access people gave it (services/app/transfer/steps.ts).
+   * another of the organism's members keeps the access people gave it (services/app/transfer/internal/steps.ts).
    */
   moveAppGrantsForApp(fromApp: string, toApp: string): Promise<number>;
 }

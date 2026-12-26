@@ -28,7 +28,7 @@
  *     progress and the nested run ctx.buy or ctx.ai.fn starts (F-72efb1473b), and ctx.log lines have a
  *     budget and a size (F-ecca487478, F-0f35dec821).
  *   2026-12-14 — `ctx.workspace.createWorkspace` and `addSpace` on two host functions, bridged only
- *     when the capability carries them (services/extension/workspace.ts).
+ *     when the capability carries them (services/extension/internal/workspace.ts).
  *   2026-12-12 — `ctx.ai.fn(ref, input, opts)` on the `__ai_fn` host function: an AI function by name (AI functions phase 2).
  *   2026-11-09 — `ctx.changed(opts)` on the `__changed` host function.
  *   2026-10-18 — `ctx.ai.result(jobId)` on the `__ai_result` host function, beside `ctx.ai.start`.
@@ -123,8 +123,8 @@ import { EXT_HASH_REFERENCE_JS } from './ctx-contract.js';
 import {
     EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs, inheritedRunStop, withRunStop,
 } from './run-deadline.js';
-import { GUEST_CALL_NAMES } from './host-bridge.js';
-import { PERSON_GUEST_JS, personHostFunctions } from './person-bridge.js';
+import { GUEST_CALL_NAMES } from './internal/host-bridge.js';
+import { PERSON_GUEST_JS, personHostFunctions } from './internal/person-bridge.js';
 import { runInThread } from './sandbox-thread.js';
 
 export { EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs } from './run-deadline.js';
@@ -493,7 +493,7 @@ function hostFunctions(
 
     // ── Workspace API ─────────────────────────────────────
     // The caller's organism workspace, through the same functions the MCP tools run
-    // (services/extension/workspace.ts). Null when the manifest declares none or nobody real
+    // (services/extension/internal/workspace.ts). Null when the manifest declares none or nobody real
     // is calling, so the guest sees `undefined`. Each call is one host call and counts, and a
     // refusal rejects with the service's own code and words.
     const wsCap = ctx.workspace;
@@ -532,7 +532,7 @@ function hostFunctions(
 
     for (const [name, fn] of Object.entries(personHostFunctions(ctx.person))) host(name, fn);
 
-    // ── Calendar computation (services/extension/calendar.ts) ──
+    // ── Calendar computation (services/extension/internal/calendar.ts) ──
     // Each argument arrives as JSON text, a missing one as "null", which the capability refuses.
     const cal = ctx.calendar;
     const arg = (json: string): unknown => JSON.parse(json);

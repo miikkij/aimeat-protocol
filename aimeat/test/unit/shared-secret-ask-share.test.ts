@@ -6,14 +6,14 @@
  *   one account's calls to many hosts, through its agents too, leave another account's question a
  *   place, a question leaves the list after some days, and the refusal says that the operators were
  *   told only when they were. Over in-memory SQLite, through the text ctx.fetch throws
- *   (services/extension/secret-authority.ts secretRefusalText).
+ *   (services/extension/internal/secret-authority.ts secretRefusalText).
  * @structure operator and refusal helpers · the cases
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/shared-secret-ask-share.test.ts
  * @version-history
  *   2026-12-24 — Initial (security review portion 53, F-bd11a4dd76).
  */
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { secretRefusalText } from '../../src/services/extension/secret-authority.js';
+import { secretRefusalText } from '../../src/services/extension/internal/secret-authority.js';
 import { listOwnerNotificationRecords } from '../../src/services/notifications/sweeps.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';

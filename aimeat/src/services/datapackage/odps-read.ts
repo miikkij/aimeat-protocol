@@ -43,7 +43,7 @@ import { descriptorToOdps, odpsToYamlDocument } from './odps.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { dataHolderFor } from './data-holder.js';
 import { packageFreshness } from './freshness-read.js';
-import { publishedSchedule } from './producer-zone.js';
+import { publishedSchedule } from './internal/producer-zone.js';
 import { listOfferings } from '../exchange/market.js';
 import { pricingPlans } from '../exchange/odps.js';
 

@@ -38,7 +38,7 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => ({
     return answer(s);
   },
 }));
-vi.mock('../../src/services/federation/member-act/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async (_s: unknown, _g: unknown, node: string) => node !== 'aimeat-unit-closed-046' }));
+vi.mock('../../src/services/federation/member-act/internal/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async (_s: unknown, _g: unknown, node: string) => node !== 'aimeat-unit-closed-046' }));
 vi.mock('../../src/services/identity/person-store.js', async (orig) => ({ ...(await orig<object>()), homeLogOf: async () => ({ id: undefined }) }));
 vi.mock('../../src/services/usage/usage-buffer.js', async (orig) => ({ ...(await orig<object>()), recordUsageCall: (r: Record<string, unknown>) => { usage.push(r); } }));
 
@@ -46,7 +46,7 @@ const { forwardToolCall } = await import('../../src/services/federation/member-a
 const { signReceipt, inputHash } = await import('../../src/services/federation/member-act/wire.js');
 const { discoverOnMemberNodes } = await import('../../src/services/federation/member-act/discover.js');
 const { MEMBERSHIPS_KEY } = await import('../../src/services/federation/member-act/memberships.js');
-const { USE_BUDGET_KEY, withLentHold } = await import('../../src/services/federation/member-act/pacing.js');
+const { USE_BUDGET_KEY, withLentHold } = await import('../../src/services/federation/member-act/internal/pacing.js');
 const { utcDayOf } = await import('../../src/services/federation/member-act/use-counter.js');
 const { peerRegistry } = await import('../../src/services/peer/registry.js');
 const { updateRecord } = await import('../../src/services/record-cas.js');

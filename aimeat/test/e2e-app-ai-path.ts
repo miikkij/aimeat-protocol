@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The publish answer says how the person's own AI uses the app (`next_steps.ai_path`,
- *   services/app/ai-path-step.ts): an app with no bound skill and no tools is told so and pointed
+ *   services/app/internal/ai-path-step.ts): an app with no bound skill and no tools is told so and pointed
  *   at the app-tools section, a tool manifest is counted, and a declared presentation and a quick
  *   prototype get no line. A recommendation: every publish here answers 201.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ai-path

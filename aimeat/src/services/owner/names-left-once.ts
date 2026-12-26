@@ -34,7 +34,7 @@ import { LEFT_NAME_PARTS, type LeftNamePart } from '../../storage/names-left.js'
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
-import { settleOlderWorkspaceArchivers, settleWorkspaceArchivers } from './names-left-registry.js';
+import { settleOlderWorkspaceArchivers, settleWorkspaceArchivers } from './internal/names-left-registry.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const NAMES_LEFT_KEY = 'migrations.2026-12-25.names-of-erased-accounts';

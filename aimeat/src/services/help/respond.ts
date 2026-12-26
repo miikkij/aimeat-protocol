@@ -32,10 +32,10 @@ import type { CallerContext } from '../caller-context.js';
 import { HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
 import { effectiveParticipant, participationRefusal } from './participants.js';
-import { findCandidates } from './routing.js';
-import { sendAnswer, sendQuestion } from './delivery.js';
-import { decidesForHelper, decideRefusal } from './decide.js';
-import { emitHelpChange } from './events.js';
+import { findCandidates } from './internal/routing.js';
+import { sendAnswer, sendQuestion } from './internal/delivery.js';
+import { decidesForHelper, decideRefusal } from './internal/decide.js';
+import { emitHelpChange } from './internal/events.js';
 import { updateQuestion, recordAnswer, holdAsDraft } from './thread-reply.js';
 import { agentMaySend, refuse, text, MAX_ANSWER, type HelpDeps, type HelpResult } from './rules.js';
 

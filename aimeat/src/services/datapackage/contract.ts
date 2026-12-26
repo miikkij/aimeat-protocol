@@ -102,7 +102,7 @@ export interface PackageContent {
     kind: ContentKind;
     /** The date or datetime column a search by period reads. Required for time_series and events. */
     timeColumn?: string;
-    /** Present when a data product collects its own history: one state per day (dataproduct/history.ts). */
+    /** Present when a data product collects its own history: one state per day (dataproduct/internal/history.ts). */
     history?: { keepMonths: number; since: string };
 }
 

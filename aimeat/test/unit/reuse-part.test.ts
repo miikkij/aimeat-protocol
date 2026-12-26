@@ -5,7 +5,7 @@
  * @description A file past this node's limits is still used: packed with gzip (dataproduct/source-url.ts),
  *   and a part at a time from its publisher's CKAN datastore (dataproduct/datastore.ts), page by page and
  *   never the first page as if it were all. What a dataset holds can be seen without a receipt
- *   (reuse/look.ts).
+ *   (reuse/internal/look.ts).
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -20,8 +20,8 @@ vi.mock('../../src/utils/url-validator.js', async (original) => ({
 }));
 const { fetchTableFile } = await import('../../src/services/dataproduct/source-url.js');
 const { datastorePart, isDatastoreSearch, surveyDatastore } = await import('../../src/services/dataproduct/datastore.js');
-const { lookAtMaterial } = await import('../../src/services/reuse/look.js');
-const { forgetCatalogueAnswers } = await import('../../src/services/reuse/catalogues.js');
+const { lookAtMaterial } = await import('../../src/services/reuse/internal/look.js');
+const { forgetCatalogueAnswers } = await import('../../src/services/reuse/internal/catalogues.js');
 const { loadConfig } = await import('../../src/config.js');
 
 const STORE = 'https://avoindata.suomi.fi/data/api/3/action/datastore_search?resource_id=r1';

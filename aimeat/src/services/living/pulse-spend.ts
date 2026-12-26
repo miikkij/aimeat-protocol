@@ -242,7 +242,7 @@ export async function livingSpendHold(
 
 /**
  * Take a removed agent out of the answer for every config of this owner, and close its request that still
- * waits (services/agent/forget-agent-grants.ts): a new agent of the same name that writes the config is
+ * waits (services/agent/internal/forget-agent-grants.ts): a new agent of the same name that writes the config is
  * a new question. A document the removed agent set up is asked about once more at its next pulse, as one
  * whose removed writer held ai:use is.
  */
@@ -258,7 +258,7 @@ const settleSpender = (deps: Deps, holderGhii: string, spender: string) =>
  * Take every principal `gone` names out of the answers of EVERY account: a member of another account who
  * published over a shared document is asked about in the document owner's account. A removed agent asks
  * this through forgetLivingSpender, an account erasure for the person, their agents and their apps
- * (services/owner/erasure-shared-records.ts). Answers how many answers went. Throws when one could not be
+ * (services/owner/internal/erasure-shared-records.ts). Answers how many answers went. Throws when one could not be
  * cleared; its request is closed before its answer goes, so the next try finds what is left.
  */
 export async function forgetLivingSpenders(deps: Deps, gone: (principal: string) => boolean): Promise<number> {

@@ -37,7 +37,7 @@ import { deriveTierFlags } from '../federation/tiers.js';
 import { readNodeCard } from '../node/card.js';
 import { listPeerOrigins, recordPeerOrigin } from '../peer/origin.js';
 import { accountLeftWithComputer, accountLinkView, refreshAccountLink } from './home-account.js';
-import { openHomeConnection, type Hello, type HomeConnectionEnd, type OpenConnection } from './client.js';
+import { openHomeConnection, type Hello, type HomeConnectionEnd, type OpenConnection } from './internal/client.js';
 import { CLOSE, computerNameOk, encodeJoinRequest, HOME_APPROVE_PATH, JOIN_WINDOW_MS, joinRequestText, SOCKET_REFUSAL } from './contract.js';
 import { changeLink, HOME_LINK_DOMAIN, readLink, systemOf, type EndedWhy, type HomeLink, type HomeLinkDeps } from './link-store.js';
 

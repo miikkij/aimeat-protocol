@@ -13,8 +13,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const sent: Array<{ to: string; type: string; reason: string }> = [];
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async (_c: unknown, to: { participantId: string }, _url: string, body: Record<string, unknown>) => {
         sent.push({ to: to.participantId, type: String(body['@type']), reason: JSON.stringify(body.reason ?? '') });
         return { ok: true };
@@ -31,9 +31,9 @@ import { changeParty, insertParty, readParties } from '../../src/services/partie
 import {
     agreementIdOf, archiveKey, datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord,
 } from '../../src/services/dataspace/contract.js';
-import { createNegotiation, listNegotiations, readArchive, readNegotiation, sweepArchive } from '../../src/services/dataspace/store.js';
+import { createNegotiation, listNegotiations, readArchive, readNegotiation, sweepArchive } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation, terminateNegotiation } from '../../src/services/dataspace/negotiation.js';
-import { ensureParticipantParty } from '../../src/services/dataspace/participant.js';
+import { ensureParticipantParty } from '../../src/services/dataspace/internal/participant.js';
 import { readAccountEvents, recordAccountEvent } from '../../src/services/account/events.js';
 import type { Participant } from '../../src/services/dataspace/verifier.js';
 

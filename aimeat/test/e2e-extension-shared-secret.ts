@@ -16,7 +16,7 @@
  *   clears the host and stops the shared use; an update keeps the list; an empty list stops it.
  *
  *   FIRST FAIL, measured 2026-12-10 on SQLite: with `installerShared` left out of the ctx.fetch call
- *   (services/extension/ctx.ts), 6, 7, 9 and 10 fail, because the colleague's call is refused as
+ *   (services/extension/internal/ctx.ts), 6, 7, 9 and 10 fail, because the colleague's call is refused as
  *   unknown and the receiver gets nothing; 11 fails after them, because 10 never set the host again.
  *
  *   THE RECEIVER runs on 127.0.0.1, which the runner admits with AIMEAT_ALLOW_PRIVATE_EGRESS=true,

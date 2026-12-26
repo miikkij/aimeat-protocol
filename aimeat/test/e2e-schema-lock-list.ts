@@ -2,7 +2,7 @@
  * @file test/e2e-schema-lock-list.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Who sees which schema locks in GET /v1/schemas (services/schema-lock/shown.ts).
+ * @description Who sees which schema locks in GET /v1/schemas (services/schema-lock/internal/shown.ts).
  *
  *   Alice and bob do not know each other; carol is in alice's organism; the first account is the
  *   operator. The rows name account holders and organism ids, so:

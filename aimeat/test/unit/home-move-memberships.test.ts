@@ -40,7 +40,7 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => {
 import { moveWorld, type MovePerson, type MoveWorld } from '../helpers/home-move-nodes.js';
 import { confirmMoveOut, moveRound } from '../../src/services/identity/move-home.js';
 import { startMoveIn } from '../../src/services/identity/move-new.js';
-import { hasNodeAuthConsent } from '../../src/services/federation/auth-consent-read.js';
+import { hasNodeAuthConsent } from '../../src/services/federation/internal/auth-consent-read.js';
 import { membershipNoticeRefusal, registerMembershipNotices } from '../../src/services/federation/member-act/memberships.js';
 
 const ORG = 'org-barn-team';

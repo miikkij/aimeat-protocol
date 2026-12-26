@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-13 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { appFunctionIds } from '../../src/services/app/function-use.js';
+import { appFunctionIds } from '../../src/services/app/internal/function-use.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 
 describe('appFunctionIds', () => {

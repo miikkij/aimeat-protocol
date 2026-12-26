@@ -14,7 +14,7 @@ import { MATTER_ACTS, type MatterAct } from '../../models/matter-schemas.js';
 import {
   addPoints, agree, answerPoint, joinMatter, leaveMatter, propose, returnProposal, sendWork, setTaskDone, startMatter, withdrawPoint,
   writeNote,
-} from './actions.js';
+} from './internal/actions.js';
 import { matterView, readMatter } from './view.js';
 import { MatterRefusal, type Matter, type MatterDeps } from './types.js';
 

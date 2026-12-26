@@ -59,7 +59,7 @@
  *   2026-11-13 — aimeat_agents_list reads the roster through services/agent/owner-roster.ts, the gate,
  *     the read and the run-mode filter GET /v1/agents calls (structure programme 2026-11, unit 2b).
  *   2026-11-13 — SECURITY: aimeat_discover decides with the session's permissions, built by
- *     services/discovery/caller.ts as GET /v1/discover builds them, not with the agent record's list
+ *     services/discovery/internal/caller.ts as GET /v1/discover builds them, not with the agent record's list
  *     (structure programme 2026-11, unit 7).
  *   2026-11-13 — aimeat_memory_list passes archived to the listing GET /v1/memory reads (unit 3b).
  *   2026-11-13 — aimeat_agents_list filters by run_mode, as GET /v1/agents does (unit 3b).
@@ -413,7 +413,7 @@ export function registerCoreTools(
             const lim = typeof limit === 'number' && limit > 0 ? Math.min(limit, 100) : 20;
             const ctx = {
                 // The session's caller with the session's permissions, built where GET /v1/discover
-                // builds it (services/discovery/caller.ts); never the agent record's longer list
+                // builds it (services/discovery/internal/caller.ts); never the agent record's longer list
                 // (structure programme 2026-11, unit 7).
                 caller: discoveryCaller(caller()),
                 organismCaller: caller(),   // the organism read rule on the own scope (secaudit 2026-10, v57 shape)

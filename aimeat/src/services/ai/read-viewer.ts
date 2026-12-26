@@ -35,7 +35,7 @@
  *     its owner's space holds (recordWordError; security review portion 33, F-a2e515a103).
  *   v1.2.0 -- 2026-12-22 -- The viewer of an app grant carries the permission it lacks for a stored file of its
  *     owner, storage:read (security review portion 33, F-c06a8d99f2).
- *   v1.1.0 -- 2026-12-22 -- aiFileRefusal takes `noAudit`, for the adopt plan (services/app-space/adopt-access.ts).
+ *   v1.1.0 -- 2026-12-22 -- aiFileRefusal takes `noAudit`, for the adopt plan (services/app-space/internal/adopt-access.ts).
  *   v1.0.1 -- 2026-11-05 -- Moved unchanged from src/services/ai-read-viewer.ts to src/services/ai/read-viewer.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 -- 2026-10-22 -- Initial (secaudit 2026-10, r49, v75).
  */

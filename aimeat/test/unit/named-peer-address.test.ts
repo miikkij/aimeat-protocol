@@ -49,7 +49,7 @@ import { peerFetch } from '../../src/utils/peer-fetch.js';
 import { forgetPublic } from '../../src/utils/public-origin.js';
 import { readNodeCard } from '../../src/services/node/card.js';
 import { joinNetwork } from '../../src/services/federation/network/member.js';
-import { sendToHub } from '../../src/services/federation/network/agreement-send.js';
+import { sendToHub } from '../../src/services/federation/network/internal/agreement-send.js';
 
 let server: Server;
 let url = '';

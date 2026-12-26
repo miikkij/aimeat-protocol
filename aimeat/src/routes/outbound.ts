@@ -343,7 +343,7 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
         denyScope403(req, res, [INVOICE_ATTACH_WORD], INVOICE_ATTACH_REFUSAL);
         return;
       }
-      // And the way it goes: an agent's mail of an invoice the owner approved another way waits (finance/send-method.ts).
+      // And the way it goes: an agent's mail of an invoice the owner approved another way waits (finance/internal/send-method.ts).
       if (b.invoice_id) {
         await requireInvoiceMailApproved({ config, storage }, resolve(req), b.invoice_id,
           { inPerson: isOwnerInPerson(req.auth!), principal: resolveIdentity(req.auth!, config.nodeId) });

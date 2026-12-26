@@ -41,7 +41,7 @@ import { resolveAppOwnerScope } from '../app/owner-scope.js';
 import { systemGhiiFor } from '../compliance/register.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { updateMemoryRecord } from '../record-cas.js';
-import { DesignBookError } from './errors.js';
+import { DesignBookError } from './internal/errors.js';
 import { DesignBookService, type DesignBookPart, type PartSummaryRow } from './service.js';
 import { agentBarred } from '../place/agent-access.js';
 import { knownOrganism } from '../place/known-to.js';

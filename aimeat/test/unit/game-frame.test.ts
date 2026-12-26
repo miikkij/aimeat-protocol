@@ -1,7 +1,7 @@
 /**
  * @file test/unit/game-frame.test.ts
  * @description What a publish says about a game whose play field is not the page
- *   (services/app/game-frame.ts): a page built on the Phaser base that does not use the kit's stage
+ *   (services/app/internal/game-frame.ts): a page built on the Phaser base that does not use the kit's stage
  *   frame is told so; the game shell as it ships, a fork of a Design Book genre and a page that is
  *   no Phaser game are told nothing.
  * @version-history
@@ -10,7 +10,7 @@
  *   v1.0.0 - 2026-11-28 - Initial (wish-atelier-peliss-pelin-kym-on-koko-sivu-ei-verkkosivu-jonka-si).
  */
 import { describe, expect, it } from 'vitest';
-import { gameFrameFindings } from '../../src/services/app/game-frame.js';
+import { gameFrameFindings } from '../../src/services/app/internal/game-frame.js';
 import { SHELL_PHASER_GAME } from '../../src/data/app-templates/game-shell.js';
 import { getAppdevPitfalls } from '../../src/data/appdev-pitfalls.js';
 

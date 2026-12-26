@@ -10,8 +10,8 @@
  *   The refusals of the same paths are in test/e2e-reuse.ts; this suite holds the use.
  *
  *   FAIL FIRST, 2026-12-24, SQLite: with services/reuse/take.ts refusing every agent, tests 1 and 2 are
- *   red; with services/reuse/rule.ts refusing every purchase of an agent, test 2 is red; with
- *   services/reuse/notices.ts telling no asker, test 3 is red; restored byte for byte.
+ *   red; with services/reuse/internal/rule.ts refusing every purchase of an agent, test 2 is red; with
+ *   services/reuse/internal/notices.ts telling no asker, test 3 is red; restored byte for byte.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-purpose-reuse
  * @version-history
  *   v1.0.0 -- 2026-12-24 -- Initial (content reuse).

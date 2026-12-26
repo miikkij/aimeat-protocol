@@ -6,7 +6,7 @@
  *   that person may open: compared on the name, the tags, the description and the app's public tools, each
  *   with who made it and how many teams use it. It proposes and never refuses: building one's own is
  *   always possible. Asked before a build (services/appdev/overview.ts `needs`) and after the first
- *   publish of an app (services/app/publish-next-steps.ts).
+ *   publish of an app (services/app/internal/publish-next-steps.ts).
  * @structure SimilarApp · similarApps · SIMILAR_NOTE · similarStep
  * @usage const rows = await similarApps(deps, callerContext, 'track the vacation requests of a team');
  * @version-history

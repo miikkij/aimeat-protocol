@@ -2,7 +2,7 @@
  * @file test/unit/agent-grants-races.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What clearing the grants of a removed agent must NOT do (services/agent/forget-agent-grants.ts,
+ * @description What clearing the grants of a removed agent must NOT do (services/agent/internal/forget-agent-grants.ts,
  *   clear-removed-agent-grants-once.ts), and what it does when something else happens at the same moment:
  *
  *   - the start step keeps the entries of every identity that acts here without an agent record (a scoped

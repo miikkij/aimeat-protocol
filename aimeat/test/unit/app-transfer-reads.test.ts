@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AppPurchaseRecord } from '../../src/storage/interface.js';
 import { hasLicenseUnderAnyName } from '../../src/services/app/transfer/former-names.js';
-import { writeOffer, listOffersTo, listOffersFrom, type AppTransferOffer } from '../../src/services/app/transfer/offers.js';
+import { writeOffer, listOffersTo, listOffersFrom, type AppTransferOffer } from '../../src/services/app/transfer/internal/offers.js';
 import { newAppId } from '../../src/utils/app-id.js';
 
 const stores: SqliteStorage[] = [];

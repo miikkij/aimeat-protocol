@@ -26,7 +26,7 @@ import type { PeerInfo } from '../federation.js';
 import { removePeer, type PeerRemoveResult } from './peer-remove.js';
 import { revokeOp } from './network/operations.js';
 import { getHubNetwork, isLiveMember, listHubNetworks } from './network/store.js';
-import { closeMemberAccountsOf, openMemberAccountsOf, type ClosingOperator } from './member-account/close-by-home.js';
+import { closeMemberAccountsOf, openMemberAccountsOf, type ClosingOperator } from './member-account/internal/close-by-home.js';
 
 /** A network this node runs where the server holds a live membership. */
 export interface MembershipHere { network: string; name: string; role: string }

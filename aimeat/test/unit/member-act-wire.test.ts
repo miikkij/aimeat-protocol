@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { actSignedFields, inputHash, signReceipt, receiptValid, type ActBody } from '../../src/services/federation/member-act/wire.js';
-import { isActConsent } from '../../src/services/federation/member-act/consent.js';
+import { isActConsent } from '../../src/services/federation/member-act/internal/consent.js';
 import { isNodeAuthConsent } from '../../src/services/federation/auth-consent.js';
 import { isMemberNodeTool, withMemberNodeField } from '../../src/tool-catalog/member-node.js';
 import { getAimeatToolDefinition } from '../../src/tool-catalog/definitions.js';

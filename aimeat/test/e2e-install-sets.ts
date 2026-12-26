@@ -615,7 +615,7 @@ await test('A new node started with an install set links the repository, waits f
     assert(dOnR?.status === 'active' && dOnR?.tier === 'contact' && dOnR?.share_catalogue === false,
         `D is a packages-only peer on R: ${JSON.stringify(dOnR)}`);
     // Until the start-up run has FINISHED, not until the record exists: since 2026-10-18 the run writes
-    // the record first with its claim (`running`, services/install/set-run.ts) and fills it at the end,
+    // the record first with its claim (`running`, services/install/internal/set-run.ts) and fills it at the end,
     // so a record that has appeared can still be the empty claim.
     let sets: any[] = [];
     for (let i = 0; i < 40 && (sets.length === 0 || sets[0].running); i++) {

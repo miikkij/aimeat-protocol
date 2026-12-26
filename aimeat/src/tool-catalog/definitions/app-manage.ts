@@ -62,7 +62,7 @@
  *     again after an update, by their ids.
  *   2026-12-24 — compliance: `needs` and `unread` (security review portion 52, F-e0c20c7be6, F-7e88f1e0c8).
  *   2026-12-02 — compliance: what the law still asks of an app, or of the owner's apps
- *     (services/app/compliance-check.ts).
+ *     (services/app/internal/compliance-check.ts).
  *   2026-12-01 — products_get, products_set, purchases and sale_check: what an app sells once to a buyer
  *     with no account, its sales and the check before real money (services/app/product-ops.ts).
  *   2026-11-27 — member_plan_set takes `sale`: the roles the owner sells, their price and renewal, and

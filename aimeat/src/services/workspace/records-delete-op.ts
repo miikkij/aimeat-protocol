@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Remove many records of one namespace as one operation: the batch delete route's body
- *   and ctx.workspace.deleteRecords (services/extension/workspace.ts). Moved unchanged out of
+ *   and ctx.workspace.deleteRecords (services/extension/internal/workspace.ts). Moved unchanged out of
  *   services/workspace/tool-ops.ts when that file reached the line ceiling; it re-exports every name,
  *   so no importer changes.
  * @structure BATCH_DELETE_MAX · DeleteRecordsBatchArgs · DeleteRecordsBatchData · deleteRecordsBatchOp() ·

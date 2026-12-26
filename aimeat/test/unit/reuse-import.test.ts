@@ -35,10 +35,10 @@ const { loadConfig } = await import('../../src/config.js');
 const { callerFromAuth } = await import('../../src/services/caller-context.js');
 const { listReceipts } = await import('../../src/services/reuse/receipts.js');
 const { setThisNodeId } = await import('../../src/utils/gaii.js');
-const { forgetCatalogueAnswers } = await import('../../src/services/reuse/catalogues.js');
-const { findMaterial } = await import('../../src/services/reuse/find.js');
+const { forgetCatalogueAnswers } = await import('../../src/services/reuse/internal/catalogues.js');
+const { findMaterial } = await import('../../src/services/reuse/internal/find.js');
 const { importMaterial } = await import('../../src/services/reuse/import.js');
-const { partInWords } = await import('../../src/services/reuse/import-steps.js');
+const { partInWords } = await import('../../src/services/reuse/internal/import-steps.js');
 
 const CSV = 'https://files.example.org/rent.csv';
 const JSON_FILE = 'https://files.example.org/rent.json';

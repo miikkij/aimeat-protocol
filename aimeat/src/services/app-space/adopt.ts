@@ -55,9 +55,9 @@ import { builderRung, spaceCaller, spaceRefusalFor } from './access.js';
 import {
   findAdoptSources, spacePathFor, manifestKeyOf, pubAddressesIn, ownersOwn, replaceAddresses, replaceLeadingAddress,
   type AdoptFound, type AdoptSource,
-} from './adopt-sources.js';
-import { adoptReaderOf, copyRefusal, manifestDeleteRefusal, releaseRefusal } from './adopt-access.js';
-import { copyFileIntoSpace, sameStoredBytes } from './copy-file.js';
+} from './internal/adopt-sources.js';
+import { adoptReaderOf, copyRefusal, manifestDeleteRefusal, releaseRefusal } from './internal/adopt-access.js';
+import { copyFileIntoSpace, sameStoredBytes } from './internal/copy-file.js';
 import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from './prefixes.js';
 import { secretInSpaceValue, storeSpaceKey } from './memory.js';
 import { APP_SPACE_MAX_PARTS, audienceOfPart, type AppSpacePart, type AppSpaceParts } from '../data-map/app-space-parts.js';

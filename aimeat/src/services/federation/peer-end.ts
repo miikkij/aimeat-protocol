@@ -30,10 +30,10 @@ import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { forgetPeer } from '../peer/origin.js';
 import { peerKeyCache } from './helpers.js';
-import { endOpenWorkWith } from './open-work.js';
+import { endOpenWorkWith } from './internal/open-work.js';
 import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './peer-actions.js';
 import { reloadPeers } from './peer-reload.js';
-import { removeExpiringReplicas, settleReplicas } from './peer-replicas.js';
+import { removeExpiringReplicas, settleReplicas } from './internal/peer-replicas.js';
 import { deleteRemoteTemplates } from './remote-templates.js';
 import { isHomePeer } from './tiers.js';
 

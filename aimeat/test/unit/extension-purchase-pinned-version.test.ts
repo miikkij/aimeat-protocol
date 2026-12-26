@@ -2,7 +2,7 @@
  * @file test/unit/extension-purchase-pinned-version.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description ctx.buy (services/extension/purchase.ts) under a contract that is pinned to an interface version
+ * @description ctx.buy (services/extension/internal/purchase.ts) under a contract that is pinned to an interface version
  *   of the seller's app tool. The purchase ran the tool's binding of today, so a seller's next version changed
  *   what the contract gave, and a tool with no binding left could not be bought under a contract that works on
  *   every other surface. In process on SQLite, with the real metered decision.
@@ -21,7 +21,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { registerPaymentHandler } from '../../src/commerce/payment-handlers.js';
 import { testMoneyPaymentHandler } from '../../src/commerce/test-money-handler.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { buyForExtension } from '../../src/services/extension/purchase.js';
+import { buyForExtension } from '../../src/services/extension/internal/purchase.js';
 import { ensureInterfaceVersion } from '../../src/services/app/tool-interfaces.js';
 import { changeEntitlement, createEntitlement, readContractForCall } from '../../src/services/metered/entitlements.js';
 

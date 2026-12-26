@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the law still asks of an owner's apps, for the owner and their AI
- *   (services/app/compliance-check.ts):
+ *   (services/app/internal/compliance-check.ts):
  *
  *   GET /v1/apps/:owner/:filename/compliance   one app's open matters and the prompt for the owner's AI
  *   GET /v1/compliance/apps                    every app of the caller's account with something open

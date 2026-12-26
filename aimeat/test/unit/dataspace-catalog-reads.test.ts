@@ -18,7 +18,7 @@ import { invalidateDatasetFacts } from '../../src/services/datapackage/catalogue
 import { putOffering, type Offering } from '../../src/services/exchange/market.js';
 import { catalogPage, datasetFor } from '../../src/services/dataspace/catalog.js';
 import { datasetIdOf } from '../../src/services/dataspace/contract.js';
-import { ensureParticipantParty, participantParties } from '../../src/services/dataspace/participant.js';
+import { ensureParticipantParty, participantParties } from '../../src/services/dataspace/internal/participant.js';
 
 const NODE = 'unit-dspcat-001';
 const WHO = { id: 'did:web:buyer.example', method: 'dcp' as const };

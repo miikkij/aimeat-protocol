@@ -29,13 +29,13 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => ({
   ...(await orig<object>()),
   peerFetch: async (url: string, init: { body: string }) => answer({ url, body: JSON.parse(init.body) as Record<string, unknown> }),
 }));
-vi.mock('../../src/services/federation/member-act/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
+vi.mock('../../src/services/federation/member-act/internal/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
 vi.mock('../../src/services/identity/person-store.js', async (orig) => ({ ...(await orig<object>()), homeLogOf: async () => ({ id: undefined }) }));
 vi.mock('../../src/services/usage/usage-buffer.js', async (orig) => ({ ...(await orig<object>()), recordUsageCall: (r: Record<string, unknown>) => { usage.push(r); } }));
 
 const { forwardToolCall } = await import('../../src/services/federation/member-act/forward.js');
 const { signReceipt, inputHash } = await import('../../src/services/federation/member-act/wire.js');
-const { USE_BUDGET_KEY } = await import('../../src/services/federation/member-act/pacing.js');
+const { USE_BUDGET_KEY } = await import('../../src/services/federation/member-act/internal/pacing.js');
 const { withMemberMoney } = await import('../../src/services/federation/member-act/money.js');
 const { peerRegistry } = await import('../../src/services/peer/registry.js');
 const { updateRecord } = await import('../../src/services/record-cas.js');

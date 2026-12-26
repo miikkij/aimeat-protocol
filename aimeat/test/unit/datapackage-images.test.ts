@@ -5,7 +5,7 @@
  *   v1.0.0 -- 2026-08-17 -- Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { linkSourceImages, isImageColumn } from '../../src/services/datapackage/images.js';
+import { linkSourceImages, isImageColumn } from '../../src/services/datapackage/internal/images.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

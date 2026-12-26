@@ -214,7 +214,7 @@ export async function ageRuns(storage: Storage, days: number, now = Date.now()):
   }
 }
 
-/** Mark the runs a removed agent started (services/agent/forget-owner-records.ts). `before`: those started since stay as they are. */
+/** Mark the runs a removed agent started (services/agent/internal/forget-owner-records.ts). `before`: those started since stay as they are. */
 export async function forgetRunsOf(storage: Storage, owner: string, principal: string, before?: string): Promise<void> {
   for (const row of await storage.listMemoryMeta(owner, { prefix: RUN_PREFIX, archived: 'include' })) {
     if (await starterOf(storage, owner, row) !== principal) continue;

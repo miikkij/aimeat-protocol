@@ -2,7 +2,7 @@
  * @file test/unit/schema-locks-shown.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Which node-wide lock rows the list shows (services/schema-lock/shown.ts), over rows as an
+ * @description Which node-wide lock rows the list shows (services/schema-lock/internal/shown.ts), over rows as an
  *   older version stored them: with the real store, on SQLite.
  *
  *   The rows an older node can hold: the seeder's under an earlier node id, a reserved name's, the
@@ -18,7 +18,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { locksShownTo } from '../../src/services/schema-lock/shown.js';
+import { locksShownTo } from '../../src/services/schema-lock/internal/shown.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { SchemaRecord, Storage } from '../../src/storage/interface.js';
 

@@ -32,7 +32,7 @@
  *   v1.0.0 — 2026-11-20 — Initial.
  */
 
-/** The declaration of a page whose owner chose no AI part: a presentation (services/app/ai-path-step.ts reads it). */
+/** The declaration of a page whose owner chose no AI part: a presentation (services/app/internal/ai-path-step.ts reads it). */
 export const AI_PATH_NONE_META = '<meta name="aimeat-ai-path" content="none">';
 
 /** The core section: read by every Atelier build, right after "Data, in short". */

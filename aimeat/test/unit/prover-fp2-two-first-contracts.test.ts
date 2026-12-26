@@ -15,14 +15,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async () => ({ ok: true })),
     later: () => undefined,
 }));
 const booked: string[] = [];
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async (_deps: unknown, n: { agreementId?: string }) => { booked.push(String(n.agreementId)); }),
 }));
 
@@ -38,8 +38,8 @@ import { partyRefOf } from '../../src/services/parties/contract.js';
 import { datasetIdOf, offerIdOf } from '../../src/services/dataspace/contract.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { approveNegotiation, declineNegotiation } from '../../src/services/dataspace/owner.js';
-import { dataspacePartyName } from '../../src/services/dataspace/participant.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { dataspacePartyName } from '../../src/services/dataspace/internal/participant.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

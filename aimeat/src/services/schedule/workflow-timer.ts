@@ -15,7 +15,7 @@
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
-import type { ScheduleWriteCaller } from './write-types.js';
+import type { ScheduleWriteCaller } from './internal/write-types.js';
 import type { WorkflowDef } from '../../models/workflow-schemas.js';
 import { getWorkflow } from '../workflow/store.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';

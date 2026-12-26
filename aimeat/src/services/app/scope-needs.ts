@@ -114,7 +114,7 @@ export const DATAPACKAGE_READ_RULE = 'datapackage-read';
 export const DATAPACKAGE_LIST_RULE = 'datapackage-list';
 /**
  * A call of an extension whose scripts read files or publish packages with the caller's permissions
- * (services/extension/caller-scope-ask.ts). The scripts are not in the app's code, so the once-only step
+ * (services/extension/internal/caller-scope-ask.ts). The scripts are not in the app's code, so the once-only step
  * finds these needs itself (services/extension/caller-scope-keep.ts) and passes them as `found`.
  */
 export const EXTENSION_CALLER_RULE = 'extension-caller';

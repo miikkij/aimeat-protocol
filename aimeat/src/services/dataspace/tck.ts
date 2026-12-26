@@ -25,7 +25,7 @@
  * @version-history
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.6).
  */
-import { offerOf } from './policy.js';
+import { offerOf } from './internal/policy.js';
 
 /** The owner the TCK's records are filed under: a service name, never an account. */
 export const TCK_OWNER = 'dsp-tck';

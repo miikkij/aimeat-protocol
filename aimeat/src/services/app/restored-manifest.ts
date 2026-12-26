@@ -28,7 +28,7 @@ import { designSpecStamp, readAppDesignSpec, type AppDesignSpecStamp } from './d
 import { parseLegalInput } from './legal.js';
 import { accountOf } from './members.js';
 import { readAppRoadmap } from './roadmap.js';
-import { parseStatementFacts } from './accessibility-statement.js';
+import { parseStatementFacts } from './internal/accessibility-statement.js';
 import { parseAppScopes } from '../protected-resource.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { stampFor } from '../data-map/data-map-check.js';

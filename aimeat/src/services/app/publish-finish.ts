@@ -54,7 +54,7 @@ export const ATELIER_DESKTOP_SIZES = inWords(ATELIER_SIZES.filter(s => s.form ==
 export const ATELIER_SCREENSHOT_SIZES = inWords(ATELIER_SIZES.slice(0, 2).map(label));
 
 /**
- * Which of the four owed items an app owes, by its level: the rule services/app/owed-gate.ts
+ * Which of the four owed items an app owes, by its level: the rule services/app/internal/owed-gate.ts
  * enforces from an app's second version, in words.
  */
 export const OWED_BY_LEVEL = 'the design spec always; the data map when the app keeps data (it declares no '

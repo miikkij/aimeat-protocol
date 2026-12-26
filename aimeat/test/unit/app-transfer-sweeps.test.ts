@@ -19,7 +19,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { sweepLegalHold, remindAppsInCustody } from '../../src/services/app/transfer/sweeps.js';
-import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/steps.js';
+import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/internal/steps.js';
 import { persistEntitlement, readContractForCall, type MeteredEntitlement } from '../../src/services/metered/entitlements.js';
 
 const SQLITE_PATH = `./test/.app-transfer-sweeps-${process.pid}.db`;

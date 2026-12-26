@@ -21,7 +21,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord } from '../../../storage/interface.js';
-import { buildDescriptor, signAttestation, type AttestationDoc } from './package-attestation.js';
+import { buildDescriptor, signAttestation, type AttestationDoc } from './internal/package-attestation.js';
 import { logger } from '../../../utils/logger.js';
 
 /** This node's signed statement about one package version, or undefined when it has no key. */

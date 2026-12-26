@@ -24,7 +24,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-context.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';
-import { appCompliance, ownAppsCompliance, compliancePrompt, matterPrompt, type ComplianceReader } from './compliance-check.js';
+import { appCompliance, ownAppsCompliance, compliancePrompt, matterPrompt, type ComplianceReader } from './internal/compliance-check.js';
 import { holdsComplianceWord } from '../compliance/docs-access.js';
 import { resolveIdentity, isForeignPrincipal } from '../../utils/gaii.js';
 import { bareOwner } from './members.js';

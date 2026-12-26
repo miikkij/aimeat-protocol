@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Proof run 2 on portion 47, unit FU: the marks `lapsed` and `revoked` in the order cleanup, then removal
  *   under another id with the same key (services/peer/origin.ts), and a holder's revocation of a credential that
- *   was made again with the same serial and a later end (services/federation/publications/chain-record.ts).
+ *   was made again with the same serial and a later end (services/federation/publications/internal/chain-record.ts).
  * @usage node node_modules/vitest/vitest.mjs run test/unit/prover-fu2-marks-and-chains.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 47).

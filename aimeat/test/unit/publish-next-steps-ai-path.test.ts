@@ -8,7 +8,7 @@
  *   v1.0.0 — 2026-11-20 — Initial (wish-atelier-ohjaa-teko-lykiihdytykseen-skilli-suora-kirjoitus-ja).
  */
 import { describe, it, expect } from 'vitest';
-import { aiPathStep, declaresNoAiPath } from '../../src/services/app/ai-path-step.js';
+import { aiPathStep, declaresNoAiPath } from '../../src/services/app/internal/ai-path-step.js';
 import { ATELIER_AI_PATH_SECTION, AI_PATH_SECTION, APP_TOOLS_SECTION, AI_PATH_NONE_META } from '../../src/services/builder/internal/atelier-ai-path.js';
 import { atelierPlatformIds, atelierPlatformPiece } from '../../src/services/builder/atelier-platform.js';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';

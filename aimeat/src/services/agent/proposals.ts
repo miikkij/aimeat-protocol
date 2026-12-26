@@ -122,10 +122,10 @@ import { withKeyLock } from '../signals/signal-service.js';
 import { crewDefWarnings, type CrewDefWarning } from '../crews/def-warnings.js';
 import { TASK_START_FLOOR } from './task-rules.js';
 import { offerSignalError, withDefaultOffer } from './default-offer.js';
-import { checkProposalDefinition, pickCrewValidator, type ProposalDefCheck } from './proposal-def-check.js';
-import { checkProposalScopes, mergeCounted, scopeCheckWarnings, type ProposalScopeCheck } from './proposal-scope-check.js';
+import { checkProposalDefinition, pickCrewValidator, type ProposalDefCheck } from './internal/proposal-def-check.js';
+import { checkProposalScopes, mergeCounted, scopeCheckWarnings, type ProposalScopeCheck } from './internal/proposal-scope-check.js';
 import { browserDomainsError } from '../crews/browser-domains.js';
-import { withInvitesSentence } from './invites.js';
+import { withInvitesSentence } from './internal/invites.js';
 import { isValidCron } from '../schedule/gate.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { serviceNameRefusal } from '../operator-services/service-key.js';
@@ -170,7 +170,7 @@ export function proposalApprovalUrl(baseUrl: string, proposalId?: string): strin
  * names the address, because "in your profile under Agents" left an agent with nothing to hand
  * over and a person with a page to look for. When the proposal's permissions cover organism:invite,
  * the answer says that the agent may invite people and that an invitation can create an account
- * (services/agent/invites.ts), so the person reads it before approving.
+ * (services/agent/internal/invites.ts), so the person reads it before approving.
  */
 export function proposalNextStep(
   displayName: string, approvalUrl: string, alreadyWaiting: boolean, scopes?: readonly string[],
@@ -800,7 +800,7 @@ export async function listProposals(ctx: ProposalContext, owner: string): Promis
     .sort((a, b) => (b.proposed_at ?? '').localeCompare(a.proposed_at ?? ''));
 }
 
-/** Mark the waiting proposals of a removed agent (AgentProposal.proposer_removed; services/agent/forget-agent-grants.ts). */
+/** Mark the waiting proposals of a removed agent (AgentProposal.proposer_removed; services/agent/internal/forget-agent-grants.ts). */
 export async function forgetProposer(ctx: ProposalContext, owner: string, gaii: string): Promise<void> {
   const theirs = (p: AgentProposal | null) => p?.state === 'proposed' && p.proposed_by === gaii && !p.proposer_removed;
   for (const p of await listProposals(ctx, owner)) {

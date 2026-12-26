@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E for the content checks on the package writes (aimeat-apps bundles/RELEASE.md V1,
- *   services/packages/compose/package-validate.ts):
+ *   services/packages/compose/internal/package-validate.ts):
  *     - POST /v1/packages with dry_run and content the install refuses (an unknown dependency, an
  *       extension manifest that does not build) answers 200 ok:false naming each component, and writes
  *       nothing (GET answers 404). A component of type "bogus" is refused on the JSON routes by the

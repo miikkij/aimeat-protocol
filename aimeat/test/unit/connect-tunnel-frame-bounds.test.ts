@@ -29,8 +29,8 @@ vi.mock('../../src/auth/middleware.js', () => ({ credentialRevoked: async () => 
 
 const { ConnectTunnelManager } = await import('../../src/services/connect-tunnel.js');
 const { SPACE_SUBSCRIPTIONS_MAX } = await import('../../src/services/connect-tunnel/wire.js');
-const { HomeConnection } = await import('../../src/services/home-link/connection.js');
-const { encodeFrame } = await import('../../src/services/home-link/frames.js');
+const { HomeConnection } = await import('../../src/services/home-link/internal/connection.js');
+const { encodeFrame } = await import('../../src/services/home-link/internal/frames.js');
 
 const config = {
   nodeId: 'node', port: 0,

@@ -11,7 +11,7 @@
  *   resolve the instance and ITS secrets, build the context. The scheduler road had all seven; the
  *   workflow road was about to grow a second copy of them. This node has already paid for that shape
  *   once — four hand-built sandbox contexts, each missing a different guard, five findings in the
- *   August 2026 audit — which is why `services/extension/ctx.ts` exists and why the layer above it
+ *   August 2026 audit — which is why `services/extension/internal/ctx.ts` exists and why the layer above it
  *   should not be re-derived either.
  *
  *   THE ONE RULE THAT MAKES AN UNATTENDED CALL SAFE: it must be the OWNER'S OWN EXTENSION. A system
@@ -69,7 +69,7 @@
  *     recipientGaii, which it never read (coherence review remark 4).
  *   2026-11-21 -- An action marked `decision: person` is refused PERSON_DECIDES with the address where
  *     the person makes it: a schedule, a workflow step or any other unattended run does not
- *     (services/extension/person-decision.ts).
+ *     (services/extension/internal/person-decision.ts).
  *   v1.12.0 -- 2026-11-09 -- ctx.changed on an unattended run: without owners it tells the installer.
  *   v1.11.0 -- 2026-11-08 -- One label trail per run, shared by the row calls, ctx.files and
  *     ctx.datapackage: a package the run publishes keeps the labels of what it read, and the result
@@ -126,15 +126,15 @@ import { saverAuthority } from '../workflow/trigger-authority.js';
 import { functionListNote, listedRights } from '../workflow/step-authority.js';
 import type { ActsFor } from './acts-for-keep.js';
 import { executeExtensionAction } from './runtime.js';
-import { trackMemoryAccess } from './runtime-tracking.js';
+import { trackMemoryAccess } from './internal/runtime-tracking.js';
 import type { ExtensionCtx } from './runtime.js';
-import { buildExtensionCtx, buildExtensionNotify, buildExtensionEmail, sandboxLimits } from './ctx.js';
+import { buildExtensionCtx, buildExtensionNotify, buildExtensionEmail, sandboxLimits } from './internal/ctx.js';
 import { buildExtensionChanged } from '../extension-live/changed.js';
 import { capabilitiesOfRecord } from './capability-declaration.js';
-import type { ExtensionCtxDeps } from './ctx.js';
-import { makeExtensionFiles } from './files.js';
-import { attachExtensionPerson } from './person-data.js';
-import { buildUnattendedExtensionWorkspace } from './workspace-rows.js';
+import type { ExtensionCtxDeps } from './internal/ctx.js';
+import { makeExtensionFiles } from './internal/files.js';
+import { attachExtensionPerson } from './internal/person-data.js';
+import { buildUnattendedExtensionWorkspace } from './internal/workspace-rows.js';
 import { makeExtensionDataPackage } from '../datapackage/ext-capability.js';
 import { makeLabelTrail } from '../datapackage/label-trail.js';
 import { makeReadTrail, type RunRead } from './read-trail.js';
@@ -146,7 +146,7 @@ import type { EmailService } from '../email.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { logger } from '../../utils/logger.js';
 import { isPersonDecision, personDecidesText, PERSON_DECIDES } from './decision-mark.js';
-import { wherePersonDecides } from './decision-where.js';
+import { wherePersonDecides } from './internal/decision-where.js';
 
 export interface SystemRunDeps {
     storage: Storage;
@@ -339,7 +339,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     const action = ext.actions.find(a => a.id === actionId);
     if (!action) throw new Error(`Action "${actionId}" not found in extension "${extensionName}"`);
     // The person's own decision (`decision: person`) is never made with nobody present: the run is
-    // refused with the address where the person makes it (services/extension/person-decision.ts).
+    // refused with the address where the person makes it (services/extension/internal/person-decision.ts).
     if (isPersonDecision(action)) {
         const where = await wherePersonDecides(config, storage, ext);
         throw Object.assign(new Error(`${PERSON_DECIDES}: ${personDecidesText(ext.name, actionId, where, 'a run with nobody present does not make it')}`), { code: PERSON_DECIDES });

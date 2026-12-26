@@ -6,7 +6,7 @@
  *   whose card says it is for that, and not a part whose "do not use when" happens to hold the
  *   same words. The two cards here are the first two real parts, a general one and a showpiece.
  *
- *   THE SIGN (src/services/cultivar/sign.ts): when an app has a reason for a harvest reading. The
+ *   THE SIGN (src/services/cultivar/internal/sign.ts): when an app has a reason for a harvest reading. The
  *   rules that are easiest to get wrong are the ones that say what is NOT a sign: use without the
  *   owner's word, the owner's word without use, and an app too young to have weeks to show.
 
@@ -19,7 +19,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { scoreCard, situationWords, wordsMatch, type SearchableCard } from '../../src/services/cultivar/search.js';
-import { removalBetween, signFrom, usedIn, SIGN_RULES, type SignInputs } from '../../src/services/cultivar/sign.js';
+import { removalBetween, signFrom, usedIn, SIGN_RULES, type SignInputs } from '../../src/services/cultivar/internal/sign.js';
 
 const ZIP: SearchableCard = {
   name: 'zip-read',

@@ -22,7 +22,7 @@
  *   2026-12-12 — ScheduledJobRecord.type and ExecutionLogEntry.type take `function` (AI functions phase 2).
  *   2026-11-29 — OrganismRecord.joinApps: the apps that may bring their signed-in person into the
  *     organism (migration 0139; services/organism/operations/app-join.ts).
- *   2026-11-21 — An extension action's `decision: 'person'` (services/extension/person-decision.ts).
+ *   2026-11-21 — An extension action's `decision: 'person'` (services/extension/internal/person-decision.ts).
  *   2026-11-13 — A comment names services/cortex/activation.ts, where the cortex activation moved
  *     (structure programme 2026-11, unit 4).
  *   v1.17.0 — 2026-11-12 — OrganismRecord.accessRequests ('on' | 'off', unset reads 'on') and
@@ -480,7 +480,7 @@ export interface ExtensionRecord {
      * `person`: the action is the person's own decision (a moderation act, a sale accept, a bid
      * commit). An agent's or an ecosystem app's call waits for the person's one-press approval, a run
      * with nobody present is refused, and an app tool manifest may not bind it
-     * (services/extension/person-decision.ts). Absent: every caller runs it as before.
+     * (services/extension/internal/person-decision.ts). Absent: every caller runs it as before.
      */
     decision?: 'person';
     /**

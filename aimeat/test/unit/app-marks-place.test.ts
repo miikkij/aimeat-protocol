@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 77).
  */
 import { describe, expect, it } from 'vitest';
-import { appCompliance } from '../../src/services/app/compliance-check.js';
+import { appCompliance } from '../../src/services/app/internal/compliance-check.js';
 import { applyServeMarks, type ServeMarksSpec } from '../../src/services/app/serve-marks.js';
 import { stripServedMarks } from '../../src/services/app/serve-marks-strip.js';
 import { badgeSnippet } from '../../src/utils/app-badge.js';

@@ -44,7 +44,7 @@
  *   2026-12-12 — chargeSaved puts the renewal's reference in the payment's metadata (aimeat_renewal), beside
  *     its description, so the seller's Stripe names the package and the buyer it renewed.
  *   2026-12-01 — sellerKeyMode: whether the seller's stored key charges in Stripe's test mode
- *     (commerce/product-sale.ts, services/app/sale-readiness.ts).
+ *     (commerce/product-sale.ts, services/app/internal/sale-readiness.ts).
  *   2026-10-30 — A credit card payment on a seller's own Stripe account, which only that seller
  *     attests, no longer records the buyer as an adult by itself: the buyer confirms it with one press
  *     (recordCreditCardAdult → commerce/card-adult-ask.ts). A payment on an operator's own account

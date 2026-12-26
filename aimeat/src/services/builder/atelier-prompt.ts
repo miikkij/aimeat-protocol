@@ -31,7 +31,7 @@
  *   v1.53.0 — 2026-12-24 — ADDITIVE: the section "The data model comes before the code" (part `patterns`),
  *     its line in "Data, in short", and records and detail in the catalogue (atelier-data-model.ts).
  *   v1.60.0 — 2026-12-21 — ADDITIVE: Finishing gains "The accessibility statement": the keyboard
- *     walk's findings set as format statement (services/app/accessibility-statement.ts).
+ *     walk's findings set as format statement (services/app/internal/accessibility-statement.ts).
  *   v1.59.1 — 2026-12-21 — The app component's summary names the sign-in card's own button and
  *     signInWhy (kit 0.77.0); the words it quoted changed.
  *   v1.59.0 — 2026-12-20 — ADDITIVE: Finishing gains "The keyboard", the keyboard walk before publish

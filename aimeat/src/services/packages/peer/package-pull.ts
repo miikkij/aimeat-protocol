@@ -99,7 +99,7 @@ import { parseZip, ZipValidationError, type ParsedPackage } from '../compose/pac
 import { installSetRepositories } from '../../install/set-trust.js';
 import {
     verifyAttestation, verifyComponentDigests, verifyComponentMetadata, type AttestationDoc,
-} from './package-attestation.js';
+} from './internal/package-attestation.js';
 import { importParsedPackage } from '../compose/package-import.js';
 import { getPackageFor } from '../compose/package-read.js';
 import { ownCopyGroupId, isCopyFrom } from './package-own-copy.js';

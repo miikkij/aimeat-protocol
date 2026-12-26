@@ -32,7 +32,7 @@
  *   v2.5.0 — 2026-11-26 — The writes refuse an operator service's agent unless its entry's prefixes cover
  *     `calibrator.` (services/operator-services/write-fence.ts).
  *   v2.4.0 — 2026-11-19 — The handlers' work moved unchanged to services/calibrator/projects.ts and
- *     the templates to services/calibrator/templates.ts, which the MCP tool aimeat_calibrator runs.
+ *     the templates to services/calibrator/internal/templates.ts, which the MCP tool aimeat_calibrator runs.
  *     Each route admits the owner in person as before, and now also the owner's agent holding
  *     memory:read-as-owner (a change: and memory:write-as-owner), working on the owner's records
  *     (feature audit 2026-11-19, 4.4 item 5).

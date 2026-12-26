@@ -31,7 +31,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import {
     buildDescriptor, signAttestation, attestationSignString, type AttestationDoc,
-} from '../../src/services/packages/peer/package-attestation.js';
+} from '../../src/services/packages/peer/internal/package-attestation.js';
 import { buildZip, parseZip } from '../../src/services/packages/compose/package-zip.js';
 
 let served: Buffer = Buffer.alloc(0);

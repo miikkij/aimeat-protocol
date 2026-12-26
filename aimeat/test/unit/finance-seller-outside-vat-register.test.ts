@@ -27,7 +27,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { createCompany, updateCompany } from '../../src/services/company/company-service.js';
 import { buildFinvoiceXml } from '../../src/services/finance/finvoice.js';
 import { renderInvoicePdf } from '../../src/services/finance/invoice-pdf.js';
-import { renderQuotePdf } from '../../src/services/quotes/quote-pdf.js';
+import { renderQuotePdf } from '../../src/services/quotes/internal/quote-pdf.js';
 import { draftInvoice, patchDraft } from '../../src/services/finance/invoice-requests.js';
 import { createCreditNote, send } from '../../src/services/finance/invoice-service.js';
 import { draftQuote, patchQuote, quoteOfferView } from '../../src/services/quotes/quote-requests.js';

@@ -31,7 +31,7 @@ import { sellerIsProvider } from '../metered/coordinate.js';
 import { listAllEntitlements, type MeteredEntitlement } from '../metered/entitlements.js';
 import { recordSecurityIncident, securityIncidentsOfType, securityOwner } from '../security-incident.js';
 import type { Offering } from './market.js';
-import { offeringNamesItsSource } from './offering-source.js';
+import { offeringNamesItsSource } from './internal/offering-source.js';
 
 export const OFFERING_SOURCE_INCIDENT_TYPE = 'exchange_offering_source';
 /** How many findings the incident spells out; the rest are counted. */

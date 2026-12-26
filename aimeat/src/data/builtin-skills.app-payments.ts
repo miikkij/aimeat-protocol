@@ -13,7 +13,7 @@
  *   extension, and a test that accepted the owner's own demo path on the live address.
  *
  *   The facts come from services/app/products.ts and commerce/product-sale.ts (one thing sold once),
- *   services/app/sale-readiness.ts (the check), commerce/membership-sale.ts and
+ *   services/app/internal/sale-readiness.ts (the check), commerce/membership-sale.ts and
  *   static/sdk-libs/iam/membership.js (a membership), commerce/subscriptions.ts (a plan of the app's
  *   extension) and static/sdk-libs/commerce/ (the calls). test/unit/app-payments-guide.test.ts holds
  *   every AIMEAT.commerce and AIMEAT.iam.membership call named here to the libraries' own source.

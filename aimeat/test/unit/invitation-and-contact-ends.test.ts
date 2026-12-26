@@ -28,7 +28,7 @@ import { hashInviteToken, inviteEmailHash, updateEmailInvitation } from '../../s
 import { InvitationUse } from '../../src/services/invitation/use.js';
 import { invitedRecoveryAddress } from '../../src/services/recovery-address.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { sweepAfterCommit } from '../../src/services/owner/erasure-sweeps.js';
+import { sweepAfterCommit } from '../../src/services/owner/internal/erasure-sweeps.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { ensureContact, removeOutboundContact, sendOutbound } from '../../src/services/outbound/outbound-service.js';
 

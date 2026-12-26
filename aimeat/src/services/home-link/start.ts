@@ -15,7 +15,7 @@ import { runAsNode } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { startFolderWatch, stopFolderWatch } from '../folder-share/home.js';
 import { forgetLinkedAccount } from './home-account.js';
-import { HomeHub, type HubDeps } from './hub.js';
+import { HomeHub, type HubDeps } from './internal/hub.js';
 import { leaveIfJoined, resumeHomeLink, stopHomeLink } from './join.js';
 import { endHomeComputer, forgetHomeComputersOf, settleHomePeers } from './ops.js';
 import { registerHomeLinks } from './registry.js';

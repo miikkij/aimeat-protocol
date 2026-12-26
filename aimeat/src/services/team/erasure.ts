@@ -15,7 +15,7 @@
  *   Only fields that hold an account are read. A text somebody wrote stays as it was written.
  *
  *   Called twice by services/owner: in the erasure's transaction, and after the commit up to a line, for
- *   what another request wrote meanwhile (owner/erasure-sweeps.ts).
+ *   what another request wrote meanwhile (owner/internal/erasure-sweeps.ts).
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, pseudonym);
  * @version-history

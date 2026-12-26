@@ -21,7 +21,7 @@
  *   an underscore that rule does not read. A match whose body has fewer than six distinct
  *   characters is a placeholder (`sk-xxxxxxxx…`) and passes.
  *
- *   BUILT HTML WARNS, as every page-code check does (services/app/page-code-lint.ts): a page can
+ *   BUILT HTML WARNS, as every page-code check does (services/app/internal/page-code-lint.ts): a page can
  *   build markup from its own constants or numbers and be right. It speaks only when three things
  *   hold together: the page writes a value that is not a plain string literal into innerHTML,
  *   outerHTML, insertAdjacentHTML or document.write; the page reads something from outside itself

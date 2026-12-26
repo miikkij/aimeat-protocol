@@ -41,7 +41,7 @@ vi.mock('../../src/utils/peer-fetch.js', () => ({
   },
 }));
 vi.mock('../../src/services/signed-node-request.js', async (orig) => ({ ...(await orig<object>()), signNodeRequest: async () => ({ 'x-signature': 'sig' }) }));
-vi.mock('../../src/services/federation/member-act/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
+vi.mock('../../src/services/federation/member-act/internal/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
 vi.mock('../../src/services/identity/person-store.js', async (orig) => ({ ...(await orig<object>()), homeLogOf: async () => ({ id: undefined }) }));
 vi.mock('../../src/services/federation/work/requester.js', async (orig) => ({ ...(await orig<object>()), workSpentToday: async () => 0 }));
 vi.mock('../../src/services/federation/member-act/memberships.js', async (orig) => ({ ...(await orig<object>()), recordMemberships: async () => {} }));
@@ -49,7 +49,7 @@ vi.mock('../../src/services/usage/usage-buffer.js', async (orig) => ({ ...(await
 vi.mock('../../src/services/federation/member-act/wire.js', async (orig) => ({ ...(await orig<object>()), receiptValid: async () => true }));
 
 const { forwardToolCall } = await import('../../src/services/federation/member-act/forward.js');
-const { USE_BUDGET_KEY } = await import('../../src/services/federation/member-act/pacing.js');
+const { USE_BUDGET_KEY } = await import('../../src/services/federation/member-act/internal/pacing.js');
 const { utcDayOf } = await import('../../src/services/federation/member-act/use-counter.js');
 const { updateRecord } = await import('../../src/services/record-cas.js');
 

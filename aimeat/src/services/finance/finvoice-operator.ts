@@ -61,13 +61,13 @@ import { redactKeyShaped } from '../../utils/redact-credentials.js';
 import { originalNumberOf } from './credit-notes.js';
 import { FinanceError } from './errors.js';
 import { buildFinvoiceXml } from './finvoice.js';
-import { maventaOperator, MAVENTA_PRODUCTION_URL } from './finvoice-operator-maventa.js';
-import type { FinvoiceOperator } from './finvoice-operator-types.js';
-import { sharedAccountBlocker } from './shared-einvoice-account.js';
+import { maventaOperator, MAVENTA_PRODUCTION_URL } from './internal/finvoice-operator-maventa.js';
+import type { FinvoiceOperator } from './internal/finvoice-operator-types.js';
+import { sharedAccountBlocker } from './internal/shared-einvoice-account.js';
 import { openCompanyEinvoiceAccount, ownAccountPossible } from '../company/company-einvoice-account.js';
 import { CompanyError } from '../company/company-service.js';
 
-export type { FinvoiceOperator } from './finvoice-operator-types.js';
+export type { FinvoiceOperator } from './internal/finvoice-operator-types.js';
 
 // ── Mock adapter (tests + local dev) ─────────────────────────────────────────
 

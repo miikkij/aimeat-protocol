@@ -52,7 +52,7 @@ import { emitChange } from '../../event-bus.js';
 import { readNodeCard } from '../../node/card.js';
 import { deriveNodeMlDsaKey } from '../../../auth/node-pq-key.js';
 import { checkNodeRequest } from '../../signed-node-request.js';
-import { bodyHash, nextTry, sendToHub, type AgreementDeps } from './agreement-send.js';
+import { bodyHash, nextTry, sendToHub, type AgreementDeps } from './internal/agreement-send.js';
 import { closeHandoverQuestion } from './handover-ask.js';
 import { getHubNetwork } from './store.js';
 import { newcomerKeyRefusal } from './node-keys.js';
@@ -66,7 +66,7 @@ import {
   type AgreementRecord, type AgreementSettlement, type NetworkAgreement, type SignedAgreement, type SignedEnd,
 } from './agreement.js';
 
-export type { AgreementDeps } from './agreement-send.js';
+export type { AgreementDeps } from './internal/agreement-send.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');

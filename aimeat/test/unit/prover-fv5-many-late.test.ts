@@ -13,7 +13,7 @@ vi.mock('../../src/utils/peer-fetch.js', async () => (await import('./federation
 
 import type { UsageCallRecord } from '../../src/storage/interface.js';
 import { listWorkSettlements, runWorkSettlement } from '../../src/services/federation/work/settlement.js';
-import { keepPeriodState } from '../../src/services/federation/work/settlement-records.js';
+import { keepPeriodState } from '../../src/services/federation/work/internal/settlement-records.js';
 import { closeServers, link, makeServer, type Server } from './federation-work-pair.js';
 
 const DAY = 86_400_000;

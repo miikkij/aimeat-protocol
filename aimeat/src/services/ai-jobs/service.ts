@@ -779,7 +779,7 @@ export class AiJobService implements AiJobStarter {
      * process finds the stored job gone (run-gate.ts stillHeld). Answers how many jobs it let go.
      *
      * `queuedUpTo`: a job started later stays. The name is free from the erasure's commit, so it is the
-     * job of the next holder of the name (services/owner/erasure-sweeps.ts lineAfterCommit).
+     * job of the next holder of the name (services/owner/internal/erasure-sweeps.ts lineAfterCommit).
      */
     async dropAccountJobs(ownerGhii: string, queuedUpTo?: string): Promise<number> {
         const account = ownerGhiiOf(ownerGhii);

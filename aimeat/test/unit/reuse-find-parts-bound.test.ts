@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 70, F-ff406441fb).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { bestFirst, REUSE_FIND_PARTS_MAX } from '../../src/services/reuse/find.js';
+import { bestFirst, REUSE_FIND_PARTS_MAX } from '../../src/services/reuse/internal/find.js';
 import type { ReuseItem } from '../../src/services/reuse/contract.js';
 import { purposeQuery } from '../../src/services/discovery/purpose-match.js';
 

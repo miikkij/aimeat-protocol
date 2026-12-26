@@ -54,7 +54,7 @@ import { logger } from './logger.js';
 /**
  * How much of one answer this node reads from a service outside it that a person, or code acting
  * for them, chose to call: a read from a connected account (services/connections/read.ts), an
- * extension's ctx.fetch (services/extension/ctx.ts) and a decision provider's answer
+ * extension's ctx.fetch (services/extension/internal/ctx.ts) and a decision provider's answer
  * (services/decide/internal/systemone-client.ts). One number, so the three cannot drift apart; 4 MB is the
  * ceiling the connection read had first.
  */

@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import vm from 'node:vm';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
+import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { executeExtensionAction } from '../../src/services/extension/runtime.js';
 import { loadConfig } from '../../src/config.js';
 import type { ExamplePackageDef } from '../../src/data/example-packages.js';

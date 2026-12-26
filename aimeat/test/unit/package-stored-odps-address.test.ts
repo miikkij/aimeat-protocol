@@ -22,7 +22,7 @@ import { createPackageGroup, addPackageVersion, nextPackageVersion } from '../..
 import { importParsedPackage } from '../../src/services/packages/compose/package-import.js';
 import type { ParsedPackage } from '../../src/services/packages/compose/package-zip.js';
 import { installPackage } from '../../src/services/packages/install/package-install.js';
-import { applyInstanceMigration } from '../../src/services/packages/install/package-migrate.js';
+import { applyInstanceMigration } from '../../src/services/packages/install/internal/package-migrate.js';
 
 const NODE = 'aimeat-odps-001';
 const WEB = 'https://docs.example/weather';

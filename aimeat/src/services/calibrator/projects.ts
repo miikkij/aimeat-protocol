@@ -37,7 +37,7 @@ import {
   DEFAULT_ANALYSIS_TEMPLATE, DEFAULT_REFLECTION_TEMPLATE, DEFAULT_SELF_REFLECTION_TEMPLATE, DEFAULT_SYNTHESIS_TEMPLATE,
   PROJECT_TAGS, fillTemplates,
   type CalibratorDimension, type CalibratorBatchModel, type CalibratorCandidateModel,
-} from './templates.js';
+} from './internal/templates.js';
 
 export interface CalibratorDeps { storage: Storage; config: AimeatConfig }
 /** An answer in the route's terms: the data (201 for a create), or the status, code and sentence of a refusal. */

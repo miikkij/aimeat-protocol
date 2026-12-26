@@ -19,7 +19,7 @@
  *   POST /v1/apps/:owner/:filename/purchases/:id/use        bind one thing to a paid purchase.
  *   GET  /v1/apps/:owner/:filename/purchases                the owner's sales, in pages.
  *   GET  /v1/apps/:owner/:filename/sale-check               the owner's check before real money
- *        (services/app/sale-readiness.ts).
+ *        (services/app/internal/sale-readiness.ts).
  * @structure appProductsRouter
  * @usage app.use(appProductsRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history

@@ -27,7 +27,7 @@ import { readExportJob } from '../owner-export/job-store.js';
 import { exportPrincipals, measureExport } from '../owner-export/parts.js';
 import { countPlaceContent, countRowsThatStay, departingIdentities } from '../workspace/place-held.js';
 import { confirmationFor, RECENT_SIGN_IN_MINUTES } from './erasure-confirmation.js';
-import { nextPersonOf } from './erasure-organisms.js';
+import { nextPersonOf } from './internal/erasure-organisms.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 type Outcome = { ok: true; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string };

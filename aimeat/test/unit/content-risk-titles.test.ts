@@ -21,7 +21,7 @@ import { readerFor, readerForAgent } from '../../src/services/classification/rea
 import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { scanOrganismDanglingRefs } from '../../src/services/dangling-refs.js';
-import { createMemorySource } from '../../src/services/discovery/sources/memory-source.js';
+import { createMemorySource } from '../../src/services/discovery/internal/sources/memory-source.js';
 import type { DiscoveryContext } from '../../src/services/discovery/types.js';
 import { librarianSearch } from '../../src/services/librarian.js';
 import { describeApprovals } from '../../src/services/organism/operations/approval-context.js';

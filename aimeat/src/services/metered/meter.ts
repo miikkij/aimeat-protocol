@@ -29,7 +29,7 @@
  *     36, F-559e9a9ae7, F-8158e52bc6, F-56c366dc65).
  */
 import { randomUUID } from 'node:crypto';
-import type { ChargeDecision, MeteredEntitlement, PaidTerm, PricingSpec, SpendReservation } from './entitlement-types.js';
+import type { ChargeDecision, MeteredEntitlement, PaidTerm, PricingSpec, SpendReservation } from './internal/entitlement-types.js';
 
 /**
  * How many distinct callers are tracked before the rest are folded into one bucket. A fleet owner can

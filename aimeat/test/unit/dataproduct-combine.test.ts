@@ -2,18 +2,18 @@
  * @file test/unit/dataproduct-combine.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The pure half of a data product build (services/dataproduct/combine.ts and
+ * @description The pure half of a data product build (services/dataproduct/internal/combine.ts and
  *   definition.ts): the three combine modes with their refusals, the column mapping, the personal
  *   rule, the filter, the audience narrowing, the data map family match and the publishable finding.
  * @version-history
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9).
  */
 import { describe, it, expect } from 'vitest';
-import { combineSources, applyFilter, coerceTo } from '../../src/services/dataproduct/combine.js';
+import { combineSources, applyFilter, coerceTo } from '../../src/services/dataproduct/internal/combine.js';
 import { normaliseDefinition, DataProductError, type DataProductDefinition } from '../../src/services/dataproduct/definition.js';
-import { audienceFits, narrowest, tableOf } from '../../src/services/dataproduct/source-common.js';
+import { audienceFits, narrowest, tableOf } from '../../src/services/dataproduct/internal/source-common.js';
 import { familyMatches } from '../../src/services/data-map/app-places.js';
-import { typedFromStrings } from '../../src/services/dataproduct/sources-io.js';
+import { typedFromStrings } from '../../src/services/dataproduct/internal/sources-io.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
 import { DATA_MAP_SPEC, type DataMap, type DataMapRow } from '../../src/services/data-map/data-map-types.js';
 

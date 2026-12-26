@@ -5633,7 +5633,7 @@ components:
       type: object
       description: >-
         An envelope one member of a network sends another through the hub (federation phase 5.1,
-        services/federation/network/relay-envelope.ts). The outside is readable to the hub; `box` is
+        services/federation/network/internal/relay-envelope.ts). The outside is readable to the hub; `box` is
         sealed for the receiving node (X25519 and ML-KEM-768, AES-256-GCM, its associated data naming
         the envelope's id, type, sender, receiver and network). `signature` is the sender node's Ed25519
         signature over the envelope's fields in a fixed order. An envelope for a member of the partner
@@ -8872,7 +8872,7 @@ components:
     DataProductSummary:
       type: object
       required: [measures]
-      description: One summary table of a data product (services/dataproduct/aggregate.ts).
+      description: One summary table of a data product (services/dataproduct/internal/aggregate.ts).
       properties:
         resource: { type: string, description: 'The table''s name. Default rows; required when there are several summaries.' }
         from: { type: string, description: 'The combined table it reads, when the product builds several.' }

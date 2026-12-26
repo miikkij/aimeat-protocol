@@ -28,7 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { resolveExtActionPricing } from './action-pricing.js';
+import { resolveExtActionPricing } from './internal/action-pricing.js';
 import { signContract, type AcceptRefusal } from './accept.js';
 import { getBid, getNeed, bidRow, needRow, type Bid, type Need } from './market.js';
 

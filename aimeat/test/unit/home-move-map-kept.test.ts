@@ -32,7 +32,7 @@ import { moveWorld, type MovePerson, type MoveWorld } from '../helpers/home-move
 import { confirmMoveOut } from '../../src/services/identity/move-home.js';
 import { startMoveIn } from '../../src/services/identity/move-new.js';
 import { getMoveIn } from '../../src/services/identity/move-store.js';
-import { hasNodeAuthConsent } from '../../src/services/federation/auth-consent-read.js';
+import { hasNodeAuthConsent } from '../../src/services/federation/internal/auth-consent-read.js';
 import {
   MEMBERSHIPS_KEY, membershipNoticeRefusal, nodeOfOrganism, readMemberships, recordMemberships, registerMembershipNotices,
 } from '../../src/services/federation/member-act/memberships.js';

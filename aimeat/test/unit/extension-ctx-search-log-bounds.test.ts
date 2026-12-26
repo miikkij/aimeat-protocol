@@ -17,7 +17,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
+import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { loadConfig } from '../../src/config.js';
 import { logger } from '../../src/utils/logger.js';
 

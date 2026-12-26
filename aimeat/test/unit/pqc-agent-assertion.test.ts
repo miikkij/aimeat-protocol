@@ -2,7 +2,7 @@
  * @file test/unit/pqc-agent-assertion.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The post-quantum half of a v2 agent's token assertion (services/agent/pq-assertion.ts).
+ * @description The post-quantum half of a v2 agent's token assertion (services/agent/internal/pq-assertion.ts).
  *
  *   WHAT THIS PINS (decisions of 2026-12-03, side by side and no Ed25519-only once pinned).
  *   - An agent with no pinned key and no assertion_pq passes (it keeps working on Ed25519 alone).
@@ -17,7 +17,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaJws } from '../../src/auth/node-pq-key.js';
-import { pqAssertionCheck } from '../../src/services/agent/pq-assertion.js';
+import { pqAssertionCheck } from '../../src/services/agent/internal/pq-assertion.js';
 
 const b64u = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 /** An EdDSA-shaped compact assertion; its Ed25519 half is checked by the route before this. */

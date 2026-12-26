@@ -18,11 +18,11 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { addPackageVersion, createPackageGroup } from '../../src/services/packages/compose/package-create.js';
-import { composePackageFromApps } from '../../src/services/packages/compose/package-compose.js';
-import { composeSet } from '../../src/services/packages/compose/package-compose-set.js';
+import { composePackageFromApps } from '../../src/services/packages/compose/internal/package-compose.js';
+import { composeSet } from '../../src/services/packages/compose/internal/package-compose-set.js';
 import { composeWithPublishGate } from '../../src/services/packages/compose/package-publish-ask.js';
 import { installPackage } from '../../src/services/packages/install/package-install.js';
-import { applyInstanceMigration } from '../../src/services/packages/install/package-migrate.js';
+import { applyInstanceMigration } from '../../src/services/packages/install/internal/package-migrate.js';
 import { removePackageInstance } from '../../src/services/packages/install/package-remove.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 

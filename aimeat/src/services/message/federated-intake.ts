@@ -55,8 +55,8 @@ import { messagePreviewWithAttachments, conversationIdFor, deliveryTargetFor } f
 import { isAliasAddress, receiveRemoteSupportMessage } from './alias.js';
 import { listOperatorGhiis } from '../operators.js';
 import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
-import { boundInboundConversationId } from './thread-binding.js';
-import { normalizeInboundAttachments } from './inbound-attachments.js';
+import { boundInboundConversationId } from './internal/thread-binding.js';
+import { normalizeInboundAttachments } from './internal/inbound-attachments.js';
 import { readInboundFields } from './inbound-fields.js';
 import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { movedAddress } from '../identity/move-store.js';
@@ -264,7 +264,7 @@ export async function receiveFederatedMessage(
             // landed in had the peer sent one. Measured against a second local node 2026-09-02.
             // A named id lands in that thread only when the recipient holds no thread under it or the
             // sender is already in it; a peer naming the id of a thread between other parties gets
-            // the pair's own thread (services/message/thread-binding.ts, secaudit2026oct26).
+            // the pair's own thread (services/message/internal/thread-binding.ts, secaudit2026oct26).
             ? await boundInboundConversationId(storage, {
                 requested: message.conversationId, senderGhii: message.senderGhii, recipientGhii, recipientMailbox: deliveryGhii,
                 // The node that answers this node's support: its reply lands in the person's ticket.

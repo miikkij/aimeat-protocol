@@ -33,7 +33,7 @@ const { listInvites, applyAppInvitesForVerifiedEmail } = await import('../../src
 const { inviteEmailHash } = await import('../../src/services/invitations.js');
 const sale = await import('../../src/services/packages/sale/package-account-entitlement.js');
 const { purchasesOf } = await import('../../src/services/packages/sale/package-account-sale.js');
-const { saleReadiness } = await import('../../src/services/app/sale-readiness.js');
+const { saleReadiness } = await import('../../src/services/app/internal/sale-readiness.js');
 type Shop = Awaited<ReturnType<typeof membershipShop>>;
 
 const TEST = 'sk_test_stand_in';

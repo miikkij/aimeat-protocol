@@ -33,7 +33,7 @@ import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { activateCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
 import type { NetworkRole } from '../../src/services/federation/network/documents.js';
-import { ROLE_NAMESPACE, ROLE_SPACE, readRoleRows, writeRoleRows } from '../../src/services/federation/network/roles-organism.js';
+import { ROLE_NAMESPACE, ROLE_SPACE, readRoleRows, writeRoleRows } from '../../src/services/federation/network/internal/roles-organism.js';
 import { removeSchemaLock } from '../../src/services/schema-lock/write.js';
 import { applySpaces, isRefusal } from '../../src/services/workspace/operations/change-core.js';
 import { WS_EXPORT_VERSION } from '../../src/services/workspace/operations/export.js';

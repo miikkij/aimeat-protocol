@@ -2,10 +2,10 @@
  * @file test/unit/extension-ctx-consent.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An extension's ctx.consent.check and ctx.consent.require (services/extension/ctx.ts),
+ * @description An extension's ctx.consent.check and ctx.consent.require (services/extension/internal/ctx.ts),
  *   on a real storage. A consent row stays `active` until the consent-expiry job runs, up to ten
  *   minutes after its end time, so the end time is compared where the consent is read, as
- *   extensionConsentHolds does (services/extension/consent.ts).
+ *   extensionConsentHolds does (services/extension/internal/consent.ts).
  *
  *   FAIL FIRST, 2026-12-13: the ended consent's two cases were red before ctx.consent compared the end
  *   time (coherence review C8). The live and the open-ended consent were green before and after.
@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
+import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 
 const OWNER = 'alice@node-1';
 let s: Storage & { close(): void | Promise<void> };

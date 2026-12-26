@@ -10,7 +10,7 @@
  *   rule written out three times.
  *
  *   What this checks NOW is the shape that fixed it: a file that runs extension code takes its
- *   context from `buildExtensionCtx` (services/extension/ctx.ts), which carries the memory quota,
+ *   context from `buildExtensionCtx` (services/extension/internal/ctx.ts), which carries the memory quota,
  *   safeFetch and the email rule inside it, and calls `enforcePaywall` unless it is a road with
  *   nobody to charge. The companion rule is `aimeat/no-adhoc-extension-ctx`, which forbids building
  *   the context anywhere else; this script is the other half, catching a NEW entry point that skips
@@ -91,7 +91,7 @@ function main(): void {
         const problems: string[] = [];
         if (!new RegExp(`\\b${BUILDER}\\s*\\(`).test(source)) {
             problems.push(
-                `builds its own sandbox context — call ${BUILDER}() from services/extension/ctx.js, which `
+                `builds its own sandbox context — call ${BUILDER}() from services/extension/internal/ctx.js, which `
                 + 'carries the memory quota, safeFetch and the email authorization rule');
         }
         if (!/\benforcePaywall\s*\(/.test(source)) {

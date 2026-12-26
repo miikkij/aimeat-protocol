@@ -5,7 +5,7 @@
  * @description The support server was away and is back, and this node has not asked it yet: it is still
  *   `offline` (or `degraded`) in the peer list. It still answers support here (services/message/alias.ts
  *   resolveSupportRoute) and its signed message is taken (services/federation/peer-gate.ts gatePeer). Its
- *   operator's reply lands in the ticket the person opened, as services/message/thread-binding.ts says:
+ *   operator's reply lands in the ticket the person opened, as services/message/internal/thread-binding.ts says:
  *   "A reply from that node lands in the ticket a person here opened with support@<that node>".
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/prover-fr-support-reply-thread.test.ts
  * @version-history

@@ -78,7 +78,7 @@ export interface NodeLimitsConfig {
    */
   companySmtpPrivateHosts: string[];
   /**
-   * The open data catalogues a material search asks beside the AIMEAT nodes (services/reuse/catalogues.ts):
+   * The open data catalogues a material search asks beside the AIMEAT nodes (services/reuse/internal/catalogues.ts):
    * `avoindata` (avoindata.suomi.fi) and `europa` (data.europa.eu). Only the words of the search leave
    * this node. AIMEAT_REUSE_CATALOGUES, comma separated, default both; set and empty asks none.
    */

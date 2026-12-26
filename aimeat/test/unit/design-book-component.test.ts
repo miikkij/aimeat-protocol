@@ -85,7 +85,7 @@
 import { describe, it, expect } from 'vitest';
 import { validateComponentBody, componentPreviewHtml, componentSnippet, type ComponentBody } from '../../src/services/design-book/component.js';
 import { validatePartInput, PART_KINDS } from '../../src/services/design-book/validate.js';
-import { MAX_NESTING, readMarkup, readStylesheet } from '../../src/services/design-book/component-scan.js';
+import { MAX_NESTING, readMarkup, readStylesheet } from '../../src/services/design-book/internal/component-scan.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 
 const WEEK_GRID = {

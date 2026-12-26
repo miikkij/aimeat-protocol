@@ -7,7 +7,7 @@
  *   (code-files.md).
  *
  *   The name is free from the erasure's commit, so a job started after the erasure's line belongs to the
- *   next holder of the name (services/owner/erasure-sweeps.ts lineAfterCommit) and stays.
+ *   next holder of the name (services/owner/internal/erasure-sweeps.ts lineAfterCommit) and stays.
  * @structure startedAfter(line) · dropIndexedJobs(storage, nodeId, account, here, later)
  * @usage const dropped = await dropIndexedJobs(this.storage, nodeId, account, here, startedAfter(queuedUpTo));
  * @version-history

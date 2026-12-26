@@ -59,9 +59,9 @@ import { appliedRecordKey, RECORD_SPEC } from '../../install/set-record-key.js';
 import { NS_INSTALL_SETS } from '../../install/set-trust.js';
 import type { CatalogueEntry } from './catalogue-listing.js';
 import { signedPackageHeaders } from '../peer/package-node-auth.js';
-import { noticeDistributions } from '../distribution/distribution-notices.js';
-import { hereEntries, type HereEntry } from './catalogue-here.js';
-import { placeOffers, placeBuyOf } from './place-buy.js';
+import { noticeDistributions } from '../distribution/internal/distribution-notices.js';
+import { hereEntries, type HereEntry } from './internal/catalogue-here.js';
+import { placeOffers, placeBuyOf } from './internal/place-buy.js';
 import type { PeerInfo } from '../../federation.js';
 import { logger } from '../../../utils/logger.js';
 

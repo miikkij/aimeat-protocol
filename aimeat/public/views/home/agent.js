@@ -276,7 +276,7 @@ export default function AgentView({ navigate }) {
         // its permissions (GET /v1/agents invites_people), so the line is never out of date.
         { k: p('reach', 'What it can access'), v: areaLine(record.default_scopes ?? [], t),
           sub: (record.invites_people ?? invitesPeople(record.default_scopes ?? [])) ? invitesSentence(t) : undefined },
-        // Its skills are its tags: the open work of a goal it may take (services/goals/goals-agents.ts).
+        // Its skills are its tags: the open work of a goal it may take (services/goals/internal/goals-agents.ts).
         { k: html`<${HelpLabel} term="concept.open_work" label=${p('takes', 'Skills')}>${p('takes', 'Skills')}<//>`,
           v: (record.tags ?? []).length ? record.tags.join(', ') : p('takesNone', 'No skills set'),
           sub: p('takesSub', 'A goal\'s open work that asks for one of these skills.'),

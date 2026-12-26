@@ -71,7 +71,7 @@ const recordOf = (key: string) => key.replace(/\.(draft|latest|version\.\d+)$/, 
 
 /**
  * The caller of a held action. `extension` is set only when an app's extension action makes the call
- * (services/extension/workspace.ts): an organism's agent policy leaves such a call to the app's own
+ * (services/extension/internal/workspace.ts): an organism's agent policy leaves such a call to the app's own
  * rules (services/place/agent-policy.ts). The team gate holds it as before.
  */
 export interface TeamGateCaller { principal: string; roles: readonly string[]; extension?: string }

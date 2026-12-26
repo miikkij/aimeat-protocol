@@ -154,7 +154,7 @@ export async function companyPageWriteRefusal(
 
 /**
  * Take a removed agent off every company's list of this owner, allowed, declined and waiting alike, and
- * close its request that still waits (services/agent/forget-agent-grants.ts).
+ * close its request that still waits (services/agent/internal/forget-agent-grants.ts).
  */
 export async function forgetCompanyPageWriter(ctx: Ctx, ownerGhii: string, principal: string): Promise<void> {
   for (const company of await ctx.storage.listCompanies({ ownerGhii, limit: 10_000 })) {

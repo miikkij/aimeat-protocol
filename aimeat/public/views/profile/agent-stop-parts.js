@@ -8,7 +8,7 @@
  *   and the operator's (admin/security-tab.agent-stop.js).
  *
  *   A REPORT IS READ, NOT INTERPRETED HERE. The server answers what a stop holds at every point
- *   where work can start (services/agent/stop-survey.ts) with counts and structured items; this
+ *   where work can start (services/agent/internal/stop-survey.ts) with counts and structured items; this
  *   file says each in the reader's language from `agentStop.*` and draws them with Facts. It decides
  *   nothing about who may stop what: every button's refusal is the server's.
  * @structure stopApi · fmtMs · whoWord · when · reportSentence · StopReportView · OlderReports

@@ -61,7 +61,7 @@ export interface PackageSheet {
     guides: string[];
     /**
      * Those of `guides` that a set install also opens to the members of the shared place it makes
-     * (`meta.skill.visibility: "organism"`, services/install/set-skills.ts). Never public.
+     * (`meta.skill.visibility: "organism"`, services/install/internal/set-skills.ts). Never public.
      */
     guidesForMembers: string[];
     /** Settings asked before or at install. */

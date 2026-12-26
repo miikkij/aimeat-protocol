@@ -6,7 +6,7 @@
  *
  *   - WHO IS SHOWN A PART. A component must pass the bench today, a kit narrower than the node shows
  *     inside its reach, and a genre grown out of an app shows to the app's audience. The Book's own list
- *     and the public discovery (discovery/sources/designbook-source.ts) both ask it.
+ *     and the public discovery (discovery/internal/sources/designbook-source.ts) both ask it.
  *   - HOW MUCH ONE ACCOUNT HOLDS. The parts are the node's own records, outside every account's memory
  *     quota, and the list reads them all, so an account has a ceiling of its own here. It stands far
  *     above any shelf in use: the largest node had under 100 published parts in December 2026. The
@@ -21,7 +21,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { resolveAppOwnerScope } from '../app/owner-scope.js';
-import { DesignBookError } from './errors.js';
+import { DesignBookError } from './internal/errors.js';
 import { componentBench } from './component.js';
 import { genreReaderOf, grownGenreAdmits, isGrownGenreBody, type GenreReader } from './grown-genre.js';
 import { kitReadable } from './kit.js';

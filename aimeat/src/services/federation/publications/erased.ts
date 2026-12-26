@@ -22,7 +22,7 @@
  * @structure keepErasureNotices() · releaseErasureNotices() · retryErasureNotices()
  * @usage
  *   await keepErasureNotices(storage, name, { held });   // before erasePublicationsOf (services/owner/erasure.ts)
- *   await releaseErasureNotices(storage, held);          // after the commit (services/owner/erasure-sweeps.ts)
+ *   await releaseErasureNotices(storage, held);          // after the commit (services/owner/internal/erasure-sweeps.ts)
  *   await retryErasureNotices({ storage, config });
  * @version-history
  *   v1.0.1 — 2026-12-23 — The messages of an erasure wait for its commit (change-prover run 2 on portion 47).
@@ -35,7 +35,7 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { signDocument } from '../network/documents.js';
 import { NOTICE_KIND } from './documents.js';
-import { deliverNotice, liveNotifyEntries } from './notices.js';
+import { deliverNotice, liveNotifyEntries } from './internal/notices.js';
 import { stopNotices, type FollowCall, type FollowRecord } from './follower.js';
 import { PUB_GAII, listOwnerPublications, publicationKeys } from './store.js';
 

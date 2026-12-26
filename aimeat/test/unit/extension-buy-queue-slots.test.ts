@@ -6,7 +6,7 @@
  *
  *   One buying run's seller runs wait in a queue past SELLER_RUNS_PER_RUN at once
  *   (services/extension/run-slots.ts createRunQueue), and each seller run counts in the node's run pool
- *   and the buying owner's share while it runs (services/extension/purchase.ts, FY1 of security review
+ *   and the buying owner's share while it runs (services/extension/internal/purchase.ts, FY1 of security review
  *   portion 26). The slot was taken before the purchase entered the queue, so twenty purchases started
  *   together held twenty slots while four ran: the pool counted queued work as running, and the buying
  *   owner's share of 16 was full of waiting purchases. The slot is now taken inside the queue.

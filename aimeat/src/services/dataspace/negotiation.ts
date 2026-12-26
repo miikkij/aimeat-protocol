@@ -64,17 +64,17 @@ import {
     type NegotiationRecord, type NegotiationState,
 } from './contract.js';
 import { datasetFor, offerById, type OfferEntry } from './catalog.js';
-import { agreementOf } from './policy.js';
-import { clearUnfinished, endOwnShare, materialiseAgreement } from './agreement.js';
-import { callbackAllowed, later, sendCallback } from './callbacks.js';
-import { changeNegotiation, createNegotiation, readNegotiation, sweepArchive } from './store.js';
+import { agreementOf } from './internal/policy.js';
+import { clearUnfinished, endOwnShare, materialiseAgreement } from './internal/agreement.js';
+import { callbackAllowed, later, sendCallback } from './internal/callbacks.js';
+import { changeNegotiation, createNegotiation, readNegotiation, sweepArchive } from './internal/store.js';
 import { autoAgreeFor, nodeParticipantId, tckModeOn } from './settings.js';
-import { agreeingNow, bookSaleOnce, cbUrl, move, moveBack, providerFinalize, to } from './steps.js';
-import { endInOneAct, providerTerminate } from './end-final.js';
-import { finishSaleCancel, markSaleCancel } from './sale-cancel.js';
-import { isVouched, openInRoom } from './room.js';
-import { tellOwner } from './owner-events.js';
-import { findParticipantParty } from './participant.js';
+import { agreeingNow, bookSaleOnce, cbUrl, move, moveBack, providerFinalize, to } from './internal/steps.js';
+import { endInOneAct, providerTerminate } from './internal/end-final.js';
+import { finishSaleCancel, markSaleCancel } from './internal/sale-cancel.js';
+import { isVouched, openInRoom } from './internal/room.js';
+import { tellOwner } from './internal/owner-events.js';
+import { findParticipantParty } from './internal/participant.js';
 import { negotiationScript, tckDataset, tckOwnerGhii } from './tck.js';
 import type { Participant } from './verifier.js';
 

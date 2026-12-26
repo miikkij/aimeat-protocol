@@ -76,7 +76,7 @@ export const DataProductRetentionSchema = z.object({ keep: z.number().int().min(
 /** What the rows are, and the date column that says when each is from (services/datapackage/content.ts). */
 export const DataContentSchema = z.object({ kind: z.enum(['current', 'time_series', 'events']), time_column: name.optional() }).strict();
 
-/** The history a product collects of itself, one state per day (services/dataproduct/history.ts). */
+/** The history a product collects of itself, one state per day (services/dataproduct/internal/history.ts). */
 export const DataProductHistorySchema = z.object({
     keep_months: z.number().int().min(1).max(120).optional(), column: name.optional(), confirm_personal: z.boolean().optional(),
     /** Written by the node; accepted and ignored, so what `get` answers can be sent back. */

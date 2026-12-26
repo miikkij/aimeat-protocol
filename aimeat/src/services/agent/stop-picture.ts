@@ -27,7 +27,7 @@ import { entriesNow, isRequired } from '../operator-services/entries.js';
 import { isStopped, stoppedView, stopStateNow, type ReachStop } from './stop-rules.js';
 import { listStopReports, type StoredStopReport } from './stop-report.js';
 import type { StopAllDeps, StopCaller } from './stop-all.js';
-import { nodeAgents } from './stop-survey.js';
+import { nodeAgents } from './internal/stop-survey.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 
 const REPORTS_SHOWN = 5;

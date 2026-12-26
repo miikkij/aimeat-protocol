@@ -17,7 +17,7 @@ import { LOOKS } from '../../src/services/app-ui/registry.js';
 import { validateUiLayout } from '../../src/services/app-ui/validate.js';
 import { unservedFirstFamily } from '../../src/services/app-ui/signature-tokens.js';
 import { runMatrix } from '../../src/services/atelier-contrast.js';
-import { deriveBrandTokens } from '../../src/services/design-book/kit-brand.js';
+import { deriveBrandTokens } from '../../src/services/design-book/internal/kit-brand.js';
 import { validateKitBody } from '../../src/services/design-book/kit.js';
 import { emitLooksCss } from '../../tools/build-atelier-looks.js';
 

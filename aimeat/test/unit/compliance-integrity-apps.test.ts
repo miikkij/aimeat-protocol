@@ -11,7 +11,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Storage } from '../../src/storage/interface.js';
-import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/steps.js';
+import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/internal/steps.js';
 import { handAppsOnBeforeErasure } from '../../src/services/app/transfer/erasure-apps.js';
 import { docKey, listDocs, readDoc, writeDoc } from '../../src/services/compliance/docs.js';
 import { readDocOp, writeDocOp } from '../../src/services/compliance/docs-ops.js';

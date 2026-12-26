@@ -59,7 +59,7 @@ import { recordAppAudit, type AppAuditAction } from './audit.js';
 import { emitChange } from '../event-bus.js';
 import { parseAppAccessInput, appAccessOf, appIsOwnerOnly, type AppAccess } from './access.js';
 import { settleOwnerOnlyRecords } from './owner-only-records.js';
-import { removeAppToolCapabilities } from './tool-capabilities.js';
+import { removeAppToolCapabilities } from './internal/tool-capabilities.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { parseAudience } from '../audience.js';
 import { announceAppBecamePublic } from './announce.js';

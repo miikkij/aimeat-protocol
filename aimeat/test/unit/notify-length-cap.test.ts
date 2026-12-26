@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { buildExtensionNotify } from '../../src/services/extension/ctx.js';
+import { buildExtensionNotify } from '../../src/services/extension/internal/ctx.js';
 
 const OWNER = 'alice@node-1';
 let s: Storage & { close(): void | Promise<void> };

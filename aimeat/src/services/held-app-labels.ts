@@ -163,7 +163,7 @@ export async function holdForwardsTo(storage: Storage, ownerBare: string, filena
 }
 
 /**
- * An app moved to another owner (services/app/transfer/steps.ts): every app label that served
+ * An app moved to another owner (services/app/transfer/internal/steps.ts): every app label that served
  * `fromRef` serves `toRef`. The label, and so the origin, stays the same, and a held mark is kept as it
  * was. A label the operator chose is a publisher's label from now on: the operator let the earlier
  * owner's app run on the node's own domain, not the next owner's. `<label>.<apex>` answers with the

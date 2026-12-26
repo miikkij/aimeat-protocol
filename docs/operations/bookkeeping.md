@@ -53,7 +53,7 @@ the Companies page, send by email, or set the company's own e-invoice account, w
 limits. The check needs `AIMEAT_COMPANY_REGISTRY_LOOKUP`. Two limits: the signatories are confirmed by the
 company's own account from the extract it added, and the node does not verify that extract with the
 register; and the bank account number on the invoice is not checked
-(`aimeat/src/services/finance/shared-einvoice-account.ts`).
+(`aimeat/src/services/finance/internal/shared-einvoice-account.ts`).
 
 An e-invoice that cannot be delivered (no operator, no e-invoice address or Peppol id for the buyer,
 no bank account for the seller) is refused before the invoice gets its number, so it stays a draft

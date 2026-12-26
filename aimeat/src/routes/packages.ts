@@ -43,7 +43,7 @@
  *   2026-12-03 — POST /v1/packages and POST /v1/packages/:groupId/versions take `dry_run: true` in the
  *     body, POST /v1/packages/import takes `?dry_run=true`: 200 with { dry_run, ok, problems, package }
  *     and nothing written. A write whose content the install would refuse is 400 PACKAGE_INVALID with
- *     `error.details.problems` (services/packages/compose/package-validate.ts; aimeat-apps RELEASE.md V1).
+ *     `error.details.problems` (services/packages/compose/internal/package-validate.ts; aimeat-apps RELEASE.md V1).
  *   2026-12-03 — POST /v1/packages keeps `changelog` on the first version (aimeat-apps RELEASE.md C1).
  *   2026-11-20 — compose and compose-set take apps named without `.html` (services/app/app-ref-inputs.ts).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
@@ -175,7 +175,7 @@ export function packagesRouter(
 
   // The three package writes (create, versions, import) answer a refusal with its content problems in
   // `error.details.problems`, and a dry run with the record it would write, its components without
-  // their content, and every problem (services/packages/compose/package-validate.ts).
+  // their content, and every problem (services/packages/compose/internal/package-validate.ts).
   const writeRefusal = (out: { status: number; code: string; message: string; problems?: string[] }) =>
     error(config.nodeId, out.code, out.message, out.status, out.problems ? { problems: out.problems } : undefined);
   const dryRunAnswer = (pkg: PackageRecord, problems: string[]) => success(config.nodeId, {
@@ -265,7 +265,7 @@ export function packagesRouter(
   });
 
   // POST /v1/packages/compose-set — a set to sell: one package per app and the install bundle that
-  // lists them (services/packages/compose/package-compose-set.ts). With dry_run nothing is written.
+  // lists them (services/packages/compose/internal/package-compose-set.ts). With dry_run nothing is written.
   router.post('/v1/packages/compose-set', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const owner = req.auth!.owner;
     if ((config.packageCreateRole ?? 'owner') === 'operator' && !(await isOperatorCaller(storage, req.auth))) {

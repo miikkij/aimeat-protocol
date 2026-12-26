@@ -17,8 +17,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sent: Array<Record<string, unknown>> = [];
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async (_c: unknown, _to: unknown, _url: string, body: Record<string, unknown>) => { sent.push(body); return { ok: true }; }),
     // A callback that would start a timer is run at once; the finalise step is called by the test itself.
     later: (job: () => unknown) => { if (/sendTermination|sendEnd/.test(String(job))) void job(); },
@@ -40,12 +40,12 @@ import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { logPartyRead } from '../../src/services/parties/activity.js';
 import { datasetIdOf, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { changeNegotiation, readNegotiation } from '../../src/services/dataspace/store.js';
+import { changeNegotiation, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation, terminateNegotiation, verifyAgreement } from '../../src/services/dataspace/negotiation.js';
-import { providerFinalize } from '../../src/services/dataspace/steps.js';
+import { providerFinalize } from '../../src/services/dataspace/internal/steps.js';
 import { approveNegotiation, declineNegotiation, getOwnerNegotiation } from '../../src/services/dataspace/owner.js';
-import { dataspacePartyName } from '../../src/services/dataspace/participant.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { dataspacePartyName } from '../../src/services/dataspace/internal/participant.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { stripeWebhook } from '../helpers/stripe-webhook.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

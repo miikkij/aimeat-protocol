@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An organism's app that moves to another member keeps the grants people gave it
- *   (services/app/transfer/steps.ts, keepGrants), and its name changes from `alice/helper.html` to
+ *   (services/app/transfer/internal/steps.ts, keepGrants), and its name changes from `alice/helper.html` to
  *   `bob/helper.html`. The records beside those grants that name the app follow it: what an owner lets
  *   it do on a remote MCP server, the publish requests it filed, the shared channel it posts through and
  *   the notification choice made for it, and the file writes it kept. An app that moves without its grants

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A proposed agent's crew definition is checked by a connected crew runtime before the
- *   owner sees the proposal (services/agent/proposal-def-check.ts; crewfive recommendation 07).
+ *   owner sees the proposal (services/agent/internal/proposal-def-check.ts; crewfive recommendation 07).
  *
  *   The runtime here is the tunnel harness on a computer that says it runs crew definitions, and it
  *   answers `crew.validate` the way crewaimeat's validate_crew_doc words its problems: an unknown tool,

@@ -14,7 +14,7 @@
  *   2026-11-13 — refuseTaskAccess(): the 404 and 403 a taskToActOn refusal answers with
  *     (services/agent/task-access.ts; structure programme 2026-11, unit 2b).
  *   2026-11-19 — startCallerOf() carries the app grant's id, so an app's start can name the app to
- *     the owner (services/task/app-start-notice.ts).
+ *     the owner (services/task/internal/app-start-notice.ts).
  *   2026-12-16 — taskAgentResource(): the MCP resource of a task change, named by the task's own agent
  *     and not by the path (security review portion 20, F-2617bdc2c3).
  */

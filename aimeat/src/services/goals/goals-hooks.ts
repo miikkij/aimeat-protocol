@@ -15,7 +15,7 @@ import type { AgentTaskRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import type { GoalDeps } from './goals-store.js';
 import { parseTrackingCode } from './goals-types.js';
-import { settleFromTask } from './goals-work.js';
+import { settleFromTask } from './internal/goals-work.js';
 import { advanceGoal } from './goals-advance.js';
 
 export async function onGoalTaskSettled(deps: GoalDeps, task: AgentTaskRecord, outcome: 'done' | 'failed' | 'declined', message: string): Promise<void> {

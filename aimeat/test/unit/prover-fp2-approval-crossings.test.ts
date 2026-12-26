@@ -12,13 +12,13 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async () => ({ ok: true })),
     later: () => undefined,
 }));
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async () => undefined),
 }));
 
@@ -32,11 +32,11 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { resumeParty, stopParty } from '../../src/services/parties/service.js';
 import { datasetIdOf, offerIdOf } from '../../src/services/dataspace/contract.js';
-import { readNegotiation } from '../../src/services/dataspace/store.js';
+import { readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation, terminateNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { approveNegotiation, declineNegotiation } from '../../src/services/dataspace/owner.js';
-import { dataspacePartyName } from '../../src/services/dataspace/participant.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { dataspacePartyName } from '../../src/services/dataspace/internal/participant.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'unit-fp2cross-001';

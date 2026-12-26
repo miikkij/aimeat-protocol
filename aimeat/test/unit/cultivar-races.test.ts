@@ -25,8 +25,8 @@ import { hashOf } from '../../src/services/cultivar/marks.js';
 
 let release: (() => void) | null = null;
 const runs: string[] = [];
-vi.mock('../../src/services/cultivar/promise-run.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/services/cultivar/promise-run.js')>();
+vi.mock('../../src/services/cultivar/internal/promise-run.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/cultivar/internal/promise-run.js')>();
   return {
     ...real,
     runPromises: async (_config: unknown, input: { text: string; promisesHash: string }) => {
@@ -38,7 +38,7 @@ vi.mock('../../src/services/cultivar/promise-run.js', async (importOriginal) => 
 });
 const { offerPart, removePart, setPartStatus, tryText } = await import('../../src/services/cultivar/service.js');
 const { harvestQueue } = await import('../../src/services/cultivar/overview.js');
-const { readPart, readPromises, cultivarOwner, partRecordKey } = await import('../../src/services/cultivar/store.js');
+const { readPart, readPromises, cultivarOwner, partRecordKey } = await import('../../src/services/cultivar/internal/store.js');
 
 const NODE = 'node-test';
 let storage: Storage;

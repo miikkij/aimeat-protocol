@@ -43,7 +43,7 @@ import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
-import { RUN_STATS_KEY, recentRunsOf, toolLimitsOf } from './consumption.js';
+import { RUN_STATS_KEY, recentRunsOf, toolLimitsOf } from './internal/consumption.js';
 import { asObject, unwrapEnvelope, type CrewDefEnvelope } from './def-envelope.js';
 import { crewKeysFor } from './def-store.js';
 

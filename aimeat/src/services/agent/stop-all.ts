@@ -57,7 +57,7 @@ import { leaveToStopStep, setAgentStopped, wakeStartedAgent } from './stop.js';
 import { isStopped, ownStopped, stopIsOwners, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
 import { changeStopState } from './stop-state.js';
 import { knownOrganism } from '../place/known-to.js';
-import { surveyAgents, surveyPlace, nodeAgents, type StopSurvey } from './stop-survey.js';
+import { surveyAgents, surveyPlace, nodeAgents, type StopSurvey } from './internal/stop-survey.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { reportBody, writeStopReport, endStopReport, siemState, type StopReport, type StopReach, type StopKind } from './stop-report.js';
 

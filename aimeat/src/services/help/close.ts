@@ -36,8 +36,8 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { participationRefusal } from './participants.js';
-import { sendStatusLine } from './delivery.js';
-import { emitHelpChange, runHelpHook } from './events.js';
+import { sendStatusLine } from './internal/delivery.js';
+import { emitHelpChange, runHelpHook } from './internal/events.js';
 import { addDays, monthStart, refuse, text, MAX_THANKS, type HelpDeps, type HelpResult } from './rules.js';
 
 type CloseAction = 'solved' | 'cancel' | 'extend';

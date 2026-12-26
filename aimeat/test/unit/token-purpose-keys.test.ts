@@ -19,7 +19,7 @@
  *   - Since 2026-12-03 the purpose keys sign with HMAC-SHA-512; a token signed with a v1 Ed25519
  *     purpose key still opens until it expires, and an alg switched in the header opens nothing.
  * @version-history
- *   v1.2.0 — 2026-12-06 — The mandate presentation (services/mandate/presentation-token.ts) is a kind of
+ *   v1.2.0 — 2026-12-06 — The mandate presentation (services/mandate/internal/presentation-token.ts) is a kind of
  *     its own, minted and read here; the matrix counts the purposes instead of a fixed 14 by 13.
  *   v1.1.0 — 2026-12-03 — HS512 purpose keys, the v1 tokens and the switched alg (post-quantum
  *     decision of 2026-12-03).
@@ -96,7 +96,7 @@ beforeAll(async () => {
   const preview = await import('../../src/services/design-book/preview-token.js');
   const appAccess = await import('../../src/services/app/access-token.js');
   const external = await import('../../src/services/external-login.js');
-  const mandate = await import('../../src/services/mandate/presentation-token.js');
+  const mandate = await import('../../src/services/mandate/internal/presentation-token.js');
   const sharedFile = await import('../../src/services/folder-share/transfer.js');
   PARTY_PREFIX = (await import('../../src/services/parties/contract.js')).PARTY_TOKEN_PREFIX;
   download.initDownloadTokenKeys(privateKey, publicKey);

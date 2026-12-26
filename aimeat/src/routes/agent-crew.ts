@@ -90,7 +90,7 @@ export function agentCrewRouter(config: AimeatConfig, storage: Storage): Router 
   // must match requireScopeUnlessSelf, which reads the parameter the same way (secaudit 2026-10-10 I0).
   const name = (req: Request) => req.params.name as string;
   const refuse = (res: Response, r: CrewRefusal) => { res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details)); };
-  /** The app that asks, when its model choice waits for the owner (services/crews/model-ask.ts). */
+  /** The app that asks, when its model choice waits for the owner (services/crews/internal/model-ask.ts). */
   const askerOf = (req: Request) => requesterOf(deps, requestCaller(req, config.nodeId, storage), req.auth?.app);
   /**
    * A model choice's answer. `warning`: the owner's model policy leaves this model out; the choice is

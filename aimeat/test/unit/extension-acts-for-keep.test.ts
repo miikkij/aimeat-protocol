@@ -5,7 +5,7 @@
  * @description Who an unattended extension run reads as, asked by each of its three callers on a real
  *   storage: the scheduled extension job (services/schedule/extension-job.ts), the workflow extension
  *   step (services/workflow/internal/engine-steps.ts) and the data product extension source
- *   (services/dataproduct/sources-io.ts). A run an agent or an ecosystem app started reads as that
+ *   (services/dataproduct/internal/sources-io.ts). A run an agent or an ecosystem app started reads as that
  *   principal (coherence review C2, the owner's decision); a schedule, a workflow or a data product
  *   saved before the once-only step (services/extension/acts-for-keep.ts) keeps the owner's reach.
  *
@@ -38,7 +38,7 @@ const { keepUnattendedActsForOnce, ACTS_FOR_KEEP_STEP_KEY } = await import('../.
 const { unattendedExtensionReader } = await import('../../src/services/extension/system-run.js');
 const { runExtensionJob } = await import('../../src/services/schedule/extension-job.js');
 const { dispatchExtensionStep } = await import('../../src/services/workflow/internal/engine-steps.js');
-const { readExtensionSource } = await import('../../src/services/dataproduct/sources-io.js');
+const { readExtensionSource } = await import('../../src/services/dataproduct/internal/sources-io.js');
 
 const config = { ...loadConfig().config, nodeId: 'test-node' };
 const OWNER = 'alice@test-node';

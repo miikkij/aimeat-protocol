@@ -28,14 +28,14 @@ import { readerFor, readerForAgent, type ContentReader, type EgressDestination }
 import { memoryTarget, fileTarget, setLabel, type LabelActor } from '../../src/services/classification/labels.js';
 import { getRun, listRuns, runKey, WITHHELD_CLASSIFIED } from '../../src/services/workflow/store.js';
 import { buildOfferEvalCtx } from '../../src/services/offer-prereqs.js';
-import { makeExtensionFiles } from '../../src/services/extension/files.js';
+import { makeExtensionFiles } from '../../src/services/extension/internal/files.js';
 import { runOwnPublish } from '../../src/services/connections/publish-run.js';
 import { createTrackedResponse, getTrackedResponse } from '../../src/services/tracked-response.js';
 import { dispatchDataPackageStep } from '../../src/services/workflow/internal/engine-steps.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import { logger } from '../../src/utils/logger.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';
-import { STATISTICS_EVENTS_KEY, readStatisticsEvents } from '../../src/services/app/statistics-events.js';
+import { STATISTICS_EVENTS_KEY, readStatisticsEvents } from '../../src/services/app/internal/statistics-events.js';
 import { leaveToMcpServer } from '../../src/services/classification/mcp-egress.js';
 
 const N = 'n';

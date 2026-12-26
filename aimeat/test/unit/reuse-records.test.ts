@@ -21,8 +21,8 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { termsOfLicence } from '../../src/services/datapackage/reuse-terms.js';
 import { REUSE_LIMITS, type Receipt, type ReuseDeps, type ReuseItem } from '../../src/services/reuse/contract.js';
 import { addReceipt, forgetReuseOf, listReceipts, readMaterialUses, recordUse, removeReceipt, uncountUse, usesOfMine } from '../../src/services/reuse/receipts.js';
-import { askRule, clearRule, readRule, reserveSpending, ruleView, setRule, settleSpending } from '../../src/services/reuse/rule.js';
-import { bestFirst } from '../../src/services/reuse/find.js';
+import { askRule, clearRule, readRule, reserveSpending, ruleView, setRule, settleSpending } from '../../src/services/reuse/internal/rule.js';
+import { bestFirst } from '../../src/services/reuse/internal/find.js';
 
 requirePostgresWhenAsked('reuse-records');
 

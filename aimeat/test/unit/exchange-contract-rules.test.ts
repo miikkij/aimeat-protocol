@@ -23,7 +23,7 @@ import { placeBid, postNeed } from '../../src/services/exchange/need-bid.js';
 import { NOTICE_LIMIT, sendExchangeNotice } from '../../src/services/exchange/notice.js';
 import { decideProposal, proposeChange } from '../../src/services/exchange/proposals.js';
 import { putWork } from '../../src/services/exchange/work.js';
-import { OPEN_WORK_MAX, takeOpenPlace } from '../../src/services/exchange/work-open.js';
+import { OPEN_WORK_MAX, takeOpenPlace } from '../../src/services/exchange/internal/work-open.js';
 import {
     commitSpend, createEntitlement, listEntitlementsByConsumer, persistEntitlement, readContractForCall, refundSpend, reserveSpend,
     type MeteredEntitlement, type PricingSpec,

@@ -30,13 +30,13 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { ExtensionCtx } from '../../extension/ctx-contract.js';
-import { localAccountOfPrincipal } from '../organism-binding/gate.js';
+import { localAccountOfPrincipal } from '../organism-binding/internal/gate.js';
 import { parseGAII, localAccountOf } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { subjectOfCaller } from '../../extension/caller-attestation.js';
 import { readMscRoles, MSC_ROLE_RE, MSC_SERVICE_RE, type MscRoleGrant } from './records.js';
-import { appPeopleOf, personStanding, standsFor, groupMembers, madeBefore } from './standing.js';
-import { centralOf, callGoesTo } from './central.js';
+import { appPeopleOf, personStanding, standsFor, groupMembers, madeBefore } from './internal/standing.js';
+import { centralOf, callGoesTo } from './internal/central.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

@@ -60,7 +60,7 @@
  *     one read that takes a party key in the address (`?key=`), for a share that allows it. DELETE
  *     answers `shares_ended` (plan doc-mvwxcas3dom3, D2.1, D3.2).
  *   v1.7.0 -- 2026-11-01 -- GET /v1/datapackages/:owner/:name?format=schemaorg answers the schema.org
- *     Dataset JSON-LD of the version (services/datapackage/schema-org.ts), and the descriptor read names
+ *     Dataset JSON-LD of the version (services/datapackage/internal/schema-org.ts), and the descriptor read names
  *     it as `schema_org_url` (plan doc-mvwxcas3dom3, D1.4). POST answers 409 PERSONAL_DATA_PUBLIC when an
  *     app grant publishes to public from data its app's data map marks personal, unless the body says
  *     `confirm_personal_public: true` (D1.7).
@@ -355,7 +355,7 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
         who.served();
         const odpsUrl = odpsAddress(config.baseUrl, req.params.owner as string, req.params.name as string, opened.descriptor.aimeat.contentHash);
         if (req.query.format === 'schemaorg') {
-            // The schema.org Dataset JSON-LD the public dataset page embeds (services/datapackage/schema-org.ts).
+            // The schema.org Dataset JSON-LD the public dataset page embeds (services/datapackage/internal/schema-org.ts).
             res.type('application/ld+json; charset=utf-8').send(JSON.stringify(await schemaOrgOf(opened), null, 2));
             return;
         }

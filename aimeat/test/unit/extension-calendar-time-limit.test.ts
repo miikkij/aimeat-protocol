@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 57, decisions).
  */
 import { describe, expect, it } from 'vitest';
-import { buildExtensionCalendar, CALENDAR_HOST_LIMITS } from '../../src/services/extension/calendar.js';
+import { buildExtensionCalendar, CALENDAR_HOST_LIMITS } from '../../src/services/extension/internal/calendar.js';
 import { calendarLib } from '../../src/services/calendar-lib.js';
 
 const HOUR = 3_600_000;

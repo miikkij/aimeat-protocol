@@ -40,8 +40,8 @@
  *   cd aimeat && pnpm check:datapackage-pointer-reads          # the gate
  *   cd aimeat && pnpm check:datapackage-pointer-reads --list   # every finding, allowed or not
  * @version-history
- *   v1.1.2 — 2026-12-24 — ALLOWED: the withdrawal mark a notice reads from the pointer its hook was handed (reuse/notices.ts).
- *   v1.0.4 — 2026-12-23 — ALLOWED: a data product's collected history (dataproduct/history.ts).
+ *   v1.1.2 — 2026-12-24 — ALLOWED: the withdrawal mark a notice reads from the pointer its hook was handed (reuse/internal/notices.ts).
+ *   v1.0.4 — 2026-12-23 — ALLOWED: a data product's collected history (dataproduct/internal/history.ts).
  *   v1.1.1 — 2026-12-22 — ALLOWED: the read that asks whether a package exists before a failed change run is noted.
  *   v1.1.0 — 2026-12-14 — A second shape, pointer-withdrawal: the pointer's `.status` and `.withdrawnAt`.
  *     Four reads took the withdrawal from the pointer and went unseen because only `.visibility` was
@@ -49,7 +49,7 @@
  *   v1.0.3 — 2026-11-01 — routes/datapackages.ts no longer reads the pointer: the schema.org block is built
  *     by services/datapackage/landing-page.ts, inside the service (WP9b).
  *   v1.0.2 — 2026-11-01 — The ten DEBT entries are gone: withdraw.ts, dataspace/catalog.ts,
- *     dataproduct/sources-io.ts, parties/shares.ts and exchange-datapackage.ts decide on the service's
+ *     dataproduct/internal/sources-io.ts, parties/shares.ts and exchange-datapackage.ts decide on the service's
  *     records (trustedPackageOf, saleTermsOf) and read no pointer (WP9e, cc-jouni-dataulos).
  *   v1.0.1 — 2026-11-01 — ALLOWED: the on-change source key (dataproduct/on-change.ts) and the visitor read's
  *     pointer handed to trustedAudienceOf (routes/package-reader.ts) (WP9c, cc-jouni-dataulos).
@@ -224,12 +224,12 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/services/publish-requests/internal/apply-datapackage.ts': {
     'readPointer(ctx, ownerGhii, name)': 'Tells a deleted package and hands the pointer to trustedAudienceOf; the version, the audience and the answered address are the record\'s.',
   },
-  'src/services/discovery/sources/dataset-source.ts': {
+  'src/services/discovery/internal/sources/dataset-source.ts': {
     'readPointer(deps, facts.ownerGhii, facts.name)': 'Read after the audience filter for freshness (updatedAt, lastError) and the withdrawn mark; it opens nothing the filter refused.',
     'pointer?.status': 'Asked after visiblePackages, which already left out every package the service recorded withdrawn; the pointer\'s mark can only drop one more, never bring one back.',
     'h.pointer?.status': 'The same hit, read back for its freshness block; the withdrawn packages were left out before it by the record.',
   },
-  'src/services/reuse/notices.ts': {
+  'src/services/reuse/internal/notices.ts': {
     'pointer.status': 'The pointer publishPackage or the withdrawal has just written and handed to its hooks (latest-hooks.ts), never one read from storage; the audience told about is trustedAudienceOf\'s.',
   },
   'src/services/dataproduct/service.ts': {
@@ -237,11 +237,11 @@ export const ALLOWED: Record<string, Record<string, string>> = {
     'pointer.visibility': 'Shown to the data product\'s own caller beside its definition; display only, no read decides on it.',
     'readPointer(deps, ownerGhii, before.name)': 'Tells whether a product\'s package exists before a failed change run is noted on it, for the product\'s own owner; it opens nothing.',
   },
-  'src/services/dataproduct/history.ts': {
+  'src/services/dataproduct/internal/history.ts': {
     'readPointer(deps, ownerGhii, def.name)': 'Hands the pointer straight to trustedAudienceOf; the version a history goes on from and the audience of its earlier days are the record\'s.',
     'readPointer(deps, ownerGhii, name)': 'Hands the pointer straight to trustedAudienceOf; the record says which version the package stands on before older ones are removed.',
   },
-  'src/services/dataproduct/list-facts.ts': {
+  'src/services/dataproduct/internal/list-facts.ts': {
     'readPointer(deps, ownerGhii, name)': 'The owner\'s own list facts per data product (version, update time, freshness); display to the owner, it opens nothing.',
   },
   'src/services/dataspace/owner.ts': {

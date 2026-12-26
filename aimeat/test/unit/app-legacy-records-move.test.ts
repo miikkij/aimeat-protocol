@@ -3,7 +3,7 @@
  * @description A roster record still keyed by the legacy (pre-v2) app segment, against real SQLite. A
  *   transfer moves it with the app, so the former owner's next app of the same name does not take the
  *   member over on its first read; a whole-app delete removes it, so the next app of the name does not
- *   either (services/app/platform-records.ts; security review portion 25, u007 open item, remark 8).
+ *   either (services/app/internal/platform-records.ts; security review portion 25, u007 open item, remark 8).
  * @usage pnpm exec vitest run test/unit/app-legacy-records-move.test.ts
  * @version-history
  *   2026-12-17 — Initial. Red on the old code: after the transfer carol was a member of alice's new

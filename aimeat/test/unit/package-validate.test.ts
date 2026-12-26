@@ -1,7 +1,7 @@
 /**
  * @file test/unit/package-validate.test.ts
  * @description The content checks a package write runs before it stores anything
- *   (services/packages/compose/package-validate.ts): every problem is listed and names its component,
+ *   (services/packages/compose/internal/package-validate.ts): every problem is listed and names its component,
  *   a valid package has none, and createPackageGroup refuses a bad body with 400 PACKAGE_INVALID and
  *   writes nothing, while its dry run answers the problems and also writes nothing.
  * @usage pnpm exec vitest run test/unit/package-validate.test.ts
@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord } from '../../src/storage/interface.js';
-import { validatePackageComponents, dependencyCycles } from '../../src/services/packages/compose/package-validate.js';
+import { validatePackageComponents, dependencyCycles } from '../../src/services/packages/compose/internal/package-validate.js';
 import { createPackageGroup } from '../../src/services/packages/compose/package-create.js';
 
 const config = {

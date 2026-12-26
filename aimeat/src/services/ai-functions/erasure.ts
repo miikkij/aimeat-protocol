@@ -83,7 +83,7 @@ export async function eraseFromFunctions(storage: Storage, nodeId: string, name:
 
 /**
  * Take a removed agent off every function shared with it by its GAII, its own owner's included
- * (services/agent/forget-agent-grants.ts). Its runs stay in the counts and the trace: the account that
+ * (services/agent/internal/forget-agent-grants.ts). Its runs stay in the counts and the trace: the account that
  * made them is still here. With `before`, a version published after that time keeps it.
  */
 export async function takeAgentOffFunctions(storage: Storage, gaii: string, before?: string): Promise<void> {

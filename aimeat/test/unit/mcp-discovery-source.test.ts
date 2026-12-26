@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
-import { createRemoteMcpSource } from '../../src/services/discovery/sources/remote-mcp-source.js';
+import { createRemoteMcpSource } from '../../src/services/discovery/internal/sources/remote-mcp-source.js';
 import type { DiscoveryContext } from '../../src/services/discovery/types.js';
 import type { AimeatConfig } from '../../src/config.js';
 

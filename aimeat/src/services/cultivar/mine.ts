@@ -14,10 +14,10 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import { visibleAppRefs } from '../dependency-map.js';
-import { summarise } from './promise-run.js';
+import { summarise } from './internal/promise-run.js';
 import { actorOf, recommendedVersion, type Outcome, type Refusal } from './service.js';
-import { currentRun, listParts, newestOf, stageOf, type CultivarDeps } from './store.js';
-import { usersOf } from './users.js';
+import { currentRun, listParts, newestOf, stageOf, type CultivarDeps } from './internal/store.js';
+import { usersOf } from './internal/users.js';
 
 const isRefusal = (v: unknown): v is Refusal => !!v && typeof v === 'object' && (v as Refusal).ok === false;
 

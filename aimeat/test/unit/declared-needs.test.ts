@@ -9,7 +9,7 @@
  *   v1.0.0 - 2026-11-27 - Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
  */
 import { describe, expect, it } from 'vitest';
-import { declaredNeedsOf, needsProof, NEEDS_SIGNED_IN, NEEDS_SIGNED_OUT } from '../../src/services/app/declared-needs.js';
+import { declaredNeedsOf, needsProof, NEEDS_SIGNED_IN, NEEDS_SIGNED_OUT } from '../../src/services/app/internal/declared-needs.js';
 
 const PAGE = `<script>
   AIMEAT.atelier.requires({ target: '#work', needs: ['session', "ai"], app: 'alice/notes.html', render(host) {} });

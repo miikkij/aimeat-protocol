@@ -13,14 +13,14 @@
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
  *   2026-12-22 -- Section 3: the definition's `tool_limits`, proposed only to a runtime that declares it,
- *     and its mark on a run (services/crews/consumption.ts).
+ *     and its mark on a run (services/crews/internal/consumption.ts).
  *   2026-12-21 -- Section 1: an agent whose crew file is on the person's computer is proposed with
  *     `crew_file: true` and no crew_def (crewfive recommendation 08).
  *   2026-12-20 -- Scopes: a connected crew runtime counts each tool's words into the proposal (scope_check,
  *     SCOPES_LEFT_OUT, SCOPES_NOT_COUNTED).
  *   2026-12-20 -- Section 3: aimeat_crew_get's `consumption` (what the last runs used, with the ledger's
  *     price) and the definition's `run_budget`, proposed only to a runtime that declares it
- *     (services/crews/consumption.ts).
+ *     (services/crews/internal/consumption.ts).
  *   2026-12-20 -- Section 4: the connector list's `runs_crews`, the proposal warnings
  *     COMPUTER_RUNS_NO_CREWS and NO_CREW_COMPUTER, and the approval's COMPUTER_SCOPE_MISSING with
  *     the agent that lacks agent:write (services/agent/proposals.ts, enrolment-offer.ts).

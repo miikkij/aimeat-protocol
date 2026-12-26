@@ -37,11 +37,11 @@
  *     delete acts on the record that was read, so of two removals at once the slower one leaves a new agent
  *     of the name alone (services/agent/removal-entries.ts; security review portion 31, rounds 9 to 11).
  *   2026-12-22 — It goes out of every record that lists agents and gives the listed ones something: a new
- *     agent of the same name wrote the company's page unasked (services/agent/forget-agent-grants.ts).
+ *     agent of the same name wrote the company's page unasked (services/agent/internal/forget-agent-grants.ts).
  *   2026-12-22 — Its skill links, workspace, purchase limit and permission-use record go too: a new agent of
- *     the same name could spend within the removed one's limit (services/agent/forget-owner-records.ts).
+ *     the same name could spend within the removed one's limit (services/agent/internal/forget-owner-records.ts).
  *   2026-12-22 — The keys and the AI settings the owner kept for the agent go with it, so a new agent of
- *     the same name starts without them (services/agent/forget-ai-settings.ts; security review portion
+ *     the same name starts without them (services/agent/internal/forget-ai-settings.ts; security review portion
  *     31, F-a5a5de40fe).
  *   2026-12-22 — The record of the tool-limit notice its owner got goes with it (services/crews/tool-limit-notice.ts).
  *   2026-12-15 — Its open work with another server is told to that server as cancelled after the deletion (federation phase 5.3, change-prover run).

@@ -50,7 +50,7 @@ import { getMembership, type Membership } from './store.js';
 import { directLinkRefusal, WORK_STEP_PEERS } from '../peer-gate.js';
 import type { MembershipCredential } from './documents.js';
 import { checkNodeKey, claimOf } from './node-keys.js';
-import { openEnvelope, relayFlagOf } from './relay-envelope.js';
+import { openEnvelope, relayFlagOf } from './internal/relay-envelope.js';
 import { isKeptKind } from './relay-hold.js';
 import { receiveWorkStep } from '../work/receive.js';
 

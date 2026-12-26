@@ -16,7 +16,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { readRows } from '../../src/services/datapackage/search.js';
-import { WORKS_RESOURCE } from '../../src/services/reuse/find.js';
+import { WORKS_RESOURCE } from '../../src/services/reuse/internal/find.js';
 import { shareWorks } from '../../src/services/reuse/share.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 

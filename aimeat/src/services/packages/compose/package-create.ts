@@ -94,9 +94,9 @@ import { emitChange } from '../../event-bus.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../../account/late-write.js';
 import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
 import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
-import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
+import { validatePackageComponents, packageInvalidRefusal } from './internal/package-validate.js';
 import { knowsPackage } from './package-read.js';
-import { generateVersion, nextSeedVersion } from './package-version.js';
+import { generateVersion, nextSeedVersion } from './internal/package-version.js';
 
 /**
  * The manifest record a write stores: `base` with the catalogue the caller sent (`raw`), or, when

@@ -29,7 +29,7 @@
  *       state, so the cut is by time: a reader that catches up with `since` then misses nothing after
  *       it is started.
  *     - the agent's own DM inbox (aimeat_dm_inbox, GET /v1/messages/agent-inbox) ends at the moment it
- *       was stopped, by the same cut (services/agent/stopped-since.ts), so the messages people sent it
+ *       was stopped, by the same cut (services/agent/internal/stopped-since.ts), so the messages people sent it
  *       while it was stopped wait until it is started (services/agent/dm-reads.ts readAgentDmInbox;
  *       decision of 2026-12-16).
  *
@@ -45,7 +45,7 @@
  *   const { messages, agentStopped, contentRiskWarning } = await ownPendingMessages({ storage, config }, caller, agentGaii);
  *   if (await ownWaitingTaskHeld(storage, caller.principal, task)) refuse(ownWaitsRefusal('task'));
  * @version-history
- *   2026-12-16 — stoppedSince moved to services/agent/stopped-since.ts, so the agent's own DM inbox ends at
+ *   2026-12-16 — stoppedSince moved to services/agent/internal/stopped-since.ts, so the agent's own DM inbox ends at
  *     its stop by the same cut without an import cycle (Lifecycle Central decision
  *     decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w, security review portion 20).
  *   2026-12-16 — ownReadHeld, ownWaitingTaskHeld, ownTurnsWhileStopped and ownTurnHeld: the message
@@ -61,7 +61,7 @@ import type { Storage, AgentMessageRecord, AgentTaskRecord, AgentV2MessageRecord
 import { riskForRead, agentMessageRiskItems, withRisk, type RiskReader } from '../content/risk-read.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import { agentIsStopped } from './stop.js';
-import { stoppedSince } from './stopped-since.js';
+import { stoppedSince } from './internal/stopped-since.js';
 
 /**
  * The agent's own pending messages: none while it is stopped, and `agentStopped` says why. Each

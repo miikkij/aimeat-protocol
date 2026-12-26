@@ -51,7 +51,7 @@ import { MARKET_LIMITS, listingMoney, listingPlans, overLimit } from './market-l
 import { proposeDeliversData } from './datapackage.js';
 import { ODPS_VERSION } from './odps.js';
 import { offeringKey } from './projection.js';
-import { hasSchema, listingTerms, statedUses } from './source-terms.js';
+import { hasSchema, listingTerms, statedUses } from './internal/source-terms.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Body = Record<string, unknown>;

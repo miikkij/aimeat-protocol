@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The Design Book's ornament kind and the Atelier kit's ornaments
- *   (data/atelier-ornaments.ts, services/design-book/ornament.ts, sdk-libs/atelier/ornament*.js;
+ *   (data/atelier-ornaments.ts, services/design-book/internal/ornament.ts, sdk-libs/atelier/ornament*.js;
  *   wish-kasvavat-koristeet-atelieriin-ja-design-bookiin). This suite holds:
  *     1. the node seeds the 23 figures and the 11 sets published (a set's own figures are not
  *        seeded one by one), the shelf map names the group, and a part reads back as { ornament }

@@ -124,7 +124,7 @@ import { appPlanKey } from './plan.js';
 import { appProductsKey } from './products.js';
 import { deleteProductPurchasesOfApp } from '../../commerce/product-sale.js';
 import { appKeySegment, equalAppId } from './record-keys.js';
-import { APP_PLATFORM_RECORDS, legacyRowsOf } from './platform-records.js';
+import { APP_PLATFORM_RECORDS, legacyRowsOf } from './internal/platform-records.js';
 import { appConfigKey } from './config.js';
 import { appWorkspacesKey } from './workspaces.js';
 import { appIconKey } from './seo.js';
@@ -144,7 +144,7 @@ import { openingKey, openingOwner } from '../internet-opening/opening-types.js';
 import { refreshOpenings } from '../internet-opening/opening-registry.js';
 import { removeDomainsOfApp } from '../app-domains/remove-all.js';
 import { appTarget } from '../classification/containers.js';
-import { forgetAppInAiSettings } from './ai-settings-names.js';
+import { forgetAppInAiSettings } from './internal/ai-settings-names.js';
 import { reconcileOwnerOfferings } from '../exchange/projection.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
 import { appDataMapId, appDisplayName } from './app-ref.js';
@@ -389,7 +389,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     name: 'push devices', run: async c => { await c.storage.deletePushSubscriptionsForApp(c.appId); },
   },
   {
-    // People's AI settings that name the app (services/app/ai-settings-names.ts holds the list).
+    // People's AI settings that name the app (services/app/internal/ai-settings-names.ts holds the list).
     name: 'AI settings', run: async c => forgetAppInAiSettings(c.storage, { ownerGhii: c.t.ownerGhii, filename: c.t.filename, appId: c.appId }),
   },
   {

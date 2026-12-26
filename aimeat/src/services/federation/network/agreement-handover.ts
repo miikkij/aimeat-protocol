@@ -63,7 +63,7 @@ import {
   type Membership,
 } from './store.js';
 import { agreementHolds, agreementView, getAgreement, handedWay, handoverOwed, handoverWaits, listAgreements, moveAgreement, signAgreement, type AgreementRecord, type NetworkAgreement, type SignedEnd } from './agreement.js';
-import { nextTry, type AgreementDeps } from './agreement-send.js';
+import { nextTry, type AgreementDeps } from './internal/agreement-send.js';
 import { handoverGate, notifyHandoverAsk, notifyHandoverGone, tellHandover } from './handover-ask.js';
 import type { AgreementMessage } from './agreement-hub.js';
 import { usableAgreements } from './agreement-member.js';

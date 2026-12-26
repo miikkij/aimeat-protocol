@@ -69,7 +69,7 @@ import {
   type HubKeys, type MembershipCredential, type NetworkRevocations, type NetworkRules, type NetworkStatus, type SignedDocument,
 } from './documents.js';
 import { hubSideFlags } from './admission.js';
-import { cappedForMembership } from '../anchor/store.js';
+import { cappedForMembership } from '../anchor/internal/store.js';
 import {
   dropMembership, getMembership, listMemberships, markConnectionsDropped, recordConnection, saveMembership, updateMembershipDocuments,
   NetworkStoreError, type MemberConnection, type Membership, type MembershipRef,

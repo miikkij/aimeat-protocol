@@ -39,7 +39,7 @@ import { approverGhiis, closeQuestion } from '../../approval-standard.js';
 import type { AnswerOutcome } from '../../notifications/answers.js';
 import { organismOwners } from '../../place/owners.js';
 import { getHubNetwork } from './store.js';
-import { nextTry, sendToHub, type AgreementDeps } from './agreement-send.js';
+import { nextTry, sendToHub, type AgreementDeps } from './internal/agreement-send.js';
 import {
   agreementHolds, agreementView, getAgreement, handedWay, handoverOwed, handoverUndecided, handoverWaitsView, listAgreements, moveAgreement,
   type AgreementRecord, type AgreementView,

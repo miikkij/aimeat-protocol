@@ -48,8 +48,8 @@ import {
   CHANGE_SIGNED_MAX, PUB_FEEDBACK_KINDS, readPublication, readChanges, readFeedback, readFollowers, changeFeedback, changeFollowers,
   type ChangeEntry, type NotifyEntry, type PublicationFeedbackItem, type PublicationRecord, type PubFeedbackKind,
 } from './store.js';
-import { LIVE_MAX, addHolderRevocation, chainRevoked, isBelow, pinPostQuantum, pqPinOf, readChainRecord } from './chain-record.js';
-import { dropNotifyOf } from './notices.js';
+import { LIVE_MAX, addHolderRevocation, chainRevoked, isBelow, pinPostQuantum, pqPinOf, readChainRecord } from './internal/chain-record.js';
+import { dropNotifyOf } from './internal/notices.js';
 import { nodeKeys, type Out, type PublisherDeps } from './publisher.js';
 
 export const PUBLICATION_PURPOSE = 'publication';

@@ -18,7 +18,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { createGroup, addMember, MAX_GROUPS, MAX_MEMBERS } from '../../src/services/packages/distribution/distribution-groups.js';
-import { noticeDistributions, SEEN_KEY, GONE_DAYS, type DistributedPackage } from '../../src/services/packages/distribution/distribution-notices.js';
+import { noticeDistributions, SEEN_KEY, GONE_DAYS, type DistributedPackage } from '../../src/services/packages/distribution/internal/distribution-notices.js';
 import { startDistribution } from '../../src/services/packages/distribution/distribution-migration.js';
 
 const NODE = 'aimeat-bounds-001';

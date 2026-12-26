@@ -44,7 +44,7 @@ import { queryUsageRollupLive, usageComputedThrough, dayNDaysAgo } from '../usag
 import { pageStreamId } from '../signals/page-views.js';
 import { getStream, saveStream, readReport, type SignalReport } from '../signals/signal-service.js';
 import { UNKNOWN_COUNTRY, type SignalGeoLevel } from '../../models/signal-schemas.js';
-import { isDataCentrePlace } from './data-centre-places.js';
+import { isDataCentrePlace } from './internal/data-centre-places.js';
 
 /** The widest window a report answers. The day rollups are kept longer; a year is what a chart reads. */
 export const VISITOR_DAYS_MAX = 360;

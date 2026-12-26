@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Publish many records of one namespace as one operation: the batch publish route's body
- *   and ctx.workspace.publishRecords (services/extension/workspace.ts). Moved unchanged out of
+ *   and ctx.workspace.publishRecords (services/extension/internal/workspace.ts). Moved unchanged out of
  *   services/workspace/tool-ops.ts when that file reached the line ceiling, as the batch delete was
  *   (records-delete-op.ts); tool-ops.ts re-exports every name, so no importer changes.
  * @structure BATCH_PUBLISH_MAX · PublishRecordsBatchArgs · PublishRecordResult · PublishRecordsBatchData ·
@@ -59,7 +59,7 @@ import {
 
 // ── Batch operations: publish many, delete many ──
 // The bodies of POST /v1/organisms/:id/workspace/records/publish and .../records/delete, which those
-// routes and ctx.workspace.publishRecords / deleteRecords (services/extension/workspace.ts) run. A
+// routes and ctx.workspace.publishRecords / deleteRecords (services/extension/internal/workspace.ts) run. A
 // refusal here refuses the WHOLE batch; a record that fails on its own (schema, create-only,
 // version, repeated id) fails alone and is named in `results`, and the others are published.
 

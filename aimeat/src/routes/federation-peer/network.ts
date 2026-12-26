@@ -107,7 +107,7 @@ const HeldAckBody = z.object({
   ids: z.array(z.string().min(8).max(64).regex(/^[A-Za-z0-9-]+$/)).max(HAND_OVER_AT_ONCE),
 }).strict();
 const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
-/** An envelope one member sends another through the hub (services/federation/network/relay-envelope.ts). */
+/** An envelope one member sends another through the hub (services/federation/network/internal/relay-envelope.ts). */
 const RelayBody = z.object({ envelope: EnvelopeSchema }).strict();
 const MemberGrantBody = z.object({
   network: z.string().min(2).max(48), hub: HubId, credential: SignedDocumentSchema,

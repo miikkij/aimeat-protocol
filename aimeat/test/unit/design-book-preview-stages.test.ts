@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { renderableBodyFor, partPreviewHtml } from '../../src/services/design-book/preview.js';
-import { lookStage, lookForShape } from '../../src/services/design-book/preview-stages.js';
+import { lookStage, lookForShape } from '../../src/services/design-book/internal/preview-stages.js';
 import { SERVED_FONT_FAMILIES, unservedFirstFamily } from '../../src/services/app-ui/signature-tokens.js';
 import { validateSignatureTokens } from '../../src/services/app-ui/validate.js';
 import { validateUiLayout } from '../../src/services/app-ui/validate.js';

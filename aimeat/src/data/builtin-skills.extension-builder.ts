@@ -75,7 +75,7 @@
  *   2026-11-21 — Section 3: a refused install names every manifest problem at once. Section 5: a run's
  *     ctx call count, ctx.memory included.
  *   2026-11-21 — Section 4: `decision: person` on an action that records a person's own decision; an
- *     agent's call waits for the person's one-press approval (services/extension/person-decision.ts).
+ *     agent's call waits for the person's one-press approval (services/extension/internal/person-decision.ts).
  *   2026-11-15 — A write lands in the owner's namespace "however the code was started", not "on every road".
  *   2026-11-09 — Section 5: an extension signals a change to named owners' pages with ctx.changed;
  *     the line said an extension had no way to reach an app.

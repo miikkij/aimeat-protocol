@@ -70,7 +70,7 @@ export const SCOPES = ['own', 'public', 'shared'];
  *  scope so an agent finds what it can call; this page leaves them out of the own and shared scopes. */
 export const isBuiltIn = (e) => typeof e?.owner === 'string' && e.owner.startsWith('node@');
 /** How many built-in entries a scope's facets count: only the node's own capabilities carry the tag
- *  `node` (services/discovery/sources/node-capabilities-source.ts). The public scope keeps them. */
+ *  `node` (services/discovery/internal/sources/node-capabilities-source.ts). The public scope keeps them. */
 export const builtInOf = (f, scope) => (!f || scope === 'public' ? 0 : (f.tags || []).find(x => x.value === 'node')?.count || 0);
 /** The machine's bookkeeping records in a scope's facets. */
 export const bookOf = (f) => f?.segments.find(s => s.type === 'memory' && s.segment === 'bookkeeping')?.count || 0;

@@ -300,7 +300,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     const appRef = `${ownerName}/${filename}`;
 
     // Checked against the tool's published schema BEFORE anything is metered or paid for, and every
-    // problem named at once (services/app/tool-input.ts). Same check as the MCP twin.
+    // problem named at once (services/app/internal/tool-input.ts). Same check as the MCP twin.
     // A refusal names the accepted fields and the app's bound skills, and is counted on the tool's own
     // usage coordinate for a signed-in caller (services/app/tool-input-refusal.ts).
     const toolInput = applyLockedInput(tool, (req.body?.input ?? req.body ?? {}) as Record<string, unknown>);

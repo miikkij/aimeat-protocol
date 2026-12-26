@@ -289,7 +289,7 @@ export async function allowHolderChange(deps: Deps, name: string, holder: string
 }
 
 /**
- * An app moved to another owner (services/app/transfer/steps.ts), with or without the grants people gave
+ * An app moved to another owner (services/app/transfer/internal/steps.ts), with or without the grants people gave
  * it: where it is held, it is held under its new name, and its new owner is asked at its next load. The
  * new owner's question that waits, or that they declined, does not name this app, so one question about
  * all of their apps takes its place. An app its former owner had allowed goes on loading the library, and

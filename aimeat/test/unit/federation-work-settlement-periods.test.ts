@@ -21,7 +21,7 @@ vi.mock('../../src/utils/peer-fetch.js', async () => (await import('./federation
 import type { UsageCallRecord } from '../../src/storage/interface.js';
 import type { SettlementBody } from '../../src/services/federation/work/wire.js';
 import { listWorkSettlements, periodOf, proposeSettlement, receiveSettlement } from '../../src/services/federation/work/settlement.js';
-import { StatementPlan, openPeriods } from '../../src/services/federation/work/settlement-statements.js';
+import { StatementPlan, openPeriods } from '../../src/services/federation/work/internal/settlement-statements.js';
 import { closeServers, link, makeServer, net, signedStep, workRow, type Server } from './federation-work-pair.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

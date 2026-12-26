@@ -46,7 +46,7 @@ import {
 import { UNCHANGED } from '../record-cas.js';
 import { siemHasTarget, siemSendsKind } from '../node-admin/siem-export.js';
 import { logger } from '../../utils/logger.js';
-import type { StopSurvey, SurveyPoint } from './stop-survey.js';
+import type { StopSurvey, SurveyPoint } from './internal/stop-survey.js';
 
 export type StopReach = 'own' | 'place' | 'node';
 export type StopKind = 'stop' | 'dry_run' | 'drill';

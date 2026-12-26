@@ -31,10 +31,10 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { buildGoal } from '../../src/services/goals/goals-create.js';
+import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, updateGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
-import { makeWork, appendWorks } from '../../src/services/goals/goals-work.js';
-import { runModelWork } from '../../src/services/goals/goals-model.js';
+import { makeWork, appendWorks } from '../../src/services/goals/internal/goals-work.js';
+import { runModelWork } from '../../src/services/goals/internal/goals-model.js';
 import { settleModelSpendAsks } from '../../src/services/goals/goals-model-spend.js';
 import { setActiveAiJobService, type AiJobService } from '../../src/services/ai-jobs/service.js';
 import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';

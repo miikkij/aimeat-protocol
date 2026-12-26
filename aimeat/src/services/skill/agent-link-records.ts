@@ -12,7 +12,7 @@
  * @version-history
  *   2026-12-26 — linkHolderChanged: a link to another account's skill no longer follows the name to the
  *     next account that registers it after an erasure (security review portion 70, F-2cf1c28a29).
- *   2026-12-22 — agentSkillsKey is exported: the record goes with the agent (agent/forget-owner-records.ts).
+ *   2026-12-22 — agentSkillsKey is exported: the record goes with the agent (agent/internal/forget-owner-records.ts).
  *   2026-12-16 — updateAgentSkillLinks in place of writeAgentSkillLinks: the record is written on the
  *     version that was read, so two links at the same moment keep both (security review portion 16).
  *   v1.0.0 — 2026-10-26 — Extracted from skills.ts (pure extraction; no behaviour change).

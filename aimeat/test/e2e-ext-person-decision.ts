@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An extension action the manifest marks `decision: person` is the person's own
- *   decision (services/extension/person-decision.ts).
+ *   decision (services/extension/internal/person-decision.ts).
  *
  *   WHAT IT PROVES. An agent holding ext:invoke could make a person's decision (a moderation act, a
  *   sale accept) through such an action, directly or through an app tool bound to it (incident

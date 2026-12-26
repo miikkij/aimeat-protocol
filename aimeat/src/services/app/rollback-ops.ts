@@ -16,7 +16,7 @@
  *   WHAT STILL HOLDS. The publish right (a builder of another account needs the publish rung), the
  *   package lock, and the byte checks: a version that would not publish today because of what is in
  *   its bytes (a key in the page, a script that does not parse) is refused, because publishing it
- *   again is a publish. What does NOT hold is the owed-documents gate (services/app/owed-gate.ts):
+ *   again is a publish. What does NOT hold is the owed-documents gate (services/app/internal/owed-gate.ts):
  *   those documents sit beside the app and do not change with its bytes, so the answer lists what the
  *   app owes and the rollback goes through. The catalogue name and description stay as they are; the
  *   display version is the restored version's own.
@@ -50,7 +50,7 @@ import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { recordAppAudit } from './audit.js';
 import { resolveAppTarget } from './dev-grant.js';
-import { owedMissing } from './owed-gate.js';
+import { owedMissing } from './internal/owed-gate.js';
 import { readAppDesignSpec } from './design-spec.js';
 import { publishApp } from './publish.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';

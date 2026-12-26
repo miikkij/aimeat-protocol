@@ -1,7 +1,7 @@
 /**
  * @file test/unit/inline-data.test.ts
  * @description What a publish says when a page carries its pictures or game data inside itself
- *   (services/app/inline-data.ts): base64 files past 200 kB and JSON data blocks past 100 kB are
+ *   (services/app/internal/inline-data.ts): base64 files past 200 kB and JSON data blocks past 100 kB are
  *   named with their sizes; an icon, a font, a small configuration block and a page with neither
  *   are told nothing, and a multi-megabyte page is measured in linear time.
  * @usage cd aimeat && pnpm exec vitest run test/unit/inline-data.test.ts
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-08 — Initial (wish-pelien-sis-lt-kaikille-assets-luettelo-pelidata-tulostaulu-y).
  */
 import { describe, expect, it } from 'vitest';
-import { inlineDataFindings, measureInlineData } from '../../src/services/app/inline-data.js';
+import { inlineDataFindings, measureInlineData } from '../../src/services/app/internal/inline-data.js';
 import { getAppdevPitfalls } from '../../src/data/appdev-pitfalls.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 

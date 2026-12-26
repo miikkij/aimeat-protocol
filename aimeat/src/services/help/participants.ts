@@ -24,8 +24,8 @@ import { resolvePublishedPortfolio } from '../portfolio/published.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
-import { decidesForHelper, decideRefusal } from './decide.js';
-import { emitHelpChange } from './events.js';
+import { decidesForHelper, decideRefusal } from './internal/decide.js';
+import { emitHelpChange } from './internal/events.js';
 import { cleanTopics, refuse, type HelpDeps, type HelpRefusal, type HelpResult } from './rules.js';
 
 const AI_MODES: readonly HelpAiMode[] = ['off', 'draft', 'auto'];

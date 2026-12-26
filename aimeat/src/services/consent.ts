@@ -221,7 +221,7 @@ export async function checkConsentForRead(
  * Policy (see consent-audit-buffer.ts): callers only audit what is worth keeping — access
  * DENIALS (allowed:false) and consent MUTATIONS (grant/revoke). Allowed reads are no longer
  * audited; that was the bulk of the unbounded growth and the per-read write that slowed reads. One
- * allowed read is: what an extension reads on the person's permission (extension/person-data.ts).
+ * allowed read is: what an extension reads on the person's permission (extension/internal/person-data.ts).
  */
 export async function auditDataAccess(
   _storage: Storage,

@@ -25,7 +25,7 @@
  *     writes the plan's event (services/agent/task-write.ts agentPlanEdit; security review portion 19,
  *     C3, C4).
  *   2026-11-19 — POST .../start marks the request recorded when the service wrote its own
- *     task.started_by_app trail entry (services/task/app-start-notice.ts).
+ *     task.started_by_app trail entry (services/task/internal/app-start-notice.ts).
  *   2026-11-13 — propose-todos reads its task through services/agent/task-access.ts taskToActOn, the
  *     read and the gate aimeat_task_propose_todos calls (structure programme 2026-11, unit 2b).
  *   2026-11-12 — DELETE /v1/agents/:name/tasks/:id runs services/agents/remove-task.ts, which also admits

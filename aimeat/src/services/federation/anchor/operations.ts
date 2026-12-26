@@ -44,11 +44,11 @@ import { applyNetworkRelations } from '../network/relations.js';
 import {
   ANCHOR_REVOCATIONS_KIND, ANCHOR_VOUCH_KIND, NETWORK_VOUCH_KIND, liveAt, vouchTierOf,
   type AnchorPublication, type AnchorRevocations, type AnchorVouch, type NetworkVouch, type VouchTier,
-} from './documents.js';
+} from './internal/documents.js';
 import {
   ANCHOR_NS, MAX_ANCHORS, effectiveAnchors, networkCeiling, readCache, readIssued, readTrusted, writeIssued, writeTrusted,
   type AnchorCache, type EffectiveAnchor, type IssuedVouch, type TrustedAnchor,
-} from './store.js';
+} from './internal/store.js';
 
 export type AnchorDeps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 type Refusal = { ok: false; status: number; code: string; message: string };

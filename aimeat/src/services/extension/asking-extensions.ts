@@ -2,7 +2,7 @@
  * @file src/services/extension/asking-extensions.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Which installed extensions run code that services/extension/caller-scope-ask.ts asks the
+ * @description Which installed extensions run code that services/extension/internal/caller-scope-ask.ts asks the
  *   calling credential a permission word for, and which principals called them, read once by the
  *   once-only step services/extension/caller-scope-keep.ts.
  *

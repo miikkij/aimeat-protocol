@@ -29,12 +29,12 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => ({
   ...(await orig<object>()),
   peerFetch: async (_url: string, init: { body: string }) => answer(JSON.parse(init.body) as Body),
 }));
-vi.mock('../../src/services/federation/member-act/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
+vi.mock('../../src/services/federation/member-act/internal/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
 vi.mock('../../src/services/identity/person-store.js', async (orig) => ({ ...(await orig<object>()), homeLogOf: async () => ({ id: undefined }) }));
 
 const { forwardToolCall } = await import('../../src/services/federation/member-act/forward.js');
 const { signReceipt, inputHash } = await import('../../src/services/federation/member-act/wire.js');
-const { withLentHold } = await import('../../src/services/federation/member-act/pacing.js');
+const { withLentHold } = await import('../../src/services/federation/member-act/internal/pacing.js');
 const { writePeerSettlementCeiling } = await import('../../src/services/settlement-ceiling.js');
 
 let home: Storage;

@@ -2,7 +2,7 @@
  * @file test/unit/dataproduct-history.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The history a data product collects (services/dataproduct/history.ts): the days and the
+ * @description The history a data product collects (services/dataproduct/internal/history.ts): the days and the
  *   keeping time, how earlier rows follow a changed definition, and whole runs over several days with
  *   the clock moved, which no request can do. Runs at once, a version another process published in
  *   between, a publish that waits for the owner and the audience of an earlier source are here for the
@@ -17,7 +17,7 @@ import { loadConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { dailyCron } from '../../src/services/dataproduct/history-clock.js';
-import { cutoffDay, dayIn, HISTORY_VERSIONS, mergeHistory, oneAtATime, type HistoryBase } from '../../src/services/dataproduct/history.js';
+import { cutoffDay, dayIn, HISTORY_VERSIONS, mergeHistory, oneAtATime, type HistoryBase } from '../../src/services/dataproduct/internal/history.js';
 import { defineProduct, deleteProduct, runStored, type DataProductCtx } from '../../src/services/dataproduct/service.js';
 import { normaliseDefinition } from '../../src/services/dataproduct/definition.js';
 import { openPackage, publishPackage } from '../../src/services/datapackage/store.js';

@@ -66,7 +66,7 @@ const lineAt = (text: string, offset: number): number => text.slice(0, offset).s
 
 /**
  * What loads a file: an @import, a url() in any form. Read with css-tree's tokenizer, the reader the
- * component bench uses (services/design-book/component-scan.ts), so an escaped name such as
+ * component bench uses (services/design-book/internal/component-scan.ts), so an escaped name such as
  * `@\69mport` or `u\72l(` is the name it is in the browser. A hand regex saw neither, and the sheet
  * loaded a file with no warning (secaudit 2026-10, C8). Still a warning, never a refusal: the
  * operator decides (07-themes-and-styles.md).

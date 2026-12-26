@@ -39,7 +39,7 @@ import { decideAppSpace, type AppSpaceAsk } from './access.js';
 import { audienceOfPart } from '../data-map/app-space-parts.js';
 import { writeStorageFile, removeStorageFile, mintStorageUploadUrl } from '../stored-files/write.js';
 import { recordSpaceOperatorRead } from './audit.js';
-import { cursorAfter, listCursor } from './list-cursor.js';
+import { cursorAfter, listCursor } from './internal/list-cursor.js';
 import { SPACE_FILE_PREFIX } from './prefixes.js';
 
 export { SPACE_FILE_PREFIX };

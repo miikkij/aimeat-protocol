@@ -22,7 +22,7 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { encryptionBundle } from '../../src/auth/node-enc-key.js';
 import { saveMembership, type Membership } from '../../src/services/federation/network/store.js';
 import { MEMBERSHIP_KIND, RULES_KIND, defaultRoles, signDocument, type MembershipCredential, type NetworkRules } from '../../src/services/federation/network/documents.js';
-import { buildEnvelope } from '../../src/services/federation/network/relay-envelope.js';
+import { buildEnvelope } from '../../src/services/federation/network/internal/relay-envelope.js';
 import { receiveRelayed } from '../../src/services/federation/network/relay-receive.js';
 import { deliverDirectMessage } from '../../src/services/message/delivery.js';
 import { storeActiveBook } from '../../src/services/federation/book.js';
@@ -106,7 +106,7 @@ describe('a home computer that names itself as another server of this node\'s ne
     const got: string[] = [];
     const peer = peers.get(S);
     if (peer) {
-      // What HomeHub.attach does when the computer connects (services/home-link/hub.ts).
+      // What HomeHub.attach does when the computer connects (services/home-link/internal/hub.ts).
       peer.status = 'active';
       setHomeTransport(homeIdOf(peer.url)!, async (q) => { got.push(`${q.method} ${q.path} ${Buffer.from(q.body).toString('utf8')}`); return new Response('{}', { status: 200 }); });
     }

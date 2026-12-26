@@ -268,7 +268,7 @@ import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/publ
 import { memoryTarget } from '../classification/label-rows.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
 import { continueOrCreate } from './first-write.js';
-import { shadowWarning, appPrefixWarning } from './write-shadow.js';
+import { shadowWarning, appPrefixWarning } from './internal/write-shadow.js';
 import { appPrefixOfKey } from '../app/declared-key-prefixes.js';
 import { memoryWriteAsks, fileMemoryWriteAsks } from './write-asks.js';
 import { tallyWriterOf } from '../data-map/tally-writer.js';

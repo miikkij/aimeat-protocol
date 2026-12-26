@@ -25,8 +25,8 @@ import { saveStream, readReport, readReports, listStreams } from '../../src/serv
 import { emptyDay, emptyMonth, monthKey, monthOf, type SignalMonthRecord } from '../../src/models/signal-schemas.js';
 import { readAppVisitors } from '../../src/services/app/visitors.js';
 import { readAppStatistics, readOpens } from '../../src/services/app/statistics.js';
-import { isDataCentrePlace } from '../../src/services/app/data-centre-places.js';
-import { STATISTICS_EVENTS_KEY, appLinks, parseWrittenEvents } from '../../src/services/app/statistics-events.js';
+import { isDataCentrePlace } from '../../src/services/app/internal/data-centre-places.js';
+import { STATISTICS_EVENTS_KEY, appLinks, parseWrittenEvents } from '../../src/services/app/internal/statistics-events.js';
 import { postHoldersOf } from '../../src/services/connections/access.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 import { countVisit } from '../../src/services/visibility/visibility-counter.js';

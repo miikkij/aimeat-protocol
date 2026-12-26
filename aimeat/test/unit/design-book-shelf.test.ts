@@ -18,7 +18,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { DesignBookService, partKey } from '../../src/services/design-book/service.js';
-import { createDesignbookSource } from '../../src/services/discovery/sources/designbook-source.js';
+import { createDesignbookSource } from '../../src/services/discovery/internal/sources/designbook-source.js';
 import type { DiscoveryContext } from '../../src/services/discovery/types.js';
 
 const config = { nodeId: 'aimeat-unit-shelf-001', baseUrl: 'http://localhost', aiProvenance: false } as unknown as AimeatConfig;

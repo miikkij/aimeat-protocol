@@ -24,7 +24,7 @@
  */
 import type { AgentRecord, OwnerRecord, Storage } from '../../storage/interface.js';
 import { movedAgent } from '../identity/move-store.js';
-import { pqAssertionCheck } from './pq-assertion.js';
+import { pqAssertionCheck } from './internal/pq-assertion.js';
 
 /** What the request carried: the EdDSA assertion with its post-quantum half, or an Ed25519 signature only. */
 export type KeySignInProof = { assertion: string; assertionPq: unknown } | 'ed25519-only';

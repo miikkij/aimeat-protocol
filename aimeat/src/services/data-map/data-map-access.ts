@@ -40,7 +40,7 @@
  *   2026-12-08 — readMap keeps the app-level `space` field (who reads each part of the app's own space)
  *     and refuses a malformed one with the reason (app-space-parts.ts).
  *   2026-12-02 — A map write emits the change domain `apps`: the stamp in the app's row and what the
- *     law asks of the app (services/app/compliance-check.ts) changed, and an open page heard nothing.
+ *     law asks of the app (services/app/internal/compliance-check.ts) changed, and an open page heard nothing.
  *   2026-11-28 — readProgramMap answers `privacyNoticeRecommended`: whether the app's reach and its
  *     map call for a privacy notice (app-build/legal-readiness.ts), so a page says "no privacy
  *     notice yet" only for an app that is recommended one.

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Removing an agent removes everything its owner's AI settings hold about it
- *   (services/agent/forget-ai-settings.ts, called by services/agents/remove-agent.ts; security review
+ *   (services/agent/internal/forget-ai-settings.ts, called by services/agents/remove-agent.ts; security review
  *   portion 31, F-a5a5de40fe, coherence Q3). The settings name an agent by its bare name, so until
  *   2026-12-22 a new agent of the same name paid with the removed one's keys and used its model, its
  *   cap, its gate and its exemptions. The records are written by the services that own them, and read

@@ -25,7 +25,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { makeExtensionFiles } from '../../src/services/extension/files.js';
+import { makeExtensionFiles } from '../../src/services/extension/internal/files.js';
 import { writeStorageFile, addStorageFileListener } from '../../src/services/stored-files/write.js';
 import { onChangeEvent, offChangeEvent, type ChangeEvent } from '../../src/services/event-bus.js';
 import { initDataCounts, flushDataCounts, resetDataCounts } from '../../src/services/value/data-buffer.js';

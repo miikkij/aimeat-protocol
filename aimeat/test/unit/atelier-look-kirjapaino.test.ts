@@ -20,7 +20,7 @@ import { SERVED_FONT_FAMILIES, unservedFirstFamily } from '../../src/services/ap
 import { THEME_FACES } from '../../src/services/themes/tokens.js';
 import { evalColor, loadAtelierSheets, runMatrix, type Vars } from '../../src/services/atelier-contrast.js';
 import { emitLooksCss } from '../../tools/build-atelier-looks.js';
-import { lookStage } from '../../src/services/design-book/preview-stages.js';
+import { lookStage } from '../../src/services/design-book/internal/preview-stages.js';
 
 const LOOK = 'kirjapaino';
 

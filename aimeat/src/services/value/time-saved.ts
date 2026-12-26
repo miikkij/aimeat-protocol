@@ -53,13 +53,13 @@ import { listGoals } from '../goals/goals-store.js';
 import { classifyKey } from '../../utils/key-family.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { valueRecordOf, REJECTION_WINDOW_DAYS } from './signal-buffer.js';
-import { KIND_DEFAULTS_KEY, isReportSettingsFamily } from './report-settings-keys.js';
+import { KIND_DEFAULTS_KEY, isReportSettingsFamily } from './internal/report-settings-keys.js';
 
 /** The person's own record of default minutes per kind of result (report-settings-keys.ts). */
 export { KIND_DEFAULTS_KEY };
 /** The most kinds one record is read for; the rest are named in `problems`. */
 export const MAX_KIND_DEFAULTS = 200;
-/** The same ceiling a goal's baseline has (services/goals/goals-create.ts BaselineSchema). */
+/** The same ceiling a goal's baseline has (services/goals/internal/goals-create.ts BaselineSchema). */
 const MAX_MINUTES = 100_000;
 
 /**

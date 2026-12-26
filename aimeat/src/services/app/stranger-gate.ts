@@ -33,7 +33,7 @@ import { isSameAccount } from '../../utils/same-account.js';
 import { audienceAllows, isNodeAccount, isOrganismMember, parseAudience } from '../audience.js';
 import { effectiveDevLevel } from './dev-grant.js';
 import { getMember } from './members.js';
-import { boundOrganismOf } from './organism-binding/gate.js';
+import { boundOrganismOf } from './organism-binding/internal/gate.js';
 import { appIsOwnerOnly } from './access.js';
 import { gatesRefusal, type AppReader, type AppRefusal } from './read-gate.js';
 import { hasLicenseUnderAnyName } from './transfer/former-names.js';

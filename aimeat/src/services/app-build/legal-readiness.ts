@@ -21,7 +21,7 @@
  * @version-history
  *   2026-12-26 — An app only its owner opens (access 'owner') is offered to nobody else.
  *   v1.2.0 — 2026-12-21 — An app listed for everyone is also recommended its accessibility statement,
- *     which the node now writes from a few facts (services/app/accessibility-statement.ts;
+ *     which the node now writes from a few facts (services/app/internal/accessibility-statement.ts;
  *     wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  *   v1.1.0 — 2026-11-28 — The recommendation follows who the app is offered to (legalAudienceOf) and,
  *     when the caller knows it, whether the app keeps personal data. An app only its owner or one

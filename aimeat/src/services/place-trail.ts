@@ -20,7 +20,7 @@
  *   agent.ran on an agent's successful call (the place's own chat agent excluded: it is not an agent the
  *   person made), and app.published when an app is published by any route or tool. A fourth is for
  *   the owner rather than the fleet: task.started_by_app, when an app the owner granted task:write
- *   starts a task that otherwise waits for the owner in person (services/task/app-start-notice.ts),
+ *   starts a task that otherwise waits for the owner in person (services/task/internal/app-start-notice.ts),
  *   with a `detail` sentence naming the app, the task and why it waited.
  * @structure TrailEntry · TRAIL_EVENTS · recordTrailEvent · trailEntryOf · TrailError · readOwnTrail ·
  *   stoppedByNode · readTrailRows · readTrail

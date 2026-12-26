@@ -40,7 +40,7 @@ import {
 import { encrypt, decrypt, getEncryptionKey } from '../../src/services/encryption.js';
 import type { SecretRecord } from '../../src/storage/types/secrets.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
+import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { loadConfig } from '../../src/config.js';
 import { standingAccount } from '../helpers/standing-account.js';
 

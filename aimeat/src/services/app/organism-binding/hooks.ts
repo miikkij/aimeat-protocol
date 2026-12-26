@@ -31,7 +31,7 @@ import { logger } from '../../../utils/logger.js';
 import { recordAppAudit } from '../audit.js';
 import { organismOwners } from '../../place/owners.js';
 import { moveApp, moveOvertaken } from '../transfer/service.js';
-import { BINDING_NOTICES, type ReleaseReason } from './notices.js';
+import { BINDING_NOTICES, type ReleaseReason } from './internal/notices.js';
 import { releaseApp, tellManagers } from './service.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

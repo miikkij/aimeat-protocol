@@ -54,10 +54,10 @@ import { localAccountName } from '../../utils/gaii.js';
 import { systemGhiiFor } from '../compliance/register.js';
 import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
 import { barredKnownAgent } from '../place/known-to.js';
-import { DesignBookError } from './errors.js';
+import { DesignBookError } from './internal/errors.js';
 import { escapeHtml } from '../../utils/html-escape.js';
-import { SET_STAGE, STAGE_CSS } from './ornament.js';
-import { BRAND_TOKENS, deriveBrandTokens, type BrandProof } from './kit-brand.js';
+import { SET_STAGE, STAGE_CSS } from './internal/ornament.js';
+import { BRAND_TOKENS, deriveBrandTokens, type BrandProof } from './internal/kit-brand.js';
 
 /** Who reads a kit: its proposer alone, one organism's members, or everyone once it is published. */
 export const KIT_REACHES = ['own', 'organism', 'node'] as const;

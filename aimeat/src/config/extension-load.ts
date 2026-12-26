@@ -38,7 +38,7 @@ export const EXT_FETCH_INFLIGHT_MB_DEFAULT = 128;
 export interface ExtensionLoadConfig {
   /**
    * The most answer bytes, in megabytes, that one extension run's ctx.fetch calls may hold in
-   * flight together; a call past it waits for a slot (services/extension/host-bounds.ts). 0: no limit.
+   * flight together; a call past it waits for a slot (services/extension/internal/host-bounds.ts). 0: no limit.
    */
   extensionFetchInflightMb: number;
   /**
@@ -51,7 +51,7 @@ export interface ExtensionLoadConfig {
   extensionMaxInstances: number;
   /**
    * The ctx.email messages one account's extension runs may send in an hour, counted per account
-   * whichever extension sends (services/extension/email.ts). 0: no limit. Default 200.
+   * whichever extension sends (services/extension/internal/email.ts). 0: no limit. Default 200.
    */
   extensionEmailPerHour: number;
   /**
@@ -70,7 +70,7 @@ export interface ExtensionLoadConfig {
   extensionComponentNames: ComponentNaming;
   /**
    * The most records one extension may keep in one person's memory through ctx.person; past it a new
-   * key is refused (services/extension/person-data.ts). Counted inside the person's own memory limits,
+   * key is refused (services/extension/internal/person-data.ts). Counted inside the person's own memory limits,
    * never on top of them. 0: no limit of its own.
    */
   extensionPersonMaxKeys: number;

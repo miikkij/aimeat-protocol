@@ -34,7 +34,7 @@
 import { SUBDOMAIN_RE, draftBaseLabel } from '../subdomain/names.js';
 import { trimDashes } from '../subdomain/site-origin.js';
 import { appDisplayName, isHtmlAppFile } from './app-ref.js';
-import type { PublishAppRefusal } from './publish-types.js';
+import type { PublishAppRefusal } from './internal/publish-types.js';
 
 /**
  * How anything shown to people by name is named: an app's display name, its filename, a package. One

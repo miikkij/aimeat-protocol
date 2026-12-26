@@ -281,9 +281,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/reuse/import-steps.ts",
+    "from": "src/services/reuse/internal/import-steps.ts",
     "to": "src/services/workspace/operations/change-core.ts",
-    "unresolvedTo": "../workspace/operations/change-core.js",
+    "unresolvedTo": "../../workspace/operations/change-core.js",
     "dependencyTypes": [
       "local",
       "import"

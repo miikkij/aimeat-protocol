@@ -26,11 +26,11 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { buildGoal } from '../../src/services/goals/goals-create.js';
+import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, updateGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
 import { goalActionOp, workOp } from '../../src/services/goals/goals-ops.js';
-import { claimWork, settleFromTask } from '../../src/services/goals/goals-work.js';
-import { GOALS_APP_ID, settleModelJob } from '../../src/services/goals/goals-model.js';
+import { claimWork, settleFromTask } from '../../src/services/goals/internal/goals-work.js';
+import { GOALS_APP_ID, settleModelJob } from '../../src/services/goals/internal/goals-model.js';
 import { resultsKey, runKey } from '../../src/services/goals/goals-types.js';
 import { updateRecord } from '../../src/services/record-cas.js';
 import { agentSessionCaller, callerFromAuth } from '../../src/services/caller-context.js';

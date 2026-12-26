@@ -25,7 +25,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { fetchCatalogue, forgetCatalogue } from './default-repository.js';
-import { openBuy, completeBuy, setAutoRenewAt } from './place-buy.js';
+import { openBuy, completeBuy, setAutoRenewAt } from './internal/place-buy.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 type Fail = { ok: false; status: number; code: string; message: string };

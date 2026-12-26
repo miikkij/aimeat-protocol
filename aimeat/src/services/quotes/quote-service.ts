@@ -49,7 +49,7 @@ import { numberSeriesOf } from '../finance/company-scope.js';
 import { clearSendRequest } from '../finance/send-approval.js';
 import { sellerLang } from '../finance/seller-language.js';
 import { sellerAtEdit, sellerAtSend } from '../finance/seller-vat-status.js';
-import { QUOTE_WORDS } from './quote-words.js';
+import { QUOTE_WORDS } from './internal/quote-words.js';
 import { ensureVatCodesSeeded } from '../finance/vat-codes.js';
 import {
   assertParty, assertLines, computeLines, createDraft, todayIso, addDays, type LineInput,

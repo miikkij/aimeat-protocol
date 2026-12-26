@@ -181,7 +181,7 @@ import { managedIntakeForms } from './intake-forms.js';
 import { APP_FILENAME_RE, appDisplayName, publishFilename } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { removeAppSpace } from '../app-space/remove.js';
-import { organismAppRefusal } from './organism-binding/gate.js';
+import { organismAppRefusal } from './organism-binding/internal/gate.js';
 import { appNamesSince } from '../component/app-name-context.js';
 import { appIsOwnerOnly } from './access.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';

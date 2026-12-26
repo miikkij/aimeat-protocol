@@ -66,8 +66,8 @@ import { euros } from '../finance/invoice-pdf.js';
 import { UNCHANGED } from '../record-cas.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { emitChange } from '../event-bus.js';
-import { changeBook, changeEntry, readReminderBook, templateText, viewOf, withTodaysText, type OwedInvoice, type Reminder, type ReminderView } from './book.js';
-import { beingSent, REMINDERS_LINK, requireOverdue, sendDueReminders, settleInterrupted } from './send.js';
+import { changeBook, changeEntry, readReminderBook, templateText, viewOf, withTodaysText, type OwedInvoice, type Reminder, type ReminderView } from './internal/book.js';
+import { beingSent, REMINDERS_LINK, requireOverdue, sendDueReminders, settleInterrupted } from './internal/send.js';
 
 /** Days between two reminders of one invoice. */
 export const REMINDER_GAP_DAYS = 14;
@@ -78,8 +78,8 @@ const PAGE = 500;
 const LIST_MAX = 1000;
 
 export type { ReminderSettings } from '../finance/finance-settings.js';
-export type { Reminder, ReminderView } from './book.js';
-export { sendReminder, type ReminderSendAnswer } from './send.js';
+export type { Reminder, ReminderView } from './internal/book.js';
+export { sendReminder, type ReminderSendAnswer } from './internal/send.js';
 
 type Deps = { config: AimeatConfig; storage: Storage };
 

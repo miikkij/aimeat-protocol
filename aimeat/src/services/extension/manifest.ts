@@ -20,12 +20,12 @@
  *   2026-12-17 — An action's commercial block may hold `trial: { calls, perDay }`, the free calls of a money-priced
  *     action (federation phase A.6); it needs payMoney.
  *   2026-12-14 — `workspace.structure`: the scripts may create a workspace and add a space, as the
- *     caller (services/extension/workspace.ts).
+ *     caller (services/extension/internal/workspace.ts).
  *   2026-11-21 — A refused manifest names every shape problem at once, and the missing identity
  *     fields one by one, saying when they sit at the top level instead of under metadata: (curated
  *     appdev pitfall ext-manifest-strict). The first problem's sentence opens the message as before.
  *   2026-11-21 — An action may say `decision: person`: the person's own decision, which an agent's call
- *     waits for (services/extension/person-decision.ts). Any other value is refused.
+ *     waits for (services/extension/internal/person-decision.ts). Any other value is refused.
  *   2026-11-01 — An action's commercial block keeps `deliversData` for its EXCHANGE listing (plan D5.5).
  *   2026-10-25 — EXT_ADDRESS_PATTERN: the name, or `<owner>/<name>` (owner namespaces wish, secaudit2026oct22).
  *   2026-10-25 — NODE_OWNED_CONFIG_KEYS is exported: the config route and the action-script route ask it too (secaudit2026oct22).
@@ -97,7 +97,7 @@ import { USES_SECRETS_KEY, parseUsesSecrets } from './secret-uses.js';
 import { PERSON_DATA_KEY, parsePersonData } from './person-data-declaration.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { actionsBoundRefusal, manifestSchedulesRefusal, EXT_VERSION_MAX_LENGTH } from './manifest-bounds.js';
-import { normalizeScriptPaths } from './script-paths.js';
+import { normalizeScriptPaths } from './internal/script-paths.js';
 import { PERSON_DECISION, actionDecisionRefusal } from './decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
@@ -612,7 +612,7 @@ export function buildExtensionRecordFromManifest(
     if (action.public !== undefined && typeof action.public !== 'boolean') {
       return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: `Action "${action.id as string}": public must be true or false` };
     }
-    // `decision: person`: the person's own decision, which an agent's call waits for (extension/person-decision.ts).
+    // `decision: person`: the person's own decision, which an agent's call waits for (extension/internal/person-decision.ts).
     const decisionErr = actionDecisionRefusal(action);
     if (decisionErr) return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: decisionErr };
     const commercial = action.commercial as Record<string, unknown> | undefined;

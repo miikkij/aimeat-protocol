@@ -213,7 +213,7 @@ function dotSegmentRefusal(): Response {
 
 /**
  * A request that came from outside through a connection this node opened (a home computer's,
- * services/home-link/client.ts): the origin the sender addressed, which gives the Host header its
+ * services/home-link/internal/client.ts): the origin the sender addressed, which gives the Host header its
  * signature covers, and the address the app sees it come from.
  */
 export interface DispatchedFor { origin: string; address: string }

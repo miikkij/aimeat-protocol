@@ -1,7 +1,7 @@
 /**
  * @file test/unit/package-update-grants.test.ts
  * @description The owner's own package update puts its apps' new permissions on the grants the owner
- *   holds (services/packages/install/package-update-grants.ts), and nothing beyond them.
+ *   holds (services/packages/install/internal/package-update-grants.ts), and nothing beyond them.
  * @structure appScopesWidened: reads app scope items · grantApprovedAppScopes: live grant widened,
  *   no grant / revoked grant / nothing new left alone, a word outside the vocabulary never added
  * @usage pnpm exec vitest run test/unit/package-update-grants.test.ts
@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-12-12 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { appScopesWidened, grantApprovedAppScopes } from '../../src/services/packages/install/package-update-grants.js';
+import { appScopesWidened, grantApprovedAppScopes } from '../../src/services/packages/install/internal/package-update-grants.js';
 
 type Grant = { grantId: string; app: string; scopes: string[]; revoked: boolean };
 

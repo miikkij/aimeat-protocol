@@ -12,7 +12,7 @@
  *   run at 04.10 Finnish time), although the turn note asked it to convert them (commercial-88, 2.11).
  *
  *   ONE ACCOUNT, NOT ONE NAME. An account name is free again after an erasure, and this is kept by the
- *   name. The erasure forgets it in the process that ran it (services/owner/erasure-sweeps.ts). Another
+ *   name. The erasure forgets it in the process that ran it (services/owner/internal/erasure-sweeps.ts). Another
  *   process of the node still holds its own copy, so each entry also names the account it was made for,
  *   by the time that account was created, and a read answers only while the name is still that account's.
  * @structure notePersonZone(owner, zone, locale, madeAt) · rememberPersonZone(storage, owner, zone, locale) ·

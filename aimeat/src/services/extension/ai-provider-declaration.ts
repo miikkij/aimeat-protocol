@@ -6,7 +6,7 @@
  *   record, and the one reader of it. An extension that declares it can serve as an AI provider of
  *   type `extension`: the AI gateway calls its `ai.<op>` actions through
  *   services/extension/system-run.ts, with ctx.fetch limited to the declared hosts and the owner's
- *   provider key added to the request outside the sandbox (services/extension/ctx.ts).
+ *   provider key added to the request outside the sandbox (services/extension/internal/ctx.ts).
  *
  *   A LEAF module on purpose, like services/extension/workspace-declaration.ts: the manifest builder
  *   (services/extension/manifest.ts) and the AI provider code both need only this, and an import of

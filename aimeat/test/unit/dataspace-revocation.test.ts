@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A participant's membership credential checked at its issuer's revocation list
- *   (services/dataspace/status-list.ts, AIMEAT_DATASPACE_CHECK_REVOCATION; Jouni, 2026-12-24), through the
+ *   (services/dataspace/internal/status-list.ts, AIMEAT_DATASPACE_CHECK_REVOCATION; Jouni, 2026-12-24), through the
  *   whole DCP verifier. The participant, its credential service, the issuer's DID document and the list are
  *   answered by injected fetches; the credentials and the lists are signed with real keys.
  *
@@ -24,7 +24,7 @@ import { initNodeKeys } from '../../src/auth/jwt.js';
 import { loadConfig } from '../../src/config.js';
 import { verifySelfIssuedToken, forgetSeenTokens } from '../../src/services/dataspace/verifier.js';
 import { clearDidCache, didWebUrl, type FetchJson } from '../../src/services/dataspace/did-resolve.js';
-import { clearStatusLists, FRESH_MS, LAST_GOOD_MS, type FetchText } from '../../src/services/dataspace/status-list.js';
+import { clearStatusLists, FRESH_MS, LAST_GOOD_MS, type FetchText } from '../../src/services/dataspace/internal/status-list.js';
 
 const NODE_DID = 'did:web:node.example.com';
 const HOLDER = 'did:web:consumer.example';

@@ -36,7 +36,7 @@ import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-conte
 import type { AppRef } from './roster-ops.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';
 import { appNotFoundMessage } from './app-ref.js';
-import { boundOrganismOf, managesOrganism } from './organism-binding/gate.js';
+import { boundOrganismOf, managesOrganism } from './organism-binding/internal/gate.js';
 
 /**
  * Who changes who builds this app: its owner, or for an organism's app the organism's owners and

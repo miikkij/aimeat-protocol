@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The Crew tab's usage part: what the agent's last runs used, next to its definition.
- *   Reads `consumption` of GET /v1/agents/:name/crew (src/services/crews/consumption.ts): per run the
+ *   Reads `consumption` of GET /v1/agents/:name/crew (src/services/crews/internal/consumption.ts): per run the
  *   tokens and LLM calls the agent's runtime reported, the median of the runs listed, the price where
  *   the usage ledger has it, and the definition's run limit (`run_budget`) when it has one.
  *

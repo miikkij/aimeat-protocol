@@ -128,17 +128,17 @@ import { isKeptExtensionSchedule } from './extension-keep.js';
 import { findExtension } from '../component/address.js';
 import { HELD_KINDS, instructionHoldNeeded, holdInstruction, clearInstructionHold } from './instruction-hold.js';
 import { forgetSchedule } from './forget.js';
-import { knownSchedule } from './known-to.js';
+import { knownSchedule } from './internal/known-to.js';
 import { workflowTimerRefusal, agentRunsWorkflowTimers, isPauseOrResume } from './workflow-timer.js';
-import { scheduleInputOf } from './kind-input.js';
-import type { ScheduleWriteCaller, ScheduleWriteRefusal } from './write-types.js';
+import { scheduleInputOf } from './internal/kind-input.js';
+import type { ScheduleWriteCaller, ScheduleWriteRefusal } from './internal/write-types.js';
 import type { Scheduler, JobOutcome } from '../scheduler.js';
 import { nodeContext } from '../node/context.js';
 import { withSchedulePrompt } from './prompt.js';
 import { withDeliver } from '../task/result-delivery.js';
 import { agentNotifiesItself, dropNotifyOfAgent } from '../delivery-crew.js';
 
-export type { ScheduleWriteCaller, ScheduleWriteErrorCode, ScheduleWriteRefusal } from './write-types.js';
+export type { ScheduleWriteCaller, ScheduleWriteErrorCode, ScheduleWriteRefusal } from './internal/write-types.js';
 
 /** The kinds whose fields are on the create body itself; the others have them in its `input`. */
 const BODY_FIELD_KINDS: ReadonlySet<string> = new Set(['ai', 'agent_task', 'function', 'eco-capability']);

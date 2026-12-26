@@ -26,7 +26,7 @@ import { newAppId } from '../../src/utils/app-id.js';
 import { requestBinding, unbindApp, bindApp, organismApps, bindingRequestsForOwner } from '../../src/services/app/organism-binding/service.js';
 import { onResponsibleDeparted, handBoundAppOnErasure } from '../../src/services/app/organism-binding/hooks.js';
 import { markUnusedSpaces } from '../../src/services/app-space/unused-sweep.js';
-import { writeRequest, listRequestsOf, BINDING_NS, type BindingRequest } from '../../src/services/app/organism-binding/records.js';
+import { writeRequest, listRequestsOf, BINDING_NS, type BindingRequest } from '../../src/services/app/organism-binding/internal/records.js';
 
 const N = 'binding-ops-test';
 const config = { nodeId: N, baseUrl: 'http://localhost:40050', appTransferOfferDays: 14, appSpaceOrganismQuotaMb: 100 } as AimeatConfig;

@@ -1,6 +1,6 @@
 // What the part zip-read promises, as a Cultivar promise script: browser code that calls
 // promise(since, name, fn), assert and fixture(name), which the node's harness gives it
-// (src/services/cultivar/promise-page.ts). The part's text is loaded before this script, so
+// (src/services/cultivar/internal/promise-page.ts). The part's text is loaded before this script, so
 // zipEntries and zipRead are globals. 13 promises hold from version 1 and 11 more from version 2.
 (function () {
   var text = function (b) { return new TextDecoder().decode(b); };

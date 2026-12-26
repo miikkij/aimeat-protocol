@@ -31,7 +31,7 @@ import { receivePersonMoved } from '../../src/services/identity/moved-notice.js'
 import { createMoveKey, homeLogOf, PERSON_GAII } from '../../src/services/identity/person-store.js';
 import { vouchedPerson } from '../../src/services/identity/person-vouch.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { sweepAfterCommit } from '../../src/services/owner/erasure-sweeps.js';
+import { sweepAfterCommit } from '../../src/services/owner/internal/erasure-sweeps.js';
 
 const V = 'aimeat-prover-visited';
 let w: MoveWorld;

@@ -18,7 +18,7 @@
  *   2026-12-24 — `uses`: only datasets whose licence gives every named use; an unknown word is a 400.
  *   2026-12-13 — GET /v1/discover asks the nodes where the person has a member account too, three
  *     seconds each, and answers what they found under `other_servers` (federation phase 3, V6).
- *   2026-11-13 — The discovery caller is built by services/discovery/caller.ts, as aimeat_discover
+ *   2026-11-13 — The discovery caller is built by services/discovery/internal/caller.ts, as aimeat_discover
  *     builds it; the answer is unchanged (structure programme 2026-11, unit 7).
  *   2026-11-01 — `dataset` is a type filter (a data package, plan doc-mvwxcas3dom3 D1.1); the type list is
  *     DISCOVERY_TYPES (services/discovery/types.ts); the context carries the caller as a package reader.
@@ -134,7 +134,7 @@ function buildContext(
   const who = req.auth ? callerFromAuth({ ...req.auth, scopes: req.auth.scopes ?? [] }, config.nodeId, storage) : null;
   const ctx: DiscoveryRequest = {
     // The account, identity, principal kind and the token's permissions, built where aimeat_discover
-    // builds them (services/discovery/caller.ts). The kind matters before a source narrows anybody
+    // builds them (services/discovery/internal/caller.ts). The kind matters before a source narrows anybody
     // to "their own records": for an app grant that is the owner's whole personal memory, and an
     // ecosystem app is fenced to its granted data areas (secaudit 2026-10).
     caller: who
@@ -172,7 +172,7 @@ export function discoverRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
 
   // Shared source registry (same list the MCP aimeat_discover tool uses). Adding a content type =
-  // one register() in services/discovery/setup.ts (design §7); this handler never changes.
+  // one register() in services/discovery/internal/setup.ts (design §7); this handler never changes.
   const registry = buildDiscoveryRegistry(storage, config);
 
   // GET /v1/discover — ranked, paginated, faceted entries (entry mode).

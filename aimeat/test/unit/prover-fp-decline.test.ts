@@ -18,16 +18,16 @@ import { generateKeyPair } from 'jose';
 type Reply = { ok: true } | { ok: false; error: string };
 const bodies: Array<Record<string, unknown>> = [];
 let onSend: (type: string) => Promise<Reply> = async () => ({ ok: true });
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async (_c: unknown, _to: unknown, _url: string, body: Record<string, unknown>) => {
         bodies.push(body);
         return onSend(String(body['@type']));
     }),
     later: (fn: () => Promise<unknown>) => { setTimeout(() => { fn().catch(() => undefined); }, 1); },
 }));
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async () => undefined),
 }));
 
@@ -43,12 +43,12 @@ import { partyRefOf } from '../../src/services/parties/contract.js';
 import { verifyParty } from '../../src/services/parties/verify.js';
 import { partyReadVerdict } from '../../src/services/parties/read-gate.js';
 import { PULL_FORMAT, datasetIdOf, negotiationKey, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { listTransfers, readNegotiation } from '../../src/services/dataspace/store.js';
+import { listTransfers, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation, verifyAgreement } from '../../src/services/dataspace/negotiation.js';
 import { requestTransfer } from '../../src/services/dataspace/transfer.js';
 import { approveNegotiation, declineNegotiation } from '../../src/services/dataspace/owner.js';
 import { writeOwnerSettings } from '../../src/services/dataspace/settings.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'unit-fpdecline-001';

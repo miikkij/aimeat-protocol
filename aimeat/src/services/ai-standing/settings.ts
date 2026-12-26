@@ -118,7 +118,7 @@ async function updateStanding(
 }
 
 /**
- * Take a removed agent out of the setting's own lists (services/agent/forget-agent-grants.ts). A new
+ * Take a removed agent out of the setting's own lists (services/agent/internal/forget-agent-grants.ts). A new
  * agent of the same name is given the words at its own approval; with the old entry left, a word the
  * owner gave the new agent itself counted as given by the setting and went off it with the setting.
  */

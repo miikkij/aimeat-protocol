@@ -12,7 +12,7 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { withdrawPackage } from '../../src/services/datapackage/withdraw.js';
 import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
 import { createEntitlement } from '../../src/services/metered/entitlements.js';
-import type { PricingSpec } from '../../src/services/metered/entitlement-types.js';
+import type { PricingSpec } from '../../src/services/metered/internal/entitlement-types.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('prover-fj-two-withdrawals-at-once');

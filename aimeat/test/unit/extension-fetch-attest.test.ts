@@ -39,7 +39,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
     };
 });
 
-const { buildExtensionCtx } = await import('../../src/services/extension/ctx.js');
+const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { executeExtensionAction } = await import('../../src/services/extension/runtime.js');
 const { initNodeKeys } = await import('../../src/auth/jwt.js');
 const { generateKeyPair } = await import('../../src/auth/keypair.js');

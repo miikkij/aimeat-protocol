@@ -101,7 +101,7 @@ import { notifyTaskWaiting, alreadyWaitingWithPlan } from '../task/start-notice.
 import { commissionFingerprint, isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
 import { resumeIfStalled } from '../task/resume.js';
 import { moveTask, moveTaskOnVersion } from '../task/move.js';
-import { taskEventItem } from './task-event-item.js';
+import { taskEventItem } from './internal/task-event-item.js';
 import { resolveTaskFileInputs } from '../task/files.js';
 import type { FileRefAccessor } from '../file-refs.js';
 import { recordTaskStarted } from '../activity-recorder.js';
@@ -385,7 +385,7 @@ export async function recordTaskEvent(
     const now = new Date().toISOString();
     // A memory_write or app_publish whose details name the record (`key`) or the app (`app`) gets
     // `details.item` from the node: the key or filename and its title, read from the task's own
-    // principals (services/agent/task-event-item.ts). Additive: every field the agent sent stays,
+    // principals (services/agent/internal/task-event-item.ts). Additive: every field the agent sent stays,
     // and only `item` is the node's own.
     const item = await taskEventItem(storage, task, input.type, input.details, async (rec) =>
         (await authorizeRead(storage, config, { ...rec, accessorGaii: task.agentGaii, resourceKey: rec.key, action: 'read' })).allowed,

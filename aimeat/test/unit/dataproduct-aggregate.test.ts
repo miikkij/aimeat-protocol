@@ -2,17 +2,17 @@
  * @file test/unit/dataproduct-aggregate.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The figures of a data product (services/dataproduct/aggregate.ts and
+ * @description The figures of a data product (services/dataproduct/internal/aggregate.ts and
  *   normaliseAggregate): groups, the six figures, conditions, dates by day, week and month in a zone,
  *   empty cells, one order for the same rows, and the refusals.
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { combineSources } from '../../src/services/dataproduct/combine.js';
+import { combineSources } from '../../src/services/dataproduct/internal/combine.js';
 import { normaliseDefinition, type DataProductDefinition } from '../../src/services/dataproduct/definition.js';
-import { tableOf } from '../../src/services/dataproduct/source-common.js';
-import { usesColumn } from '../../src/services/dataproduct/shape.js';
+import { tableOf } from '../../src/services/dataproduct/internal/source-common.js';
+import { usesColumn } from '../../src/services/dataproduct/internal/shape.js';
 
 const SOURCE = { kind: 'memory', key: 'k' };
 function def(aggregate: unknown, more: Record<string, unknown> = {}): DataProductDefinition {

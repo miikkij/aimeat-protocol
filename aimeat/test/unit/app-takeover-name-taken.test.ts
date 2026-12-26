@@ -23,7 +23,7 @@ import { acceptTransfer, placeInCustody } from '../../src/services/app/transfer/
 import { handAppsOnBeforeErasure } from '../../src/services/app/transfer/erasure-apps.js';
 import { handBoundAppOnErasure } from '../../src/services/app/organism-binding/hooks.js';
 import { publishApp } from '../../src/services/app/publish.js';
-import { readOffer, writeOffer } from '../../src/services/app/transfer/offers.js';
+import { readOffer, writeOffer } from '../../src/services/app/transfer/internal/offers.js';
 import { appConfigKey } from '../../src/services/app/config.js';
 
 requirePostgresWhenAsked('app-takeover-name-taken');

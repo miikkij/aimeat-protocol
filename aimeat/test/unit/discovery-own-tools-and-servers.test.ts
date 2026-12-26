@@ -23,8 +23,8 @@ import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
 import type { DiscoveryContext } from '../../src/services/discovery/types.js';
-import { createAppToolsSource } from '../../src/services/discovery/sources/app-tools-source.js';
-import { createRemoteMcpSource } from '../../src/services/discovery/sources/remote-mcp-source.js';
+import { createAppToolsSource } from '../../src/services/discovery/internal/sources/app-tools-source.js';
+import { createRemoteMcpSource } from '../../src/services/discovery/internal/sources/remote-mcp-source.js';
 
 const NODE = 'aimeat-local-001-dev';
 const config = { nodeId: NODE, baseUrl: 'http://localhost:40050' } as unknown as AimeatConfig;

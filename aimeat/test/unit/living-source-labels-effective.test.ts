@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A living document's source copy takes the EFFECTIVE label of its sources, as a memory
- *   copy does (services/living/source-labels.ts; coherence review 2026-12, C2), against
+ *   copy does (services/living/internal/source-labels.ts; coherence review 2026-12, C2), against
  *   SqliteStorage(':memory:'): a note with no label of its own in a workspace labelled confidential
  *   gives its copy the confidential label, and a source's own label still decides when it is the
  *   higher one.
@@ -16,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { ContentLabelTarget } from '../../src/storage/interface.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { workspaceTarget } from '../../src/services/classification/containers.js';
-import { inheritSourceLabels } from '../../src/services/living/source-labels.js';
+import { inheritSourceLabels } from '../../src/services/living/internal/source-labels.js';
 
 const NODE = 'test-node';
 const ALICE = `alice@${NODE}`;

@@ -58,7 +58,7 @@
 
 /**
  * The first node release that signs every package attestation's component metadata
- * (`metadata_sha256` + `metadata_signature`, services/packages/peer/package-attestation.ts). A pull
+ * (`metadata_sha256` + `metadata_signature`, services/packages/peer/internal/package-attestation.ts). A pull
  * is refused when the attestation carries no metadata signature, and the refusal names this release
  * as the one the other node updates to (decision Jouni, 2026-10-31; secaudit 2026-10-31 inv-26).
  */

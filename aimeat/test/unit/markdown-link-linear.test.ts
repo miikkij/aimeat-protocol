@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The four places that read a Markdown text's links and marks: a search hit's description
- *   (services/discovery/sources/memory-source.ts plain), an app's legal page (utils/markdown-lite.ts),
+ *   (services/discovery/internal/sources/memory-source.ts plain), an app's legal page (utils/markdown-lite.ts),
  *   the head of a public dataset page (services/datapackage/landing-page.ts plainLead) and the bell text
  *   of a delivered result (services/task/result-delivery.ts plainText). Each costs time in proportion to
  *   the text's size and answers what the patterns it replaced answered.
@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 65).
  */
 import { describe, expect, it } from 'vitest';
-import { plain } from '../../src/services/discovery/sources/memory-source.js';
+import { plain } from '../../src/services/discovery/internal/sources/memory-source.js';
 import { plainLead } from '../../src/services/datapackage/landing-page.js';
 import { plainText } from '../../src/services/task/result-delivery.js';
 import { renderMarkdownLite } from '../../src/utils/markdown-lite.js';

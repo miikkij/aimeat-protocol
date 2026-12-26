@@ -34,7 +34,7 @@
  *     (services/cortex/holder-change.ts and lifecycle.ts ask for it); the lists resolve it when they
  *     read, so the edges already stored count right too. usersOf() is the same answer for one name.
  *   v1.8.0 — 2026-12-20 — The publish check knows seven more things done by hand
- *     (services/app/hand-rolled-more.ts), three of them beside a library the page loads. Scan
+ *     (services/app/internal/hand-rolled-more.ts), three of them beside a library the page loads. Scan
  *     generation 7, so a running node reads every app once more and counts them without a republish.
  *   v1.7.0 — 2026-12-19 — 'hand' edges: the library packs whose job an app does by hand and does
  *     not load, read with the publish check's rules (services/app/hand-rolled.ts). The Libraries
@@ -99,7 +99,7 @@ export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs
  * stops seeing something that is not there (3: a pack's prerequisite is not the pack; 4: the
  * Cultivar parts a source holds a copy of; 5: a pack whose include line is an inline script, a
  * directory pinned to a full version, and the aimeat-rows pack; 6: the 'hand' edges; 7: the seven
- * rules of services/app/hand-rolled-more.ts; 8: at most MAX_ADDRESSES_PER_KIND rows of a kind), so the
+ * rules of services/app/internal/hand-rolled-more.ts; 8: at most MAX_ADDRESSES_PER_KIND rows of a kind), so the
  * boot backfill re-reads every source scanned by an older generation exactly once.
  */
 export const SCAN_MARKER = 'scan:8';

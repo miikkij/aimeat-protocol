@@ -2,14 +2,14 @@
  * @file test/unit/accessibility-statement.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The accessibility statement the node writes from facts (services/app/accessibility-statement.ts):
+ * @description The accessibility statement the node writes from facts (services/app/internal/accessibility-statement.ts):
  *   what it refuses, the sections in the model statement's order, the language it is written in, and
  *   that the owner's words stay text.
  * @version-history
  *   v1.0.0 — 2026-12-21 — Initial (wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  */
 import { describe, it, expect } from 'vitest';
-import { parseStatementFacts, composeStatement, statementChrome } from '../../src/services/app/accessibility-statement.js';
+import { parseStatementFacts, composeStatement, statementChrome } from '../../src/services/app/internal/accessibility-statement.js';
 import { renderMarkdownLite } from '../../src/utils/markdown-lite.js';
 
 const base = { conformance: 'partial', checked: '2026-12-20', limitations: ['The map cannot be used with a keyboard; the list below it has the same places.'] };

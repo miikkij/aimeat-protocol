@@ -21,7 +21,7 @@ import type { Storage, StorageFileRecord } from '../../storage/interface.js';
 import { fileGoesToDatabase } from '../../storage/blob/file-store-wrap.js';
 import { parseAppSpaceOwner } from '../../utils/app-id.js';
 import { checkStorageQuota } from '../quota.js';
-import { withSpaceWriteLock } from './write-lock.js';
+import { withSpaceWriteLock } from './internal/write-lock.js';
 
 /** Whether storing this file touches the database only: its bytes stay there, and so did the ones it replaces. */
 export async function staysInDatabase(storage: Storage, record: StorageFileRecord): Promise<boolean> {

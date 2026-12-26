@@ -61,7 +61,7 @@ export interface WorkspaceOpsCaller {
     scopes?: readonly string[];
     /**
      * `installer/name` of the extension whose action makes the call, lower-cased. Set only by
-     * services/extension/workspace.ts: it is what lets a caller that is not a person write a
+     * services/extension/internal/workspace.ts: it is what lets a caller that is not a person write a
      * record space that names the extension (services/fenced-space.ts).
      */
     extension?: string;

@@ -39,7 +39,7 @@ import { parseGAII } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { knownTask } from '../known/task.js';
 import { moveTask } from './move.js';
-import { taskManageRefusal } from './manage-rule.js';
+import { taskManageRefusal } from './internal/manage-rule.js';
 
 export interface TaskManageDeps {
   storage: Storage;

@@ -19,7 +19,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/utils/url-validator.js')>(), validateOutboundUrl: async () => ({ valid: true }),
 }));
 
-import { readPeerStatus } from '../../src/services/federation/peer-answer.js';
+import { readPeerStatus } from '../../src/services/federation/internal/peer-answer.js';
 import { refusalFor, type WorkStep } from '../../src/services/federation/work/wire.js';
 import { receiveWorkStep } from '../../src/services/federation/work/receive.js';
 import { createRemoteWork } from '../../src/services/federation/work/requester.js';

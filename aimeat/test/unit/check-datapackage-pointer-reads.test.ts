@@ -40,11 +40,11 @@ describe('check:datapackage-pointer-reads findings', () => {
       'const pointer = await readPointer(deps, ownerGhii, name);',
       "const withdrawn = pointer?.status === 'withdrawn' || !!pointer?.withdrawnAt;",
     ].join('\n');
-    expect(pointerFindings('src/services/dataproduct/list-facts.ts', before).map((f) => [f.shape, f.text]))
+    expect(pointerFindings('src/services/dataproduct/internal/list-facts.ts', before).map((f) => [f.shape, f.text]))
       .toEqual([['pointer-source', 'readPointer(deps, ownerGhii, name)'], ['pointer-withdrawal', 'pointer?.status'], ['pointer-withdrawal', 'pointer?.withdrawnAt']]);
     // The record's withdrawal is not a pointer's.
     const after = "const t = await trustedAudienceOf(storage, nodeId, owner, name, undefined);\nconst withdrawn = !!t.withdrawnAt;";
-    expect(pointerFindings('src/services/dataproduct/list-facts.ts', after)).toEqual([]);
+    expect(pointerFindings('src/services/dataproduct/internal/list-facts.ts', after)).toEqual([]);
   });
 
   it('stays quiet for the record, for comments, and for another module\'s latest', () => {

@@ -48,7 +48,7 @@ import {
 } from './documents.js';
 import { updateRecord } from '../../record-cas.js';
 import { hubSideFlags } from './admission.js';
-import { cappedForMembership, type UnvouchedSetting } from '../anchor/store.js';
+import { cappedForMembership, type UnvouchedSetting } from '../anchor/internal/store.js';
 import { LIVENESS_RECOVERABLE } from '../../peer/registry.js';
 import { appliedOf, applyRelation, sameAs, type AppliedLink } from './links.js';
 import { NETWORK_GAII, listHubNetworks, listMemberships, recordConnection, type Membership, type MembershipRef } from './store.js';

@@ -32,7 +32,7 @@
  *   state lists the ones it left (`except`).
  *
  *   EVERY POINT WHERE WORK CAN START, and what it reads. A new start point is added to this list
- *   and to STOP_POINTS, which the dry run walks (services/agent/stop-survey.ts):
+ *   and to STOP_POINTS, which the dry run walks (services/agent/internal/stop-survey.ts):
  *     1. a task's start decision: task-rules.ts decideTaskStart, asked by task-write.ts, task/start-op.ts
  *        and the release of a start (stop.ts) → isStopped;
  *     2. a scheduled run: schedule/agent-task.ts → isStopped, the run is skipped;
@@ -44,7 +44,7 @@
  *     6. a workflow step: workflow/internal/engine-reachability.ts, engine-inspector.ts → isStopped; a
  *        workflow that rows of a stopped place would start does not start (engine-triggers.ts,
  *        placeStopOf);
- *     7. a goal's work: goals/goals-agents.ts (offer, assign, the coordinator's wake) → isStopped; a
+ *     7. a goal's work: goals/internal/goals-agents.ts (offer, assign, the coordinator's wake) → isStopped; a
  *        goal whose workplace is a stopped place gives agents nothing (goals-advance.ts, placeStopOf);
  *     8. a crew's trial run: crews/ops.ts → isStopped;
  *     9. the agent's own reads of new work: routes/agent-tasks/create-read.ts, routes/agent-messages.ts,

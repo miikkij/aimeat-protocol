@@ -44,14 +44,14 @@ import { recordAppAudit } from './audit.js';
 import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, findAppFilename } from './app-ref.js';
 import { appOriginUrl } from './urls.js';
 import { deleteOwnedApp } from './lifecycle.js';
-import { organismAppRefusal } from './organism-binding/gate.js';
+import { organismAppRefusal } from './organism-binding/internal/gate.js';
 import { forwardAppLabels, ownAppLabels } from '../held-app-labels.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 
 /** How long one owner's move holds the owner's move lock at most, should a move never finish. */
 const MOVE_LOCK_MS = 2 * 60 * 1000;
-/** The record's key names the owner, so the account erasure deletes it (services/owner/erasure-shared-records.ts). */
+/** The record's key names the owner, so the account erasure deletes it (services/owner/internal/erasure-shared-records.ts). */
 export const moveLockKey = (owner: string): string => `apps.move-lock.${owner}`;
 
 /**

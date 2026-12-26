@@ -169,7 +169,7 @@ export default function GoalView({ navigate }) {
       if (w.status !== 'done' || !key || outputs[w.id] !== undefined) continue;
       setOutputs((o) => ({ ...o, [w.id]: null }));
       if (w.claimed_by === 'model') {
-        // The model's whole answer is in the goal's one results record (services/goals/goals-model.ts).
+        // The model's whole answer is in the goal's one results record (services/goals/internal/goals-model.ts).
         apiGet(`/v1/memory/${encodeURIComponent(key)}`)
           .then((r) => setOutputs((o) => ({ ...o, [w.id]: (r?.data?.value?.results ?? []).find((x) => x.work === w.id)?.answer ?? '' })))
           .catch((err) => { swallowed('goal: the model answer', err); setOutputs((o) => ({ ...o, [w.id]: '' })); });

@@ -26,7 +26,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import type { DirectMessageAttachment, DirectMessageRecord } from '../../src/storage/interface.js';
 import { sweepReferenceAttachments } from '../../src/services/attachment-duplication.js';
-import { normalizeInboundAttachments } from '../../src/services/message/inbound-attachments.js';
+import { normalizeInboundAttachments } from '../../src/services/message/internal/inbound-attachments.js';
 import { startMessageRetryJob, type DeliveryCtx } from '../../src/services/message/delivery.js';
 import { listGroupInvitations, takeRemovedAgentOutOfGroups } from '../../src/services/conversation/group-manage.js';
 import { messagesRouter } from '../../src/routes/messages.js';

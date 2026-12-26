@@ -49,11 +49,11 @@ import {
   GoalError, actsForOwner, createGoalRecord, goalAccess, listGoals, logEntry, newId, readGoal, removeGoal, updateGoal,
   type GoalAccess, type GoalDeps,
 } from './goals-store.js';
-import { GoalInputSchema, GoalPatchSchema, applyPatch, buildGoal, parseInput, previewPatch } from './goals-create.js';
-import { appendWorks, claimWork, endTasks, liveTaskIds, makeWork, parseWorkSpec, releaseWork } from './goals-work.js';
+import { GoalInputSchema, GoalPatchSchema, applyPatch, buildGoal, parseInput, previewPatch } from './internal/goals-create.js';
+import { appendWorks, claimWork, endTasks, liveTaskIds, makeWork, parseWorkSpec, releaseWork } from './internal/goals-work.js';
 import { advanceGoal } from './goals-advance.js';
-import { mayTake, ownerAgents } from './goals-agents.js';
-import { goalSummary, goalView, waitingItems } from './goals-view.js';
+import { mayTake, ownerAgents } from './internal/goals-agents.js';
+import { goalSummary, goalView, waitingItems } from './internal/goals-view.js';
 import { RENEW_DAYS, TEXT_MAX, goalSettled, workSettled, type GoalRecord, type GoalWork, type WorkSpec } from './goals-types.js';
 
 function need<T>(v: T | null | undefined, what: string): T {

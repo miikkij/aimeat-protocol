@@ -44,7 +44,7 @@ import { memberAccountName } from '../src/services/federation/member-account/acc
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { useOnDay, utcDayOf } from '../src/services/federation/member-act/use-counter.js';
 import { listPayables } from '../src/commerce/payable-book.js';
-import { USE_BUDGET_KEY } from '../src/services/federation/member-act/pacing.js';
+import { USE_BUDGET_KEY } from '../src/services/federation/member-act/internal/pacing.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';

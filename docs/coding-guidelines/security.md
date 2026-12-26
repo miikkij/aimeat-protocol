@@ -278,7 +278,7 @@ Extensions run in a QuickJS sandbox compiled to WASM (`quickjs-emscripten`, `src
 | `AIMEAT_EXT_INSTALL_ROLE` | Who may install: `owner` or the stricter `operator` (only the operator's account, its agents included) | `extInstallRole` |
 | `AIMEAT_EXT_COMPONENT_NAMES` | What a new extension or cortex is stored as: `shared` (the default) takes the plain name while it is free, `own` keeps plain names for the operator and stores every other account's as `<owner>/<name>` | `extensionComponentNames` |
 
-Network access goes through `ctx.fetch` only (`src/services/extension/ctx.ts`). It refuses unless the manifest declares the `network` capability, reaches only the hosts the manifest lists when it lists any, and sends every request through `safeFetch`, so the SSRF rules above apply.
+Network access goes through `ctx.fetch` only (`src/services/extension/internal/ctx.ts`). It refuses unless the manifest declares the `network` capability, reaches only the hosts the manifest lists when it lists any, and sends every request through `safeFetch`, so the SSRF rules above apply.
 
 ---
 

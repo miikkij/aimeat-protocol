@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A new input given to a stored schedule is checked and translated as the input of a new
- *   one (services/schedule/kind-input.ts; security review portion 40, C1), and a paused schedule has no
+ *   one (services/schedule/internal/kind-input.ts; security review portion 40, C1), and a paused schedule has no
  *   next run (remark 1).
  *   - the names of the create call are stored under the names the run reads, for ai, function and
  *     agent_task schedules, and the names the schedule is stored with are taken as they are;

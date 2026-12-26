@@ -37,7 +37,7 @@ import { OWN_NODE_KINDS, hubKeyFingerprint, type OwnNodeKind, type OwnNodesRule 
 import { getHubNetwork, listHubNetworks, setHubOwnNodes, isLiveMember, forgetOwnNodeOwner, NetworkStoreError, type HubNetwork } from './store.js';
 import { findMemberAccount } from '../member-account/lookup.js';
 import { localAccountOf, runAsNode } from '../../../utils/gaii.js';
-import { ownNodePerson, ownNodeRuleFor, ownerIsLive, ownedLive } from './own-nodes-rule.js';
+import { ownNodePerson, ownNodeRuleFor, ownerIsLive, ownedLive } from './internal/own-nodes-rule.js';
 import { ownNodesProblem, revokeOp, type NetworkDeps } from './operations.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };

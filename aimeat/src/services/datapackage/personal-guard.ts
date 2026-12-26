@@ -67,7 +67,7 @@ export interface GuardProducer {
   app?: string;
   /** The extension whose action published. */
   extension?: string;
-  /** The columns a data product run includes that a source's data map marks personal (dataproduct/combine.ts). */
+  /** The columns a data product run includes that a source's data map marks personal (dataproduct/internal/combine.ts). */
   personalColumns?: readonly string[];
   /**
    * May this producer's own confirmation stand for the owner's? Only when a person asked for this

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An account erasure and this AIMEAT's purchases from Get apps (package-place-buys,
- *   services/packages/catalogue/place-buy.ts): the purchase is the node's and stays, and the erased
+ *   services/packages/catalogue/internal/place-buy.ts): the purchase is the node's and stays, and the erased
  *   person who opened or paid it takes the erasure's pseudonym; another person's purchase is not
  *   touched (services/packages/sale/package-erasure.ts).
  * @version-history
@@ -15,7 +15,7 @@ import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { erasePackageRecordsOf } from '../../src/services/packages/sale/package-erasure.js';
-import { NS_PLACE_BUYS, placeBuyOf, type PlaceBuy } from '../../src/services/packages/catalogue/place-buy.js';
+import { NS_PLACE_BUYS, placeBuyOf, type PlaceBuy } from '../../src/services/packages/catalogue/internal/place-buy.js';
 
 const SQLITE_PATH = `./test/.place-buy-erasure-${process.pid}.db`;
 let storage: Storage;

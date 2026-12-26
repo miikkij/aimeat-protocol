@@ -7,7 +7,7 @@
  *   The label trail (../datapackage/label-trail.ts) keeps the classification labels of the reads; this
  *   trail keeps their audience: the visibility of each memory record, stored file and data package the
  *   run read through ctx, and the workspace of each row. The narrowest of them is the widest audience
- *   the answer may be published at (../dataproduct/sources-io.ts readExtensionSource).
+ *   the answer may be published at (../dataproduct/internal/sources-io.ts readExtensionSource).
  *
  *   KEPT. One entry per distinct visibility and per workspace, with the first address read at it, so a
  *   run that pages through a large space holds a bounded list and a refusal can name what was read.

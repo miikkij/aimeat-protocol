@@ -47,7 +47,7 @@ import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-va
 import { livePeersOf } from '../../peer/registry.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
-import { recordWorkUsage } from './usage.js';
+import { recordWorkUsage } from './internal/usage.js';
 import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
 import { identitiesActingFor } from '../../db/owner-identity.js';
 import { findMember } from '../network/relay-send.js';
@@ -56,7 +56,7 @@ import { errorOf, linkRefusal, sendWorkStep, stepOutcome } from './send.js';
 import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
 import { WORK_METADATA_MAX_BYTES } from '../../work/work-payload.js';
 import { withSettlementRoom } from '../../settlement-ceiling.js';
-import { forwardSpentToday, useBudgetOf } from '../member-act/pacing.js';
+import { forwardSpentToday, useBudgetOf } from '../member-act/internal/pacing.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Refusal = { error: string; status: number; code: string; details?: unknown };

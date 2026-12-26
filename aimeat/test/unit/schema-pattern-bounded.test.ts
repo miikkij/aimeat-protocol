@@ -18,7 +18,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { validateMemoryWrite, validateSchemaItself, validateValueAgainstSchema } from '../../src/services/schema-validator.js';
-import { checkAppToolInput } from '../../src/services/app/tool-input.js';
+import { checkAppToolInput } from '../../src/services/app/internal/tool-input.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { cpuMs, cpuMsAsync } from '../helpers/thread-cpu.js';
 

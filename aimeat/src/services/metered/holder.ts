@@ -17,7 +17,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
-import type { MeteredEntitlement } from './entitlement-types.js';
+import type { MeteredEntitlement } from './internal/entitlement-types.js';
 
 /** When the account `identity` acts for was made, in ms; 0 for one this node does not hold (another node's, an outside party). */
 export async function heldSince(storage: Pick<Storage, 'getOwner'>, identity: string): Promise<number> {

@@ -40,7 +40,7 @@ import { isExternalAccount } from '../../account/external.js';
 import {
   USE_RIGHT_KIND, SEND_KINDS, SERIAL, audienceMatches, holderIdOf, tagsProblem, type SendKind, type Tags, type UseRight,
 } from './documents.js';
-import { dropNotifyOf, sendNotices } from './notices.js';
+import { dropNotifyOf, sendNotices } from './internal/notices.js';
 import {
   PUBLICATION_ID, CHANGE_KINDS, CHANGE_TEXT_MAX, CHANGE_SIGNED_MAX, readPublication, changePublication, appendChange, readFeedback,
   changeFeedback, readFollowers, readChanges, listOwnerPublications, erasedMeanwhile, keys, type ChangeKind, type PublicationRecord,

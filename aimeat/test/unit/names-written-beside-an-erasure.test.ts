@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A request that was in flight when an account was erased stores a mark, a contact link, a
  *   label or an approval with the account's name after the erasure's commit (security review portion 59).
- *   The pass after the commit (services/owner/erasure-sweeps.ts) takes the name out of each one; what the next holder of the name writes stays. SQLite always,
+ *   The pass after the commit (services/owner/internal/erasure-sweeps.ts) takes the name out of each one; what the next holder of the name writes stays. SQLite always,
  *   PostgreSQL when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/names-written-beside-an-erasure.test.ts
  * @version-history

@@ -5,7 +5,7 @@
  * @description Registering the schedules an extension's manifest declares, and saying WHOSE they are.
  *
  *   A manifest-declared schedule is built in four places — activate (services/extension/lifecycle.ts),
- *   redeploy (services/extension/upsert.ts), package install (routes/instances/install.ts) and the
+ *   redeploy (services/extension/internal/upsert.ts), package install (routes/instances/install.ts) and the
  *   admin install route — and all four built the record by hand. None of them stamped `ownerScope`,
  *   which cost every scheduled extension on aimeat.io: from 2026-08-15 the executor reads the owner
  *   off the JOB (services/schedule/extension-job.ts) rather than off the extension record, so a job

@@ -13,7 +13,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43, coherence m47).
  */
-import type { GrantSource, MeteredEntitlement } from './entitlement-types.js';
+import type { GrantSource, MeteredEntitlement } from './internal/entitlement-types.js';
 import { equalAppId } from '../app/record-keys.js';
 
 /** Whether a source is the app `appId` ("owner/filename"). */

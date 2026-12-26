@@ -119,7 +119,7 @@ function testOf(text) {
 
 /**
  * One transformation of a build in the page's language. The node writes them in fixed English forms
- * (services/dataproduct/combine.ts); each is read back to its facts and said through t(). A form this
+ * (services/dataproduct/internal/combine.ts); each is read back to its facts and said through t(). A form this
  * page does not know is shown as the node wrote it.
  */
 export function transformWords(what) {

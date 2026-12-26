@@ -18,7 +18,7 @@ import { patchUseCase } from '../../src/services/compliance/usecase-patch.js';
 import { savedAnswersOf } from '../../src/services/compliance/usecase-answers.js';
 import { replaceUseCases } from '../../src/services/compliance/usecase-write.js';
 import { draftRegisterFromActivity } from '../../src/services/compliance/internal/draft.js';
-import { appCompliance } from '../../src/services/app/compliance-check.js';
+import { appCompliance } from '../../src/services/app/internal/compliance-check.js';
 import { readProgramMap } from '../../src/services/data-map/data-map-access.js';
 import { NODE, addApp, dataMap, node, putMap, row, type TestNode } from './compliance-integrity-fixture.js';
 

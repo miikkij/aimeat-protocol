@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An extension running as an AI provider (System 2 plan V6), on the extension side:
- *   - ctx.fetch with `providerCall` (services/extension/ctx.ts): a listed host gets the owner's key
+ *   - ctx.fetch with `providerCall` (services/extension/internal/ctx.ts): a listed host gets the owner's key
  *     header, the script's own copy of that header name is replaced, and the name is passed to
  *     safeFetch as sensitive; an unlisted host (a suffix, a longer name, a userinfo trick) is refused
  *     with `Fetch blocked:` before anything is sent; the key never reaches the script.
@@ -42,7 +42,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
     };
 });
 
-const { buildExtensionCtx } = await import('../../src/services/extension/ctx.js');
+const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { executeExtensionAction, EXTENSION_RUN_ABORTED } = await import('../../src/services/extension/runtime.js');
 const { runExtensionActionAsSystem } = await import('../../src/services/extension/system-run.js');
 

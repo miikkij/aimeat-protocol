@@ -19,8 +19,8 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 import type { DiscoveryContext, DiscoverySource } from '../../src/services/discovery/types.js';
-import { createMemorySource } from '../../src/services/discovery/sources/memory-source.js';
-import { createTemplatesSource } from '../../src/services/discovery/sources/templates-source.js';
+import { createMemorySource } from '../../src/services/discovery/internal/sources/memory-source.js';
+import { createTemplatesSource } from '../../src/services/discovery/internal/sources/templates-source.js';
 
 const NODE = 'aimeat-local-001-dev';
 const BOB = `bob@${NODE}`;

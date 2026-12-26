@@ -41,7 +41,7 @@ import { applyDatapackagePublish } from '../../src/services/publish-requests/int
 import { latestKey } from '../../src/services/datapackage/contract.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { defineProduct, runStored } from '../../src/services/dataproduct/service.js';
-import { productListFacts } from '../../src/services/dataproduct/list-facts.js';
+import { productListFacts } from '../../src/services/dataproduct/internal/list-facts.js';
 import type { PublishRequest } from '../../src/services/publish-requests/store.js';
 
 const N = 'dp-m11-node';

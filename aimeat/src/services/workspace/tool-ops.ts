@@ -8,7 +8,7 @@
  *
  *   WHY THIS FILE EXISTS. These three lived as the bodies of aimeat_workspace_read, _write and
  *   _publish in src/mcp/workspaces.ts, which is a fine place for a tool's name and parameters and
- *   the wrong place for the work: the sandbox (`ctx.workspace`, services/extension/workspace.ts)
+ *   the wrong place for the work: the sandbox (`ctx.workspace`, services/extension/internal/workspace.ts)
  *   needed to do exactly what the tools do, as the caller, with every refusal the tools make. A
  *   second copy in the sandbox would have been the fourth surface with its own idea of who may
  *   write a workspace record. So the bodies moved here, unchanged in what they check and in what

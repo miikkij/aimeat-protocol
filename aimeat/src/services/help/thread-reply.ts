@@ -5,7 +5,7 @@
  * @description Recording an answer to a question of Ask someone who knows, and the check the message
  *   path runs after every local delivery: a helper who simply replies in the thread a question opened
  *   has answered it. Its own file, reaching nothing that sends a message, because
- *   services/message/send.ts imports it and services/help/delivery.ts sends through that file:
+ *   services/message/send.ts imports it and services/help/internal/delivery.ts sends through that file:
  *   the two in one file made an import cycle (check:import-cycles).
  * @structure updateQuestion · recordAnswer · holdAsDraft · noteThreadReply
  * @version-history
@@ -23,7 +23,7 @@
 import type { HelpQuestionRecord, HelpRouteRecord } from '../../storage/types/help.js';
 import { HELP_ANSWER_SCOPE, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { notify } from '../notify.js';
-import { emitHelpChange } from './events.js';
+import { emitHelpChange } from './internal/events.js';
 import { effectiveParticipant } from './participants.js';
 import { agentMaySend, MAX_ANSWER, type HelpDeps } from './rules.js';
 

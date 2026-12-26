@@ -11,7 +11,7 @@
  *     with the words in its title;
  *   - ComplianceLine, in an own app's open row: the matters by name. The row's Details button opens
  *     the app's page, where the first section words each one.
- *   The node decides what is open (GET /v1/compliance/apps, services/app/compliance-check.ts); the
+ *   The node decides what is open (GET /v1/compliance/apps, services/app/internal/compliance-check.ts); the
  *   store keeps it as `compliance` (store.js). Own apps only.
  * @structure ComplianceBox({ active, onPick }) · ComplianceMark({ sa }) · ComplianceLine({ sa })
  * @usage html`<${ComplianceBox} active=${stateFilter} onPick=${chooseState} />`

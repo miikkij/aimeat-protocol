@@ -33,7 +33,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageInstanceRecord } from '../../../storage/interface.js';
 import type { Scheduler } from '../../scheduler.js';
 import { deactivateExtension } from '../../extension/lifecycle.js';
-import { firstNoticeFor } from './package-notices.js';
+import { firstNoticeFor } from './internal/package-notices.js';
 import { knowsPackage } from './package-read.js';
 import { notify } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';

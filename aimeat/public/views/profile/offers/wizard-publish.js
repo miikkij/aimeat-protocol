@@ -55,7 +55,7 @@ const LICENCES = [['CC-BY-4.0', 'ccBy'], ['CC0-1.0', 'cc0'], ['proprietary', 'co
 
 const CONTENT_KINDS = ['current', 'time_series', 'events'];
 const HISTORY_MONTHS = [3, 6, 12, 24, 60];
-/** How many versions stay while a history is collected (services/dataproduct/history.ts HISTORY_VERSIONS). */
+/** How many versions stay while a history is collected (services/dataproduct/internal/history.ts HISTORY_VERSIONS). */
 const HISTORY_VERSIONS = 10;
 
 const goingOut = (draft) => draft.columns.filter((c) => c.include);

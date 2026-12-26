@@ -25,7 +25,7 @@ import type { Scheduler } from '../../src/services/scheduler.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createPackageGroup, addPackageVersion } from '../../src/services/packages/compose/package-create.js';
 import { installPackage } from '../../src/services/packages/install/package-install.js';
-import { applyInstanceMigration } from '../../src/services/packages/install/package-migrate.js';
+import { applyInstanceMigration } from '../../src/services/packages/install/internal/package-migrate.js';
 import { isPackageApp } from '../../src/services/packages/install/package-approvals.js';
 import { resolveDependencies } from '../../src/services/packages/install/package-dependencies.js';
 

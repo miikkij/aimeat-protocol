@@ -29,9 +29,9 @@ import { emitChange } from '../event-bus.js';
 import { settleOwedPart } from '../exchange/product-ended.js';
 import { UNCHANGED } from '../record-cas.js';
 import { locatePid, withHistory, type NegotiationRecord } from './contract.js';
-import { endNegotiation } from './end-final.js';
-import { cancelAgreementSale, hasSale } from './sale-cancel.js';
-import { changeNegotiation, listNegotiations } from './store.js';
+import { endNegotiation } from './internal/end-final.js';
+import { cancelAgreementSale, hasSale } from './internal/sale-cancel.js';
+import { changeNegotiation, listNegotiations } from './internal/store.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

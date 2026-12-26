@@ -58,7 +58,7 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { NS_PACKAGE_ACCOUNT_SALES, parseSale, type AccountSale } from './package-account-entitlement.js';
 import { NS_PACKAGE_ENTITLEMENTS } from './package-grant-shards.js';
 import { NS_PACKAGE_SALES, type SaleRequest } from './package-sale-catalogue.js';
-import { NS_PLACE_BUYS, type PlaceBuy } from '../catalogue/place-buy.js';
+import { NS_PLACE_BUYS, type PlaceBuy } from '../catalogue/internal/place-buy.js';
 import { NS_PLACE_PAYMENTS } from './package-place-refund.js';
 import type { PackageOffer } from './package-offer.js';
 import { nameHeldSince } from '../../account/instance.js';

@@ -31,7 +31,7 @@ import { stableStringify } from '../../utils/stable-json.js';
 import { decideAppSpace, type AppSpaceAsk } from './access.js';
 import { SPACE_KEY_PREFIX, RESERVED_SPACE_PREFIX, isSpaceKey, storeSpaceKey } from './memory.js';
 import { SPACE_FILE_PREFIX, isSpacePath } from './files.js';
-import { copyFileIntoSpace } from './copy-file.js';
+import { copyFileIntoSpace } from './internal/copy-file.js';
 import { recordSpacePromote } from './audit.js';
 
 /** The most keys and files one promote call copies. */

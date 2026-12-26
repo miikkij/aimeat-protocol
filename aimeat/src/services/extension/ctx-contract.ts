@@ -18,7 +18,7 @@
  *   2026-12-20 — ctx.caller.app: the hosted app an app grant's call came from (`owner/file.html`),
  *     read from the grant record; null for every other caller (audit finding F-ba3dfaa0e2).
  *   2026-12-14 — `workspace.createWorkspace` and `workspace.addSpace`, as the caller, with manifest
- *     `workspace.structure` (services/extension/workspace.ts).
+ *     `workspace.structure` (services/extension/internal/workspace.ts).
  *   2026-12-12 — `ai.fn(ref, input, opts)`: an AI function by name, as the installer (AI functions phase 2).
  *   2026-12-08 — `fetch` takes `attest`: the node-signed caller claim in the AIMEAT-Caller header.
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the gated app.
@@ -57,7 +57,7 @@
  *     action that writes outward had no way to hold a scope word the way a route does.
  *   v1.0.0 — 2026-08-31 — Extracted from extension-runtime.ts (pure extraction; no behaviour change).
  */
-import type { ExtensionPersonApi } from './person-bridge.js';
+import type { ExtensionPersonApi } from './internal/person-bridge.js';
 
 /**
  * What a sandbox write reports back. `set` used to return nothing, which is why an extension could
@@ -334,7 +334,7 @@ export interface ExtensionCtx {
      * small space of the extension's own in their memory, and the reads the manifest declares under
      * `person_data`. Present only when it is declared and an account of this node is behind the run.
      * Each call but `status` throws `PERSON_PERMISSION: … <address>` until the person allowed it
-     * (services/extension/person-data.ts).
+     * (services/extension/internal/person-data.ts).
      */
     person?: ExtensionPersonApi;
     /**
@@ -342,7 +342,7 @@ export interface ExtensionCtx {
      * time-zone data, so this is how an extension expands a recurrence, finds free time or
      * converts between a zone's local time and an instant. Pure computation, on every code path,
      * with no capability to declare; a refusal is thrown as `CALENDAR: <message>`
-     * (services/extension/calendar.ts, which also names the host's bounds).
+     * (services/extension/internal/calendar.ts, which also names the host's bounds).
      */
     calendar?: {
         occurrences(events: unknown, options: unknown): Promise<unknown[]>;
@@ -446,13 +446,13 @@ export interface ExtensionCtx {
         error(msg: string, data?: Record<string, unknown>): void;
     };
     /** Notify the caller's owner; with `to`, ANOTHER owner — delivered only when the target holds
-     *  an active `extension_notify` consent for `ext:{name}` (see services/extension/notify.ts). */
+     *  an active `extension_notify` consent for `ext:{name}` (see services/extension/internal/notify.ts). */
     notify?(message: string, opts?: { title?: string; priority?: string; channel?: string; to?: string }): Promise<boolean>;
     /** Tell the open pages of `owners` (default: the caller's owner) that the data this extension
      *  serves changed for them: the live domain `ext:<installer>/<name>` reaches their event streams,
      *  with no payload. Answers how many owners were told (services/extension-live/changed.ts). */
     changed?(opts?: { owners?: string[] }): Promise<number>;
-    /** Send one message to ONE recipient (services/extension/email.ts): a `to` naming several is
+    /** Send one message to ONE recipient (services/extension/internal/email.ts): a `to` naming several is
      *  refused with a thrown sentence, and a send past the account's hourly allowance
      *  (extensions.email_per_hour) throws naming that setting. False when no tier allows it. */
     email?(to: string, subject: string, body: string): Promise<boolean>;

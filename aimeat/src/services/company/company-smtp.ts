@@ -238,7 +238,7 @@ export interface SendLimits {
   totalMs: number;
 }
 
-/** Long enough for a mail with attachments over a slow line. payment-reminders/send.ts SENDING_STANDS_MS is longer. */
+/** Long enough for a mail with attachments over a slow line. payment-reminders/internal/send.ts SENDING_STANDS_MS is longer. */
 const SEND_TOTAL_MS = 5 * 60_000;
 const DEFAULT_LIMITS: SendLimits = { connectMs: 10_000, socketMs: 60_000, totalMs: SEND_TOTAL_MS };
 

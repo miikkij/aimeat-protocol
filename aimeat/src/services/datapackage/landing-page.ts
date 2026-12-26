@@ -40,7 +40,7 @@ import { signedInOnly } from '../../config/visibility.js';
 import { openPackage } from './store.js';
 import { versionAudienceOf } from './odps-read.js';
 import { readPointer } from './version-audience.js';
-import { schemaOrgDataset } from './schema-org.js';
+import { schemaOrgDataset } from './internal/schema-org.js';
 import { datasetLandingUrl, catalogueEntryShownToAnyone } from './catalogue-facts.js';
 import { PACKAGE_NAME_RE, type Descriptor } from './contract.js';
 import { copyOriginOf } from './copy-origin.js';

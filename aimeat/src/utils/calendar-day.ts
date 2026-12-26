@@ -9,7 +9,7 @@
  * @structure calendarDayText(day, lang)
  * @usage calendarDayText('2026-12-22', 'fi') // 22.12.2026
  * @version-history
- *   v1.0.0 — 2026-12-23 — Moved from services/app/accessibility-statement.ts, so the emails that name a
+ *   v1.0.0 — 2026-12-23 — Moved from services/app/internal/accessibility-statement.ts, so the emails that name a
  *     day write it the same way; an ISO time is read by its day.
  */
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

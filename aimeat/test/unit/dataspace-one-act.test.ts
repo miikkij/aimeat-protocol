@@ -17,13 +17,13 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let answers: (type: string) => { ok: true } | { ok: false; error: string } = () => ({ ok: true });
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async (_c: unknown, _to: unknown, _url: string, body: Record<string, unknown>) => answers(String(body['@type']))),
     later: () => undefined,
 }));
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async () => undefined),
 }));
 
@@ -39,13 +39,13 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { changeNegotiation, createNegotiation, listNegotiations, readNegotiation } from '../../src/services/dataspace/store.js';
+import { changeNegotiation, createNegotiation, listNegotiations, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
-import { materialiseAgreement } from '../../src/services/dataspace/agreement.js';
+import { materialiseAgreement } from '../../src/services/dataspace/internal/agreement.js';
 import { approveNegotiation, declineNegotiation } from '../../src/services/dataspace/owner.js';
 import { agreementIdOf } from '../../src/services/dataspace/contract.js';
-import { dataspacePartyName } from '../../src/services/dataspace/participant.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { dataspacePartyName } from '../../src/services/dataspace/internal/participant.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('dataspace-one-act');

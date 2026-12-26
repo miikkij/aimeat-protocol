@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Shared matters, the parts that need no server: what waits for each of the two people
- *   (services/matters/view.ts waitsFor) and the hash of an agreement (services/matters/actions.ts
+ *   (services/matters/view.ts waitsFor) and the hash of an agreement (services/matters/internal/actions.ts
  *   agreementHash). The whole path over MCP, CLI and REST is test/e2e-matters.ts.
  * @structure waitsFor · agreementHash
  * @usage pnpm exec vitest run test/unit/matters.test.ts
@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { waitsFor } from '../../src/services/matters/view.js';
-import { agreementHash } from '../../src/services/matters/actions.js';
+import { agreementHash } from '../../src/services/matters/internal/actions.js';
 import type { Matter, MatterBy } from '../../src/services/matters/types.js';
 
 const ALICE = 'alice@node-test';

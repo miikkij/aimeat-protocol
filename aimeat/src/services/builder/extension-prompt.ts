@@ -26,7 +26,7 @@
  *   2026-12-25 — ADDITIVE: ctx.workspace.appendRows takes expectedUpdatedAt on a row.
  *   2026-12-23 — ADDITIVE: ctx.datapackage.rows searches by a period and by conditions.
  *   2026-12-21 — ADDITIVE: the manifest example says a leading scripts/ or ./ in `script:` is dropped on
- *     both install routes (services/extension/script-paths.ts).
+ *     both install routes (services/extension/internal/script-paths.ts).
  *   2026-12-20 — ADDITIVE: ctx.caller.app, and how an action only the extension's own page may take
  *     refuses another app (audit finding F-ba3dfaa0e2).
  *   2026-12-18 — ADDITIVE: ctx.files.write of new bytes for a file that is public already answers
@@ -40,7 +40,7 @@
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of one product of the
  *     gated app (commerce/product-sale.ts); an update keeps the config the owner set. Additive.
  *   2026-11-21 — `decision: person` on an action: an agent's call waits for the person's approval
- *     (services/extension/person-decision.ts). Additive.
+ *     (services/extension/internal/person-decision.ts). Additive.
  *   2026-11-15 — Words only (ruled by Jouni): the prompt says "four ways (the columns below)" and "an unattended run", not roads.
  *   2026-11-09 — ADDITIVE: the `ctx.changed({owners})` row.
  *   2026-11-08 — ADDITIVE: ctx.workspace.archiveRecords names the archived memory key limit and its

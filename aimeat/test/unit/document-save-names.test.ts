@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The name a rendered invoice or quote PDF is saved under (utils/document-file-name.ts,
- *   services/finance/invoice-pdf.ts invoiceSaveName, services/quotes/quote-pdf.ts quoteSaveName): the
+ *   services/finance/invoice-pdf.ts invoiceSaveName, services/quotes/internal/quote-pdf.ts quoteSaveName): the
  *   kind, the number and whose it is, in Finnish, as one legal file name with the Finnish letters
  *   whole. A draft has no number and names the day it was made.
  * @usage cd aimeat && pnpm exec vitest run test/unit/document-save-names.test.ts
@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import { documentFileName } from '../../src/utils/document-file-name.js';
 import { invoiceSaveName } from '../../src/services/finance/invoice-pdf.js';
-import { quoteSaveName } from '../../src/services/quotes/quote-pdf.js';
+import { quoteSaveName } from '../../src/services/quotes/internal/quote-pdf.js';
 
 const DAY = new Date(2026, 11, 5, 14, 30);
 

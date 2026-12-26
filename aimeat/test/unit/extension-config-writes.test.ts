@@ -30,7 +30,7 @@ import { setExtensionConfig } from '../../src/services/extension/config-set.js';
 import { setSharedVaultSecrets, SHARED_VAULT_SECRETS_KEY } from '../../src/services/extension/shared-vault-secrets.js';
 import { EXTENSION_CODE_HOLD_KEY } from '../../src/services/extension/code-hold.js';
 import { FIRST_USE_KEEP_KEY } from '../../src/services/extension/first-use-keep.js';
-import { upsertExtensionInPlace } from '../../src/services/extension/upsert.js';
+import { upsertExtensionInPlace } from '../../src/services/extension/internal/upsert.js';
 
 let s: Storage & { close(): void | Promise<void> };
 const config = { nodeId: 'node-1', baseUrl: 'https://node.example', encryptionKey: null } as unknown as AimeatConfig;

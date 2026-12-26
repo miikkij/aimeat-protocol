@@ -5,7 +5,7 @@
  * @description The data packages one caller may open, by reach (plan doc-mvwxcas3dom3, WP11; design
  *   canvas "Jaettu data"). ONE function decides what a listing of data packages names: the library
  *   (GET /v1/catalogue/knowledge?reach=...), the owner's "Data you share" (GET /v1/datapackages/shared,
- *   aimeat_dataproduct action "shared"), the discovery source (services/discovery/sources/dataset-source.ts)
+ *   aimeat_dataproduct action "shared"), the discovery source (services/discovery/internal/sources/dataset-source.ts)
  *   and the operator's list in the compliance report (./shared-data.ts nodeSharedData) all call
  *   visiblePackages, so a list never names a package the read would refuse.
  *

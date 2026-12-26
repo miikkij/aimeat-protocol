@@ -113,7 +113,7 @@ export interface GoalWork {
   agent?: string;
   /**
    * 'model': the node's own model does the work as a background AI job with the owner's key
-   * (services/goals/goals-model.ts), when no agent or computer is needed or there is none. No agent
+   * (services/goals/internal/goals-model.ts), when no agent or computer is needed or there is none. No agent
    * takes it; it runs inside the goal's spending limit.
    */
   runner?: 'model';

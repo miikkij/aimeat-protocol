@@ -18,7 +18,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 
 let onCatalogue: (() => Promise<void>) | null = null;
-vi.mock('../../src/services/app/msc-roles/catalogue.js', () => ({
+vi.mock('../../src/services/app/msc-roles/internal/catalogue.js', () => ({
     readCatalogue: vi.fn(async () => {
         const hook = onCatalogue;
         onCatalogue = null;

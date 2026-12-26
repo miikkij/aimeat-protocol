@@ -59,7 +59,7 @@ export type PublishKind =
   // The balancing test of an app (legitimate interests), approved by its owner in person when an agent asked (services/compliance/lia-ops.ts).
   | 'lia-approval'
   // An extension action the manifest marks as the person's own decision, prepared by an agent and run
-  // as the person once they allow it in person (services/extension/person-decision.ts).
+  // as the person once they allow it in person (services/extension/internal/person-decision.ts).
   | 'extension-decision'
   // A member allowing their agent or their AI account to do a step of a workspace workflow that
   // another member published (services/workflow/team-consent.ts).

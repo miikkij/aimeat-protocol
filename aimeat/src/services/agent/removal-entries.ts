@@ -37,7 +37,7 @@ import type { AgentRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { ALL_REMOVAL_STEPS, RemovalOvertaken, REMOVAL_STEPS, type RemovalStep } from './clearing.js';
-import { forgetRemovedAgent } from './forget-agent-grants.js';
+import { forgetRemovedAgent } from './internal/forget-agent-grants.js';
 
 const ENTRIES_KEY = 'agents.removed.left-behind';
 

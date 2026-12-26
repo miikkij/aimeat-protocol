@@ -54,7 +54,7 @@ vi.mock('../../src/services/app-tools/manifest-read.js', async (importOriginal) 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 const { invokeExtensionAction } = await import('../../src/services/extension/invoke.js');
 const { loadConfig } = await import('../../src/config.js');
-const { PURCHASE_CHAIN_MAX_DEPTH } = await import('../../src/services/extension/purchase.js');
+const { PURCHASE_CHAIN_MAX_DEPTH } = await import('../../src/services/extension/internal/purchase.js');
 
 // Buys from the other account until the input's depth reaches 6, and answers how deep it got.
 const SCRIPT = (other: string) => `export default async function(ctx, input) {

@@ -15,7 +15,7 @@
  *     - a leave and a single sign-on join (services/organism/lifecycle.ts, services/sso/membership.ts);
  *     - a single sign-on join that read the organism before a leave finished;
  *     - a new owner and a member removal (services/organism/ownership.ts);
- *     - an owner added while an account is erased (services/owner/erasure-organisms.ts);
+ *     - an owner added while an account is erased (services/owner/internal/erasure-organisms.ts);
  *     - two owner removals at once, of which one must be refused as the last owner;
  *     - two new owners at once.
  *
@@ -170,7 +170,7 @@ describe.each(names)('%s: two member list writers at the same moment', provider 
     await s.createMembership({ id: `mb-${tag}`, organismId: org, ghii: bob, role: 'member', status: 'active', joinedAt: now() });
     await s.addOrganismMemberName(org, bob);
     // The read the erasure takes the account off the organism from (its one getOrganism call, in
-    // services/owner/erasure-organisms.ts; other steps read the organism too), then bob becomes an owner before
+    // services/owner/internal/erasure-organisms.ts; other steps read the organism too), then bob becomes an owner before
     // the erasure writes.
     let added = false;
     const racing: Storage = new Proxy(s, {
@@ -178,7 +178,7 @@ describe.each(names)('%s: two member list writers at the same moment', provider 
         const v = Reflect.get(target, prop, recv);
         if (prop === 'getOrganism') {
           return async (...args: unknown[]) => {
-            const fromErasure = /owner[\\/]erasure-organisms\.ts/.test((new Error().stack ?? '').split('\n').slice(2, 3).join(''));
+            const fromErasure = /owner[\\/]internal[\\/]erasure-organisms\.ts/.test((new Error().stack ?? '').split('\n').slice(2, 3).join(''));
             const r = await (v as (...a: unknown[]) => Promise<unknown>).apply(target, args);
             if (!added && fromErasure && args[0] === org) {
               added = true;

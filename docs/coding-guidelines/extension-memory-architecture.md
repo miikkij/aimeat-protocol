@@ -24,7 +24,7 @@ its own in that person's memory, and the person allows it. See
 
 An extension's `ctx.memory.set(key, value)` writes to `ext:{extensionName}`, with `visibility: 'public'` unless the call passes `{ visibility: 'private' }`. Nobody else can write to this namespace: not the cortex, not the app, not the user directly. Pass `private` on every write that holds somebody's personal data, because an `ext:` namespace is world-readable.
 
-**Code reference:** `extMemoryOwner` in `invokeExtensionAction` (`src/services/extension/invoke.ts`: `ext:${ext.name}`, or `ext:${ext.name}.${instanceId}` on the instance route), which both `POST /v1/ext/...` (`src/routes/extensions/actions.ts`) and `aimeat_extension_invoke` (`src/mcp/extensions.ts`) call. An unattended run sets it the same way in `src/services/extension/system-run.ts`. The memory calls themselves are `buildExtensionCtx` in `src/services/extension/ctx.ts`.
+**Code reference:** `extMemoryOwner` in `invokeExtensionAction` (`src/services/extension/invoke.ts`: `ext:${ext.name}`, or `ext:${ext.name}.${instanceId}` on the instance route), which both `POST /v1/ext/...` (`src/routes/extensions/actions.ts`) and `aimeat_extension_invoke` (`src/mcp/extensions.ts`) call. An unattended run sets it the same way in `src/services/extension/system-run.ts`. The memory calls themselves are `buildExtensionCtx` in `src/services/extension/internal/ctx.ts`.
 
 ---
 
@@ -75,7 +75,7 @@ membership, the creator's contributor grant, the caller's scopes (`memory:write`
 `memory:purge` to remove records with `deleteRecords`, `organism:read` to read; an owner session
 needs none of them), the space's locked schema and the publish gate all apply exactly as they do on
 the MCP tools and the REST routes, and every refusal reaches the script as a thrown `CODE: message`.
-The service is `src/services/workspace/tool-ops.ts`, the batch included; the sandbox binding is `src/services/extension/workspace.ts`. A batch of records goes through
+The service is `src/services/workspace/tool-ops.ts`, the batch included; the sandbox binding is `src/services/extension/internal/workspace.ts`. A batch of records goes through
 `publishRecords` in one call: 500 records as `write` + `publish` would be 1000 calls, past the
 default ceiling of 500.
 
@@ -132,7 +132,7 @@ ctx.person.status()                          → { allowed, allow_url, areas }; 
 - **Withdrawal and uninstall.** A withdrawal stops the next call and deletes nothing. The person deletes
   the space as a separate choice, also after the extension is gone.
 
-The service is `src/services/extension/person-data.ts` (what a call may do) and
+The service is `src/services/extension/internal/person-data.ts` (what a call may do) and
 `src/services/extension/person-permission.ts` (the permission). `ctx.files.read` of a file that is not
 public stays refused in a purchased run.
 
@@ -302,7 +302,7 @@ Six rules, and each one closes a way the value could leak back:
   never bound through an extension another account installed, whoever calls: the script that chose
   the address is someone else's, so the call is refused with `SECRET_HOST`, naming the extension, its
   installer and the host, and the owner allows it by setting the secret's address (secaudit 2026-10,
-  v58 as Jouni amended it on 2026-10-21; `src/services/extension/secret-authority.ts`).
+  v58 as Jouni amended it on 2026-10-21; `src/services/extension/internal/secret-authority.ts`).
 - **Through the caller's own account's extension, a secret with no host is bound on first use.** A
   first use to a host the manifest declares for that secret in `uses_secrets: [{ name, hosts, why }]`
   binds whoever calls (the owner's app, their chat agent, a schedule) when the code's writer is
@@ -341,7 +341,7 @@ inside a document, a config or a workflow and the vault can see none of those. I
 this node has to "what breaks if I delete this".
 
 Full reference: `src/services/owner/secrets.ts` (the one implementation), `src/routes/secrets.ts`
-(the routes: list, set, change, delete, and the four approval routes), `src/services/extension/ctx.ts` (the resolution point).
+(the routes: list, set, change, delete, and the four approval routes), `src/services/extension/internal/ctx.ts` (the resolution point).
 
 ---
 
@@ -474,8 +474,8 @@ an active cortex (`upsertCortex` in `src/services/cortex/upsert.ts`). Over MCP, 
 | `src/services/extension/invoke.ts` (`invokeExtensionAction`, `extMemoryOwner`) | Sets the extension's namespace, `ext:${ext.name}` or `ext:${ext.name}.${instanceId}`, for `POST /v1/ext/...` and `aimeat_extension_invoke` alike |
 | `src/services/extension/system-run.ts` (`extMemoryOwner`) | The same for an unattended run (schedule, workflow step) |
 | `src/routes/extensions/actions.ts` (`runAction`) | Passes `callerOf(req, …).principal` as `caller.gaii`, the value the script sees as `ctx.caller.gaii` |
-| `src/services/extension/ctx.ts` (`buildExtensionCtx`) | `ctx.memory.get/set/search/delete/getPublic` and `ctx.fetch` |
-| `src/services/extension/person-data.ts` (`attachExtensionPerson`) | `ctx.person`: the extension's space in a person's memory, and the reads the person allowed |
+| `src/services/extension/internal/ctx.ts` (`buildExtensionCtx`) | `ctx.memory.get/set/search/delete/getPublic` and `ctx.fetch` |
+| `src/services/extension/internal/person-data.ts` (`attachExtensionPerson`) | `ctx.person`: the extension's space in a person's memory, and the reads the person allowed |
 | `src/services/extension/ctx-contract.ts` (`ExtensionCtx`) | The context contract a script is written against |
 | `src/services/extension/runtime.ts` (`transformScript`) | How an action script's `export default` is loaded |
 | `src/routes/memory/public-read.ts` (`registerPublicReadRoute`) | Public memory read route `GET /v1/memory/:gaii/:key` (no auth) |

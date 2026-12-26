@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A v2 agent's token exchange on a real node, with the post-quantum half
- *   (routes/agents-v2/token.ts, services/agent/pq-assertion.ts).
+ *   (routes/agents-v2/token.ts, services/agent/internal/pq-assertion.ts).
  *
  *   WHAT THIS PROVES (decisions of 2026-12-03: "A post-quantum signature is Ed25519 and ML-DSA-65 side
  *   by side, both must verify" and "Once a peer has published an ML-DSA key, an Ed25519-only message

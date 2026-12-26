@@ -2,7 +2,7 @@
  * @file test/unit/app-hand-rolled-more.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The seven publish-check rules of services/app/hand-rolled-more.ts, each with the
+ * @description The seven publish-check rules of services/app/internal/hand-rolled-more.ts, each with the
  *   quiet case beside it: a file export or import of its own, a save with no version check, dates by
  *   hand, a word list of its own, a toast of its own beside the kit, code or fonts from an outside
  *   address the node serves, and a feedback field of its own. Each page below is the shape the
@@ -19,7 +19,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { handRolledFindings, handRolledLibraries } from '../../src/services/app/hand-rolled.js';
-import { OUTSIDE_PACKAGES, wordListPair } from '../../src/services/app/hand-rolled-more.js';
+import { OUTSIDE_PACKAGES, wordListPair } from '../../src/services/app/internal/hand-rolled-more.js';
 import { getLibraryPacks } from '../../src/data/library-packs.js';
 
 const page = (libs: string[], script: string, body = '') => `<!DOCTYPE html><html><head></head><body>${body}

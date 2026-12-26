@@ -55,7 +55,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../../storage/interface.js';
 import type { ParsedPackage } from './package-zip.js';
 import type { PeerInfo } from '../../federation.js';
-import { verifyAttestation, verifyComponentDigests, verifyComponentMetadata, type AttestationDoc } from '../peer/package-attestation.js';
+import { verifyAttestation, verifyComponentDigests, verifyComponentMetadata, type AttestationDoc } from '../peer/internal/package-attestation.js';
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import {
     normalizeComponents, nextPackageVersion, checkAuthorQuota, checkCeilings,
@@ -64,7 +64,7 @@ import {
 import { emitChange } from '../../event-bus.js';
 import { accountsNow, AccountGoneError } from '../../account/late-write.js';
 import { manifestOf } from '../catalogue/package-catalog.js';
-import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
+import { validatePackageComponents, packageInvalidRefusal } from './internal/package-validate.js';
 
 export interface PackageImportDeps { storage: Storage; config: AimeatConfig }
 

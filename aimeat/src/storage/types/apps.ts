@@ -198,7 +198,7 @@ export interface AppLegalDoc {
   aiProvenanceId?: string;
   /**
    * The facts an accessibility statement was written from, when the node wrote it
-   * (services/app/accessibility-statement.ts): kind `accessibility` set with format `statement`.
+   * (services/app/internal/accessibility-statement.ts): kind `accessibility` set with format `statement`.
    * The page itself is the markdown in `content`; these facts let a catalogue say how far the app
    * meets the standard and when that was checked without reading the page.
    */
@@ -433,7 +433,7 @@ export interface AppManifest {
   dataMap?: DataMapStamp;
   /**
    * Present only when the LAST publish did not carry the build spec that was in force at the time
-   * (services/app/spec-gate.ts). A clean publish stores nothing and clears whatever was here, so
+   * (services/app/internal/spec-gate.ts). A clean publish stores nothing and clears whatever was here, so
    * this reads as "the state right now" rather than an accusation an app can never shed.
    *
    * OWNER-ONLY, like `aiPosture.gap`: the catalogue strips it for anybody else. It exists so a skip

@@ -76,9 +76,9 @@ import { fileVisibilityOf, catalogueAudienceOf, catalogueEntryVisibilityOf, with
 import { recordPackageAudience, trustedAudienceOf, type HistoryOrigin, type RecordedVersionFacts } from './audience-record.js';
 import { saleTermsOf } from './sale-terms-record.js';
 import { invalidateDatasetFacts, catalogueKeyRoot } from './catalogue-facts.js';
-import { announcePublicDataset } from './announce.js';
+import { announcePublicDataset } from './internal/announce.js';
 import { runLatestHooks } from './latest-hooks.js';
-import { publishedSchedule, scheduleOf, type PackageProducer } from './producer-zone.js';
+import { publishedSchedule, scheduleOf, type PackageProducer } from './internal/producer-zone.js';
 
 /**
  * The storage, the config and, from ./store.ts, the MCP resource notifications a file write sends. A

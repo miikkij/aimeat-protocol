@@ -159,7 +159,7 @@ await test('S2. A share\'s connection file names the resources of the recorded v
     assert(party.status === 200 && JSON.stringify(party.body.data).includes(name), `the owner reads the share: ${show(party)}`);
 });
 
-console.log('\nData product sources (dataproduct/sources-io.ts)');
+console.log('\nData product sources (dataproduct/internal/sources-io.ts)');
 
 await test('P1. A private source whose pointer an app makes say public: a public data product from it is refused', async () => {
     const src = `pfp1${stamp}`;

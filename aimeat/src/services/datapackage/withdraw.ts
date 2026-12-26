@@ -205,7 +205,7 @@ export async function withdrawPackage(
             .catch(err => logger.warn('datapackage: the withdrawal notices failed', { package: packageId, error: String(err) }));
     }
     // A package on EXCHANGE leaves the market with it; its contracts stay as they are (plan D5.1). Whoever
-    // took it into use is told (services/reuse/notices.ts), on sale or not.
+    // took it into use is told (services/reuse/internal/notices.ts), on sale or not.
     await runLatestHooks(storage, ownerGhii, name, { ...pointer, ...(sold ? { exchange: sold } : {}), status: 'withdrawn', withdrawnAt });
     // They stay for a new publish, and until then they give nothing: what a buyer had paid for is owed.
     const { ext, action } = datapackageCoordinate(localAccountName(ownerGhii), name);

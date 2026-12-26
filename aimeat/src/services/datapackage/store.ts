@@ -144,8 +144,8 @@ import {
 import { inferSchema, toCsv, fromCsv, validateRows, type ValidationIssue } from './table.js';
 import { checkContent, periodOf, readContent, timeColumnOf } from './content.js';
 import { frictionlessLicence } from './licences.js';
-import { recordVersionReturn, readVersionReturns } from './version-returns.js';
-import { linkSourceImages } from './images.js';
+import { recordVersionReturn, readVersionReturns } from './internal/version-returns.js';
+import { linkSourceImages } from './internal/images.js';
 import { checkAudienceWrite } from '../audience-write.js';
 import {
     DATAPACKAGE_LEVELS, fileVisibilityOf, datapackageReadable, versionOpenTo, withAudienceTag, type DatapackageReader,
@@ -161,7 +161,7 @@ import { signedInOnly } from '../../config/visibility.js';
 import { closedNodeLevel } from '../closed-node-level.js';
 import { datapackageVisibilityDefault } from '../content-defaults.js';
 import { personalPublicGuard, placementWhileAsked, PERSONAL_DATA_PUBLIC, type AskedPlacement } from './personal-guard.js';
-import { type ProducedBy, restoresWithdrawn } from './produced-by.js';
+import { type ProducedBy, restoresWithdrawn } from './internal/produced-by.js';
 import { pruneOldVersions } from './retention.js';
 import { noticeSuperseded } from './share-notices.js';
 import { emitPackageChange } from './contract.js';
@@ -184,7 +184,7 @@ function rehashHeldTo(held: AiProvenanceRecordRow[], bytes: Buffer): void {
 }
 
 // Who produced a version, and whether its publish restores a withdrawn package (./produced-by.ts).
-export { type ProducedBy, restoresWithdrawn } from './produced-by.js';
+export { type ProducedBy, restoresWithdrawn } from './internal/produced-by.js';
 
 /** The package stands on another version than the one `expectCurrent` named: nothing was published. */
 export const VERSION_MOVED = 'VERSION_MOVED' as const;
@@ -293,7 +293,7 @@ export async function publishPackage(
     //        the bytes, and two publishes of the same photographs must land on the same address.
     //        It refuses here rather than later for the same reason everything else here does: a
     //        table pointing at a picture that is missing, or at somebody else's, is not written at
-    //        all. → services/datapackage/images.ts
+    //        all. → services/datapackage/internal/images.ts
     const linked = await linkSourceImages({ storage, config }, ownerGhii, input.resources);
     if (!linked.ok) {
         return { ok: false, code: 'INVALID_INPUT', issues: [], message: linked.message };

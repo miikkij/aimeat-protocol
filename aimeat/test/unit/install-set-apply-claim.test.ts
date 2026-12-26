@@ -30,8 +30,8 @@ const people = vi.hoisted(() => ({
     checkOwner: vi.fn(),
     ensureOwner: vi.fn(),
 }));
-vi.mock('../../src/services/install/set-people.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/services/install/set-people.js')>();
+vi.mock('../../src/services/install/internal/set-people.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/services/install/internal/set-people.js')>();
     return {
         ...actual,
         checkOwner: people.checkOwner,

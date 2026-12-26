@@ -204,7 +204,7 @@ skill and the place under `skills_for_members`. It adds no approval item, becaus
 changes a skill's visibility: a package version that starts asking for it does not hold an automatic
 update, and an install that already has the skill keeps it as it is until the set is installed again. `visibility` takes no other value: a package write refuses anything else
 with `SKILL_VISIBILITY`, so a package never makes a skill public. A package installed on its own,
-without its set, keeps the skill the owner's alone. Code: `services/install/set-skills.ts`.
+without its set, keeps the skill the owner's alone. Code: `services/install/internal/set-skills.ts`.
 
 ## Consuming from crewaimeat (JSON crew definitions)
 

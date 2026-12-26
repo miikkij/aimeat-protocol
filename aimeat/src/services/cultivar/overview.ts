@@ -40,11 +40,11 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../usage/usage-read.js';
 import { DesignBookReasons } from '../design-book/reasons.js';
-import { summarise } from './promise-run.js';
+import { summarise } from './internal/promise-run.js';
 import { actorOf, canRead, refuse, recommendedVersion, versionStanding, type Actor, type Outcome, type Refusal } from './service.js';
-import { removalOfLive, removalStillShown, signFrom, usedIn, SIGN_RULES, type AppSign } from './sign.js';
-import { usersOf } from './users.js';
-import { currentRun, listParts, newestOf, stageOf, type CultivarDeps, type CultivarPart } from './store.js';
+import { removalOfLive, removalStillShown, signFrom, usedIn, SIGN_RULES, type AppSign } from './internal/sign.js';
+import { usersOf } from './internal/users.js';
+import { currentRun, listParts, newestOf, stageOf, type CultivarDeps, type CultivarPart } from './internal/store.js';
 
 /** How many apps one queue reads. A node past this lists its newest. */
 export const QUEUE_APPS_MAX = 5000;

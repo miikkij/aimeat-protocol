@@ -50,7 +50,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { coerceTier, tierCeiling } from '../federation/tiers.js';
 import { readBook, updateBook, standingOf, madeAfter } from './book.js';
-import { readPresentation, type Presentation } from './presentation-token.js';
+import { readPresentation, type Presentation } from './internal/presentation-token.js';
 import {
     CHECK_COUNT_WINDOW_MS, MANDATE_KIND, MANDATE_TYPE, MAX_COUNTED_CHECKS, MandateError, checkUrlOf,
     type MandateBody, type MandateDeps, type MandateStanding, type MandateWithdrawnBecause,

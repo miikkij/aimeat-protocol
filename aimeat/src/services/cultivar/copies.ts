@@ -28,10 +28,10 @@ import { localAccountName } from '../../utils/gaii.js';
 import { appDisplayName, appFilenameCandidates } from '../app/app-ref.js';
 import { logger } from '../../utils/logger.js';
 import { blocksIn } from './marks.js';
-import { summarise } from './promise-run.js';
+import { summarise } from './internal/promise-run.js';
 import { actorOf, canRead, holdersOf, recommendedVersion, refuse, type Actor, type Outcome, type Refusal } from './service.js';
-import { signFor, removalByPublish, type AppSign, type Removal } from './sign.js';
-import { currentRun, listParts, readPart, type CultivarDeps, type CultivarPart } from './store.js';
+import { signFor, removalByPublish, type AppSign, type Removal } from './internal/sign.js';
+import { currentRun, listParts, readPart, type CultivarDeps, type CultivarPart } from './internal/store.js';
 
 export type CopyState = 'as-taken' | 'changed' | 'changed-without-reason';
 
@@ -136,7 +136,7 @@ export async function appParts(deps: CultivarDeps, c: CallerContext, owner: stri
 }
 
 /**
- * What a publish says about the app's parts, for the publish answer (app/publish-next-steps.ts).
+ * What a publish says about the app's parts, for the publish answer (app/internal/publish-next-steps.ts).
  * A note, never a refusal: each line is something the builder acts on in its own time. Undefined
  * when the app holds no part and nothing large left with this version.
  */

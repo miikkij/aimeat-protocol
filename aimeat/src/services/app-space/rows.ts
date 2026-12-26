@@ -44,7 +44,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppRowRecord } from '../../storage/types/app-rows.js';
 import { spaceRefusalFor } from './access.js';
-import { decideAppRows, type AppRowsAsk } from './rows-access.js';
+import { decideAppRows, type AppRowsAsk } from './internal/rows-access.js';
 import type { AppRowSpaceDecl } from '../data-map/app-space-rows.js';
 import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../workspace-rows/row-space.js';
 import { checkRowBodies } from '../workspace-rows/row-schema.js';
@@ -53,7 +53,7 @@ import { secretFindings } from '../app/generated-code-lint.js';
 import { pseudonymKey } from '../classification/pseudonymise.js';
 import { emitAppSpaceChange } from '../event-bus.js';
 import { recordSpaceOperatorRead, recordSpaceOperatorRemove } from './audit.js';
-import { withSpaceWriteLock } from './write-lock.js';
+import { withSpaceWriteLock } from './internal/write-lock.js';
 import { windowCounter } from '../ephemeral-claims.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

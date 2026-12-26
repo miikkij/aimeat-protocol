@@ -37,8 +37,8 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { recordAccountEvent } from '../account/events.js';
 import { isLiveShare, onSharesEnded, shareMetaOf } from '../parties/shares.js';
 import { agreementStands, type NegotiationRecord } from './contract.js';
-import { listNegotiations } from './store.js';
-import { endNegotiation } from './end-final.js';
+import { listNegotiations } from './internal/store.js';
+import { endNegotiation } from './internal/end-final.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

@@ -43,7 +43,7 @@ export interface DataspaceConfig {
     dataspaceTrustedIssuers: string;
     /**
      * AIMEAT_DATASPACE_CHECK_REVOCATION: ask the issuer's revocation list whether a membership credential is
-     * revoked or suspended (services/dataspace/status-list.ts). Off by default. It has an effect only with
+     * revoked or suspended (services/dataspace/internal/status-list.ts). Off by default. It has an effect only with
      * trusted issuers set. While a list cannot be read, the last good copy is used for 24 hours; after
      * that, or with no copy, the participant is refused.
      */
@@ -59,7 +59,7 @@ export interface DataspaceConfig {
     /**
      * AIMEAT_DATASPACE_MAX_PROCESSES_PER_PARTICIPANT: the most live negotiations and transfers one
      * participant holds with one owner, so one participant cannot take every process slot an owner has
-     * (services/dataspace/store.ts processRoom). 0: no limit of its own. Default 100.
+     * (services/dataspace/internal/store.ts processRoom). 0: no limit of its own. Default 100.
      */
     dataspaceMaxProcessesPerParticipant: number;
 }

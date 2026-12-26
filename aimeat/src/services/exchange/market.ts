@@ -95,14 +95,14 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { mayOpenApp } from '../app/access.js';
 import type { AudienceAuth } from '../audience.js';
 import { resolveDatapackagePricing } from './datapackage.js';
-import { offeringNamesItsSource } from './offering-source.js';
+import { offeringNamesItsSource } from './internal/offering-source.js';
 
 export type { AppToolSurface, AgentWorkSurface, SellableSurface };
 
 // The pricing of a contract from its source lives in exchange-action-pricing.ts; every name is re-exported here.
-import { resolveActionPricing, resolveExtActionPricing, type ActionCommercial, type OfferingPlan } from './action-pricing.js';
-export { resolveActionPricing, resolveExtActionPricing, extActionDeclaredToll } from './action-pricing.js';
-export type { ActionCommercial, OfferingPlan } from './action-pricing.js';
+import { resolveActionPricing, resolveExtActionPricing, type ActionCommercial, type OfferingPlan } from './internal/action-pricing.js';
+export { resolveActionPricing, resolveExtActionPricing, extActionDeclaredToll } from './internal/action-pricing.js';
+export type { ActionCommercial, OfferingPlan } from './internal/action-pricing.js';
 /**
  * Provenance attestation + the ODPS authoring block. Both are defined (and validated) in
  * `models/odps-schemas.ts` and re-exported here so the offering record stays the single import site.

@@ -10,7 +10,7 @@
  *   2026-12-20 — Initial (crewfive recommendation 05).
  */
 import { describe, expect, it } from 'vitest';
-import { definitionScopes, mergeCounted, type ProposalScopeCheck } from '../../src/services/agent/proposal-scope-check.js';
+import { definitionScopes, mergeCounted, type ProposalScopeCheck } from '../../src/services/agent/internal/proposal-scope-check.js';
 
 // The shape crewaimeat 57bc663 answers (crew_invoke.py): required_scopes, a row per tool, the selector heads, the fields.
 const MENU = {

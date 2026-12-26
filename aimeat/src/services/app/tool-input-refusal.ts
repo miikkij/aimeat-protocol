@@ -34,7 +34,7 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { appDisplayName } from './app-ref.js';
-import { checkAppToolInput, type AppToolInputCheck } from './tool-input.js';
+import { checkAppToolInput, type AppToolInputCheck } from './internal/tool-input.js';
 
 export interface AppToolInputArgs {
   /** The app owner's account name. */

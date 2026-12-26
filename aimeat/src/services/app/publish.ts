@@ -96,7 +96,7 @@
  *   2026-11-22 — The app's `aimeat-tour` block is parsed into `manifest.tour` (services/app/tour.ts), a
  *     broken one refused with APP_TOUR_INVALID; a new version keeps the owner's `tourInviteOff`.
  *   2026-11-21 — A publish that names no display version takes the page's <meta name="aimeat-app-version">;
- *     with neither, a label carried over changed bytes is a warning in artifactWarnings (services/app/version-label.ts).
+ *     with neither, a label carried over changed bytes is a warning in artifactWarnings (services/app/internal/version-label.ts).
  *   2026-11-21 — artifactWarnings also carries the grid-track mobile hint as a finding with its curated pitfall.
  *   2026-11-20 — Whether the file is an HTML app (the subdomain and the announcement) is isHtmlAppFile.
  *   2026-11-20 — The app name and the data-map id come from services/app/app-ref.ts (appDisplayName /
@@ -199,7 +199,7 @@ import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
 import { stampPendingFixes } from './feedback-ops.js';
 import { pruneAppVersions } from './version-retention.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
-import { owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './owed-gate.js';
+import { owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './internal/owed-gate.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
@@ -209,28 +209,28 @@ import { isAnnounceable, postAppBoardAnnouncement, recordAppActivity } from './a
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai/provenance.js';
-import { sanitizeDescriptions } from './publish-helpers.js';
+import { sanitizeDescriptions } from './internal/publish-helpers.js';
 import { lintAppAiDisclosure, type AppAiLintResult } from './ai-posture.js';
-import { functionUseHints } from './function-use.js';
-import { unknownModelHints, provenanceModelFindings } from './ai-model-hints.js';
+import { functionUseHints } from './internal/function-use.js';
+import { unknownModelHints, provenanceModelFindings } from './internal/ai-model-hints.js';
 import { lintAppArtifact, loadsAtelierKit, type AppArtifactFinding } from './artifact-lint.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
 import { parseAppModel } from './data-model.js';
 import { modelReport, type ModelReport } from './data-model-report.js';
 import { mapFromModel, followsModel } from '../data-map/data-map-from-model.js';
-import { evaluateSpecCheck, type AppSpecCheck } from './spec-gate.js';
+import { evaluateSpecCheck, type AppSpecCheck } from './internal/spec-gate.js';
 import { buildAtelierSpecToken } from '../builder/atelier-prompt.js';
-import { trackDriftFindings } from './track-drift.js';
-import { oneLanguageFindings } from './language-default.js';
-import { gameFrameFindings } from './game-frame.js';
-import { inlineDataFindings } from './inline-data.js';
-import { genreForkFindings } from './genre-fork.js';
+import { trackDriftFindings } from './internal/track-drift.js';
+import { oneLanguageFindings } from './internal/language-default.js';
+import { gameFrameFindings } from './internal/game-frame.js';
+import { inlineDataFindings } from './internal/inline-data.js';
+import { genreForkFindings } from './internal/genre-fork.js';
 import { handRolledFindings } from './hand-rolled.js';
-import { levelFindings } from './build-level.js';
-import { recordBookParts } from './book-parts.js';
-import { buildPublishNextSteps } from './publish-next-steps.js';
+import { levelFindings } from './internal/build-level.js';
+import { recordBookParts } from './internal/book-parts.js';
+import { buildPublishNextSteps } from './internal/publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
-import { pageDisplayVersion, versionLabelFindings } from './version-label.js';
+import { pageDisplayVersion, versionLabelFindings } from './internal/version-label.js';
 import { closeMapWithApp, mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
 import { publishModelTools } from '../app-model-tools/store.js';
 import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
@@ -254,12 +254,12 @@ import { intakeDeclarationOf } from './intake-forms.js';
 import { decideBundledCrews } from './bundled-crews.js';
 import { onAppVersionPublished } from '../internet-opening/opening-version.js';
 import { parseFormatMdMeta, formatMdRefusal } from './format-md.js';
-import { delegatedSettingsRefusal } from './publish-delegate.js';
+import { delegatedSettingsRefusal } from './internal/publish-delegate.js';
 import { publishExposure, type PublishExposure } from './publish-exposure.js';
 import { carriedExposure, carriedOperatorState, carriedOwnerManifest } from './publish-carry.js';
 import { firstStoreExposure, gateRepublishExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
-export type { RequestedManifest, PublishAppInput, PublishAppRefusal } from './publish-types.js';
-import type { PublishAppInput, PublishAppRefusal } from './publish-types.js';
+export type { RequestedManifest, PublishAppInput, PublishAppRefusal } from './internal/publish-types.js';
+import type { PublishAppInput, PublishAppRefusal } from './internal/publish-types.js';
 import { byAnotherAuthorsApp, tellOwnerAppPublishedByApp } from './published-by-app.js';
 import { appDataMapId, appDisplayName, isHtmlAppFile } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
@@ -464,14 +464,14 @@ export async function publishApp(
   if (intakeDecl && 'refusal' in intakeDecl) return { refusal: intakeDecl.refusal };
 
   // Did whoever is publishing read the build spec that is in force NOW? This one only ever warns
-  // (services/app/spec-gate.ts explains why), and an owner-declared skip is recorded on the change
+  // (services/app/internal/spec-gate.ts explains why), and an owner-declared skip is recorded on the change
   // log below rather than passing silently.
   const specCheck = evaluateSpecCheck(config, { specToken: input.specToken, specAck: input.specAck });
 
   const live = isUpdate ? await storage.getApp(ownerGhii, filename) : null;
   const prev = live?.manifest;
   // A call that names no display version takes the one the page's head names (aimeat-app-version);
-  // with neither, a label carried over changed bytes is said in the warnings (services/app/version-label.ts).
+  // with neither, a label carried over changed bytes is said in the warnings (services/app/internal/version-label.ts).
   const fromPage = isHtml && requested.version === undefined && input.source !== 'package-install'
     ? pageDisplayVersion(html) : undefined;
   const pageVersion = fromPage && 'value' in fromPage ? fromPage.value : undefined;
@@ -489,7 +489,7 @@ export async function publishApp(
     const managed = await managedChangeRefusal(storage, ownerName, 'app', filename, 'code');
     if (managed) return { refusal: managed };
   }
-  // What a developer of another account may not change (services/app/publish-delegate.ts), the
+  // What a developer of another account may not change (services/app/internal/publish-delegate.ts), the
   // ?format=md handler among it: the node runs that action in the owner's name for every reader.
   if (delegated) {
     const refused = delegatedSettingsRefusal({
@@ -548,7 +548,7 @@ export async function publishApp(
   // provenance and writes. `pnpm check:route-scopes` will not tell you that; the `return { refusal`
   // sites will.
   //
-  // WHO ASKS FOR ONE. services/packages/install/package-migrate.ts, whose `replace` and `custom` actions delete the
+  // WHO ASKS FOR ONE. services/packages/install/internal/package-migrate.ts, whose `replace` and `custom` actions delete the
   // owner's installed component before registering its replacement. Without a way to ask "would
   // this register?", a lint or quota refusal left the owner with neither copy. One implementation:
   // the answer comes from the same checks the real publish runs, not from a second reading of them.
@@ -960,14 +960,14 @@ export async function publishApp(
     ...(aiProvenanceId ? { aiProvenanceId } : {}),
     specCheck,
     // A build that left the Atelier track is named here, beside the other hints, on every door
-    // (services/app/track-drift.ts). A warning: an owner may have asked for Classic.
+    // (services/app/internal/track-drift.ts). A warning: an owner may have asked for Classic.
     artifactWarnings: [...artifact.warnings, ...(isHtml ? trackDriftFindings({
       isUpdate, track, loadsAtelier: loadsAtelierKit(html),
       carriedAtelierToken: typeof input.specToken === 'string' && input.specToken.trim() === buildAtelierSpecToken(config),
     }) : []), ...(isHtml ? oneLanguageFindings({ isUpdate, html }) : []), ...(isHtml ? genreForkFindings(html) : []), ...(isHtml ? handRolledFindings(html) : []), ...(isHtml ? levelFindings(html) : []),
-      // A game on the Phaser base whose play field is not the page (services/app/game-frame.ts).
+      // A game on the Phaser base whose play field is not the page (services/app/internal/game-frame.ts).
       ...(isHtml ? gameFrameFindings(html) : []),
-      // Pictures, sounds or game data carried inside the page (services/app/inline-data.ts).
+      // Pictures, sounds or game data carried inside the page (services/app/internal/inline-data.ts).
       ...(isHtml ? inlineDataFindings(html) : []),
       // Only a record minted from THIS declaration; an attached record was written elsewhere.
       ...(aiProvenanceId && !input.declaredProvenanceId ? provenanceModelFindings(input.declaredProvenance) : []),

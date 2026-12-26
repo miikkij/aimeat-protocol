@@ -409,7 +409,7 @@ export function clearWanted(ctx: RegistryContext, owner: string, agentName: stri
 
 /**
  * Take a removed agent out of the record: the connector it was ordered to, its place on every connector
- * and the programs reported for it (services/agent/forget-agent-grants.ts). A new agent of the same name
+ * and the programs reported for it (services/agent/internal/forget-agent-grants.ts). A new agent of the same name
  * was ordered to the removed one's computer. The owner's decision on a program stays: it is on the
  * program itself, whichever agent runs it.
  */

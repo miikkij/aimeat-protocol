@@ -66,7 +66,7 @@ export function directValueProvenance(
     declarationOf(record: { ai_provenance?: unknown; ai_provenance_id?: unknown }, index: number):
       { ok: true; own: DirectValueDeclaration } | { ok: false; violations: { path: string; message: string }[] } {
       // The sandbox's bytes come from a script, and the node states that itself: nothing a record
-      // says is taken there (services/extension/workspace.ts).
+      // says is taken there (services/extension/internal/workspace.ts).
       if (args.nodeStamp || !args.parseDeclaration) return { ok: true, own: {} };
       const parsed = args.parseDeclaration(record.ai_provenance);
       if (!parsed.ok) {

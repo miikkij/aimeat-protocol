@@ -60,10 +60,10 @@ import { effectById } from '../../data/atelier-effects.js';
 import { LOOKS } from '../../data/atelier-looks.js';
 import type { DesignBookPart } from './service.js';
 import { componentPreviewHtml, type ComponentBody } from './component.js';
-import { avatarPreviewHtml } from './avatar.js';
-import { ornamentPreviewHtml } from './ornament.js';
+import { avatarPreviewHtml } from './internal/avatar.js';
+import { ornamentPreviewHtml } from './internal/ornament.js';
 import { kitPreviewHtml } from './kit.js';
-import { lookStage, layerStage, wornStage, lookForShape } from './preview-stages.js';
+import { lookStage, layerStage, wornStage, lookForShape } from './internal/preview-stages.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 
 /** A representative arrangement for parts that are seasoning rather than a dish: a look or

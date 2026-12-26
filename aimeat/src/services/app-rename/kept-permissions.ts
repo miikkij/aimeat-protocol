@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The records that say what an app may do for a person and name it as `owner/filename`,
  *   put under its new name when it moves with the grants people gave it: an organism's app given to
- *   another member (services/app/transfer/steps.ts, `keepGrants`).
+ *   another member (services/app/transfer/internal/steps.ts, `keepGrants`).
  *
  *   WHY. The app's token carries its new name from the move on. A record under the former one decided
  *   nothing: a grant that narrowed the app on a remote MCP server left the open `*` grant beside it to
@@ -18,7 +18,7 @@
  *       (connections/delegation-binding.ts)
  *     - each person's choice for its notifications (notifications/settings.ts)
  *     - the list of the apps that store files without storage:write (extension/files-write-keep.ts)
- *   The AI settings follow every move (services/app/ai-settings-names.ts), and so does the hold of an app
+ *   The AI settings follow every move (services/app/internal/ai-settings-names.ts), and so does the hold of an app
  *   that waits for its owner's answer about a library's new holder (renameAppInItsHolds, cortex/holder-change.ts).
  *   The grants themselves are storage's moveAppGrantsForApp.
  *

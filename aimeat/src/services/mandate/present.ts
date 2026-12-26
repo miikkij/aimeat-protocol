@@ -41,7 +41,7 @@ import { takeSendTurn } from '../message/send-limit.js';
 import { updateBook } from './book.js';
 import { checkMandate, checkRemoteMandate, loadMandate, standingNow } from './check.js';
 import { mandatesOn } from './manage.js';
-import { mintPresentation } from './presentation-token.js';
+import { mintPresentation } from './internal/presentation-token.js';
 import {
     MAX_RECEIVED, RECEIVED_NOTICE_GAP_MS, MandateError, checkUrlOf,
     type MandateBody, type MandateDeps, type MandateStanding, type ReceivedEntry,

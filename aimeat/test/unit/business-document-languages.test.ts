@@ -15,7 +15,7 @@ import { inflateSync } from 'node:zlib';
 import { sellerLang } from '../../src/services/finance/seller-language.js';
 import { invoiceMailWords } from '../../src/services/finance/invoice-mail-words.js';
 import { renderInvoicePdf, invoiceSaveName } from '../../src/services/finance/invoice-pdf.js';
-import { renderQuotePdf, quoteSaveName } from '../../src/services/quotes/quote-pdf.js';
+import { renderQuotePdf, quoteSaveName } from '../../src/services/quotes/internal/quote-pdf.js';
 import { createQuoteDraft, markQuoteSent, markQuoteAccepted, invoiceDraftFromQuote } from '../../src/services/quotes/quote-service.js';
 import type { QuoteRecord } from '../../src/models/quote-schemas.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

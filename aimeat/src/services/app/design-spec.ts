@@ -23,7 +23,7 @@
  *   says so (designSpecHint); writing the same text again marks it current for the new version
  *   without a new revision, so confirming a spec costs one call. It is a hint, never a refusal: a
  *   publish refused over a document is a publish worked around, and the app then ships with less
- *   care rather than more (the same reasoning as services/app/spec-gate.ts).
+ *   care rather than more (the same reasoning as services/app/internal/spec-gate.ts).
  *
  *   WHO READS IT. The owner and everybody holding a development right (services/app/dev-grant.ts,
  *   any rung). It is a builder's document: it names data keys, decisions and open questions, which

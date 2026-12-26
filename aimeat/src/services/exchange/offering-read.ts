@@ -40,8 +40,8 @@ import { offeringStats, offeringStatsOf } from './offering-stats.js';
 import { ODPS_VERSION } from './odps.js';
 import { reconcileOwnerOfferingsThrottled } from './projection.js';
 import { packageIfaceApp, DATAPACKAGE_ACTION } from './datapackage.js';
-import { offeringExtAction } from './offering-action.js';
-import { withListingFreshness } from './listing-freshness.js';
+import { offeringExtAction } from './internal/offering-action.js';
+import { withListingFreshness } from './internal/listing-freshness.js';
 import { getInterfaceVersion } from '../app/tool-interfaces.js';
 import { addressSegment } from '../component/address.js';
 

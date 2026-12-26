@@ -48,18 +48,18 @@ import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
 import { sendLocalizedNotice, type NoticeText, type NoticeVars } from '../../notifications/localized-notice.js';
-import { accessEndedNotice, BINDING_NOTICES, ownAgainNotice, type BindingNoticeKind, type ReleaseReason } from './notices.js';
+import { accessEndedNotice, BINDING_NOTICES, ownAgainNotice, type BindingNoticeKind, type ReleaseReason } from './internal/notices.js';
 import { recordAppAudit } from '../audit.js';
 import { organismOwners } from '../../place/owners.js';
 import { storedGroupIds } from '../../organism/groups.js';
 import { appKnownToCaller } from '../stranger-gate.js';
-import { isActiveMember, managesOrganism, mayActOnAppHolding } from './gate.js';
+import { isActiveMember, managesOrganism, mayActOnAppHolding } from './internal/gate.js';
 import { knownOrganism } from '../../place/known-to.js';
 import {
   readRequest, writeRequest, removeRequest, listRequestsOf, listRequestsFor,
   readSettings, writeSettings, setBuildersOn, removeSettings,
   type BindingRequest, type BindingSettings,
-} from './records.js';
+} from './internal/records.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export type BindingRefusal = { ok: false; status: number; code: string; message: string };

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A data package's freshness reads its producer's cron in the time zone the producer runs
- *   in (services/datapackage/producer-zone.ts). The runs here are at 07:30 in Tokyo, 22:30 UTC the day
+ *   in (services/datapackage/internal/producer-zone.ts). The runs here are at 07:30 in Tokyo, 22:30 UTC the day
  *   before, so a cron read in UTC or in a European server's zone calls the package late:
  *     - a workflow's and an extension schedule's package is fresh the day after its run, and the promise
  *       names the zone;

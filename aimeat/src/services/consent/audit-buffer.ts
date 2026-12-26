@@ -17,7 +17,7 @@
  *   instead of the 60 s it lost before (codebase analysis 2026-11-03, HA stage 1 item 1.6).
  *
  *   ONE KIND OF ALLOWED READ IS KEPT: what an extension read of a person's data on that person's
- *   permission (services/extension/person-data.ts), so the person sees what was used.
+ *   permission (services/extension/internal/person-data.ts), so the person sees what was used.
  * @structure
  *   - bufferConsentAudit(entry)      -- enqueue an entry (no DB write, never throws)
  *   - flushConsentAudit()            -- write the queued entries to storage

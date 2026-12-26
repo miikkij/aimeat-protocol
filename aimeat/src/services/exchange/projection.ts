@@ -97,13 +97,13 @@ import {
   type Offering, type OfferingPlan,
 } from './market.js';
 import { mergeOdpsExtras, mergeProvenance, inheritAiProvenance, offeringOdpsOverruns } from './odps.js';
-import { hasSchema, usageTermsOf, provenanceOf, moneyPricesOf, contentHash, listingTerms } from './source-terms.js';
-import type { ReconcileChange, ReconcileReport, DesiredListing } from './projection-types.js';
+import { hasSchema, usageTermsOf, provenanceOf, moneyPricesOf, contentHash, listingTerms } from './internal/source-terms.js';
+import type { ReconcileChange, ReconcileReport, DesiredListing } from './internal/projection-types.js';
 import { logger } from '../../utils/logger.js';
 import { findExtension } from '../component/address.js';
 import { dataListingRefusal } from '../data-intermediation/gate.js';
-import { desiredFromDataPackages } from './projection-datapackage.js';
-import { desiredFromAiFunctions } from './projection-ai-function.js';
+import { desiredFromDataPackages } from './internal/projection-datapackage.js';
+import { desiredFromAiFunctions } from './internal/projection-ai-function.js';
 import { proposeDeliversData } from './datapackage.js';
 import { onLatestWritten } from '../datapackage/latest-hooks.js';
 
@@ -117,7 +117,7 @@ async function ownBindingExt(storage: Storage, name: string, ownerName: string):
 }
 import { ownerGhiiOf as ownerGhiiOfPrincipal, localAccountName } from '../../utils/gaii.js';
 
-export type { ReconcileChange, ReconcileReport } from './projection-types.js';
+export type { ReconcileChange, ReconcileReport } from './internal/projection-types.js';
 
 /** The dedupe identity of a listing: one per (kind, coordinate, unit, currency) — never one per relist. */
 const listingKey = (kind: string, ext: string, action: string, unit: string, currency: string | null): string =>

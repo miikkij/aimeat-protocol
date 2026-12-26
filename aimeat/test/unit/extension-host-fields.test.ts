@@ -38,7 +38,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 
 const { buildExtensionRecordFromManifest } = await import('../../src/services/extension/manifest.js');
 const { capabilitiesOfRecord } = await import('../../src/services/extension/capability-declaration.js');
-const { buildExtensionCtx } = await import('../../src/services/extension/ctx.js');
+const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { parseHostFieldValue, carryHostFieldValues, NETWORK_HOST_FIELDS_KEY, HOST_FIELDS_UNVETTED_KEY } = await import('../../src/services/extension/network-hosts.js');
 const { declaresHost } = await import('../../src/services/extension/secret-uses.js');
 const { setExtensionConfig } = await import('../../src/services/extension/config-set.js');

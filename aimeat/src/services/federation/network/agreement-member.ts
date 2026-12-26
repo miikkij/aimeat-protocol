@@ -47,9 +47,9 @@ import {
   type MembershipCredential, type NetworkRevocations,
 } from './documents.js';
 import { memberDocuments, applyNetworkRelations } from './relations.js';
-import { cappedForMembership } from '../anchor/store.js';
+import { cappedForMembership } from '../anchor/internal/store.js';
 import { listMemberships, getMembership, recordConnection, restoreConnections, updateMembershipDocuments, type Membership, type MemberConnection } from './store.js';
-import { usableAgreements, type UsableAgreement } from './agreement-usable.js';
+import { usableAgreements, type UsableAgreement } from './internal/agreement-usable.js';
 import { claimOf } from './node-keys.js';
 import { dropNetworkParts, isRefusal, linkPeer, membershipOf, refOf, type ConnectingMember, type MemberDeps } from './member.js';
 
@@ -59,7 +59,7 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 /** How old the partner's revocations may be before relations across the agreement freeze (W11). */
 export const FREEZE_AFTER_MS = 24 * 60 * 60_000;
 
-export { usableAgreements, type UsableAgreement } from './agreement-usable.js';
+export { usableAgreements, type UsableAgreement } from './internal/agreement-usable.js';
 
 /** The partner's revocations this member holds for agreement `id`, and whether they are fresh enough. */
 async function partnerRevocations(m: Membership, a: UsableAgreement, now = Date.now()): Promise<{ serials: Set<string>; fresh: boolean }> {

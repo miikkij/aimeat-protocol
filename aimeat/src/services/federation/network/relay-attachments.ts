@@ -40,7 +40,7 @@ import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, 
 import { getMembership, listMemberships, type Membership } from './store.js';
 import { partnerCredential, usableAgreements } from './agreement-member.js';
 import { hubKeysOf, memberDocuments } from './relations.js';
-import { cappedForMembership } from '../anchor/store.js';
+import { cappedForMembership } from '../anchor/internal/store.js';
 import { checkNodeKey, claimOf } from './node-keys.js';
 import { findMember } from './relay-send.js';
 

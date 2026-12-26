@@ -26,7 +26,7 @@
  *     a count of 600 a minute per signing node (services/message/inbound-limits.ts; federation phase 5, M1).
  *   2026-12-14 -- A message for a person or agent who moved their home away is answered 410 RECIPIENT_MOVED with the new address and whether to forward (federation phase 4).
  *   2026-12-11 — A message names the thread binding's supportNode when the sending peer answers this
- *     node's support, so its reply lands in the person's ticket (services/message/thread-binding.ts).
+ *     node's support, so its reply lands in the person's ticket (services/message/internal/thread-binding.ts).
  *   2026-11-24 — The replicate's refusal names its cause through peerActRefusal: the operator's
  *     permission for the peer (Core FED-16), the person's consent, or a deactivated account.
  *   2026-11-21 — An inbound message from another node gets its content risk marks at the intake point.

@@ -16,7 +16,7 @@ import { previewTable, readTable } from '../../src/services/table-file/read-boun
 import { readTableFile, readSheet } from '../../src/services/table-file/reader.js';
 import { eachSheetRow, openWorkbook } from '../../src/services/table-file/xlsx-rows.js';
 import { extractFileText } from '../../src/services/file-text/index.js';
-import { typedFromStrings } from '../../src/services/dataproduct/sources-io.js';
+import { typedFromStrings } from '../../src/services/dataproduct/internal/sources-io.js';
 import { validateRows } from '../../src/services/datapackage/table.js';
 import { inline, partsOf, sheetXml, workbookXml, xlsxOf } from '../helpers/xlsx-parts.js';
 

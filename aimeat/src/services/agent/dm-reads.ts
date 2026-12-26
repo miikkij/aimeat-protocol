@@ -58,7 +58,7 @@ import { isParticipant, readsGroupThread } from '../conversation/group.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
 import { withReactions } from '../message/reactions.js';
 import { permissionAskText } from '../permission-ask.js';
-import { stoppedSince } from './stopped-since.js';
+import { stoppedSince } from './internal/stopped-since.js';
 import { agentSince, reachedSince } from './dm-since.js';
 import { noteStandingUse } from '../ai-standing/use.js';
 
@@ -214,7 +214,7 @@ export async function readAgentDmInbox(
   const conversationIds = groups.map(g => g.id);
   // A STOPPED agent's own inbox ends at its stop: what people sent it since waits until it is started,
   // as its other own reads of new work do (stop rule point 9, services/agent/own-work-reads.ts, by the
-  // cut of services/agent/stopped-since.ts).
+  // cut of services/agent/internal/stopped-since.ts).
   const before = await stoppedSince(storage, agentGaii);
   // The 1:1 part starts when the agent came to be: older ones are a removed agent's of the same name.
   const since = await agentSince(storage, agentGaii);

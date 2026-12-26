@@ -38,7 +38,7 @@ import { teamAgentGate } from '../../src/services/team/action-gate.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { leaveOrganism } from '../../src/services/organism/lifecycle.js';
 import { removeOrganismMember } from '../../src/services/organism/member-remove.js';
-import { leaveOrganismsOf } from '../../src/services/owner/erasure-organisms.js';
+import { leaveOrganismsOf } from '../../src/services/owner/internal/erasure-organisms.js';
 import { setWorkplace } from '../../src/services/agent/workplace.js';
 import { readWorkplace } from '../../src/services/agent/ties.js';
 

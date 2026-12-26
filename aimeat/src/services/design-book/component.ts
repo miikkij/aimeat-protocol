@@ -130,14 +130,14 @@
  *   v1.0.0 — 2026-09-20 — Initial.
  */
 import { createHash } from 'node:crypto';
-import { DesignBookError } from './errors.js';
+import { DesignBookError } from './internal/errors.js';
 import {
   MAX_NESTING, nameKindOf, readMarkup, readStylesheet, type ComplexSelector, type Compound, type DeclarationRead, type MarkupElement, type MarkupProblem,
   type NameDefinition, type NameKind, type StylesheetOpen, type ValuePart,
-} from './component-scan.js';
+} from './internal/component-scan.js';
 import {
   carriesList, countsListItemZero, displayRefusal, listItemMarkupRefusal, listResetRefusal, resetsListItem, summaryCounterRefusal,
-} from './component-lists.js';
+} from './internal/component-lists.js';
 import { escapeHtml } from '../site-tags.js';
 
 export const COMPONENT_LIMITS = { html: 12_000, css: 12_000, use: 600, why: 400, whyMin: 20 } as const;

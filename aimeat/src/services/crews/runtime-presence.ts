@@ -78,7 +78,7 @@ export interface CrewRuntimeView {
   /**
    * The feature names the program on that computer declared (X-AIMEAT-Features), verbatim; empty when
    * it declared none or there is no computer. A page offers a field the runtime acts on only when its
-   * name is here (`run_budget`: the definition's run budget, crews/consumption.ts).
+   * name is here (`run_budget`: the definition's run budget, crews/internal/consumption.ts).
    */
   features: string[];
 }

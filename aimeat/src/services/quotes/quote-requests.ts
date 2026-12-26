@@ -76,7 +76,7 @@ import {
   createQuoteDraft, updateQuoteDraft, requireOwnQuote, applyExpiry, markQuoteSent, stampQuote,
   markQuoteAccepted, invoiceDraftFromQuote, quoteAcceptable,
 } from './quote-service.js';
-import { renderQuotePdf, quoteSaveName } from './quote-pdf.js';
+import { renderQuotePdf, quoteSaveName } from './internal/quote-pdf.js';
 import { sellerLang } from '../finance/seller-language.js';
 import { outsideVatRegister } from '../finance/seller-vat.js';
 

@@ -289,7 +289,7 @@ export async function changeFollowers(
  * the record is removed if it is still the one the request wrote (`mine`). `was` is the account as the
  * request found it before it waited for anything: a caller that finds none there says so itself. A later account of the same name, or the reservation of a name whose erasure is not
  * finished, is not it. A record written while the account was still there goes in the erasure's sweep after
- * its commit (services/owner/erasure-sweeps.ts).
+ * its commit (services/owner/internal/erasure-sweeps.ts).
  */
 export async function erasedMeanwhile(
   storage: Storage, owner: string, was: { createdAt: string }, key: string, mine: (value: unknown) => boolean,
@@ -334,7 +334,7 @@ export async function publicationRecordsOf(storage: Storage, owner: string): Pro
  * back (changeRecordOf), and what it wrote before that is among the records listed after. In the erasure's
  * transaction on PostgreSQL the other connections still see them until the commit, so it runs once more
  * after the commit, with `writtenUpTo`: then only the records last written at or before that time go, and
- * those of somebody who has taken the name stay (services/owner/erasure-sweeps.ts).
+ * those of somebody who has taken the name stay (services/owner/internal/erasure-sweeps.ts).
  */
 export async function erasePublicationsOf(storage: Storage, owner: string, writtenUpTo?: string): Promise<number> {
   // No key of these records has another one below it (`<key>.`), so the subtree of one is that record.

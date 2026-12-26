@@ -114,7 +114,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
 
   // GET /v1/schemas — no auth: the node's own locks and its operator's. Signed in, also the caller's own
   // account's, those of the caller's organisms and those of the CSMs the caller may read
-  // (services/schema-lock/shown.ts).
+  // (services/schema-lock/internal/shown.ts).
   router.get('/v1/schemas', async (req, res) => {
     const out = await listSchemaLocks(deps, readerOf(req), typeof req.query.prefix === 'string' ? req.query.prefix : undefined, req.query.account);
     if (!out.ok) {

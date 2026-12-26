@@ -164,14 +164,14 @@ import {
   planReplacements, planRestore, lastWriterOf, publicRevision, type RowRevisionView,
 } from './row-revisions.js';
 import { writeWithinQuota, enforceQuota, rowsChanged } from './row-quota.js';
-import { sweepRows, sweepRevisions, dropGoneRowRisk } from './row-retention.js';
+import { sweepRows, sweepRevisions, dropGoneRowRisk } from './internal/row-retention.js';
 export type { RowRevisionView } from './row-revisions.js';
 import { lockedRowSchema, checkRowBodies } from './row-schema.js';
 import { teamDeleteGate } from '../team/action-gate.js';
 import { agentActHold } from '../place/agent-policy.js';
 import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
 import { withRisk } from '../content/risk-read.js';
-import { markWrittenRows, riskOfRows } from './row-risk.js';
+import { markWrittenRows, riskOfRows } from './internal/row-risk.js';
 import { knownWorkspace, workspaceMissingText } from '../place/workspace-known.js';
 import type { ContentRisk } from '../content/risk-types.js';
 
@@ -199,7 +199,7 @@ export interface RowCaller {
   app?: string;
   /**
    * For an extension writing through `ctx.workspace.appendRows`: its installed name. Set only by
-   * services/extension/workspace.ts, never from a request, and `owner` is then the installer.
+   * services/extension/internal/workspace.ts, never from a request, and `owner` is then the installer.
    */
   extension?: string;
   /**
@@ -336,7 +336,7 @@ function namesExtension(space: RowSpace, caller: RowCaller): boolean {
  * membership would put the owner's whole authority on a clock, which the scope guard on the
  * attended road exists to refuse. So an extension reaches a row space only when (1) the ORGANISM
  * named the extension in the space's `extensions` list as `installer/name`, (2) its manifest declared `workspace.rows`,
- * which services/extension/workspace.ts checked before the call arrived and the install approval
+ * which services/extension/internal/workspace.ts checked before the call arrived and the install approval
  * showed, and (3) its INSTALLER is an active member. It appends to and reads that space; every other
  * space, and every record and document surface, stays closed to it. Decided 2026-10-08 so an alert
  * ingest on a schedule can fill a SOC queue (aimeat-soc).

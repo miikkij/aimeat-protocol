@@ -38,12 +38,12 @@ import { openPackage } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
 import { getOffering, listOfferingsOf, type Offering } from '../exchange/market.js';
 import { forwardingDeps, forwardToolCall } from '../federation/member-act/forward.js';
-import { contractForOffer, type StatedPrice } from './buy.js';
-import { openCatalogueItem } from './catalogues.js';
+import { contractForOffer, type StatedPrice } from './internal/buy.js';
+import { openCatalogueItem } from './internal/catalogues.js';
 import { countedAs, cut, itemIdOn, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
-import { cleanTerms, WORKS_RESOURCE } from './find.js';
-import { folderSource, openFolder } from './folders.js';
-import { howToRead, offerItem } from './offers.js';
+import { cleanTerms, WORKS_RESOURCE } from './internal/find.js';
+import { folderSource, openFolder } from './internal/folders.js';
+import { howToRead, offerItem } from './internal/offers.js';
 import { addReceipt, recordUse, renewReceipt, renewUse } from './receipts.js';
 import { worksOf, WORKS_MAX } from './share.js';
 

@@ -44,7 +44,7 @@ import { requesterOf } from '../publish-requests/ask.js';
 import { emitResourceListChanged, emitResourceUpdated } from '../resource-events.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { cut, refuse, type ReuseDeps, type ReuseRefusal, type ReuseResult } from './contract.js';
-import { WORKS_RESOURCE } from './find.js';
+import { WORKS_RESOURCE } from './internal/find.js';
 
 export interface WorkInput {
     title: string;

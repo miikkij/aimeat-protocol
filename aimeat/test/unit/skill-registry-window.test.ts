@@ -28,7 +28,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, MemoryRecord, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishSkill, listSkillsByBinding, listSkills, listSkillLibrary, deleteSkill } from '../../src/services/skills.js';
-import { owedMissing } from '../../src/services/app/owed-gate.js';
+import { owedMissing } from '../../src/services/app/internal/owed-gate.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 const SQLITE_PATH = `./test/.skill-registry-window-${process.pid}.db`;

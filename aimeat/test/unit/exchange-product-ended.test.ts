@@ -24,14 +24,14 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { withdrawPackage } from '../../src/services/datapackage/withdraw.js';
 import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
 import { endSoldContracts } from '../../src/services/ai-functions/internal/sale.js';
-import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/steps.js';
+import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/internal/steps.js';
 import { deleteParty } from '../../src/services/parties/service.js';
 import { insertParty } from '../../src/services/parties/store.js';
 import { sharePatternOf } from '../../src/services/parties/shares.js';
 import { partyRefOf, type PartyRecord } from '../../src/services/parties/contract.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { createEntitlement, readContractForCall } from '../../src/services/metered/entitlements.js';
-import type { PricingSpec } from '../../src/services/metered/entitlement-types.js';
+import type { PricingSpec } from '../../src/services/metered/internal/entitlement-types.js';
 
 const N = 'unit-ended-001';
 const ALICE = `alice@${N}`, BOB = `bob@${N}`, CAROL = `carol@${N}`;

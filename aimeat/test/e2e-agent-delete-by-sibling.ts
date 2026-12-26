@@ -223,7 +223,7 @@ async function run() {
     });
 
     // A GAII is rebuilt from the name, so what a record gave the removed agent by name was the next
-    // agent's of that name (services/agent/forget-agent-grants.ts; security review portion 31).
+    // agent's of that name (services/agent/internal/forget-agent-grants.ts; security review portion 31).
     await test('a new agent of a removed one\'s name may not delete the agent the removed one proposed', async () => {
         const scout = await ownerRegisters(o.owner, o.ownerToken, 'scout', ['memory:read', 'memory:write', 'agent:delete']);
         const p = await json('/v1/agents/v2/agent-proposals', {

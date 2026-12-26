@@ -117,7 +117,7 @@ import { librarianSearch } from '../librarian.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
-import { inheritSourceLabels, type SourceCopy } from './source-labels.js';
+import { inheritSourceLabels, type SourceCopy } from './internal/source-labels.js';
 import type { PushService } from '../push.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail } from '../mail-gate.js';

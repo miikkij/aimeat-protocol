@@ -18,7 +18,7 @@ import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageComponent } from '../../src/storage/interface.js';
 import { executeExtensionAction } from '../../src/services/extension/runtime.js';
-import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
+import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import {
     capabilitiesOfRecord, CAPABILITY_DECLARATION_KEY, type ExtensionCapabilitySet,

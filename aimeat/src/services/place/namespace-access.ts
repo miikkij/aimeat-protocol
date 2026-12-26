@@ -150,7 +150,7 @@ export interface OrganismAccessCaller {
     roles: string[];
     /**
      * `installer/name` of the extension whose action makes this call, lower-cased. Set only by the
-     * workspace capability of an extension action (services/extension/workspace.ts), never from a
+     * workspace capability of an extension action (services/extension/internal/workspace.ts), never from a
      * request: it is what lets a caller that is not a person write a record space that names the
      * extension (services/fenced-space.ts).
      */

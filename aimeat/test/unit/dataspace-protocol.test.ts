@@ -14,7 +14,7 @@ import {
     agreementIdOf, callbackUrl, datasetIdOf, locateAgreement, locatePid, negotiationAck, negotiationError, negotiationNext,
     negotiationPid, offerIdOf, parseDatasetId, parseOfferId, takesDataspaceCredential, transferAck, transferNext, transferPid,
 } from '../../src/services/dataspace/contract.js';
-import { agreementOf, decimalOf, offerOf } from '../../src/services/dataspace/policy.js';
+import { agreementOf, decimalOf, offerOf } from '../../src/services/dataspace/internal/policy.js';
 import { catalogJson, datasetJson } from '../../src/services/dataspace/catalog.js';
 import { nodeDidWeb, staticParticipantFor, tckModeVerdict, trustedIssuers } from '../../src/services/dataspace/settings.js';
 import { negotiationScript, tckDatasets, transferScript } from '../../src/services/dataspace/tck.js';

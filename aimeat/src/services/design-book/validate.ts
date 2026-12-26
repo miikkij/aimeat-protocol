@@ -65,15 +65,15 @@ import { AMBIENT_IDS, ambientById } from '../../data/atelier-ambients.js';
 import { EFFECT_IDS, effectById } from '../../data/atelier-effects.js';
 import { ORNAMENTS } from '../../data/atelier-ornaments.js';
 import { ORNAMENT_SET_IDS } from '../../data/atelier-ornament-sets.js';
-import { validateOrnamentBody } from './ornament.js';
+import { validateOrnamentBody } from './internal/ornament.js';
 import { validateKitBody } from './kit.js';
 
-import { DesignBookError } from './errors.js';
+import { DesignBookError } from './internal/errors.js';
 import { validateComponentBody } from './component.js';
-import { validateAvatarBody } from './avatar.js';
+import { validateAvatarBody } from './internal/avatar.js';
 import { isGrownGenreBody, validateGrownGenreBody } from './grown-genre.js';
 
-export { DesignBookError } from './errors.js';
+export { DesignBookError } from './internal/errors.js';
 
 /** The kinds the node can PROVE. Growing this list means growing the bench first. */
 export const PART_KINDS = ['layout', 'fill', 'look', 'motion', 'illustration', 'genre', 'ambient', 'effect', 'component', 'avatar', 'ornament', 'kit'] as const;

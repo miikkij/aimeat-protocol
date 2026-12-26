@@ -23,21 +23,21 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
-import { lintAppAiCapabilityUse } from '../../src/services/app/ai-capability-hints.js';
+import { lintAppAiCapabilityUse } from '../../src/services/app/internal/ai-capability-hints.js';
 import { lintAppArtifact } from '../../src/services/app/artifact-lint.js';
-import { declaredNeedsOf } from '../../src/services/app/declared-needs.js';
+import { declaredNeedsOf } from '../../src/services/app/internal/declared-needs.js';
 import { parseFormatMdMeta } from '../../src/services/app/format-md.js';
 import { parseDeclaredIntakeForms } from '../../src/services/app/intake-forms.js';
-import { gameFrameFindings } from '../../src/services/app/game-frame.js';
+import { gameFrameFindings } from '../../src/services/app/internal/game-frame.js';
 import { handRolledFindings } from '../../src/services/app/hand-rolled.js';
 import { fingerprint } from '../../src/services/app/similarity.js';
 import { parseAppScopes } from '../../src/services/protected-resource.js';
 import { parseAiPosture } from '../../src/services/app/ai-posture.js';
 import { lintAppHtmlForMobile } from '../../src/utils/app-mobile-lint.js';
-import { declaredLevel } from '../../src/services/app/build-level-meta.js';
-import { bookPartsDeclared } from '../../src/services/app/book-parts.js';
-import { genreForkFindings, ownClassNames } from '../../src/services/app/genre-fork.js';
-import { oneLanguageFindings } from '../../src/services/app/language-default.js';
+import { declaredLevel } from '../../src/services/app/internal/build-level-meta.js';
+import { bookPartsDeclared } from '../../src/services/app/internal/book-parts.js';
+import { genreForkFindings, ownClassNames } from '../../src/services/app/internal/genre-fork.js';
+import { oneLanguageFindings } from '../../src/services/app/internal/language-default.js';
 import { wantsWebmcpBridge } from '../../src/utils/app-agent-discovery.js';
 import { relaxAppCspMeta } from '../../src/routes/subdomain-app-html.js';
 import { assetsScriptAt } from '../../src/services/app-space/adopt.js';

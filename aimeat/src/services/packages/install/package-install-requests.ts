@@ -69,7 +69,7 @@ import { dependencyItems } from './package-dependencies.js';
 import {
     applyInstanceMigration, updateInstanceToLatest, MIGRATION_ACTIONS,
     type MigrationRequest, type PackageMigrateInput, type PackageMigrateResult, type InstanceUpdateResult,
-} from './package-migrate.js';
+} from './internal/package-migrate.js';
 import { fetchComponentContent } from '../../component/registrar.js';
 import { recordAccountEvent } from '../../account/events.js';
 import { emitChange } from '../../event-bus.js';
@@ -78,13 +78,13 @@ import { callerPrincipal, isForeignPrincipal, isOwnerInPerson } from '../../../u
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { grantAppsOfInstance, type AppGrantStep } from '../../install/set-grants.js';
 import { stableStringify } from '../../../utils/stable-json.js';
-import { decisionRefusal, requestExpired, type InstallRequestDecider } from './package-install-request-policy.js';
+import { decisionRefusal, requestExpired, type InstallRequestDecider } from './internal/package-install-request-policy.js';
 import { approveUrl } from '../../publish-requests/store.js';
 import {
     fileInstallRequest, settleInstallRequest, readInstallRequest, listInstallRequests, summarizeRequest,
     packageDigest, requesterName, inRequestQueue, claimInstallRequest, releaseInstallRequest,
     type InstallRequester, type InstallRequestAct, type InstallRequestFail, type PackageInstallRequest,
-} from './package-install-request-store.js';
+} from './internal/package-install-request-store.js';
 
 /** `peers`: where a package named in `expects.packages` is fetched from when it is not on this node (package-dependencies.ts). */
 export interface RequestDeps { storage: Storage; config: AimeatConfig; scheduler?: Scheduler; peers?: Map<string, PeerInfo> }

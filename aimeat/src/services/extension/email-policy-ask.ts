@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description An extension's `emailPolicy: 'unrestricted'` is the operator's grant: it lifts
  *   ctx.email's recipient check, so the extension's code mails any address under this node's mail
- *   identity (services/extension/email.ts). The operator in person and the operator's agent holding
+ *   identity (services/extension/internal/email.ts). The operator in person and the operator's agent holding
  *   operator:admin set it at once. Anyone else who may manage the extension ASKS, and the change
  *   waits for an operator's one-press answer under the approval standard
  *   (services/approval-standard.ts); the extension keeps the policy it has until then.

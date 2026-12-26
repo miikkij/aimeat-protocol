@@ -28,7 +28,7 @@
  *     POST /v1/auth/token; asked with the post-quantum pin in agentKeySignIn
  *     (services/agent/key-sign-in.ts; security review portion 53, F-b486fc7b04).
  *   2026-12-03 — `assertion_pq`, an ML-DSA-65 JWS over the same payload: pinned from the first that
- *     verifies, required once pinned (PQ_SIGNATURE_REQUIRED, PQ_SIGNATURE_INVALID; services/agent/pq-assertion.ts).
+ *     verifies, required once pinned (PQ_SIGNATURE_REQUIRED, PQ_SIGNATURE_INVALID; services/agent/internal/pq-assertion.ts).
  *   2026-11-05 — The minted scopes are the record's and nothing is added: a store place's default is given at
  *     approval and when the plan is set (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   v1.4.0 — 2026-11-02 — The minted scopes carry a store place's default for agents (services/place-agent-scopes.ts).

@@ -16,7 +16,7 @@
  *   counts. The inbound heartbeat route sets those in memory only.
  *
  *   A HOME COMPUTER'S STATUS IS STORAGE'S. One process holds its connection and writes the status
- *   (services/home-link/hub.ts); no ping or heartbeat tells the other processes, so they take what it
+ *   (services/home-link/internal/hub.ts); no ping or heartbeat tells the other processes, so they take what it
  *   wrote. When a reload brings a wrong `offline` to the process with the connection, its next round
  *   writes `active` again.
  *

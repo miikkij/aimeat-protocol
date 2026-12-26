@@ -5,7 +5,7 @@
  * @description Who may decide a publish request, and when a request stops being decidable (plan
  *   doc-mvcn6c7e4e5q, V4.3). Pure: no storage and no clock of its own.
  *
- *   THE RULE IS THE INSTALL REQUEST'S (services/packages/install/package-install-request-policy.ts):
+ *   THE RULE IS THE INSTALL REQUEST'S (services/packages/install/internal/package-install-request-policy.ts):
  *   the owner in person decides anything. An agent of the owner may approve only a request it did
  *   not file, and only when it holds publish:public itself: an approver cannot pass on more than it
  *   holds. It may decline anything it did not ask for, because declining makes nothing public. An app

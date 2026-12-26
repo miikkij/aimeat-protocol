@@ -135,7 +135,7 @@ function isOwnWatchedCall(row: AiProvenanceRecordRow, principal: string): boolea
 /**
  * Does a record that names a content hash name other content than this? A record without a hash names
  * none, and an item whose hashes are given matches on any of them. The one comparison, for a stored
- * file (services/stored-files/provenance.ts) and a memory record (provenance-attach.ts).
+ * file (services/stored-files/internal/provenance.ts) and a memory record (provenance-attach.ts).
  */
 export function namesOtherContent(recordHash: string | null | undefined, hashes: readonly string[]): boolean {
   return !!recordHash && !hashes.includes(recordHash);

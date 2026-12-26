@@ -93,11 +93,11 @@ import { recordAccountEvent } from '../account/events.js';
 import { casPause } from '../record-cas.js';
 import { sameSeller, sellerIsProvider } from './coordinate.js';
 import { heldSince, isEarlierHolders, madeByEarlierHolder } from './holder.js';
-import type { EntitlementUnit, GrantSource, MeteredEntitlement, PricingSpec, SellableSurface, SpendReservation } from './entitlement-types.js';
+import type { EntitlementUnit, GrantSource, MeteredEntitlement, PricingSpec, SellableSurface, SpendReservation } from './internal/entitlement-types.js';
 import { addSource, grantSourcesOf, sourceFields } from './grant-sources.js';
 import { asItStands, checkCall, countCall, givenUp, hasPaidTerm, paidLeft, samePlan, uncountCall, type CallRefusal } from './meter.js';
 
-export type * from './entitlement-types.js';
+export type * from './internal/entitlement-types.js';
 export { computeCharge, budgetAllows, givenUp, withoutPrepaid, CALLER_ROWS_MAX, CALLER_OVERFLOW } from './meter.js';
 
 /** System namespace — server-side only, never surfaced to a client (mirrors `ext-pay-token`). */

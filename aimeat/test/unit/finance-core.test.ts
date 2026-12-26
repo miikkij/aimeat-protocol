@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { validateXML } from 'xmllint-wasm';
 import {
   finnishReference, isValidFinnishReference, rfReference, isValidRfReference,
-} from '../../src/services/finance/reference-number.js';
+} from '../../src/services/finance/internal/reference-number.js';
 import { buildFinvoiceXml } from '../../src/services/finance/finvoice.js';
 import type { InvoiceRecord } from '../../src/models/finance-schemas.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';

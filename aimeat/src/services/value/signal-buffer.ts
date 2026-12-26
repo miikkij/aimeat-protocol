@@ -37,7 +37,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { ValueKeyRow, ValueKeyDelta, ValueDailyDelta, ValueSignal } from '../../storage/types/value.js';
 import { classifyKey, baseKeyOf } from '../../utils/key-family.js';
-import { isReportSettingsKey } from './report-settings-keys.js';
+import { isReportSettingsKey } from './internal/report-settings-keys.js';
 import { parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';

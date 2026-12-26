@@ -2,7 +2,7 @@
  * @file test/unit/dataspace-process-room.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The room an owner keeps for DSP processes (services/dataspace/store.ts processRoom), on a
+ * @description The room an owner keeps for DSP processes (services/dataspace/internal/store.ts processRoom), on a
  *   SQLite storage of its own: one participant holds at most its own share of live processes, another
  *   participant still gets in, a process that ended takes no room, and the owner's records stay within
  *   MAX_LIVE_PROCESSES because the processes that ended longest ago fold into the archive at once
@@ -15,7 +15,7 @@ import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { MAX_LIVE_PROCESSES, negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { createNegotiation, liveProcessCount, processRoom, readArchive } from '../../src/services/dataspace/store.js';
+import { createNegotiation, liveProcessCount, processRoom, readArchive } from '../../src/services/dataspace/internal/store.js';
 
 const SQLITE_PATH = `./test/.dsp-room-${process.pid}.db`;
 let storage: Storage;

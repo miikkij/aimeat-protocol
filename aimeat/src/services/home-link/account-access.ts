@@ -39,7 +39,7 @@ import { checkNodeRequest } from '../signed-node-request.js';
 import { accountAskFields, accountRequestText, decodeAccountRequest, type AccountAsk, type AccountStanding } from './account-contract.js';
 import { rightOf, type HomeAccountRights } from './account-rights.js';
 import { JOIN_WINDOW_MS } from './contract.js';
-import type { HubDeps } from './hub.js';
+import type { HubDeps } from './internal/hub.js';
 import { HOME_COMPUTERS_DOMAIN, accessView, homeComputerOfPeer, homeComputers, liveAccess, type HomeAccess, type HomeComputer } from './store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };

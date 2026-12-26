@@ -2,7 +2,7 @@
  * @file test/unit/value-rhythm.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The rhythm rules (services/value/rhythm.ts) and the feature folding of the operator's
+ * @description The rhythm rules (services/value/internal/rhythm.ts) and the feature folding of the operator's
  *   rhythm report (services/value/usage-rhythm.ts): a burst is a day above three times the median of
  *   the days before it, the week needs four weeks of data, the season needs twelve months and does not
  *   guess before that.
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 2).
  */
 import { describe, it, expect } from 'vitest';
-import { findBursts, weekShares, seasonOf } from '../../src/services/value/rhythm.js';
+import { findBursts, weekShares, seasonOf } from '../../src/services/value/internal/rhythm.js';
 import { featureOf } from '../../src/services/value/usage-rhythm.js';
 
 const day = (start: string, i: number): string => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);

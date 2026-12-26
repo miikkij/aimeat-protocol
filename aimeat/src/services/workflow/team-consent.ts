@@ -385,7 +385,7 @@ export async function dropWorkflowConsents(ctx: Ctx, organism: string, ws: strin
 
 /**
  * The member removed their agent `agent`: every consent for a step that agent does goes, in every
- * workspace workflow, with the requests that still wait (services/agent/forget-agent-grants.ts). A new
+ * workspace workflow, with the requests that still wait (services/agent/internal/forget-agent-grants.ts). A new
  * agent of the same name does the step after the member allows it, as for any other agent.
  */
 export async function forgetAgentStepConsents(ctx: Ctx, memberGhii: string, agent: { name: string; gaii: string }): Promise<void> {

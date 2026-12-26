@@ -279,7 +279,7 @@ export async function decideSuggestion(deps: HelpDeps, caller: CallerContext, id
     const target = deps.config.helpBacklogWorkspace;
     if (!target) return refuse(409, 'NO_QUEUE', 'No development queue is set. Name one in the settings: <organism id>/<workspace id>.');
     const [organismId, ...rest] = target.split('/');
-    const { writeWorkspaceDocument } = await import('./backlog.js');
+    const { writeWorkspaceDocument } = await import('./internal/backlog.js');
     const written = await writeWorkspaceDocument(deps, caller, organismId, rest.join('/'), {
       title: s.title, markdown: `${s.title}\n\n${s.why}\n\nFrom the report ${report.id} of Ask someone who knows.`,
     });

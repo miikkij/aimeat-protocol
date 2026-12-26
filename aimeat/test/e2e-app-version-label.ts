@@ -9,7 +9,7 @@
  *   pitfalls publish/upload-publish-keeps-old-version-label, publish/draft-publish-keeps-old-version).
  *   Now `<meta name="aimeat-app-version">` in the page is read when the call names none, a version
  *   the call names still wins, and a publish that names none, reads none and stores changed bytes
- *   says so in `app_hints` (services/app/version-label.ts, curated pitfall display-version-carried).
+ *   says so in `app_hints` (services/app/internal/version-label.ts, curated pitfall display-version-carried).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-version-label
  * @version-history
  *   2026-12-15 — Rule 2b: each publish and the refused draft publish read the label back from the

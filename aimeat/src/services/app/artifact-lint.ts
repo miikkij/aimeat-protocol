@@ -63,7 +63,7 @@
  *     escaped while the page reads outside data warns (html-built-from-values).
  *   (2026-11-21) An aimeat-scopes word no app grant can hold refuses the publish (checkScopeVocabulary);
  *     it warned before. Apps already published are not checked again.
- *   (2026-11-21) Six page-code warnings join from services/app/page-code-lint.ts (pitfall round A8).
+ *   (2026-11-21) Six page-code warnings join from services/app/internal/page-code-lint.ts (pitfall round A8).
  *   (2026-11-19) The Classic guide is retired: a Classic page that draws the Atelier shell is told the
  *     Atelier guide is the one guide (section from-classic), and a dead script URL is answered from
  *     the Atelier spec and its section engines.
@@ -136,15 +136,15 @@ import type { AimeatConfig } from '../../config.js';
 import { extractInlineScripts, moduleGoalAvailable, parseSource, selfTest } from '../../utils/inline-script-parse.js';
 import { logger } from '../../utils/logger.js';
 import { isAppGrantable } from './grant-vocabulary.js';
-import { registerIsOwed } from './build-level-meta.js';
+import { registerIsOwed } from './internal/build-level-meta.js';
 import { undeclaredScopeFindings } from './scope-needs.js';
 import { readTextCapped } from '../../utils/read-capped.js';
 import { metaMatchAfterName, metaTagsNamed, tagAttributes } from '../../utils/html-tag-scan.js';
 import { elementBodies } from '../../utils/html-blocks.js';
-import { kitCalledButNotLoaded, KIT_NOT_LOADED_MESSAGE } from './lint-kit-loaded.js';
-import { pageCodeFindings } from './page-code-lint.js';
+import { kitCalledButNotLoaded, KIT_NOT_LOADED_MESSAGE } from './internal/lint-kit-loaded.js';
+import { pageCodeFindings } from './internal/page-code-lint.js';
 import { generatedCodeFindings } from './generated-code-lint.js';
-import { servedHere } from './hand-rolled-more.js';
+import { servedHere } from './internal/hand-rolled-more.js';
 
 /** The most of one cortex lib the scope check reads; a larger one is not read (its calls are not seen). */
 const LIB_READ_MAX_BYTES = 2 * 1024 * 1024;
@@ -211,7 +211,7 @@ export async function lintAppArtifact(html: string, config: AimeatConfig): Promi
   warnings.push(...checkTrackMixing(html));
   // Six page-code traps read from the bytes: a comment closed early, an offline app's foreign
   // parts, a page `L` over Leaflet's, a keyframe that hides under less motion, a root found by
-  // position, .json() on session.fetch (services/app/page-code-lint.ts).
+  // position, .json() on session.fetch (services/app/internal/page-code-lint.ts).
   warnings.push(...pageCodeFindings(html));
   // A word the code needs on a 4.0 node and the sign-in does not ask for (services/app/scope-needs.ts).
   warnings.push(...await undeclaredScopeFindings(html, (path) => readNodeLib(path, config)));

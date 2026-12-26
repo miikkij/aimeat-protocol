@@ -75,7 +75,7 @@
  *   v1.5.2 — 2026-11-13 — Structure programme unit 7: sharing-groups.ts 4 → none (aimeat_group_list
  *     and aimeat_group_get call services/sharing-groups/reach.ts, as GET /v1/groups does).
  *   v1.5.1 — 2026-11-13 — Structure programme unit 7: core.ts 9 → 8 (aimeat_discover builds its caller
- *     with services/discovery/caller.ts), organisms.ts 21 → 19 (aimeat_organism_members asks
+ *     with services/discovery/internal/caller.ts), organisms.ts 21 → 19 (aimeat_organism_members asks
  *     rosterAgentsFor in services/organism-privacy.ts).
  *   v1.5.0 — 2026-11-13 — Structure programme unit 2: the reads move onto the service functions their
  *     REST routes call, one tool file per commit, and each file's ceiling falls with its conversion.

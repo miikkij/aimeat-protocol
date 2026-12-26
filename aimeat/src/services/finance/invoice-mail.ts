@@ -32,7 +32,7 @@ import { FinanceError } from './errors.js';
 import { requireOwnInvoice } from './invoice-service.js';
 import { sellerCompanyOf } from './finvoice-operator.js';
 import type { SendCaller, WaitingForOwner } from './send-approval.js';
-import { waitsForMethod } from './send-method.js';
+import { waitsForMethod } from './internal/send-method.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
 import { requireSenderAccount } from '../outbound/sender-account.js';
 import { invoiceMailWords } from './invoice-mail-words.js';

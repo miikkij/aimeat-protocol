@@ -330,7 +330,7 @@ export async function removeMcpGrantsOfOwner(storage: Storage, ownerGhii: string
 
 /**
  * Remove every grant written FOR a removed agent, by whichever owner, the ones in the bin as well
- * (services/agent/forget-agent-grants.ts). A new agent of the same name starts as an agent with no
+ * (services/agent/internal/forget-agent-grants.ts). A new agent of the same name starts as an agent with no
  * grant. By the exact key: a grantee of a node whose id continues this one after a dot
  * (`…@node.example`) has a key that begins with this one's. With `before`, a grant written after that time
  * stays: it is of the next agent of the name. Answers how many went.
@@ -341,7 +341,7 @@ export function removeMcpGrantsOfGrantee(storage: Storage, grantee: string, befo
 
 /**
  * Remove every grant written, by whichever owner, for an erased person, an agent of theirs or an app acting
- * for them: the next account of the name starts with none (services/owner/erasure-shared-records.ts). The
+ * for them: the next account of the name starts with none (services/owner/internal/erasure-shared-records.ts). The
  * erased person's own grants go with removeMcpGrantsOfOwner. Answers how many went.
  */
 export function removeMcpGrantsForAccount(storage: Storage, ghii: string): Promise<number> {

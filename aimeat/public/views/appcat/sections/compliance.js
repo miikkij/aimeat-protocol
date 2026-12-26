@@ -6,7 +6,7 @@
  *   still asks of the app, each matter with whether a law requires it or it is recommended, which law,
  *   why it applies, and two ways to act: copy the prompt that asks the person's own AI to do it, or go
  *   to the section of this page that holds the controls. The prompt for every matter at once stands
- *   above them. The node decides what is open (services/app/compliance-check.ts); this section words
+ *   above them. The node decides what is open (services/app/internal/compliance-check.ts); this section words
  *   it. The view is read once by the detail (detail.js, GET /v1/apps/:owner/:filename/compliance) and
  *   passed as d.compliance, because the masthead and the rail read it too.
  *   (wish-compliance-asiat-n-kyviin-app-catalogin-listaan-ja-sovelluks)

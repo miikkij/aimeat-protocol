@@ -13,7 +13,7 @@
  *   const config = { ...visibilityDefaults(), ... };
  * @version-history
  *   v1.11.0 — 2026-11-24 — appOwedOnPublish (AIMEAT_APP_OWED_ON_PUBLISH): an update of an app that
- *     lacks what it owes is refused (services/app/owed-gate.ts).
+ *     lacks what it owes is refused (services/app/internal/owed-gate.ts).
  *   v1.10.0 — 2026-11-07 — receiversMode (AIMEAT_RECEIVERS_MODE): who may make a receiver.
  *   v1.9.0 — 2026-10-25 — appInternetOpening and appInternetOpeningMaxDays: how one app is opened to
  *     the internet on a closed node (services/internet-opening/).

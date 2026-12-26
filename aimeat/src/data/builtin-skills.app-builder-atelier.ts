@@ -21,7 +21,7 @@
  *     SKILL.md stays under the standard's 500.
  *   2026-12-24 -- Step 2 shows the person the similar apps the overview answers. Additive.
  *   2026-12-21 -- Step 7: the keyboard walk's findings become the accessibility statement (format
- *     statement, services/app/accessibility-statement.ts). Additive.
+ *     statement, services/app/internal/accessibility-statement.ts). Additive.
  *   2026-12-21 -- Step 3 names the sign-in card's own Sign in button and signInWhy (kit 0.77.0).
  *   2026-12-20 -- Step 7 names the keyboard walk (the verify checklist's step 7, the specification's
  *     "The keyboard"). Additive.
@@ -70,7 +70,7 @@
  *     services/app/publish-finish.ts, the texts the specification, FINISH and the publish answer read;
  *     step 9 now says the data map is owed when the app keeps data, as the refusal reads it.
  *   2026-11-24 — Step 9: the next publish is refused until the owed items exist (APP_OWES_ITEMS), and
- *     an update needs a roadmap line (services/app/owed-gate.ts).
+ *     an update needs a roadmap line (services/app/internal/owed-gate.ts).
  *   2026-11-22 — The proposal asks whether the owner wants a guided tour (built only on a yes), and the
  *     kit paragraph points to the tour's format (the aimeat-tour block, the kit's TOUR text). Two lines,
  *     because SKILL.md stays under the standard's 500.

@@ -209,7 +209,7 @@ export async function flushServiceReads(all = false): Promise<void> {
 
 /**
  * An account erasure: drop the account's waiting reads and counts, wait for a write in progress, and
- * note none until the returned release is called (services/owner/erasure-holds.ts).
+ * note none until the returned release is called (services/owner/internal/erasure-holds.ts).
  */
 export async function holdServiceReadsForErasure(account: ErasedAccount): Promise<() => void> {
   const release = erasing.hold(account);

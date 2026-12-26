@@ -19,7 +19,7 @@ import { logger } from '../../utils/logger.js';
 import { requestContext } from '../../utils/request-context.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { CHUNK_BYTES } from './contract.js';
-import type { HomeHub } from './hub.js';
+import type { HomeHub } from './internal/hub.js';
 
 /** Upgrades one address may ask for in a minute: a computer that waits for its approval asks every three seconds. */
 const UPGRADES_PER_MINUTE = 120;

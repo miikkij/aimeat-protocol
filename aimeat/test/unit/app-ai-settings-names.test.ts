@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The people's AI settings that name an app, over a real SQLite storage, through the step
  *   `AI settings` of the whole-app delete (services/app/delete-sweep.ts) and of the move to another
- *   owner (services/app/transfer/steps.ts). The next app published under a deleted app's address gets
+ *   owner (services/app/transfer/internal/steps.ts). The next app published under a deleted app's address gets
  *   nothing the owner set for the deleted one, and after a move each person's setting names the app at
  *   its new address (security review portion 38, coherence C2).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-ai-settings-names.test.ts
@@ -17,7 +17,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { APP_SWEEP_STEPS } from '../../src/services/app/delete-sweep.js';
-import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/steps.js';
+import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/internal/steps.js';
 import { ROLES_KEY } from '../../src/services/ai/roles.js';
 import { POLICY_KEY } from '../../src/services/ai/policy-store.js';
 import { GEN_RULES_KEY, readOwnerGenRulesRecord } from '../../src/services/ai/gen-rules-store.js';

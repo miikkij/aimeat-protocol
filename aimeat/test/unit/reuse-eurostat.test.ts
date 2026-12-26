@@ -19,9 +19,9 @@ vi.mock('../../src/utils/url-validator.js', async (original) => ({
 }));
 const { eurostatPart, namedTableAddress, surveyEurostat } = await import('../../src/services/dataproduct/eurostat.js');
 const { fetchTableFile } = await import('../../src/services/dataproduct/source-url.js');
-const { lookAtMaterial } = await import('../../src/services/reuse/look.js');
-const { forgetCatalogueAnswers, searchCatalogue } = await import('../../src/services/reuse/catalogues.js');
-const { bestFirst } = await import('../../src/services/reuse/find.js');
+const { lookAtMaterial } = await import('../../src/services/reuse/internal/look.js');
+const { forgetCatalogueAnswers, searchCatalogue } = await import('../../src/services/reuse/internal/catalogues.js');
+const { bestFirst } = await import('../../src/services/reuse/internal/find.js');
 const { loadConfig } = await import('../../src/config.js');
 
 const LISTED = 'https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/urb_cpop1?format=SDMX-CSV&compressed=true';

@@ -31,16 +31,16 @@ import { visiblePackages, viewerOf } from '../datapackage/visible.js';
 import { termsOfLicence, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { changeFolder, endFolder, folderFiles, folderShares, type FolderChange } from '../folder-share/home.js';
 import { countedAs, parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseResult } from './contract.js';
-import { findMaterial, type FindAnswer, type FindInput } from './find.js';
-import { lookAtMaterial, type Looked, type LookInput } from './look.js';
+import { findMaterial, type FindAnswer, type FindInput } from './internal/find.js';
+import { lookAtMaterial, type Looked, type LookInput } from './internal/look.js';
 import { listReceipts, removeReceipt, uncountUse, usesOfMine, type MaterialUsesView } from './receipts.js';
-import { askRule, clearRule, readRule, ruleView, RULE_PAGE, setRule } from './rule.js';
+import { askRule, clearRule, readRule, ruleView, RULE_PAGE, setRule } from './internal/rule.js';
 import { importMaterial, type Imported, type ImportInput, type ImportOptions } from './import.js';
 import { shareWorks, type Shared, type ShareInput } from './share.js';
 import { takeMaterial, type Taken, type TakeInput } from './take.js';
 import { setAutomatic, updateMaterial, type Updated } from './updates.js';
 import { addWatch, endWatch, listWatches, type WatchInput, type WatchView } from './watches.js';
-import './notices.js';
+import './internal/notices.js';
 
 /** Null when this caller may do the action. */
 function refusal(caller: CallerContext, action: string): ReuseResult<never> | null {

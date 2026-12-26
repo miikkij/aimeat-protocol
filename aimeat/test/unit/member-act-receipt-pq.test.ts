@@ -34,7 +34,7 @@ vi.mock('../../src/utils/peer-fetch.js', async (orig) => ({
     return { ok: true, status: 200, headers: new Headers(), text: JSON.stringify(json), json };
   },
 }));
-vi.mock('../../src/services/federation/member-act/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
+vi.mock('../../src/services/federation/member-act/internal/consent.js', async (orig) => ({ ...(await orig<object>()), hasActConsent: async () => true }));
 vi.mock('../../src/services/identity/person-store.js', async (orig) => ({ ...(await orig<object>()), homeLogOf: async () => ({ id: undefined }) }));
 vi.mock('../../src/services/usage/usage-buffer.js', async (orig) => ({ ...(await orig<object>()), recordUsageCall: () => {} }));
 

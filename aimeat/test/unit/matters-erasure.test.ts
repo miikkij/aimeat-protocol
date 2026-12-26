@@ -18,7 +18,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { startMatter, addPoints, propose, agree, sendWork } from '../../src/services/matters/actions.js';
+import { startMatter, addPoints, propose, agree, sendWork } from '../../src/services/matters/internal/actions.js';
 import { listMatters, readMatter } from '../../src/services/matters/view.js';
 
 requirePostgresWhenAsked('matters-erasure');

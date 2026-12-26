@@ -30,7 +30,7 @@ import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functi
 import { readMscRoles, updateMscRoles } from '../../src/services/app/msc-roles/records.js';
 import { CONNECTORS_KEY } from '../../src/services/connector/registry.js';
 import { clearErasedGroupMembersOnce } from '../../src/services/conversation/erased-members.js';
-import { buildGoal } from '../../src/services/goals/goals-create.js';
+import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, updateGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
 import { livingSpendHold, livingSpendHoldKey } from '../../src/services/living/pulse-spend.js';
 import { listMcpGrants, putMcpGrant, resolveMcpAccess } from '../../src/services/mcp-client/grants.js';

@@ -18,7 +18,7 @@ vi.mock('../../src/utils/url-validator.js', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     safeFetch: async (url: string, init: unknown) => { asked.push({ url: String(url), init }); return answer(String(url)); },
 }));
-const { cataloguesOf, forgetCatalogueAnswers, readCatalogueItem, searchCatalogue } = await import('../../src/services/reuse/catalogues.js');
+const { cataloguesOf, forgetCatalogueAnswers, readCatalogueItem, searchCatalogue } = await import('../../src/services/reuse/internal/catalogues.js');
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
 const dataset = {

@@ -135,10 +135,10 @@ import { DesignBookReasons } from './reasons.js';
 import { componentAsRead, componentBench, componentSnippet, type ComponentBenchRead, type ComponentBody } from './component.js';
 import { assertShelfRoom, genreShownTo, partShownTo, shelfReaderOf } from './shelf.js';
 import { genreReaderOf, grownGenrePage, grownGenrePreviewGap, grownGenrePublishing, isGrownGenreBody, type GrownGenrePage, type GenreReader, type PreviewUnavailable } from './grown-genre.js';
-import { componentPublishing, kitPublishing, proposeChecksFor } from './propose-checks.js';
-import { ornamentSnippet, type OrnamentBody } from './ornament.js';
+import { componentPublishing, kitPublishing, proposeChecksFor } from './internal/propose-checks.js';
+import { ornamentSnippet, type OrnamentBody } from './internal/ornament.js';
 import { kitReach, kitReadable, kitSnippet, kitStatusOnPropose, kitVisibility, type KitBody } from './kit.js';
-import { avatarPartSnippet, type AvatarBody } from './avatar.js';
+import { avatarPartSnippet, type AvatarBody } from './internal/avatar.js';
 // Where a part is stored lives beside what a generic memory door answers for one (utils/own-door-keys.ts).
 import { DESIGN_BOOK_PART_PREFIX as PART_KEY_PREFIX } from '../../utils/own-door-keys.js';
 import { CULTIVAR_HARVEST_OFFER_AFTER_KEEP } from '../builder/atelier-cultivar.js';

@@ -17,7 +17,7 @@ import { contentRiskAfterWrite, flushContentRisk } from '../../src/services/cont
 import { acceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { getRiskMarks, workspaceRiskKey, RECORD_LIMIT_BYTES, type RiskSubject } from '../../src/services/content/risk-store.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
-import { forgetAgentOwnerRecords } from '../../src/services/agent/forget-owner-records.js';
+import { forgetAgentOwnerRecords } from '../../src/services/agent/internal/forget-owner-records.js';
 import { INJECTION, NODE, ORG, PHRASE, SYSTEM, WS, aiOf, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 let w: RiskWorld;

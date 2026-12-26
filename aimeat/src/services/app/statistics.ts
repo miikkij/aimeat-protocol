@@ -41,17 +41,17 @@ import { queryUsageRollupLive, usageComputedThrough, dayNDaysAgo } from '../usag
 import { pageStreamId } from '../signals/page-views.js';
 import { listStreams, readReports, type SignalReport } from '../signals/signal-service.js';
 import { UNKNOWN_COUNTRY, type SignalGeoLevel, type SignalPlace } from '../../models/signal-schemas.js';
-import { isDataCentrePlace } from './data-centre-places.js';
+import { isDataCentrePlace } from './internal/data-centre-places.js';
 import { foldAiAgents } from './visitors.js';
 import { readAppSources } from '../visibility/app-sources.js';
 import { flushVisibility, nodeCountsVisibility } from '../visibility/visibility-counter.js';
 import { getVisibilitySettings } from '../visibility/visibility-settings.js';
 import type { ContentReader } from '../classification/reader.js';
-import { readStatisticsEvents, STATISTICS_EVENTS_KEY, type StatisticsEvents } from './statistics-events.js';
+import { readStatisticsEvents, STATISTICS_EVENTS_KEY, type StatisticsEvents } from './internal/statistics-events.js';
 import {
   TREND_DAYS, TREND_FLOOR, appSourcesView, searchCounts, searchOf, sourcesOf, trendsOf,
   type AppSearch, type AppSourcesView, type SearchCounts, type SourcesWhole, type Trend, type Trends,
-} from './statistics-parts.js';
+} from './internal/statistics-parts.js';
 
 /** The widest window. Every app carries one number per day, so a year of hundreds of apps is not one answer. */
 export const STATISTICS_DAYS_MAX = 90;

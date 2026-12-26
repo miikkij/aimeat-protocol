@@ -81,7 +81,7 @@
  *     sets it and the node's ceiling.
  *   2026-11-21 — An action marked `decision: person`, called by an agent or an ecosystem app, runs
  *     nothing and files one approval request the person allows in person; the outcome is `awaiting`
- *     (services/extension/person-decision.ts). A run inside another run is refused PERSON_DECIDES.
+ *     (services/extension/internal/person-decision.ts). A run inside another run is refused PERSON_DECIDES.
  *   2026-11-20 — The gated app is read through resolveGatedAppRef, so `config.app` named without
  *     `.html` gates the app's roster (services/members-only.ts).
  *   2026-11-15 — ctx.files.write of an agent caller without storage:write is refused with the
@@ -135,7 +135,7 @@ import type { enforcePaywall as EnforcePaywall } from '../extension-access/paywa
 import { applyLockedInput } from '../../models/app-tool-schemas.js';
 import { executeExtensionAction } from './runtime.js';
 import { emitChange } from '../event-bus.js';
-import { makeExtensionFiles } from './files.js';
+import { makeExtensionFiles } from './internal/files.js';
 import { makeExtensionDataPackage, callerPackageReader } from '../datapackage/ext-capability.js';
 import { makeLabelTrail } from '../datapackage/label-trail.js';
 import { invokingActor } from '../publish-actors.js';
@@ -144,10 +144,10 @@ import { redactCredentialText } from '../../utils/redact-credentials.js';
 import { getMember, accountOf } from '../app/members.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { resolveGatedAppRef } from '../members-only.js';
-import { buildExtensionCtx, buildExtensionWallet, buildExtensionNotify, buildExtensionEmail, unavailableEmail, sandboxLimits } from './ctx.js';
+import { buildExtensionCtx, buildExtensionWallet, buildExtensionNotify, buildExtensionEmail, unavailableEmail, sandboxLimits } from './internal/ctx.js';
 import { buildExtensionChanged } from '../extension-live/changed.js';
 import { capabilitiesOfRecord } from './capability-declaration.js';
-import { attachExtensionWorkspace, workspaceRefusalFor, type ExtensionWorkspaceCapability } from './workspace.js';
+import { attachExtensionWorkspace, workspaceRefusalFor, type ExtensionWorkspaceCapability } from './internal/workspace.js';
 import { maybeExtensionAi } from '../ai-jobs/index.js';
 import { nodeContext } from '../node/context.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
@@ -164,13 +164,13 @@ import { scriptRefusal, EXTENSION_REFUSED } from '../extension-access/script-ref
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { permissionAskText } from '../permission-ask.js';
 import { isPersonDecision, waitsForPerson, personDecidesText, PERSON_DECIDES } from './decision-mark.js';
-import { askPersonToDecide } from './person-decision.js';
-import { wherePersonDecides } from './decision-where.js';
+import { askPersonToDecide } from './internal/person-decision.js';
+import { wherePersonDecides } from './internal/decision-where.js';
 import { purchasesForCall } from '../../commerce/product-sale.js';
 import { extensionFnBuilder } from './ai-fn-hook.js';
 import { appFilesWriteAsk } from './files-write-keep.js';
-import { callerScopeAsks, callsOwnCode } from './caller-scope-ask.js';
-import { attachExtensionPerson } from './person-data.js';
+import { callerScopeAsks, callsOwnCode } from './internal/caller-scope-ask.js';
+import { attachExtensionPerson } from './internal/person-data.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { appNameContext, appOfGrant } from '../component/app-name-context.js';
 
@@ -484,7 +484,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     // read it with getPublic('ext:{name}', key) without knowing the owner.
     const extMemoryOwner = instanceId ? `ext:${ext.name}.${instanceId}` : `ext:${ext.name}`;
     // The caller's organism workspace, as the caller, with the caller's own scopes deciding the
-    // authority question the way requireScope would (services/extension/workspace.ts). Each consumer
+    // authority question the way requireScope would (services/extension/internal/workspace.ts). Each consumer
     // gets its own copy of the lists, so nothing the script does to ctx.caller reaches them.
     // One label trail for the run: what ctx.workspace, ctx.files and ctx.datapackage read, so a package
     // the run publishes keeps those labels (services/datapackage/label-trail.ts).
@@ -596,7 +596,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         caller: { gaii: caller.gaii, kind: caller.kind, scopes: caller.scopes }, account: installer,
       }),
       buy: async (appRef: string, tool: string, buyInput?: Record<string, unknown>) => {
-        const { buyForExtension } = await import('./purchase.js');
+        const { buyForExtension } = await import('./internal/purchase.js');
         return buyForExtension({
           config, storage, extName: ext.name, extOwner: ext.installedBy,
           appRef, tool, input: buyInput ?? {},

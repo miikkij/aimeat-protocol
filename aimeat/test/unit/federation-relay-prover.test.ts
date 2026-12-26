@@ -27,7 +27,7 @@ import { encryptionBundle } from '../../src/auth/node-enc-key.js';
 import type { Membership } from '../../src/services/federation/network/store.js';
 import { saveMembership } from '../../src/services/federation/network/store.js';
 import { MEMBERSHIP_KIND, RULES_KIND, defaultRoles, signDocument, type MembershipCredential, type NetworkRules } from '../../src/services/federation/network/documents.js';
-import { buildEnvelope } from '../../src/services/federation/network/relay-envelope.js';
+import { buildEnvelope } from '../../src/services/federation/network/internal/relay-envelope.js';
 import { receiveRelayed } from '../../src/services/federation/network/relay-receive.js';
 import { gatePeer } from '../../src/services/federation/peer-gate.js';
 import type { PeerInfo } from '../../src/services/federation.js';

@@ -23,7 +23,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { buildDescriptor, signAttestation } from '../../src/services/packages/peer/package-attestation.js';
+import { buildDescriptor, signAttestation } from '../../src/services/packages/peer/internal/package-attestation.js';
 import { buildZip } from '../../src/services/packages/compose/package-zip.js';
 
 let served: () => Response = () => new Response('', { status: 500 });

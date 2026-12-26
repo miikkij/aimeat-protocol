@@ -80,7 +80,7 @@ import { isAllowed, parseModelRef } from '../ai/policy.js';
 import { answersAsSameModel } from '../ai/catalog/equivalence.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { modelProviderRefusal } from './llm-guard.js';
-import { askOwnerForCrewModel, needsOwnerForChoice, type CrewModelAsk } from './model-ask.js';
+import { askOwnerForCrewModel, needsOwnerForChoice, type CrewModelAsk } from './internal/model-ask.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 
 /** What a choice an app made adds to the answer when it waits for the owner. */
@@ -288,7 +288,7 @@ export async function writeLlmChoice(
   const valid = checked.choice;
 
   // A model address an app chose: the crew would send the owner's key there, so the owner allows it
-  // first and the crew keeps its model meanwhile (services/crews/model-ask.ts; secaudit2026oct22).
+  // first and the crew keeps its model meanwhile (services/crews/internal/model-ask.ts; secaudit2026oct22).
   if (needsOwnerForChoice(caller.roles, valid)) {
     const asked = await askOwnerForCrewModel({ storage: deps.storage, config: deps.config }, {
       owner: caller.owner, agentName, key, choice: valid,

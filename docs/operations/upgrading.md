@@ -145,7 +145,7 @@ settings when it reads workspace files. The fix in the app itself is to name `st
 agent, an ecosystem app or an access token no more than the direct routes do: `ctx.files.read` of a
 file that is not public and `ctx.datapackage.open` and `rows` of a private package ask `storage:read`,
 and `ctx.datapackage.publish` and `fail` ask `storage:write` and `memory:write`
-(`aimeat/src/services/extension/caller-scope-ask.ts`). On its first start with this rule the node gives
+(`aimeat/src/services/extension/internal/caller-scope-ask.ts`). On its first start with this rule the node gives
 those words once to what used such an extension before it
 (`aimeat/src/services/extension/caller-scope-keep.ts`):
 
@@ -170,7 +170,7 @@ author names the words in `aimeat-scopes`.
 **Changed behaviour: an action bought with `ctx.buy` does not use the buying account's private files.**
 The first start keeps nothing here (Jouni, 2026-12-25). The buying account is the account that installed
 the buying extension, never the person who uses the app. A bought action runs with no permission of that
-account (`aimeat/src/services/extension/purchase.ts`), so since 2026-12-25 its `ctx.files.read` is refused
+account (`aimeat/src/services/extension/internal/purchase.ts`), so since 2026-12-25 its `ctx.files.read` is refused
 for a file of the buying account that is not public, and its `ctx.datapackage.publish` and `fail` are
 refused in that account. Change the buying extension: it reads the file itself, in a run that its own
 account started (the owner, their agent or a schedule), and passes the content in the `input` of the

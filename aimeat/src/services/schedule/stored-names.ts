@@ -16,7 +16,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 40, C1).
  */
 import type { ScheduledJobRecord } from '../../storage/interface.js';
-import { agentTaskInput } from './agent-task-input.js';
+import { agentTaskInput } from './internal/agent-task-input.js';
 
 type Input = Record<string, unknown>;
 

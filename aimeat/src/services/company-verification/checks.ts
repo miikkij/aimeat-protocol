@@ -23,7 +23,7 @@
  *   v1.2.0 — 2026-12-24 — A check that confirms the company tells the owner once that the confirmed
  *     signatories are shown by the business id (signatory-lookup.ts). namesMatch moved to register-name.ts.
  *   v1.1.1 — 2026-12-24 — A check keeps the name it compared, so a later rename is seen
- *     (finance/shared-einvoice-account.ts).
+ *     (finance/internal/shared-einvoice-account.ts).
  *   v1.1.0 — 2026-12-10 — The number of checks is a setting (rate_limits.company_register), read on every check.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */

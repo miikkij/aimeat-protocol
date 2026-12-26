@@ -11,7 +11,7 @@
  *   - a quick prototype with an open line publishes, and the answer counts it;
  *   - another owner may not write the list, and a builder of another account may not waive a line;
  *   - a page that declares a session need with AIMEAT.atelier.requires is offered the criterion and
- *     scenario pair that proves it (services/app/declared-needs.ts), a page that declares nothing is
+ *     scenario pair that proves it (services/app/internal/declared-needs.ts), a page that declares nothing is
  *     offered nothing, and the pair is not offered again once it is in the list.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-criteria
  * @version-history

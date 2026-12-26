@@ -30,7 +30,7 @@ import type { MemoryRecord, Storage } from '../../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { ACT_PREFIX, OUTBOX_NS, accountTag } from '../work/outbox.js';
-import { returnLeftHold } from './pacing.js';
+import { returnLeftHold } from './internal/pacing.js';
 import { inputHash, signReceipt, type ActReceipt } from './wire.js';
 
 const KEEP_HOURS = 8 * 24;

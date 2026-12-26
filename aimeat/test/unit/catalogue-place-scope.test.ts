@@ -39,7 +39,7 @@ vi.mock('../../src/services/packages/catalogue/default-repository.js', async (im
 });
 
 // Read through the modules, so the suite loads on the code before the fix too and fails at its assertions.
-const place = await import('../../src/services/packages/catalogue/place-buy.js');
+const place = await import('../../src/services/packages/catalogue/internal/place-buy.js');
 const { placeOffers, openBuy, placeBuyOf, forgetPlaceOffers } = place;
 const { cataloguePicture, forgetPictures } = await import('../../src/services/packages/catalogue/catalogue-pictures.js');
 const repository = await import('../../src/services/packages/catalogue/default-repository.js');

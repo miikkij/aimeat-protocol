@@ -41,15 +41,15 @@ import { recordAppAudit } from '../audit.js';
 import { emitChange } from '../../event-bus.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { appKnownToCaller } from '../stranger-gate.js';
-import { mayActOnAppHolding, managesOrganism, localAccountOfPrincipal } from '../organism-binding/gate.js';
+import { mayActOnAppHolding, managesOrganism, localAccountOfPrincipal } from '../organism-binding/internal/gate.js';
 import { storedGroupIds } from '../../organism/groups.js';
 import {
   readMscRoles, updateMscRoles, grantKey, MSC_SERVICE_RE, MSC_ROLE_RE, MSC_SERVICES_MAX, MSC_GRANTS_MAX,
   type MscRoleGrant, type MscRolesRecord, type MscSubjectKind,
 } from './records.js';
-import { appPeopleOf, personStanding, lapseOf, type AppPeople } from './standing.js';
-import { centralOf, originOfAddress } from './central.js';
-import { readCatalogue } from './catalogue.js';
+import { appPeopleOf, personStanding, lapseOf, type AppPeople } from './internal/standing.js';
+import { centralOf, originOfAddress } from './internal/central.js';
+import { readCatalogue } from './internal/catalogue.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export type MscRefusal = { ok: false; status: number; code: string; message: string };

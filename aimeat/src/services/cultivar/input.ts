@@ -17,7 +17,7 @@
  */
 import { z } from 'zod';
 import { boundedText, requiredText, safeText } from '../../models/input-limits.js';
-import { LIMITS, REACHES, STATUSES, USE_KINDS } from './store.js';
+import { LIMITS, REACHES, STATUSES, USE_KINDS } from './internal/store.js';
 
 const name = z.string().min(2).max(61).regex(/^[a-z0-9][a-z0-9-]{1,60}$/, 'A part name is lower-case letters, digits and hyphens, 2 to 61 characters, e.g. "zip-read".');
 

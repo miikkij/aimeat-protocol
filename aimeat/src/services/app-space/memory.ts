@@ -45,8 +45,8 @@ import { secretFindings } from '../app/generated-code-lint.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { announceSpacePart } from './part-live.js';
 import { recordSpaceOperatorRead } from './audit.js';
-import { cursorAfter, listCursor } from './list-cursor.js';
-import { withSpaceWriteLock } from './write-lock.js';
+import { cursorAfter, listCursor } from './internal/list-cursor.js';
+import { withSpaceWriteLock } from './internal/write-lock.js';
 import { SPACE_KEY_PREFIX } from './prefixes.js';
 
 export { SPACE_KEY_PREFIX };

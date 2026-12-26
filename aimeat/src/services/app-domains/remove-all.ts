@@ -5,7 +5,7 @@
  * @description Every own domain of one app, or of one owner, goes: the rows, through the one removal
  *   (store.ts removeRow), which hands the certificates the task got to its removal list and keeps an
  *   operator's suspension. The app delete sweep (services/app/delete-sweep.ts), an app transfer
- *   (services/app/transfer/steps.ts) and account erasure (services/owner/erasure.ts) call these. They
+ *   (services/app/transfer/internal/steps.ts) and account erasure (services/owner/erasure.ts) call these. They
  *   live apart from service.ts because service.ts records the app audit log (services/app/audit.ts),
  *   whose module chain reaches the delete sweep, and an import back from the sweep closed a cycle.
  * @structure changed · removeDomainsOfApp · removeDomainsOfOwner

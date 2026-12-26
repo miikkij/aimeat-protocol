@@ -11,7 +11,7 @@
  *   developer's ruling is that they keep working exactly as before (Jouni, 2026-10-21): the v59 hole is
  *   an agent writing NEW code that chooses a host, and code that already exists is frozen. So each
  *   installed record is marked once, here, and a marked extension of the caller's own account binds a
- *   first use as at HEAD (services/extension/secret-authority.ts). Another account's extension is not
+ *   first use as at HEAD (services/extension/internal/secret-authority.ts). Another account's extension is not
  *   covered: its code never binds the caller's unbound secret (v58), marked or not.
  *
  *   THE MARK GOES WITH THE CODE. It is a __-prefixed config key, which no manifest and no config write

@@ -40,7 +40,7 @@ import { odpsAddressesNotWeb, odpsAddressWords, type OdpsExtras } from '../../mo
 import { AppToolsDocSchema } from '../../models/app-tool-schemas.js';
 import { OffersDocSchema } from '../../models/offer-schemas.js';
 import { ODPS_VERSION, offeringToOdps, odpsCappedTexts, charLength, mergeOdpsExtras, type OdpsTextLimit } from './odps.js';
-import { usageTermsOf } from './source-terms.js';
+import { usageTermsOf } from './internal/source-terms.js';
 
 export const ODPS_FIELD_TOO_LONG = 'ODPS_FIELD_TOO_LONG' as const;
 export const ODPS_ADDRESS_NOT_WEB = 'ODPS_ADDRESS_NOT_WEB' as const;

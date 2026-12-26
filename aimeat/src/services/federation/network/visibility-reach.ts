@@ -35,7 +35,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { homeOfMemberAccount } from '../member-account/lookup.js';
 import { isLiveMember, listHubNetworks, listMemberships, type MemberConnection, type Membership } from './store.js';
-import { usableAgreements } from './agreement-usable.js';
+import { usableAgreements } from './internal/agreement-usable.js';
 import { hubSideFlags } from './admission.js';
 import { logger } from '../../../utils/logger.js';
 

@@ -18,7 +18,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { acceptTransfer } from '../../src/services/app/transfer/service.js';
-import { listOffersTo, readOffer, writeOffer } from '../../src/services/app/transfer/offers.js';
+import { listOffersTo, readOffer, writeOffer } from '../../src/services/app/transfer/internal/offers.js';
 import { publishAppDraft, deleteOwnedApp, forkApp, stageAppDraft } from '../../src/services/app/lifecycle.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { mintProvenance } from '../../src/services/ai/provenance.js';

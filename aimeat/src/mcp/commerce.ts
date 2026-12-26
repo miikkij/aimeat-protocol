@@ -57,7 +57,7 @@
  *   2026-11-28 — aimeat_checkout_delete removes an unfinished checkout session through removeSession,
  *     the service DELETE /v1/commerce/checkout-sessions/:id calls (secaudit2026nov26).
  *   2026-11-21 — aimeat_app_tools_get takes `tool` and answers that one tool's entry
- *     (services/app-tools/one-tool.ts), and reads an owner written `user:alice` as `alice`.
+ *     (services/app-tools/internal/one-tool.ts), and reads an owner written `user:alice` as `alice`.
  *   2026-11-20 — aimeat_app_tools_get takes the app's name without `.html` and `owner/name`
  *     (services/app/app-ref.ts); its not-found hint names the nearest manifests first, without `.html`.
  *   2026-11-14 — aimeat_app_tools_get answers the manifest of an app the operator hid as missing to anyone

@@ -18,7 +18,7 @@
  * @usage const places = placesOfMap(map); // [{ organismId, workspaceId }]
  * @version-history
  *   v1.0.0 — 2026-12-22 — Initial. appPlaces moved here from services/overview/overview-sources.ts,
- *     familyMatches from services/dataproduct/sources-memory.ts and namesExtension from
+ *     familyMatches from services/dataproduct/internal/sources-memory.ts and namesExtension from
  *     services/datapackage/personal-guard.ts. appPlaces reads every workspace a row names (it read the
  *     first) and the workspaces an install made.
  */

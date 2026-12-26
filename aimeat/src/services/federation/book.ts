@@ -59,7 +59,7 @@ import { validateOutboundUrl, safeFetch, stripTrailingSlashes } from '../../util
 import { readJson, ResponseTooLargeError } from '../../utils/read-capped.js';
 import { sign, verify } from '../../auth/keypair.js';
 import { reportPeerIncident } from '../peer/incidents.js';
-import { cleanNodes, parseNodeCard, type NodeCard, type NodeCardOperator, type NodeCardResources } from './book-card.js';
+import { cleanNodes, parseNodeCard, type NodeCard, type NodeCardOperator, type NodeCardResources } from './internal/book-card.js';
 import { nextVersion, primaryIssuer, saneFirstVersion, versionGate, type DocHead } from './primary-doc.js';
 import { logger } from '../../utils/logger.js';
 import { canonicalJson } from '../../utils/memory-content.js';
@@ -76,7 +76,7 @@ export const FEDERATION_BOOK_KEY = 'federation-book.active';
 export const NODE_CARD_MAX_BYTES = 256 * 1024;
 export const BOOK_MAX_BYTES = 4 * 1024 * 1024;
 
-export type { NodeCard, NodeCardOperator, NodeCardResources } from './book-card.js';
+export type { NodeCard, NodeCardOperator, NodeCardResources } from './internal/book-card.js';
 
 export interface FederationBook {
   book_version: number;

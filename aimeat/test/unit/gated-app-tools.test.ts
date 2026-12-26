@@ -28,7 +28,7 @@ import { sameJson } from '../helpers/same-json.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { librarianSearch } from '../../src/services/librarian.js';
 import { systemReader } from '../../src/services/classification/reader.js';
-import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
+import { buildExtensionCtx } from '../../src/services/extension/internal/ctx.js';
 import { applyOwnerSettingsUpdate } from '../../src/services/app/settings.js';
 
 const SQLITE_PATH = `./test/.gated-tools-${process.pid}.db`;

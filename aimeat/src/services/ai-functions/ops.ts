@@ -190,7 +190,7 @@ export async function updateFunctionCapability(
   return { ok: true, value: await patchLifecycle(deps.storage, updated ?? cap, patch) };
 }
 
-/** A sold function's exchange listing, made again from the function (services/exchange/projection-ai-function.ts). */
+/** A sold function's exchange listing, made again from the function (services/exchange/internal/projection-ai-function.ts). */
 async function relist(deps: Deps, ownerGhii: string, name: string): Promise<void> {
   const { reconcileAfterFunctionWrite } = await import('../exchange/projection.js');
   await reconcileAfterFunctionWrite(deps.storage, ownerGhii, name);

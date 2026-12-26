@@ -39,8 +39,8 @@ import { accountsNow } from '../../account/late-write.js';
 import {
   composePackageFromApps,
   type PackageComposeCaller, type PackageComposeDeps, type PackageComposeInput, type PackageComposeResult,
-} from './package-compose.js';
-import { composeSet, type ComposeSetInput, type ComposeSetResult } from './package-compose-set.js';
+} from './internal/package-compose.js';
+import { composeSet, type ComposeSetInput, type ComposeSetResult } from './internal/package-compose-set.js';
 
 export type PackageGate =
   | { kind: 'refused'; status: 403; code: string; message: string }

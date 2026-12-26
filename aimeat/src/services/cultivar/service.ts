@@ -48,19 +48,19 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { accountsNow, AccountGoneError } from '../account/late-write.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
-import { takeRunLease, RUN_BUSY_MESSAGE } from './run-lease.js';
+import { takeRunLease, RUN_BUSY_MESSAGE } from './internal/run-lease.js';
 import { appFilenameCandidates, splitAppRef } from '../app/app-ref.js';
 import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.js';
-import { LIB_PATH_RE } from './promise-page.js';
-import { runPromises, summarise, type PromiseCount, type PromiseRun } from './promise-run.js';
+import { LIB_PATH_RE } from './internal/promise-page.js';
+import { runPromises, summarise, type PromiseCount, type PromiseRun } from './internal/promise-run.js';
 import { scoreCard, situationWords } from './search.js';
-import { usersOf } from './users.js';
+import { usersOf } from './internal/users.js';
 import { OfferSchema, StatusSchema, TrySchema, firstIssue } from './input.js';
 import {
   cultivarOwner, currentRun, isTried, listParts, newestOf, partOf, partRecordKey, promisesRecordKey, readPart, readPromises, readText,
   stageOf, textRecordKey, writeTextOnce, LIMITS, USE_KINDS,
   type CultivarDeps, type CultivarPart, type PartStatus, type PartVersion, type StoredPromises,
-} from './store.js';
+} from './internal/store.js';
 
 export interface Refusal { ok: false; status: number; code: string; message: string }
 export type Outcome = { ok: true; status?: number; data: Record<string, unknown> } | Refusal;

@@ -23,7 +23,7 @@
 import type { AppRecord, Storage } from '../../storage/interface.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { removeAppToolCapabilities } from './tool-capabilities.js';
+import { removeAppToolCapabilities } from './internal/tool-capabilities.js';
 import { appToolCoordinate } from '../exchange/market.js';
 import { reconcileAfterSourceWrite } from '../exchange/projection.js';
 import { UNCHANGED, updateMemoryRecord } from '../record-cas.js';

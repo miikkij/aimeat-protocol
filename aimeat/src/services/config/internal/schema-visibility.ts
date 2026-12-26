@@ -11,7 +11,7 @@
  * @version-history
  *   v1.12.1 — 2026-12-17 — apps.owed_on_publish's description: a collaborator is not refused for what
  *     only the owner writes (decision a of security review portion 23).
- *   v1.12.0 — 2026-11-24 — apps.owed_on_publish (refuse | warn), services/app/owed-gate.ts.
+ *   v1.12.0 — 2026-11-24 — apps.owed_on_publish (refuse | warn), services/app/internal/owed-gate.ts.
  *   v1.11.1 — 2026-11-08 — visibility.receivers_mode's description says incoming webhook and API key;
  *     the key and its values stay (secaudit2026nov08b round 15b).
  *   v1.11.0 — 2026-11-07 — visibility.receivers_mode (auto | off | operator | self), services/receivers/.

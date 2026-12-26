@@ -45,7 +45,7 @@ import { memberRequestRefusal } from '../../src/services/federation/network/hub-
 import { leaveNetwork, renewOwnCredential, syncMemberships } from '../../src/services/federation/network/member.js';
 import { networkDirectory } from '../../src/services/federation/network/directory.js';
 import { tellMoved } from '../../src/services/federation/network/agreement-handover.js';
-import { askHub } from '../../src/services/federation/network/hub-lookup.js';
+import { askHub } from '../../src/services/federation/network/internal/hub-lookup.js';
 import { ownNodeCode } from '../../src/services/federation/network/own-nodes.js';
 
 const NET = 'neth'; const HUB = 'aimeat-req-hub'; const S = 'aimeat-req-s';

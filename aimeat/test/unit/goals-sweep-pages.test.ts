@@ -22,7 +22,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { buildGoal } from '../../src/services/goals/goals-create.js';
+import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
 import { sweepGoals } from '../../src/services/goals/goals-sweep.js';
 import { GOAL_TAG, goalKey } from '../../src/services/goals/goals-types.js';

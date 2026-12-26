@@ -83,13 +83,13 @@ import { sharedDataLink } from '../notifications/links.js';
 import { noteChangeWatch, nextChangeRunAt } from './on-change.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf, shareView } from '../parties/shares.js';
 import { shareReadStats } from '../parties/read-stats.js';
-import { productListFacts } from './list-facts.js';
+import { productListFacts } from './internal/list-facts.js';
 import { intermediationMode } from '../data-intermediation/gate.js';
-import { prepareBuild, previewProduct, runProduct, type BuildContext, type RunMemory, type RunOutcome } from './build.js';
-import { confirmationOf, oneAtATime, personalRefusal } from './history.js';
+import { prepareBuild, previewProduct, runProduct, type BuildContext, type RunMemory, type RunOutcome } from './internal/build.js';
+import { confirmationOf, oneAtATime, personalRefusal } from './internal/history.js';
 import { dailyCron, zoneOf } from './history-clock.js';
 import { DATAPRODUCT_SCHEDULE_KIND } from './schedule-input.js';
-import type { SourceDeps } from './source-common.js';
+import type { SourceDeps } from './internal/source-common.js';
 
 export interface DataProductCtx {
     deps: SourceDeps;

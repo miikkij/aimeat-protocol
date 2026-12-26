@@ -52,13 +52,13 @@ import { getOffering } from '../exchange/market.js';
 import { readContractForCall } from '../metered/entitlements.js';
 import { givenUpBySale } from '../metered/meter.js';
 import { pricedTermsOf } from './catalog.js';
-import { findParticipantParty, partyOfParticipant } from './participant.js';
+import { findParticipantParty, partyOfParticipant } from './internal/participant.js';
 import { agreementStands, locatePid, waitsForOwner, type NegotiationRecord, type TransferRecord } from './contract.js';
-import { listNegotiations, listTransfers, readNegotiation } from './store.js';
+import { listNegotiations, listTransfers, readNegotiation } from './internal/store.js';
 import { ownerAgree } from './negotiation.js';
 import type { PaidLeftRow } from '../exchange/product-ended.js';
-import { endNegotiation } from './end-final.js';
-import { finishSaleCancels, hasSale } from './sale-cancel.js';
+import { endNegotiation } from './internal/end-final.js';
+import { finishSaleCancels, hasSale } from './internal/sale-cancel.js';
 import { readOwnerSettings, writeOwnerSettings } from './settings.js';
 import { endAgreementsOnEndedSources } from './source-share.js';
 

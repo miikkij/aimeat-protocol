@@ -2,7 +2,7 @@
  * @file test/e2e-app-compliance.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What the law still asks of an owner's apps (services/app/compliance-check.ts,
+ * @description What the law still asks of an owner's apps (services/app/internal/compliance-check.ts,
  *   wish-compliance-asiat-n-kyviin-app-catalogin-listaan-ja-sovelluks).
  *
  *   The designed use: an owner publishes a listed app with no legal pages and no data map, and the

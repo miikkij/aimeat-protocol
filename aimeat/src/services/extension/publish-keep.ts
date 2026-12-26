@@ -71,7 +71,7 @@ export function scriptsDigest(actions: ReadonlyArray<{ id: string; scriptContent
  * True when this extension was installed by an agent or an app before the step, with the same code
  * now. A new install under the same name after an uninstall is a new extension, whoever installed
  * it: its `installedAt` is later than the step, while a redeploy keeps `installedAt` (as
- * services/extension/consent.ts reads it), so it is not kept (secaudit2026oct26,
+ * services/extension/internal/consent.ts reads it), so it is not kept (secaudit2026oct26,
  * keep-matched-by-reusable-identifier).
  */
 export async function keepsPrePublishGate(

@@ -26,7 +26,7 @@
  *     - a hosted app's grant (role `app`): it acts as its person, in the person's browser.
  *   Every other caller is fenced: an agent (every MCP session), an ecosystem app, a session from
  *   another node. The extension is named by the workspace capability of an extension action
- *   (services/extension/workspace.ts), which marks its caller with `installer/name`; no request
+ *   (services/extension/internal/workspace.ts), which marks its caller with `installer/name`; no request
  *   field sets the marker.
  *
  *   WHAT IS A FENCE. A list with at least one entry. The valid entries (`installer/name`, trimmed
@@ -153,7 +153,7 @@ export interface FenceCaller {
      */
     scopes?: readonly string[];
     /** `installer/name` of the extension whose action makes the call. Set by
-     *  services/extension/workspace.ts and by nothing else. */
+     *  services/extension/internal/workspace.ts and by nothing else. */
     extension?: string;
     /**
      * The bare account name behind `principal`, when the code path holds it. The writeRole rule

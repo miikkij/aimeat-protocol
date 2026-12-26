@@ -121,7 +121,7 @@ import { noteThreadReply } from '../help/thread-reply.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
 import { agentHiddenFrom } from '../known/agent.js';
 import { checkSendLimit, type SendLimitMark } from './send-limit.js';
-import { boundConversationId } from './thread-binding.js';
+import { boundConversationId } from './internal/thread-binding.js';
 import { movedAddress } from '../identity/move-store.js';
 import { logger } from '../../utils/logger.js';
 import { forwardToHome, homeOfMemberAccount } from '../federation/member-account/forward-home.js';
@@ -377,7 +377,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   // Default: the deterministic per-pair thread. An explicit conversationId continues a specific thread;
   // a `subject` with no id opens a NEW thread (fresh minted id). Both nodes share the id via the payload.
   // A named id lands in that thread only when the sender holds it or nobody else's thread is under it;
-  // otherwise the message goes to the pair's own thread (services/message/thread-binding.ts, secaudit2026oct26).
+  // otherwise the message goes to the pair's own thread (services/message/internal/thread-binding.ts, secaudit2026oct26).
   // The recipient's copy can land in another thread than the sender's, which the sender is not told.
   const minted = subject ? randomUUID() : conversationIdFor(senderGhii, recipientGhii);
   const { sender: conversationId, recipient: recipientThread } = input.conversationId

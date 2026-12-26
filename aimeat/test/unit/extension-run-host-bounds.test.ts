@@ -24,7 +24,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { executeExtensionAction } from '../../src/services/extension/runtime.js';
 import type { ExtensionCtx, ExtensionLimits } from '../../src/services/extension/runtime.js';
-import { EXT_HOST_INFLIGHT_CHARS } from '../../src/services/extension/host-byte-gate.js';
+import { EXT_HOST_INFLIGHT_CHARS } from '../../src/services/extension/internal/host-byte-gate.js';
 
 function makeCtx(overrides: Partial<ExtensionCtx> = {}): ExtensionCtx {
     return {

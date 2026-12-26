@@ -41,7 +41,7 @@
  *     privacy notice gets while the app carries its owner's Clarity or Google Analytics tag.
  *   v1.5.0 — 2026-12-21 — The accessibility statement from facts: kind accessibility takes format
  *     `statement` with conformance, checked, method, limitations, language and contact, and the node
- *     writes the page (services/app/accessibility-statement.ts) in the statement's language, keeps the
+ *     writes the page (services/app/internal/accessibility-statement.ts) in the statement's language, keeps the
  *     facts on the page (AppLegalDoc.statement, in appLegalState for any reader) and refuses a statement
  *     that names no way to report a barrier (wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  *   v1.4.1 — 2026-12-20 — The small label above the title is in --accent-text (#C13A2E light), which
@@ -83,7 +83,7 @@ import { readAppProducts } from './products.js';
 import { getCarryPlan } from './members.js';
 import { escapeHtml as esc } from '../../utils/html-escape.js';
 import { legalReadiness, type LegalReadiness } from '../app-build/legal-readiness.js';
-import { parseStatementFacts, composeStatement, statementChrome } from './accessibility-statement.js';
+import { parseStatementFacts, composeStatement, statementChrome } from './internal/accessibility-statement.js';
 export { legalReadiness, type LegalReadiness };
 
 export const LEGAL_CONTENT_MAX = 200_000;

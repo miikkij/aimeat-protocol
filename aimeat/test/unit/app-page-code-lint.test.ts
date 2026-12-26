@@ -1,6 +1,6 @@
 /**
  * @file test/unit/app-page-code-lint.test.ts
- * @description The publish warnings of services/app/page-code-lint.ts, each a trap the appdev KB
+ * @description The publish warnings of services/app/internal/page-code-lint.ts, each a trap the appdev KB
  *   carried as advice (pitfall round 2026-11-21, A8): a comment closed early by an arrow, an offline
  *   app loading parts from another address, a page `L` over Leaflet's, a kit keyframe that ends
  *   hidden under less motion, a root found by position in the body, `.json()` on session.fetch's
@@ -18,7 +18,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import {
   commentCloseFindings, offlineOriginFindings, leafletFindings, keyframeHideFindings,
   bodyPositionFindings, sessionFetchFindings,
-} from '../../src/services/app/page-code-lint.js';
+} from '../../src/services/app/internal/page-code-lint.js';
 import { handRolledFindings } from '../../src/services/app/hand-rolled.js';
 import { lintAppArtifact } from '../../src/services/app/artifact-lint.js';
 import { getAppdevPitfalls } from '../../src/data/appdev-pitfalls.js';

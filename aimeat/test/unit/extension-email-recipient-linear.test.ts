@@ -2,7 +2,7 @@
  * @file test/unit/extension-email-recipient-linear.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description ctx.email's one-recipient check (services/extension/email.ts isSingleRecipient) reads a
+ * @description ctx.email's one-recipient check (services/extension/internal/email.ts isSingleRecipient) reads a
  *   `to` of unclosed escaped quotes in linear time (secaudit 2026-12, portion 24, the rest of
  *   F-943ecf5717).
  *
@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 24).
  */
 import { describe, expect, it } from 'vitest';
-import { isSingleRecipient } from '../../src/services/extension/email.js';
+import { isSingleRecipient } from '../../src/services/extension/internal/email.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 
 const KB = 1024;

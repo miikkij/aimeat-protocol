@@ -36,7 +36,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
   return { ...actual, safeFetch: vi.fn(async () => { fetches++; return answer(); }) };
 });
 
-const { buildExtensionCtx } = await import('../../src/services/extension/ctx.js');
+const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { executeExtensionAction } = await import('../../src/services/extension/runtime.js');
 
 const config = loadConfig().config;

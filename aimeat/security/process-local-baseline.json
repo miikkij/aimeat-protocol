@@ -40,7 +40,7 @@
       "count": 1,
       "reason": "The collector of one member account's forwarded call while it runs. The money chokepoint that asks it runs in the same process, because the call is dispatched in process (services/node/invoke.ts); a call in a second process opens its own (federation phase A.3)."
     },
-    "src/services/federation/member-act/pacing.ts :: map :: accountQueues": {
+    "src/services/federation/member-act/internal/pacing.ts :: map :: accountQueues": {
       "count": 1,
       "reason": "A second process has its own queue, so two forwarded calls of one person running in two processes at once can each see the other's lent hold in the member account's balance and give back the wrong remainder; what the person pays at home is still capped by each hold. (federation phase A.2)"
     },
@@ -1164,7 +1164,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/dataproduct/history.ts :: map :: queues": {
+    "src/services/dataproduct/internal/history.ts :: map :: queues": {
       "count": 1,
       "reason": "The runs of one data product with a history wait for each other in this process. A run in a second process does not wait: its publish names the version it was built on (expectCurrent), is refused as VERSION_MOVED when another one came in between, and builds again on that one, so no day is lost."
     },
@@ -1176,15 +1176,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/dataspace/room.ts :: map :: turns": {
+    "src/services/dataspace/internal/room.ts :: map :: turns": {
       "count": 1,
       "reason": "The order of this process's own requests for one owner, so they do not all try the lock at once. A second process has its own order; the lock itself is takeLock (services/ephemeral-claims.ts), which holds between processes, so nothing breaks (2026-12-23)."
     },
-    "src/services/dataspace/status-list.ts :: map :: kept": {
+    "src/services/dataspace/internal/status-list.ts :: map :: kept": {
       "count": 1,
       "reason": "A copy of a revocation list its issuer publishes, kept until the list says it is old. A second process or a restart reads the list again; nothing breaks (2026-12-24)."
     },
-    "src/services/dataspace/status-list.ts :: map :: running": {
+    "src/services/dataspace/internal/status-list.ts :: map :: running": {
       "count": 1,
       "reason": "The reads of a revocation list under way in this process, so two checks at once fetch it once. A second process fetches its own copy; nothing breaks (2026-12-24)."
     },
@@ -1196,7 +1196,7 @@
       "count": 1,
       "reason": "Renews the copies this node's records have at its peers, when the scheduled round is too far apart for that. A second process sends the same versions once more, which the peer takes as one (2026-12-24)."
     },
-    "src/services/dataspace/store.ts :: map :: lastSweep": {
+    "src/services/dataspace/internal/store.ts :: map :: lastSweep": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1220,11 +1220,11 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/design-book/component-scan.ts :: set :: BETWEEN_RULES": {
+    "src/services/design-book/internal/component-scan.ts :: set :: BETWEEN_RULES": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/design-book/component-scan.ts :: set :: WORD_TOKENS": {
+    "src/services/design-book/internal/component-scan.ts :: set :: WORD_TOKENS": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2352,7 +2352,7 @@
       "count": 1,
       "reason": "The repository's signed listing of the private packages it serves this node, kept five minutes. A second process reads it once more and gets the same rows; which of them the operators were told about is one record in storage, so each notice goes out once."
     },
-    "src/services/packages/catalogue/place-buy.ts :: map :: offers": {
+    "src/services/packages/catalogue/internal/place-buy.ts :: map :: offers": {
       "count": 1,
       "reason": "The selling node's prices for the paid entries of Get apps, kept five minutes. A second process asks the seller once more and gets the same prices; a purchase reads the price again at the seller, so nothing is charged from this copy."
     },
@@ -2421,15 +2421,15 @@
     "src/services/usage-watch/watch.ts :: map :: active": { "count": 1, "reason": "The finding each rule's group holds in this process until its window passes; a second process makes its own finding for the acts it served." },
     "src/services/usage-watch/watch.ts :: let :: offUsage": { "count": 1, "reason": "This process's listener on its own usage stream." },
     "src/services/usage-watch/watch.ts :: let :: offRefusal": { "count": 1, "reason": "This process's listener on its own refusal log." },
-    "src/services/home-link/client.ts :: interval :: serve": { "count": 1, "reason": "Watches the one connection this process opened to the joined node, and stops with it (2026-12-24)." },
+    "src/services/home-link/internal/client.ts :: interval :: serve": { "count": 1, "reason": "Watches the one connection this process opened to the joined node, and stops with it (2026-12-24)." },
     "src/services/folder-share/home.ts :: map :: running": { "count": 1, "reason": "The lists this process read from the folders on this computer's disk, and its watches on them. The disk is the source; a second process reads and watches it itself (2026-12-24)." },
     "src/services/folder-share/lists.ts :: map :: waiting": { "count": 1, "reason": "The next reading of a home computer's folders, while it waits its turn. One process holds that computer's connection; a second process that is told of a change reads the folders once more and stores the same lists (2026-12-26)." },
     "src/services/folder-share/lists.ts :: map :: loading": { "count": 1, "reason": "The file lists being unpacked at this moment, so readers at the same moment share one reading. The stored records are the source; a second process unpacks the same list once more (2026-12-26)." },
     "src/services/table-file/read-bounded.ts :: map :: waitingBytes": { "count": 1, "reason": "The bytes of the table files that wait for a reader in this process, by account. It bounds this process's memory, so with a second process the limit holds in each. IT page 18 says it (2026-12-26)." },
     "src/services/folder-share/transfer.ts :: let :: keys": { "count": 1, "reason": "The node's key pair, set at start in every process, as for the other tokens (2026-12-24)." },
     "src/services/folder-share/transfer.ts :: map :: running": { "count": 1, "reason": "Downloads under way from one home computer, whose connection one process holds, so its downloads go through that process. With a second process the cap of six holds per process; the day's limit is counted in storage (2026-12-24)." },
-    "src/services/reuse/catalogues.ts :: map :: kept": { "count": 1, "reason": "The last answers of the public open data catalogues, kept for a few minutes. A second process asks the catalogue once more for the same words; nothing is stored wrong (2026-12-24)." },
-    "src/services/home-link/hub.ts :: interval :: start": { "count": 1, "reason": "Each process pings and checks the home computers' connections it holds itself; the setting, the account and the peer are read from storage each round (2026-12-24)." },
+    "src/services/reuse/internal/catalogues.ts :: map :: kept": { "count": 1, "reason": "The last answers of the public open data catalogues, kept for a few minutes. A second process asks the catalogue once more for the same words; nothing is stored wrong (2026-12-24)." },
+    "src/services/home-link/internal/hub.ts :: interval :: start": { "count": 1, "reason": "Each process pings and checks the home computers' connections it holds itself; the setting, the account and the peer are read from storage each round (2026-12-24)." },
     "src/services/home-link/join.ts :: map :: runners": { "count": 1, "reason": "The connection this process holds to the node it joined; the stored link says whether there is one to open, and the joined node keeps the newest when two processes open one (2026-12-24)." },
     "src/services/home-link/registry.ts :: map :: links": { "count": 1, "reason": "The hub object of this process, so erasure and deactivation reach it; another process closes its own connections within 30 s, when its round reads the peer and the account (2026-12-24)." },
     "src/services/home-link/start.ts :: map :: hubs": { "count": 1, "reason": "The hub this process made for the node, one per node id (2026-12-24)." },

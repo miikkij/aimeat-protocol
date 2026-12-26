@@ -56,10 +56,10 @@
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 5.
  */
 import { parseAppScopes } from '../protected-resource.js';
-import { lintAppDecideUse } from './decide-posture.js';
+import { lintAppDecideUse } from './internal/decide-posture.js';
 import { isModelRef } from '../ai/policy.js';
 import type { AiCapability } from '../ai/types.js';
-import { lintAppAiCapabilityUse } from './ai-capability-hints.js';
+import { lintAppAiCapabilityUse } from './internal/ai-capability-hints.js';
 import { parseAppAiRoles, type AppAiRole } from './ai-roles.js';
 import { tagAttributes } from '../../utils/html-tag-scan.js';
 

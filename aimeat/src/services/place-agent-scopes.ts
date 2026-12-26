@@ -155,14 +155,14 @@ async function placeDefaultOf(
 }
 
 /**
- * Forget that a removed agent had the place's default (services/agent/forget-agent-grants.ts), so a new
+ * Forget that a removed agent had the place's default (services/agent/internal/forget-agent-grants.ts), so a new
  * agent of the same name is given it at its approval, as any new agent is.
  */
 export async function forgetPlaceDefault(storage: Storage, config: AimeatConfig, gaii: string): Promise<void> {
     await forgetPlaceDefaults(storage, config, g => g === gaii);
 }
 
-/** The same for every agent `theirs` names: an erased person's (services/owner/erasure-agent-records.ts). True when there was one. */
+/** The same for every agent `theirs` names: an erased person's (services/owner/internal/erasure-agent-records.ts). True when there was one. */
 export async function forgetPlaceDefaults(storage: Storage, config: AimeatConfig, theirs: (gaii: string) => boolean): Promise<boolean> {
     let had = false;
     await updateRecord(storage, `system@${config.nodeId}`, PLACE_DEFAULT_KEY, parseApplied, (cur) => {

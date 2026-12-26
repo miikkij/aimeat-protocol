@@ -75,7 +75,7 @@ import {
   type AppMemberRecord,
 } from './members.js';
 import { UNCHANGED } from '../record-cas.js';
-import { organismDevLevel } from './organism-binding/level.js';
+import { organismDevLevel } from './organism-binding/internal/level.js';
 import { APP_FILENAME_RE } from './app-ref.js';
 
 /** The roster's own namespace, because the per-app right lives on the roster row. */

@@ -69,7 +69,7 @@ export interface PartyKey {
     lastUsedAt: string | null;
     expiresAt?: string | null;
     /**
-     * Set on the key a DSP transfer minted (services/dataspace/transfer-token.ts): the one share its
+     * Set on the key a DSP transfer minted (services/dataspace/internal/transfer-token.ts): the one share its
      * token reads, and the transfer it belongs to. No secret of it ever leaves the node; its token does.
      */
     share?: string;

@@ -32,7 +32,7 @@
  * @version-history
  *   v1.3.1 — 2026-12-04 — Cultivar no longer reads madeRows: the rows are looks, not jobs.
  *   v1.3.0 — 2026-12-04 — madeRows(): every row of what builders made by hand, which queue() now
- *     reads through; Cultivar reads the same rows to see the same job made twice (cultivar/sign.ts).
+ *     reads through; Cultivar reads the same rows to see the same job made twice (cultivar/internal/sign.ts).
  *   v1.2.0 — 2026-10-19 — record, keep and forget change each record on the version that was read
  *     (record-cas.ts updateMemoryRecord) and re-apply their change on a fresh read after a conflict,
  *     where they wrote back the copy they had read (check:atomic-writes).

@@ -38,9 +38,9 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { coerceTier, tierCeiling } from './tiers.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
-import { hasNodeAuthConsent } from './auth-consent-read.js';
+import { hasNodeAuthConsent } from './internal/auth-consent-read.js';
 
-export { ACT_CONSENT_PATTERN, authConsentEnded, hasNodeAuthConsent, isNodeAuthConsent } from './auth-consent-read.js';
+export { ACT_CONSENT_PATTERN, authConsentEnded, hasNodeAuthConsent, isNodeAuthConsent } from './internal/auth-consent-read.js';
 
 /** May the link to this peer carry a sign-in at all? The operator's permission for the peer, within its tier's ceiling (tiers.ts). */
 export function linkCarriesSignIn(peer: Pick<PeerInfo, 'tier' | 'allowFederatedAuth'>): boolean {

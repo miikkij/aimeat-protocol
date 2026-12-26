@@ -15,7 +15,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { validateMemoryWrite, validateValueAgainstSchema } from '../../src/services/schema-validator.js';
-import { checkAppToolInput } from '../../src/services/app/tool-input.js';
+import { checkAppToolInput } from '../../src/services/app/internal/tool-input.js';
 import { SchemaPatternUndecided, schemaRegExp } from '../../src/utils/schema-pattern.js';
 import type { Storage } from '../../src/storage/interface.js';
 

@@ -64,7 +64,7 @@
  *     bench is the field validation at propose time.
  *   v1.0.0 — 2026-08-28 — Initial (TARGET-074, the guarantee bench automated).
  */
-import { DESIGN_BOOK_GEOMETRY_JS } from './measure.js';
+import { DESIGN_BOOK_GEOMETRY_JS } from './internal/measure.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { systemGhiiFor } from '../compliance/register.js';

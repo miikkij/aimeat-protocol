@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description icon_upload (src/services/app/icon-store.ts storeAppIcon) takes a storage_key that
  *   names a file of the caller's own account by reference, `<owner@node>/<key>`, through the guard
- *   aimeat_storage_download uses, and an extension's ctx.files.write (src/services/extension/files.ts)
+ *   aimeat_storage_download uses, and an extension's ctx.files.write (src/services/extension/internal/files.ts)
  *   stores a file with visibility 'owner' for the owner's own agents. Together: an owner's extension
  *   makes a picture, and the owner's agent sets it as the owner's app icon. A private file of the
  *   owner is refused with the reason, a file of another account stays a key in the caller's own
@@ -19,7 +19,7 @@ import type { AppRecord } from '../../src/storage/types/apps.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { storeAppIcon } from '../../src/services/app/icon-store.js';
-import { makeExtensionFiles } from '../../src/services/extension/files.js';
+import { makeExtensionFiles } from '../../src/services/extension/internal/files.js';
 import { readerForCaller } from '../../src/services/classification/reader.js';
 import { appIconKey } from '../../src/services/app/seo.js';
 

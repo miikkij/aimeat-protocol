@@ -25,7 +25,7 @@ import type { AgentRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { taskStartView, scopeUseLookup } from './task-start-write.js';
 import { stoppedView } from './stop-rules.js';
-import { invitesPeople } from './invites.js';
+import { invitesPeople } from './internal/invites.js';
 import { readAvatarsOrEmpty } from './avatar.js';
 import { agentAccessFields, type OwnerAgentAccess } from './refusals.js';
 import { operatorServiceMarks } from '../operator-services/marks.js';
@@ -99,7 +99,7 @@ export async function agentListRows(
     // the organisation's groups give now, which is what every request holds it to.
     default_scopes: effectiveScopesOf(a, managedBy),
     // May it invite people into organisms, where an invitation can create an account? Read from the
-    // permissions above on every call, so it is always true (services/agent/invites.ts).
+    // permissions above on every call, so it is always true (services/agent/internal/invites.ts).
     invites_people: invitesPeople(effectiveScopesOf(a, managedBy)),
     // A managed agent's refusal its organisation withholds is not the owner's to answer (ownerAnswerable).
     ...(access ? ownerAnswerable(agentAccessFields(effectiveScopesOf(a, managedBy), access, a.name), managedBy.get(a.gaii)) : {}),

@@ -9,7 +9,7 @@
  *   - readProductsOp     what the app declares and whether its sale is open
  *   - setProductsOp      replace the products, open or close the sale; answers with the sale check
  *   - readSalesOp        the purchases made, in pages
- *   - readSaleCheckOp    the check before real money (services/app/sale-readiness.ts)
+ *   - readSaleCheckOp    the check before real money (services/app/internal/sale-readiness.ts)
  *
  *   Each is the owner's: the caller's account is the app's account (rosterContext), whichever of the
  *   owner's principals calls. A scope word is the surface's to check before this.
@@ -23,7 +23,7 @@ import type { Storage } from '../../storage/interface.js';
 import { rosterContext, type RosterCaller } from './roster-context.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';
 import { readAppProducts, writeAppProducts, type AppProduct } from './products.js';
-import { saleReadiness } from './sale-readiness.js';
+import { saleReadiness } from './internal/sale-readiness.js';
 import { listProductPurchases } from '../../commerce/product-sale.js';
 
 export interface AppRefIn { owner: string; filename: string }

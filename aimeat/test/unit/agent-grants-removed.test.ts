@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A removed agent goes out of every record that gives something to agents by name or by
- *   GAII (services/agent/forget-agent-grants.ts). A GAII is rebuilt from the name, so without it a new
+ *   GAII (services/agent/internal/forget-agent-grants.ts). A GAII is rebuilt from the name, so without it a new
  *   agent of the same name had what the owner gave the removed one: it wrote a company's page unasked.
  *
  *   Every case uses the real removal (services/agents/remove-agent.ts) on the real SQLite store, with two
@@ -27,7 +27,7 @@ import { readStanding, setStandingWords, withStandingWords } from '../../src/ser
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { fileAsk } from '../../src/services/publish-requests/ask.js';
 import { livingSpendHoldKey } from '../../src/services/living/pulse-spend.js';
-import { buildGoal } from '../../src/services/goals/goals-create.js';
+import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, updateGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
 import { WORKFLOW_CONSENT_PREFIX } from '../../src/services/workflow/team-consent.js';
 import { readMscRoles, updateMscRoles } from '../../src/services/app/msc-roles/records.js';

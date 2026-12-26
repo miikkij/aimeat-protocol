@@ -129,7 +129,7 @@ import type { PeerInfo } from '../federation.js';
 import { parseInstallSet, parseGroupConfig, bundleOfComponents, type InstallSet, type InstallBundle, type BundlePackage } from './set-spec.js';
 import { bundleForOwner } from './set-texts.js';
 import { registerSkillComponent } from '../packages/install/package-skill-component.js';
-import { checkOwner, ensureOwner, joinMember, ownerToWelcome, welcomeCreated, type MemberOutcome, type CreatedOrganisms } from './set-people.js';
+import { checkOwner, ensureOwner, joinMember, ownerToWelcome, welcomeCreated, type MemberOutcome, type CreatedOrganisms } from './internal/set-people.js';
 import { installPackage, type PackageInstallCaller, type PackageInstallPreview } from '../packages/install/package-install.js';
 import { pullPackage } from '../packages/peer/package-pull.js';
 import { RECORD_SPEC, appliedRecordKey, ownerRecordPrefix } from './set-record-key.js';
@@ -148,7 +148,7 @@ import { proveNodeCard } from '../packages/peer/package-peer-register.js';
 import { recordPeerOrigin } from '../peer/origin.js';
 import { ed25519PublicKeyProblem } from '../../auth/keypair.js';
 import { NS_INSTALL_SETS, rememberStartupRecord } from './set-trust.js';
-import { claimRun, finishRun, releaseRun, type RunClaim } from './set-run.js';
+import { claimRun, finishRun, releaseRun, type RunClaim } from './internal/set-run.js';
 import { writeAppWorkspaceLinks, type AppWorkspaceLink } from '../app/workspaces.js';
 import { grantInstalledApps, landingPath, type AppGrantStep } from './set-grants.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
@@ -156,7 +156,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { accountsNow } from '../account/late-write.js';
 import { htmlFilenameOf } from '../app/app-ref.js';
 import { exampleRowProblems, writeExampleRows, rowHash, type ExampleRows } from './set-examples.js';
-import { shareSetSkills, skillsForMembers, type SkillShareStep, type SkillForMembers } from './set-skills.js';
+import { shareSetSkills, skillsForMembers, type SkillShareStep, type SkillForMembers } from './internal/set-skills.js';
 
 // The namespace lives with the trust check (install-set-trust.ts), which package-pull.ts reads
 // without importing this file back.

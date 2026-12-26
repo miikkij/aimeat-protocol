@@ -275,7 +275,7 @@ describe('the source', () => {
   /** Every file that opens something sealed with the node's key and is no AI key. A new line needs that answer. */
   const OPENS_OTHER_SECRETS = [
     'commerce/psp-secrets.ts', 'services/company/company-einvoice-account.ts', 'services/company/company-smtp.ts',
-    'services/connections/credential.ts', 'services/encryption.ts', 'services/extension/fetch-bound-scrub.ts',
+    'services/connections/credential.ts', 'services/encryption.ts', 'services/extension/internal/fetch-bound-scrub.ts',
     'services/extension/secrets.ts', 'services/mcp-client/credential.ts', 'services/owner/secrets.ts',
     'services/secret-shares/pickup.ts', 'services/totp.ts', 'utils/app-protect.ts',
     // Seals every stored value again under the node's new key and sends none of them.

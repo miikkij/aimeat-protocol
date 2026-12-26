@@ -485,7 +485,7 @@ export async function leaveGroupConversation(ctx: DeliveryCtx, input: { actor: s
 }
 
 /**
- * A removed agent leaves its groups (services/agent/forget-agent-grants.ts). Its place goes to its owner,
+ * A removed agent leaves its groups (services/agent/internal/forget-agent-grants.ts). Its place goes to its owner,
  * whose mailbox the group's messages went to already, so the owner keeps the thread and a new agent of
  * the same name reads none of it. A group the agent opened is the owner's from then on, also one the agent
  * left, which it still managed for the owner (utils/conversation-members.ts managerAfter): a support thread

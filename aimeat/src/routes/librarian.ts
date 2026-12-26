@@ -133,7 +133,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
     // resolves to the owner's GHII sees only GHII-owned rows (published .latest docs + GHII memory)
     // without it, missing everything the owner's agents authored in their own namespaces. The consent
     // to read the owner's private surface lives in the GRANT, not in content classification (mirrors
-    // discovery/sources/memory-source.ts). Without it, the search stays scoped to the caller's own id.
+    // discovery/internal/sources/memory-source.ts). Without it, the search stays scoped to the caller's own id.
     const scopes = (req.auth as { scopes?: string[] } | undefined)?.scopes ?? [];
     const caller = callerOf(req, config.nodeId, storage);
     // NOT an ecosystem app. A GEAI is fenced to the data areas its owner granted, enforced per key by

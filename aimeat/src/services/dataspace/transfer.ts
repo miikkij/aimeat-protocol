@@ -46,13 +46,13 @@ import {
     locateAgreement, locatePid, newProcessHex, transferAck, transferError, transferNext, transferPid, withHistory,
     type NegotiationRecord, type TransferRecord, type TransferState,
 } from './contract.js';
-import { callbackAllowed, later, sendCallback } from './callbacks.js';
-import { changeTransfer, createTransfer, listTransfers, readNegotiation, readTransfer, sweepArchive } from './store.js';
+import { callbackAllowed, later, sendCallback } from './internal/callbacks.js';
+import { changeTransfer, createTransfer, listTransfers, readNegotiation, readTransfer, sweepArchive } from './internal/store.js';
 import { tckModeOn } from './settings.js';
-import { isVouched, openInRoom } from './room.js';
-import { providerFinalize } from './steps.js';
+import { isVouched, openInRoom } from './internal/room.js';
+import { providerFinalize } from './internal/steps.js';
 import { isTckAgreement, tckOwnerGhii, transferScript, type TransferStep } from './tck.js';
-import { dropTransferKey, mintTransferKey, restoreTransferKey } from './transfer-token.js';
+import { dropTransferKey, mintTransferKey, restoreTransferKey } from './internal/transfer-token.js';
 import type { Participant } from './verifier.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

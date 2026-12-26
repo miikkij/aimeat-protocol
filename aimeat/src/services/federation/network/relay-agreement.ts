@@ -50,7 +50,7 @@ import { getHubNetwork, type HubMember, type HubNetwork } from './store.js';
 import { agreementHolds, listAgreements, type AgreementRecord } from './agreement.js';
 import { carriesHeldCredential, countRelay, credentialOfMember, liveMember, postToMember, rulesOf } from './relay-hub.js';
 import { INBOUND_MESSAGE_LIMITS, takeInboundMessage } from '../../message/inbound-limits.js';
-import { relayFlagOf } from './relay-envelope.js';
+import { relayFlagOf } from './internal/relay-envelope.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });

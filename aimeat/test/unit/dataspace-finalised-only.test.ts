@@ -18,8 +18,8 @@ import { generateKeyPair } from 'jose';
 type Reply = { ok: true } | { ok: false; error: string };
 const sent: string[] = [];
 let onSend: (type: string) => Promise<Reply> = async () => ({ ok: true });
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async (_c: unknown, _to: unknown, _url: string, body: Record<string, unknown>) => {
         sent.push(`${String(body['@type'])}${body.eventType ? `:${String(body.eventType)}` : ''}`);
         return onSend(String(body['@type']));
@@ -27,8 +27,8 @@ vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
     later: (fn: () => Promise<unknown>) => { setTimeout(() => { void fn(); }, 1); },
 }));
 const booked: string[] = [];
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async (_deps: unknown, n: { agreementId?: string }) => { booked.push(String(n.agreementId)); }),
 }));
 
@@ -44,13 +44,13 @@ import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { changeParty } from '../../src/services/parties/store.js';
 import { PULL_FORMAT, agreementIdOf, datasetIdOf, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { changeNegotiation, listNegotiations, listTransfers, readNegotiation } from '../../src/services/dataspace/store.js';
+import { changeNegotiation, listNegotiations, listTransfers, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { providerAgree, requestNegotiation, terminateNegotiation, verifyAgreement } from '../../src/services/dataspace/negotiation.js';
 import { requestTransfer } from '../../src/services/dataspace/transfer.js';
 import { approveNegotiation, declineNegotiation, listOwnerNegotiations } from '../../src/services/dataspace/owner.js';
-import { dataspacePartyName, ensureParticipantParty } from '../../src/services/dataspace/participant.js';
+import { dataspacePartyName, ensureParticipantParty } from '../../src/services/dataspace/internal/participant.js';
 import { writeOwnerSettings } from '../../src/services/dataspace/settings.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 
 const NODE = 'unit-dspfinal-001';

@@ -19,13 +19,13 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async () => ({ ok: true })),
 }));
 const booked: string[] = [];
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async (_deps: unknown, n: { agreementId?: string }) => { booked.push(String(n.agreementId)); }),
 }));
 
@@ -38,9 +38,9 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { createNegotiation, readNegotiation } from '../../src/services/dataspace/store.js';
+import { createNegotiation, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { providerAgree } from '../../src/services/dataspace/negotiation.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 
 const NODE = 'unit-dspagree-001';
 const OWNER = 'seller';

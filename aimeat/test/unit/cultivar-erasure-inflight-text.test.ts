@@ -17,7 +17,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { offerPart } from '../../src/services/cultivar/service.js';
-import { textRecordKey, cultivarOwner } from '../../src/services/cultivar/store.js';
+import { textRecordKey, cultivarOwner } from '../../src/services/cultivar/internal/store.js';
 import { hashOf } from '../../src/services/cultivar/marks.js';
 
 const NODE = 'node-test';

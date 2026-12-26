@@ -100,7 +100,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import type { Scheduler } from '../scheduler.js';
-import { upsertExtensionInPlace } from './upsert.js';
+import { upsertExtensionInPlace } from './internal/upsert.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { registerExtensionSchedules } from './schedules.js';

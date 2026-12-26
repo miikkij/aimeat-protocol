@@ -23,7 +23,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { authoriseMeteredCall } from '../../src/services/metered/access.js';
 import { persistEntitlement, readContractForCall, type MeteredEntitlement } from '../../src/services/metered/entitlements.js';
 import { meteredRefusalText } from '../../src/services/extension-access/metered-response.js';
-import { buyForExtension } from '../../src/services/extension/purchase.js';
+import { buyForExtension } from '../../src/services/extension/internal/purchase.js';
 import { setPaidContractsStopped } from '../../src/services/account/contracts-stopped.js';
 import { registerPaymentHandler, resetPaymentHandlers } from '../../src/commerce/payment-handlers.js';
 import { testMoneyPaymentHandler } from '../../src/commerce/test-money-handler.js';

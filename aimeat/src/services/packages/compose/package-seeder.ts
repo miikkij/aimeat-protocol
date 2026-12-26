@@ -62,7 +62,7 @@ import type { Storage, PackageRecord } from '../../../storage/interface.js';
 import { getExamplePackages, buildRecords } from '../../../data/example-packages.js';
 import { stableStringify } from '../../../utils/stable-json.js';
 import { logger } from '../../../utils/logger.js';
-import { nextSeedVersion } from './package-version.js';
+import { nextSeedVersion } from './internal/package-version.js';
 
 export { nextSeedVersion };
 

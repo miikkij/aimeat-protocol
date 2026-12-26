@@ -28,11 +28,11 @@ import { HELP_ASK_SCOPE, HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { effectiveParticipant, participationRefusal } from './participants.js';
-import { findCandidates } from './routing.js';
-import { sendQuestion } from './delivery.js';
-import { emitHelpChange, runHelpHook } from './events.js';
+import { findCandidates } from './internal/routing.js';
+import { sendQuestion } from './internal/delivery.js';
+import { emitHelpChange, runHelpHook } from './internal/events.js';
 import { noteUnmatched } from './report.js';
-import { withAnswerRisk, withInboxRisk, withKeptRisk, withQuestionRisk, type QuestionWords } from './risk.js';
+import { withAnswerRisk, withInboxRisk, withKeptRisk, withQuestionRisk, type QuestionWords } from './internal/risk.js';
 import {
   addDays, cleanTopics, newQuestionId, refuse, text, topicsMatch, normalizeTopic,
   MAX_ATTACHMENTS, MAX_HELPERS_AT_ONCE, MAX_QUESTION, MAX_SUBJECT, MAX_TRIED,

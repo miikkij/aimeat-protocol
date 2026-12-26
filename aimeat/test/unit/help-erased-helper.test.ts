@@ -25,7 +25,7 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { runHelpSweep } from '../../src/services/help/sweep.js';
 import { closeQuestion } from '../../src/services/help/close.js';
 import { recordAnswer } from '../../src/services/help/thread-reply.js';
-import { sendQuestion } from '../../src/services/help/delivery.js';
+import { sendQuestion } from '../../src/services/help/internal/delivery.js';
 
 requirePostgresWhenAsked('help-erased-helper');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

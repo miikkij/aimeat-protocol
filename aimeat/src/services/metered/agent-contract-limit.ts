@@ -30,7 +30,7 @@ import { agentPurchaseRefusal, releaseAgentPurchase, reserveAgentPurchase, type 
 import { ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
 import { agentSessionCaller } from '../caller-context.js';
 import { isForwardedCall } from '../federation/member-act/money.js';
-import type { EntitlementUnit, MeteredEntitlement } from './entitlement-types.js';
+import type { EntitlementUnit, MeteredEntitlement } from './internal/entitlement-types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export interface LimitRefusal { status: number; code: string; message: string }

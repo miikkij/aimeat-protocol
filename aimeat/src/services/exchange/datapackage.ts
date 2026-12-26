@@ -9,7 +9,7 @@
  *     carries the sale terms (contract.ts DatapackageExchangeTerms): the switch, the money prices, the
  *     model (`per_month` or `per_read`), the pacing, the usage terms (required) and the ODPS fields.
  *     setPackageExchange writes them, after the same refusals the REST route and the MCP tool ask, and
- *     the EXCHANGE projection lists the package from them (services/exchange/projection-datapackage.ts),
+ *     the EXCHANGE projection lists the package from them (services/exchange/internal/projection-datapackage.ts),
  *     on the version the service recorded. The record is per package, so a new version stays on sale.
  *     The pointer `latest.json` gets a copy of the terms, which no decision reads: the generic storage
  *     routes write that file, and an app with storage:write must not set the price a buyer pays.
@@ -62,10 +62,10 @@ import { trustedPackageOf, type TrustedAudience } from '../datapackage/audience-
 import { saleTermsOf, writeSaleTerms } from '../datapackage/sale-terms-record.js';
 import { currentNodeId } from '../../utils/gaii.js';
 import { hashDef, getInterfaceVersion, type InterfaceDef } from '../app/tool-interfaces.js';
-import { resolveActionPricing, type OfferingPlan } from './action-pricing.js';
+import { resolveActionPricing, type OfferingPlan } from './internal/action-pricing.js';
 import type { EntitlementUnit, PricingSpec, DatapackageSurface } from '../metered/entitlements.js';
 import { packageVersionTable, forgetPackageVersions } from './package-versions.js';
-import { statedUses } from './source-terms.js';
+import { statedUses } from './internal/source-terms.js';
 import { dataListingRefusal } from '../data-intermediation/gate.js';
 import { logger } from '../../utils/logger.js';
 

@@ -29,7 +29,7 @@ import { parseAppTour } from '../../src/services/app/tour.js';
 import { parseAppConfigSchema } from '../../src/services/app/config.js';
 import { parseAppWorkspaces } from '../../src/services/app/workspaces.js';
 import { parseBundledCrews, decideBundledCrews } from '../../src/services/app/bundled-crews.js';
-import { layoutDeclared } from '../../src/services/app/book-parts.js';
+import { layoutDeclared } from '../../src/services/app/internal/book-parts.js';
 import { buildNotesDeclared } from '../../src/services/app/build-notes.js';
 import { addedScriptHashes } from '../../src/utils/csp-nonce.js';
 import { obfuscateInlineScripts, MAX_OBFUSCATED_BLOCKS } from '../../src/utils/app-obfuscate.js';

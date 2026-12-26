@@ -32,7 +32,7 @@ import type { StoreDeps } from './store.js';
 import { descriptorKey, type Descriptor, type LatestPointer } from './contract.js';
 import { readPointer } from './version-audience.js';
 import type { DatasetFacts } from './catalogue-facts.js';
-import { liveProducer, productSchedule, scheduleChange, scheduleOf, type PackageSchedule } from './producer-zone.js';
+import { liveProducer, productSchedule, scheduleChange, scheduleOf, type PackageSchedule } from './internal/producer-zone.js';
 import { trustedAudienceOf } from './audience-record.js';
 import { freshnessOf, SCHEDULED_BY_NATURE, type Freshness, type FreshnessInput, type FreshnessPromise } from './freshness.js';
 import { asDefinition, dataProductKey, ON_CHANGE, failureForReaders, runsOnChange } from '../dataproduct/definition.js';

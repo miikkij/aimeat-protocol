@@ -29,7 +29,7 @@ vi.mock('../../src/services/extension/system-run.js', async (importOriginal) => 
 }));
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
-const { readExtensionSource } = await import('../../src/services/dataproduct/sources-io.js');
+const { readExtensionSource } = await import('../../src/services/dataproduct/internal/sources-io.js');
 const { loadConfig } = await import('../../src/config.js');
 
 describe('a data product extension source', () => {

@@ -25,7 +25,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { isSameOriginPath, safeRedirectPath, withQueryParam, hasDotSegment, isDotSegment } from '../../src/utils/same-origin-path.js';
 import { AimeatClient } from '../../src/tool-dispatch/api-client.js';
-import { safeNotificationLink } from '../../src/services/extension/notify.js';
+import { safeNotificationLink } from '../../src/services/extension/internal/notify.js';
 import { isSafeNotifActionEndpoint } from '../../src/services/notify.js';
 import { createPrincipalNotification } from '../../src/services/notifications/create.js';
 

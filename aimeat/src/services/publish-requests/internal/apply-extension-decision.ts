@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The person allowed a decision one of their agents prepared: an extension action the
- *   manifest marks `decision: person` (services/extension/person-decision.ts filed it, marked
+ *   manifest marks `decision: person` (services/extension/internal/person-decision.ts filed it, marked
  *   `in_person`: only the account holder signed in themselves allows it). The applier runs exactly the
  *   action, the instance and the input the request names, as the person, through the same invoke
  *   sequence the person's own call takes (services/extension/invoke.ts): the paywall, the sandbox and

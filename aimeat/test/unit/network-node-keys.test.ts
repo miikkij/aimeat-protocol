@@ -60,7 +60,7 @@ import { admitByHandover, joinByHandover } from '../../src/services/federation/n
 import { putAgreement } from '../../src/services/federation/network/agreement.js';
 import { NETWORK_GAII, createNetwork, dropMembership, getHubNetwork, getMembership, issueCredential, saveMembership, type Membership } from '../../src/services/federation/network/store.js';
 import { MEMBERSHIP_KIND, RULES_KIND, defaultRoles, signDocument, type MembershipCredential, type NetworkRules, type SignedDocument } from '../../src/services/federation/network/documents.js';
-import { buildEnvelope } from '../../src/services/federation/network/relay-envelope.js';
+import { buildEnvelope } from '../../src/services/federation/network/internal/relay-envelope.js';
 import { receiveRelayed } from '../../src/services/federation/network/relay-receive.js';
 import { relaySend } from '../../src/services/federation/network/relay-send.js';
 import type { PeerInfo } from '../../src/services/federation.js';

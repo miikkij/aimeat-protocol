@@ -48,7 +48,7 @@
  *   2026-12-22 — Files stored at the same moment do not each take the last room (services/quota/room.ts).
  *   v1.22.0 — 2026-12-22 — The quota counts a replaced file's bytes as leaving (C1), and a file of an app
  *     space is counted and written as one step (app-space/file-write.ts; security review portion 30).
- *   v1.21.0 — 2026-12-18 — ctx.files.write (services/extension/files.ts) stores through this write. Two
+ *   v1.21.0 — 2026-12-18 — ctx.files.write (services/extension/internal/files.ts) stores through this write. Two
  *     inputs for it: `extension`, whose own `ext/{name}/` prefix the key fence opens to the shared
  *     anonymous agent as it was open before, and `inFlightBytes`, the run's other writes not stored yet,
  *     which the quota counts (security review portion 26, FY3; coherence review C4).
@@ -167,7 +167,7 @@ import { groupKnownTo } from '../sharing-groups/reach.js';
 import {
     provenanceForStoredBytes, storageProvenanceMintRefusal,
     type StorageProvenanceInput, type ProvenanceRefusalCode,
-} from './provenance.js';
+} from './internal/provenance.js';
 import { pageKeyWriteRefusal, pageWriterOf, pageWriterMeta, notePageKeyChange, type PageWriter } from './page-keys.js';
 // Moved to storage-file-provenance.ts (800-line limit); re-exported so the importers are unchanged.
 export { storageProvenanceMintRefusal };
@@ -293,7 +293,7 @@ export interface StorageFileInput {
     /** The writer of a page key when `publishGate` names no caller: a presigned upload's signed `page_writer` (storage-page-keys.ts). */
     pageWriter?: PageWriter;
     /**
-     * Set only by an extension's sandbox write (services/extension/files.ts), never from a request: the
+     * Set only by an extension's sandbox write (services/extension/internal/files.ts), never from a request: the
      * extension whose run stores the file. The key fence lets the shared anonymous agent write under
      * that extension's own `ext/{name}/` prefix, as a visitor's run of the extension did before the
      * sandbox stored through this write.

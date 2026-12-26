@@ -16,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { DiscoveryContext } from '../../src/services/discovery/types.js';
-import { createTemplatesSource } from '../../src/services/discovery/sources/templates-source.js';
+import { createTemplatesSource } from '../../src/services/discovery/internal/sources/templates-source.js';
 
 const NODE = 'aimeat-local-001-dev';
 const ALICE = `alice@${NODE}`;

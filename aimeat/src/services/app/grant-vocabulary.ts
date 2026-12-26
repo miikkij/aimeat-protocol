@@ -107,7 +107,7 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   // the owner's memory namespace, so a granted app never reaches another owner's agents/data.
   'task:read': "See your agents' tasks, runs, and results",
   // It also starts a task that otherwise waits for the owner in person, and the owner is told each
-  // time (services/task/app-start-notice.ts); the sentence says so (feature audit 2026-11-19, 2.1).
+  // time (services/task/internal/app-start-notice.ts); the sentence says so (feature audit 2026-11-19, 2.1).
   'task:write': 'Create and start tasks for your own agents on your behalf. It can also start a task that would otherwise wait for you, and you get a notification each time it does. It can also answer the questions your agents ask about a task, and the answer shows the app\'s name',
   'workflow:read': 'See your automations (workflows) and their runs',
   'workflow:write': 'Create, save, and run your automations (workflows)',

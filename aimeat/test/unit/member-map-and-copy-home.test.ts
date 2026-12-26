@@ -20,7 +20,7 @@ import { conversationIdFor } from '../../src/utils/messaging.js';
 import { peerRegistry } from '../../src/services/peer/registry.js';
 import { forgetMemberNode, nodeOfOrganism, recordMemberships } from '../../src/services/federation/member-act/memberships.js';
 import { memberAccountCopyAccepted } from '../../src/services/federation/member-account/forward-home.js';
-import { sendCopyHome } from '../../src/services/federation/member-account/copy-home.js';
+import { sendCopyHome } from '../../src/services/federation/member-account/internal/copy-home.js';
 import { memberAccountName } from '../../src/services/federation/member-account/lookup.js';
 
 const HOME = 'aimeat-unit-home-048';

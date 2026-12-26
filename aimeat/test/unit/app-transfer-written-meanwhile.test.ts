@@ -17,8 +17,8 @@ import type { MemoryRecord } from '../../src/storage/interface.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { appKeySegment } from '../../src/services/app/record-keys.js';
 import { declineTransfer } from '../../src/services/app/transfer/service.js';
-import { listOffersTo, readOffer, removeOffersOf, writeOffer, type AppTransferOffer } from '../../src/services/app/transfer/offers.js';
-import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/steps.js';
+import { listOffersTo, readOffer, removeOffersOf, writeOffer, type AppTransferOffer } from '../../src/services/app/transfer/internal/offers.js';
+import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/internal/steps.js';
 import { newAppId } from '../../src/utils/app-id.js';
 
 const N = 'node-test';

@@ -6,7 +6,7 @@
  *   empty cron is refused on change as on create (group k3-goalrounds, 2026-11-08). The Settings page
  *   saves the rounds with the trigger and the cron only; before the fix that save replaced the rounds
  *   whole, so the goal lost its time zone and its works per round. Pure functions: buildGoal() and
- *   applyPatch() from services/goals/goals-create.ts, the code both PATCH /v1/goals/{id} and the
+ *   applyPatch() from services/goals/internal/goals-create.ts, the code both PATCH /v1/goals/{id} and the
  *   aimeat_goal_set MCP tool run (goals-ops.ts patchOp).
  * @usage cd aimeat && pnpm exec vitest run test/unit/goals-rounds-patch.test.ts
  * @version-history
@@ -20,7 +20,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
   return { ...real, logger: quiet };
 });
 
-const { buildGoal, applyPatch, GoalInputSchema, GoalPatchSchema } = await import('../../src/services/goals/goals-create.js');
+const { buildGoal, applyPatch, GoalInputSchema, GoalPatchSchema } = await import('../../src/services/goals/internal/goals-create.js');
 const { GoalError } = await import('../../src/services/goals/goals-store.js');
 type Access = Parameters<typeof buildGoal>[0];
 

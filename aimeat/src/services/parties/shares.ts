@@ -103,7 +103,7 @@ export interface ShareMeta {
     endedReason?: string;
     /** The EXCHANGE purchase this share delivers (services/exchange/party-buy.ts): its reads are metered. */
     contract?: ShareContract;
-    /** The Dataspace Protocol agreement this share delivers (services/dataspace/agreement.ts). */
+    /** The Dataspace Protocol agreement this share delivers (services/dataspace/internal/agreement.ts). */
     dspAgreement?: string;
     /** The recipient is a person on another AIMEAT node, who reads as a visitor of this node. */
     visitor?: boolean;
@@ -114,7 +114,7 @@ export interface ShareMeta {
      */
     publicOnly?: boolean;
     /**
-     * The share a Dataspace agreement on a share offer stood on (services/dataspace/agreement.ts). The
+     * The share a Dataspace agreement on a share offer stood on (services/dataspace/internal/agreement.ts). The
      * agreement's share stands only while that share is live (standingShares).
      */
     sourceShare?: string;

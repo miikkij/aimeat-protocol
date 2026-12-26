@@ -23,7 +23,7 @@ import { dayNDaysAgo } from '../usage/usage-read.js';
 import { readNodePolicy } from '../classification/policy.js';
 import { VALUE_NODE_MIN_OWNERS } from './report.js';
 import { DATA_ENDPOINTS, flushDataCounts } from './data-buffer.js';
-import { rhythmOf } from './rhythm.js';
+import { rhythmOf } from './internal/rhythm.js';
 
 /** A label at or above this rank is counted only as one total in the operator's report. */
 export const HIGH_RANK = 30;

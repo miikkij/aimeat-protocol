@@ -47,16 +47,16 @@ import type { CallerContext } from '../caller-context.js';
 import { termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
 import { trustedPackageOf } from '../datapackage/audience-record.js';
 import { openPackage, parseRef } from '../datapackage/store.js';
-import { fileNamed, openCatalogueItem, tableFormat, type CatalogueFile } from './catalogues.js';
+import { fileNamed, openCatalogueItem, tableFormat, type CatalogueFile } from './internal/catalogues.js';
 import { cut, localItemId, parseItemId, refuse, type ReuseDeps, type ReuseResult } from './contract.js';
-import { WORKS_RESOURCE } from './find.js';
-import { importFromFolder } from './import-folder.js';
-import { finish, spaceFor, tableOfPackage, titleOf, type Imported, type ImportInput, type ImportOptions } from './import-steps.js';
-import { copyTable } from './import-table.js';
+import { WORKS_RESOURCE } from './internal/find.js';
+import { importFromFolder } from './internal/import-folder.js';
+import { finish, spaceFor, tableOfPackage, titleOf, type Imported, type ImportInput, type ImportOptions } from './internal/import-steps.js';
+import { copyTable } from './internal/import-table.js';
 import { placeProject } from './receipts.js';
 import { takeMaterial, termsRefusal } from './take.js';
 
-export type { Imported, ImportInput, ImportOptions } from './import-steps.js';
+export type { Imported, ImportInput, ImportOptions } from './internal/import-steps.js';
 
 /** Files tried when none is named: a catalogue lists dead addresses and web pages beside its tables. */
 const TRIES = 4;

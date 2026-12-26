@@ -6,7 +6,7 @@
  *   GET /v1/admin/usage/summary). Read from the usage layer the node already keeps (the `tool` and
  *   `activity` reports), so it adds no table: each tool call is folded into the feature it belongs to,
  *   the period is set against the one before it, and the day series of all calls gets its bursts, week
- *   and season (services/value/rhythm.ts). Counts only, never a person.
+ *   and season (services/value/internal/rhythm.ts). Counts only, never a person.
  * @structure FEATURES · featureOf · UsageRhythm · readUsageRhythm
  * @version-history
  *   v1.1.0 — 2026-11-20 — A call is read by its coordinate, a REST route by its first path segment.
@@ -14,7 +14,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { readUsageReport, dayNDaysAgo } from '../usage/usage-read.js';
-import { rhythmOf } from './rhythm.js';
+import { rhythmOf } from './internal/rhythm.js';
 
 /** The features a tool name belongs to, by its prefix; the first match wins. */
 export const FEATURES: ReadonlyArray<[feature: string, prefixes: string[]]> = [

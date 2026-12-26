@@ -84,12 +84,12 @@ import {
 } from './set-apply.js';
 import { splitBundleHostDefaults, openHostOffers, hostOfferProblem } from '../packages/compose/package-config.js';
 import type { PackageComponent } from '../../storage/interface.js';
-import { shareSetSkills, skillsForMembers, type SkillForMembers } from './set-skills.js';
+import { shareSetSkills, skillsForMembers, type SkillForMembers } from './internal/set-skills.js';
 import { exampleRowProblems, placesOfBundle } from './set-examples.js';
 import { readSetState, setIdOf, otherRecordsOf, type SetInstallState } from './set-view.js';
 import { NS_INSTALL_SETS } from './set-trust.js';
 import { emitChange } from '../event-bus.js';
-import { claimRun, finishRun } from './set-run.js';
+import { claimRun, finishRun } from './internal/set-run.js';
 import { defaultRepository } from '../packages/catalogue/default-repository.js';
 import { createHash } from 'node:crypto';
 

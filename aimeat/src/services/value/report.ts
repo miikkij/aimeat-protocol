@@ -34,7 +34,7 @@ import { listGoals } from '../goals/goals-store.js';
 import type { GoalRecord } from '../goals/goals-types.js';
 import { readUsageReport, dayNDaysAgo } from '../usage/usage-read.js';
 import { valueRecordOf, VALUE_READ_ENDPOINTS, REJECTION_WINDOW_DAYS, flushValueSignals } from './signal-buffer.js';
-import { rhythmOf, BURST_FACTOR, BURST_WINDOW } from './rhythm.js';
+import { rhythmOf, BURST_FACTOR, BURST_WINDOW } from './internal/rhythm.js';
 import {
   ownTimeSaved, readNodeTimeSaved, familyCounts, isoWeek, TIME_RULE,
   type TimeSaved, type NodeTimeSaved, type NodeFamilyTime,

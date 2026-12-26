@@ -46,7 +46,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { encrypt, getEncryptionKey } from '../../src/services/encryption.js';
 import * as store from '../../src/services/ai/provider-store.js';
 import { writeAgentCap, writeAgentKey } from '../../src/services/agent/ai-keys.js';
-import { upsertExtensionInPlace } from '../../src/services/extension/upsert.js';
+import { upsertExtensionInPlace } from '../../src/services/extension/internal/upsert.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { setProviderModel } from '../../src/services/ai/provider-model.js';
 

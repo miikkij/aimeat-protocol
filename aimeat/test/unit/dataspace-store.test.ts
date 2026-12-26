@@ -2,7 +2,7 @@
  * @file test/unit/dataspace-store.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Where DSP negotiations and transfers are kept (services/dataspace/store.ts; plan
+ * @description Where DSP negotiations and transfers are kept (services/dataspace/internal/store.ts; plan
  *   doc-mvwxcas3dom3, D8.3), on a SQLite storage of its own: a record is made once, changed on its
  *   version, and a process that ended more than 90 days ago folds into the monthly archive and leaves
  *   the owner's keys, while a live one, a recent one and a finalised agreement still in force stay.
@@ -14,7 +14,7 @@ import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { negotiationPid, transferPid, newProcessHex, type NegotiationRecord, type TransferRecord } from '../../src/services/dataspace/contract.js';
-import { changeNegotiation, createNegotiation, createTransfer, liveProcessCount, readArchive, readNegotiation, sweepArchive } from '../../src/services/dataspace/store.js';
+import { changeNegotiation, createNegotiation, createTransfer, liveProcessCount, readArchive, readNegotiation, sweepArchive } from '../../src/services/dataspace/internal/store.js';
 
 const SQLITE_PATH = `./test/.dsp-store-${process.pid}.db`;
 const OWNER = 'alice@node-1';

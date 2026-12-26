@@ -22,7 +22,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { ATELIER_SIZE_MATRIX, OWED_BY_LEVEL } from '../../src/services/app/publish-finish.js';
-import { buildPublishNextSteps, documentSteps } from '../../src/services/app/publish-next-steps.js';
+import { buildPublishNextSteps, documentSteps } from '../../src/services/app/internal/publish-next-steps.js';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';
 import { APPDEV_HANDBOOK } from '../../src/services/handbooks/internal/appdev.js';
 import { BUILTIN_SKILLS } from '../../src/data/builtin-skills.js';

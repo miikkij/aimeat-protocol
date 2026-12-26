@@ -33,7 +33,7 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import {
   cultivarOwner, listParts, partOf, partRecordKey, promisesRecordKey, readPromises, readText, textRecordKey,
   type CultivarDeps, type CultivarPart,
-} from './store.js';
+} from './internal/store.js';
 
 /** The start of the account a part names once the account that offered it was erased. No GHII starts so. */
 export const ERASED_OFFERER_PREFIX = 'erased:';

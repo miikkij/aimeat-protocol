@@ -2,7 +2,7 @@
  * @file test/unit/atelier-ornaments.test.ts
  * @description The ornaments registry (src/data/atelier-ornaments.ts), its twin in the Atelier kit
  *   (sdk-libs/atelier/ornament.js), the geometry the figures are drawn from (ornament-geo.js), and
- *   the Design Book's ornament kind (services/design-book/ornament.ts): the registry and the kit
+ *   the Design Book's ornament kind (services/design-book/internal/ornament.ts): the registry and the kit
  *   name the same figures with the same knobs and bounds, a body outside them is refused in words,
  *   a stored body keeps only what differs from the defaults, and the geometry measures what it says.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-ornaments.test.ts
@@ -18,7 +18,7 @@ import { ORNAMENT_SETS, ORNAMENT_SET_IDS } from '../../src/data/atelier-ornament
 import { LOOKS } from '../../src/data/atelier-looks.js';
 import { ORN_PARAMS, ORNAMENT_IDS as KIT_IDS, ORNAMENT_SET_IDS as KIT_SET_IDS, ornamentParams } from '../../src/static/sdk-libs/atelier/ornament.js';
 import { turtle, helix, line, rrect, helixLeaves } from '../../src/static/sdk-libs/atelier/ornament-geo.js';
-import { validateOrnamentBody, ornamentPreviewHtml, ornamentSnippet } from '../../src/services/design-book/ornament.js';
+import { validateOrnamentBody, ornamentPreviewHtml, ornamentSnippet } from '../../src/services/design-book/internal/ornament.js';
 import { validatePartInput } from '../../src/services/design-book/validate.js';
 
 describe('atelier-ornaments — the registry', () => {

@@ -38,8 +38,8 @@ import type { Storage } from '../../storage/interface.js';
 import { spendAssertionIdentity } from '../assertion-spend.js';
 import { authMethods, callbackOrigins, nodeParticipantId, staticParticipantFor, trustedIssuers, trustsNoReadableIssuer } from './settings.js';
 import { resolveDid, pickKey, type FetchJson } from './did-resolve.js';
-import { checkMembership } from './presentation.js';
-import type { FetchText } from './status-list.js';
+import { checkMembership } from './internal/presentation.js';
+import type { FetchText } from './internal/status-list.js';
 
 export interface Participant {
     id: string;

@@ -91,7 +91,7 @@ function PartsSection({ number, parts, waiting, onStatus, busy }) {
                   // The node's own sentence for why a run did not happen; a part with no tests says so in its mark.
                   ...(p.not_run && p.has_promises !== false ? [{ key: 'notrun', k: A('parts.notRunWhy'), v: p.not_run }] : []),
                   ...(p.urgent.length ? [{ key: 'urgent', k: A('parts.urgent'), v: p.urgent.map((u) => A('parts.urgentRow', { version: num(u.version), why: u.why })).join(' · ') }] : []),
-                  // Every app that holds a copy, by name: the operator sees them all (services/cultivar/users.ts).
+                  // Every app that holds a copy, by name: the operator sees them all (services/cultivar/internal/users.ts).
                   ...(p.used_by && p.used_by.apps.length ? [{ key: 'used', k: A('parts.usedBy'), v: p.used_by.apps.map((u) => `${u.app} (${u.version === null ? '?' : A('parts.usedVersion', { version: num(u.version) })})`).join(' · ') }] : []),
                 ]} />`}>
               <${Name} meta=${A(p.versions === 1 ? 'parts.versions_one' : 'parts.versions', { n: num(p.versions) }) + ' · ' + held}

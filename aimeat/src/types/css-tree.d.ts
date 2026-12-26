@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Types for the part of css-tree the Design Book's component bench calls
- *   (services/design-book/component-scan.ts). css-tree ships no types of its own, so this states the
+ *   (services/design-book/internal/component-scan.ts). css-tree ships no types of its own, so this states the
  *   calls and the nodes as the bench uses them: parse(), whose `children` are css-tree Lists the bench
  *   reads through toArray(); walk() with enter and leave; tokenize(); the token type numbers;
  *   ident.decode() and string.decode(). A node type the bench does not read is named in OtherNode,

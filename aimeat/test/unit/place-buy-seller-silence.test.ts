@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Two things the real-node test of buying from Get apps found (app catalogue task B5):
  *   a seller that refuses this AIMEAT gives its rows `state: 'unanswered'` and its refusal, asked again
- *   on the next read (services/packages/catalogue/place-buy.ts placeOffers), where the rows were left out
+ *   on the next read (services/packages/catalogue/internal/place-buy.ts placeOffers), where the rows were left out
  *   and the page said buying there comes later; and the card page names the package by its own name
  *   when the seller's operator gave the sale no title (package-sale-checkout.ts saleTitle).
  * @version-history
@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const saleRequest = vi.fn();
 vi.mock('../../src/services/packages/sale/package-sale-client.js', () => ({ saleRequest: (...a: unknown[]) => saleRequest(...a) }));
 
-const { placeOffers, forgetPlaceOffers } = await import('../../src/services/packages/catalogue/place-buy.js');
+const { placeOffers, forgetPlaceOffers } = await import('../../src/services/packages/catalogue/internal/place-buy.js');
 const { saleTitle } = await import('../../src/services/packages/sale/package-sale-checkout.js');
 
 const seller = { node_id: 'aimeat-test-001-shop', url: 'https://shop.example', public_key: 'k'.repeat(43) + '=' };

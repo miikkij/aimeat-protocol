@@ -44,8 +44,8 @@ import { RULES_KIND, MEMBERSHIP_KIND, signDocument, type NetworkRules, type Memb
 import { AGREEMENT_KIND, type NetworkAgreement } from '../../src/services/federation/network/agreement.js';
 import { NETWORK_GAII, saveMembership, type Membership } from '../../src/services/federation/network/store.js';
 import { acceptConnection } from '../../src/services/federation/network/member.js';
-import { NETWORK_VOUCH_KIND, type NetworkVouch } from '../../src/services/federation/anchor/documents.js';
-import { ANCHOR_NS, ceilingForMembership, networkCeiling, writeTrusted } from '../../src/services/federation/anchor/store.js';
+import { NETWORK_VOUCH_KIND, type NetworkVouch } from '../../src/services/federation/anchor/internal/documents.js';
+import { ANCHOR_NS, ceilingForMembership, networkCeiling, writeTrusted } from '../../src/services/federation/anchor/internal/store.js';
 import { syncAnchors } from '../../src/services/federation/anchor/operations.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

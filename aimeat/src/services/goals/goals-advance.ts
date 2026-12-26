@@ -37,9 +37,9 @@ import { materialiseAgentTask } from '../schedule/agent-task.js';
 import { UNCHANGED } from '../record-cas.js';
 import { LIVE_TASK_STATUSES } from '../../storage/types/agents-messaging.js';
 import { logEntry, readGoal, updateGoal, type GoalDeps } from './goals-store.js';
-import { isFree, mayTake, ownerAgents, type GoalAgent } from './goals-agents.js';
-import { claimWork, makeWork, appendWorks, endTasks, liveTaskIds } from './goals-work.js';
-import { runModelWork } from './goals-model.js';
+import { isFree, mayTake, ownerAgents, type GoalAgent } from './internal/goals-agents.js';
+import { claimWork, makeWork, appendWorks, endTasks, liveTaskIds } from './internal/goals-work.js';
+import { runModelWork } from './internal/goals-model.js';
 import { goalSettled, trackingCode, workSettled, type GoalLogEntry, type GoalRecord, type GoalWork } from './goals-types.js';
 
 /** Offered open work waits this long for an agent to take it before the first free one is given it. */

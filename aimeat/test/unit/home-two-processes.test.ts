@@ -20,7 +20,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { reloadPeers } from '../../src/services/federation/peer-reload.js';
 import { gatePeer } from '../../src/services/federation/peer-gate.js';
-import { HomeHub, type Standing } from '../../src/services/home-link/hub.js';
+import { HomeHub, type Standing } from '../../src/services/home-link/internal/hub.js';
 import { encodeJoinRequest, joinRequestText } from '../../src/services/home-link/contract.js';
 import { approveHomeComputer, listHomeComputers, settleHomePeers } from '../../src/services/home-link/ops.js';
 import type { CallerContext } from '../../src/services/caller-context.js';

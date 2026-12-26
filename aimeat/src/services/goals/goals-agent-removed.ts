@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the owner's goals (`agent-goals.<id>`) gave one agent, taken back when the agent is
- *   removed (services/agent/forget-agent-grants.ts). A goal names its agents by name and by GAII, and
+ *   removed (services/agent/internal/forget-agent-grants.ts). A goal names its agents by name and by GAII, and
  *   both pass to a new agent of the same name. Taken back:
  *     - the coordinator's place, with what the goal lets its coordinator do without asking
  *     - the substitute's place: the node's rules carry the goal instead

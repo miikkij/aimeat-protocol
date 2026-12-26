@@ -29,7 +29,7 @@
       "count": 1,
       "reason": "2026-12-23 (security review portion 36): the item id comes from a caller with no account, and one that does not parse names nothing; the caller of refOf refuses it with a 4xx, so it is not logged per request."
     },
-    "src/services/app-space/list-cursor.ts": {
+    "src/services/app-space/internal/list-cursor.ts": {
       "count": 1,
       "reason": "2026-12-22 (security review portion 30, F-cfdd119996): a list cursor the caller sends may be from another list or made up; the authenticated decryption then refuses it, and the list starts over as for any cursor it cannot read. The key is read before the try, so a storage failure still throws."
     },
@@ -61,7 +61,7 @@
       "count": 4,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/discovery/sources/designbook-source.ts": {
+    "src/services/discovery/internal/sources/designbook-source.ts": {
       "count": 4,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
@@ -213,7 +213,7 @@
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/app-space/adopt-sources.ts": {
+    "src/services/app-space/internal/adopt-sources.ts": {
       "count": 1,
       "reason": "Written 2026-12-09 (app space phase 5). decodeURIComponent of an address found in an app's page: a broken escape is text that names no file, and the address is left out of the adopt plan, which is the answer the caller gets."
     },
@@ -269,7 +269,7 @@
       "count": 1,
       "reason": "2026-12-24: the text of a join request comes from the address bar, so text that is not JSON is one of the ways it is malformed. The function answers null as for the other malformed shapes, and its caller refuses the request."
     },
-    "src/services/home-link/frames.ts": {
+    "src/services/home-link/internal/frames.ts": {
       "count": 1,
       "reason": "2026-12-24: a frame comes from the other end of a home computer's connection, so a header that is not JSON is a malformed frame. The function answers null as for a wrong length, and its caller handles it as a malformed frame."
     },
@@ -697,11 +697,11 @@
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/extension/fetch-decode.ts": {
+    "src/services/extension/internal/fetch-decode.ts": {
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/extension/notify.ts": {
+    "src/services/extension/internal/notify.ts": {
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },

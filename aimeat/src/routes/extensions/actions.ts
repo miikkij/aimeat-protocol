@@ -16,7 +16,7 @@
  *   2026-12-01 — The header X-AIMEAT-Purchases names the purchase ids a call presents; the run reads
  *     the paid ones of the gated app as ctx.caller.purchases (commerce/product-sale.ts).
  *   2026-11-21 — An agent's call of an action marked `decision: person` answers 202 with the approval
- *     request the person allows (services/extension/person-decision.ts); nothing ran.
+ *     request the person allows (services/extension/internal/person-decision.ts); nothing ran.
  *   2026-11-08 — A refusal the script named (EXTENSION_REFUSED) carries the script's code as
  *     error.details.reason (services/extension-access/script-refusal.ts).
  *   2026-11-01 — POST /v1/ext/:extName/:actionId takes a person registered to an app (an app party
@@ -183,7 +183,7 @@ export function registerExtensionActionRoutes(router: Router, config: AimeatConf
       res.status(out.status).json(out.keepMessage ? keepErrorMessage(body) : body);
       return;
     }
-    // The person's own decision, asked of the person: nothing ran (services/extension/person-decision.ts).
+    // The person's own decision, asked of the person: nothing ran (services/extension/internal/person-decision.ts).
     if (out.kind === 'awaiting') {
       res.status(202).json(success(config.nodeId, out.body, [
         { description: 'Read the request', method: 'GET', url: `/v1/publish-requests/${encodeURIComponent(String(out.body.request_id))}` },

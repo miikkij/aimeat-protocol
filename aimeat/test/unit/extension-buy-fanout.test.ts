@@ -42,7 +42,7 @@ vi.mock('../../src/services/extension/runtime.js', async (importOriginal) => {
     };
 });
 
-vi.mock('../../src/services/extension/purchase.js', () => ({
+vi.mock('../../src/services/extension/internal/purchase.js', () => ({
     buyForExtension: async (args: { runSellerAction: (run: unknown) => Promise<{ kind: string }> }) => {
         const out = await args.runSellerAction({
             extRef: 'seller', actionId: 'act', input: {},

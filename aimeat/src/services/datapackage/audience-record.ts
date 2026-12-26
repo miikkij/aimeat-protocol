@@ -122,7 +122,7 @@ interface AudienceRecord {
     descriptorUrl?: string;
     /** The tables of `current` and their sizes, from its descriptor (absent before 2026-12-14). */
     resources?: RecordedResource[];
-    /** What the history in the newest version that has one was made of (services/dataproduct/history.ts). */
+    /** What the history in the newest version that has one was made of (services/dataproduct/internal/history.ts). */
     history?: CollectedHistory;
 }
 

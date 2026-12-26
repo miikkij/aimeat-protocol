@@ -53,9 +53,9 @@ import { DATA_MAP_FORMS, type DataMapForm } from '../data-map/data-map-types.js'
 import {
     NAME_RE, isObject, oneOf, textOf, optionsOf, moreOf, timeProblem, hasParts, valueProblem, beforeProblem, placesOf, keyProblem, keysClash, actionOf,
     type FieldMore, type Json, type ModelAction, type ModelPlace, type ModelText,
-} from './data-model-types.js';
+} from './internal/data-model-types.js';
 
-export type { ModelAction, ModelPlace, ModelText } from './data-model-types.js';
+export type { ModelAction, ModelPlace, ModelText } from './internal/data-model-types.js';
 
 /** The id of the declaring script element. */
 export const MODEL_BLOCK_ID = 'aimeat-model';

@@ -82,16 +82,16 @@ import { peerText } from '../settle-code.js';
 import { ackFor, signWorkStep, type MoneyRow, type SettlementBody, type SettlementItem, type WorkStep } from './wire.js';
 import { sendWorkStep, stepOutcome, type StepSent } from './send.js';
 import { oldestOpenCalls } from '../member-act/open-calls.js';
-import { LATE_ROW_MS, flip, flipped, moneyNet, moneyNodes, moneyRowsAt, rowsBeyond, sameMoney, sameRows, sameSums } from './settlement-money.js';
+import { LATE_ROW_MS, flip, flipped, moneyNet, moneyNodes, moneyRowsAt, rowsBeyond, sameMoney, sameRows, sameSums } from './internal/settlement-money.js';
 import {
   MISMATCH_ITEMS, NAMED_ROWS, RECEIVED_PER_DAY, STATED_BACK_DAYS, claimPending, countReceived, dropPending, keepMismatch, keepPeriodState, keepRefused,
   keepRound, keepSettlement, keepStated, keptSettlement, lastRound, moneyOutside, pendingPeers, periodStated, proposedBody, readPending, readStated,
   settlementRecords, statedPeers, statedRecords,
   type KeptSettlement, type Mismatch, type NamedRow, type PendingProposal, type Rounds, type Stated,
-} from './settlement-records.js';
-import { DEFAULT_PERIOD_DAYS, StatementPlan, agreedTerms, noteLateRows, refusedPeriod } from './settlement-statements.js';
+} from './internal/settlement-records.js';
+import { DEFAULT_PERIOD_DAYS, StatementPlan, agreedTerms, noteLateRows, refusedPeriod } from './internal/settlement-statements.js';
 
-export { periodOf } from './settlement-money.js';
+export { periodOf } from './internal/settlement-money.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Answer = { status: number; body: unknown };

@@ -37,9 +37,9 @@ import { memberNodes } from '../federation/member-act/memberships.js';
 import { dropStaleFolders } from '../folder-share/lists.js';
 import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
-import { cataloguesOf, searchCatalogue } from './catalogues.js';
+import { cataloguesOf, searchCatalogue } from './internal/catalogues.js';
 import { cut, refuse, REUSE_LIMITS, type ReuseDeps, type ReuseItem, type ReuseResult } from './contract.js';
-import { bestFirst } from './find.js';
+import { bestFirst } from './internal/find.js';
 
 const WATCHES_MAX = 30;
 const DAYS = 180;

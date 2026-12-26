@@ -32,7 +32,7 @@
  *   VISIBLE TO THE PLACE'S MEMBERS. A skill installs as the owner's alone. A component may ask for
  *   more with `meta.skill.visibility: "organism"` and `meta.skill.organism: "<organism key>"`, the key
  *   of an organism its install bundle makes (the key a bundle agent names). The set install shares the
- *   skill with that organism's members once the organism exists (services/install/set-skills.ts), and
+ *   skill with that organism's members once the organism exists (services/install/internal/set-skills.ts), and
  *   the install approval says so (package-capabilities.ts). No other value is honoured, so a package
  *   never makes a skill public, and an update keeps whatever the owner chose since.
  * @structure skillComponentId · skillComponentContent · skillFilesOf · skillEncodingsOf · skillComponentName ·

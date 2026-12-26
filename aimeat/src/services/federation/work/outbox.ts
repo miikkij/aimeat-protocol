@@ -48,7 +48,7 @@ import { logger } from '../../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { ownPartyErased, signWorkStep, stepAfterErasure, withoutWords, type WorkStepBody } from './wire.js';
 import { sendWorkStep, stepOutcome } from './send.js';
-import { sendCopyHome } from '../member-account/copy-home.js';
+import { sendCopyHome } from '../member-account/internal/copy-home.js';
 
 export const OUTBOX_NS = 'federation-outbox';
 /** The home's records of forwarded calls whose end it does not know (member-act/open-calls.ts). */
@@ -194,7 +194,7 @@ async function purgeForwardedCalls(storage: Storage, who: ReadonlySet<string>, l
  * pseudonym is seen (security review portion 47, F-1a18e09b81).
  *
  * `writtenUpTo`: what is found by `identities` and was written later stays, because the name is free after
- * the commit and may have its next holder (services/owner/erasure-sweeps.ts lineAfterCommit). Null: the
+ * the commit and may have its next holder (services/owner/internal/erasure-sweeps.ts lineAfterCommit). Null: the
  * holder is not known, and nothing is found by name. Without it the name alone decides.
  */
 export async function purgeOutboxFor(storage: Storage, identities: string[], trackingCodes: Iterable<string> = [], writtenUpTo?: string | null): Promise<number> {

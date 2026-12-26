@@ -2,7 +2,7 @@
  * @file test/unit/extension-secret-https.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A vault secret goes to its bound host over https only (services/extension/ctx.ts
+ * @description A vault secret goes to its bound host over https only (services/extension/internal/ctx.ts
  *   refuseSecretOverClearText; F-22d920a3ae). The host binding compared only the host, so a script
  *   sent the person's credential to its bound host over plain http. A secret bound to a host and sent
  *   there over http is refused and leaves the request unsent; the same call over https goes out with
@@ -30,7 +30,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
   };
 });
 
-const { buildExtensionCtx } = await import('../../src/services/extension/ctx.js');
+const { buildExtensionCtx } = await import('../../src/services/extension/internal/ctx.js');
 const { encrypt } = await import('../../src/services/encryption.js');
 
 const KEY_HEX = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20';

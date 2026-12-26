@@ -18,7 +18,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { makeExtensionFiles } from '../../src/services/extension/files.js';
+import { makeExtensionFiles } from '../../src/services/extension/internal/files.js';
 import { loadConfig } from '../../src/config.js';
 import type { AimeatConfig } from '../../src/config.js';
 

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A proposed agent's permissions are counted by the connected crew runtime from its
- *   `crew.menu` (services/agent/proposal-scope-check.ts; crewfive recommendation 05).
+ *   `crew.menu` (services/agent/internal/proposal-scope-check.ts; crewfive recommendation 05).
  *
  *   The runtime here is the tunnel harness on a computer that says it runs crew definitions. It
  *   accepts every definition (`crew.validate`) and answers `crew.menu` the way crewaimeat 57bc663 does:

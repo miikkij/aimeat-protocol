@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A goal's model work hands the model only the records whose reach was checked, also when
- *   the goal changes between the check and the take (services/goals/goals-model.ts runModelWork;
+ *   the goal changes between the check and the take (services/goals/internal/goals-model.ts runModelWork;
  *   secaudit 2026-10-31 inv-21a).
  *
  *   runModelWork checks the records of the goal it read first (goals-model-reach.ts), then takes the
@@ -29,10 +29,10 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
-import { buildGoal } from '../../src/services/goals/goals-create.js';
+import { buildGoal } from '../../src/services/goals/internal/goals-create.js';
 import { createGoalRecord, readGoal, updateGoal, type GoalAccess } from '../../src/services/goals/goals-store.js';
 import { goalKey } from '../../src/services/goals/goals-types.js';
-import { runModelWork } from '../../src/services/goals/goals-model.js';
+import { runModelWork } from '../../src/services/goals/internal/goals-model.js';
 import { setActiveAiJobService, type AiJobService } from '../../src/services/ai-jobs/service.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

@@ -36,7 +36,7 @@
  *   v1.1.0 — 2026-11-04 — A change another process made runs nothing here (event-bus.ts origin rule;
  *     codebase analysis 2026-11-03, HA stage 2, e2-bus).
  */
-import type { SourceDeps } from './source-common.js';
+import type { SourceDeps } from './internal/source-common.js';
 import { onMemoryWrittenEvent, onChangeEvent, isRemoteEvent, WORKSPACE_DOMAIN_PREFIX, type ChangeEvent, type MemoryWriteEvent } from '../event-bus.js';
 import { addStorageFileListener } from '../stored-files/hooks.js';
 import { latestKey } from '../datapackage/contract.js';

@@ -39,7 +39,7 @@ import type { Storage } from '../../storage/interface.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { getMember, getMemberRow, accountOf, putCarryPlan, readCarryPlanVersion, normalizeAccess, normalizeSale, type AppCarryPlan } from './members.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
-import { saleRequestError, saleConflict } from './member-sale-rules.js';
+import { saleRequestError, saleConflict } from './internal/member-sale-rules.js';
 import { cancelSubscription } from '../../commerce/subscriptions.js';
 import { membershipExt } from '../../commerce/membership-sale.js';
 import { tokenOfThisApp } from './record-keys.js';

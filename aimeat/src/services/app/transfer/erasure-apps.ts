@@ -48,8 +48,8 @@ import { appKeySegment } from '../record-keys.js';
 import { appDocRecords } from '../../compliance/docs.js';
 import { erasurePlanOf, type ErasureChoice } from './erasure-plan.js';
 import { placeInCustody, custodyAccountOf } from './service.js';
-import { removeOffersOf, writeOffer } from './offers.js';
-import { sendTransferNotice } from './notices.js';
+import { removeOffersOf, writeOffer } from './internal/offers.js';
+import { sendTransferNotice } from './internal/notices.js';
 
 const HOLD_PREFIX = 'legalhold.';
 const CONSENT_PREFIX = 'legalconsent.';

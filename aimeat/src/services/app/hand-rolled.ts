@@ -24,7 +24,7 @@
  * @structure HAND_ROLLED_RULES · handRolledFindings(html) · handRolledLibraries(html)
  * @usage const hints = handRolledFindings(html);
  * @version-history
- *   2026-12-20 — Seven more rules from services/app/hand-rolled-more.ts: a file export or import of
+ *   2026-12-20 — Seven more rules from services/app/internal/hand-rolled-more.ts: a file export or import of
  *     its own, a record read and saved back with no version check, dates by hand, a word list of its own, a toast of its own
  *     beside the kit, code or fonts from an outside address the node serves, and a feedback field of
  *     its own. The first three of the second set fire beside the library when its call is not used. A
@@ -34,7 +34,7 @@
  *   2026-12-19 — handRolledLibraries: the libraries whose job a page does by hand, for the dependency
  *     map (toKind hand) and the count beside a library on the Libraries page.
  *   2026-12-17 — withoutStrings's reader moved to utils/quoted-runs.ts blankQuotedRuns by extraction,
- *     shared with services/extension/email.ts and services/provenance-embed/internal/pdf.ts (portion 24).
+ *     shared with services/extension/internal/email.ts and services/provenance-embed/internal/pdf.ts (portion 24).
  *   2026-12-17 — withoutStrings blanks the string literals in one pass; the pattern it replaces was
  *     quadratic on a script of unclosed escaped literals (secaudit 2026-12, portion 24, F-943ecf5717).
  *     Same output, exported for its unit test.
@@ -67,7 +67,7 @@ import { GENRE_BODIES } from '../../data/app-templates/genres.js';
 import { elementBodies, withoutBlockComments } from '../../utils/html-blocks.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 import { blankQuotedRuns } from '../../utils/quoted-runs.js';
-import { moreFindings } from './hand-rolled-more.js';
+import { moreFindings } from './internal/hand-rolled-more.js';
 
 const PITFALL = 'hand-rolled';
 

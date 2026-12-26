@@ -8,7 +8,7 @@
  *   WHY FROM A CHAT. An owner's AI chat is an agent (mcp/oauth.ts mints role agent), so an
  *   owner-in-person door is out of its reach. The owner can still settle a request by talking: an
  *   agent of theirs decides it here, under the rule device authorization already uses for a sibling
- *   agent (services/packages/install/package-install-request-policy.ts). It may approve only a request it did not
+ *   agent (services/packages/install/internal/package-install-request-policy.ts). It may approve only a request it did not
  *   file, and only when it holds every word the install needs; otherwise it is refused and told the
  *   owner can approve on their Notifications page. Declining it may do for any request but its own.
  *

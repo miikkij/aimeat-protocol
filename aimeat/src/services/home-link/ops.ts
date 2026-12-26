@@ -41,8 +41,8 @@ import { LIVENESS_RECOVERABLE, OPERATOR_PARKED, type PeerInfo } from '../federat
 import { notify } from '../notify.js';
 import { forgetPeerOriginForGood, listPeerOrigins, readPendingPeer, recordPeerOrigin } from '../peer/origin.js';
 import { computerNameOk, decodeJoinRequest, JOIN_WINDOW_MS, joinRequestText, type JoinRequest } from './contract.js';
-import type { HubDeps } from './hub.js';
-import { nameHeldHere, nameKnownElsewhere } from './known-names.js';
+import type { HubDeps } from './internal/hub.js';
+import { nameHeldHere, nameKnownElsewhere } from './internal/known-names.js';
 import { accessView, HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers, type HomeComputer } from './store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -213,7 +213,7 @@ export async function endHomeComputer(deps: HubDeps, nodeId: string, reason: str
 /**
  * The account is erased: its computers go. Read from the peers' origins, which outlive its records. A
  * computer allowed after `upTo` stays: it is the next holder's of the name
- * (services/owner/erasure-sweeps.ts lineAfterCommit).
+ * (services/owner/internal/erasure-sweeps.ts lineAfterCommit).
  */
 export async function forgetHomeComputersOf(deps: HubDeps, ownerGhii: string, upTo?: string): Promise<void> {
   for (const o of (await listPeerOrigins(deps.storage)).values()) {

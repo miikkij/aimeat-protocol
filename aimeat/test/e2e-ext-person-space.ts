@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An extension's own space in a person's memory, and the person's permission for anything
- *   else of theirs it uses (ctx.person; services/extension/person-data.ts, person-permission.ts).
+ *   else of theirs it uses (ctx.person; services/extension/internal/person-data.ts, person-permission.ts).
  *
  *   WHO IS HERE. alice and bob, two strangers who use carol's extension. carol, who made it and also
  *   sells one of its actions. dave, who later installs the extension's short name, and a second carol,

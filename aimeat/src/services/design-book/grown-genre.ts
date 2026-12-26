@@ -61,7 +61,7 @@ import { escapeHtml } from '../../utils/html-escape.js';
 import { resolveAppOwnerScope } from '../app/owner-scope.js';
 import { signInGateOf, accountAppReader } from '../app/read-gate.js';
 import type { AudienceAuth } from '../audience.js';
-import { DesignBookError } from './errors.js';
+import { DesignBookError } from './internal/errors.js';
 import { DesignBookReasons } from './reasons.js';
 
 export interface GrownGenreBody {

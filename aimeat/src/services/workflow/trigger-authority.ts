@@ -183,7 +183,7 @@ export async function clearRefusal(storage: Storage, nodeId: string, ownerGhii: 
   await editOpen(storage, nodeId, entries => entries.filter(e => !(e.ownerGhii === ownerGhii && e.workflowId === workflowId)));
 }
 
-/** An erased account's refusals go with it (services/owner/erasure-shared-records.ts). True when there were some. */
+/** An erased account's refusals go with it (services/owner/internal/erasure-shared-records.ts). True when there were some. */
 export async function forgetRefusalsOf(storage: Storage, nodeId: string, ownerGhii: string): Promise<boolean> {
   if (!(await readOpen(storage, nodeId)).some(e => e.ownerGhii === ownerGhii)) return false;
   await editOpen(storage, nodeId, entries => entries.filter(e => e.ownerGhii !== ownerGhii));

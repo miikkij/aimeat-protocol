@@ -35,7 +35,7 @@ import { servedAsPublic } from '../closed-node-level.js';
 import { appDisplayName, appOwnerName, splitAppRef } from '../app/app-ref.js';
 import { appToolManifestIds } from './manifest-hint.js';
 import { resolveToolManifestId } from './manifest-read.js';
-import { pickManifestTool } from './one-tool.js';
+import { pickManifestTool } from './internal/one-tool.js';
 
 /** Who reads: the caller's account name and the session it acts in (for the hidden-app rule). */
 export interface AppToolsReader {

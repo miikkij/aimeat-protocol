@@ -45,8 +45,8 @@ import { listOfferings, listOfferingsOf, type Offering } from '../exchange/marke
 import { dataListingRefusal } from '../data-intermediation/gate.js';
 import type { PartyRecord } from '../parties/contract.js';
 import { DSP_CONTEXT, DSP_PATH, PULL_FORMAT, datasetIdOf, offerIdOf, parseDatasetId, type OfferKind } from './contract.js';
-import { offerOf, type PricedTerms } from './policy.js';
-import { findParticipantParty, participantParties } from './participant.js';
+import { offerOf, type PricedTerms } from './internal/policy.js';
+import { findParticipantParty, participantParties } from './internal/participant.js';
 import { nodeParticipantId } from './settings.js';
 import type { Participant } from './verifier.js';
 

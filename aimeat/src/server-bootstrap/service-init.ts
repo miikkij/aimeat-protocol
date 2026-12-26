@@ -602,7 +602,7 @@ export async function initializeServices(
   // with the other core handlers above (services/packages/peer/package-upstream-refresh.ts).
   scheduler.registerCoreHandler('package-upstream-check', async () => {
     // The private packages the default repository serves this AIMEAT: what is new, ending or ended is
-    // told to the operators (services/packages/distribution/distribution-notices.ts).
+    // told to the operators (services/packages/distribution/internal/distribution-notices.ts).
     const { checkDistributedPackages, defaultRepository } = await import('../services/packages/catalogue/default-repository.js');
     const repo = defaultRepository(config);
     if (repo) await checkDistributedPackages({ storage, config });

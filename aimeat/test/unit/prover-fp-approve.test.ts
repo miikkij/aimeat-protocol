@@ -14,14 +14,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 type Reply = { ok: true } | { ok: false; error: string };
 let onSend: (type: string) => Promise<Reply> = async () => ({ ok: true });
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async (_c: unknown, _to: unknown, _url: string, body: Record<string, unknown>) => onSend(String(body['@type']))),
     later: (fn: () => Promise<unknown>) => { setTimeout(() => { fn().catch(() => undefined); }, 1); },
 }));
 const booked: string[] = [];
-vi.mock('../../src/services/dataspace/agreement.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/agreement.js')>()),
+vi.mock('../../src/services/dataspace/internal/agreement.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/agreement.js')>()),
     bookAgreementSale: vi.fn(async (_deps: unknown, n: { agreementId?: string }) => { booked.push(String(n.agreementId)); }),
 }));
 
@@ -35,11 +35,11 @@ import { publishPackage } from '../../src/services/datapackage/store.js';
 import { PARTIES_KEY, partyRefOf } from '../../src/services/parties/contract.js';
 import { changeParty } from '../../src/services/parties/store.js';
 import { datasetIdOf, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { changeNegotiation, readNegotiation } from '../../src/services/dataspace/store.js';
+import { changeNegotiation, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { approveNegotiation } from '../../src/services/dataspace/owner.js';
-import { dataspacePartyName, ensureParticipantParty } from '../../src/services/dataspace/participant.js';
-import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { dataspacePartyName, ensureParticipantParty } from '../../src/services/dataspace/internal/participant.js';
+import { PER_READ_BLOCK } from '../../src/services/dataspace/internal/policy.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'unit-fpapprove-001';

@@ -31,7 +31,7 @@
  *
  *   AND SO ARE THE WORDS. publish() and fail() write in the owner's storage, so a caller that does not
  *   hold storage:write and memory:write, the words POST /v1/datapackages asks, is refused with
- *   SCOPE_DENIED (`publishScopeAsk`, ../extension/caller-scope-ask.ts) before anything is stored.
+ *   SCOPE_DENIED (`publishScopeAsk`, ../extension/internal/caller-scope-ask.ts) before anything is stored.
  *
  *   THE VERSION KEEPS THE LABELS OF WHAT THE RUN READ. The rows cross by value, so the node cannot
  *   tell which read they came from; the run's label trail (./label-trail.ts) is recorded as the
@@ -48,7 +48,7 @@
  *   extension reads as the owner only for the owner in person, the owner's agents and an app the owner's
  *   account published: an app of another account and an ecosystem app read there too with the scopes
  *   their own grant holds, as ctx.files.read does (Jouni, 2026-12-25; callsOwnCode in
- *   ../extension/caller-scope-ask.ts). An unattended run calls only its owner's own extension
+ *   ../extension/internal/caller-scope-ask.ts). An unattended run calls only its owner's own extension
  *   (services/extension/system-run.ts), so it is not affected.
  * @structure makeExtensionDataPackage — the ctx.datapackage factory · callerPackageReader — whose rights
  *   an attended run reads with

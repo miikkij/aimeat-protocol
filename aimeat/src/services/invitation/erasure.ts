@@ -14,7 +14,7 @@
  *   The accept asks the same thing on its own (services/invitation/standing.ts), so an invitation this
  *   step missed does not open either.
  *   The erasure runs it twice: in its transaction, and once more after the commit with `sentUpTo`
- *   (services/owner/erasure-sweeps.ts), for an invitation that was being written beside it.
+ *   (services/owner/internal/erasure-sweeps.ts), for an invitation that was being written beside it.
  * @structure endInvitationsSentBy(storage, nodeId, name, sentUpTo?)
  * @usage const ended = await endInvitationsSentBy(storage, nodeId, name);   // the count, in the account erasure
  * @version-history

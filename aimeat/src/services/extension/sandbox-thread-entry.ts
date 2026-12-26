@@ -19,8 +19,8 @@
  */
 import { parentPort } from 'node:worker_threads';
 import { newQuickJSWASMModule, shouldInterruptAfterDeadline, type QuickJSContext } from 'quickjs-emscripten';
-import { createHostByteGate } from './host-byte-gate.js';
-import { registerAsyncHostFn, registerLogFn, type HostBridge, type LogBudget } from './host-bridge.js';
+import { createHostByteGate } from './internal/host-byte-gate.js';
+import { registerAsyncHostFn, registerLogFn, type HostBridge, type LogBudget } from './internal/host-bridge.js';
 import type { FromThread, LogLevel, SandboxJob, ToThread } from './sandbox-thread.js';
 
 /** The most WASM memory the last run of a waiting thread may leave behind; a module starts at 16 MB. */

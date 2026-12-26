@@ -58,7 +58,7 @@ import { takeLock } from '../../ephemeral-claims.js';
 import { sentNow, settlementRoom, settlementRefusalMessage } from '../../settlement-ceiling.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
 import { errorOf, linkRefusal, sendWorkStep } from './send.js';
-import { recordWorkUsage } from './usage.js';
+import { recordWorkUsage } from './internal/usage.js';
 import { periodOf, settlementTermsOf } from './settlement.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };

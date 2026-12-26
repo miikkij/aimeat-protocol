@@ -18,10 +18,10 @@ import { LOOKS } from '../../src/services/app-ui/registry.js';
 import { validateUiLayout } from '../../src/services/app-ui/validate.js';
 import { unservedFirstFamily } from '../../src/services/app-ui/signature-tokens.js';
 import { ratio, runMatrix } from '../../src/services/atelier-contrast.js';
-import { deriveBrandTokens } from '../../src/services/design-book/kit-brand.js';
+import { deriveBrandTokens } from '../../src/services/design-book/internal/kit-brand.js';
 import { kitPreviewHtml, kitSnippet, validateKitBody } from '../../src/services/design-book/kit.js';
-import { DesignBookError } from '../../src/services/design-book/errors.js';
-import { lookStage } from '../../src/services/design-book/preview-stages.js';
+import { DesignBookError } from '../../src/services/design-book/internal/errors.js';
+import { lookStage } from '../../src/services/design-book/internal/preview-stages.js';
 import { emitLooksCss } from '../../tools/build-atelier-looks.js';
 
 const FIVE = ['mappi', 'korostus', 'komento', 'vuosikertomus', 'konserni'];

@@ -23,7 +23,7 @@ import { z } from 'zod';
 import { AppToolPlanSchema } from '../../models/app-tool-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { MONEY_CURRENCIES } from '../../commerce/money.js';
-import type { OfferingPlan } from './action-pricing.js';
+import type { OfferingPlan } from './internal/action-pricing.js';
 
 export const MARKET_LIMITS = {
   /** Characters of one text. */

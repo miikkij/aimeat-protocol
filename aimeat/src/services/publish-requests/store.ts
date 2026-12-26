@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The publish request as a record: where it lives, how it is filed in front of the
  *   owner, and how it is settled and told to the one who asked (plan doc-mvcn6c7e4e5q, V4.3). The
- *   pattern is the package install request's (services/packages/install/package-install-request-store.ts).
+ *   pattern is the package install request's (services/packages/install/internal/package-install-request-store.ts).
  *
  *   ONE RECORD PER REQUEST, `publish.requests.<id>`, in the account's service namespace (records.ts): the
  *   decision endpoint reads who answers, the target and the change out of the record and carries it out,
@@ -40,7 +40,7 @@
  *   2026-12-22 — settleRequestsForRemovedAgent: the same settling for a removed agent, which throws, so
  *     the clearing of the agent knows what is left and the next start tries again.
  *   2026-12-22 — settleRequestsForRemovedTarget takes the kinds that give something to one agent, for a
- *     removed agent, and does not write to that agent's address (services/agent/forget-agent-grants.ts).
+ *     removed agent, and does not write to that agent's address (services/agent/internal/forget-agent-grants.ts).
  *   2026-12-22 — A request record is read and written through records.ts, in the account's service
  *     namespace: the owner could rewrite who answers it and what is approved (security review portion
  *     31, LEAD-publish-request-record). publishRequestKey is gone; PUBLISH_REQUEST_PREFIX is re-exported.
@@ -834,7 +834,7 @@ export async function settleRequestsForBinnedRecord(
  * apply-cortex.ts:applyCortexPublish:version-not-bound-to-manifest-or-reinstalled-libs).
  * Best-effort, as settleRequestsForBinnedRecord: the removal stays done either way.
  *
- * A removed agent settles the requests that would give it something (services/agent/forget-agent-grants.ts).
+ * A removed agent settles the requests that would give it something (services/agent/internal/forget-agent-grants.ts).
  * `gone` is that agent's GAII: a request it asked itself is settled without a message to it, because a
  * new agent of the same name has the same address. That clearing keeps a list of what failed, so it
  * calls settleRequestsForRemovedAgent, which throws.

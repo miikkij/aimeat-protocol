@@ -41,7 +41,7 @@ import { audienceProof } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { livePeersOf } from '../../peer/registry.js';
 import { relaySend } from '../network/relay-send.js';
-import { readPeerStatus } from '../peer-answer.js';
+import { readPeerStatus } from '../internal/peer-answer.js';
 import { readWorkStep, type WorkStep } from './wire.js';
 import { logger } from '../../../utils/logger.js';
 

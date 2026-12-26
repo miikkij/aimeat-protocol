@@ -11,8 +11,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const sent: Array<{ to: string; type: string }> = [];
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async (_c: unknown, to: { participantId: string }, _url: string, body: Record<string, unknown>) => {
         sent.push({ to: to.participantId, type: String(body['@type']) });
         return { ok: true };
@@ -25,7 +25,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { MAX_LIVE_PROCESSES, MAX_NEWCOMER_PROCESSES, datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
-import { createNegotiation, readArchive, readNegotiation } from '../../src/services/dataspace/store.js';
+import { createNegotiation, readArchive, readNegotiation } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import type { Participant } from '../../src/services/dataspace/verifier.js';
 

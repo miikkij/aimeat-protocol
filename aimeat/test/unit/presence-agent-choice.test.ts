@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { PRESENCE_CONFIG_KEY, PresenceTracker, presence, presenceViewer } from '../../src/services/presence.js';
-import { createAgentsSource } from '../../src/services/discovery/sources/agents-source.js';
+import { createAgentsSource } from '../../src/services/discovery/internal/sources/agents-source.js';
 import { appAgentInstances } from '../../src/services/app/agent-deploy.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AgentRecord, MemoryRecord, Storage } from '../../src/storage/interface.js';

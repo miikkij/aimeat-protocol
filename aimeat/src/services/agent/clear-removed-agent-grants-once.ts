@@ -73,7 +73,7 @@ import { PLACE_DEFAULT_KEY } from '../place-agent-scopes.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/records.js';
 import { WORKFLOW_CONSENT_PREFIX } from '../workflow/team-consent.js';
 import { RemovalOvertaken, type RemovalStep } from './clearing.js';
-import { forgetAgentGrants } from './forget-agent-grants.js';
+import { forgetAgentGrants } from './internal/forget-agent-grants.js';
 import { PROPOSAL_KEY_PREFIX } from './proposals.js';
 import { agentNamed, dropRemovals, noteLeftBehind, readRemovalEntries, runRemoval, type RemovalEntry } from './removal-entries.js';
 import { STOP_STATE_KEY } from './stop-state.js';
@@ -129,7 +129,7 @@ async function agentsWitnessed(storage: Storage, nodeId: string): Promise<string
 }
 
 /**
- * The account `ghii` is being erased (services/owner/erasure-agent-records.ts): run what its agents'
+ * The account `ghii` is being erased (services/owner/internal/erasure-agent-records.ts): run what its agents'
  * removals left, and take them off the list. Answers how many entries there were. Throws when a step fails
  * again: the entries stay then, and the erasure keeps the name reserved until its own retry.
  */

@@ -11,8 +11,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/services/dataspace/callbacks.js', async (orig) => ({
-    ...(await orig<typeof import('../../src/services/dataspace/callbacks.js')>()),
+vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
+    ...(await orig<typeof import('../../src/services/dataspace/internal/callbacks.js')>()),
     sendCallback: vi.fn(async () => ({ ok: true })),
     later: () => undefined,
 }));
@@ -23,7 +23,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { datasetIdOf, offerIdOf } from '../../src/services/dataspace/contract.js';
-import { listNegotiations } from '../../src/services/dataspace/store.js';
+import { listNegotiations } from '../../src/services/dataspace/internal/store.js';
 import { requestNegotiation } from '../../src/services/dataspace/negotiation.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 

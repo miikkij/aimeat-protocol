@@ -133,7 +133,7 @@ export async function listByAgent(storage: Storage, owner: string, agentName: st
 
 /**
  * Remove a removed agent's engagements, active and retired, in every workspace
- * (services/agent/forget-agent-grants.ts). They name the agent by an address a new agent of the same name
+ * (services/agent/internal/forget-agent-grants.ts). They name the agent by an address a new agent of the same name
  * has too: an active one put the new agent at work in the workspace, and a retired one kept the
  * workspace's records from it. With `before`, one written after that time stays.
  */

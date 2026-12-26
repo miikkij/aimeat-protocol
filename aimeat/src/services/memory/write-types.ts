@@ -25,7 +25,7 @@
  *     refusal codes TOO_MANY_REQUESTS and TOO_MANY_ITEMS (services/publish-requests/public-update.ts).
  *   2026-11-26 — The refusal code OPERATOR_SERVICE_PREFIX (services/operator-services/write-fence.ts).
  *   2026-11-21 — The refusal code PERSON_DECIDES (services/app-tools/decision-binding.ts).
- *   2026-11-21 — MemoryWriteWarning code APP_READS_OWNER_NAMESPACE (services/memory/write-shadow.ts).
+ *   2026-11-21 — MemoryWriteWarning code APP_READS_OWNER_NAMESPACE (services/memory/internal/write-shadow.ts).
  *   2026-11-04 — Moved verbatim from services/memory-write.ts (codebase analysis 2026-11-03, item C3).
  */
 import type { AimeatConfig } from '../../config.js';

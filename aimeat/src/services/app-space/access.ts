@@ -62,7 +62,7 @@ import { readAppDataMap } from '../data-map/data-map-store.js';
 import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
 import { isAppId } from '../../utils/app-id.js';
 import { isGEAI, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { touchSpace } from './touch.js';
+import { touchSpace } from './internal/touch.js';
 
 export type AppSpaceAct = 'read' | 'write' | 'delete' | 'promote' | 'usage';
 export type AppSpaceSide = 'live' | 'draft';

@@ -72,7 +72,7 @@ const STAY_VISIBLE = ['handle-both-auth-paths', 'namespace-rule', 'auth-pill-ove
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const moduleFile = (m: string): string | undefined =>
-  [join(ROOT, 'src', 'services', 'app', `${m}.ts`), join(ROOT, 'src', 'utils', `${m}.ts`)].find(existsSync);
+  [join(ROOT, 'src', 'services', 'app', `${m}.ts`), join(ROOT, 'src', 'services', 'app', 'internal', `${m}.ts`), join(ROOT, 'src', 'utils', `${m}.ts`)].find(existsSync);
 
 const lintConfig = { baseUrl: 'https://aimeat.io', port: 40050, appAssetProbe: false } as unknown as AimeatConfig;
 

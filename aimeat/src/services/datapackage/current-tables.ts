@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The tables of a package's newest version as its own producer reads them, to compare a
- *   new version with (services/dataproduct/shape.ts): each table's name and Table Schema, and whether a
+ *   new version with (services/dataproduct/internal/shape.ts): each table's name and Table Schema, and whether a
  *   column held any value. It answers names and types, never a row, and only the package's own producer
  *   asks, about a package of its own account, so no audience is asked here. Which version is the newest
  *   one is the service's own record, not the pointer file's word (./audience-record.ts).

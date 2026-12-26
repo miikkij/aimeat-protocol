@@ -18,7 +18,7 @@ import type { ConsentRecord, Storage } from '../../src/storage/interface.js';
 import { emailHashOf } from '../../src/services/owner/provisioning.js';
 import { takeInviteEmail, takeInviteEmailOnNode, takeMailSend, takeMailSendOnNode } from '../../src/services/account/limits.js';
 import { noticeWithdrawn } from '../../src/services/datapackage/share-notices.js';
-import { buildExtensionEmail } from '../../src/services/extension/email.js';
+import { buildExtensionEmail } from '../../src/services/extension/internal/email.js';
 import { sendMail } from '../../src/services/mail-gate.js';
 import type { EmailService } from '../../src/services/email.js';
 import { provideNodeService } from '../../src/services/node/context.js';

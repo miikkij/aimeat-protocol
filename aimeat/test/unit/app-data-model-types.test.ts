@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the node makes of the parts of a data model that hold more than one plain value: the check at
- *   publish (services/app/data-model-types.ts), the browser reading of the same block, what a change is called, the
+ *   publish (services/app/internal/data-model-types.ts), the browser reading of the same block, what a change is called, the
  *   app tools an AI reads and the data map. The two readings agree: every value the check takes as a default is one
  *   the page's own check (sdk-libs/data/model-fields.js) takes in a record.
  * @version-history

@@ -40,8 +40,8 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { MEMBERSHIP_KIND, RULES_KIND, signDocument, type MembershipCredential, type NetworkRules } from '../../src/services/federation/network/documents.js';
 import { saveMembership, type Membership } from '../../src/services/federation/network/store.js';
 import { acceptConnection } from '../../src/services/federation/network/member.js';
-import { ANCHOR_REVOCATIONS_KIND, NETWORK_VOUCH_KIND, type NetworkVouch } from '../../src/services/federation/anchor/documents.js';
-import { ANCHOR_NS, cappedForMembership, ceilingForMembership, networkVouchTier, readCache, writeTrusted } from '../../src/services/federation/anchor/store.js';
+import { ANCHOR_REVOCATIONS_KIND, NETWORK_VOUCH_KIND, type NetworkVouch } from '../../src/services/federation/anchor/internal/documents.js';
+import { ANCHOR_NS, cappedForMembership, ceilingForMembership, networkVouchTier, readCache, writeTrusted } from '../../src/services/federation/anchor/internal/store.js';
 import { anchorStatus, syncAnchors } from '../../src/services/federation/anchor/operations.js';
 
 type Keys = { publicKey: string; privateKey: string };

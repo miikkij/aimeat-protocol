@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-12-11 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { boundInboundConversationId } from '../../src/services/message/thread-binding.js';
+import { boundInboundConversationId } from '../../src/services/message/internal/thread-binding.js';
 import { conversationIdFor } from '../../src/utils/messaging.js';
 
 const LOCAL = 'aimeat-local-001-a';

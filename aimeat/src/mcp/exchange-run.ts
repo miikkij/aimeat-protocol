@@ -217,7 +217,7 @@ export function registerExchangeRunTools(
             if (!toolDef) return fail(`TOOL_NOT_FOUND: no tool "${tool}" on app "${ownerName}/${app}"`);
 
             // Checked against the tool's published schema BEFORE anything is metered, and every
-            // problem named at once (services/app/tool-input.ts).
+            // problem named at once (services/app/internal/tool-input.ts).
             const toolInput = applyLockedInput(toolDef, (input ?? {}) as Record<string, unknown>);
             const inputCheck = await checkAppToolInputOrRefuse({ storage, config }, {
                 ownerName, filename: app, tool: toolDef, input: toolInput, callerGaii,

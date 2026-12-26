@@ -35,7 +35,7 @@ import { readEntitlementForCall, type MeteredEntitlement } from '../metered/enti
 import { tasksFit } from '../metered/meter.js';
 import { getOffering } from './market.js';
 import { type AgentWork, newWorkId, putWork } from './work.js';
-import { OPEN_WORK_MAX, takeOpenPlace } from './work-open.js';
+import { OPEN_WORK_MAX, takeOpenPlace } from './internal/work-open.js';
 import { refuseWorkBetween } from '../work/parties.js';
 
 /** The longest note a consumer leaves the provider. */

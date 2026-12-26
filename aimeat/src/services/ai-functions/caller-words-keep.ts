@@ -46,7 +46,7 @@ import { functionRef, parseFunctionRef, withDefaults, type AiFunctionDefinition,
 import { functionRecords } from './store.js';
 import { readRuns, TRACE_DAYS, TRACE_MAX } from './internal/trace.js';
 
-/** What ctx.datapackage.publish asks its caller for (services/extension/caller-scope-ask.ts). */
+/** What ctx.datapackage.publish asks its caller for (services/extension/internal/caller-scope-ask.ts). */
 const PUBLISH = ['storage:write', 'memory:write'] as const;
 
 interface Account { name: string; ghii: string }

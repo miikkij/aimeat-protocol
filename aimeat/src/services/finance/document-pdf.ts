@@ -9,7 +9,7 @@
  *   (IBAN, BIC, reference, due date, amount, where a payer's eye looks for it) or the terms box of a
  *   quote. Standard Helvetica covers ä/ö (WinAnsi).
  *
- *   ONE LAYOUT. invoice-pdf.ts and quotes/quote-pdf.ts drew the same page twice, line for line; they
+ *   ONE LAYOUT. invoice-pdf.ts and quotes/internal/quote-pdf.ts drew the same page twice, line for line; they
  *   now say what goes on the page and this file draws it, in the same order with the same fonts, so a
  *   document renders to the same bytes it did before (a quote's acceptance is recorded against them).
  * @structure euros · percentLabel · quantityLabel · finDate · localDay · DocumentPdf · renderDocumentPdf
@@ -22,7 +22,7 @@
  *     Finnish and its bytes are unchanged.
  *   v1.1.0 — 2026-12-23 — The text box takes a title, for a credit note; without one the bytes are as before.
  *   v1.0.0 — 2026-12-06 — Initial: the layout and the formats moved out of invoice-pdf.ts and
- *     quotes/quote-pdf.ts, unchanged.
+ *     quotes/internal/quote-pdf.ts, unchanged.
  */
 import PDFDocument from 'pdfkit';
 import type { DocumentLang } from './seller-language.js';

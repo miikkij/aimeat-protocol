@@ -47,10 +47,10 @@ import { recordUsageCall } from '../../usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../../caller-facts.js';
 import { notify } from '../../notify.js';
 import { CALL_PREFIX, OUTBOX_NS } from '../work/outbox.js';
-import { PACED_TOOLS, settleForwardHold } from './pacing.js';
+import { PACED_TOOLS, settleForwardHold } from './internal/pacing.js';
 import { settleMoneyRoom, type MoneyCharge, type MoneyRoom } from './money.js';
 import { receiptQueryFields, receiptSchema, receiptSignedBy, type ActReceipt } from './wire.js';
-import { receiptPqValid } from './receipt-pq.js';
+import { receiptPqValid } from './internal/receipt-pq.js';
 
 /**
  * The longest the home keeps a hold for a call whose end it does not know, and asks for its receipt. What

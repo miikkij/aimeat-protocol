@@ -8,7 +8,7 @@
  */
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { DESIGN_BOOK_GEOMETRY_JS } from '../../src/services/design-book/measure.js';
+import { DESIGN_BOOK_GEOMETRY_JS } from '../../src/services/design-book/internal/measure.js';
 
 function probe({ width = 40, height = 40, text = false, fontSize = '16px', overflow = 'visible', left = 0, viewport = 390 } = {}) {
   const parent = {

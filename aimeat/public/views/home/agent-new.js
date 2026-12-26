@@ -27,7 +27,7 @@
  *     false) says so above the form, and names the tool permissions the proposing AI could not give
  *     (`scope_check.left_out`); approving sends the list the page showed (`seen_scopes`).
  *   v1.16.0 — 2026-12-20 — A waiting proposal whose crew definition no crew runtime checked
- *     (`def_check.checked` not true, services/agent/proposal-def-check.ts) says so above the form.
+ *     (`def_check.checked` not true, services/agent/internal/proposal-def-check.ts) says so above the form.
  *   v1.15.1 — 2026-12-20 — A computer whose program runs no crew definitions (`runs_crews: false`)
  *     says so under its name in the computer choice, since nothing there would start the agent
  *     (machineHint; wish-linux-koneen-k-ytt-notto-toimii-ohjeilla-crewaimeat-oikeudet).

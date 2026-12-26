@@ -2,8 +2,8 @@
  * @file test/unit/app-tool-input-guidance.test.ts
  * @description What a caller of an app tool is told so that the next call is the right one: the
  *   refusal lists every field the tool accepts with its type and limits and names the bound skill
- *   (services/app/tool-input.ts), a skill's written calls are held to the manifest at publish
- *   (services/skill/tool-fields.ts), one tool is read alone (services/app-tools/one-tool.ts), and an
+ *   (services/app/internal/tool-input.ts), a skill's written calls are held to the manifest at publish
+ *   (services/skill/tool-fields.ts), one tool is read alone (services/app-tools/internal/one-tool.ts), and an
  *   owner written `user:alice` names alice (services/app/app-ref.ts).
  *
  *   The schema is Lifecycle Central's claim_heartbeat as it stood on 2026-11-21, when an agent that
@@ -13,9 +13,9 @@
  *   v1.0.0 — 2026-11-21 — Initial (wish-app-ty-kalujen-skeemavirheet-ly-korjaa-kutsun-yhdell-yrityks).
  */
 import { describe, it, expect } from 'vitest';
-import { checkAppToolInput, describeAcceptedFields } from '../../src/services/app/tool-input.js';
+import { checkAppToolInput, describeAcceptedFields } from '../../src/services/app/internal/tool-input.js';
 import { callFieldsIn, skillToolFieldIssues } from '../../src/services/skill/tool-fields.js';
-import { pickManifestTool } from '../../src/services/app-tools/one-tool.js';
+import { pickManifestTool } from '../../src/services/app-tools/internal/one-tool.js';
 import { appOwnerName } from '../../src/services/app/app-ref.js';
 
 const HEARTBEAT = {
