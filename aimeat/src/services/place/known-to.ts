@@ -19,11 +19,13 @@
  *   gate) and the organism memory keys (services/place/namespace-access.ts).
  *   Services that take an organism id outside those three (a request body, an extension's call) ask it
  *   where they would say NOT_A_MEMBER.
- * @structure OrganismAsker · ORGANISM_NOT_FOUND · knownOrganism(storage, id, who) → the organism or null ·
+ * @structure OrganismAsker · ORGANISM_NOT_FOUND · hasRelation(storage, organism, id, who) ·
+ *   knownOrganism(storage, id, who) → the organism or null ·
  *   barredKnownAgent(storage, id, who)
  * @usage const organism = await knownOrganism(storage, id, { principal, owner, auth: req.auth });
  *   if (!organism) return notFound();   // hidden and missing are one answer
  * @version-history
+ *   2026-12-26 — hasRelation is a function of its own: a workspace in a public organism asks it too (workspace-known.ts).
  *   2026-12-26 — A caller given without its session is asked for the operator by its identity: the
  *     operator who reads another account's workspace meets the organism's own refusal again.
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).
@@ -45,23 +47,26 @@ export interface OrganismAsker {
 }
 
 /**
- * The organism when the caller may know of it, else null, whether it exists or not. The membership,
- * the join requests and the operator question are read for a missing organism as well, so the two
- * nulls cost the same reads.
+ * Whether the caller has any relation to the organism (the header says which), public or private. The
+ * membership, the join requests and the operator question are read for a missing organism as well, so
+ * the two refusals cost the same reads.
  */
-export async function knownOrganism(storage: Storage, organismId: string, who: OrganismAsker): Promise<OrganismRecord | null> {
-  const organism = await storage.getOrganism(organismId);
-  if (organism && organism.visibility !== 'private') return organism;
+export async function hasRelation(storage: Storage, organism: OrganismRecord | null, organismId: string, who: OrganismAsker): Promise<boolean> {
   const owner = who.owner || '';
-  if (organism && owner && (isOrganismOwner(organism, owner) || organism.admins.includes(owner) || organism.members.includes(owner))) return organism;
-  if (organism && who.principal && organism.agentGaiis.includes(who.principal)) return organism;
+  if (organism && owner && (isOrganismOwner(organism, owner) || organism.admins.includes(owner) || organism.members.includes(owner))) return true;
+  if (organism && who.principal && organism.agentGaiis.includes(who.principal)) return true;
   const [membership, requests] = await Promise.all([
     owner ? storage.getMembership(organismId, owner) : null,
     owner ? storage.listJoinRequests(organismId) : [],
   ]);
-  const related = !!membership || requests.some(r => r.ghii === owner);
-  if (related || await actsForOperatorAccount(storage, who.auth, who)) return organism;
-  return null;
+  return !!membership || requests.some(r => r.ghii === owner) || await actsForOperatorAccount(storage, who.auth, who);
+}
+
+/** The organism when the caller may know of it, else null, whether it exists or not. */
+export async function knownOrganism(storage: Storage, organismId: string, who: OrganismAsker): Promise<OrganismRecord | null> {
+  const organism = await storage.getOrganism(organismId);
+  if (organism && organism.visibility !== 'private') return organism;
+  return await hasRelation(storage, organism, organismId, who) ? organism : null;
 }
 
 /**

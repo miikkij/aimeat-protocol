@@ -34,6 +34,7 @@
  *   const res = await appendToDocument({ storage, config }, caller,
  *     { organismId, wsId, space: 'notes', id: 'doc-x', markdown: '## Found\n\n…' });
  * @version-history
+ *   2026-12-26 — A person outside the organism meets every refusal as a missing workspace (place/workspace-known.ts).
  *   2026-12-25 — An edit of an archived document answers ARCHIVED, no longer NOT_FOUND (security review
  *     portion 59, coherence C1).
  *   2026-12-23 — A section refusal names no heading of a document held from the caller (security review
@@ -71,6 +72,7 @@ import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../../stor
 import { riskReaderOf } from '../../content/risk-read.js';
 import { heldRecords } from '../../content/risk-titles.js';
 import { checkOrganismNamespaceAccess } from '../../place/namespace-access.js';
+import { knownWorkspace, workspaceMissingText } from '../../place/workspace-known.js';
 import { readWorkspaceManifest } from '../meta.js';
 import { resolveSpace, type WriteObjectType } from '../write-items.js';
 import { archivedRefusal } from './write-guards.js';
@@ -252,14 +254,25 @@ async function editDocument(
     deps: DocEditDeps, caller: DocEditCaller, target: EditTarget,
     apply: (current: string) => { markdown: string; section?: string },
 ): Promise<DocEditResult> {
+    try {
+        return await editKnownDocument(deps, caller, target, apply);
+    } catch (err) {
+        if (!(err instanceof WorkspaceDocError) || await knownWorkspace(deps.storage, deps.config, target.organismId, target.wsId, caller)) throw err;
+        throw new WorkspaceDocError('WS_NOT_FOUND', 404, workspaceMissingText(target.wsId));
+    }
+}
+
+async function editKnownDocument(
+    deps: DocEditDeps, caller: DocEditCaller, target: EditTarget,
+    apply: (current: string) => { markdown: string; section?: string },
+): Promise<DocEditResult> {
     const { storage, config } = deps;
     const root = `organism.${target.organismId}.w.${target.wsId}`;
 
     // 1. The space.
     const manifest = await readWorkspaceManifest(storage, target.organismId, target.wsId, config.nodeId);
     if (!manifest) {
-        throw new WorkspaceDocError('WS_NOT_FOUND', 404,
-            `No manifest for workspace ${target.wsId} — an empty workspace, the wrong id, or no access to it.`);
+        throw new WorkspaceDocError('WS_NOT_FOUND', 404, workspaceMissingText(target.wsId));
     }
     const space = resolveSpace(target.space, (manifest.objectTypes ?? []) as WriteObjectType[], undefined,
         { organismId: target.organismId, ws: target.wsId });

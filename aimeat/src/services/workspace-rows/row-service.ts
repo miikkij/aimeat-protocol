@@ -34,6 +34,8 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-26 — openSpace: a person outside the organism meets every refusal of a row space as a missing
+ *     workspace (place/workspace-known.ts); the refusal named the workspace and could list its row spaces.
  *   2026-12-25 — A row read in a private organism the caller has no relation to answers as in a missing one
  *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-25 — appendRows takes `expectedUpdatedAt` on a row: the write goes in only when the row still holds
@@ -168,7 +170,7 @@ import { agentActHold } from '../place/agent-policy.js';
 import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
 import { withRisk } from '../content/risk-read.js';
 import { markWrittenRows, riskOfRows } from './row-risk.js';
-import { knownOrganism } from '../place/known-to.js';
+import { knownWorkspace, workspaceMissingText } from '../place/workspace-known.js';
 import type { ContentRisk } from '../content/risk-types.js';
 
 export { WorkspaceRowError } from './row-space.js';
@@ -415,7 +417,6 @@ async function requireWorkspaceRead(
     deps.storage, deps.config, organism, caller.principal, caller.owner, caller.identity, wsId,
   );
   if (!decision.canRead) {
-    if (!(await knownOrganism(deps.storage, organismId, caller))) throw new WorkspaceRowError('NOT_FOUND', 404, `No organism "${organismId}".`);
     throw new WorkspaceRowError('ACCESS_DENIED', 403,
       'You may not read this workspace. Its creator, or an admin of this organism, gives you a viewer or contributor grant.');
   }
@@ -485,10 +486,26 @@ async function loadSpace(
 ): Promise<RowSpace> {
   const manifest = await readWorkspaceManifest(deps.storage, organismId, wsId, deps.config.nodeId);
   if (!manifest) {
-    throw new WorkspaceRowError('WS_NOT_FOUND', 404,
-      `No manifest for workspace ${wsId} — an empty workspace, the wrong id, or no access to it.`);
+    throw new WorkspaceRowError('WS_NOT_FOUND', 404, workspaceMissingText(wsId));
   }
   return resolveRowSpace(manifest.objectTypes as RowObjectType[] | undefined, space);
+}
+
+/**
+ * The space, for a caller every gate lets through. Every refusal on the way, the one that lists the
+ * workspace's row spaces included, is that of a missing workspace for a person who may not know of it.
+ */
+async function openSpace(
+  deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, name: string, mode: 'read' | 'write',
+): Promise<RowSpace> {
+  try {
+    const space = await loadSpace(deps, organismId, wsId, name);
+    await gate(deps, caller, organismId, wsId, space, mode);
+    return space;
+  } catch (err) {
+    if (!(err instanceof WorkspaceRowError) || await knownWorkspace(deps.storage, deps.config, organismId, wsId, caller)) throw err;
+    throw new WorkspaceRowError('WS_NOT_FOUND', 404, workspaceMissingText(wsId));
+  }
 }
 
 /** What leaves the service. The surrogate id and the column positions are ours, not the caller's. */
@@ -543,8 +560,7 @@ export async function appendRows(
       `${input.rows.length} rows in one call; the cap is ${MAX_APPEND_BATCH}. Send them in batches of ${MAX_APPEND_BATCH}.`);
   }
 
-  const space = await loadSpace(deps, organismId, wsId, input.space);
-  await gate(deps, caller, organismId, wsId, space, 'write');
+  const space = await openSpace(deps, caller, organismId, wsId, input.space, 'write');
 
   const now = new Date().toISOString();
   const maxRowBytes = config.wsRowsMaxRowKb * 1024;
@@ -659,8 +675,7 @@ export interface ReadRowsInput {
 export async function readRows(
   deps: RowServiceDeps, caller: RowCaller, input: ReadRowsInput,
 ): Promise<ReadRowsResult> {
-  const space = await loadSpace(deps, input.organismId, input.wsId, input.space);
-  await gate(deps, caller, input.organismId, input.wsId, space, 'read');
+  const space = await openSpace(deps, caller, input.organismId, input.wsId, input.space, 'read');
 
   const cols = columnsForWhere(space, input.where);
   const page = await deps.storage.listWorkspaceRows({
@@ -708,8 +723,7 @@ export async function readRow(
   deps: RowServiceDeps, caller: RowCaller,
   organismId: string, wsId: string, spaceName: string, rowId: string, reader: ContentReader,
 ): Promise<ReadRowsResult['rows'][number]> {
-  const space = await loadSpace(deps, organismId, wsId, spaceName);
-  await gate(deps, caller, organismId, wsId, space, 'read');
+  const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'read');
   const stored = await deps.storage.getWorkspaceRow(organismId, wsId, space.namespace, rowId);
   // A row this reader may not see answers as an absent one.
   const [row] = stored ? await reader.show([stored], () => rowTarget(organismId, wsId, space.namespace, rowId)) : [];
@@ -745,8 +759,7 @@ export async function deleteRow(
   deps: RowServiceDeps, caller: RowCaller,
   organismId: string, wsId: string, spaceName: string, rowId: string,
 ): Promise<void> {
-  const space = await loadSpace(deps, organismId, wsId, spaceName);
-  await gate(deps, caller, organismId, wsId, space, 'write');
+  const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'write');
   if (!(await deps.storage.getWorkspaceRow(organismId, wsId, space.namespace, rowId))) throw new WorkspaceRowError('NOT_FOUND', 404, `No row "${rowId}" in ${space.name}.`);
   await teamRowGate(deps, caller, organismId, wsId, space.namespace, `row ${rowId}`);
   const removed = await deps.storage.deleteWorkspaceRow(organismId, wsId, space.namespace, rowId);
@@ -765,8 +778,7 @@ export async function deleteRowsBefore(
   deps: RowServiceDeps, caller: RowCaller,
   organismId: string, wsId: string, spaceName: string, before: string,
 ): Promise<number> {
-  const space = await loadSpace(deps, organismId, wsId, spaceName);
-  await gate(deps, caller, organismId, wsId, space, 'write');
+  const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'write');
   const cutoff = isoOr(before, 'before', '');
   if (!cutoff) {
     throw new WorkspaceRowError('INVALID_ROW', 400, 'Name the cutoff as an ISO 8601 timestamp in `before`.');
@@ -794,8 +806,7 @@ export async function listRowRevisions(
   deps: RowServiceDeps, caller: RowCaller,
   organismId: string, wsId: string, spaceName: string, rowId: string, reader: ContentReader,
 ): Promise<{ space: string; rowId: string; revisions: RowRevisionView[] }> {
-  const space = await loadSpace(deps, organismId, wsId, spaceName);
-  await gate(deps, caller, organismId, wsId, space, 'write');
+  const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'write');
   const kept = await deps.storage.listWorkspaceRowRevisions(organismId, wsId, space.namespace, rowId);
   const shown = await reader.show(kept, v => rowTarget(organismId, wsId, space.namespace, v.rowId));
   return { space: space.name, rowId, revisions: shown.map(publicRevision) };
@@ -811,8 +822,7 @@ export async function restoreRowRevision(
   organismId: string, wsId: string, spaceName: string, rowId: string, revisionId: string, reader: ContentReader,
 ): Promise<{ rowId: string; restored: string; revisionKept: boolean }> {
   const { storage, config } = deps;
-  const space = await loadSpace(deps, organismId, wsId, spaceName);
-  await gate(deps, caller, organismId, wsId, space, 'write');
+  const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'write');
   const stored = await storage.getWorkspaceRowRevision(organismId, wsId, space.namespace, revisionId);
   const [rev] = stored && stored.rowId === rowId
     ? await reader.show([stored], v => rowTarget(organismId, wsId, space.namespace, v.rowId)) : [];
@@ -854,8 +864,7 @@ export async function spaceStats(
   deps: RowServiceDeps, caller: RowCaller,
   organismId: string, wsId: string, spaceName: string,
 ): Promise<WorkspaceRowStats> {
-  const space = await loadSpace(deps, organismId, wsId, spaceName);
-  await gate(deps, caller, organismId, wsId, space, 'read');
+  const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'read');
   const [stats] = await deps.storage.workspaceRowStats(organismId, wsId, space.namespace);
   return stats ?? {
     namespace: space.namespace, rows: 0, bytes: 0, oldest: null, newest: null, lastWriteAt: null,
