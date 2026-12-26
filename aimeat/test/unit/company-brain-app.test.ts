@@ -12,6 +12,7 @@
  * @structure the page stub · findings · which workspace is opened · the escape helper of every package app
  * @usage pnpm exec vitest run test/unit/company-brain-app.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-26 - The links to the node's own pages name the node's address.
  *   v1.0.0 - 2026-12-26 - Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -51,6 +52,10 @@ interface Node {
     places: Record<string, { name: string; brain?: string }>;
     brain?: Record<string, unknown>;
     findings?: Array<Record<string, unknown>>;
+    /** The sources the caretaker answers with. */
+    sources?: Array<Record<string, unknown>>;
+    /** The node's own address, as the served libraries get it. */
+    baseUrl?: string;
 }
 
 /** Open the page as its owner. Answers what is on the page, and what the page read and wrote. */
@@ -74,7 +79,7 @@ async function openApp(node: Node) {
             async create() { calls.push('create'); return { id: 'org-new' }; }, async createWorkspace() { return { ws: 'ws-new' }; },
         },
         brain: {
-            state: async () => ({ ok: true, brain: node.brain ?? null, sources: [], report: null }),
+            state: async () => ({ ok: true, brain: node.brain ?? null, sources: node.sources ?? [], report: null }),
             configure: async (_s: unknown, o: Record<string, unknown>) => { calls.push(`configure ${o.org} ${o.ws}`); },
             putSource: async () => ({ ok: true }), staleness: () => 'fresh',
         },
@@ -85,7 +90,7 @@ async function openApp(node: Node) {
             return url.startsWith('/v1/companies') ? { data: { companies: node.companies } } : { data: { schedules: [] } };
         },
     };
-    vm.runInNewContext(SCRIPT, { document, AIMEAT, window: { AIMEAT }, location: { hostname: 'acme.co.example.test' }, navigator: { language: 'en' }, console, setTimeout, Date });
+    vm.runInNewContext(SCRIPT, { document, AIMEAT, window: { AIMEAT, ...(node.baseUrl ? { __AIMEAT_SDK_CFG__: { nodeId: 'n', baseUrl: node.baseUrl } } : {}) }, location: { hostname: 'acme.co.example.test' }, navigator: { language: 'en' }, console, setTimeout, Date });
     const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => { setImmediate(r); }); };
     await settle();
     return {
@@ -184,6 +189,26 @@ describe('company brain: the workspace of this company, and no other', () => {
         const app = await openApp({ companies: [ACME, { id: 'co-b', slug: 'b', name: 'B', organismId: 'org-b' }], places: others });
         expect(app.html()).toContain('do-setup');
         expect(app.calls).not.toContain('workspaces org-b');
+    });
+});
+
+describe('company brain: a link to a page of the node names the node', () => {
+    // The app runs at an address of its own, where a relative link stays and nobody is signed in to the profile.
+    const profileLinks = (html: string) => tags(html).filter((el) => el.name === 'a').map((el) => el.attrs.href).filter((href) => href?.includes('/v1/profile'));
+    const linked = [{ ...ACME, organismId: 'org-a' }];
+    const baseUrl = 'https://node.example.test/';
+
+    it('from the first visit, from a memory that does not open, and from a connected account', async () => {
+        const first = await openApp({ companies: [], places: {}, baseUrl });
+        const closed = await openApp({ companies: linked, places: {}, baseUrl });
+        const open = await openApp({ companies: linked, places: { 'org-a': { name: 'Acme', brain: 'ws-a' } }, baseUrl, sources: [{ id: 's1', kind: 'connection', feeds: 'mail' }] });
+        expect(profileLinks(first.html())).toEqual(['https://node.example.test/v1/profile?tab=companies']);
+        expect(profileLinks(closed.html())).toEqual(['https://node.example.test/v1/profile?tab=companies']);
+        expect(profileLinks(open.html())).toEqual(['https://node.example.test/v1/profile?tab=access']);
+    });
+
+    it('stays on the page\'s own address when the node named none', async () => {
+        expect(profileLinks((await openApp({ companies: linked, places: {} })).html())).toEqual(['/v1/profile?tab=companies']);
     });
 });
 

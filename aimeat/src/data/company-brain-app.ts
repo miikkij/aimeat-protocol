@@ -49,7 +49,8 @@ entry: index.html
   @version-history
     v1.2.1 - 2026-12-26 - What a record holds is text also inside an attribute, and a finding's address is a
       link only when it is a web address. A company opens the brain of its own shared place; one found
-      elsewhere is opened after the person says it is this company's (app-brain-space.js).
+      elsewhere is opened after the person says it is this company's (app-brain-space.js). The links to
+      the profile open the node's own page, where the person is signed in.
     v1.2.0 - 2026-12-23 - A refused source, a refused check and a register that could not be read say why,
       in the page's language, from the refusal's code. Before, a refusal showed nothing.
     v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish (app-brain-words.js), with a language button.
@@ -126,6 +127,11 @@ ${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null
       if (!/^https?:\\/\\//i.test(String(url).trim())) return esc(url);
       return '<a class="link" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + esc(url) + '</a>';
     }
+    /** The address of a page of the node. The app runs at an address of its own, where a relative link would stay. */
+    function nodePage(path) {
+      var cfg = window.__AIMEAT_SDK_CFG__;
+      return esc(String((cfg && cfg.baseUrl) || '').replace(/\\/+$/, '') + path);
+    }
     function app() { return $('app'); }
     function say(html) { app().innerHTML = html; }
     function today() { return new Date().toISOString().slice(0, 10); }
@@ -188,7 +194,7 @@ ${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null
     function renderNoCompany() {
       say('<h2 class="text-lg font-bold mb-2">' + h('noCoTitle') + '</h2>' +
         '<p class="opacity-70 mb-3">' + h('noCoText') + '</p>' +
-        '<a class="btn btn-primary px-4" href="/v1/profile?tab=companies" target="_top">' + h('noCoButton') + '</a>');
+        '<a class="btn btn-primary px-4" href="' + nodePage('/v1/profile?tab=companies') + '" target="_top">' + h('noCoButton') + '</a>');
     }
 
     function renderPickCompany() {
@@ -575,7 +581,7 @@ ${BRAIN_SPACE}    function manifest(name) {
               // reading the list. Rather than guess, point at the place that knows.
               if (s.kind === 'connection') {
                 return '<div class="text-xs mt-0.5 opacity-60">' + h('connected') + ' ' +
-                  '<a class="link" target="_top" href="/v1/profile?tab=access">' + h('connectedLink') + '</a>.</div>';
+                  '<a class="link" target="_top" href="' + nodePage('/v1/profile?tab=access') + '">' + h('connectedLink') + '</a>.</div>';
               }
               return '<div class="text-xs mt-0.5 opacity-60">' + h('byHand') + '</div>';
             })() + '</div>' +

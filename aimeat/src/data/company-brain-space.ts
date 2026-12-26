@@ -85,7 +85,7 @@ export const BRAIN_SPACE = `    // Which workspace is this company's brain. Writ
       say('<h2 class="text-lg font-bold mb-2">' + h('notReadTitle') + '</h2>' +
         '<p class="opacity-70 mb-3">' + h('notReadText') + '</p>' +
         '<button class="btn btn-primary px-4" id="try-again">' + h('tryAgain') + '</button> ' +
-        '<a class="btn btn-ghost px-4" href="/v1/profile?tab=companies" target="_top">' + h('openCompanies') + '</a>');
+        '<a class="btn btn-ghost px-4" href="' + nodePage('/v1/profile?tab=companies') + '" target="_top">' + h('openCompanies') + '</a>');
       $('try-again').onclick = function () { open(co); };
     }
 
