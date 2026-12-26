@@ -9,11 +9,13 @@
  * @structure openingToApi · operatorOpeningsList · ownerOpeningView
  * @usage res.json(success(nodeId, await operatorOpeningsList(ctx, { state: 'open' })));
  * @version-history
+ *   2026-12-26 — The list of trusted owners names only the accounts that an operator trusted (security review
+ *     portion 72, F-f94ca0f520).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { resolveAppUrls } from '../app/urls.js';
 import { logger } from '../../utils/logger.js';
-import { listOpenings, readOpening, readOpeners, activeOpeners, type OpeningCtx } from './opening-store.js';
+import { listOpenings, readOpening, readOpeners, openersInForce, type OpeningCtx } from './opening-store.js';
 import { openingMode, directOpening } from './opening-policy.js';
 import { REMIND_DAYS, type InternetOpening, type IntakeFormRef, type OpeningRequest } from './opening-types.js';
 
@@ -64,7 +66,7 @@ export async function operatorOpeningsList(ctx: OpeningCtx, input: { state?: unk
   })));
   const urls = await resolveAppUrls(ctx.config, ctx.storage, shown.map(o => ({ owner: o.owner, filename: o.filename })));
   const soon = new Date(now + ENDING_SOON_DAYS * 86_400_000).toISOString();
-  const openers = activeOpeners(await readOpeners(ctx));
+  const openers = await openersInForce(ctx, await readOpeners(ctx));
   return {
     mode: openingMode(ctx.config),
     max_days: ctx.config.appInternetOpeningMaxDays ?? 90,

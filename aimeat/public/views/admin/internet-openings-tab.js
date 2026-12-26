@@ -18,6 +18,7 @@
  *   internet-openings-tab.parts.js and internet-openings-tab.lists.js · AiAside · the writes (setting,
  *   decide, close, trust, untrust)
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A decision names the request that the page shows (security review portion 72).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { h } from 'preact';
@@ -107,7 +108,7 @@ export default function InternetOpeningsTab(props) {
   }, O('settingSaved'));
 
   const decide = (item, decision, note) => write(
-    () => decideInternetOpening(item.o.owner, item.o.app, { decision, note, which: item.which }),
+    () => decideInternetOpening(item.o.owner, item.o.app, { decision, note, which: item.which, requestedAt: item.req.requested_at }),
     O(decision === 'approve' ? 'approved' : 'declined', { app: item.o.app_name || item.o.app }),
   );
   const close = (o, reason) => write(() => closeInternetOpening(o.owner, o.app, reason), O('closed', { app: o.app_name || o.app }));

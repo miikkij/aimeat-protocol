@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-26 — Step name_bound_grants also removes the right to open apps to the internet without an
+ *     operator (security review portion 72, F-f94ca0f520).
  *   2026-12-26 — The steps device_auth, agent_enrolment_grants and agent_v2_* moved unchanged to
  *     erasure-agent-sign-ins.ts, because the file passed the 800-line limit.
  *   2026-12-26 — Step cultivar_parts: the person's Cultivar parts are deleted, or retired under a pseudonym
@@ -940,12 +942,12 @@ export async function eraseOwner(
       return n ? `package_records:${n}` : null;
     }, deletionLog, storage, failed);
 
-    // The operator's beneficiary approval, the accountant grants other owners gave the person, and the
-    // agreements naming the account as the counterparty's: kept by others, keyed by the released name
-    // (services/name-bound-grants-erasure.ts, secaudit2026oct26).
+    // The operator's beneficiary approval, the accountant grants other owners gave the person, the right to open
+    // apps without an operator, and the agreements naming the account as the counterparty's: kept by others,
+    // keyed by the released name (services/name-bound-grants-erasure.ts, secaudit2026oct26).
     await step('name_bound_grants', async () => {
       const c = await eraseNameBoundGrants({ storage, config }, name);
-      const n = c.approvals + c.accountantLists + c.agreements + c.functions + c.signatories;
+      const n = c.approvals + c.accountantLists + c.agreements + c.functions + c.signatories + c.openers;
       return n ? `name_bound_grants:${n}` : null;
     }, deletionLog, storage, failed);
 

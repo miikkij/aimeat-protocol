@@ -18,6 +18,7 @@
  * @structure internetOpeningRouter(config, storage)
  * @usage app.use(internetOpeningRouter(config, storage));
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A decision may name the request it is about, `requested_at` (security review portion 72).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { Router, type Response } from 'express';
@@ -84,10 +85,10 @@ export function internetOpeningRouter(config: AimeatConfig, storage: Storage): R
 
   router.post('/v1/admin/internet-openings/:owner/:filename/decision', requireAuth(), requireOperator(storage), async (req, res) => {
     const c = callerOf(req, config.nodeId, storage);
-    const body = (req.body ?? {}) as { decision?: unknown; note?: unknown; which?: unknown };
+    const body = (req.body ?? {}) as { decision?: unknown; note?: unknown; which?: unknown; requested_at?: unknown };
     const r = await decideOpening(ctx, await actorOf(c), {
       owner: localAccountName(req.params.owner as string), filename: req.params.filename as string,
-      decision: body.decision, note: body.note, which: body.which,
+      decision: body.decision, note: body.note, which: body.which, requestedAt: body.requested_at,
     });
     if (!r.ok) { refused(res, r); return; }
     res.json(success(config.nodeId, { decided: r.data.decided, opening: openingToApi(r.data.opening) }));

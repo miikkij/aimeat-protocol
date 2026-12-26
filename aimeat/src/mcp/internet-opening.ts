@@ -10,6 +10,7 @@
  * @structure registerInternetOpeningTools(mcp, storage, config, caller)
  * @usage import { registerInternetOpeningTools } from './internet-opening.js';
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A decision may name the request it is about, `requested_at` (security review portion 72).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -67,10 +68,10 @@ export function registerInternetOpeningTools(
     return text(await operatorOpeningsList(ctx, { state }));
   });
 
-  mcp.registerTool('aimeat_admin_internet_opening_decide', reg('aimeat_admin_internet_opening_decide'), async ({ owner, app, decision, note, which }) => {
+  mcp.registerTool('aimeat_admin_internet_opening_decide', reg('aimeat_admin_internet_opening_decide'), async ({ owner, app, decision, note, which, requested_at }) => {
     const c = caller();
     if (!(await c.operator())) return toolError('FORBIDDEN', OPERATOR_AGENT_REFUSAL);
-    const r = await decideOpening(ctx, await actorOf(c), { owner: localAccountName(String(owner)), filename: String(app), decision, note, which });
+    const r = await decideOpening(ctx, await actorOf(c), { owner: localAccountName(String(owner)), filename: String(app), decision, note, which, requestedAt: requested_at });
     if (!r.ok) return toolError(r.code, r.message);
     return text({ decided: r.data.decided, opening: openingToApi(r.data.opening) });
   });

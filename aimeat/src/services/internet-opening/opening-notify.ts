@@ -10,6 +10,8 @@
  * @structure notifyOperators · tellOperators · tellOwner · formsText
  * @usage await tellOperators(ctx, 'internet_opening_requested', opening, { reason });
  * @version-history
+ *   v1.0.2 — 2026-12-26 — The Approve button names the request that the notice is about, so it approves no
+ *     later one (security review portion 72, F-4f6c1f22be).
  *   v1.0.1 — 2026-11-16 — The owner's notice opens the app's details in the App Catalog, or the App Catalog when it names no app.
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
@@ -47,8 +49,11 @@ export async function tellOperators(ctx: OpeningCtx, type: OperatorNotice, o: In
     app, owner: o.owner, reason: o.request?.reason ?? o.reason, forms: formsText(o.request?.forms ?? o.forms),
     until: (o.until ?? '').slice(0, 10), by: o.owner, version: o.currentVersion ?? '', days: o.request?.days ?? o.days, ...vars,
   };
+  // The button approves the request this notice is about: a later one has a notice of its own.
+  const which = type === 'internet_opening_forms' ? 'forms' : 'request';
+  const about = which === 'forms' ? o.formsRequest : o.request;
   const decide: NotifAction[] = [
-    { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: `${doorOf(o)}/decision`, body: { decision: 'approve' }, style: 'primary' },
+    { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: `${doorOf(o)}/decision`, body: { decision: 'approve', which, ...(about ? { requested_at: about.at } : {}) }, style: 'primary' },
     { id: 'decline', label: 'Decline', kind: 'navigate', link: OPENINGS_PAGE },
   ];
   const close: NotifAction = { id: 'close', label: 'Close it', kind: 'api', method: 'POST', endpoint: `${doorOf(o)}/close`, body: { reason: 'Closed from the notification.' }, confirm: true, style: 'danger' };

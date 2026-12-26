@@ -12,6 +12,7 @@
  * @structure internetOpeningTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-26 — aimeat_admin_internet_opening_decide takes `requested_at` (security review portion 72).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.1 — 2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
@@ -73,7 +74,7 @@ export const internetOpeningTools = [
     },
     {
         name: 'aimeat_admin_internet_opening_decide',
-        description: 'Operator-only. Approve or decline what waits on one app\'s opening: the first opening, an extension of its end date, or intake forms a new version added (`which` "forms"; by default the opening or extension first). Approving the first opening opens the app and its declared forms at once, for the days asked. A decline needs `note`, which the owner reads. The owner is told either way, and the decision is recorded on their account. Answers NOTHING_TO_DECIDE when nothing waits. Same as POST /v1/admin/internet-openings/{owner}/{filename}/decision.',
+        description: 'Operator-only. Approve or decline what waits on one app\'s opening: the first opening, an extension of its end date, or intake forms a new version added (`which` "forms"; by default the opening or extension first). Approving the first opening opens the app and the forms the request shows at once, for the days asked; forms that a newer version declares wait as a forms request. A decline needs `note`, which the owner reads. The owner is told either way, and the decision is recorded on their account. Answers NOTHING_TO_DECIDE when nothing waits. Same as POST /v1/admin/internet-openings/{owner}/{filename}/decision.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Decide an Internet Opening', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -85,6 +86,7 @@ export const internetOpeningTools = [
             decision: { type: 'string', required: true, enum: ['approve', 'decline'], description: '"approve" or "decline".' },
             note: { type: 'string', description: 'The reason, for the owner. Required with "decline".' },
             which: { type: 'string', enum: ['request', 'forms'], description: '"request" for the opening or extension, "forms" for forms a new version added. Default: the opening or extension, else the forms.' },
+            requested_at: { type: 'string', description: 'The `requested_at` of the request you read and showed to the operator. The decision is refused with REQUEST_CHANGED when another request waits now. Send it always; without it the decision is about what waits at that moment.' },
         },
     },
     {

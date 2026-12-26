@@ -16,10 +16,12 @@
  * @structure domainsMode · attachUnder · readiness
  * @usage const under = await attachUnder(ctx, 'alice', false); // 'self' | 'operator' | 'trusted-opener' | null
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A trusted owner is the account that an operator trusted, not a later one with its
+ *     name (security review portion 72, F-f94ca0f520).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { signedInOnly } from '../../../config/visibility.js';
-import { readOpeners, activeOpeners } from '../../internet-opening/opening-store.js';
+import { mayOpenOnTheirOwn } from '../../internet-opening/opening-store.js';
 import type { DomainCtx } from '../store.js';
 
 export type DomainsMode = 'self' | 'operator' | 'off';
@@ -37,8 +39,7 @@ export async function attachUnder(ctx: DomainCtx, owner: string, isOperator: boo
   if (mode === 'self') return 'self';
   if (mode !== 'operator') return null;
   if (isOperator) return 'operator';
-  const trusted = activeOpeners(await readOpeners(ctx));
-  return trusted.some(t => t.owner === owner) ? 'trusted-opener' : null;
+  return await mayOpenOnTheirOwn(ctx, owner) ? 'trusted-opener' : null;
 }
 
 /** Whether this node can serve an app's own address, and what is missing when it cannot. */

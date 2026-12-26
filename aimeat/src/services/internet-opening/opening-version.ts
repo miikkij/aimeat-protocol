@@ -17,6 +17,8 @@
  * @structure onAppVersionPublished · sweepOpenings
  * @usage void onAppVersionPublished(ctx, { ownerName, filename, version, by, intake });
  * @version-history
+ *   2026-12-26 — The sweep leaves an opening that was approved after the sweep read it (security review
+ *     portion 72, F-0ceccabec0).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { emitChange } from '../event-bus.js';
@@ -86,7 +88,8 @@ export async function sweepOpenings(ctx: OpeningCtx, now: Date = new Date()): Pr
   const out = { closed: 0, reminded: 0, lapsed: 0, openersDropped: 0 };
   for (const o of await listOpenings(ctx)) {
     try {
-      const app = o.state === 'open' ? await ctx.storage.getApp(`${o.owner}@${ctx.config.nodeId}`, o.filename) : null;
+      // Not read for another state: an opening that is approved meanwhile keeps its app unknown here, and the next pass reads it.
+      const app = o.state === 'open' ? await ctx.storage.getApp(`${o.owner}@${ctx.config.nodeId}`, o.filename) : undefined;
       let notice: { type: 'internet_opening_closed' | 'internet_opening_reminder'; vars: Record<string, string> } | null = null;
       let counted: keyof typeof out | null = null;
       await updateOpening(ctx, o.owner, o.filename, (cur) => {
@@ -105,7 +108,7 @@ export async function sweepOpenings(ctx: OpeningCtx, now: Date = new Date()): Pr
           touched = true; counted = 'lapsed';
         }
         if (next.state === 'open') {
-          const gone = !app ? 'The app was deleted.' : app.operatorHidden ? 'An operator took the app down.' : null;
+          const gone = app === null ? 'The app was deleted.' : app?.operatorHidden ? 'An operator took the app down.' : null;
           if (gone || (next.until && next.until <= at)) {
             const reason = gone ?? 'The end date passed.';
             next = withEvent({ ...next, state: gone ? 'closed' : 'expired', closedAt: at, closeReason: reason, request: undefined, formsRequest: undefined },

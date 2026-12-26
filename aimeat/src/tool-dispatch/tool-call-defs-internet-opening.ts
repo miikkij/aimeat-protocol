@@ -8,6 +8,7 @@
  * @structure internetOpeningCliTools[]
  * @usage import { internetOpeningCliTools } from './tool-call-defs-internet-opening.js';
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A decision passes `requested_at` on (security review portion 72).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -60,8 +61,10 @@ export const internetOpeningCliTools: ConnectCliToolDefinition[] = [
     handler: ({ client }, input) => {
       const note = optionalString(input, 'note');
       const which = optionalString(input, 'which');
+      const requestedAt = optionalString(input, 'requested_at');
       return client.post(`/v1/admin/internet-openings/${enc(requiredString(input, 'owner'))}/${enc(requiredString(input, 'app'))}/decision`, {
         decision: requiredString(input, 'decision'), ...(note ? { note } : {}), ...(which ? { which } : {}),
+        ...(requestedAt ? { requested_at: requestedAt } : {}),
       });
     },
   },

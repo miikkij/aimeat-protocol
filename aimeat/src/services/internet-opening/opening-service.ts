@@ -21,6 +21,10 @@
  *   setTrustedOpener · openingOf (openingMode and directOpening re-exported from opening-policy.ts)
  * @usage const r = await requestOpening(ctx, actor, { filename: 'page.html', reason: 'Consent form for the event' });
  * @version-history
+ *   2026-12-26 — An approval opens the forms that the request showed, and the forms of a later version wait for
+ *     a decision of their own; a decision may name the request it is about and is refused when that one is
+ *     gone; the right to open without an operator is stored only while the account stands (security review
+ *     portion 72, F-4f6c1f22be, F-f94ca0f520).
  *   2026-12-17 — An opening, an extension and an approval open only the declared intake forms the owner
  *     manages now (formsTheOwnerManages): an app moved to another account, or an owner who left the
  *     organism, kept forms the owner no longer manages (secaudit 2026-12, portion 24, leads of u002).
@@ -34,11 +38,12 @@ import { recordAppAudit } from '../app/audit.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { readOpening, updateOpening, updateOpeners, activeOpeners, withEvent, UNCHANGED, type OpeningCtx } from './opening-store.js';
+import { accountsNow, AccountGoneError } from '../account/late-write.js';
+import { readOpening, updateOpening, updateOpeners, openersInForce, withEvent, UNCHANGED, type OpeningCtx } from './opening-store.js';
 import { refreshOpenings } from './opening-registry.js';
 import { tellOperators, tellOwner } from './opening-notify.js';
 import { openingMode, directOpening } from './opening-policy.js';
-import { REQUEST_DAYS, type InternetOpening, type OpeningRequest } from './opening-types.js';
+import { REQUEST_DAYS, type InternetOpening, type OpenersRecord, type OpeningRequest } from './opening-types.js';
 import { managedIntakeForms, intakeFormKey, type IntakeFormRef } from '../app/intake-forms.js';
 
 export { openingMode, directOpening };
@@ -217,27 +222,39 @@ export async function closeOpening(
  * An operator approves or declines what waits on an opening: the first opening, an extension, or
  * forms a new version added (`which`, default the opening or extension, then the forms). A decline
  * names its reason; the owner reads it.
+ *
+ * An approval opens what the operator saw. `requestedAt` names the request that was read (its `at`), and
+ * the decision is refused when that request waits no longer; the notices and the operators' page send it.
+ * The first opening opens the forms that were stored with the request; forms that a later version
+ * declares wait for a decision of their own, as they do on an app that is open.
  */
 export async function decideOpening(
   ctx: OpeningCtx, actor: OpeningActor,
-  input: { owner: string; filename: string; decision: unknown; note?: unknown; which?: unknown },
+  input: { owner: string; filename: string; decision: unknown; note?: unknown; which?: unknown; requestedAt?: unknown },
 ): Promise<OpeningResult<{ opening: InternetOpening; decided: OpeningRequest['kind'] }>> {
   if (!actor.operator) return fail(403, 'FORBIDDEN', 'Only an operator decides an opening.');
   if (input.decision !== 'approve' && input.decision !== 'decline') return fail(400, 'INVALID_INPUT', 'decision is "approve" or "decline".');
   const note = typeof input.note === 'string' ? input.note.trim().slice(0, 500) : '';
   if (input.decision === 'decline' && note.length < 3) return fail(400, 'INVALID_INPUT', 'A decline names its reason in note; the owner reads it.');
   const which = input.which === 'forms' ? 'forms' : input.which === undefined ? null : 'request';
+  const requestedAt = input.requestedAt === undefined || input.requestedAt === null ? null : String(input.requestedAt);
   const app = await ctx.storage.getApp(`${input.owner}@${ctx.config.nodeId}`, input.filename);
   const managed = app ? await formsTheOwnerManages(ctx, input.owner, app) : [];
   const now = new Date();
   const at = now.toISOString();
   let decided: OpeningRequest['kind'] | null = null;
   let refusal: OpeningFail | null = null;
+  let asked: IntakeFormRef[] = [];
   const stored = await updateOpening(ctx, input.owner, input.filename, (cur) => {
-    decided = null; refusal = null;
+    decided = null; refusal = null; asked = [];
     if (!cur) return UNCHANGED;
-    const req = which === 'forms' ? cur.formsRequest : which === 'request' ? cur.request : (cur.request ?? cur.formsRequest);
-    if (!req) return UNCHANGED;
+    const waiting = [which === 'forms' ? undefined : cur.request, which === 'request' ? undefined : cur.formsRequest].filter(r => r !== undefined);
+    if (!waiting.length) return UNCHANGED;
+    const req = requestedAt === null ? waiting[0] : waiting.find(r => r.at === requestedAt);
+    if (!req) {
+      refusal = fail(409, 'REQUEST_CHANGED', 'The request you decide on waits no longer, and another one has taken its place. Read what waits now on the page of apps open to the internet, and decide on that.');
+      return UNCHANGED;
+    }
     decided = req.kind;
     const by = actor.principal;
     if (input.decision === 'decline') {
@@ -260,12 +277,21 @@ export async function decideOpening(
     const bad = ineligible(app);
     if (bad) { refusal = bad; return UNCHANGED; }
     const live = app as AppRecord;
-    return withEvent({
+    const shown = new Set(cur.forms.map(intakeFormKey));
+    const forms = managed.filter(f => shown.has(intakeFormKey(f)));
+    const added = managed.filter(f => !shown.has(intakeFormKey(f)));
+    const opened = withEvent({
       ...cur, request: undefined, state: 'open', openedUnder: 'operator-approval', decidedBy: by, decidedAt: at,
       decisionNote: note || undefined, openedAt: at, openedVersion: live.versionNumber, currentVersion: live.versionNumber,
-      forms: managed, until: addDays(now, req.days), reason: req.reason, days: req.days,
+      forms, until: addDays(now, req.days), reason: req.reason, days: req.days,
       closedBy: undefined, closedAt: undefined, closeReason: undefined,
-    }, { at, kind: 'approved', by, note: note || undefined, version: live.versionNumber, forms: managed });
+    }, { at, kind: 'approved', by, note: note || undefined, version: live.versionNumber, forms });
+    if (!added.length) return opened;
+    asked = added;
+    return withEvent({
+      ...opened,
+      formsRequest: { kind: 'forms', reason: req.reason, days: req.days, by: req.by, at, expiresAt: addDays(now, REQUEST_DAYS), forms: added },
+    }, { at, kind: 'forms_requested', by: req.by, forms: added, version: live.versionNumber });
   });
   if (refusal) return refusal;
   if (!decided || !stored) return fail(409, 'NOTHING_TO_DECIDE', 'Nothing about this app waits for an operator\'s decision.');
@@ -276,6 +302,7 @@ export async function decideOpening(
   await tellOwner(ctx, input.owner, approved ? 'internet_opening_approved' : 'internet_opening_declined', {
     app: stored.id, by: actor.principal, until: (stored.until ?? '').slice(0, 10), note, kind,
   });
+  if (asked.length) await tellOperators(ctx, 'internet_opening_forms', stored, { version: stored.currentVersion ?? '', forms: asked.map(intakeFormKey).join(', ') });
   void recordOperatorAction(ctx.storage, ctx.config, {
     operatorGhii: `${actor.owner}@${ctx.config.nodeId}`, actorGaii: actor.principal, ownerOf: `${input.owner}@${ctx.config.nodeId}`,
     area: 'app', action: `internet_${approved ? 'approve' : 'decline'}`, subject: stored.id, data: { kind, ...(note ? { note } : {}) },
@@ -294,8 +321,9 @@ export async function setTrustedOpener(
 ): Promise<OpeningResult<{ openers: Array<{ owner: string; reason: string; granted_by: string; granted_at: string; until: string | null }> }>> {
   if (!actor.operator) return fail(403, 'FORBIDDEN', 'Only an operator decides who opens apps without asking.');
   if (typeof input.allowed !== 'boolean') return fail(400, 'INVALID_INPUT', 'allowed is true or false.');
-  const account = await ctx.storage.getOwner(input.owner);
-  if (!account) return fail(404, 'NOT_FOUND', 'No account of that name on this node.');
+  const accounts = await accountsNow(ctx.storage, `${input.owner}@${ctx.config.nodeId}`);
+  const noAccount = () => fail(404, 'NOT_FOUND', 'No account of that name on this node.');
+  if (!await ctx.storage.getOwner(input.owner)) return noAccount();
   let reason = '';
   let until: string | null = null;
   if (input.allowed) {
@@ -309,18 +337,26 @@ export async function setTrustedOpener(
     }
   }
   const at = new Date().toISOString();
-  const rec = await updateOpeners(ctx, (cur) => {
+  const change = () => updateOpeners(ctx, (cur) => {
     const rest = cur.openers.filter(o => o.owner !== input.owner);
     if (!input.allowed && rest.length === cur.openers.length) return UNCHANGED;
     return { ...cur, openers: input.allowed ? [...rest, { owner: input.owner, reason, grantedBy: actor.principal, grantedAt: at, until }] : rest };
   });
+  let rec: OpenersRecord;
+  try {
+    // The right is stored only while the account stands; an erasure beside it would leave it for the next holder of the name.
+    rec = input.allowed ? await accounts.write(change) : await change();
+  } catch (err) {
+    if (err instanceof AccountGoneError) return noAccount();
+    throw err;
+  }
   await tellOwner(ctx, input.owner, input.allowed ? 'internet_opening_trusted' : 'internet_opening_untrusted', { by: actor.principal, reason });
   void recordOperatorAction(ctx.storage, ctx.config, {
     operatorGhii: `${actor.owner}@${ctx.config.nodeId}`, actorGaii: actor.principal, ownerOf: `${input.owner}@${ctx.config.nodeId}`,
     area: 'account', action: input.allowed ? 'internet_opener_granted' : 'internet_opener_removed', subject: input.owner, data: reason ? { reason } : {},
   });
   emitChange('internet-openings');
-  return { ok: true, data: { openers: activeOpeners(rec).map(o => ({ owner: o.owner, reason: o.reason, granted_by: o.grantedBy, granted_at: o.grantedAt, until: o.until })) } };
+  return { ok: true, data: { openers: (await openersInForce(ctx, rec)).map(o => ({ owner: o.owner, reason: o.reason, granted_by: o.grantedBy, granted_at: o.grantedAt, until: o.until })) } };
 }
 
 /** The opening of one app, or null. */

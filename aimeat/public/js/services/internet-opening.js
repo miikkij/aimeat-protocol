@@ -13,6 +13,7 @@
  * @usage import { getInternetOpenings } from '/js/services/internet-opening.js';
  *        const r = await getInternetOpenings(); r.data.openings
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A decision names the request it is about (security review portion 72).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
@@ -23,9 +24,14 @@ const appPath = (owner, filename) => `/v1/apps/${enc(owner)}/${enc(filename)}/in
 // ── The operator's side ──
 /** The node's list: mode, max_days, counts, openings and the trusted owners. `state` narrows it. */
 export const getInternetOpenings = (state) => apiGet('/v1/admin/internet-openings' + (state ? `?state=${enc(state)}` : ''));
-/** Approve or decline what waits: `which` is 'request' (open or extend) or 'forms'; a decline names its note. */
-export const decideInternetOpening = (owner, filename, { decision, note, which }) =>
-  apiPost(`/v1/admin/internet-openings/${enc(owner)}/${enc(filename)}/decision`, { decision, ...(note ? { note } : {}), ...(which ? { which } : {}) });
+/**
+ * Approve or decline what waits: `which` is 'request' (open or extend) or 'forms'; a decline names its note.
+ * `requestedAt` is the `requested_at` of the request on the page; the node refuses when another one waits now.
+ */
+export const decideInternetOpening = (owner, filename, { decision, note, which, requestedAt }) =>
+  apiPost(`/v1/admin/internet-openings/${enc(owner)}/${enc(filename)}/decision`, {
+    decision, ...(note ? { note } : {}), ...(which ? { which } : {}), ...(requestedAt ? { requested_at: requestedAt } : {}),
+  });
 /** Close any opening; the reason is optional and the owner reads it. */
 export const closeInternetOpening = (owner, filename, reason) =>
   apiPost(`/v1/admin/internet-openings/${enc(owner)}/${enc(filename)}/close`, reason ? { reason } : {});

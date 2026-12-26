@@ -43,6 +43,8 @@
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
  *   2026-12-26 — The records that follow a moved app are renamed by services/app-rename/, moved out of this folder.
+ *   2026-12-26 — A kept internet opening takes the app's new reference as its id (security review portion 72,
+ *     F-8820449fa7).
  *   2026-12-26 — agentFaceKey comes from agent/face-key.ts, which ends an import cycle.
  *   2026-12-26 — Step 'held libraries': an app that waits for its owner's answer about a library's new
  *     holder still waits after the move, for its new owner's (security review portion 76).
@@ -429,7 +431,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
       const rec = await c.storage.getMemory(owner, openingKey(c.from.ownerName, c.filename));
       if (!rec) return 0;
       if (c.choices.opening === 'keep') {
-        await rekey(c.storage, rec, owner, openingKey(c.to.ownerName, c.filename), v => (v && typeof v === 'object' ? { ...(v as object), owner: c.to.ownerName } : v));
+        await rekey(c.storage, rec, owner, openingKey(c.to.ownerName, c.filename), v => (v && typeof v === 'object' ? { ...(v as object), id: c.toRef, owner: c.to.ownerName } : v));
       } else {
         await dropRefs(c.storage, [{ ownerGaii: owner, key: rec.key }]);
       }
