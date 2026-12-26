@@ -10,6 +10,8 @@
  *   The link made while the same account held the name keeps working, and linking the skill again
  *   accepts the new holder. Real storage: SQLite in memory.
  * @version-history
+ *   v1.0.1 — 2026-12-26 — resolveAgentSkills is called with its caller, which it asks since portion 62; no
+ *     assertion changed.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 70, F-2cf1c28a29).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -75,7 +77,7 @@ const texts = (skills: Array<{ fileContents: Record<string, string> }>) => skill
 describe('an agent\'s link to another account\'s skill, after the name changed hands', () => {
   it('use kept: the link works while the same account holds the name', async () => {
     const { alice, ref } = await linked();
-    const { skills, unresolved } = await resolveAgentSkills(storage, config, alice, 'claude');
+    const { skills, unresolved } = await resolveAgentSkills(storage, config, alice, 'claude', { accessor: { ownerName: alice } });
     expect(unresolved).toEqual([]);
     expect(texts(skills).join('')).toContain('Text bob wrote.');
     const listed = await listedSkills(storage, config, { ownerName: alice }, { agentName: 'claude', canList: true });
@@ -85,7 +87,7 @@ describe('an agent\'s link to another account\'s skill, after the name changed h
   it('the new holder\'s text is not resolved for the agent, and the link is reported', async () => {
     const { alice, bob, ref } = await linked();
     await nameTakenOver(bob);
-    const { skills, unresolved } = await resolveAgentSkills(storage, config, alice, 'claude');
+    const { skills, unresolved } = await resolveAgentSkills(storage, config, alice, 'claude', { accessor: { ownerName: alice } });
     expect(texts(skills).join('')).not.toContain('Text a stranger wrote.');
     expect(unresolved.map(u => u.ref)).toEqual([ref]);
     expect(unresolved[0].error).toContain('OWNER_CHANGED');
@@ -106,7 +108,7 @@ describe('an agent\'s link to another account\'s skill, after the name changed h
     const links = await getAgentSkillLinks(storage, config, alice, 'claude');
     expect(links.map(l => l.ref)).toEqual([ref]);
     expect(links[0].linkedAt > before).toBe(true);
-    const { skills, unresolved } = await resolveAgentSkills(storage, config, alice, 'claude');
+    const { skills, unresolved } = await resolveAgentSkills(storage, config, alice, 'claude', { accessor: { ownerName: alice } });
     expect(unresolved).toEqual([]);
     expect(texts(skills).join('')).toContain('Text a stranger wrote.');
   });

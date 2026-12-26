@@ -10,6 +10,8 @@
  *   change; an agent without a workplace keeps the node's, the owner's and its own rules.
  * @usage cd aimeat && pnpm exec vitest run test/unit/skill-bundle-directives.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — alice is a member of the organism her agent works in, as the workplace rules ask
+ *     since portion 62; no assertion changed.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 69, coherence C4).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -45,7 +47,14 @@ beforeEach(async () => {
   } as never);
   await storage.upsertOwnerAgentDefaults({ ownerGaii: ALICE, rules: [{ id: 'owner-1', description: 'Answer in Finnish.' }], updatedAt: now() } as never);
   await storage.upsertAgentDirectives({ agentGaii: HERMES, purpose: 'Help', rules: [{ id: 'agent-1', description: 'Keep notes short.' }], memoryAreas: [], resources: [], updatedAt: now() } as never);
+  await storage.createOrganism({
+    id: ORG, name: 'Club', description: 'x', type: 'project', interests: [], creatorGhii: 'bob', createdBy: 'bob', owners: ['bob'], admins: [],
+    members: ['bob', 'alice'], agentGaiis: [], boardId: `b-${ORG}`, joinPolicy: 'invite_only', maxMembers: 10, visibility: 'private',
+    moderationConfig: { flagsEnabled: false, autoHideThreshold: 5, appealsEnabled: false }, memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),
+  } as never);
   await storage.createMembership({ id: randomUUID(), organismId: ORG, ghii: 'bob', role: 'creator', status: 'active', joinedAt: now() } as never);
+  // The organism's rules reach an agent while its owner is a member (portion 62, F-014e33a57b).
+  await storage.createMembership({ id: randomUUID(), organismId: ORG, ghii: 'alice', role: 'member', status: 'active', joinedAt: now() } as never);
 });
 afterEach(() => { (storage as unknown as SqliteStorage).close(); });
 

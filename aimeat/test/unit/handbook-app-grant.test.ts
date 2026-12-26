@@ -73,7 +73,8 @@ beforeAll(async () => {
 });
 afterAll(async () => { vi.restoreAllMocks(); await new Promise<void>(r => server.close(() => r())); });
 
-const app = (scopes: string[]) => as({ roles: ['app'], scopes });
+/** An app grant's token carries its owner's whole identity (routes/app-grants.ts issueAccessToken). */
+const app = (scopes: string[]) => as({ sub: `alice@${config.nodeId}`, roles: ['app'], scopes });
 const eco = (scopes: string[]) => as({ sub: `eco:drum-news#alice@${config.nodeId}`, roles: ['ecosystem'], scopes });
 
 describe('the handbook of an app gives what its permissions cover', () => {
