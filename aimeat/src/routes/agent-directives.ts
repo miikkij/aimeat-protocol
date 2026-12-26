@@ -10,6 +10,8 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-26 — GET reads its layers from services/agent/directive-rules.ts (agentRuleLayers, where the AI-transparency
+ *     directive now lives), which the skill bundle and the handbook read too; its answer is unchanged (coherence C4).
  *   2026-12-25 — The owner's defaults are stored only while the account stands (security review portion 58, C1).
  *   2026-12-25 — PUT and DELETE are open to the owner's other agents holding agent:write, never to the agent
  *     itself; the writes are services/agent/directives-write.ts (security review, item E1.2).
@@ -62,11 +64,9 @@ import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireScopeUnlessSelf } from '../auth/self-or-scope.js';
 import { callerOf } from '../middleware/caller.js';
-import { mayActOnAgent, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
-import { learnedRuleDirectives } from '../services/learned-rules/index-line.js';
+import { mayActOnAgent, isForeignPrincipal, isSameOwner, resolveIdentity } from '../utils/gaii.js';
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
-import { readWorkplace } from '../services/agent/ties.js';
-import { readAgentPolicy } from '../services/place/agent-policy.js';
+import { agentRuleLayers } from '../services/agent/directive-rules.js';
 import { accountsNow } from '../services/account/late-write.js';
 import { emitChange } from '../services/event-bus.js';
 import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../services/agent/directives-write.js';
@@ -75,33 +75,6 @@ import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js'
 import { createAgentDataAccessOverviewService } from '../services/db/agent-data-access-overview-db-service.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
-
-/**
- * TARGET-058: the node's AI-transparency convention, as a SYSTEM-layer directive.
- *
- * It is here rather than in `AIMEAT_AGENT_SYSTEM_PRINCIPLES` for one reason: that variable is an
- * operator's list, and an operator who sets their own would silently drop this rule. A transparency
- * convention that an agent stops being told about the moment somebody customises their principles is
- * not a convention. So it is appended after the configurable rules, always, on every node.
- *
- * It says what an agent must DO and what silence costs — the second half is the part that changes
- * behaviour, because an agent that does not know silence is recorded as model-written has no reason
- * to speak up when it is relaying a person's words.
- */
-const AI_TRANSPARENCY_DIRECTIVE = {
-  id: 'system-ai-transparency',
-  description:
-    'Say how content was made. When you write content through this node — memory, a workspace '
-    + 'record, an app, knowledge, a message, a board post, a completed task — declare `ai_provenance` '
-    + 'if a model generated or substantially rewrote it, and declare level:"original" when you are '
-    + 'relaying text a person wrote. Silence from a non-human principal is recorded as model-written '
-    + 'with no human review, so relaying somebody\'s words is something you have to state. Only a '
-    + 'step where a person read the SUBSTANCE and could reject it counts as human involvement; '
-    + 'clicking publish does not. When you read content back, an absent record means the origin is '
-    + 'UNSTATED, never that a person wrote it. The node fills in who you are, which node, when, and '
-    + 'a hash of the exact bytes; you are never asked to assert those.',
-  source: 'system' as const,
-};
 
 export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, webhookDispatcher?: WebhookDispatcher): Router {
   const router = Router();
@@ -157,47 +130,10 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
       return;
     }
 
-    // Layer 1: System rules from config
-    const systemRules = [
-      ...(config.agentSystemPrinciples ?? []).map((text, idx) => ({
-        id: `system-${idx + 1}`,
-        description: text,
-        source: 'system' as const,
-      })),
-      // Appended after the operator's own principles, never merged into them — see the constant.
-      AI_TRANSPARENCY_DIRECTIVE,
-    ];
-
-    // Layer 2: Owner rules
-    const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
-    const ownerDefaults = await storage.getOwnerAgentDefaults(ownerGhii);
-    // The rules the owner wrote for agents, then the ones they approved for every AI they use.
-    const learned = await learnedRuleDirectives(storage, ownerGhii, resolveIdentity(req.auth!, config.nodeId));
-    const ownerRules = [...(ownerDefaults?.rules ?? []), ...learned].map(r => ({
-      ...r,
-      source: 'owner' as const,
-    }));
-
-    // Layer 3: Agent rules
-    const agentDirectives = await storage.getAgentDirectives(agentGaii);
-    const agentRules = (agentDirectives?.rules ?? []).map(r => ({
-      ...r,
-      source: 'agent' as const,
-    }));
-
-    // Layer 1b: the written rules of the agent's workplace, its organism's and then its workspace's
-    // (services/place/agent-policy.ts). They come after the node's and before the person's own, as
-    // the place's rules bind whoever works there.
-    const shortName = parseGAII(agentGaii)?.agent;
-    const workplace = shortName ? await readWorkplace(storage, ownerGhiiOf(agentGaii), shortName) : null;
-    const placeRules = workplace?.organismId
-      ? (await readAgentPolicy({ storage, config }, workplace.organismId, workplace.workspaceId || null)).rules
-        .filter(r => r.source !== 'node')
-        .map((r, idx) => ({ id: `${r.source}-${idx + 1}`, description: r.text, source: r.source }))
-      : [];
-
-    // Merge: system + workplace + owner + agent
-    const mergedRules = [...systemRules, ...placeRules, ...ownerRules, ...agentRules];
+    // The layers, merged system + workplace + owner + agent, from the one place the skill bundle and
+    // the handbook read them too (services/agent/directive-rules.ts). The caller asks for the learned rules.
+    const { merged: mergedRules, directives: agentDirectives } = await agentRuleLayers(
+      { storage, config }, agentGaii, resolveIdentity(req.auth!, config.nodeId));
 
     const responseData: Record<string, unknown> = {
       purpose: agentDirectives?.purpose ?? '',

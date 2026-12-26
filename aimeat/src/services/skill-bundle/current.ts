@@ -8,17 +8,19 @@
  * @structure ADAPTERS · adapterFor(runtime, platform) · bundleContextFor(config, storage, name, gaii)
  *   · currentBundle(config, storage, name, gaii, runtime)
  * @version-history
+ *   2026-12-26 -- The Directives are the rules GET /directives answers (services/agent/directive-rules.ts): the
+ *     workplace organism's and workspace's written rules and the AI-transparency rule are in the bundle, and its
+ *     version changes when they change (security review portion 69, coherence C4).
  *   2026-12-23 -- The owner's rules end with the learned rules they approved (services/learned-rules/).
  *   v1.0.0 -- 2026-12-03 -- Extracted from routes/agent-skill-bundle.ts for the update notice
  *     (services/skill-bundle/notify.ts), which needs the same version the download serves.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { localAccountName } from '../../utils/gaii.js';
 import { generateBundle } from './generator.js';
 import { HermesAdapter } from './hermes-adapter.js';
 import { GenericAdapter } from './generic-adapter.js';
-import { learnedRuleDirectives } from '../learned-rules/index-line.js';
+import { agentRuleLayers } from '../agent/directive-rules.js';
 import type { RuntimeAdapter, BundleContext, BundleContent } from './types.js';
 
 export const ADAPTERS: Record<string, RuntimeAdapter> = {
@@ -37,20 +39,9 @@ export async function bundleContextFor(
   config: AimeatConfig, storage: Storage, agentName: string, agentGaii: string,
 ): Promise<BundleContext> {
   const agent = await storage.getAgent(agentGaii);
-
-  const ownerName = localAccountName(agentGaii);
-  const ownerGhii = `${ownerName}@${config.nodeId}`;
-
-  const systemRules = (config.agentSystemPrinciples ?? []).map((text, idx) => ({
-    id: `system-${idx + 1}`,
-    description: text,
-    source: 'system',
-  }));
-  const ownerDefaults = await storage.getOwnerAgentDefaults(ownerGhii);
-  const learned = await learnedRuleDirectives(storage, ownerGhii, agentGaii);
-  const ownerRules = [...(ownerDefaults?.rules ?? []), ...learned].map(r => ({ ...r, source: 'owner' }));
-  const agentDirectives = await storage.getAgentDirectives(agentGaii);
-  const agentRules = (agentDirectives?.rules ?? []).map(r => ({ ...r, source: 'agent' }));
+  // The rules GET /v1/agents/:name/directives answers, workplace and transparency rule included, read
+  // in one place (services/agent/directive-rules.ts; coherence C4). The agent asks for its own learned rules.
+  const { merged, directives: agentDirectives } = await agentRuleLayers({ storage, config }, agentGaii, agentGaii);
 
   return {
     agentName,
@@ -59,7 +50,7 @@ export async function bundleContextFor(
     nodeUrl: config.baseUrl,
     directives: {
       purpose: agentDirectives?.purpose,
-      rules: [...systemRules, ...ownerRules, ...agentRules],
+      rules: merged,
       memoryAreas: agentDirectives?.memoryAreas?.map(a => a.keyPrefix),
       resources: agentDirectives?.resources?.map(r => ({ key: r.reference, description: r.description })),
     },
