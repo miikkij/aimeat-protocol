@@ -22,6 +22,8 @@
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
  *   readItem · workOf · sentItem · receiversOf · forgetHandovers · teamHandoverPath
  * @version-history
+ *   v1.0.3 — 2026-12-26 — Work sent again without a change gives no second notice, and one sender causes at
+ *     most WORK_NOTICE_LIMIT notices in one team in an hour. The work itself goes every time.
  *   v1.0.2 — 2026-12-26 — sentItem: the sending team reads its own work under the same mutual check as workOf.
  *   v1.0.1 — 2026-12-24 — One item moves one way at a time; whoever moves work may read the team's shared
  *     knowledge; a work the caller may not read is not taken back.
@@ -35,6 +37,7 @@ import type { HandoverCheckState } from '../../models/team-handover-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { accountLimiter } from '../account/limits.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
@@ -56,6 +59,9 @@ export const MAX_TERMS = 20;
 export const MAX_OPEN_INCOMING = 40;
 /** Of those, from one sending team. */
 const MAX_OPEN_FROM_ONE = 10;
+/** Notices of sent work that one sender causes in one team. Past this the work still goes; the team's list shows it. */
+export const WORK_NOTICE_LIMIT = { windowMs: 3_600_000, max: 30 };
+const workNotice = accountLimiter('limit:team-work-notice', WORK_NOTICE_LIMIT, () => '', key => key);
 const MAX_TARGETS = 200;
 const MAX_REFS = 10;
 const DAY = 86_400_000;
@@ -317,8 +323,12 @@ async function sendItem(
     if (!done) throw conflict();
   });
   emitChange('organisms');
-  await tellReaders(deps, caller, await receiversOf(storage, there, receiver), { orgId: target, team: receiver }, { orgId, team, item: own }, title, (to, words) => tell(deps, caller, to, target, 'team_work_sent', { title: words }, { org: target, from: orgId },
-    `Work for your team: ${words}`, `From ${from.name}. Take it, or return it with the reason.`));
+  const part = (v: Value) => JSON.stringify([v.title, v.notes, v.refs ?? [], v.checks]);
+  const same = earlier?.state === 'sent' && !!live && part(live.value) === part(next);
+  if (!same && (await workNotice(`${caller.owner}>${target}`)).ok) {
+    await tellReaders(deps, caller, await receiversOf(storage, there, receiver), { orgId: target, team: receiver }, { orgId, team, item: own }, title, (to, words) => tell(deps, caller, to, target, 'team_work_sent', { title: words }, { org: target, from: orgId },
+      `Work for your team: ${words}`, `From ${from.name}. Take it, or return it with the reason.`));
+  }
   return { id, to: teamDisplayName(receiver, team.language, there.name), title, rev, missing: checks.filter(c => c.state === 'missing').map(c => c.text) };
 }
 

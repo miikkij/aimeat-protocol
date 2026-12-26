@@ -15,6 +15,8 @@
  *   was taken without a return, from three on, and the term that was missing most often.
  * @structure HandoverRow · HandoverView · readHandovers · readIntake · readHandover · waitingWork · handoverWaiting
  * @version-history
+ *   v1.1.1 — 2026-12-26 — The sending team never reads the receiving team's own item, also when its own
+ *     item is gone.
  *   v1.1.0 — 2026-12-26 — waitingWork: the entries that wait, for the prompt too (prompt-work.ts). Work has a
  *     title only when it and its entry name each other, whichever team reads it (handovers.ts workOf, sentItem).
  *   v1.0.2 — 2026-12-25 — What waits names the team in the caller's language, as every other read does.
@@ -223,13 +225,14 @@ export async function readHandover(deps: Deps, caller: CallerContext, orgId: str
   const taken = may && entry.state === 'taken' ? await readItem(deps, reader, receiver.id, receiver.team, takenItemId(id)) : null;
   const other = mine ? await storage.getOrganism(entry.organism_id) : sent!.org;
   const otherTeam = mine ? await readTeamRecord(storage, entry.organism_id) : sent!.there;
-  const v = work?.value ?? taken?.value;
+  // The taken item is the receiving team's, which writes its own words into it: the sending team gets its state only.
+  const v = work?.value ?? (mine ? taken?.value : undefined);
   return {
     ...rowOf(entry, { id: other?.id ?? entry.organism_id, name: teamDisplayName(otherTeam, locale, other?.name ?? '') }, work?.value, taken?.value),
     direction: mine ? 'in' : 'out', text: str(v?.notes),
     refs: Array.isArray(v?.refs) ? (v.refs as unknown[]).map(str).filter(Boolean) : [],
     checks: Array.isArray(v?.checks) ? (v.checks as Value[]).map(c => ({ term: str(c.term), state: str(c.state), basis: str(c.basis) })) : [],
-    returns: v ? entry.returns : [], terms: receiver.team.intake?.terms ?? [],
+    returns: v || taken ? entry.returns : [], terms: receiver.team.intake?.terms ?? [],
     ...(mine ? { sender_ai_permission: await permissionLine(storage, entry.organism_id) } : {}),
   };
 }
