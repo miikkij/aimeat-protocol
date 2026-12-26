@@ -25,11 +25,17 @@
  *   federation sync into one fictitious hand would make a coverage number look complete when it is
  *   not, which is the failure this whole feature exists to prevent.
  * @structure initWriteTallyBuffer · recordMemoryTouch · flushWriteTallyBuffer ·
- *   shutdownWriteTallyBuffer · resetWriteTallyBuffer · holdWriteTallyForErasure · TALLY_DOORS
+ *   settleWriteTally · shutdownWriteTallyBuffer · resetWriteTallyBuffer · holdWriteTallyForErasure · TALLY_DOORS
  * @usage
  *   import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
  *   recordMemoryTouch({ ownerGaii, key, writerPrincipal, kind: 'write' });
  * @version-history
+ *   v1.4.0 — 2026-12-26 — A flush asked for while another runs waits for it, for the first touches in
+ *     progress and for what came after; it answered at once, and the living pulse then took the writer
+ *     before the last as the last. Counts whose write failed are kept for the next flush, and
+ *     settleWriteTally() tells a caller that decides by them when they are not stored. A flush writes in
+ *     statements of STORE_ROWS, and a first touch is counted once when a flush comes during its write
+ *     (security review portion 72, F-fb1a8841ab).
  *   v1.3.0 — 2026-11-20 — recordMemoryTouch hands each touch to the value signals too
  *     (services/value/signal-buffer.ts), with the value's size and declared level when the endpoint
  *     knows them, so every endpoint this counts is counted there.
@@ -65,6 +71,17 @@ const MAX_KNOWN_PAIRS = 200_000;
 /** Ceiling on unflushed folds. Past this the oldest go: a gap in a count beats taking the node down. */
 const MAX_PENDING = 50_000;
 
+/** Rows in one statement. A PostgreSQL statement takes at most 65 535 parameters and a row is 7 of them, so 9 362 is the most that could go. */
+const STORE_ROWS = 5_000;
+
+/**
+ * How many writes of one row may fail before its count is given up. Only a write of that row alone is
+ * counted after the first, so a database that does not answer uses up one row's try in a flush: 20 is
+ * at least five minutes at the default cadence, and a row the database refuses for good does not wait
+ * for ever.
+ */
+const MAX_TRIES = 20;
+
 /**
  * The write doors this counts, in the words a person would use. Served alongside every tally number
  * so a reader can see what the number covers — a coverage figure that silently omits a hundred write
@@ -87,11 +104,14 @@ interface Pending {
   writeCount: number;
   deleteCount: number;
   at: string;
+  /** How many writes of these counts failed. 0 for counts no write has carried yet. */
+  tries: number;
 }
 
 let storageRef: Storage | null = null;
 let flushTimer: ReturnType<typeof setInterval> | null = null;
-let flushing = false;
+/** The flush that runs now, or null. It never rejects. */
+let flushing: Promise<void> | null = null;
 let pending = new Map<string, Pending>();
 const knownPairs = new Set<string>();
 let droppedSinceLastWarning = 0;
@@ -153,6 +173,7 @@ export function recordMemoryTouch(t: {
       writeCount: t.kind === 'write' ? 1 : 0,
       deleteCount: t.kind === 'delete' ? 1 : 0,
       at,
+      tries: 0,
     };
     pending.set(id, row);
 
@@ -160,33 +181,75 @@ export function recordMemoryTouch(t: {
     // window behind; whether a hand was ever here cannot.
     if (!knownPairs.has(id) && storageRef) {
       rememberPair(id);
-      void erasing.track(writeThrough(storageRef, row)).catch(err => {
-        // It stays in `pending`, so the next flush carries it. Losing this attempt costs latency.
-        logger.warn('write-tally: first-sighting write-through failed, leaving it to the flush', {
-          key: t.key, error: String(err),
-        });
-      });
+      // A failed attempt puts the counts back (putBack), so the next flush carries them.
+      void erasing.track(writeThrough(storageRef, row));
     }
   } catch (err) {
     logger.warn('write-tally: refused to let a bookkeeping failure reach a write', { error: String(err) });
   }
 }
 
-/** Both grains for one row, with counts of exactly what has been seen so far. */
+/**
+ * Both grains of `rows`, in statements of STORE_ROWS. Answers the rows whose key counts were not stored,
+ * none when all were; never throws. It stops at the first statement that fails. A family count that
+ * fails alone is lost with a warning: its key counts are stored, and a second write would count them twice.
+ */
+async function store(storage: Storage, rows: readonly Pending[]): Promise<readonly Pending[]> {
+  for (let from = 0; from < rows.length; from += STORE_ROWS) {
+    const part = rows.slice(from, from + STORE_ROWS);
+    try {
+      await storage.upsertMemoryWriteTally(part.map(r => ({
+        ownerGaii: r.ownerGaii, key: r.key, writerPrincipal: r.writerPrincipal,
+        writeCount: r.writeCount, deleteCount: r.deleteCount, at: r.at,
+      })));
+    } catch (err) {
+      logger.warn('write-tally: counts not stored, kept for the next flush', { count: rows.length - from, error: String(err) });
+      return rows.slice(from);
+    }
+    try {
+      await storage.upsertMemoryFamilyTally(part.map(r => ({
+        ownerGaii: r.ownerGaii, keyFamily: r.family, writerPrincipal: r.writerPrincipal,
+        tier: r.tier, writeCount: r.writeCount, deleteCount: r.deleteCount, at: r.at,
+      })));
+    } catch (err) {
+      logger.warn('write-tally: family counts not stored, this window of them is lost', { count: part.length, error: String(err) });
+    }
+  }
+  return [];
+}
+
+/** Put a row that was not stored among the waiting ones again, with the touches that came meanwhile, last in line. */
+function putBack(row: Pending, tries: number): void {
+  // The account's own counts go with the account (holdWriteTallyForErasure).
+  if (erasing.covers(row.ownerGaii)) return;
+  const id = pairKey(row.ownerGaii, row.key, row.writerPrincipal);
+  const since = pending.get(id);
+  if (!since && pending.size >= MAX_PENDING) { droppedSinceLastWarning++; return; }
+  pending.delete(id);
+  if (tries >= MAX_TRIES) {
+    knownPairs.delete(id);
+    logger.warn('write-tally: gave up on a count that cannot be stored', { key: row.key, tries });
+    if (since) pending.set(id, since);
+    return;
+  }
+  pending.set(id, {
+    ...row,
+    writeCount: row.writeCount + (since?.writeCount ?? 0),
+    deleteCount: row.deleteCount + (since?.deleteCount ?? 0),
+    at: since && since.at > row.at ? since.at : row.at,
+    tries,
+  });
+}
+
+/**
+ * Write a pair's first touch. Its counts leave the waiting row before the write starts, so a flush or a
+ * touch that comes meanwhile counts its own part only, and come back when the write fails.
+ */
 async function writeThrough(storage: Storage, row: Pending): Promise<void> {
-  await Promise.all([
-    storage.upsertMemoryWriteTally([{
-      ownerGaii: row.ownerGaii, key: row.key, writerPrincipal: row.writerPrincipal,
-      writeCount: row.writeCount, deleteCount: row.deleteCount, at: row.at,
-    }]),
-    storage.upsertMemoryFamilyTally([{
-      ownerGaii: row.ownerGaii, keyFamily: row.family, writerPrincipal: row.writerPrincipal,
-      tier: row.tier, writeCount: row.writeCount, deleteCount: row.deleteCount, at: row.at,
-    }]),
-  ]);
-  // What went through now must not be added again by the flush.
+  const first = { ...row };
   row.writeCount = 0;
   row.deleteCount = 0;
+  for (const r of await store(storage, [first])) putBack(r, 1);
 }
 
 function rememberPair(id: string): void {
@@ -198,14 +261,49 @@ function rememberPair(id: string): void {
 }
 
 /**
- * Write the folded counts out.
+ * Write the folded counts out. Answers when every touch recorded before the call is stored, or waits for
+ * another try because its write failed; never throws. A caller that decides by the counts asks
+ * settleWriteTally, which says when they are not stored.
  *
- * Snapshot-and-clear up front so touches arriving mid-flush accumulate for the next window. Rows
- * whose counts a write-through already carried are skipped rather than added twice.
+ * A flush that already runs took its counts before this call, so this call waits for it and for the
+ * next one, which every caller that waited shares.
  */
 export async function flushWriteTallyBuffer(): Promise<void> {
-  if (!storageRef || flushing || pending.size === 0) return;
-  flushing = true;
+  if (flushing) await flushing;
+  if (!storageRef) return;
+  if (!flushing) {
+    const run: Promise<void> = runFlush(storageRef)
+      .catch((err: unknown) => { logger.warn('write-tally: flush failed', { error: String(err) }); })
+      .finally(() => { flushing = null; });
+    flushing = run;
+  }
+  await flushing;
+}
+
+/**
+ * The flush for a caller that decides something by who touched a record last. Throws when a count of
+ * that record, or with no record named any count, could not be stored: the last writer in the table is
+ * then not the last writer, and a decision made on it gives one principal another one's rights.
+ */
+export async function settleWriteTally(of?: { ownerGaii: string; key: string }): Promise<void> {
+  await flushWriteTallyBuffer();
+  for (const row of pending.values()) {
+    if (row.tries > 0 && (!of || (row.ownerGaii === of.ownerGaii && row.key === of.key))) {
+      throw new Error('The record of who wrote this last could not be stored, so nothing is decided by it now');
+    }
+  }
+}
+
+/**
+ * One flush. The first touches in progress answer first, because they carry counts too. Then the waiting
+ * counts are taken in one step, so touches that come during the flush gather for the next one, and a row
+ * whose counts a first touch already carried is skipped rather than added twice.
+ *
+ * Counts that failed before go after the others, together, and one at a time when that fails: the one
+ * that is refused moves to the end of the line and the others get through.
+ */
+async function runFlush(storage: Storage): Promise<void> {
+  await erasing.currentWritesSettled();
   const batch = [...pending.values()].filter(r => r.writeCount > 0 || r.deleteCount > 0);
   pending = new Map();
 
@@ -216,26 +314,19 @@ export async function flushWriteTallyBuffer(): Promise<void> {
     droppedSinceLastWarning = 0;
   }
 
-  const storage = storageRef;
-  try {
-    if (batch.length > 0) {
-      await erasing.track((async () => {
-        await storage.upsertMemoryWriteTally(batch.map(r => ({
-          ownerGaii: r.ownerGaii, key: r.key, writerPrincipal: r.writerPrincipal,
-          writeCount: r.writeCount, deleteCount: r.deleteCount, at: r.at,
-        })));
-        await storage.upsertMemoryFamilyTally(batch.map(r => ({
-          ownerGaii: r.ownerGaii, keyFamily: r.family, writerPrincipal: r.writerPrincipal,
-          tier: r.tier, writeCount: r.writeCount, deleteCount: r.deleteCount, at: r.at,
-        })));
-      })());
-    }
-  } catch (err) {
-    logger.warn('write-tally: flush failed, this window of counts is lost', {
-      count: batch.length, error: String(err),
-    });
-  } finally {
-    flushing = false;
+  const failedBefore = batch.filter(r => r.tries > 0);
+  const notStored = await store(storage, batch.filter(r => r.tries === 0));
+  if (notStored.length > 0) {
+    for (const r of notStored) putBack(r, 1);
+    for (const r of failedBefore) putBack(r, r.tries);
+    return;
+  }
+  const still = await store(storage, failedBefore);
+  for (const [i, row] of still.entries()) {
+    if (still.length > 1 && (await store(storage, [row])).length === 0) continue;
+    for (const later of still.slice(i + 1)) putBack(later, later.tries);
+    putBack(row, row.tries + 1);
+    return;
   }
 }
 
@@ -245,16 +336,22 @@ export async function flushWriteTallyBuffer(): Promise<void> {
  * The account's own counts that wait are dropped: the cascade deletes the stored ones. Its touches of
  * other accounts' keys that wait are written now, so the cascade gives them the erasure's pseudonym
  * as it does the stored ones, and the other account's count stays whole; written after it, they
- * would carry the erased person's name. The pairs it was part of are forgotten, so the next holder of
- * the name gets a first sighting of their own. The returned function ends the hold, after the cascade.
+ * would carry the erased person's name, so one that cannot be written now is dropped. The pairs it was
+ * part of are forgotten, so the next holder of the name gets a first sighting of their own. The returned
+ * function ends the hold, after the cascade.
  */
 export async function holdWriteTallyForErasure(account: ErasedAccount): Promise<() => void> {
   const release = erasing.hold(account);
-  await erasing.writesSettled();
   for (const [id, row] of pending) {
     if (ErasureHolds.isOf(row.ownerGaii, account)) pending.delete(id);
   }
+  // Waits for the flush and the first touches in progress, then writes what waits.
   await flushWriteTallyBuffer();
+  // A flush that started since may carry a row of the account again; nothing starts between this and the loops.
+  while (flushing) await flushing;
+  for (const [id, row] of pending) {
+    if (ErasureHolds.isOf(row.ownerGaii, account) || ErasureHolds.isOf(row.writerPrincipal, account)) pending.delete(id);
+  }
   for (const id of knownPairs) {
     const [ownerGaii, , writer] = id.split('\u0000');
     if (ErasureHolds.isOf(ownerGaii, account) || ErasureHolds.isOf(writer, account)) knownPairs.delete(id);

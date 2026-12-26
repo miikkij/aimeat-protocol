@@ -12,15 +12,33 @@
  *   WHAT A ROW SAYS ABOUT PERSONAL DATA is read here and nowhere else. The compliance reads each had a
  *   test of their own, and `personalData: true` was a yes in two of them and nothing in the others, so
  *   the same row needed a record of processing in one table and was absent from the next.
- * @structure textOf() · heldRows() · heldUnreadable() · leavesOf() · aiAnswersOf() · familyOf() · personalMarkOf()
+ * @structure textOf() · shownValue() · cutText() · entriesOf() · heldRows() · heldUnreadable() · leavesOf() · aiAnswersOf() · familyOf() · personalMarkOf()
  * @usage for (const r of heldRows(map)) if (personalMarkOf(r) === 'yes') names.push(familyOf(r));
  * @version-history
+ *   v1.1.0 — 2026-12-26 — shownValue(), cutText() and entriesOf(), for the map check and the stamp
+ *     (security review portion 72, F-760228e523).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52, F-69c6e23fb5 and coherence C2).
  */
 import type { DataMap, DataMapRow } from './data-map-types.js';
 
 /** A value as text, or '' when it is no text. */
 export const textOf = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/**
+ * Any value as words for a message. String() throws on an object whose `toString` is no function, which
+ * a stored JSON value can hold, so what is no text is written as JSON.
+ */
+export const shownValue = (v: unknown): string => (typeof v === 'string' ? v : (JSON.stringify(v) ?? String(v)));
+
+/** The start of a text, `max` characters with the mark that says it goes on, and never half of a character pair. */
+export function cutText(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const start = s.slice(0, max - 3);
+  return `${/[\uD800-\uDBFF]$/.test(start) ? start.slice(0, -1) : start}...`;
+}
+
+/** A field's entries: the list itself, one value where a list belongs as the one entry, nothing as none. */
+export const entriesOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 

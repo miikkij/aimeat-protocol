@@ -35,7 +35,8 @@
  *   if (held) { ...skip the derive, note held.requestId... }
  * @version-history
  *   2026-12-26 -- spenderMayUseAi asks whether an agent holds ai:use now (agentHoldsWordNow), as the read side
- *     of the pulse does, not its stored list (security review portion 71, F-8096ca17b6).
+ *     of the pulse does, not its stored list (security review portion 71, F-8096ca17b6). pulseSpender decides
+ *     by the last writer only when every write before it is stored (portion 72, F-fb1a8841ab).
  *   v1.3.2 -- 2026-12-22 -- forgetLivingSpenders(): the answers of every account are cleared, for a removed
  *     agent and for an erased account; they stood in the account of the document's owner (security review
  *     portion 31, round 11).
@@ -66,7 +67,7 @@ import { appSlug, isGEAI, isSameOwner, localAccountName, parseGAII, parseGaiiLoo
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
 import { logger } from '../../utils/logger.js';
-import { flushWriteTallyBuffer } from '../data-map/write-tally-buffer.js';
+import { settleWriteTally } from '../data-map/write-tally-buffer.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState, settleRequestsForRemovedAgent } from '../publish-requests/store.js';
@@ -116,11 +117,11 @@ function ownPrincipal(principal: string, owner: string, nodeId: string): boolean
  * agent- or app-held config: its holder. A config in the owner's namespace: its latest writer in the
  * write tally when that is not the owner: an agent or app of the owner, or a member of another
  * account who published over the config in a shared workspace (services/workspace/operations/gate.ts records
- * the publisher; secaudit2026nov02d round 13).
+ * the publisher; secaudit2026nov02d round 13). Throws when the config's waiting writes cannot be stored.
  */
 export async function pulseSpender(deps: Deps, holder: string, key: string): Promise<string | null> {
   if (holder.includes('#')) return holder;
-  await flushWriteTallyBuffer();
+  await settleWriteTally({ ownerGaii: holder, key });
   const rows = await deps.storage.listMemoryWriteTally({ ownerGaii: holder, key });
   const latest = rows.reduce<typeof rows[number] | null>((a, r) => (!a || r.lastAt > a.lastAt ? r : a), null);
   return !latest || latest.writerPrincipal === holder ? null : latest.writerPrincipal;

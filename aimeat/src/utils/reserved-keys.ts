@@ -23,6 +23,19 @@
  * @version-history
  *   2026-12-26 -- serverKeysReachedBy(): the question a pattern asks of all the lists, for a group share
  *     (security review portion 76, coherence C1).
+ *   isDecisionRecordKey(key) · isServiceOwnedKey(key) · isServerWrittenKey(key) · serverWrittenKeyRefusal(key) ·
+ *   isAiJobRecordKey(key) · isAppDataMapKey(key) · isPackageListKey(key) ·
+ *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
+ * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
+ * @version-history
+ *   2026-12-26 -- The list of the records a package brought (`_pkg:<registered name>`) is reserved
+ *     (isPackageListKey; security review portion 72). The lists here are unchanged; the account holder in
+ *     person and an agent holding `memory:write-reserved` write it as before.
+ *   2026-12-26 -- The approval gate's decision rows and their archive in an organism are service-owned
+ *     (isDecisionRecordKey; security review portion 72, F-b74534863d). The lists are unchanged.
+ *   2026-12-26 -- An app's data map (`apps.<appId>.datamap`) is refused to a granted app and an incoming
+ *     webhook (isAppDataMapKey; security review portion 72, F-e4e4d1d917): it decides who reads the app's
+ *     space. The lists are unchanged; the account holder and their agents write it as before.
  *   2026-12-23 -- `commerce.possible.payout.` is service-owned: the seller could write another address into the
  *     record the operator confirms a payout by (security review portion 43, F-3193f2048f).
  *   2026-12-22 -- An AI job's record is refused to an agent, an ecosystem app and a visitor in their own
@@ -649,10 +662,21 @@ export function isOwnerRemovableServiceKey(key: unknown): boolean {
   return typeof key === 'string' && OWNER_REMOVABLE_SERVICE_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
+/**
+ * A record of the approval gate in an organism: a row of its decision log (`organism.<id>.meta.decisions.gate-<uuid>`)
+ * or a month of the archive (`organism.<id>.meta.decisions-archive.<month>`); services/workspace/operations/decision-archive.ts.
+ * The approvals export, which the node signs, states these rows as what the gate decided, so no memory
+ * route writes one. A pattern and no prefix, because the organism's id stands before the part it names: the
+ * rest of `meta.decisions` is a space people and agents write their own decisions into, and stays that.
+ */
+export function isDecisionRecordKey(key: unknown): boolean {
+  return typeof key === 'string' && /^organism\.[^.]+\.meta\.(?:decisions\.gate-|decisions-archive\.)/.test(key);
+}
+
 /** True iff `key` is owned by one service and no memory route writes, restores or deletes it. */
 export function isServiceOwnedKey(key: unknown): boolean {
   return typeof key === 'string'
-    && (SERVICE_OWNED_KEYS.includes(key) || SERVICE_OWNED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)));
+    && (SERVICE_OWNED_KEYS.includes(key) || SERVICE_OWNED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) || isDecisionRecordKey(key));
 }
 
 /**
@@ -667,12 +691,22 @@ export function isServerWrittenKey(key: unknown): boolean {
 }
 
 /**
- * True iff the server reads `key` and acts on it: a reserved owner-namespace prefix, or a key only
- * the node itself writes. What every internal path that writes a key it was handed, or sends a
- * record out of the node, asks before it does.
+ * The list of the memory records an installed package brought (`_pkg:<registered name>`, private, under the
+ * account holder). The removal of the package deletes the records it names and an update rewrites them, so
+ * it is reserved. Its name ends in a colon and no dot, so it is a pattern of its own beside the prefixes.
+ * The installer writes it straight to storage (services/component/registrar.ts).
+ */
+export function isPackageListKey(key: unknown): boolean {
+  return typeof key === 'string' && key.startsWith('_pkg:');
+}
+
+/**
+ * True iff the server reads `key` and acts on it: a reserved owner-namespace prefix, a package's record
+ * list, or a key only the node itself writes. What every internal path that writes a key it was handed,
+ * or sends a record out of the node, asks before it does.
  */
 export function isReservedServerKey(key: string): boolean {
-  return RESERVED_OWNER_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) || isServerWrittenKey(key);
+  return RESERVED_OWNER_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) || isPackageListKey(key) || isServerWrittenKey(key);
 }
 
 /**
@@ -694,6 +728,13 @@ export function serverKeysReachedBy(pattern: string): string[] {
 
 /** What a memory door answers when asked to write one of them, and which act writes it instead. */
 export function serverWrittenKeyRefusal(key: string): { code: 'RESERVED_KEY'; message: string } {
+  if (isDecisionRecordKey(key)) {
+    return {
+      code: 'RESERVED_KEY',
+      message: `"${key}" is what the approval gate of this organism recorded, and only this node writes it. `
+        + 'Read it with GET /v1/memory. Write a decision of your own under another id: organism.<id>.meta.decisions.<your id>.',
+    };
+  }
   if (isServiceOwnedKey(key)) {
     const way = SERVICE_OWNED_WAY.find(([prefix]) => key.startsWith(prefix))?.[1]
       ?? 'kept by one service of this node, and no memory route writes it.';
@@ -712,11 +753,28 @@ export function serverWrittenKeyRefusal(key: string): { code: 'RESERVED_KEY'; me
   };
 }
 
+/**
+ * An app's data map (`apps.<appId>.datamap`). Its `space` field decides who reads the app's own space
+ * (services/app-space/access.ts), so a granted app and an incoming webhook do not write one: the account
+ * holder and their agents state it. It is no reserved prefix, because `apps.` holds the app's own data too.
+ */
+export function isAppDataMapKey(key: unknown): boolean {
+  return typeof key === 'string' && key.startsWith('apps.') && key.endsWith('.datamap');
+}
+
 /** What a memory route answers a principal that may not write a reserved key, and what writes it instead. */
 export function reservedKeyRefusalText(key: string): string {
+  if (isAppDataMapKey(key)) {
+    return `"${key}" is an app's data map, and it says who reads the app's own space, so no app writes it. `
+      + 'The app\'s owner or their agent states it with PUT /v1/datamap/apps/{owner}/{filename} or aimeat_datamap_set.';
+  }
   if (isAiJobRecordKey(key)) {
     return `"${key}" is the record of an AI job, and the node runs the job from it, so no app or agent writes it. `
       + 'Start, read and stop a job with /v1/ai/jobs or the aimeat_ai_job_* tools.';
+  }
+  if (isPackageListKey(key)) {
+    return `"${key}" is the list of the records a package brought, and removing the package deletes the records it names, so no app writes it. `
+      + 'The node writes it when installing or updating the package: POST /v1/packages/{groupId}/install, aimeat_package_install or aimeat_package_update.';
   }
   return isMarketKey(key)
     ? `"${key}" is an EXCHANGE listing, need or bid, and the EXCHANGE writes those, so that each sells what its account holds. `
@@ -726,13 +784,17 @@ export function reservedKeyRefusalText(key: string): string {
 
 /**
  * The key rules the one memory writer (services/memory/write.ts) asks whatever the route or tool: a key
- * only the node writes, for everyone; and a market record, for everyone but the account holder in person
- * and an agent holding `memory:write-reserved`. Null when the key may be written.
+ * only the node writes, for everyone; an app's data map, for a granted app and an incoming webhook; and a
+ * market record, for everyone but the account holder in person and an agent holding
+ * `memory:write-reserved`. Null when the key may be written.
  */
 export function writtenKeyRefusal(
   key: string, caller: { roles: string[]; scopes?: readonly string[] | null },
 ): { code: 'RESERVED_KEY'; message: string } | null {
   if (isServerWrittenKey(key)) return serverWrittenKeyRefusal(key);
+  if (isAppDataMapKey(key) && caller.roles.some(role => role === 'app' || role === 'receiver')) {
+    return { code: 'RESERVED_KEY', message: reservedKeyRefusalText(key) };
+  }
   if (!isMarketKey(key) || appMayWriteKey(caller.roles, key, false, !!caller.scopes?.includes(WRITE_RESERVED_SCOPE))) return null;
   return { code: 'RESERVED_KEY', message: reservedKeyRefusalText(key) };
 }
@@ -780,6 +842,7 @@ export function appMayWriteKey(
   if (isOwnerInPerson({ roles })) return true;
   // The node runs a job from its record wherever it is kept, an agent's own namespace included.
   if (isAiJobRecordKey(key)) return delegatedOwnerWrite && reservedAllowed;
+  if (isAppDataMapKey(key) && roles.includes('app')) return false;
   if (!roles.includes('app') && !delegatedOwnerWrite && !isMarketKey(key)) return true;
   // The owner can hand even these over, deliberately and per agent — see WRITE_RESERVED_SCOPE in
   // services/write-target.ts for why that grant is NOT part of the '*' bundle.

@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-26 — The data map of an app the operator hid stays private through a new version, and the app is read
+ *     again after the store for it (security review portion 72, F-3785c13f85).
  *   2026-12-26 — An app only its owner opens keeps its content reasons to its owner (shareable).
  *   2026-12-26 — The app's stable id is compared at the write too: a first publish from a draft that moved to
  *     another owner meanwhile answers 409 APP_CHANGED. The provenance record is stored with the version, so a
@@ -720,6 +722,7 @@ export async function publishApp(
   // nothing: it would otherwise put a one-version app back under the former name (coherence C4). A first
   // publish asks the same: an app that took the name meanwhile is not overwritten (F-f324b0eba6).
   let changed = null as 'left' | 'arrived' | null;
+  let operatorHidden = !!live?.operatorHidden;
   // The accounts are held first, before the app's write lock, and inside this transaction, so a
   // lost deadlock is not run a second time over the manifest it changed.
   await storage.transaction(() => accounts.write(() => writer.write(async () => {
@@ -733,6 +736,7 @@ export async function publishApp(
     changed = await otherAppNow(storage, { ownerGhii, filename, appIdAtStart, firstFromDraft: !live && input.source === 'draft' });
     if (changed) return;
     if (live && latest) {
+      operatorHidden = !!latest.operatorHidden;
       carriedOwnerManifest(manifest, latest.manifest, requested.protection);
       Object.assign(exposure, carriedExposure(gated.exposure, live, latest));
     }
@@ -771,7 +775,7 @@ export async function publishApp(
 
   if (modelMap) {
     const put = await storeMapFromModel({ storage, config }, { principal: callerGaii, targetGaii: ownerGhii, roles: [], scopes: ['app:write'] },
-      appDataMapId(filename), modelMap, { keepPrivate: mapIsClosed(exposure) })
+      appDataMapId(filename), modelMap, { keepPrivate: mapIsClosed({ ...exposure, operatorHidden }) })
       // The version is already stored, so a failure here is told and never ends the publish.
       .catch((err: unknown) => ({ stands: null, stored: false, code: String(err) }));
     if (put.stored) forgetOwnerAppKeyPrefixes(ownerGhii);
@@ -783,8 +787,9 @@ export async function publishApp(
       await storage.updateAppMeta(ownerGhii, filename, { dataMap });
     }
   }
-  // A version that closes the app (a new code, a label's audience cap) closes a map the owner wrote too.
-  await closeMapWithApp(storage, config, { ownerGaii: ownerGhii, ...exposure }, appDataMapId(filename))
+  // A version that closes the app, or an act since the row was stored, closes a map the owner wrote too.
+  await storage.getApp(ownerGhii, filename)
+    .then(now => closeMapWithApp(storage, now ?? { ownerGaii: ownerGhii, ...exposure, operatorHidden }, appDataMapId(filename)))
     .catch(err => logger.warn('publishApp: the data map of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
 
   // The app tools the model offers, as this version declares them. Best-effort, as the map above.

@@ -17,6 +17,8 @@
  * @structure dataMapRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-26 — GET carries content_risk and content_risk_warning for a reader who is not the app's owner,
+ *     and PUT answers space_kept when the app space did not change (security review portion 72).
  *   2026-12-24 — `:filename` may be `eco:<app>`, an outside app of the account; that app states its own map on
  *     ai:use or memory:write.
  *   2026-12-22 — GET carries data_products, the data products made from the app, and reads_not_public.
@@ -46,7 +48,8 @@ import { outsideAppOf } from '../services/data-map/outside-app-map.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
-import { readProgramMap, stateProgramMap, regulatedAiOut, dataLinksOut, type DataMapCaller } from '../services/data-map/data-map-access.js';
+import { stateProgramMap, regulatedAiOut, dataLinksOut, type DataMapCaller } from '../services/data-map/data-map-access.js';
+import { mapRiskOut, readProgramMapForReader } from '../services/data-map/map-risk.js';
 import { tieAgent, untieAgent } from '../services/data-map/data-map-agent-tie.js';
 import type { DataMap } from '../services/data-map/data-map-types.js';
 
@@ -84,13 +87,15 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/datamap/apps/:owner/:filename', optionalAuth(), async (req, res) => {
     const ref = `${req.params.owner}/${req.params.filename}`;
     // The anonymous credential of AIMEAT_ANONYMOUS_MODE is nobody, as no token is.
-    const out = await readProgramMap(storage, config, req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req) : null, ref,
-      new Date().toISOString());
+    const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
+    const out = await readProgramMapForReader(storage, config, signedIn ? callerOf(req) : null,
+      signedIn ? requestCaller(req, config.nodeId, storage) : null, ref, new Date().toISOString());
     if ('refusal' in out) {
       res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message));
       return;
     }
     res.json(success(config.nodeId, {
+      ...mapRiskOut(out),
       app: out.app, data_map: out.dataMap, stamp: out.stamp, ...dataLinksOut(out),
       ...(out.findings ? { findings: out.findings } : {}),
       records_of_processing: out.records, privacy_notice: out.privacyNotice,
@@ -114,6 +119,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       res.json(success(config.nodeId, {
         app: out.app, data_map: out.dataMap, stamp: out.stamp, findings: out.findings,
         ...(out.balancingTest ? { balancing_test: out.balancingTest } : {}),
+        ...(out.spaceKept ? { space_kept: out.spaceKept } : {}),
       }));
     });
 

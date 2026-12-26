@@ -25,6 +25,8 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-26 — pulseReader decides by the last writer only when every write before it is stored; the pulse
+ *     stops when one cannot be (settleWriteTally; security review portion 72, F-fb1a8841ab).
  *   2026-12-26 — Security review portion 71. A section's sources are the holder's own copies (listMemory
  *     of the holder), never another member's at the same workspace key (F-33a4da11f8). An agent section
  *     folds a task only of the holder's own account and agents; any other task clears the section's state
@@ -125,7 +127,7 @@ import type { EmailService } from '../email.js';
 import { emitDelivery } from '../event-bus.js';
 import { OWNER_CALLER } from '../ai/caller-context.js';
 import { updateRecord, updateMemoryRecord, UNCHANGED } from '../record-cas.js';
-import { flushWriteTallyBuffer } from '../data-map/write-tally-buffer.js';
+import { settleWriteTally } from '../data-map/write-tally-buffer.js';
 import { livingSpendHold, pulseSpender, spenderOfOtherAccount } from './pulse-spend.js';
 
 /** Optional notify services for stop/retire alerts (web-push + email). The in-UI retired badge + ledger
@@ -351,7 +353,7 @@ async function holderReadsAsOwner(storage: Storage, holder: string): Promise<boo
  */
 async function pulseReader(storage: Storage, config: AimeatConfig, holder: string, key: string): Promise<string> {
   if (isGEAI(holder) || holder.includes('#')) return holder;
-  await flushWriteTallyBuffer();
+  await settleWriteTally({ ownerGaii: holder, key });
   const owner = localAccountName(holder);
   const rows = (await storage.listMemoryWriteTally({ ownerGaii: holder, key })).filter((r) => {
     if (r.writerPrincipal === holder) return true;

@@ -23,6 +23,7 @@
  * @version-history
  *   2026-12-26 — A code, and an access that opens the app for some, take the capability rows of the tools
  *     that are not for sale away at once, not at the next scan.
+ *   v1.4.1 — 2026-12-26 — closeMapWithApp takes no config any more; no change in behaviour.
  *   v1.4.0 — 2026-12-26 — `open_to` takes `owner`: only the app's owner opens it. Setting it, and taking it
  *     back, brings the app's listings, capability rows and sale records in line at once
  *     (./owner-only-records.ts).
@@ -471,7 +472,7 @@ export async function applyOwnerSettingsUpdate(
     if (settings.listing !== undefined || settings.access || settings.accessCode) {
         const after = await storage.getApp(ownerGaii, filename);
         // What the app keeps and why is told to those who may open it (data-map-store.ts).
-        if (after) await closeMapWithApp(storage, config, after, appDataMapId(filename));
+        if (after) await closeMapWithApp(storage, after, appDataMapId(filename));
         await announceAppBecamePublic(storage, config, before, after, callerGaii);
     }
     return { notes };

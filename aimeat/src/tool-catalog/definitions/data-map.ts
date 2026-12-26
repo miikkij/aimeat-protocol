@@ -14,6 +14,8 @@
  * @structure dataMapTools — the three definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-26 — aimeat_datamap_set says that a `space` which opens more needs app:write, and names `space_kept`
+ *     (security review portion 72).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_datamap_get says how an outside app is named (`owner/eco:<app>`).
  *   2026-12-22 — aimeat_datamap_get names `data_products`; the `data_map` parameter says that
@@ -98,7 +100,7 @@ export const dataMapTools = [
     },
     {
         name: 'aimeat_datamap_set',
-        description: 'Write an app\'s data map, replacing whatever it said before — REPLACES, so read it first and send the whole thing back. Write one whenever you build an app or change where it stores something: you are the only one who knows where you put things and why, and the next AI to open it has no other way to find out. Two fields hold the value and neither can be worked out from the code: the paragraph saying what the app is and what it is used for, and the one-sentence `why` on each row. Leave a `why` you do not know EMPTY rather than filling it with something plausible — an empty one shows as unfinished, and a wrong one is believed and acted on. Nothing here can refuse a publish; the map is a statement about storage, not a gate.',
+        description: 'Write an app\'s data map, replacing whatever it said before — REPLACES, so read it first and send the whole thing back. Write one whenever you build an app or change where it stores something: you are the only one who knows where you put things and why, and the next AI to open it has no other way to find out. Two fields hold the value and neither can be worked out from the code: the paragraph saying what the app is and what it is used for, and the one-sentence `why` on each row. Leave a `why` you do not know EMPTY rather than filling it with something plausible — an empty one shows as unfinished, and a wrong one is believed and acted on. Nothing here can refuse a publish; the map is a statement about storage, not a gate. A `space` field that opens a part of the app\'s own space to more people needs app:write: without it the rest of the map is stored, `space` stays as it was, and `space_kept` in the answer says so.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Data map: state it', destructiveHint: true, idempotentHint: true },

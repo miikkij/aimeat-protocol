@@ -39,7 +39,8 @@
  *   uncountPlatformFeeRecord
  * @usage await markPlatformFeeWritersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
- *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59),
+ *     or when a waiting write count cannot be stored, because it decides by the last writer (portion 72).
  *   2026-12-23 -- The fields the node adds for a refund, a test payment and the sale's total are the node's
  *     own (security review portion 43).
  *   v1.0.0 -- 2026-10-29 -- Initial (secaudit2026oct26 round 8c, routes/admin.ts:dashboard:any-namespace-platform-fee-records).
@@ -53,7 +54,7 @@ import { logger } from '../utils/logger.js';
 import { claimOnceOnlyStep } from '../services/once-only-step.js';
 import { recordRequiredIncident, type IncidentEntry } from '../services/security-incident.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
-import { flushWriteTallyBuffer } from '../services/data-map/write-tally-buffer.js';
+import { settleWriteTally } from '../services/data-map/write-tally-buffer.js';
 
 /** The record under `system@<nodeId>` that says the step has run. */
 export const PLATFORM_FEE_WRITERS_STEP_KEY = 'migrations.secaudit2026oct26.platform-fee-writers';
@@ -141,7 +142,7 @@ export async function markPlatformFeeWritersOnce(storage: Storage, config: Aimea
   const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, PLATFORM_FEE_WRITERS_STEP_KEY);
   if (!claim) return null;
   try {
-    await flushWriteTallyBuffer();
+    await settleWriteTally();
     const isOperator = operatorTest(storage, config);
     const out: Outcome = { marked: [], asked: [], operators: 0, kept: 0 };
     const undecided: MemoryRecord[] = [];

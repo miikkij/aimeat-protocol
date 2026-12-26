@@ -9,9 +9,14 @@
  *   WHY IT IS SHAPED THIS WAY. Writing a capability twice is what produced 315 measured differences
  *   between the MCP surface and REST in the August 2026 audit. The lint rule that refuses
  *   `storage.*` inside an MCP tool is what sent this file into existence, and it was right to.
- * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
+ * @structure readProgramMap · stateProgramMap · putProgramMap · changeProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-26 — Security review portion 72. An outside app is refused a hosted app's map, and an agent opens
+ *     a part of the app's space to more people only with app:write or memory:write-as-owner; otherwise the
+ *     space stays and the answer says so (F-bca65f6aec). Every map write states the version it read and
+ *     starts again on a conflict, and the app is read again after it (changeProgramMap, F-217f7fcb26).
+ *     The read hands the record to map-risk.ts for a reader who is not the owner (F-e1256bed3f).
  *   2026-12-24 — The map of an app that is not open to anyone is stored private (mapIsClosed).
  *   2026-12-24 — handsOnKey asked as the owner is noted for the person's feed line (security review, item 49.5).
  *   2026-12-24 — The address `owner/eco:<app>` reads and states the map of an outside app the account
@@ -77,15 +82,16 @@
  *     none, which is the honest answer and the one that gets it written.
  *   v1.0.0 — 2026-08-25 — Extracted the moment the same rules needed a second door.
  */
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryWriteCaller } from '../memory/write.js';
-import { buildGEAI, localAccountName } from '../../utils/gaii.js';
-import { COMPLIANCE_READ_SCOPE } from '../../utils/scope-coverage.js';
+import { buildGEAI, isOwnerInPerson, localAccountName } from '../../utils/gaii.js';
+import { COMPLIANCE_READ_SCOPE, WRITE_AS_OWNER_SCOPE, scopeIsCovered } from '../../utils/scope-coverage.js';
+import { CAS_ATTEMPTS, casPause } from '../record-cas.js';
 import { isOperatorCaller, type OperatorAuth } from '../operator/override.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import { mayViewApp } from '../app/visibility.js';
-import { mapIsClosed, readAppDataMap, writeAppDataMap } from './data-map-store.js';
+import { closeMapWithApp, mapIsClosed, readMapWithVersion, writeAppDataMap } from './data-map-store.js';
 import { OUTSIDE_APP_MAP_KEY, forgetOutsideAppMap, mayStateOutsideAppMap, outsideAppOf, readOutsideAppMap, writeOutsideAppMap } from './outside-app-map.js';
 import { checkMap, stampFor, type MapCheck } from './data-map-check.js';
 import { aiAnswersOf, heldRows, personalMarkOf } from './map-read.js';
@@ -111,7 +117,7 @@ import { legalReadiness } from '../app-build/legal-readiness.js';
 import { emitChange } from '../event-bus.js';
 import { productsOfApp, publicReads, withUnseenReads, type AppDataProduct } from '../dataproduct/data-links.js';
 import { appSpacePartProblems } from './app-space-parts.js';
-import { appRowSpaceProblems, normalizeRowSpaces } from './app-space-rows.js';
+import { appRowSpaceProblems, normalizeRowSpaces, opensSpaceWider } from './app-space-rows.js';
 
 export interface DataMapRefusal {
   refusal: { status: number; code: string; message: string };
@@ -164,7 +170,18 @@ export interface ProgramMapResult {
   dataProducts?: AppDataProduct[];
   /** For a reader that is not told them all (mapToldTo): how many packages the app reads that are not public, unnamed. */
   readsNotPublic?: number;
+  /** Answered by a write that did not change who reads the app's space: the sentence that says why (SPACE_KEPT). */
+  spaceKept?: string;
+  /**
+   * The stored record, for a reader who is not the app's owner: map-risk.ts asks the content risk rules
+   * about it, as the plain memory read of the record does. No surface answers it.
+   */
+  mapRecord?: MemoryRecord;
 }
+
+/** Said to an agent whose map would open the app's space to more people and that may not do so. */
+const SPACE_KEPT = 'The map is stored, and its `space` field stays as it was: the new one opens a part of the app\'s own space to more people, '
+  + 'and that needs the app:write permission. The owner adds it to this agent on the Agents page, or states the map in person.';
 
 /** Who is asking, in the terms every door already resolves. */
 export interface DataMapCaller {
@@ -237,7 +254,7 @@ export async function readProgramMap(
   if (caller !== NODE_READ && !isOwn && !(await mayReadMap(storage, config, person, record))) return notFound;
 
   const appId = appIdOf(ref.filename);
-  const map = await readAppDataMap(storage, record.ownerGaii, appId);
+  const { map, record: mapRecord } = await readMapWithVersion(storage, record.ownerGaii, appId);
   const scopes = declaredScopesOf(record);
   const check = checkMap(map, at, scopes, { registersParties: await registersParties(storage, config, record.ownerGaii, record.ownerName, ref.filename) });
 
@@ -254,7 +271,7 @@ export async function readProgramMap(
   const readsRegister = caller === NODE_READ || isOwn || await isOperatorCaller(storage, person?.auth, COMPLIANCE_READ_SCOPE);
   const aiAct = await aiActQuestions(storage, config, map, record, readsRegister);
   const regulatedAi = await appDomainModes({ storage, config }, record.ownerName, ref.filename,
-    (map?.held ?? []).flatMap(r => r.domains ?? []));
+    heldRows(map).flatMap(r => (Array.isArray(r.domains) ? r.domains : [])));
   const deps = { storage, config };
   const dataProducts = caller === NODE_READ ? undefined
     : await productsOfApp(deps, record.ownerGaii, appId, map, isOwn && person?.readsDataProducts === true);
@@ -265,6 +282,7 @@ export async function readProgramMap(
     ...(dataProducts ? { dataProducts } : {}),
     stamp,
     ...(isOwn ? { findings: check.findings } : {}),
+    ...(caller !== NODE_READ && !isOwn && map && mapRecord ? { mapRecord } : {}),
     records: registers.map(r => ({
       title: r.title, type: r.type, purpose: r.purpose, purposeText: r.purposeText, legalBasis: r.legalBasis,
       dataCategories: r.dataCategories, domains: r.domains, retentionMonths: r.retentionMonths, retentionText: r.retentionText,
@@ -497,7 +515,12 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
  *
  * The ACCOUNT is the check, not the role: an owner session and that owner's agent both write here
  * and a different PERSON never does. A granted app is refused outright — it is scoped to one app and
- * must not be able to restate another one's promises.
+ * must not be able to restate another one's promises — and an outside app states its own map only.
+ *
+ * `space` is an access rule and not only a promise: it says who reads the app's own space. An agent
+ * writes in that space with app:write (services/app-space/access.ts), so it opens a part to more people
+ * with the same permission, or with the one that writes as the owner; without them the rest of the map
+ * is stored, the space stays as it was and the answer says so.
  */
 export async function stateProgramMap(
   storage: Storage, config: AimeatConfig, caller: DataMapCaller, appRef: string,
@@ -524,22 +547,35 @@ export async function stateProgramMap(
   }
   const outside = outsideAppOf(ref.filename);
   if (outside) return stateOutsideProgramMap(storage, config, caller, { appRef, owner: ref.owner, app: outside }, parsed, at);
+  if (caller.roles.includes('ecosystem')) return OUTSIDE_APP_OWN_MAP_ONLY;
   const record = await storage.getAppByOwnerName(ref.owner, ref.filename);
   if (!record) {
     return { refusal: { status: 404, code: 'NOT_FOUND', message: `No app "${appRef}" on this node.` } };
   }
 
   const deps = { storage, config };
-  // This write replaces the whole map, so a writer that was not shown every row keeps the ones it was not shown.
-  const reads = caller.readsDataProducts === true ? parsed.reads
-    : await withUnseenReads(deps, record.ownerGaii, (await readAppDataMap(storage, record.ownerGaii, appIdOf(ref.filename)))?.reads ?? [], parsed.reads ?? []);
-  const put = await putProgramMap(storage, config, caller, record.ownerGaii, ref.filename, { ...body, reads: reads ?? [] }, at);
+  const opensSpace = isOwnerInPerson(caller) || scopeIsCovered(caller.scopes, 'app:write') || scopeIsCovered(caller.scopes, WRITE_AS_OWNER_SCOPE);
+  let spaceKept = false;
+  const put = await changeProgramMap(storage, config, caller, record.ownerGaii, ref.filename, async (now) => {
+    // This write replaces the whole map, so a writer that was not shown every row keeps the ones it was not shown.
+    const before: unknown = now?.reads;
+    const reads = caller.readsDataProducts === true ? parsed.reads
+      : await withUnseenReads(deps, record.ownerGaii, Array.isArray(before) ? before : [], parsed.reads ?? []);
+    spaceKept = !opensSpace && opensSpaceWider(now?.space, parsed.space);
+    return { ...body, reads: reads ?? [], ...(spaceKept ? { space: now?.space } : {}) };
+  }, at);
   if ('refusal' in put) return put;
   // Who can see the app's data is read from this map, so a map that shares the data is where a
   // balancing test starts to be asked (services/compliance/lia-write.ts). Absent for every other app.
   const balancingTest = await balancingTestStep(deps, ref.owner, ref.filename);
-  return { app: appRef, ...await mapToldTo(deps, record.ownerGaii, caller, put.map), stamp: put.stamp, findings: put.findings, ...(balancingTest ? { balancingTest } : {}) };
+  return { app: appRef, ...await mapToldTo(deps, record.ownerGaii, caller, put.map), stamp: put.stamp, findings: put.findings,
+    ...(balancingTest ? { balancingTest } : {}), ...(spaceKept ? { spaceKept: SPACE_KEPT } : {}) };
 }
+
+/** The refusal an outside app gets for any map but its own, a hosted app's included. */
+export const OUTSIDE_APP_OWN_MAP_ONLY: DataMapRefusal = {
+  refusal: { status: 403, code: 'FORBIDDEN', message: 'An outside app states its own data map only.' },
+};
 
 /** State the map of an outside app of the caller's own account. */
 async function stateOutsideProgramMap(
@@ -547,9 +583,7 @@ async function stateOutsideProgramMap(
   named: { appRef: string; owner: string; app: string }, map: DataMap, at: string,
 ): Promise<ProgramMapResult | DataMapRefusal> {
   const geai = buildGEAI(named.app, named.owner, config.nodeId);
-  if (!mayStateOutsideAppMap(caller, geai)) {
-    return { refusal: { status: 403, code: 'FORBIDDEN', message: 'An outside app states its own data map only.' } };
-  }
+  if (!mayStateOutsideAppMap(caller, geai)) return OUTSIDE_APP_OWN_MAP_ONLY;
   const notConnected: DataMapRefusal = { refusal: { status: 404, code: 'NOT_FOUND', message: `No outside app "${named.app}" is connected to this account.` } };
   if (!await storage.getEcosystemApp(geai)) return notConnected;
   const written = await writeOutsideAppMap({ storage, config },
@@ -581,11 +615,26 @@ async function stateOutsideProgramMap(
 export async function putProgramMap(
   storage: Storage, config: AimeatConfig, caller: DataMapCaller,
   ownerGhii: string, filename: string, body: Partial<DataMap>, at: string,
-): Promise<{ map: DataMap; stamp: DataMapStamp; findings: MapCheck['findings'] } | DataMapRefusal> {
-  const parsed = readMap(body, at);
-  if (typeof parsed === 'string') {
-    return { refusal: { status: 400, code: 'INVALID_INPUT', message: parsed } };
-  }
+): Promise<StoredMap | DataMapRefusal> {
+  return changeProgramMap(storage, config, caller, ownerGhii, filename, () => body, at);
+}
+
+/** What a stored map write answers. */
+interface StoredMap { map: DataMap; stamp: DataMapStamp; findings: MapCheck['findings'] }
+
+/**
+ * Store the map that `change` makes from the one that stands, on the version it was read at. When somebody
+ * else stored the map meanwhile, the read and the change run again, so two writers of one map lose
+ * neither's change: a tie does not bring back a part of the space the owner has just closed. `change` may
+ * run more than once, so it depends only on what it is given; a refusal it answers ends the write.
+ *
+ * The app is read before the write, to store a closed app's map private, and again after it: an app
+ * closed while the map was being stored closes this map too.
+ */
+export async function changeProgramMap(
+  storage: Storage, config: AimeatConfig, caller: DataMapCaller, ownerGhii: string, filename: string,
+  change: (now: DataMap | null) => Partial<DataMap> | DataMapRefusal | Promise<Partial<DataMap> | DataMapRefusal>, at: string,
+): Promise<StoredMap | DataMapRefusal> {
   const appId = appIdOf(filename);
   const writeCaller: MemoryWriteCaller = {
     principal: caller.principal,
@@ -593,26 +642,41 @@ export async function putProgramMap(
     roles: caller.roles,
     scopes: caller.scopes,
   };
-  const app = await storage.getApp(ownerGhii, filename);
-  const written = await writeAppDataMap({ storage, config }, writeCaller, appId, parsed, { keepPrivate: mapIsClosed(app) });
-  if (!written.ok) {
-    return {
-      refusal: {
-        status: written.status, code: written.code ?? 'WRITE_REFUSED',
-        message: written.message ?? 'The map could not be stored.',
-      },
-    };
-  }
+  for (let attempt = 0; ; attempt++) {
+    const now = await readMapWithVersion(storage, writeCaller.targetGaii, appId);
+    const body = await change(now.map);
+    if ('refusal' in body) return body;
+    const parsed = readMap(body, at);
+    if (typeof parsed === 'string') {
+      return { refusal: { status: 400, code: 'INVALID_INPUT', message: parsed } };
+    }
+    const app = await storage.getApp(ownerGhii, filename);
+    const written = await writeAppDataMap({ storage, config }, writeCaller, appId, parsed, { keepPrivate: mapIsClosed(app), expectedVersion: now.version });
+    if (!written.ok) {
+      if (written.code === 'VERSION_CONFLICT' && attempt + 1 < CAS_ATTEMPTS) {
+        await casPause(attempt);
+        continue;
+      }
+      return {
+        refusal: {
+          status: written.status, code: written.code ?? 'WRITE_REFUSED',
+          message: written.message ?? 'The map could not be stored.',
+        },
+      };
+    }
+    const after = await storage.getApp(ownerGhii, filename);
+    if (after) await closeMapWithApp(storage, after, appId);
 
-  // The app's declared scopes decide whether the map must say that the app invites people.
-  const scopes = declaredScopesOf(app);
-  const stamp = stampFor(parsed, appId, at, scopes);
-  await storage.updateAppMeta(ownerGhii, filename, { dataMap: stamp });
-  // The app's stamp changed, and with it what the law asks of the app: an open App Catalog reads both again.
-  emitChange('apps');
-  // The key prefixes an agent's write is checked against come from the maps (services/app/declared-key-prefixes.ts).
-  forgetOwnerAppKeyPrefixes(ownerGhii);
-  return { map: parsed, stamp, findings: checkMap(parsed, at, scopes, { registersParties: await registersParties(storage, config, ownerGhii, caller.ownerName, filename) }).findings };
+    // The app's declared scopes decide whether the map must say that the app invites people.
+    const scopes = declaredScopesOf(app);
+    const stamp = stampFor(parsed, appId, at, scopes);
+    await storage.updateAppMeta(ownerGhii, filename, { dataMap: stamp });
+    // The app's stamp changed, and with it what the law asks of the app: an open App Catalog reads both again.
+    emitChange('apps');
+    // The key prefixes an agent's write is checked against come from the maps (services/app/declared-key-prefixes.ts).
+    forgetOwnerAppKeyPrefixes(ownerGhii);
+    return { map: parsed, stamp, findings: checkMap(parsed, at, scopes, { registersParties: await registersParties(storage, config, ownerGhii, caller.ownerName, filename) }).findings };
+  }
 }
 
 export interface HandsAnswer {

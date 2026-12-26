@@ -13,11 +13,16 @@
  *   Writes go through `writeMemoryRecord`, never `storage.setMemory`, so the archive guard, the
  *   value ceiling, the key ceiling and the provenance stamp all apply.
  *   A map is as open as its app: public for an app anyone may open, private for one that is parked,
- *   behind an access code or opened to some people only (mapIsClosed). The map of a closed app is read at
- *   GET /v1/datamap/apps/{owner}/{filename}, which asks who may open the app.
- * @structure readAppDataMap · mapIsClosed · writeAppDataMap · storeMapFromModel · closeMapWithApp · stampForApp
+ *   behind an access code, opened to some people only or hidden by the operator (mapIsClosed). The map of
+ *   a closed app is read at GET /v1/datamap/apps/{owner}/{filename}, which asks who may open the app.
+ * @structure readAppDataMap · readMapWithVersion · mapIsClosed · writeAppDataMap · storeMapFromModel ·
+ *   closeMapWithApp · stampForApp
  * @usage import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
  * @version-history
+ *   v2.3.0 — 2026-12-26 — An app the operator hid is closed too, and closeMapWithApp changes the visibility
+ *     alone, so no rule about the value (a schema lock, a size, the archive) keeps a closed app's map public.
+ *     readMapWithVersion is exported for a writer that changes the map it read (security review portion 72,
+ *     F-3785c13f85, F-b7d825e860, F-217f7fcb26).
  *   v2.2.0 — 2026-12-24 — `keepPrivate`: the map of an app that is not open to anyone is stored private,
  *     and closeMapWithApp makes a public one private when its app is closed. storeMapFromModel writes a
  *     publish's map on the version it read, so a map the owner writes meanwhile stays.
@@ -26,9 +31,10 @@
  *     guessing it fed.
  *   v1.0.0 — 2026-08-24 — Initial creation for TARGET-073 step 6.
  */
-import type { AppRecord, Storage } from '../../storage/interface.js';
-import type { AimeatConfig } from '../../config.js';
+import type { AppRecord, MemoryRecord, Storage } from '../../storage/interface.js';
+import { emitRecordChangeAt } from '../event-bus.js';
 import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteFanout } from '../memory/write.js';
+import { UNCHANGED, updateMemoryRecord } from '../record-cas.js';
 import { stampFor } from './data-map-check.js';
 import { followsModel } from './data-map-from-model.js';
 import {
@@ -39,22 +45,25 @@ import {
 export async function readAppDataMap(
   storage: Storage, ownerGhii: string, appId: string,
 ): Promise<DataMap | null> {
-  return (await readWithVersion(storage, ownerGhii, appId)).map;
+  return (await readMapWithVersion(storage, ownerGhii, appId)).map;
 }
 
-/** The map with the version of its record; version 0 is "no record", as a versioned write states it. */
-async function readWithVersion(
+/** The map with its record and the record's version; version 0 is "no record", as a versioned write states it. */
+export async function readMapWithVersion(
   storage: Storage, ownerGhii: string, appId: string,
-): Promise<{ map: DataMap | null; version: number; visibility?: string }> {
-  const rec = await storage.getMemory(ownerGhii, appDataMapKey(appId));
-  const value = rec?.value as DataMap | undefined;
+): Promise<{ map: DataMap | null; version: number; record: MemoryRecord | null }> {
+  const record = await storage.getMemory(ownerGhii, appDataMapKey(appId));
+  const value = record?.value as DataMap | undefined;
   const map = value && typeof value === 'object' && value.spec === DATA_MAP_SPEC ? value : null;
-  return { map, version: rec?.version ?? 0, ...(rec ? { visibility: rec.visibility } : {}) };
+  return { map, version: record?.version ?? 0, record };
 }
+
+/** What of an app says whether it is open to anyone. */
+export type AppExposure = Pick<AppRecord, 'parked' | 'accessCode' | 'access' | 'operatorHidden'>;
 
 /** Whether an app is not open to anyone, so that its map is not public either. */
-export const mapIsClosed = (app: Pick<AppRecord, 'parked' | 'accessCode' | 'access'> | null): boolean =>
-  !!app && (!!app.parked || !!app.accessCode || !!app.access);
+export const mapIsClosed = (app: AppExposure | null): boolean =>
+  !!app && (!!app.parked || !!app.accessCode || !!app.access || !!app.operatorHidden);
 
 /**
  * Write one app's map.
@@ -101,7 +110,7 @@ export async function storeMapFromModel(
   let code: string | undefined;
   let stands: DataMap | null = null;
   for (let n = 0; n < MAP_WRITE_TRIES; n++) {
-    const now = await readWithVersion(deps.storage, caller.targetGaii, appId);
+    const now = await readMapWithVersion(deps.storage, caller.targetGaii, appId);
     stands = now.map;
     if (!followsModel(now.map)) return { stands, stored: false };
     // The map is a part of the app that was just published, so the permission to publish covers it: an
@@ -118,21 +127,21 @@ export async function storeMapFromModel(
 /**
  * An app that anyone could open was closed: its public map becomes private with it. An app that is opened
  * again keeps a private map until the next write, and every reader still gets it at GET /v1/datamap/apps.
+ * Only the visibility changes, on the version that was read: the value was accepted when it was written,
+ * and a rule about values (a schema lock set later, a quota, the archive) must not keep it public.
  * Answers whether the record changed.
  */
 export async function closeMapWithApp(
-  storage: Storage, config: AimeatConfig, app: Pick<AppRecord, 'ownerGaii' | 'parked' | 'accessCode' | 'access'>, appId: string,
+  storage: Storage, app: Pick<AppRecord, 'ownerGaii'> & AppExposure, appId: string,
 ): Promise<boolean> {
   if (!mapIsClosed(app)) return false;
-  for (let n = 0; n < MAP_WRITE_TRIES; n++) {
-    const now = await readWithVersion(storage, app.ownerGaii, appId);
-    if (!now.map || now.visibility !== 'public') return false;
-    const put = await writeAppDataMap({ storage, config }, { principal: app.ownerGaii, targetGaii: app.ownerGaii, roles: ['owner'], scopes: [] },
-      appId, now.map, { keepPrivate: true, expectedVersion: now.version });
-    if (put.ok) return true;
-    if (put.code !== 'VERSION_CONFLICT') throw new Error(`The app's data map could not be made private (${put.code}): ${put.message}`);
-  }
-  throw new Error('The app\'s data map could not be made private: it kept changing.');
+  const key = appDataMapKey(appId);
+  const closed = await updateMemoryRecord(storage, app.ownerGaii, key,
+    rec => (rec?.visibility === 'public' ? { visibility: 'private' } : UNCHANGED));
+  if (!closed) return false;
+  // Both visibilities: a page that shows the map as public hears that it is not public now.
+  emitRecordChangeAt([key], 'memory', app.ownerGaii, 'public', 'private');
+  return true;
 }
 
 /** The stamp the app manifest carries, so a list renders without reading the document. */

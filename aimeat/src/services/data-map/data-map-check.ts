@@ -15,6 +15,11 @@
  * @structure summariseMap · checkMap · statesInvites · statesRegisters · stampFor · FINDING_CODES
  * @usage import { summariseMap, checkMap } from './data-map-check.js';
  * @version-history
+ *   v1.13.0 — 2026-12-26 — The stamp has a fixed largest size: the form, the summary and the gap are cut,
+ *     and a finding names at most NAMED_MAX rows in its message, because the stamp is a part of the app's
+ *     row that every app list reads. A map whose fields are of another type is checked and stamped, and
+ *     rows nobody can read are said, not counted as "stores nothing" (security review portion 72,
+ *     F-760228e523).
  *   v1.12.1 — 2026-12-24 — DATAMAP_PERSONAL_NO_DOMAIN reads the personal mark through map-read.ts, so it
  *     names the same rows as the compliance reads (security review portion 52, coherence C2).
  *   v1.12.0 — 2026-12-22 — A finding names the rows it is about in `entries`, so a page can say it in its
@@ -63,9 +68,9 @@
  */
 import {
   DATA_MAP_SPEC, appDataMapKey, HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES,
-  type DataMap, type DataMapRow, type DataMapStamp, type DataMapGap, type DataLocation,
+  type DataMap, type DataMapForm, type DataMapRow, type DataMapStamp, type DataMapGap, type DataLocation,
 } from './data-map-types.js';
-import { personalMarkOf } from './map-read.js';
+import { aiAnswersOf, cutText, entriesOf, heldRows, heldUnreadable, personalMarkOf, shownValue, textOf } from './map-read.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -96,7 +101,26 @@ export const FINDING_CODES = [
   'DATAMAP_AI_ACT_UNANSWERED',
 ] as const;
 
-const filled = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
+const filled = (v: unknown): boolean => textOf(v).trim() !== '';
+
+/** The most characters of one name or one unknown word in a finding or a stamp: a key family and a vocabulary word fit whole. */
+const WORD_MAX = 60;
+
+/** The most rows, values or packages one finding's message names. The rest is a number, and `entries` holds every row. */
+const NAMED_MAX = 10;
+
+/**
+ * The most characters of a stamp's summary and of its gap message. Every known place and every machinery
+ * word together make a summary of about 700, so only words the node does not know are ever cut. The stamp
+ * is a part of the app's own row, which each app list reads whole; the map itself is stored as written.
+ */
+const STAMP_TEXT_MAX = 1000;
+
+const word = (v: unknown): string => cutText(shownValue(v), WORD_MAX);
+
+/** The first NAMED_MAX of a list in one text, and how many more there are. */
+const named = (all: readonly string[], between = ', '): string =>
+  `${all.slice(0, NAMED_MAX).join(between)}${all.length > NAMED_MAX ? `${between}and ${all.length - NAMED_MAX} more` : ''}`;
 
 /**
  * A held row's values outside the closed vocabulary, as "field: value". A missing field is not
@@ -108,7 +132,7 @@ const badValues = (r: DataMapRow): string[] => {
     const v = (r as unknown as Record<string, unknown>)[field];
     if (v === undefined) continue;
     const values = field === 'writers' && Array.isArray(v) ? v : [v];
-    for (const one of values) if (!(allowed as readonly unknown[]).includes(one)) out.push(`${field}: ${String(one)}`);
+    for (const one of values) if (!(allowed as readonly unknown[]).includes(one)) out.push(`${field}: ${word(one)}`);
   }
   return out;
 };
@@ -139,8 +163,13 @@ const incompleteRead = (r: unknown): boolean => {
  */
 const entryName = (e: unknown): string => {
   const what = e && typeof e === 'object' ? (e as { what?: unknown }).what : e;
-  const s = typeof what === 'string' && what.trim() ? what : (JSON.stringify(e) ?? String(e));
-  return s.length > 60 ? `${s.slice(0, 57)}...` : s;
+  return word(filled(what) ? what : e);
+};
+
+/** The rows one finding is about: their names for `entries`, and the text its message carries. */
+const namesOf = (rows: readonly unknown[]): { entries: string[]; text: string } => {
+  const entries = rows.map(entryName);
+  return { entries, text: named(entries) };
 };
 
 /**
@@ -153,8 +182,8 @@ const mapUsesAi = (map: DataMap): boolean => appAiSignals(map, null).usesAi;
 /** A row's `domains` entries this node does not know, or the whole field when it is not a list. */
 const badDomains = (r: DataMapRow): string[] => {
   if (r.domains === undefined) return [];
-  if (!Array.isArray(r.domains)) return [String(r.domains)];
-  return r.domains.filter(d => typeof d !== 'string' || !complianceDomainById(d)).map(String);
+  if (!Array.isArray(r.domains)) return [word(r.domains)];
+  return r.domains.filter(d => typeof d !== 'string' || !complianceDomainById(d)).map(word);
 };
 
 /** A row that holds personal data and has not said which regulated domain it falls in. */
@@ -246,35 +275,46 @@ const PLACE_WORDS: Record<DataLocation, string> = {
   'app-space': "the app's own space",
 };
 
-export const placeWords = (where: DataLocation): string => PLACE_WORDS[where] ?? String(where);
+/** A place in words, and a place the node does not know as the map wrote it. */
+export const placeWords = (where: DataLocation): string =>
+  (typeof where === 'string' && Object.hasOwn(PLACE_WORDS, where) ? PLACE_WORDS[where] : word(where));
+
+/** The map's form, or an unknown one as written. What is no text states no form. */
+const formOf = (map: DataMap): DataMapForm => (typeof map.form === 'string' ? cutText(map.form, WORD_MAX) as DataMapForm : 'unstated');
 
 /**
  * One line for a list: where this app's data is.
  *
  * Built from the rows the author wrote, so it can only ever be as true as they are. An app with no
- * rows gets the sentence that says so rather than a blank.
+ * rows gets the sentence that says so rather than a blank, and rows of a type nobody can read get theirs.
  */
 export function summariseMap(map: DataMap): string {
   if (map.source === 'none') return 'No data map yet.';
-  if (map.held.length === 0 && map.elsewhere.length === 0) return 'Stores nothing.';
+  const held = heldRows(map);
+  const unreadable = heldUnreadable(map);
+  if (held.length === 0 && !unreadable && entriesOf(map.elsewhere).length === 0) return 'Stores nothing.';
 
   // Group by place, biggest group first: "an organism workspace (9), your own memory (2)".
   const byPlace = new Map<DataLocation, number>();
-  for (const row of map.held) byPlace.set(row.where, (byPlace.get(row.where) ?? 0) + 1);
+  for (const row of held) byPlace.set(row.where, (byPlace.get(row.where) ?? 0) + 1);
   const places = [...byPlace.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([where, n]) => `${placeWords(where)} (${n})`);
 
-  const parts = [places.join(', ')];
-  if (map.machinery.length > 0) parts.push(`uses ${map.machinery.join(', ')}`);
-  if (map.leaves.length === 1) parts.push('one thing is sent elsewhere');
-  else if (map.leaves.length > 1) parts.push(`${map.leaves.length} things are sent elsewhere`);
-  return parts.join(' · ');
+  const parts = held.length === 0 && unreadable ? ['the rows of its data map cannot be read'] : [places.join(', ')];
+  if (held.length > 0 && unreadable) parts.push('some rows of its data map cannot be read');
+  const machinery = entriesOf(map.machinery);
+  if (machinery.length > 0) parts.push(`uses ${machinery.map(word).join(', ')}`);
+  const leaves = entriesOf(map.leaves).length;
+  if (leaves === 1) parts.push('one thing is sent elsewhere');
+  else if (leaves > 1) parts.push(`${leaves} things are sent elsewhere`);
+  return cutText(parts.join(' · '), STAMP_TEXT_MAX);
 }
 
 /** Rows the form implies but that are not there, and rows it forbids. */
 function formContradiction(map: DataMap): string | null {
-  const inWorkspace = map.held.some(r =>
+  const held = heldRows(map);
+  const inWorkspace = held.some(r =>
     r.where === 'organism-workspace' || r.where === 'organism-rows'
     || r.where === 'organism-shared' || r.where === 'organism-meta');
   const sharedForm = map.form === 'group' || map.form === 'organism-workspace'
@@ -283,11 +323,11 @@ function formContradiction(map: DataMap): string | null {
   if (map.form === 'one-person' && inWorkspace) {
     return 'The data map says the app is for one person, but the app saves data in an organism, where other people can see it.';
   }
-  if (sharedForm && !inWorkspace && map.held.length > 0
-      && map.held.every(r => r.where === 'owner-memory-private')) {
+  if (sharedForm && !inWorkspace && held.length > 0
+      && held.every(r => r.where === 'owner-memory-private')) {
     return 'The data map says several people use the app, but the app saves every row in one person\'s own memory. The others cannot see it.';
   }
-  if (map.form === 'static' && map.held.some(writtenByThePage)) {
+  if (map.form === 'static' && held.some(writtenByThePage)) {
     return 'The data map says the app is a static page, but the same map lists stored data.';
   }
   return null;
@@ -303,9 +343,7 @@ const PAGE_WRITERS: readonly string[] = ['person-in-the-ui', 'the-app-for-the-pe
  * writers are the page, or that names no writer at all, is one the page stores.
  */
 export function writtenByThePage(row: Pick<DataMapRow, 'writers'>): boolean {
-    const raw = (row as { writers?: unknown }).writers;
-    const writers = (Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw])
-        .map(w => String(w).trim()).filter(Boolean);
+    const writers = entriesOf((row as { writers?: unknown }).writers).map(w => shownValue(w).trim()).filter(Boolean);
     return writers.length === 0 || writers.some(w => PAGE_WRITERS.includes(w));
 }
 
@@ -355,20 +393,23 @@ export function checkMap(
   if (invites) findings.push(invites);
   if (registers) findings.push(registers);
 
-  if (!map.what.trim() || !map.usedFor.trim()) {
+  const held = heldRows(map);
+  const allLeaves = entriesOf(map.leaves);
+  const allElsewhere = entriesOf(map.elsewhere);
+  if (!filled(map.what) || !filled(map.usedFor)) {
     findings.push({
       code: 'DATAMAP_NO_PURPOSE',
       message: 'Nobody has said what this app is for. Without it the rows are a list of keys and '
         + 'there is no way to judge whether the data is in the right place.',
     });
   }
-  if (!map.arrangement.trim()) {
+  if (!filled(map.arrangement)) {
     findings.push({
       code: 'DATAMAP_NO_ARRANGEMENT',
       message: 'Nobody has described how this app arranges its data.',
     });
   }
-  if (map.form === 'unstated') {
+  if (formOf(map) === 'unstated') {
     findings.push({
       code: 'DATAMAP_FORM_UNSTATED',
       message: 'Nobody has said whether this is a one-person app, a shared one, or a group one.',
@@ -380,101 +421,108 @@ export function checkMap(
   }
   // An app that only reads data products stores nothing, and its `reads` say so.
   const saysWhatItReads = Array.isArray(map.reads) && map.reads.length > 0;
-  if (map.held.length === 0 && map.elsewhere.length === 0 && !saysWhatItReads && map.form !== 'static') {
+  if (heldUnreadable(map)) {
+    findings.push({
+      code: 'DATAMAP_NO_ROWS',
+      message: 'The map lists its data in a form nobody can read. Write `held` as a list of rows, each an object with '
+        + '`what`, `holds`, `where` and `why`: aimeat_handbook_get { tier: "build-app-atelier/data-map" } shows one.',
+    });
+  } else if (held.length === 0 && allElsewhere.length === 0 && !saysWhatItReads && map.form !== 'static') {
     findings.push({
       code: 'DATAMAP_NO_ROWS',
       message: 'The map lists nothing. If the app really stores nothing, say so by declaring it static.',
     });
   }
-  const noWhy = map.held.filter(r => !r.why.trim());
+  const noWhy = held.filter(r => !filled(r.why));
   if (noWhy.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_NO_WHY',
       entries: noWhy.map(entryName),
-      message: `${noWhy.length} of ${map.held.length} rows do not say why the data is there rather `
+      message: `${noWhy.length} of ${held.length} rows do not say why the data is there rather `
         + 'than somewhere else. That sentence is read at the moment somebody is about to move it.',
     });
   }
-  const badLabel = map.held.filter(badClassification);
-  if (badLabel.length > 0) {
+  const badLabel = namesOf(held.filter(badClassification));
+  if (badLabel.entries.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_CLASSIFICATION',
-      entries: badLabel.map(entryName),
-      message: `${badLabel.length} of ${map.held.length} rows name a classification that cannot be a `
+      entries: badLabel.entries,
+      message: `${badLabel.entries.length} of ${held.length} rows name a classification that cannot be a `
         + 'label id: use 1 to 40 lowercase letters, digits and dashes, such as "luottamuksellinen", '
-        + `or leave the field out. Rows: ${badLabel.map(r => r.what).join(', ')}.`,
+        + `or leave the field out. Rows: ${badLabel.text}.`,
     });
   }
-  const badName = map.held.filter(badAgent);
-  if (badName.length > 0) {
+  const badName = namesOf(held.filter(badAgent));
+  if (badName.entries.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_AGENT',
-      entries: badName.map(entryName),
-      message: `${badName.length} of ${map.held.length} rows name an agent with something that cannot `
+      entries: badName.entries,
+      message: `${badName.entries.length} of ${held.length} rows name an agent with something that cannot `
         + 'be an agent\'s name: use the local name of one of your own agents, such as "morning-news", '
-        + `or leave the field out. Rows: ${badName.map(r => r.what).join(', ')}.`,
+        + `or leave the field out. Rows: ${badName.text}.`,
     });
   }
-  const badMark = map.held.filter(badPublishable);
-  if (badMark.length > 0) {
+  const badMark = namesOf(held.filter(badPublishable));
+  if (badMark.entries.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_PUBLISHABLE',
-      entries: badMark.map(entryName),
-      message: `${badMark.length} of ${map.held.length} rows have a "publishable" that is not true or false. `
+      entries: badMark.entries,
+      message: `${badMark.entries.length} of ${held.length} rows have a "publishable" that is not true or false. `
         + 'true offers the family to a data product as material; leave the field out otherwise. '
-        + `Rows: ${badMark.map(r => r.what).join(', ')}.`,
+        + `Rows: ${badMark.text}.`,
     });
   }
-  const unknownDomain = map.held.filter(r => badDomains(r).length > 0);
+  const unknownDomain = held.filter(r => badDomains(r).length > 0);
   if (unknownDomain.length > 0) {
+    const names = namesOf(unknownDomain);
     findings.push({
       code: 'DATAMAP_ROW_BAD_DOMAIN',
-      entries: unknownDomain.map(entryName),
-      message: `${unknownDomain.length} of ${map.held.length} rows name a data domain this node does not know: `
-        + `${[...new Set(unknownDomain.flatMap(badDomains))].join(', ')}. Use the ids GET /v1/compliance/catalog lists, `
-        + `such as "employment" or "health", or [] for none of them. Rows: ${unknownDomain.map(r => r.what).join(', ')}.`,
+      entries: names.entries,
+      message: `${unknownDomain.length} of ${held.length} rows name a data domain this node does not know: `
+        + `${named([...new Set(unknownDomain.flatMap(badDomains))])}. Use the ids GET /v1/compliance/catalog lists, `
+        + `such as "employment" or "health", or [] for none of them. Rows: ${names.text}.`,
     });
   }
-  const noDomain = map.held.filter(personalWithoutDomain);
-  if (noDomain.length > 0) {
+  const noDomain = namesOf(held.filter(personalWithoutDomain));
+  if (noDomain.entries.length > 0) {
     findings.push({
       code: 'DATAMAP_PERSONAL_NO_DOMAIN',
-      entries: noDomain.map(entryName),
-      message: `${noDomain.length} of ${map.held.length} rows hold personal data and do not say which regulated data `
+      entries: noDomain.entries,
+      message: `${noDomain.entries.length} of ${held.length} rows hold personal data and do not say which regulated data `
         + 'domain it falls in. Add `domains` to each: "employment" for CVs, competence, staffing and HR, "health" for '
         + 'patient data, "children" for minors, or [] when none applies. The domain decides the classification floor, '
-        + `whether an impact assessment is owed and the AI Act risk area. Rows: ${noDomain.map(r => r.what).join(', ')}.`,
+        + `whether an impact assessment is owed and the AI Act risk area. Rows: ${noDomain.text}.`,
     });
   }
-  const offVocabulary = map.held.filter(r => badValues(r).length > 0);
+  const offVocabulary = held.filter(r => badValues(r).length > 0);
   if (offVocabulary.length > 0) {
     findings.push({
       code: 'DATAMAP_ROW_BAD_VALUE',
       entries: offVocabulary.map(entryName),
-      message: `${offVocabulary.length} of ${map.held.length} rows use a value outside the map's vocabulary, so the page `
-        + `shows it as a raw word: ${offVocabulary.map(r => `${r.what} (${badValues(r).join(', ')})`).join('; ')}. `
+      message: `${offVocabulary.length} of ${held.length} rows use a value outside the map's vocabulary, so the page `
+        + `shows it as a raw word: ${named(offVocabulary.map(r => `${entryName(r)} (${named(badValues(r))})`), '; ')}. `
         + 'Pick from the allowed values: aimeat_handbook_get { tier: "build-app-atelier/data-map" } lists every one.',
     });
   }
-  const leaves = (map.leaves as unknown[]).filter(incompleteLeave);
+  const leaves = allLeaves.filter(incompleteLeave).map(entryName);
   if (leaves.length > 0) {
     findings.push({
       code: 'DATAMAP_LEAVES_INCOMPLETE',
-      entries: leaves.map(entryName),
-      message: `${leaves.length} of ${map.leaves.length} entries in \`leaves\` do not say what goes, where to, and whether it `
+      entries: leaves,
+      message: `${leaves.length} of ${allLeaves.length} entries in \`leaves\` do not say what goes, where to, and whether it `
         + 'can be called back. Write each as { "what": "the invoice PDF", "to": "the customer\'s e-mail", "recallable": false }. '
-        + `Entries: ${leaves.map(entryName).join('; ')}.`,
+        + `Entries: ${named(leaves, '; ')}.`,
     });
   }
-  const elsewhere = (map.elsewhere as unknown[]).filter(incompleteElsewhere);
+  const elsewhere = allElsewhere.filter(incompleteElsewhere).map(entryName);
   if (elsewhere.length > 0) {
     findings.push({
       code: 'DATAMAP_ELSEWHERE_INCOMPLETE',
-      entries: elsewhere.map(entryName),
-      message: `${elsewhere.length} of ${map.elsewhere.length} entries in \`elsewhere\` do not say their status, where the real `
+      entries: elsewhere,
+      message: `${elsewhere.length} of ${allElsewhere.length} entries in \`elsewhere\` do not say their status, where the real `
         + 'one is, who decides about it and what deleting our side does. Write each as { "what": "...", "status": '
         + `"${ELSEWHERE_STATUSES.join('" | "')}", "where": "...", "controlledBy": "...", "deletion": "..." }. `
-        + `Entries: ${elsewhere.map(entryName).join('; ')}.`,
+        + `Entries: ${named(elsewhere, '; ')}.`,
     });
   }
   const reads = (Array.isArray(map.reads) ? map.reads as unknown[] : []).filter(incompleteRead);
@@ -484,16 +532,16 @@ export function checkMap(
       entries: reads.map(entryName),
       message: `${reads.length} of ${map.reads!.length} entries in \`reads\` do not name the data package they read, or name its columns `
         + 'as something other than a list. Write each as { "package": "security-status", "fields": ["severity", "status"], "what": "the open findings by severity" }. '
-        + `Entries: ${reads.map(entryName).join('; ')}.`,
+        + `Entries: ${named(reads.map(entryName), '; ')}.`,
     });
   }
-  const named = new Set((Array.isArray(map.reads) ? map.reads as unknown[] : []).map(r => (r as { package?: unknown } | null)?.package));
-  const unstated = [...new Set(declaredScopes.map(packageOfReadScope).filter((p): p is string => p !== null && !named.has(p)))];
+  const stated = new Set((Array.isArray(map.reads) ? map.reads as unknown[] : []).map(r => (r as { package?: unknown } | null)?.package));
+  const unstated = [...new Set(declaredScopes.map(packageOfReadScope).filter((p): p is string => p !== null && !stated.has(p)))];
   if (unstated.length > 0) {
     findings.push({
       code: 'DATAMAP_READS_UNSTATED',
       entries: unstated,
-      message: `The app asks to read the data packages ${unstated.join(', ')}, and \`reads\` does not name them, so their owner is `
+      message: `The app asks to read the data packages ${named(unstated)}, and \`reads\` does not name them, so their owner is `
         + 'not told that this app uses them before a column changes. Write each as '
         + `{ "package": "${unstated[0]}", "fields": ["the columns the app uses"], "what": "what the app shows of them" }.`,
     });
@@ -502,7 +550,7 @@ export function checkMap(
   // The maker is the one who knows what an AI app does to people, so the maker answers the AI Act
   // questions, at build time, in the map they are already writing. Without it the node's
   // administrator has to ask, app by app (Jouni, 2026-10-28).
-  if (mapUsesAi(map) && Object.keys(map.aiAct?.answers ?? {}).length === 0) {
+  if (mapUsesAi(map) && Object.keys(aiAnswersOf(map)).length === 0) {
     findings.push({
       code: 'DATAMAP_AI_ACT_UNANSWERED',
       message: 'This app uses AI, and the map does not answer the EU AI Act questions. You know what the app does, '
@@ -518,19 +566,19 @@ export function checkMap(
   return { findings, gap: worst ? { code: worst.code, message: worst.message, at } : null };
 }
 
-/** The stamp a list renders from, without reading the document. */
+/** The stamp a list renders from, without reading the document. No part of it grows with the map (STAMP_TEXT_MAX). */
 export function stampFor(map: DataMap | null, appId: string, at: string, declaredScopes: readonly string[] = []): DataMapStamp {
   const check = checkMap(map, at, declaredScopes);
-  const rows = map?.held ?? [];
+  const rows = heldRows(map);
   return {
     spec: DATA_MAP_SPEC,
-    form: map?.form ?? 'unstated',
+    form: map ? formOf(map) : 'unstated',
     summary: map ? summariseMap(map) : 'No data map yet.',
     heldRows: rows.length,
-    rowsWithoutWhy: rows.filter((r: DataMapRow) => !r.why.trim()).length,
+    rowsWithoutWhy: rows.filter(r => !filled(r.why)).length,
     missing: !map || map.source === 'none',
     docKey: appDataMapKey(appId),
     at,
-    ...(check.gap ? { gap: check.gap } : {}),
+    ...(check.gap ? { gap: { ...check.gap, message: cutText(check.gap.message, STAMP_TEXT_MAX) } } : {}),
   };
 }

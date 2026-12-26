@@ -18,12 +18,15 @@
  *   - `indexOn` (up to three fields a reader filters by) and `rankBy` (the number a reader orders by);
  *   - `maxRows` and `whenFull` (refuse, or drop the oldest), `perMinute` per person;
  *   - `schema`: a JSON Schema every row's body must meet, checked by the same code as a workspace row's.
- * @structure APP_ROW_SPACE_NAME · AppRowSpaceDecl · appRowSpaceProblems · normalizeRowSpaces · rowSpaceOf
+ * @structure APP_ROW_SPACE_NAME · AppRowSpaceDecl · appRowSpaceProblems · normalizeRowSpaces · rowSpaceOf ·
+ *   opensSpaceWider
  * @usage const decl = rowSpaceOf(map?.space, 'scores');
  * @version-history
+ *   v1.1.0 — 2026-12-26 — opensSpaceWider: whether a new `space` opens a part to more people than the stored
+ *     one (security review portion 72, F-bca65f6aec).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
-import { APP_SPACE_AUDIENCES, type AppSpaceAudience } from './app-space-parts.js';
+import { APP_SPACE_AUDIENCES, audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from './app-space-parts.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 
 /** A row space's name: lowercase letters, digits, `_` and `-`, at most 64 characters. */
@@ -131,6 +134,34 @@ export function normalizeRowSpaces(rows: unknown): AppRowSpaceDecl[] {
 /** One declared row space by name, defaults filled in, or null when the map declares none by that name. */
 export function rowSpaceOf(space: { rows?: unknown } | null | undefined, name: string): AppRowSpaceDecl | null {
   return normalizeRowSpaces(space?.rows).find(r => r.name === name) ?? null;
+}
+
+/** From the fewest people to the most, for readers and for appenders. */
+const AUDIENCE_RANK: Record<AppSpaceAudience, number> = { builders: 0, members: 1, 'signed-in': 2, public: 3 };
+const APPEND_RANK: Record<typeof APP_ROW_APPENDERS[number], number> = { builders: 0, members: 1, users: 2 };
+
+/**
+ * Whether `after` opens some part of the app's space to more people than `before` does: a key or a file
+ * to more readers, or a row space to more readers or more appenders. What neither declares is for the
+ * builders. The audience of a path changes only at a declared prefix, so the prefixes of the two (and the
+ * empty one) are every place to compare.
+ */
+export function opensSpaceWider(
+  before: Partial<AppSpaceParts> & { rows?: unknown } | null | undefined, after: Partial<AppSpaceParts> & { rows?: unknown } | null | undefined,
+): boolean {
+  const partsOf = (space: typeof before): AppSpaceParts => ({ parts: Array.isArray(space?.parts) ? space.parts : [] });
+  const [was, now] = [partsOf(before), partsOf(after)];
+  const prefixes = new Set(['', ...[...was.parts, ...now.parts].flatMap(p => (typeof p?.prefix === 'string' ? [p.prefix] : []))]);
+  for (const kind of ['keys', 'files'] as const) {
+    for (const path of prefixes) {
+      if (AUDIENCE_RANK[audienceOfPart(now, { kind, path })] > AUDIENCE_RANK[audienceOfPart(was, { kind, path })]) return true;
+    }
+  }
+  return normalizeRowSpaces(after?.rows).some(row => {
+    const old = rowSpaceOf(before, row.name);
+    return AUDIENCE_RANK[row.audience] > AUDIENCE_RANK[old?.audience ?? 'builders']
+      || APPEND_RANK[row.append] > APPEND_RANK[old?.append ?? 'builders'];
+  });
 }
 
 /** The names of every declared row space, for a refusal that names what exists. */
