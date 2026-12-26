@@ -7,6 +7,8 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-26 — listOrganisms reads one page of a list without a city, interest or member filter with LIMIT
+ *     and OFFSET, in one order; getOrganismsByIds reads many organisms in one query (security review U4-16).
  *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
  *     (storage/organism-filter.ts; security review portion 63, F-32d4d91399).
  *   2026-12-26 — updatePendingApproval writes the prompt too, as SQLite does (security review portion 62).
@@ -63,7 +65,7 @@ import { lockBoardDb } from './board-threads.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
-import { sameText } from '../../../organism-filter.js';
+import { organismSqlPage, sameText } from '../../../organism-filter.js';
 import { partyIdentities } from '../../../erased-party.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
@@ -136,6 +138,10 @@ export const organismMethods = {
     const r = await this.db.selectFrom('Organism').selectAll().where('id', '=', id).executeTakeFirst();
     return r ? toOrg(r) : null;
   },
+  async getOrganismsByIds(this: PostgresKyselyStorage, ids: readonly string[]): Promise<OrganismRecord[]> {
+    if (ids.length === 0) return [];
+    return (await this.db.selectFrom('Organism').selectAll().where('id', 'in', [...ids]).execute()).map(toOrg);
+  },
   async organismNames(this: PostgresKyselyStorage, ids: readonly string[]): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
     if (ids.length === 0) return out;
@@ -154,7 +160,11 @@ export const organismMethods = {
     if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
     if (opts?.archived === 'exclude') q = q.where('archived', '=', false);
     else if (opts?.archived === 'only') q = q.where('archived', '=', true);
-    let results = (await q.orderBy('createdAt', 'desc').execute()).map(toOrg);
+    // Organisms made at the same moment keep one order, so no page repeats a row and none is left out.
+    q = q.orderBy('createdAt', 'desc').orderBy('id');
+    const sqlPage = organismSqlPage(opts, page, perPage);
+    if (sqlPage) return (await q.limit(sqlPage.limit).offset(sqlPage.offset).execute()).map(toOrg);
+    let results = (await q.execute()).map(toOrg);
     if (opts?.city) results = results.filter(o => sameText(o.location?.city, opts.city!));
     if (opts?.interest) results = results.filter(o => o.interests.some(i => sameText(i, opts.interest!)));
     if (opts?.member) results = results.filter(o => o.members.includes(opts.member!));

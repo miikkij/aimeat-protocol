@@ -12,6 +12,8 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.6.0 — 2026-12-26 — skillVersionBytes, and a kept skill version in the bin counts no bytes of the
+ *     memory quota (Jouni, 2026-12-26; security review portion 81).
  *   v1.5.1 — 2026-12-26 — reassignMemoryOwner moves the rows and their versions in one transaction.
  *   v1.5.0 — 2026-12-26 — archivedMemoryBytes, for the operator's limit on archived memory (Jouni, 2026-12-26).
  *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
@@ -29,9 +31,13 @@ import type { DB } from '../db-types.js';
 import { jsonb } from '../helpers.js';
 import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
 import { likePrefix } from '../../../key-prefix.js';
+import { isSkillVersionKey, skillVersionKeySql } from '../../../memory-totals.js';
 
 /** What these methods use of PostgresKyselyStorage: `db` is the open transaction when there is one. */
 interface HolderHost { readonly db: Kysely<DB>; transaction<T>(fn: () => Promise<T>): Promise<T> }
+
+/** Whether a row is a kept skill version: a condition made of the constants of memory-totals.ts alone. */
+const VERSION_KEY = sql.raw<boolean>(skillVersionKeySql('"key"', 'LIKE'));
 
 const iso = (t: Date | string): string => new Date(t).toISOString();
 
@@ -40,9 +46,17 @@ const BATCH = 500;
 
 export const memoryHolderMethods = {
   async binnedMemoryBytes(this: HolderHost, ownerGaii: string): Promise<number> {
-    // An archived row counts no bytes in the kept total (migration 0125), so it is left out here too.
+    // An archived row and a kept skill version count no bytes in the kept total (migrations 0125 and 0202),
+    // so they are left out here too.
     const r = await this.db.selectFrom('Memory').select(sql<string>`coalesce(sum("byteSize"), 0)`.as('b'))
-      .where('ownerGaii', '=', ownerGaii).where('deletedAt', 'is not', null).where('archived', '=', false).executeTakeFirst();
+      .where('ownerGaii', '=', ownerGaii).where('deletedAt', 'is not', null).where('archived', '=', false)
+      .where(sql<boolean>`NOT ${VERSION_KEY}`).executeTakeFirst();
+    return Number(r?.b ?? 0);
+  },
+
+  async skillVersionBytes(this: HolderHost, ownerGaii: string): Promise<number> {
+    const r = await this.db.selectFrom('Memory').select(sql<string>`coalesce(sum("byteSize"), 0)`.as('b'))
+      .where('ownerGaii', '=', ownerGaii).where('archived', '=', false).where(VERSION_KEY).executeTakeFirst();
     return Number(r?.b ?? 0);
   },
 
@@ -65,8 +79,8 @@ export const memoryHolderMethods = {
       .where('ownerGaii', '=', ownerGaii).where('deletedAt', 'is not', null);
     if (opts.prefix) q = q.where('key', 'like', likePrefix(opts.prefix));
     const rows = await q.orderBy('deletedAt').orderBy(sql`"key" COLLATE "C"`).limit(Math.max(1, Math.floor(opts.limit))).offset(Math.max(0, Math.floor(opts.skip ?? 0))).execute();
-    // An archived row counts no bytes in the kept total here (binnedMemoryBytes above).
-    return rows.map(r => ({ key: r.key, byteSize: r.archived ? 0 : r.byteSize, createdAt: iso(r.createdAt), deletedAt: iso(r.deletedAt!) }));
+    // An archived row and a kept skill version count no bytes in the kept total here (binnedMemoryBytes above).
+    return rows.map(r => ({ key: r.key, byteSize: r.archived || isSkillVersionKey(r.key) ? 0 : r.byteSize, createdAt: iso(r.createdAt), deletedAt: iso(r.deletedAt!) }));
   },
 
   async purgeBinnedMemory(this: HolderHost, ownerGaii: string, keys: string[]): Promise<number> {

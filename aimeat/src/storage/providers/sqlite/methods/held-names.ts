@@ -8,9 +8,10 @@
  *   SQL is in repos/held-names.ts, which the boot half of the move shares.
  * @structure heldNameMethods — getHeldNamesRecord · saveHeldNamesRecord · settleInstallsOfDeletedAccounts ·
  *   settleCredentialsOfDeletedAccounts · settleNamesLeftInOthers · settleNamesOlderThanHolder ·
- *   resolveHeldAccountName
+ *   countLeftRows · eraseRowsOlderThanHolder · resolveHeldAccountName
  * @usage Object.assign(SqliteStorage.prototype, heldNameMethods) in providers/sqlite/index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-26 — countLeftRows and eraseRowsOlderThanHolder; the SQL is in repos/rows-left.ts.
  *   v1.3.0 — 2026-12-25 — settleNamesLeftInOthers and settleNamesOlderThanHolder; the SQL is in
  *     repos/names-left-in-others.ts (security review portion 59).
  *   v1.2.0 — 2026-09-26 — settleCredentialsOfDeletedAccounts; a decision takes `credentials`.
@@ -26,6 +27,8 @@ import {
 } from '../repos/held-names.js';
 import type { LeftNamesInput, LeftNamesPage } from '../../../names-left.js';
 import { settleNamesLeftIn, settleNamesOlderThanHolderIn } from '../repos/names-left-in-others.js';
+import type { LeftRowsInput, LeftRowsPage } from '../../../rows-left.js';
+import { countLeftRowsIn, eraseRowsOlderThanHolderIn } from '../repos/rows-left.js';
 
 /**
  * What these methods use of the provider: its connection and its per-identity cascade. Named here
@@ -59,6 +62,14 @@ export const heldNameMethods = {
 
   async settleNamesOlderThanHolder(this: ProviderHandle, input: { name: string; nodeId: string; pseudonym: string }): Promise<number> {
     return this.db.transaction(() => settleNamesOlderThanHolderIn(this.db, input))();
+  },
+
+  async countLeftRows(this: ProviderHandle, input: LeftRowsInput): Promise<LeftRowsPage> {
+    return countLeftRowsIn(this.db, input);
+  },
+
+  async eraseRowsOlderThanHolder(this: ProviderHandle, input: { name: string; nodeId: string; pseudonym: string }): Promise<number> {
+    return this.db.transaction(() => eraseRowsOlderThanHolderIn(this.db, input))();
   },
 
   async resolveHeldAccountName(this: ProviderHandle, input: {

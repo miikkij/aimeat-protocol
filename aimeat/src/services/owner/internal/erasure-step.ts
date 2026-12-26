@@ -8,8 +8,10 @@
  * @structure step(label, fn, log, storage, failed)
  * @usage await step('publications', async () => ..., deletionLog, storage, failed);
  * @version-history
+ *   2026-12-26 — A turn of the event loop before each step (Jouni, 2026-12-26).
  *   2026-12-16 — Moved from services/owner/erasure.ts.
  */
+import { setImmediate as breathe } from 'node:timers/promises';
 import type { Storage } from '../../../storage/interface.js';
 import { inSavepoint } from '../../tolerant-step.js';
 import { logger } from '../../../utils/logger.js';
@@ -18,6 +20,10 @@ import { logger } from '../../../utils/logger.js';
  *  erasure. A step that throws is logged and skipped; the label stays out of the log so the caller
  *  can see what did NOT happen. */
 export async function step(label: string, fn: () => Promise<string | null>, log: string[], storage: Storage, failed: string[]): Promise<void> {
+  // Other requests run between two steps. On SQLite a storage call answers without a turn of the event loop,
+  // so all the steps would hold the server as one. The erasure's transaction stays open and whole: a write of
+  // another request waits for its end (storage/providers/sqlite/transaction-guard.ts), as on PostgreSQL.
+  await breathe();
   try {
     // A savepoint per step: on PostgreSQL a statement the database rejects would otherwise mark the
     // whole transaction failed, and deleteOwner at the end would throw, so one broken step blocked

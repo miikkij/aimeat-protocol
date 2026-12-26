@@ -6,9 +6,10 @@
  *   Resolves the fiscal year from the booking date (auto-creating a calendar year),
  *   rejects a locked year, claims the sequential voucher number atomically, and keeps
  *   the record append-only — corrections go through reverseVoucher(), never edits.
- * @structure bookVoucher · reversalOf · reverseVoucher · attachEvidence · reportSide
+ * @structure withBooksHeld · bookVoucher · reversalOf · reverseVoucher · attachEvidence · reportSide
  * @usage await bookVoucher(storage, ownerGhii, { date, description, direction, ... });
  * @version-history
+ *   2026-12-26 — withBooksHeld is exported: a sale holds the books in its own transaction (security review portion U3).
  *   2026-12-24 — A reversal is dated as the entry it reverses would be today: by the seller of its invoice or by
  *     its company (business-day.ts; Jouni, 2026-12-24).
  *   2026-12-23 — VoucherInput.companyId: the entry goes into the books of that company, and a
@@ -101,9 +102,10 @@ async function assertVatParts(storage: Storage, input: VoucherInput): Promise<vo
 
 /**
  * Run one booking with this owner's books held: two bookings of the same event, or two reversals of the
- * same voucher, go one after the other, and the second one sees the first.
+ * same voucher, go one after the other, and the second one sees the first. Inside an open transaction the
+ * books stay held until it ends (commerce/sale-income.ts, inside the sale's own).
  */
-async function withBooksHeld<T>(storage: Storage, ownerGhii: string, fn: () => Promise<T>): Promise<T> {
+export async function withBooksHeld<T>(storage: Storage, ownerGhii: string, fn: () => Promise<T>): Promise<T> {
   return storage.transaction(async () => {
     await storage.nextFinanceCounter(ownerGhii, 'booking');
     return fn();

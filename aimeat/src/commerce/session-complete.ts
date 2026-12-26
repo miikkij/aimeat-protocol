@@ -26,6 +26,8 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   2026-12-26 — opts.idempotencyKey: a completion sent again under its key answers the completed session, and
+ *     another payment under it is refused (checkout-key.ts; security review portion U4).
  *   2026-12-26 — The pacing goes back through PacingCharge.reverse alone, which asks both accounts, so an
  *     erased seller is not named in the buyer's ledger (security review portion 60).
  *   2026-12-25 — An erasure during a delivery in part: the pacing is written only while both accounts stand,
@@ -69,6 +71,7 @@ import { agentPurchaseRefusal, reserveAgentPurchase, releaseAgentPurchase } from
 import {
   claimSessionForCompletion, releaseSessionClaim, releaseAfterRefund, refundedPaymentRefusal, recordCollected, invoiceRailRefusal, expireOverdueSession,
 } from './session-claim.js';
+import { completedUnder, completionMark, type CompletionMark } from './checkout-key.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
 import { watchSignal } from '../services/usage-watch/watch.js';
 import { AccountGoneError } from '../services/account/late-write.js';
@@ -116,9 +119,15 @@ export async function completeSession(
   /** The completing principal. Present for every door that a granted app can reach; see the spend
    *  gate below. Omitted only where no external principal can be the caller. */
   caller?: CompletingCaller,
+  /** The buyer's own name for this completion: sent again, it answers the completed session (checkout-key.ts). */
+  opts: { idempotencyKey?: string } = {},
 ): Promise<CheckoutSessionRecord> {
+  const completion = opts.idempotencyKey ? completionMark(session.id, opts.idempotencyKey, handlerId, instrument) : undefined;
+  // Before the count and the usage watch below: a request sent again is no new outcome and no failed payment.
+  const before = completion ? completedUnder(session, completion) : null;
+  if (before) return before;
   try {
-    const done = await completeSessionInner(storage, config, session, handlerId, instrument, callerJwt, caller);
+    const done = await completeSessionInner(storage, config, session, handlerId, instrument, callerJwt, caller, completion);
     agentStage(storage, config, done, 'completed');
     return done;
   } catch (e) {
@@ -186,6 +195,7 @@ async function completeSessionInner(
   instrument: unknown,
   callerJwt: string | undefined,
   caller: CompletingCaller | undefined,
+  completion: CompletionMark | undefined,
 ): Promise<CheckoutSessionRecord> {
   // Read first: each of them can be erased while the provider answers (payment-accounts.ts).
   const accounts = await paymentAccounts(storage, [asked.sellerGhii, asked.buyerGhii]);
@@ -262,7 +272,7 @@ async function completeSessionInner(
     const closed = asked.total > 0 || (asked.pacingMorsels ?? 0) > 0 ? await sellerMaySell(storage, asked.sellerGhii, { paid: !!page }) : null;
     if (closed) throw closed;
     // One completion claims the session before any money moves; a refusal below puts it back (QA audit S8-04).
-    await claimSessionForCompletion(storage, asked, key, { late: late.late && !!page, ...(handler ? { charging: chargingOf(asked, handler, instrument, saveForLater, sellerAccountMark(config, sellables[0]?.psp)) } : {}) });
+    await claimSessionForCompletion(storage, asked, key, { late: late.late && !!page, completion, ...(handler ? { charging: chargingOf(asked, handler, instrument, saveForLater, sellerAccountMark(config, sellables[0]?.psp)) } : {}) });
   } catch (err) {
     return refuse(err);
   }
@@ -477,7 +487,7 @@ async function completeSessionInner(
   try {
     return await closeCheckout(storage, config, key, session, {
       completed, bookings,
-      order: { ...completed, fulfillment: { taskIds: done.taskIds, ...(done.sellerResults.length ? { results: done.sellerResults } : {}) } },
+      order: { ...completed, completion: undefined, fulfillment: { taskIds: done.taskIds, ...(done.sellerResults.length ? { results: done.sellerResults } : {}) } },
     }, accounts);
   } catch (err) {
     if (!(err instanceof AccountGoneError)) throw err;

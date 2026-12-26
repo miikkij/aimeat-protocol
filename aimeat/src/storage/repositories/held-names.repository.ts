@@ -17,7 +17,10 @@
  *     previous holder's
  *   - settleNamesLeftInOthers(input) / settleNamesOlderThanHolder(input) — the names older erasures left
  *     in other people's records: one page of the start step, and the decision on one name
+ *   - countLeftRows(input) / eraseRowsOlderThanHolder(input) — the rows older erasures left under a name:
+ *     the count of one place, and the decision on one name
  * @version-history
+ *   v1.4.0 — 2026-12-26 — countLeftRows and eraseRowsOlderThanHolder (Jouni, 2026-12-26).
  *   v1.3.0 — 2026-12-25 — settleNamesLeftInOthers and settleNamesOlderThanHolder (security review portion 59).
  *   v1.2.0 — 2026-09-26 — settleCredentialsOfDeletedAccounts and its own record
  *     (HELD_CREDENTIALS_RECORD_KEY); a decision covers the app grants and personal access tokens older
@@ -29,6 +32,7 @@
  */
 import type { HeldNamesRecord, HeldNameResolution, HeldNameOutcome } from '../types/held-names.js';
 import type { LeftNamesInput, LeftNamesPage } from '../names-left.js';
+import type { LeftRowsInput, LeftRowsPage } from '../rows-left.js';
 
 /** The system setting both providers keep the move's record under. */
 export const HELD_NAMES_RECORD_KEY = 'migration:0086:held';
@@ -112,6 +116,23 @@ export interface HeldAccountNameRepository {
    * incident (services/incident-decisions.ts).
    */
   settleNamesOlderThanHolder(input: { name: string; nodeId: string; pseudonym: string }): Promise<number>;
+
+  /**
+   * The rows of one place an erasure reaches (rows-left.ts LEFT_ROW_PARTS), counted by the account name of
+   * this node that they hold, with the oldest and the newest time. Changes nothing. A place of events
+   * answers in pages: `next` goes back as `after`. Applies no authorization: the caller is the node's
+   * start (services/owner/rows-left-once.ts).
+   */
+  countLeftRows(input: LeftRowsInput): Promise<LeftRowsPage>;
+
+  /**
+   * The operator's decision that the rows of `name` that are older than the account that has the name now
+   * were an earlier holder's: they go or take `pseudonym` as an erasure's own do, in one transaction.
+   * Nothing the current account wrote changes, and nothing at all changes when no account holds the name
+   * or an unfinished erasure keeps it reserved. Returns the rows changed. Applies no authorization: the
+   * caller is the decision on the incident (services/incident-decisions.ts).
+   */
+  eraseRowsOlderThanHolder(input: { name: string; nodeId: string; pseudonym: string }): Promise<number>;
 
   /**
    * Settle what stays under the bare account name `name`, in one transaction.

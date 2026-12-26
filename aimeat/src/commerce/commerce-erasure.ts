@@ -33,6 +33,7 @@
  *   settleCommerceOfOlderErasuresOnce()
  * @usage const c = await eraseCommerceNames(storage, ghii, pseudonym);   // before the person's memory goes
  * @version-history
+ *   v1.2.1 — 2026-12-26 — The logged erasures are read by services/compliance/logged-erasures.ts; nothing else changes.
  *   v1.2.0 — 2026-12-26 — The settling keeps the stored time of a split and a plans record, so one that names
  *     two erased people loses both (security review portion 77).
  *   v1.1.0 — 2026-12-26 — The settling may run while the node serves: a split or a plan that its seller
@@ -42,7 +43,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { MemoryRecord, Storage } from '../storage/interface.js';
 import { heldSince } from '../services/account/instance.js';
-import { readDoc } from '../services/compliance/docs.js';
+import { loggedErasures } from '../services/compliance/logged-erasures.js';
 import { notify } from '../services/notify.js';
 import { claimOnceOnlyStep } from '../services/once-only-step.js';
 import { CAS_ATTEMPTS, casPause, updateMemoryRecord, updateRecord, UNCHANGED } from '../services/record-cas.js';
@@ -226,12 +227,9 @@ export async function settleCommerceOfOlderErasuresOnce(
   const out = { erasures: 0, splits: 0, left: 0, records: 0 };
   try {
     const mine = `@${config.nodeId}`;
-    const logged = (await readDoc(storage, config.nodeId, 'requests', { kind: 'node' })).items
-      .filter(r => r.kind === 'erasure' && r.auto === true && r.subject && !r.subject.includes('@') && Number.isFinite(Date.parse(r.closedAt ?? '')))
-      .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!));
     const told: SplitLeft[] = [];
-    for (const r of logged) {
-      const c = await eraseCommerceNames(storage, `${r.subject}${mine}`, erasedPartyPseudonym(), Date.parse(r.closedAt!));
+    for (const { name, at } of await loggedErasures(storage, config.nodeId)) {
+      const c = await eraseCommerceNames(storage, `${name}${mine}`, erasedPartyPseudonym(), Date.parse(at));
       out.erasures++; out.splits += c.splits; out.records += c.records; told.push(...c.left);
     }
 

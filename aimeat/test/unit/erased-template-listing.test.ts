@@ -9,6 +9,8 @@
  *   set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/erased-template-listing.test.ts
  * @version-history
+ *   2026-12-26 — The two edits are read as the text that waits for an operator: a listing in the gallery
+ *     keeps its approved text until then (security review portion 63, decision U4-5).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -147,10 +149,11 @@ describe.each(names)('the gallery after its publisher\'s account is erased: %s',
     const p = await people(s);
     const { hers, his } = await seed(s, p);
     expect((await call(s, p.alice, 'PATCH', `/v1/templates/${hers}`, { title: 'Better tables' })).status).toBe(200);
-    expect((await s.getTemplateListing(hers))?.title).toBe('Better tables');
+    // The listing is in the gallery, so the publisher's new text waits for an operator (decision U4-5).
+    expect((await s.getTemplateListing(hers))?.proposedEdit?.changes).toEqual({ title: 'Better tables' });
     await eraseOwner(s, NODE, p.alice, config);
     expect((await call(s, p.bob, 'PATCH', `/v1/templates/${his}`, { title: 'My tables' })).status).toBe(200);
-    expect((await s.getTemplateListing(his))?.title).toBe('My tables');
+    expect((await s.getTemplateListing(his))?.proposedEdit?.changes).toEqual({ title: 'My tables' });
     expect((await call(s, p.bob, 'DELETE', `/v1/templates/${his}`)).status).toBe(200);
     expect(await s.getTemplateListing(his)).toBeNull();
     await s.deleteTemplateListing(hers);

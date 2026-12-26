@@ -36,6 +36,8 @@
  * @version-history
  *   v1.15.0 — 2026-12-26 — An enrolment grant an operator opened for another person's agents is deleted with
  *     the operator's account (security review portion 73).
+ *   v1.15.0 — 2026-12-26 — ERASED_ACCOUNT_CLEARED: a gallery listing's edit that waits for an operator
+ *     (security review portion 63).
  *   v1.14.0 — 2026-12-26 — Who registered a service integration (MSM), a data description (CSM) and each of
  *     its kept versions, pseudonymised (security review portion 65).
  *   v1.14.0 — 2026-12-26 — ERASED_ACCOUNT_CLEARED: a kept company loses its register checks and the names
@@ -204,6 +206,8 @@ export const ERASED_ACCOUNT_CLEARED: readonly { pg: string; sqlite: string; colu
   // `caption` is the text of a post on the person's own channel. The attempts of a connected channel are
   // deleted with it; those of a channel the person disconnected earlier are still here.
   { pg: 'PublishAttempt', sqlite: 'publish_attempts', column: 'publisher', clear: ['post', 'caption'] },
+  // A gallery listing stays with the text an operator approved; an edit that waits was never public.
+  { pg: 'TemplateListing', sqlite: 'template_listings', column: 'publishedBy', clear: ['proposedEdit'] },
 ];
 
 /**

@@ -32,6 +32,8 @@
  * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · guestPurchaseRefusal · openGuestPurchase ·
  *   hasGuestPurchase · completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-26 — The seller's income is written with the outcome, while the seller's account stands (security
+ *     review portion U3).
  *   2026-12-26 — hasGuestPurchase(), for the route of an app closed to new sales.
  *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-25 — The sweep reads by the last row of each page (security review portion 59, F-bc9dc1a667).
@@ -67,7 +69,8 @@ import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkou
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { sellerKeyMode } from './psp-secrets.js';
 import { sellerMaySell } from './seller-open.js';
-import { bookSaleIncome } from './sale-income.js';
+import { writeSaleIncome } from './sale-income.js';
+import { emitChange } from '../services/event-bus.js';
 import { isTestPayment, testRailRefusal } from './seller-money-mode.js';
 import { readSoldRole, seatRefusal, type SoldRole } from './membership-sale.js';
 import { deliverPaidMembership, notGivenWords } from './membership-deliver.js';
@@ -336,10 +339,15 @@ export async function completeGuestPurchase(
       },
     });
     if (out.outcome === 'refused' || out.outcome === 'owner') throw new Error(notGivenWords(out.outcome === 'owner' ? 'OWNER' : out.detail ?? 'REFUSED'));
-    await updateRecord(storage, NS_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, outcome: out.outcome } : UNCHANGED), { tag: 'app-member' });
-    await bookSaleIncome(storage, {
-      sellerGhii: sold.sellerGhii, payment: collected.trackingCode, amount: p.amount, currency: p.currency, what: `Membership: ${sold.plan.title}`, test,
+    // The outcome and the seller's income, while the seller's account stands: an erased one keeps neither.
+    let earned = false;
+    await ctx.accounts.claim([sold.sellerGhii], async () => {
+      await updateRecord(storage, NS_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, outcome: out.outcome } : UNCHANGED), { tag: 'app-member' });
+      earned = await writeSaleIncome(storage, {
+        sellerGhii: sold.sellerGhii, payment: collected.trackingCode, amount: p.amount, currency: p.currency, what: `Membership: ${sold.plan.title}`, test,
+      });
     });
+    if (earned) emitChange('finance', sold.sellerGhii);
     // The seller hears of this sale as of every other one (commerce/session-close.ts).
     void recordAccountEvent(storage, {
       ownerGhii: sold.sellerGhii, kind: 'payment_received', subject: p.id, link: '/v1/profile?tab=wallet',

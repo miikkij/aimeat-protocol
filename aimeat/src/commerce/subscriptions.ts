@@ -43,6 +43,7 @@
  *   subscriptionSellableResolver · activeSubscriptions · listSubscriptions · cancelSubscription ·
  *   runSubscriptionRenewals · renewalPossible · allowRaisedPrice
  * @version-history
+ *   2026-12-26 — A renewal's income is written in the renewal's own transaction (security review portion U3).
  *   2026-12-25 — A renewal charged while the seller's account was erased gives no period and books nothing
  *     under the erased name: its charge goes back, or the operator is told.
  *   2026-12-25 — A plan is bought by every address of its extension (services/component/address.ts) and kept
@@ -120,7 +121,6 @@ import { isSameAccount } from '../utils/same-account.js';
 import { localAccountName } from '../utils/gaii.js';
 import type { DynamicDesignation } from './beneficiary-split.js';
 import { settlePurchase } from './settle-purchase.js';
-import { bookSaleIncome } from './sale-income.js';
 import { takeBackEarlierRefund } from './sale-refund-books.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { notify, type NotifyInput } from '../services/notify.js';
@@ -709,9 +709,14 @@ async function renewOne(
   // (commerce/settle-purchase.ts), and a booking that fails never undoes the period the buyer paid for.
   const fee = source.feeFree ? 0 : percentFee(plan.amount, commerceFeePercent(config));
   let renewed: SubscriptionRecord | null | undefined;
+  let earned: boolean;
   try {
-    ({ delivered: renewed } = await settlePurchase(storage, config, {
+    ({ delivered: renewed, earned } = await settlePurchase(storage, config, {
       from: 'paid',
+      income: {
+        sellerGhii, payment: trackingCode, amount: plan.amount, currency: plan.currency,
+        what: `Renewal of ${plan.title} (${reference})`, counterparty: localAccountName(sub.buyer_ghii), test,
+      },
       // While the seller's account stands: a charge made beside its erasure goes back (chargedNotRecorded).
       deliver: () => ctx.accounts!.write([sellerGhii], async () => {
         await noteSubscriptionCharge(storage, sellerGhii, trackingCode, { buyer: sub.buyer_ghii, ext: sub.ext, plan: sub.plan });
@@ -742,10 +747,7 @@ async function renewOne(
   } catch (err) {
     return chargedNotRecorded(ctx, { sub, plan, reference, trackingCode, handler, seller, countedFor, account, tell }, err);
   }
-  await bookSaleIncome(storage, {
-    sellerGhii, payment: trackingCode, amount: plan.amount, currency: plan.currency,
-    what: `Renewal of ${plan.title} (${reference})`, counterparty: localAccountName(sub.buyer_ghii), test,
-  });
+  if (earned) emitChange('finance', sellerGhii);
   if (asked || again) await takeBackEarlierRefund({ storage, config }, { handler, seller, payment: trackingCode, amount: plan.amount });
   const nextUntil = renewed!.active_until;
   if (Date.parse(sub.active_until) <= now && source.resumed) {

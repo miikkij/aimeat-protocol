@@ -8,6 +8,8 @@
  * @structure deviceAuthMethods
  * @usage Object.assign(SqliteStorage.prototype, deviceAuthMethods) in ../index.ts
  * @version-history
+ *   v1.1.1 — 2026-12-26 — Comment only: the stored credentials are sealed by their writer (security
+ *     review, decision U3-6).
  *   v1.1.0 — 2026-10-09 — cleanupExpiredDeviceAuth deletes every expired row, not only pending ones,
  *     so an approved row's plaintext agentCredentials leave storage; updateDeviceAuth writes
  *     expiresAt, so the retrieval grace window is stored (secrets audit 2026-10-09, 1.3).
@@ -85,7 +87,7 @@ export const deviceAuthMethods = {
 
   async cleanupExpiredDeviceAuth(this: SqliteStorage): Promise<number> {
     // Every expired row goes, whatever its status. An approved row holds the agent's private key
-    // and JWT in plain text (agentCredentials), and a filter on status = 'pending' kept those rows
+    // and JWT, sealed when the node has a data key (agentCredentials), and a filter on status = 'pending' kept those rows
     // for ever. Nothing reads an expired row: the poll and /verify both refuse on expiresAt first,
     // and the scope request an approval recorded lives in its own record (agent-refusals).
     const result = this.db.prepare(

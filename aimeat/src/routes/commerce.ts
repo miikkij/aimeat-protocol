@@ -19,6 +19,8 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-26 — Opening and completing a checkout take an optional idempotency_key (commerce/checkout-key.ts;
+ *     security review portion U4).
  *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   2026-12-25 — A line that names an extension takes every address the extension's calls take, and a plain
  *     name is read for the app that opens the checkout (commerce/cart-extension-names.ts).
@@ -112,6 +114,7 @@ import {
   createSession, getSession, updateSessionItems, cancelSession, completeSession, CommerceError,
   listSessions, listOrders, removeSession,
 } from '../commerce/session-service.js';
+import { CHECKOUT_KEY_MAX } from '../commerce/checkout-key.js';
 import { createHold, getHold, listHolds, captureHold, releaseHold } from '../commerce/hold-book.js';
 import type { CheckoutSessionRecord } from '../commerce/types.js';
 import { PaymentError } from '../commerce/payment-handlers.js';
@@ -182,6 +185,9 @@ const ItemsSchema = z.array(z.object({
 }).refine((i) => i.kind === 'pacing-pack' || (i.kind === 'package-account' && !!i.app) || !!(i.offer_id || i.tool), { message: 'Each line item needs offer_id (offers) or tool (app-tools); a pacing pack needs neither, and a package-account line needs only app' }))
   .min(1).max(20);
 
+/** The buyer's own name for one opening or one completion (commerce/checkout-key.ts). */
+const CheckoutKey = z.string().min(1).max(CHECKOUT_KEY_MAX).optional();
+
 const CreateSchema = z.object({
   items: ItemsSchema,
   note: z.string().max(2000).optional(),
@@ -191,6 +197,7 @@ const CreateSchema = z.object({
     referrer: z.string().max(2048).nullish(),
     utm_source: z.string().max(100).nullish(),
   }).strict().optional(),
+  idempotency_key: CheckoutKey,
 });
 
 const PatchSchema = z.object({
@@ -203,6 +210,7 @@ const CompleteSchema = z.object({
     handler: z.string().max(100).optional(),
     instrument: z.unknown().optional(),
   }).optional(),
+  idempotency_key: CheckoutKey,
 });
 
 function sendCommerceError(res: Response, config: AimeatConfig, err: unknown, extraAccepts: Array<Record<string, unknown>> = []): void {
@@ -524,6 +532,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         currency: parsed.data.currency,
         attribution,
         writer: callerOf(req, config.nodeId, storage).auth,
+        idempotencyKey: parsed.data.idempotency_key,
       });
       res.status(201).json(success(config.nodeId, { session }, [
         { description: 'Complete checkout', method: 'POST', url: `/v1/commerce/checkout-sessions/${session.id}/complete` },
@@ -760,7 +769,8 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
       const xPayment = decodeXPayment(req.header('X-PAYMENT') ?? undefined);
       const handlerId = parsed.data.payment?.handler ?? (xPayment ? X402_HANDLER_ID : undefined);
       const instrument = xPayment ?? parsed.data.payment?.instrument;
-      const completed = await completeSession(storage, config, session, handlerId, instrument, callerJwt, req.auth ? { sub: req.auth.sub, roles: req.auth.roles, scopes: req.auth.scopes ?? [], appGrantId: req.auth.app_grant ?? null } : null);
+      const completed = await completeSession(storage, config, session, handlerId, instrument, callerJwt, req.auth ? { sub: req.auth.sub, roles: req.auth.roles, scopes: req.auth.scopes ?? [], appGrantId: req.auth.app_grant ?? null } : null,
+        { idempotencyKey: parsed.data.idempotency_key });
       res.json(success(config.nodeId, { session: completed }, [
         { description: 'Wallet balance', method: 'GET', url: '/v1/wallet' },
       ]));

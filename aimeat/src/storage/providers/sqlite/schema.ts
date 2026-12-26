@@ -13,6 +13,9 @@
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
  *   2026-12-26 — schemas.bytes and account_schema_locks.bytes, the size of a schema lock (migration 0205).
+ *   2026-12-26 — app_grants.endedByOwnerAt (migration 0202; Jouni, 2026-12-26).
+ *   2026-12-26 — packages.archivedFrom and template_listings.proposedEdit (migration 0200; security review
+ *     portion 63).
  *   2026-12-25 — One subscription of an identity on a board and one membership of a person in an organism,
  *     and the page files of migration 0103 made the owner's once instead of at every start
  *     (repos/start-repairs.ts; security review portion 61b, F-7cc6533253 and F-c2a7edaf2e).
@@ -211,6 +214,8 @@ export function initializeSchema(db: Database.Database): void {
   // The personal access token whose session approved this grant, or NULL; revoking that token
   // revokes the grant (0163; services/owner/pat-approvals.ts).
   safeAddColumn('app_grants', 'approvedByPat', 'TEXT');
+  // When the owner themselves ended the whole grant, or NULL (0202; services/own-app-consent.ts).
+  safeAddColumn('app_grants', 'endedByOwnerAt', 'TEXT');
   // The same for an MCP client's refresh token, when a token's session gave the consent (0163).
   safeAddColumn('oauth_refresh_tokens', 'approvedByPat', 'TEXT');
   // The MCP OAuth grant a refresh token belongs to, kept across its rotations, or NULL on a row from
@@ -746,6 +751,9 @@ export function initializeSchema(db: Database.Database): void {
   // signature says it was published there, and the key that signature was checked against. One JSON
   // column rather than eight scalars, because nothing queries inside it. Mirrors Postgres 0070.
   safeAddColumn('packages', 'upstream', 'TEXT');
+  // The status an archived version had, and a listing's edit that waits for an operator. Mirrors Postgres 0200.
+  safeAddColumn('packages', 'archivedFrom', 'TEXT');
+  safeAddColumn('template_listings', 'proposedEdit', 'TEXT');
 
   // A managed install takes its code and layout from the package and refuses local edits; an
   // editable one is every install made before this column existed. `forkedAt` is when the owner

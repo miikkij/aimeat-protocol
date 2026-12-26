@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-26 — This process forgets the time zone and language the person's browser sent (security
  *     review portion 79, lead 4).
+ *   2026-12-26 — A turn of the event loop before each sweep (Jouni, 2026-12-26).
  *   2026-12-26 — The service namespace stays for the retry when the bookings of the person's companies could
  *     not be settled (security review portion 79, change prover).
  *   2026-12-25 — The marks, contact links, labels and approvals of other people that a write beside the
@@ -47,6 +48,7 @@
  *     messages about them are released here, after the commit (run 2).
  *   2026-12-22 — Moved from erasure.ts.
  */
+import { setImmediate as breathe } from 'node:timers/promises';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { sweepSigningAfterErasure } from '../../docsign/erasure.js';
@@ -113,6 +115,8 @@ async function sweepFiles(storage: Storage, owner: string, line: string): Promis
  * cannot tell the next holder's rows from the erased person's.
  */
 export async function lineAfterCommit(storage: Storage, name: string): Promise<string | null> {
+  // Other requests run between two sweeps; on SQLite a storage call gives them no turn (erasure-step.ts).
+  await breathe();
   const at = new Date().toISOString();
   const holder = await storage.getOwner(name)
     .catch(err => { logger.warn('owner-erasure: the name\'s holder was not read; no sweep after the commit', { name, error: String(err) }); return 'unknown' as const; });
@@ -242,6 +246,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    No line is read before it: a message in a thread changes the thread's time, so a line made the
   //    sweep pass over a thread in use. The storage asks for the holder while it holds the rows.
   //    The marks, contact links, labels and approvals in other people's records are in the same call.
+  await breathe();
   const places = await storage.eraseNamedPlaces(name, ghii, async () => {
     const holder = await storage.getOwner(name);
     return holder && !isErasureReservation(holder) ? holder.createdAt : null;

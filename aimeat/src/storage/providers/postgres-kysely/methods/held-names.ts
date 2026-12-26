@@ -12,9 +12,10 @@
  *   cannot drift.
  * @structure heldNameMethods — getHeldNamesRecord · saveHeldNamesRecord · settleInstallsOfDeletedAccounts ·
  *   settleCredentialsOfDeletedAccounts · settleNamesLeftInOthers · settleNamesOlderThanHolder ·
- *   resolveHeldAccountName
+ *   countLeftRows · eraseRowsOlderThanHolder · resolveHeldAccountName
  * @usage Object.assign(PostgresKyselyStorage.prototype, heldNameMethods) in providers/postgres-kysely/index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-26 — countLeftRows and eraseRowsOlderThanHolder; the SQL is in rows-left.ts.
  *   v1.3.0 — 2026-12-25 — settleNamesLeftInOthers and settleNamesOlderThanHolder; the SQL is in
  *     names-left-in-others.ts (security review portion 59).
  *   2026-10-25 — namingBefore, a zoneless wall-clock time from the record, is read as UTC
@@ -43,6 +44,8 @@ import { settleLeavingPartyWorkDb, pseudonymiseLedgerPartyDb } from './work-ledg
 import { deleteEcosystemAppsDb, deleteInstalledCortexesDb, deleteAccountCredentialsDb } from './identity-erasure.js';
 import type { LeftNamesInput, LeftNamesPage } from '../../../names-left.js';
 import { settleNamesLeftDb, settleNamesOlderThanHolderDb } from './names-left-in-others.js';
+import type { LeftRowsInput, LeftRowsPage } from '../../../rows-left.js';
+import { countLeftRowsDb, eraseRowsOlderThanHolderDb } from './rows-left.js';
 
 /**
  * What these methods use of the provider: its handle and its transaction. Named here rather than
@@ -164,6 +167,14 @@ export const heldNameMethods = {
 
   async settleNamesOlderThanHolder(this: ProviderHandle, input: { name: string; nodeId: string; pseudonym: string }): Promise<number> {
     return this.transaction(() => settleNamesOlderThanHolderDb(this.db, input), { againOnDeadlock: true });
+  },
+
+  async countLeftRows(this: ProviderHandle, input: LeftRowsInput): Promise<LeftRowsPage> {
+    return countLeftRowsDb(this.db, input);
+  },
+
+  async eraseRowsOlderThanHolder(this: ProviderHandle, input: { name: string; nodeId: string; pseudonym: string }): Promise<number> {
+    return this.transaction(() => eraseRowsOlderThanHolderDb(this.db, input), { againOnDeadlock: true });
   },
 
   async settleCredentialsOfDeletedAccounts(this: ProviderHandle): Promise<HeldNamesRecord | null> {

@@ -10,6 +10,7 @@
  * @structure settleNamesLeftDb(db, input) · settleNamesOlderThanHolderDb(db, input) · renameDoersOfDb(db, …)
  * @usage return this.transaction(() => settleNamesLeftDb(this.db, input), { againOnDeadlock: true });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — holdersDb is exported for rows-left.ts.
  *   v1.1.0 — 2026-12-26 — Who archived, deleted or invited; renameDoersOfDb also runs in the pass after an
  *     erasure's commit. The boards of marked posts are locked before the posts (security review portion 59).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, rows of older erasures).
@@ -29,7 +30,7 @@ type Db = Kysely<DB>;
 type Page = LeftNamesInput & { atNode: string; inJson: string };
 
 /** The accounts and the profiles that hold these names now. */
-async function holdersDb(db: Db, names: string[], nodeId: string): Promise<Map<string, number>> {
+export async function holdersDb(db: Db, names: string[], nodeId: string): Promise<Map<string, number>> {
   if (!names.length) return new Map();
   const ghiis = names.map(n => `${n}@${nodeId}`);
   const { rows } = await sql<HolderRow>`

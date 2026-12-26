@@ -34,6 +34,10 @@
  *     operator (security review portion 72, F-f94ca0f520).
  *   2026-12-26 — The name of a deleted account is kept from the next one when the node protects account
  *     names (account-name.ts retireAccountName), in the same transaction as the cascade.
+ *   2026-12-26 — The package_records step counts the withdrawn versions whose names it changes (package-erasure.ts).
+ *   2026-12-26 — A turn of the event loop before deleteOwner, as before each step (Jouni, 2026-12-26).
+ *   2026-12-26 — What this process keeps of the app each copy was made from is dropped after the erasure
+ *     (component/app-name-context.ts).
  *   2026-12-26 — The steps device_auth, agent_enrolment_grants and agent_v2_* moved unchanged to
  *     erasure-agent-sign-ins.ts, because the file passed the 800-line limit.
  *   2026-12-26 — Step cultivar_parts: the person's Cultivar parts are deleted, or retired under a pseudonym
@@ -351,6 +355,7 @@
  *   v1.0.0 — 2026-08-11 — Extracted from routes/owners.ts by pure move, then wrapped in one
  *     storage.transaction() (GAP-001's route half).
  */
+import { setImmediate as breathe } from 'node:timers/promises';
 import type { Storage } from '../../storage/interface.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { leaveOrganismsOf } from './internal/erasure-organisms.js';
@@ -430,6 +435,7 @@ import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { keepAnotherOperator } from '../operators.js';
 import { readyToRetireNames, retireAccountName } from '../account-name/account-name.js';
+import { forgetForkSources } from '../component/app-name-context.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -942,7 +948,7 @@ export async function eraseOwner(
     // package-erasure.ts). The package rows' author column is in the storage rule list (secaudit2026nov26).
     await step('package_records', async () => {
       const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agents.map(a => a.gaii)] }, logPseudonym);
-      const n = c.sales + c.purchases + c.sellerLists + c.subscriptions + c.holders + c.requests + c.offers + c.payments;
+      const n = c.sales + c.purchases + c.sellerLists + c.subscriptions + c.holders + c.requests + c.offers + c.payments + c.withdrawals;
       return n ? `package_records:${n}` : null;
     }, deletionLog, storage, failed);
 
@@ -1031,6 +1037,7 @@ export async function eraseOwner(
     }, deletionLog, storage, failed);
 
     // 3. The per-identity cascade, agents, GHIIs and the owner record.
+    await breathe(); // The longest single call; other requests get a turn before it (erasure-step.ts).
     await storage.deleteOwner(name, ghii);
     await retireAccountName(storage, config, name);
     // 3a. A step that failed left rows under the name: the erasure finishes for the person, and the name
@@ -1070,6 +1077,7 @@ export async function eraseOwner(
   const reservedInCascade = failed.length > 0;
   // What was written beside the cascade goes once more, now that the commit is done (erasure-sweeps.ts).
   await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices, pseudonym: logPseudonym }, { failed, deletionLog }, config);
+  forgetForkSources(); // Copies of the account's apps name the pseudonym now (component/app-name-context.ts).
   // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
   // now, unless someone registered it in between, which the reservation cannot undo.
   if (failed.length && !reservedInCascade) {

@@ -20,8 +20,10 @@
  *
  *   NOT IN THE LIST, on purpose. A one-time sign-in round in VerificationNonce (a connection's or an
  *   MCP server's OAuth verifier, a two-step setup ticket) lives 10 to 15 minutes and opens with either
- *   key while it lives. An app's watermark is sealed into the copy a person downloads, so it is not
- *   stored here at all: reading the watermark of a copy made before the rotation needs the old key,
+ *   key while it lives. So do the credentials an approved agent has not collected yet
+ *   (DeviceAuth.agentCredentials), for at most two hours, and the token an approved ecosystem app has not
+ *   collected (EcoAuth.appCredentials), for at most 30 minutes. An app's watermark is sealed into the
+ *   copy a person downloads, so it is not stored here at all: reading the watermark of a copy made before the rotation needs the old key,
  *   which the runbook says to keep with the backups (docs/operations/key-rotation.md). A secret
  *   share's pickup code and a request's deposit link are stored as an HMAC under the data key
  *   (services/secret-shares/rules.ts secretHmac); the HMAC cannot be computed again without the code,
@@ -34,6 +36,8 @@
  * @structure SourceCtx · RowPlan · ReencryptSource · REENCRYPT_SOURCES · SEALED_BY
  * @usage for (const s of REENCRYPT_SOURCES) { const rows = await storage.listSealedColumn(s.column, { prefix: s.prefix, ... }); }
  * @version-history
+ *   v1.0.6 — 2026-12-26 — Comment only: the credentials that wait for an approved agent or ecosystem app are not
+ *     in the list (security review, decision U3-6).
  *   v1.0.5 — 2026-12-25 — The secrets the node sends to an agent's own receivers are three sources;
  *     services/agent/outbound-secrets.ts is in SEALED_BY (security review portion 61b, F-7edfe092d0).
  *   v1.0.4 — 2026-12-19 — The secrets of the operator's event targets (security.event-targets) are a

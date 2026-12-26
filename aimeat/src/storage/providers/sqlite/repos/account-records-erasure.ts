@@ -8,10 +8,15 @@
  *   own transaction, with the pseudonym the work and the receipts took. The name inside the values of
  *   other people's records goes with it (named-in-others-erasure.ts). The PostgreSQL twin is
  *   postgres-kysely/methods/account-records-erasure.ts.
- * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseRecordsOfIdentities(db, ids) ·
- *   eraseNamedPlaces(db, name, ghiis, upTo, pseudonym)
+ * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseListedColumns(db, …, before) ·
+ *   eraseRecordsOfIdentities(db, ids, before) · eraseNamedPlaces(db, name, ghiis, upTo, pseudonym)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.8.0 — 2026-12-26 — eraseListedColumns: the listed columns on their own, and up to a time for the rows
+ *     an earlier holder of a name left (rows-left.ts; Jouni, 2026-12-26). The meta of a usage row is parsed only
+ *     when it holds the field `inspected`.
+ *   v1.7.0 — 2026-12-26 — The product and the app in other accounts' usage rows name the pseudonym too
+ *     (seller-names-erasure.ts; Jouni, 2026-12-26).
  *   v1.6.0 — 2026-12-26 — The names `<account>/<name>` its uninstalls wrote down are deleted.
  *   v1.6.0 — 2026-12-25 — The marks, contact links, labels and approvals of other people lose the name, in the
  *     erasure and in the pass after its commit (security review portion 59, F-e8f33f27eb, F-29bd08f5de,
@@ -35,8 +40,10 @@
 import type Database from 'better-sqlite3';
 import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
 import { isPartyIdentity, partyIdentities } from '../../../erased-party.js';
+import { timeOf } from '../../../rows-left.js';
 import { eraseNamesInOthersRecords } from './named-in-others-erasure.js';
 import { renameDoersOf } from './names-left-in-others.js';
+import { renameSellerInUsage } from './seller-names-erasure.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 function receiverPrincipals(db: Database.Database, name: string, ghiis: string[]): string[] {
@@ -94,17 +101,30 @@ export function eraseNamedPlaces(db: Database.Database, name: string, ghiis: str
     + renameDoersOf(db, name, ghiis, pseudonym, upTo) + eraseNamesInOthersRecords(db, name, ghiis, pseudonym, upTo);
 }
 
+/**
+ * The end of a WHERE for rows written before `@before`: nothing when it is null, and no row at all in a
+ * column whose rows have no time (rows-left.ts). A summary counts a whole day or hour, so only one that ended.
+ */
+function writtenBefore(table: string, column: string, before: string | null): string {
+  if (before === null) return '';
+  const at = timeOf(table, column);
+  if (!at) return 'AND 0';
+  return at.as === 'bucket' ? `AND ${at.column} < substr(@before, 1, length(${at.column}))` : `AND ${at.column} < @before`;
+}
+
 /** Name the person by the pseudonym in the usage rows of other accounts (ERASED_COUNTERPARTY_TABLES). */
-function eraseCounterparties(db: Database.Database, ids: Array<{ identity: string; replacement: string }>): number {
+function eraseCounterparties(db: Database.Database, ids: Array<{ identity: string; replacement: string }>, before: string | null): number {
   const map = JSON.stringify(Object.fromEntries(ids.map(i => [i.identity, i.replacement])));
   const named = (value: string) => `(SELECT e.value FROM json_each(@map) AS e WHERE e.key = ${value})`;
-  const inspected = "CASE WHEN json_valid(meta) THEN json_extract(meta, '$.inspected') END";
+  // Few rows have the field, and parsing the JSON of every row is most of the cost.
+  const inspected = "CASE WHEN instr(meta, '\"inspected\"') > 0 AND json_valid(meta) THEN json_extract(meta, '$.inspected') END";
   let touched = 0;
   for (const t of ERASED_COUNTERPARTY_TABLES) {
     const inMap = (value: string) => `${value} IN (SELECT e.key FROM json_each(@map) AS e)`;
     touched += db.prepare(`UPDATE ${t.sqlite} SET counterpartyGhii = COALESCE(${named('counterpartyGhii')}, counterpartyGhii)
       ${t.meta ? `, meta = CASE WHEN ${inMap(inspected)} THEN json_set(meta, '$.inspected', ${named(inspected)}) ELSE meta END` : ''}
-      WHERE ${inMap('counterpartyGhii')} ${t.meta ? `OR ${inMap(inspected)}` : ''}`).run({ map }).changes;
+      WHERE (${inMap('counterpartyGhii')} ${t.meta ? `OR ${inMap(inspected)}` : ''}) ${writtenBefore(t.pg, 'counterpartyGhii', before)}`)
+      .run(before === null ? { map } : { map, before }).changes;
   }
   return touched;
 }
@@ -123,23 +143,28 @@ export function stopUsageRuns(db: Database.Database): void {
 
 /**
  * Delete or pseudonymise every row of the listed columns that names one of these identities. The caller ran
- * stopUsageRuns first in the same transaction. Returns the rows touched.
+ * stopUsageRuns first in the same transaction. With `before`, only rows written before that time (ISO).
+ * Returns the rows touched.
  */
-export function eraseRecordsOfIdentities(db: Database.Database, ids: Array<{ identity: string; replacement: string }>): number {
+export function eraseRecordsOfIdentities(db: Database.Database, ids: Array<{ identity: string; replacement: string }>, before: string | null = null): number {
   let touched = 0;
+  const time = before === null ? {} : { before };
   // A credential and other people's names leave a row that stays, before it takes the pseudonym.
   for (const c of ERASED_ACCOUNT_CLEARED) {
     const set = c.clear.map(col => `${col} = NULL`).join(', ');
-    for (const { identity } of ids) touched += db.prepare(`UPDATE ${c.sqlite} SET ${set} WHERE ${c.column} = ?`).run(identity).changes;
+    const update = `UPDATE ${c.sqlite} SET ${set} WHERE ${c.column} = @identity ${writtenBefore(c.pg, c.column, before)}`;
+    for (const { identity } of ids) touched += db.prepare(update).run({ identity, ...time }).changes;
   }
   for (const rule of ERASED_ACCOUNT_RECORDS) {
+    if (before !== null && !timeOf(rule.pg, rule.column)) continue;
+    const which = `WHERE ${rule.column} = @identity ${writtenBefore(rule.pg, rule.column, before)}`;
     for (const { identity, replacement } of ids) {
       touched += rule.action === 'delete'
-        ? db.prepare(`DELETE FROM ${rule.sqlite} WHERE ${rule.column} = ?`).run(identity).changes
-        : db.prepare(`UPDATE ${rule.sqlite} SET ${rule.column} = ? WHERE ${rule.column} = ?`).run(replacement, identity).changes;
+        ? db.prepare(`DELETE FROM ${rule.sqlite} ${which}`).run({ identity, ...time }).changes
+        : db.prepare(`UPDATE ${rule.sqlite} SET ${rule.column} = @replacement ${which}`).run({ identity, replacement, ...time }).changes;
     }
   }
-  return touched + eraseCounterparties(db, ids);
+  return touched + eraseCounterparties(db, ids, before);
 }
 
 /**
@@ -156,25 +181,37 @@ function removedActors(db: Database.Database, name: string, ghiis: string[], kno
 }
 
 /**
- * Delete or pseudonymise every row of the listed columns that names the person, and take the name out of
- * the values of other people's records. Returns the rows touched.
+ * Delete or pseudonymise every row of the listed columns that names the person. With `before`, only the
+ * rows written before that time (ISO), which an earlier holder of the name left. Returns the rows touched.
  */
-export function eraseAccountRecords(
-  db: Database.Database, name: string, ghiis: string[], listed: string[], pseudonym: string,
+export function eraseListedColumns(
+  db: Database.Database, name: string, ghiis: string[], listed: string[], pseudonym: string, before: string | null,
 ): number {
+  const time = before === null ? {} : { before };
   const actors = [...listed, ...removedActors(db, name, ghiis, listed)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   stopUsageRuns(db);
   // A released `<account>/<name>` names the person and serves their reinstall alone; a bare one stays below.
-  let touched = db.prepare('DELETE FROM released_component_names WHERE substr(name, 1, ?) = ?').run(name.length + 1, `${name}/`).changes;
-  touched += eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis) + eraseRecordsOfIdentities(db, ids);
+  let touched = db.prepare(`DELETE FROM released_component_names WHERE substr(name, 1, @length) = @start ${writtenBefore('ReleasedComponentName', 'holder', before)}`)
+    .run({ length: name.length + 1, start: `${name}/`, ...time }).changes;
+  touched += eraseRecordsOfIdentities(db, ids, before) + renameSellerInUsage(db, name, ghiis, pseudonym, before);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = receiverPrincipals(db, name, ghiis);
   const receiverIds = erasedIdentities(name, ghiis, [...actors, ...receivers], pseudonym).slice(ids.length);
   for (const c of RECEIVER_PRINCIPAL_COLUMNS) {
-    for (const { identity, replacement } of receiverIds) {
-      touched += db.prepare(`UPDATE ${c.sqlite} SET ${c.column} = ? WHERE ${c.column} = ?`).run(replacement, identity).changes;
-    }
+    const update = `UPDATE ${c.sqlite} SET ${c.column} = @replacement WHERE ${c.column} = @identity ${writtenBefore(c.pg, c.column, before)}`;
+    for (const { identity, replacement } of receiverIds) touched += db.prepare(update).run({ identity, replacement, ...time }).changes;
   }
-  return touched + eraseNamesInOthersRecords(db, name, ghiis, pseudonym);
+  return touched;
+}
+
+/**
+ * The rows above, the person in other people's threads and permissions, and the name in the values of
+ * other people's records. Returns the rows touched.
+ */
+export function eraseAccountRecords(
+  db: Database.Database, name: string, ghiis: string[], listed: string[], pseudonym: string,
+): number {
+  return eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis)
+    + eraseListedColumns(db, name, ghiis, listed, pseudonym, null) + eraseNamesInOthersRecords(db, name, ghiis, pseudonym);
 }

@@ -15,6 +15,7 @@
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/payment-beside-erasure.test.ts
  *   PostgreSQL too: node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/payment-beside-erasure.test.ts
  * @version-history
+ *   2026-12-26 — The seller is erased while the income is booked (security review portion U3).
  *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 58).
  */
@@ -81,7 +82,7 @@ vi.mock('../../src/services/a2a/offering.js', async (orig) => ({
   priceForForeignCaller: async () => ({ ok: true, price: { unit: 'money', amount: 5_000_000, currency: 'USD', requirements: { resource: 'https://node.test/x', description: 'Summarise' } } }),
 }));
 
-const { twoProviders, people, NODE } = await import('./erasure-test-kit.js');
+const { twoProviders, people, holdFirst, settledOrWaiting, NODE } = await import('./erasure-test-kit.js');
 const { loadConfig } = await import('../../src/config.js');
 const { setThisNodeId } = await import('../../src/utils/gaii.js');
 const { eraseOwner } = await import('../../src/services/owner/erasure.js');
@@ -157,6 +158,8 @@ interface PathRow {
   refuses?: true;
   /** Its delivery asks a service, which takes time after the payment: an account can be erased then too. */
   delivers?: true;
+  /** Paid here with a test payment, which books no income. Its booking is the place package's (settleSessionlessSale). */
+  noIncome?: true;
   open: (w: World) => Promise<Path>;
 }
 
@@ -216,7 +219,7 @@ const productStatus = async ({ s }: World, id: string): Promise<unknown> => {
 };
 
 const PATHS: PathRow[] = [
-  { name: 'a party buys a data package (party-buy)', on: 'charge', async open({ s, p, config }) {
+  { name: 'a party buys a data package (party-buy)', on: 'charge', noIncome: true, async open({ s, p, config }) {
     expect((await publishPackage({ storage: s, config }, p.aliceGhii, {
       name: 'feed', changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],
     } as Parameters<typeof publishPackage>[2], { gaii: p.aliceGhii, kind: 'manual' })).ok).toBe(true);
@@ -357,7 +360,7 @@ const PATHS: PathRow[] = [
       sold: async () => (await s.listMemory(p.aliceGhii, { prefix: 'commerce.order.' })).length === 1,
     };
   } },
-  { name: 'work an agent of another node pays for (a2a foreign-handler)', on: 'charge', neverReturns: true, async open({ s, p, config }) {
+  { name: 'work an agent of another node pays for (a2a foreign-handler)', on: 'charge', neverReturns: true, noIncome: true, async open({ s, p, config }) {
     a2aSeller = { name: p.alice, ghii: p.aliceGhii };
     const agent = { owner: p.alice, name: 'worker', gaii: `worker#${p.aliceGhii}` };
     const peer = {
@@ -466,6 +469,36 @@ describe.each(names)('an account erased while its payment is collected, %s', (wh
     // The operator finds the payment at the provider by its reference.
     else expect(told[0]).toMatch(/pi_\d+|pay_/);
     expect(answer).not.toMatch(/PURCHASE_BUSY|checkout_locked|"already":true/);
+  }, 60_000);
+
+  // The income is written with the sale, so an erasure that starts then waits for the sale and takes the name
+  // out of the row too. Before, it was written after the commit and stayed under the freed name.
+  it.each(PATHS.filter(row => !row.refuses && !row.noIncome))('$name: the seller is erased while the income is booked, and no income or fee row keeps the name', async (row) => {
+    const path = await row.open(w);
+    const booking = holdFirst(w.s, 'listVouchers', 'before', a => !!(a[0] as { trackingCode?: string }).trackingCode);
+    const booked = vi.spyOn(w.s, 'createVoucher');
+    let vouchers: string[];
+    try {
+      const paying = path.pay().catch((e: unknown) => e);
+      await Promise.race([booking.began, paying.then(() => { throw new Error('no income was booked'); })]);
+      const erased = erase(w.p.alice);
+      await settledOrWaiting(erased);
+      booking.release();
+      await Promise.all([paying, erased]);
+      await settle();
+      vouchers = booked.mock.calls.map(c => c[0].id);
+    } finally {
+      // A test that ends early leaves no call waiting: the next one uses the same storage.
+      booking.release();
+      booking.restore();
+      booked.mockRestore();
+    }
+    expect((await leftUnder(w.s, w.p.aliceGhii)).filter(r => r.startsWith('voucher') || r.startsWith('record'))).toEqual([]);
+    expect((await namedIn(w.s, w.p.aliceGhii)).filter(r => r.includes('commerce.platform-fee.'))).toEqual([]);
+    // The row is there, as the books of an erased account are: under a pseudonym.
+    expect(vouchers).toHaveLength(1);
+    expect((await w.s.getVoucher(vouchers[0]!))?.ownerGhii).toMatch(/^erased/);
+    expect(held(), 'the sale stands').toBe(1);
   }, 60_000);
 
   it('a party purchase another request finished and refunded before its record went is not refunded again', async () => {

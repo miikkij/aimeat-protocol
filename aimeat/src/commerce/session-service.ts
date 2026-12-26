@@ -20,6 +20,10 @@
  *   bookSessionlessSale · settleSessionlessSale
  * @usage import { createSession, completeSession } from '../commerce/session-service.js';
  * @version-history
+ *   2026-12-26 -- createSession takes idempotencyKey: the same content under it answers the same checkout
+ *     (checkout-key.ts; security review portion U4).
+ *   2026-12-26 -- The income of a sale without a session is written in the transaction of its fee, and only
+ *     while the seller's account stands (security review portion U3).
  *   2026-12-25 -- A line that states the price the buyer read is refused PRICE_CHANGED with both prices when it
  *     is another one now, before a session is stored or changed (expected-price.ts; security review portion 56).
  *   2026-12-23 -- The fee and the shares of a sale without a checkout session name their payment and say
@@ -105,15 +109,16 @@ import { isMoneyCurrency, percentFee, MONEY_CURRENCIES } from './money.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { logger } from '../utils/logger.js';
 import { settlePurchase, type BookingStep } from './settle-purchase.js';
-import { bookSaleIncome } from './sale-income.js';
+import type { PaymentAccounts } from './payment-accounts.js';
 import { saleMovedNoMoney } from './seller-money-mode.js';
 import { saleTotalOfFee } from './platform-fee.js';
-import { emitRecordChange } from '../services/event-bus.js';
+import { emitChange, emitRecordChange } from '../services/event-bus.js';
 import type { RoomWriter } from '../services/quota/room.js';
 import {
   sessionRecordKey as sessionKey, sessionRecordTtlHours, sessionLineInputRefusal, writeSessionWithinCeilings, takeCheckoutOpenTurn, prepareSessionRemoval,
 } from './session-record.js';
 import { expireOverdueSession, changeOpenSession } from './session-claim.js';
+import { openUnderKey } from './checkout-key.js';
 import { readStoredSession, resolveOne, agentStage, legacyMorselSessionRefusal, requireOpen } from './session-shared.js';
 
 export { CommerceError } from './errors.js';
@@ -209,7 +214,21 @@ export async function createSession(
      * out, no deleted record is given up for it: a purchase in money needs none.
      */
     writer?: RoomWriter;
+    /** The buyer's own name for this checkout: the same content under it answers the same checkout (checkout-key.ts). */
+    idempotencyKey?: string;
   },
+): Promise<CheckoutSessionRecord> {
+  if (!args.idempotencyKey) return openSession(storage, config, args, `cs_${randomUUID()}`);
+  const buyerGhii = `${args.buyerOwner}@${config.nodeId}`;
+  return openUnderKey({
+    buyerGhii, key: args.idempotencyKey,
+    content: { items: args.items, note: args.note ?? null, currency: args.currency ?? null },
+  }, id => getSession(storage, buyerGhii, id, config), id => openSession(storage, config, args, id));
+}
+
+/** Open a new checkout under `id`. */
+async function openSession(
+  storage: Storage, config: AimeatConfig, args: Parameters<typeof createSession>[2], id: string,
 ): Promise<CheckoutSessionRecord> {
   // Refused before anything is resolved or stored (commerce/session-record.ts): a line input larger
   // than one memory value, and an account that opened as many checkouts as the memory write tier
@@ -225,7 +244,7 @@ export async function createSession(
   }
   const now = new Date();
   const session: CheckoutSessionRecord = {
-    id: `cs_${randomUUID()}`,
+    id,
     status: 'open',
     buyerOwner: args.buyerOwner,
     buyerGhii: `${args.buyerOwner}@${config.nodeId}`,
@@ -313,37 +332,51 @@ export async function listOrders(storage: Storage, sellerGhii: string, limit = 5
  *
  * Never throws. The money has already moved and the buyer already has what they paid for; a
  * bookkeeping failure is logged, not turned into a failed sale.
+ *
+ * The fee, the shares and the seller's income are one transaction. `accounts` are those read when the
+ * payment started (payment-accounts.ts): with them it is written only while the seller's account stands,
+ * and nothing is booked under a name an erasure has freed.
  */
 export async function bookSessionlessSale(
   storage: Storage,
   config: AimeatConfig,
   args: SessionlessSale,
+  accounts?: PaymentAccounts,
 ): Promise<{ fee: number; net: number }> {
   const test = await saleMovedNoMoney(storage, config, args);
   const { fee, net, steps } = sessionlessSale(config, args, test);
+  await bookDelivered(storage, config, args, { steps, test }, accounts);
+  return { fee, net };
+}
+
+/** The bookings of a sessionless sale that is stored already. Never throws. */
+async function bookDelivered(
+  storage: Storage, config: AimeatConfig, args: SessionlessSale, b: { steps: BookingStep[]; test: boolean }, accounts?: PaymentAccounts,
+): Promise<void> {
+  const book = () => settlePurchase(storage, config, { from: 'delivered', steps: b.steps, income: incomeOf(args, b.test) });
   try {
-    await settlePurchase(storage, config, { from: 'delivered', steps });
+    const booked = accounts ? await accounts.claim([args.sellerGhii], book) : await book();
+    if (booked !== 'gone' && booked.earned) emitChange('finance', args.sellerGhii);
   } catch (err) {
     logger.error(SESSIONLESS_BOOKING_FAILED, { seller: args.sellerGhii, trackingCode: args.trackingCode, error: String(err) });
   }
-  await bookSaleIncome(storage, incomeOf(args, test));
-  return { fee, net };
 }
 
 /**
  * Book what is missing of a sale whose booking a stop of the process cut off. The fee and the shares are
- * written in one transaction, so a fee record says that both are there; the income is written after them
- * and is booked once per payment. A sale without a fee is booked again, and its shares count once.
+ * written in one transaction, so a fee record says that both are there; the income is booked once per
+ * payment. A sale without a fee is booked again, and its shares count once. `accounts` as above.
  */
-export async function finishSessionlessSale(storage: Storage, config: AimeatConfig, args: SessionlessSale): Promise<void> {
-  if (await saleTotalOfFee(storage, args.sellerGhii, args.trackingCode) === null) { await bookSessionlessSale(storage, config, args); return; }
-  await bookSaleIncome(storage, incomeOf(args, await saleMovedNoMoney(storage, config, args)));
+export async function finishSessionlessSale(storage: Storage, config: AimeatConfig, args: SessionlessSale, accounts?: PaymentAccounts): Promise<void> {
+  if (await saleTotalOfFee(storage, args.sellerGhii, args.trackingCode) === null) { await bookSessionlessSale(storage, config, args, accounts); return; }
+  await bookDelivered(storage, config, args, { steps: [], test: await saleMovedNoMoney(storage, config, args) }, accounts);
 }
 
 /**
  * The same sale, booked in one transaction with the purchase's last write (`deliver`, storage calls
  * only): a failure of that write leaves no fee and no share booked, and is thrown to the caller, which
- * refunds as before. A booking failure is still only logged (commerce/settle-purchase.ts).
+ * refunds as before. A booking failure is still only logged (commerce/settle-purchase.ts). The income is in
+ * the same transaction, so a `deliver` that holds the seller's account holds it for the income too.
  */
 export async function settleSessionlessSale<T>(
   storage: Storage,
@@ -353,8 +386,8 @@ export async function settleSessionlessSale<T>(
 ): Promise<{ fee: number; net: number; delivered: T }> {
   const test = await saleMovedNoMoney(storage, config, args);
   const { fee, net, steps } = sessionlessSale(config, args, test);
-  const settled = await settlePurchase(storage, config, { from: 'paid', deliver, steps });
-  await bookSaleIncome(storage, incomeOf(args, test));
+  const settled = await settlePurchase(storage, config, { from: 'paid', deliver, steps, income: incomeOf(args, test) });
+  if (settled.earned) emitChange('finance', args.sellerGhii);
   return { fee, net, delivered: settled.delivered as T };
 }
 

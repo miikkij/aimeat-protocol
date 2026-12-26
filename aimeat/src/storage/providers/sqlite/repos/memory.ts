@@ -18,6 +18,7 @@
  *   listKeyActivity
  * @usage import { searchTextMemory, archivedSql } from './repos/memory.js';
  * @version-history
+ *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
  *   2026-12-26 — sumMemoryBytesForOwners leaves archived rows out, as PostgreSQL's does (Jouni, 2026-12-26).
  *   2026-12-25 — An expired row goes with its kept versions (./memory-removal.ts, F-20a94978d1).
  *   2026-12-08 — The private deserialiser carries writtenByApp, as methods/memory.ts does.
@@ -42,6 +43,7 @@ import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
 import type { KeyActivityRow, MemoryListOpts, MemoryTextHit, MemoryTextSearchOpts } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
+import { skillVersionKeySql } from '../../../memory-totals.js';
 import { deleteRowAndVersions, deleteRowsAndVersions, EXPIRED_SQL } from './memory-removal.js';
 
 /** SQL fragment (with leading ` AND`) restricting the `memory.archived` column by filter. Default
@@ -184,11 +186,11 @@ export function sumMemoryBytes(db: Database.Database, ownerGaii: string): number
 }
 
 /** Sum value bytes across MANY owner identities in one SQL SUM — the owner-scope total-usage figure
- *  (replaces one sumMemoryBytes call per identity), an archived row left out as there. */
+ *  (replaces one sumMemoryBytes call per identity), an archived row and a kept skill version left out as there. */
 export function sumMemoryBytesForOwners(db: Database.Database, ownerGaiis: string[]): number {
   if (ownerGaiis.length === 0) return 0;
   const placeholders = ownerGaiis.map(() => '?').join(',');
-  const row = db.prepare(`SELECT COALESCE(SUM(byteSize), 0) AS s FROM memory WHERE ownerGaii IN (${placeholders}) AND archived = 0`).get(...ownerGaiis) as { s: number };
+  const row = db.prepare(`SELECT COALESCE(SUM(byteSize), 0) AS s FROM memory WHERE ownerGaii IN (${placeholders}) AND archived = 0 AND NOT ${skillVersionKeySql('key', 'GLOB')}`).get(...ownerGaiis) as { s: number };
   return row.s;
 }
 

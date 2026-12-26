@@ -13,6 +13,8 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.6.0 — 2026-12-26 — skillVersionBytes, and a kept skill version in the bin counts no bytes of the
+ *     memory quota (Jouni, 2026-12-26; security review portion 81).
  *   v1.5.0 — 2026-12-26 — archivedMemoryBytes, and an archived row in the bin counts no bytes, as on
  *     PostgreSQL (Jouni, 2026-12-26).
  *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
@@ -27,14 +29,23 @@
 import type Database from 'better-sqlite3';
 import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
+import { skillVersionKeySql } from '../../../memory-totals.js';
 
 /** What these methods use of SqliteStorage. */
 interface HolderHost { db: Database.Database }
 
+/** Whether a row is a kept skill version (memory-totals.ts SKILL_VERSION_KEYS). */
+const VERSION_KEY = skillVersionKeySql('key', 'GLOB');
+
 export const memoryHolderMethods = {
   async binnedMemoryBytes(this: HolderHost, ownerGaii: string): Promise<number> {
-    // An archived row counts no bytes in the kept total (schema-memory-totals.ts), so it is left out here too.
-    const row = this.db.prepare('SELECT COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii = ? AND deletedAt IS NOT NULL AND archived = 0').get(ownerGaii) as { b: number };
+    // An archived row and a kept skill version count no bytes in the kept total (schema-memory-totals.ts), so they are left out here too.
+    const row = this.db.prepare(`SELECT COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii = ? AND deletedAt IS NOT NULL AND archived = 0 AND NOT ${VERSION_KEY}`).get(ownerGaii) as { b: number };
+    return row.b;
+  },
+
+  async skillVersionBytes(this: HolderHost, ownerGaii: string): Promise<number> {
+    const row = this.db.prepare(`SELECT COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii = ? AND archived = 0 AND ${VERSION_KEY}`).get(ownerGaii) as { b: number };
     return row.b;
   },
 
@@ -49,9 +60,9 @@ export const memoryHolderMethods = {
   },
 
   async listBinnedMemory(this: HolderHost, ownerGaii: string, opts: { limit: number; prefix?: string; skip?: number }): Promise<BinnedMemoryRow[]> {
-    // An archived row counts no bytes in the kept total (binnedMemoryBytes above).
+    // An archived row and a kept skill version count no bytes in the kept total (binnedMemoryBytes above).
     return this.db.prepare(
-      `SELECT key, CASE WHEN archived = 0 THEN COALESCE(byteSize, 0) ELSE 0 END AS byteSize, createdAt, deletedAt FROM memory
+      `SELECT key, CASE WHEN archived = 0 AND NOT ${VERSION_KEY} THEN COALESCE(byteSize, 0) ELSE 0 END AS byteSize, createdAt, deletedAt FROM memory
        WHERE ownerGaii = ? AND deletedAt IS NOT NULL${opts.prefix ? ' AND key GLOB ?' : ''} ORDER BY deletedAt, key LIMIT ? OFFSET ?`,
     ).all(ownerGaii, ...(opts.prefix ? [globPrefix(opts.prefix)] : []), Math.max(1, Math.floor(opts.limit)), Math.max(0, Math.floor(opts.skip ?? 0))) as BinnedMemoryRow[];
   },

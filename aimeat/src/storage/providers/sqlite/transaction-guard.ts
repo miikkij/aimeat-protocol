@@ -19,6 +19,7 @@
  * @structure OTHER_READS · READS_THAT_CLEAR · passesOpenTransaction(name) · guardOpenTransaction(proto)
  * @usage guardOpenTransaction(SqliteStorage.prototype) after every method group is merged (index.ts)
  * @version-history
+ *   v1.0.2 — 2026-12-26 — skillVersionBytes is a read (Jouni, 2026-12-26).
  *   v1.0.1 — 2026-12-26 — archivedMemoryBytes is a read (Jouni, 2026-12-26).
  *   v1.0.0 — 2026-12-25 — Moved from index.ts and turned round (security review portion 58, coherence C6).
  */
@@ -36,7 +37,7 @@ export const OTHER_READS: ReadonlySet<string> = new Set([
   'boardAuthorStanding', 'boardPostCounts', 'chunkedUploadsHeldBy', 'consentFacets', 'conversationIdInUse',
   'fileProvenanceIds', 'fileTotalsOver', 'latestPublishMetrics', 'loadDailyHistory', 'loadStats', 'memoryTotalsOver',
   'operatorAccountState', 'organismNames', 'publiclyLinkedProvenanceIds', 'readEphemeralCounter',
-  'readStorageFileRange', 'replicationQueueSize', 'replyCounts', 'storageFileBlobRefsIn', 'storageFileHolders',
+  'readStorageFileRange', 'replicationQueueSize', 'replyCounts', 'skillVersionBytes', 'storageFileBlobRefsIn', 'storageFileHolders',
   'summarizeUsageRegions', 'workspaceProvenanceLinks', 'workspaceRowStats', 'workspaceRowUsage',
 ]);
 

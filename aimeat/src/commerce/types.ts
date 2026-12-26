@@ -12,6 +12,7 @@
  *   CheckoutSessionRecord · PaymentContext · PaymentResult · RefundOutcome · PaymentHandler
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
+ *   2026-12-26 — CheckoutSessionRecord.completion, for a completion asked with a key (security review portion U4).
  *   2026-12-25 — PaymentContext.accounts (security review portion 58).
  *   2026-12-24 — CheckoutSessionRecord.cardPageOpeners, who opened each card page.
  *   2026-12-24 — fulfillment.ended: the tasks a full refund ended.
@@ -314,6 +315,12 @@ export interface CheckoutSessionRecord {
    * stopped before it said what came of the charge (commerce/session-close.ts).
    */
   charging?: { handler: string; account?: string; instrument?: string; attempt?: number; saveForLater?: boolean; nonce?: string; payer?: string };
+  /**
+   * What the completion was asked with, when the request had an `idempotency_key`: the key and the payment,
+   * each as a hash. Written by the claim and removed when the session opens again, so a retry of a completion
+   * that was made is answered with it (commerce/checkout-key.ts). Not on the seller's copy.
+   */
+  completion?: { key: string; content: string };
   /** The seller each card page was opened for, when the cart moved to another seller later the page is still theirs. */
   cardPageSellers?: Record<string, string>;
   /**

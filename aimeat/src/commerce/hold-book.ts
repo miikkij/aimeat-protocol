@@ -40,6 +40,8 @@
  * @structure HoldRecord · createHold · getHold · listHolds · captureHold · releaseHold · endHoldByCharge
  * @usage import { createHold, captureHold, releaseHold } from '../commerce/hold-book.js';
  * @version-history
+ *   2026-12-26 — A capture's fee, shares, receivable and income are one write, made only while the seller's
+ *     account stands (security review portion U3).
  *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-24 — A captured hold is on the seller's list of receivables with the other sales (Jouni, 2026-12-24).
  *   2026-12-23 — A capture books its shares by payment and sale line, and a partial refund takes a
@@ -75,7 +77,9 @@ import { testMoneyHandlerActive } from '../utils/test-money-guard.js';
 import { logger } from '../utils/logger.js';
 import { agentPurchaseRefusal, reserveAgentPurchase, releaseAgentPurchase } from './agent-purchase-limit.js';
 import { sellerMaySell } from './seller-open.js';
-import { bookSaleIncome } from './sale-income.js';
+import { writeSaleIncome } from './sale-income.js';
+import { paymentAccounts } from './payment-accounts.js';
+import { emitChange } from '../services/event-bus.js';
 import { isTestPayment, testRailRefusal } from './seller-money-mode.js';
 import { settlePurchase } from './settle-purchase.js';
 import { bookPayable } from './payable-book.js';
@@ -391,6 +395,8 @@ async function settle(
 ): Promise<HoldRecord> {
   const handler = getPaymentHandler(at.hold.handler);
   if (!handler) throw new CommerceError('HOLD_RAIL_GONE', 500, `Payment handler ${at.hold.handler} is not registered`);
+  // Before the claim: the seller's account can be erased while the rail answers (payment-accounts.ts).
+  const accounts = await paymentAccounts(storage, [at.hold.sellerGhii]);
   const mine: Moving = { kind, at: new Date().toISOString(), ...(amount === undefined ? {} : { amount }) };
   const before: { moving?: Moving } = {};
   const claimed = await updateRecord<StoredHold | null>(storage, at.owner, at.key, stored, cur => {
@@ -404,7 +410,7 @@ async function settle(
   const ctx: PaymentContext = { config, storage };
   const seller = await sellerFor(storage, hold);
 
-  /** Write how the claim ended, on the claim itself, and copy the hold to the seller. `book` runs only when this call wrote it. */
+  /** Write how the claim ended, on the claim itself, and copy the hold to a seller whose account stands. `book` runs only when this call wrote it. */
   const write = async (change: Partial<HoldRecord>, moving?: Moving, book?: () => Promise<unknown>): Promise<HoldRecord> => {
     let mineWrote = false;
     const after = await updateRecord<StoredHold | null>(storage, at.owner, at.key, stored, cur => {
@@ -416,7 +422,7 @@ async function settle(
       return { ...rest, ...change, updatedAt: new Date().toISOString(), ...(moving ? { moving } : {}) };
     }, COMMERCE);
     const now = shown(held(after) ? after : { ...hold, ...change });
-    await copyToSeller(storage, now);
+    await accounts.claim([hold.sellerGhii], () => copyToSeller(storage, now));
     if (mineWrote && book) await book();
     return now;
   };
@@ -425,17 +431,24 @@ async function settle(
     const test = !!hold.test || isTestPayment(config, { handler: hold.handler, psp: seller.psp });
     const fee = test || !isMoneyCurrency(hold.currency) ? 0 : percentFee(micros, commerceFeePercent(config));
     // The state and the bookings in one transaction, and the bookings only by the call that wrote the
-    // state: a capture two requests finish is booked once.
-    const done = await storage.transaction(() => write({ status: 'captured', capturedAmount: micros, ...(fee > 0 ? { fee } : {}) }, undefined, async () => {
-      if (!test && isMoneyCurrency(hold.currency)) await bookCapture(storage, config, hold, { fee, net: micros - fee });
-      await listReceivable(ctx, hold, micros - fee, test);
+    // state: a capture two requests finish is booked once. The seller's income is written with them, and all
+    // of it only while the seller's account stands: for an erased one the buyer's hold says how it ended.
+    const state: Partial<HoldRecord> = { status: 'captured', capturedAmount: micros, ...(fee > 0 ? { fee } : {}) };
+    let earned = false;
+    const done = await accounts.claim([hold.sellerGhii], () => storage.transaction(async () => {
+      const ended = await write(state, undefined, async () => {
+        if (!test && isMoneyCurrency(hold.currency)) await bookCapture(storage, config, hold, { fee, net: micros - fee });
+        await listReceivable(ctx, hold, micros - fee, test);
+      });
+      earned = await writeSaleIncome(storage, {
+        sellerGhii: hold.sellerGhii, payment: hold.trackingCode, amount: micros, currency: hold.currency,
+        what: `Hold ${hold.id}: ${hold.reference}`, counterparty: hold.buyerIdentity, test,
+      });
+      return ended;
     }));
-    await bookSaleIncome(storage, {
-      sellerGhii: hold.sellerGhii, payment: hold.trackingCode, amount: micros, currency: hold.currency,
-      what: `Hold ${hold.id}: ${hold.reference}`, counterparty: hold.buyerIdentity, test,
-    });
+    if (earned) emitChange('finance', hold.sellerGhii);
     await giveBackLimit(storage, hold, hold.amount - micros);
-    return done;
+    return done === 'gone' ? write(state) : done;
   };
 
   const earlier = before.moving;

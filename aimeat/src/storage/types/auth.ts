@@ -113,6 +113,12 @@ export interface AppGrantRecord {
    * that token revokes the grant (services/owner/pat-approvals.ts, migration 0163).
    */
   approvedByPat?: string | null;
+  /**
+   * When the owner themselves ended the whole grant (DELETE /v1/app-grants/:id), or null for any other
+   * ending and for one from before 2026-12-26. The owner's own app then asks once at the next sign-in
+   * (services/own-app-consent.ts, migration 0202).
+   */
+  endedByOwnerAt?: string | null;
   refreshTokenHash: string | null;  // SHA-256 of current refresh token; null once revoked
   createdAt: string;          // ISO
   lastUsedAt: string | null;  // ISO

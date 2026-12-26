@@ -30,6 +30,9 @@
  *   const done = await closeCheckout(storage, config, key, session, { completed, order, bookings }, accounts);
  *   await sweepStoppedCheckouts(storage, config);   // hourly, services/app/member-sweep.ts
  * @version-history
+ *   2026-12-26 — The seller's income is written in the transaction of the completion, and the sweep's last
+ *     writes too are made only while both accounts stand (security review portion U3). A stopped completion that
+ *     opens again keeps no idempotency key (portion U4).
  *   2026-12-25 — Imports X402_HANDLER_ID from x402-facilitator.ts, where it moved.
  *   2026-12-25 — closeCheckout writes only while the seller's and the buyer's accounts stand (security review
  *     portion 58).
@@ -49,7 +52,7 @@ import type { CheckoutSessionRecord, PendingPayment } from './types.js';
 import { CommerceError } from './errors.js';
 import { putRecord } from './platform-fee.js';
 import { settlePurchase, type BookingStep } from './settle-purchase.js';
-import { bookSaleIncome } from './sale-income.js';
+import { bookSaleIncome, type SaleIncome } from './sale-income.js';
 import { takeBackSaleBooks } from './sale-refund-books.js';
 import { endWhatWasPaid } from './refund-ends.js';
 import { saleMovedNoMoney } from './seller-money-mode.js';
@@ -61,7 +64,7 @@ import { recordPossiblePayment } from './possible-payment.js';
 import { tellOperatorOfPayment, quoted } from './payment-record.js';
 import { recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
-import type { PaymentAccounts } from './payment-accounts.js';
+import { paymentAccounts, type PaymentAccounts } from './payment-accounts.js';
 import { AccountGoneError } from '../services/account/late-write.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { recordPurchase } from '../services/visibility/visibility-counter.js';
@@ -86,13 +89,15 @@ const CLOSE_AFTER_MS = 5 * 60_000;
  * books.ts noteOnRunningCheckout). It leaves the books in the same transaction that writes them. The
  * payment provider reports it once, so a full refund also writes on the completed session that what the
  * lines gave the buyer is still to be ended (`refundEnds`), and the hourly sweep ends what is left.
- * Answers that refund; the caller ends the lines after the commit (endRefundedLines).
+ * Answers that refund, and whether the seller's income was written; the caller ends the lines
+ * (endRefundedLines) and announces the income after the commit.
  */
-async function writeClosing(storage: Storage, config: AimeatConfig, key: string, closing: Closing): Promise<CheckoutSessionRecord['refundReported']> {
+async function writeClosing(storage: Storage, config: AimeatConfig, key: string, closing: Closing): Promise<{ refund: CheckoutSessionRecord['refundReported']; earned: boolean }> {
   const { completed, order } = closing;
+  const income = await checkoutIncome(storage, config, completed);
   return storage.transaction(async () => {
     let noted: CheckoutSessionRecord['refundReported'];
-    await settlePurchase(storage, config, {
+    const { earned } = await settlePurchase(storage, config, {
       from: 'paid',
       deliver: async () => {
         const written = await updateMemoryRecord(storage, completed.buyerGhii, key, rec => {
@@ -109,11 +114,11 @@ async function writeClosing(storage: Storage, config: AimeatConfig, key: string,
         // 2026-10-09, S-3).
         await putRecord(storage, completed.sellerGhii, `commerce.order.${completed.id}`, order);
       },
-      steps: closing.bookings as BookingStep[],
+      steps: closing.bookings as BookingStep[], income,
     });
     const back = noted as CheckoutSessionRecord['refundReported'];   // Written in the callback above, which the compiler does not follow.
     if (back) await takeBackSaleBooks(storage, config, { ...back, sellerGhii: completed.sellerGhii });
-    return back;
+    return { refund: back, earned };
   });
 }
 
@@ -161,32 +166,42 @@ export async function closeCheckout(
     logger.error('[commerce] the last writes of a delivered checkout could not be kept beforehand', { session: claimed.id, error: String(err) });
   }
   const close = () => whileBothStand(() => writeClosing(storage, config, key, closing));
-  let refund: Awaited<ReturnType<typeof writeClosing>>;
+  let written: Awaited<ReturnType<typeof writeClosing>>;
   try {
-    refund = await close();
+    written = await close();
   } catch (first) {
     if (first instanceof CommerceError || first instanceof AccountGoneError) throw first;
     logger.error('[commerce] a delivered checkout could not be written as completed; trying once more', { session: claimed.id, trackingCode: closing.completed.receipt?.trackingCode, error: String(first) });
-    refund = await close();
+    written = await close();
   }
-  if (refund?.whole) await endRefundedLines(storage, config, closing.completed);
-  await announceSale(storage, config, closing.completed);
+  if (written.refund?.whole) await endRefundedLines(storage, config, closing.completed);
+  await announceSale(storage, config, closing.completed, written.earned);
   return closing.completed;
 }
 
-/** Make the kept last writes of a delivered checkout. Null when it has none, or another request made them. */
+/**
+ * Make the kept last writes of a delivered checkout. Null when it has none, another request made them, or
+ * an account of the sale was erased while this ran: the erasure changes the name in the kept writes, and
+ * the next sweep makes them as they are then.
+ */
 export async function finishClosing(storage: Storage, config: AimeatConfig, session: CheckoutSessionRecord): Promise<CheckoutSessionRecord | null> {
   if (session.status !== 'completing' || !session.closing) return null;
-  let refund: Awaited<ReturnType<typeof writeClosing>>;
+  const key = `${SESSION_KEY_PREFIX}${session.id}`;
+  const parties = [session.closing.completed.sellerGhii, session.closing.completed.buyerGhii];
+  const accounts = await paymentAccounts(storage, parties);
+  // The session as it is after the accounts were read: an erasure before that read has changed its names.
+  const closing = ((await storage.getMemory(session.buyerGhii, key))?.value as CheckoutSessionRecord | undefined)?.closing;
+  if (!closing) return null;
+  let written: Awaited<ReturnType<typeof writeClosing>>;
   try {
-    refund = await writeClosing(storage, config, `${SESSION_KEY_PREFIX}${session.id}`, session.closing);
+    written = await accounts.write(parties, () => writeClosing(storage, config, key, closing));
   } catch (err) {
-    if (err instanceof CommerceError && err.code === 'SESSION_NOT_OPEN') return null;
+    if (err instanceof AccountGoneError || (err instanceof CommerceError && err.code === 'SESSION_NOT_OPEN')) return null;
     throw err;
   }
-  if (refund?.whole) await endRefundedLines(storage, config, session.closing.completed);
-  await announceSale(storage, config, session.closing.completed);
-  return session.closing.completed;
+  if (written.refund?.whole) await endRefundedLines(storage, config, closing.completed);
+  await announceSale(storage, config, closing.completed, written.earned);
+  return closing.completed;
 }
 
 /**
@@ -199,8 +214,8 @@ function formatCheckoutAmount(total: number, currency: string, pacing: number): 
   return `${(total / 1_000_000).toFixed(2)} ${currency.toUpperCase()}${paced}`;
 }
 
-/** What follows a completed checkout: the counters, a feed row for each side, and the seller's income voucher. */
-async function announceSale(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<void> {
+/** What follows a completed checkout: the counters, a feed row for each side, and the event of the income it wrote (`earned`). */
+async function announceSale(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord, earned: boolean): Promise<void> {
   // A payment this checkout could not return earlier has now paid for the order.
   if (done.receipt && done.total > 0 && !done.undelivered) await settleUndeliveredPayment(storage, done.sellerGhii, done.id, done.receipt.trackingCode);
   // Counted for the seller under the channel it came from. Without an attribution (the buyer opted
@@ -231,7 +246,7 @@ async function announceSale(storage: Storage, config: AimeatConfig, done: Checko
     subject: done.id, link: `/v1/profile?tab=wallet&checkout=${encodeURIComponent(done.id)}`,
     data: { amount, what },
   }, config);
-  await bookCheckoutIncome(storage, config, done);
+  if (earned) emitChange('finance', done.sellerGhii);
   // A part that was not delivered: the answer says so, and the buyer may not be the one who read it (an
   // agent completed, or the seller's webhook did).
   if (done.undelivered) {
@@ -254,21 +269,27 @@ async function announceSale(storage: Storage, config: AimeatConfig, done: Checko
 }
 
 /**
- * Bookkeeping: a completed MONEY checkout books an income voucher (tosite) for the seller.
- * Best-effort — a voucher failure must never fail the checkout (the money already moved);
- * the books can be reconciled from the payable entries. Amounts here are 6-decimal micros,
- * vouchers are cents. No VAT breakdown is known at checkout level: the voucher lands on the
+ * Bookkeeping: the income voucher (tosite) a completed MONEY checkout books for the seller, or undefined for
+ * a free one. Written with the completion, best-effort — a voucher failure must never fail the checkout (the
+ * money already moved); the books can be reconciled from the payable entries. Amounts here are 6-decimal
+ * micros, vouchers are cents. No VAT breakdown is known at checkout level: the voucher lands on the
  * accountant's unclassified list (TILIT puutelista) for classification. A test payment books none.
  */
-export async function bookCheckoutIncome(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<void> {
-  if (done.total <= 0 || !done.receipt) return;
-  await bookSaleIncome(storage, {
+async function checkoutIncome(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<SaleIncome | undefined> {
+  if (done.total <= 0 || !done.receipt) return undefined;
+  return {
     sellerGhii: done.sellerGhii, payment: done.receipt.trackingCode, amount: done.total, currency: done.currency,
     what: `Checkout ${done.id}: ${done.items.map((i) => i.title).filter(Boolean).join(', ').slice(0, 200) || 'sale'}`,
     counterparty: done.buyerOwner ?? null, ref: `checkout:${done.id}`,
     // The receipt says it. A completion written before 2026-12-23 has no mark, so its payment is read instead.
     test: done.receipt.test === true || await saleMovedNoMoney(storage, config, { sellerGhii: done.sellerGhii, handler: done.receipt.handler }),
-  });
+  };
+}
+
+/** The income of a checkout that is stored already, on its own. */
+export async function bookCheckoutIncome(storage: Storage, config: AimeatConfig, done: CheckoutSessionRecord): Promise<void> {
+  const income = await checkoutIncome(storage, config, done);
+  if (income) await bookSaleIncome(storage, income);
 }
 
 /** Tell everybody about a checkout that stopped after its payment and before its delivery was written. */
@@ -358,7 +379,7 @@ export async function sweepStoppedCheckouts(storage: Storage, config: AimeatConf
         if (!mine) return UNCHANGED;
         const next: CheckoutSessionRecord = paid
           ? { ...cur!, stoppedAt: new Date(now).toISOString() }
-          : { ...cur!, status: 'open', charging: undefined, pendingPayments: chargesToAsk(cur!, accountNow), updatedAt: new Date(now).toISOString() };
+          : { ...cur!, status: 'open', charging: undefined, completion: undefined, pendingPayments: chargesToAsk(cur!, accountNow), updatedAt: new Date(now).toISOString() };
         return { value: next as unknown as Record<string, unknown>, ttlHours: sessionRecordTtlHours(next) };
       });
       if (!mine) continue;

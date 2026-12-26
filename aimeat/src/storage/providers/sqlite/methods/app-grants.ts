@@ -8,6 +8,7 @@
  * @structure appGrantMethods
  * @usage Object.assign(SqliteStorage.prototype, appGrantMethods) in ../index.ts
  * @version-history
+ *   v1.4.1 — 2026-12-26 — endedByOwnerAt on update and read (Jouni, 2026-12-26).
  *   v1.7.0 — 2026-12-24 — setAppGrantScopesIf writes a live grant only, with the fields that change
  *     together with its words (security review portion 53, F-008447ee23).
  *   v1.6.0 — 2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its
@@ -93,7 +94,7 @@ export const appGrantMethods = {
 
   async updateAppGrant(this: SqliteStorage, 
     grantId: string,
-    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>,
+    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat' | 'endedByOwnerAt'>>,
   ): Promise<AppGrantRecord | null> {
     const sets: string[] = [];
     const params: unknown[] = [];
@@ -106,6 +107,7 @@ export const appGrantMethods = {
     if (updates.spentMorsels !== undefined) { sets.push('spentMorsels = ?'); params.push(updates.spentMorsels); }
     if (updates.scopesFixedAt !== undefined) { sets.push('scopesFixedAt = ?'); params.push(updates.scopesFixedAt); }
     if (updates.approvedByPat !== undefined) { sets.push('approvedByPat = ?'); params.push(updates.approvedByPat); }
+    if (updates.endedByOwnerAt !== undefined) { sets.push('endedByOwnerAt = ?'); params.push(updates.endedByOwnerAt); }
     if (sets.length === 0) return this.getAppGrant(grantId);
     params.push(grantId);
     const result = this.db.prepare(`UPDATE app_grants SET ${sets.join(', ')} WHERE grantId = ?`)
@@ -178,6 +180,7 @@ export const appGrantMethods = {
       lastUsedAt: (row.lastUsedAt as string | null) ?? null,
       revoked: (row.revoked as number) === 1,
       ...(row.approvedByPat ? { approvedByPat: row.approvedByPat as string } : {}),
+      ...(row.endedByOwnerAt ? { endedByOwnerAt: row.endedByOwnerAt as string } : {}),
     };
   },
 };

@@ -15,6 +15,7 @@
  *
  * @version-history
  *   2026-12-26 — setMemory states what a write that names no flag count or no origins keeps (security review portion 72, C2).
+ *   2026-12-26 — skillVersionBytes, and the byte sums leave the kept skill versions out (Jouni, 2026-12-26).
  *   2026-12-26 — holdMemoryAtVersions: many rows held at the versions that were read, for a publish that
  *     decides on several records and writes them together (security review portion 65, coherence C1).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions final deletes left (portion 59, D6).
@@ -330,7 +331,8 @@ export interface MemoryRepository {
   countMemoryWithOrigins(): Promise<number>;
   /**
    * Sum the byte size of ONE owner's memory VALUES, computed DB-side (no values loaded/
-   * transferred): every row not archived, a row in the bin included. Backs the memory total-size quota (§8.2). Cheap and O(1)-ish via a stored
+   * transferred): every row not archived, a row in the bin included, the kept versions of published
+   * skills left out (../memory-totals.ts). Backs the memory total-size quota (§8.2). Cheap and O(1)-ish via a stored
    * per-row `byteSize`, unlike loading every record and re-serialising its value on each write —
    * that load-all was O(N) per write / O(N²) per bulk import.
    */
@@ -349,6 +351,12 @@ export interface MemoryRepository {
    * archived memory (services/memory/ceilings.ts).
    */
   archivedMemoryBytes(ownerGaii: string): Promise<number>;
+  /**
+   * The byte size of the kept versions of one principal's published skills, not archived, the bin
+   * included: what {@link getMemoryTotals} leaves out as {@link SKILL_VERSION_KEYS} (../memory-totals.ts).
+   * Summed from the rows: a skill publish asks it for its own bound, and a write to such a key.
+   */
+  skillVersionBytes(ownerGaii: string): Promise<number>;
   /** The principals whose kept total is over `minBytes`, the fullest first, at most `limit`: one grouped read of the kept totals. */
   memoryTotalsOver(minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>>;
   /**
@@ -361,7 +369,7 @@ export interface MemoryRepository {
    * Sum the byte size of memory VALUES across MANY owner identities (GHII + agents + GEAIs) in ONE
    * DB-side aggregate — the owner-scope total-usage figure (profile Home). Replaces calling
    * {@link sumMemoryBytes} once per identity (an owner with ~100 agents = ~100 serial round-trips).
-   * Archived rows are left out there and here.
+   * Archived rows and the kept versions of published skills are left out there and here.
    */
   sumMemoryBytesForOwners(ownerGaiis: string[]): Promise<number>;
   /**

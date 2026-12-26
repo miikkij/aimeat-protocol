@@ -10,6 +10,7 @@
  *            token hash, the live (owner, app) lookup, and listing by owner.
  * @usage import type { AppGrantRepository } from './repositories/app-grant.repository.js';
  * @version-history
+ *   2026-12-26 — updateAppGrant takes endedByOwnerAt: the owner ended the whole grant (Jouni, 2026-12-26).
  *   2026-12-24 — setAppGrantScopesIf writes a live grant only, and takes the fields that change with the
  *     words, so a sign-in, a refresh and the owner's narrowing are one conditional statement each
  *     (security review portion 53, F-008447ee23).
@@ -60,7 +61,7 @@ export interface AppGrantRepository {
    * writing a permission onto a credential that cannot be used.
    */
   listAppGrants(): Promise<AppGrantRecord[]>;
-  updateAppGrant(grantId: string, updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>): Promise<AppGrantRecord | null>;
+  updateAppGrant(grantId: string, updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat' | 'endedByOwnerAt'>>): Promise<AppGrantRecord | null>;
   /**
    * Add `morsels` to what the app has spent, in one statement, only while the sum stays within the ceiling
    * its owner set (no ceiling: always). True when it was added. Read-then-write lost the spend of calls

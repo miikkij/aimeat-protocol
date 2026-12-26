@@ -7,8 +7,8 @@
  *   (codebase analysis 2026-11-03, item C3; what is counted: src/storage/memory-totals.ts).
  *
  *   `keys` is countMemory([owner], { excludePrefixes: MEMORY_COUNT_EXCLUDED_PREFIXES }); `bytes` is
- *   sumMemoryBytes: `byteSize` of every row that is not archived, a row in the bin included, as
- *   PostgreSQL's memory_totals_byte_share counts it.
+ *   sumMemoryBytes: `byteSize` of every row that is not archived, a row in the bin included, without the
+ *   kept versions of published skills, as PostgreSQL's memory_totals_byte_share counts it (migration 0202).
  *
  *   One row per owner, updated in place: SQLite has one writer at a time, so the shared row costs no
  *   waiting and no deadlock, and a row that reaches zero is removed by the same trigger.
@@ -20,6 +20,8 @@
  * @structure applyMemoryTotals(db)
  * @usage applyMemoryTotals(db);   // SqliteStorage constructor, after initializeSchema
  * @version-history
+ *   2026-12-26 — A kept skill version counts no bytes; a database whose triggers counted them is counted
+ *     again at its next start (Jouni, 2026-12-26; the twin of migration 0202).
  *   2026-12-26 — An archived row counts no bytes, as on PostgreSQL; a database whose triggers counted
  *     them is counted again at its next start (Jouni, 2026-12-26).
  *   2026-12-22 — A trigger made with an older list of excluded prefixes is made again (security review
@@ -27,7 +29,7 @@
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C3).
  */
 import type Database from 'better-sqlite3';
-import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../../memory-totals.js';
+import { MEMORY_COUNT_EXCLUDED_PREFIXES, skillVersionKeySql } from '../../memory-totals.js';
 import { globPrefix } from '../../key-prefix.js';
 
 const TRIGGERS = ['memory_totals_ai', 'memory_totals_ad', 'memory_totals_au'] as const;
@@ -42,7 +44,8 @@ function keyShare(r: 'new' | 'old'): string {
 }
 
 /** One row's share of `bytes`, for the row named `r` (new or old). */
-const byteShare = (r: 'new' | 'old'): string => `(CASE WHEN ${r}.archived = 0 THEN ${r}.byteSize ELSE 0 END)`;
+const byteShare = (r: 'new' | 'old'): string =>
+  `(CASE WHEN ${r}.archived = 0 AND NOT ${skillVersionKeySql(`${r}.key`, 'GLOB')} THEN ${r}.byteSize ELSE 0 END)`;
 
 /** Add a share to an owner's row, then drop the row when it reached zero. */
 function add(owner: string, keys: string, bytes: string): string {

@@ -32,6 +32,8 @@
  *   await claimSessionForCompletion(storage, session, key);   // throws SESSION_NOT_OPEN
  *   const refusal = invoiceRailRefusal(handler?.id, sellables); if (refusal) throw refusal;
  * @version-history
+ *   v1.8.0 — 2026-12-26 — The claim keeps what a completion with an idempotency_key was asked with, and a refusal
+ *     removes it (commerce/checkout-key.ts; security review portion U4).
  *   v1.7.0 — 2026-12-25 — releaseSessionClaim changes the stored session and makes no new one: a buyer or a
  *     seller whose account was erased during the completion is not named again (security review portion 58).
  *   v1.6.0 — 2026-12-24 — rememberCardPage keeps who opened the page (commerce/card-page-opener.ts).
@@ -81,6 +83,8 @@ export interface ClaimOptions {
   late?: boolean;
   /** The charge this completion is about to make, kept so a stopped completion can be reported (commerce/session-close.ts). */
   charging?: CheckoutSessionRecord['charging'];
+  /** What this completion was asked with, when it came with a key (commerce/checkout-key.ts). */
+  completion?: CheckoutSessionRecord['completion'];
 }
 
 /**
@@ -103,7 +107,7 @@ export async function claimSessionForCompletion(storage: Storage, session: Check
     throw new CommerceError('SESSION_CHANGED', 409, 'This checkout changed while this request was completing it, so nothing was charged. Read the checkout again, then complete it.');
   }
   const now = new Date().toISOString();
-  const claimed: CheckoutSessionRecord = { ...current, status: 'completing', updatedAt: now, charging: opts.charging };
+  const claimed: CheckoutSessionRecord = { ...current, status: 'completing', updatedAt: now, charging: opts.charging, completion: opts.completion };
   // A completing session has no lifetime: it may carry a collected payment's tracking code
   // (commerce/session-record.ts). A refusal below puts the lifetime back with `open`.
   const record = {
@@ -195,7 +199,7 @@ export async function releaseSessionClaim(storage: Storage, session: CheckoutSes
     const cur = rec.value as unknown as CheckoutSessionRecord;
     const reopened: CheckoutSessionRecord = {
       ...(cur.sellerGhii === session.sellerGhii ? session : withErasedSeller(cur, session)),
-      status: 'open', charging: undefined, collectedTrackingCode: undefined, updatedAt: new Date().toISOString(),
+      status: 'open', charging: undefined, completion: undefined, collectedTrackingCode: undefined, updatedAt: new Date().toISOString(),
     };
     return { value: reopened as unknown as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: sessionRecordTtlHours(reopened) };
   });

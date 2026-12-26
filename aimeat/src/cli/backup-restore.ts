@@ -10,6 +10,8 @@
  * @structure operatorTokenFrom() · call() · answerOf() · refusal() · runRestore()
  * @usage const code = await runRestore({ baseUrl, token, inFile }); process.exit(code);
  * @version-history
+ *   v2.0.2 — 2026-12-26 — `aimeat restore` prints `reconnect`: the agents whose owners connect them again
+ *     (security review, decision U3-5).
  *   v2.0.1 — 2026-12-25 — answerOf() out of call(), for an answer whose body is a file when it goes well.
  *   v2.0.0 — 2026-12-24 — `aimeat backup` is cli/node-backup.ts, a backup of the whole server; this file
  *     keeps the restore of the older JSON files.
@@ -103,6 +105,7 @@ export async function runRestore(opts: { baseUrl: string; token: string; inFile:
     restored?: boolean; imported?: Record<string, number>; skipped_duplicates?: Record<string, number>;
     failed?: Record<string, number>; failures?: Array<{ kind: string; key: string; error: string }>;
     left_out?: Array<{ kind: string; key: string; words: string[] }>;
+    reconnect?: string[];
   };
   const counts = (c: Record<string, number> | undefined) =>
     Object.entries(c ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(', ') || 'none';
@@ -112,6 +115,10 @@ export async function runRestore(opts: { baseUrl: string; token: string; inFile:
   if (d.left_out?.length) {
     console.log('Came back without these permissions, which the restoring agent does not hold. Grant them in the admin pages, or restore with a token of the operator:');
     for (const l of d.left_out) console.log(`  ${l.kind} ${l.key}: ${l.words.join(', ')}`);
+  }
+  if (d.reconnect?.length) {
+    console.log('These agents were not on this node any more, so their old keys do not work. Their owners connect them again:');
+    for (const gaii of d.reconnect) console.log(`  ${gaii}`);
   }
   if (d.restored !== true) {
     console.error(`Restore incomplete. Not imported because of an error: ${counts(d.failed)}.`);

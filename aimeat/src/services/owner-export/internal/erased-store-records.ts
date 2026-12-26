@@ -28,6 +28,7 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-26 — package_records carries the versions the person withdrew or put back (security review portion 63).
  *   2026-12-24 — person_log carries the records of the person's home moves, which the erasure now removes
  *     (security review portion 53, F-dadc799af7).
  *   2026-12-23 — signing_requests: the person's document signing requests, which the erasure now removes
@@ -169,7 +170,7 @@ export async function* recordSections(
   const pkg = await packageRecordsOf(storage, { name: who.name, identities: [who.ghii, ...who.agents] });
   yield ['package_records', {
     sales: pkg.sales, purchases: pkg.purchases, seller_list: pkg.sellerList, subscriptions: pkg.subscriptions,
-    held_nodes: pkg.heldNodes, requests: pkg.requests, offers: pkg.offers,
+    held_nodes: pkg.heldNodes, requests: pkg.requests, offers: pkg.offers, withdrawals: pkg.withdrawals,
   }];
   yield ['operator_service_lines', await operatorServiceLines(storage, config.nodeId, who.name)];
   yield ['classification_exceptions', await exceptionsOfOwner(storage, config.nodeId, who.ghii)];

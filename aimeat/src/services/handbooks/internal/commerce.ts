@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-26 — Opening and completing a checkout take an idempotency_key (security review portion U4).
  *   2026-12-25 — The 3.x morsel price fields are named as refused.
  *   2026-12-25 — A checkout line states the price the owner agreed to (security review portion 56).
  *   2026-12-25 — The daily purchase limit: an agent sets another agent's, up to its own (security review, item E2.4).
@@ -71,7 +72,9 @@ and per_buyer_daily_limit (paid purchases one such buyer may make in 24 hours, 2
 kept as the purchase record). Line items: offers ({agent, offer_id}), app-tools
 ({kind:"app-tool", app:"owner/appId", tool, input}), or the operator's pacing pack
 ({kind:"pacing-pack", quantity}). A line may state the price the owner agreed to (expected_price,
-expected_currency): another price now answers PRICE_CHANGED with both, and nothing opens. The session quotes \`total\` (money micro-units in EUR or
+expected_currency): another price now answers PRICE_CHANGED with both, and nothing opens. Both calls take
+an \`idempotency_key\`, your own name for the purchase: when an answer is lost, send the same call with the
+same key and you get the same checkout and the same receipt, and nothing is paid twice. The session quotes \`total\` (money micro-units in EUR or
 USD, 0 = free) and, beside it, \`pacingMorsels\`. Completing a session with a money total names a
 payment \`handler\`; a free session needs none. The pacing is debited from the OWNER's morsel
 balance at completion, and the receipt's \`pacing\` block says how many morsels burned and how many

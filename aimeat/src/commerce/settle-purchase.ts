@@ -28,6 +28,9 @@
  *   nothing and the steps after it still commit on PostgreSQL. A step without `tolerant` is strict:
  *   its failure rolls back the delivery too and is thrown, as the checkout's fee leg always was.
  *
+ *   THE SELLER'S INCOME (`income`, sale-income.ts) is written in the same transaction, after the steps, so
+ *   it stands under the same hold of the seller's account as the sale.
+ *
  *   PRIVATE WRITERS. bookBeneficiaryShares and recordMoneyPlatformFee are called only from this file
  *   (`pnpm check:single-entry`, rule sale-booking).
  *
@@ -41,6 +44,8 @@
  *     steps: [{ books: [{ kind: 'fee', ... }, { kind: 'shares', ... }], tolerant: { message, context } }],
  *   });
  * @version-history
+ *   2026-12-26 — `income`: the seller's income is written in the settlement's transaction, not after it
+ *     (security review portion U3).
  *   2026-12-23 — A booking says which payment it is of, what the sale was in all and whether it was a test
  *     payment, and the records keep it (security review portion 43).
  *   v1.0.0 — 2026-11-04 — Initial: one settle step for every sale booking, inside the purchase's
@@ -51,6 +56,7 @@ import type { Storage } from '../storage/interface.js';
 import { readSplit, computeSplit, type DynamicDesignation, type SplitResult } from './beneficiary-split.js';
 import { bookBeneficiaryShares } from './beneficiary-book.js';
 import { recordMoneyPlatformFee } from './platform-fee.js';
+import { writeSaleIncome, type SaleIncome } from './sale-income.js';
 import { logger } from '../utils/logger.js';
 
 /** Where a purchase is, whichever door sold it. */
@@ -171,13 +177,15 @@ async function runStep(storage: Storage, config: AimeatConfig | null, step: Book
  * Settle one purchase: from `paid`, run `deliver` (the last write of the purchase's own record), then
  * book every step; from `delivered` (the delivery was written earlier, as a spent token or a committed
  * meter), book only. All of it in one transaction; a nested call joins the open one. `config` may be
- * null only when no step books a fee.
+ * null only when no step books a fee. `income` is the seller's income of the payment, written last (it never
+ * fails the settlement, sale-income.ts); `earned` says whether it was, and the caller announces it after
+ * its commit.
  */
 export async function settlePurchase<T = undefined>(
   storage: Storage,
   config: AimeatConfig | null,
-  args: { from: 'paid'; deliver: () => Promise<T>; steps: BookingStep[] } | { from: 'delivered'; steps: BookingStep[] },
-): Promise<{ state: PurchaseState; delivered: T | undefined; steps: StepOutcome[] }> {
+  args: ({ from: 'paid'; deliver: () => Promise<T> } | { from: 'delivered' }) & { steps: BookingStep[]; income?: SaleIncome },
+): Promise<{ state: PurchaseState; delivered: T | undefined; steps: StepOutcome[]; earned: boolean }> {
   return storage.transaction(async () => {
     let state: PurchaseState = args.from;
     let delivered: T | undefined;
@@ -187,7 +195,8 @@ export async function settlePurchase<T = undefined>(
     }
     const steps: StepOutcome[] = [];
     for (const step of args.steps) steps.push(await runStep(storage, config, step));
+    const earned = args.income ? await writeSaleIncome(storage, args.income) : false;
     state = advance(state, 'booked');
-    return { state, delivered, steps };
+    return { state, delivered, steps, earned };
   });
 }

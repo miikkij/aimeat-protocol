@@ -26,6 +26,8 @@
  * @structure ACS_STRIPE_VERSION · intakeAgentOrder · IntakeResult
  * @usage const r = await intakeAgentOrder(storage, config, ownerGhii, sessionObject, event.id);
  * @version-history
+ *   2026-12-26 — The order and the seller's income are one write, made only while the seller's account stands
+ *     (security review portion U3).
  *   2026-12-24 — An order whose payment had gone back in full before it was taken ends its tasks (Jouni, 2026-12-24).
  *   2026-12-22 — An order books the seller's income (sale-income.ts), once with the webhook's own
  *     report of the payment (security review portion 34, coherence C5).
@@ -42,7 +44,9 @@ import type { AimeatConfig } from '../config.js';
 import type { CheckoutSessionRecord, CheckoutLineItem } from './types.js';
 import { openPspSecret } from './psp-secrets.js';
 import { createFulfillmentTask } from './fulfillment.js';
-import { bookSaleIncome } from './sale-income.js';
+import { writeSaleIncome, type SaleIncome } from './sale-income.js';
+import { paymentAccounts } from './payment-accounts.js';
+import { emitChange } from '../services/event-bus.js';
 import { wentBackOf } from './went-back.js';
 import { endOrderTasks } from './order-refund.js';
 import { isTestSale } from './seller-money-mode.js';
@@ -98,6 +102,8 @@ export async function intakeAgentOrder(
   const stripeSessionId = typeof sessionObject.id === 'string' ? sessionObject.id : '';
   if (!/^cs_[A-Za-z0-9_]{4,200}$/.test(stripeSessionId)) return { action: 'not_an_agent_order' };
   if (await storage.getMemory(sellerGhii, orderKey(stripeSessionId))) return { action: 'already_taken', orderId: stripeSessionId };
+  // Before Stripe is asked: the seller's account can be erased while it answers (payment-accounts.ts).
+  const accounts = await paymentAccounts(storage, [sellerGhii]);
 
   const feed = await getFeedSettings(storage, sellerGhii);
   // Whatever currency the catalog was sent in: the amounts of the order are Stripe's own.
@@ -177,11 +183,25 @@ export async function intakeAgentOrder(
   // the same event, or a Stripe retry after a slow first attempt, both pass the getMemory check at the
   // top; only one of them wins this insert, and the other answers already_taken without creating
   // tasks, counting the purchase or writing payment_received a second time.
+  // The seller's income is written with it, both only while the seller's account stands. Without a payment
+  // id (nothing to pay) there is no payment to book.
   order.fulfillment = { taskIds: [] };
-  const claimed = await storage.createMemoryIfAbsent({
-    key: orderKey(stripeSessionId), ownerGaii: sellerGhii, value: { ...order } as unknown as Record<string, unknown>,
-    visibility: 'owner', tags: ['commerce'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
-  });
+  const income: SaleIncome | null = typeof intent.id === 'string' ? {
+    sellerGhii, payment: intent.id, amount: total, currency: order.currency,
+    what: `Order ${stripeSessionId}: ${order.items.map((i) => i.title).join(', ')}`, counterparty: name ?? email,
+    test: await isTestSale(storage, config, { sellerGhii, handler: STRIPE_CHECKOUT_HANDLER_ID, instrument: stripeSessionId }),
+  } : null;
+  let earned = false;
+  const claimed = await accounts.claim([sellerGhii], () => storage.transaction(async () => {
+    const row = await storage.createMemoryIfAbsent({
+      key: orderKey(stripeSessionId), ownerGaii: sellerGhii, value: { ...order } as unknown as Record<string, unknown>,
+      visibility: 'owner', tags: ['commerce'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+    });
+    earned = !!row && !!income && await writeSaleIncome(storage, income);
+    return row;
+  }));
+  // The seller's account was erased while Stripe answered: nobody here has an order to fulfil.
+  if (claimed === 'gone') return { action: 'not_an_agent_order' };
   if (!claimed) return { action: 'already_taken', orderId: stripeSessionId };
 
   const taskIds: string[] = [];
@@ -202,14 +222,7 @@ export async function intakeAgentOrder(
     // failed update is logged rather than thrown, and the purchase is still counted once.
     logger.error('agent-order: the task ids could not be written to the order', { order: stripeSessionId, taskIds, error: String(e) });
   }
-  // Without a payment id (nothing to pay) there is no payment to book.
-  if (typeof intent.id === 'string') {
-    await bookSaleIncome(storage, {
-      sellerGhii, payment: intent.id, amount: total, currency: order.currency,
-      what: `Order ${stripeSessionId}: ${order.items.map((i) => i.title).join(', ')}`, counterparty: name ?? email,
-      test: await isTestSale(storage, config, { sellerGhii, handler: STRIPE_CHECKOUT_HANDLER_ID, instrument: stripeSessionId }),
-    });
-  }
+  if (earned) emitChange('finance', sellerGhii);
   // Stripe delivers its reports in any order: a payment that had gone back in full before its order was
   // taken ends the tasks now, as the refund's own report does for an order that is here.
   if (typeof intent.id === 'string' && total > 0) {

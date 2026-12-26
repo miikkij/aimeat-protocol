@@ -12,6 +12,7 @@
  * @structure commerceCliTools[] — the handler table, spread by tool-call.ts
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
+ *   2026-12-26 — idempotency_key on aimeat_checkout_open and aimeat_checkout_complete (security review portion U4).
  *   2026-12-25 — aimeat_offer_price_set refuses price_morsels and clear_morsels without asking the version.
  *   2026-12-25 — aimeat_checkout_open names expected_price and expected_currency (security review portion 56).
  *   2026-12-14 (round 2b) — aimeat_app_tools_get calls GET /v1/commerce/app-tools/:app_id, the node MCP
@@ -206,11 +207,13 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             items: { type: 'array', required: true, description: '[{ kind?, agent?, offer_id?, app?, tool?, input?, quantity?, expected_price?, expected_currency? }]; kind is offer, app-tool, ext-call, package or pacing-pack. expected_price is the price of one unit you read, in micro-units: another price now answers PRICE_CHANGED and nothing opens.' },
             note: { type: 'string', description: 'Buyer note delivered with the order.' },
             currency: { type: 'string', description: 'A money code (EUR/USD). Omit it to use the first currency every item is priced in; "morsel" is the 3.x value, read as omitted.' },
+            idempotency_key: { type: 'string', description: 'Your own name for this purchase, 1 to 200 characters. The same call with the same key answers the checkout it opened; another content under it is refused with IDEMPOTENCY_CONFLICT.' },
         },
         handler: ({ client }, input) => {
             const body: JsonObject = { items: requiredArray(input, 'items') };
             const note = optionalString(input, 'note'); if (note) body.note = note;
             const currency = optionalString(input, 'currency'); if (currency) body.currency = currency;
+            const key = optionalString(input, 'idempotency_key'); if (key) body.idempotency_key = key;
             return client.post('/v1/commerce/checkout-sessions', body);
         },
     },
@@ -221,12 +224,14 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
         input: {
             session_id: { type: 'string', required: true, description: 'The open session id from aimeat_checkout_open.' },
             handler: { type: 'string', description: 'Payment handler id for a session with a money total; omit it for a free session.' },
+            idempotency_key: { type: 'string', description: 'Your own name for this payment, 1 to 200 characters. The same call with the same key answers the completed session with its receipt, and nothing is charged again.' },
         },
         handler: ({ client }, input) => {
             // The route reads the handler from `payment` (CompleteSchema in routes/commerce.ts). Sent at the
             // top level it was never read, so no session with a money total could be completed here.
             const body: JsonObject = {};
             const handler = optionalString(input, 'handler'); if (handler) body.payment = { handler };
+            const key = optionalString(input, 'idempotency_key'); if (key) body.idempotency_key = key;
             return client.post(`/v1/commerce/checkout-sessions/${encodeURIComponent(requiredString(input, 'session_id'))}/complete`, body);
         },
     },

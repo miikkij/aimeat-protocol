@@ -9,6 +9,8 @@
  * @structure restoreBackup(storage, body, actor?) · RestoreActor · RestoreOutcome
  * @usage const outcome = await restoreBackup(storage, req.body, actor);
  * @version-history
+ *   2026-12-26 — An agent that is not on the server any more comes back without its credentials, as in a
+ *     whole restore (storage/backup/ended-rights.ts), and `reconnect` names it (security review, decision U3-5).
  *   2026-12-25 — Comment only: which backups leave an agent's empty permission list out (security review
  *     portion 58, C5).
  *   2026-12-22 — An agent whose name a removal still clears is a failure line that says to try again
@@ -31,7 +33,7 @@
 import type { Storage, MemoryRecord, WalletTransaction } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
+import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
 import { recordOperatorAction, recordOperatorNodeAct } from '../operator/access-audit.js';
 import { clearanceBoundByApprover } from '../agent/clearance.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
@@ -39,6 +41,7 @@ import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { isSecretRecordKey, isWorkspaceShareKey } from '../secret/records.js';
 import { holdNameFree } from '../agents/free-name.js';
+import { generateKeyPair } from '../../auth/keypair.js';
 
 type Kind = 'owners' | 'agents' | 'actions' | 'boards' | 'memories' | 'transactions';
 type Counts = Record<Kind, number>;
@@ -67,6 +70,8 @@ export interface RestoreOutcome {
   /** Imported rows that came back without the operator role or some permission words. Empty when the
    *  operator restores in person. */
   left_out: RestoreLeftOut[];
+  /** The agents that came back without their credentials: the owner of each connects it again. */
+  reconnect: string[];
 }
 
 const zero = (): Counts => ({ owners: 0, agents: 0, actions: 0, boards: 0, memories: 0, transactions: 0 });
@@ -121,9 +126,27 @@ async function agentRecordRefusal(storage: Storage, listOf: string, m: MemoryRec
 }
 
 /**
+ * Does an agent row keep the key it has in the file? Only when this import itself brought its account back,
+ * as on a new machine. An account that was here before the import does not have the agent any more, so the
+ * agent was removed, or it belongs to an earlier holder of the name: the rule of a whole restore
+ * (storage/backup/ended-rights.ts, the Agent row), where the present database says what ended.
+ */
+function keepsItsKey(row: { gaii?: string; owner?: string }, broughtBack: Set<string>): boolean {
+  const ghii = ownerGhiiOf(String(row.gaii ?? ''));
+  const account = row.owner ?? localAccountOf(ghii);
+  return !!account && broughtBack.has(account) && (ghii === account || ghii.startsWith(`${account}@`));
+}
+
+/** What ends the credentials a row had, the fields the whole restore writes: a key whose private half nobody
+ *  holds, the ML-DSA-65 pin of the old key cleared, and no token from before now. */
+const withoutCredentials = async () =>
+  ({ publicKey: (await generateKeyPair()).publicKey, pqPublicKey: null, pqPinnedAt: null, credentialsValidAfter: new Date().toISOString() });
+
+/**
  * Import a backup body. Owners, agents, actions and boards are created; a create that throws is a
  * duplicate when the record with that key exists afterwards, and a failure otherwise. Memory records
- * are written with setMemory (an existing key is replaced, as before) and transactions appended.
+ * are written with setMemory (an existing key is replaced, as before) and transactions appended. An
+ * agent that is not here any more comes back without its credentials (keepsItsKey), whoever restores.
  *
  * With `actor` (POST /v1/admin/restore), two more things happen (secaudit2026oct26,
  * restoreBackup:raw-cross-account-writes-without-guard-or-trail). Each person whose data the restore
@@ -142,7 +165,7 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
     owners?: unknown[]; agents?: unknown[]; actions?: unknown[]; boards?: unknown[];
     agent_data?: Record<string, { memories?: MemoryRecord[]; transactions?: WalletTransaction[] }>;
   };
-  const out: RestoreOutcome = { restored: true, imported: zero(), skipped_duplicates: zero(), failed: zero(), failures: [], left_out: [] };
+  const out: RestoreOutcome = { restored: true, imported: zero(), skipped_duplicates: zero(), failed: zero(), failures: [], left_out: [], reconnect: [] };
   /** The words the operator's agent holds; null when nothing is bounded (in person, or no actor). */
   const held = actor && !actor.inPerson ? actor.auth?.scopes ?? [] : null;
 
@@ -172,6 +195,8 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
   };
 
   const operatorsRestored: string[] = [];
+  /** The accounts this import created. */
+  const broughtBack = new Set<string>();
   for (const o of (b.owners ?? []) as Array<{ name?: string; roles?: unknown }>) {
     const name = String(o?.name ?? '');
     // The file gives the list, so it is read as a list of words whatever its shape.
@@ -179,6 +204,7 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
     const operator = isOperatorAccount({ roles });
     const row = held && o?.roles ? { ...o, roles: roles.filter(r => r !== 'operator') } : o;
     if (!await createOne('owners', row as never, name, r => storage.createOwner(r), () => name ? storage.getOwner(name) : null)) continue;
+    broughtBack.add(name);
     if (operator && held) out.left_out.push({ kind: 'owners', key: name, words: ['operator'] });
     else if (operator) operatorsRestored.push(name);
   }
@@ -193,8 +219,9 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
   // The restoring agent's own clearance; null for the operator in person or an agent with none.
   const boundBy = actor && !actor.inPerson ? (await storage.getAgent(actor.actorGaii))?.clearance ?? null : null;
 
-  for (const a of (b.agents ?? []) as Array<{ gaii?: string; clearance?: string | null; defaultScopes?: string[] }>) {
+  for (const a of (b.agents ?? []) as Array<{ gaii?: string; owner?: string; clearance?: string | null; defaultScopes?: string[] }>) {
     const gaii = String(a?.gaii ?? '');
+    const connected = keepsItsKey(a ?? {}, broughtBack);
     // A backup made on PostgreSQL before 2026-12-25 left an empty list out, and the readers show a missing
     // one as `*`: an agent that held nothing is stored with the empty list it had.
     const wanted = Array.isArray(a?.defaultScopes) ? a.defaultScopes.map(String) : [];
@@ -208,10 +235,11 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
     if (!await createOne('agents', row as never, gaii, async r => {
       // Asked only when no agent has the name: a duplicate is told apart below, as before.
       if (actor && gaii && !await storage.getAgent(gaii)) await holdNameFree({ storage, config: actor.config }, gaii);
-      return storage.createAgent(r);
+      return storage.createAgent(connected ? r : { ...(r as object), ...await withoutCredentials() } as never);
     }, () => gaii ? storage.getAgent(gaii) : null)) continue;
     tally(gaii, 'agents');
     if (dropped.length) out.left_out.push({ kind: 'agents', key: gaii, words: dropped });
+    if (!connected) out.reconnect.push(gaii);
   }
   for (const a of (b.actions ?? []) as Array<{ id?: string; providerGaii?: string }>) {
     const id = String(a?.id ?? '');

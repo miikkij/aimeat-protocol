@@ -11,6 +11,7 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-26 — getOrganismsByIds: many organisms in one query (security review U4-16).
  *   2026-12-26 — listOpenApprovalsOfAccount: the undecided questions of an account, for its data export
  *     (security review portion 59).
  *   2026-12-25 — changeOrganismAgents: agents on and off the agent list atomically (security review portion
@@ -46,6 +47,8 @@ import type { OrganismAgentChange, OrganismAgentList } from '../organism-agent-l
 export interface OrganismRepository {
   createOrganism(record: OrganismRecord): Promise<OrganismRecord>;
   getOrganism(id: string): Promise<OrganismRecord | null>;
+  /** These organisms in ONE query, in no promised order; an id with no organism is absent. */
+  getOrganismsByIds(ids: readonly string[]): Promise<OrganismRecord[]>;
   /** The names of these organisms, by id, in ONE query; an id with no organism is absent. */
   organismNames(ids: readonly string[]): Promise<Record<string, string>>;
   listOrganisms(opts?: { type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]>;

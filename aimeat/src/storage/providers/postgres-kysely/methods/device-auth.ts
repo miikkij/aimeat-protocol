@@ -6,6 +6,8 @@
  *   Backs the agent-connect flow: agent requests a device+user code, owner approves, agent polls. The
  *   minted credentials live in the jsonb `agentCredentials`. Translated 1:1 from the Prisma provider.
  * @version-history
+ *   v1.2.1 — 2026-12-26 — Comment only: the stored credentials are sealed by their writer (security
+ *     review, decision U3-6).
  *   v1.2.0 — 2026-10-09 — cleanupExpiredDeviceAuth deletes every expired row, not only pending ones,
  *     so an approved row's plaintext agentCredentials leave storage; updateDeviceAuth writes
  *     expiresAt, so the retrieval grace window is stored (secrets audit 2026-10-09, 1.3).
@@ -81,7 +83,7 @@ export const deviceAuthMethods = {
   },
   async cleanupExpiredDeviceAuth(this: PostgresKyselyStorage): Promise<number> {
     // Every expired row goes, whatever its status: an approved row holds the agent's private key and
-    // JWT in plain text (agentCredentials). Reasoning in the twin, sqlite/methods/device-auth.ts.
+    // JWT, sealed when the node has a data key (agentCredentials). Reasoning in the twin, sqlite/methods/device-auth.ts.
     const r = await this.db.deleteFrom('DeviceAuth').where('expiresAt', '<=', new Date()).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },

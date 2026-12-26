@@ -21,6 +21,8 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-26 — aimeat_checkout_open and aimeat_checkout_complete take an optional idempotency_key
+ *     (commerce/checkout-key.ts; security review portion U4).
  *   2026-12-25 — aimeat_offer_price_set refuses price_morsels and clear_morsels without asking the node's
  *     version, and its code for the `price` mirror is gone.
  *   2026-12-25 — aimeat_checkout_open takes the price the buyer read on a line item, and a refusal carries its
@@ -414,12 +416,12 @@ export function registerCommerceTools(
             inputSchema: zodShapeFor('aimeat_checkout_open'),
             annotations: annotationsFor('aimeat_checkout_open'),
         },
-        async ({ items, note, currency }) => {
+        async ({ items, note, currency, idempotency_key }) => {
             if (!config.commerceEnabled) return fail('FEATURE_DISABLED: commerce is disabled on this node');
             try {
                 const session = await createSession(storage, config, {
                     buyerOwner: owner, buyerIdentity: agentGaii, items, note, currency,
-                    attribution: agentAttribution({ gaii: agentGaii }), writer: caller().auth,
+                    attribution: agentAttribution({ gaii: agentGaii }), writer: caller().auth, idempotencyKey: idempotency_key,
                 });
                 return ok({ session });
             } catch (err) { return commerceFail(err); }
@@ -433,7 +435,7 @@ export function registerCommerceTools(
             inputSchema: zodShapeFor('aimeat_checkout_complete'),
             annotations: annotationsFor('aimeat_checkout_complete'),
         },
-        async ({ session_id, handler }) => {
+        async ({ session_id, handler, idempotency_key }) => {
             if (!config.commerceEnabled) return fail('FEATURE_DISABLED: commerce is disabled on this node');
             try {
                 const session = await getSession(storage, ownerGhii, session_id, config);
@@ -463,7 +465,7 @@ export function registerCommerceTools(
                 // and the per-app cap apply here without anyone remembering to come back.
                 const completed = await completeSession(storage, config, session, handler, undefined, callerJwt, {
                     ...caller().auth, appGrantId: null,
-                });
+                }, { idempotencyKey: idempotency_key });
                 return ok({ session: completed });
             } catch (err) { return commerceFail(err); }
         },

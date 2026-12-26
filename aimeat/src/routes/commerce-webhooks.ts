@@ -40,6 +40,8 @@
  * @structure verifyStripeSignature · event mapping · commerceWebhooksRouter
  * @usage app.use(commerceWebhooksRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-26 — A voucher of a delivery is booked only while the seller's account stands (security review
+ *     portion U3).
  *   2026-12-24 — A payment whose aimeat_reference is a priced data space agreement is linked to its sale
  *     (services/dataspace/sale-refund.ts), so a full refund ends the agreement; an account without Stripe answers
  *     as a wrong signature does, 401 (Jouni, 2026-12-24).
@@ -90,6 +92,8 @@ import { success, error } from '../middleware/envelope.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { emitChange } from '../services/event-bus.js';
 import { logger as log } from '../utils/logger.js';
+import { AccountGoneError } from '../services/account/late-write.js';
+import { paymentAccounts } from '../commerce/payment-accounts.js';
 import { openPspSecret } from '../commerce/psp-secrets.js';
 import { businessDay } from '../services/finance/business-day.js';
 import { FinanceError } from '../services/finance/errors.js';
@@ -239,7 +243,11 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
       res.status(400).json(error(config.nodeId, 'INVALID_PAYLOAD', 'Missing event id/type'));
       return;
     }
+    const eventId = event.id;
 
+    // A voucher is booked only while the account this delivery was signed for stands (commerce/payment-accounts.ts).
+    const accounts = await paymentAccounts(storage, [ownerGhii]);
+    const whileSellerStands = <T>(book: () => Promise<T>): Promise<T> => accounts.write([ownerGhii], book);
     const object = event.data?.object ?? {};
     const currency = typeof object.currency === 'string' ? object.currency.toUpperCase() : 'EUR';
     const date = await businessDay(storage, ownerGhii, { instant: instantOf(event.created) });
@@ -278,11 +286,11 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
             // The payment of a priced data space agreement, whose sale was booked when the agreement was made.
             booked = { action: 'agreement_payment_linked', detail: reference };
           } else {
-            const { voucher, fresh } = await bookProviderIncome(storage, ownerGhii, {
-              eventId: event.id, date, payment: intentId, currency, source: 'stripe', amountMinor: Math.round(amount),
+            const { voucher, fresh } = await whileSellerStands(() => bookProviderIncome(storage, ownerGhii, {
+              eventId, date, payment: intentId, currency, source: 'stripe', amountMinor: Math.round(amount),
               description: `Stripe charge${typeof object.description === 'string' ? `: ${object.description}` : ''}`,
               counterparty: typeof object.receipt_email === 'string' ? object.receipt_email : null,
-            });
+            }));
             booked = { action: fresh || voucher.externalRef === event.id ? 'charge_booked' : 'charge_booked_before', voucherId: voucher.id };
             if (fresh && settled.kind === 'other_sum') await tellInvoiceNotPaid(ownerGhii, settled.invoice, Math.round(amount), currency);
             if (fresh && settled.kind === 'second') await tellPaymentOfPaidInvoice(ownerGhii, settled.invoice, Math.round(amount), currency, true);
@@ -345,10 +353,10 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
           if (amount > 0 && noMoney) {
             if (booked.action === 'ignored') booked = { action: 'test_event_not_booked' };
           } else if (amount > 0) {
-            const voucher = await bookProviderRefund(storage, ownerGhii, {
-              eventId: event.id, date, payment: intentId, currency, source: 'stripe', returnedMinor: Math.round(amount),
+            const voucher = await whileSellerStands(() => bookProviderRefund(storage, ownerGhii, {
+              eventId, date, payment: intentId, currency, source: 'stripe', returnedMinor: Math.round(amount),
               chargedMinor: charged, ours: takenByThisNode(object),
-            });
+            }));
             if (voucher) booked = { ...booked, action: 'refund_booked', voucherId: voucher.id };
             else if (booked.action === 'ignored') booked = { ...booked, action: 'refund_booked_before' };
           }
@@ -381,9 +389,9 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
         failed.push(...ends.failed);
         if (amount > 0 && !noMoney) {
           try {
-            const voucher = await bookLostDispute(storage, ownerGhii, {
-              eventId: event.id, date, payment: intentId, currency, source: 'stripe', lostMinor: Math.round(amount),
-            });
+            const voucher = await whileSellerStands(() => bookLostDispute(storage, ownerGhii, {
+              eventId, date, payment: intentId, currency, source: 'stripe', lostMinor: Math.round(amount),
+            }));
             if (voucher) booked.voucherId = voucher.id;
           } catch (e) {
             if (!(e instanceof FinanceError && e.code === 'FISCAL_YEAR_LOCKED')) throw e;
@@ -397,13 +405,13 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
         if (amount > 0 && noMoney) {
           booked = { action: 'test_event_not_booked' };
         } else if (amount > 0) {
-          const voucher = await bookVoucher(storage, ownerGhii, {
+          const voucher = await whileSellerStands(() => bookVoucher(storage, ownerGhii, {
             date, description: 'Stripe payout to bank account',
             direction: 'transfer', source: 'stripe',
             amountMinor: Math.round(amount), currency,
             trackingCode: typeof object.id === 'string' ? object.id : null,
             externalRef: event.id,
-          });
+          }));
           booked = { action: 'payout_booked', voucherId: voucher.id };
         }
       }
@@ -411,6 +419,11 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
       if (booked.action !== 'ignored') emitChange('finance', ownerGhii);
       res.json(success(config.nodeId, { received: event.id, ...booked }));
     } catch (e) {
+      if (e instanceof AccountGoneError) {
+        // The seller's account was erased while this delivery was handled: nobody's books take it, and Stripe need not try again.
+        res.json(success(config.nodeId, { received: event.id, action: 'ignored' }));
+        return;
+      }
       if (e instanceof FinanceError && e.code === 'FISCAL_YEAR_LOCKED') {
         // A locked year rejecting a live money event is an operator problem, not Stripe's:
         // ack the event (Stripe must not retry forever) and log loudly for reconciliation.

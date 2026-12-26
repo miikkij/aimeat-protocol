@@ -11,6 +11,8 @@
  * @structure eraseNamesInOthersRecords(db, name, ghiis, pseudonym, upTo?)
  * @usage eraseNamesInOthersRecords(this.db, name, ghiis, pseudonym);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The lines of other people's event lists and the source of a fork lose the name too
+ *     (seller-names-erasure.ts; Jouni, security review U3-3, U3-4).
  *   v1.1.0 — 2026-12-26 — A column that holds no JSON stays as it is and stops no erasure (security review
  *     portion 59, change-prover).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-e8f33f27eb, F-29bd08f5de, F-1b581e15b8, C3).
@@ -23,6 +25,7 @@ import {
 } from '../../../erased-names.js';
 import type { Reactions } from '../../../board-changes.js';
 import { logger } from '../../../../utils/logger.js';
+import { eraseEventNames, eraseForkSources } from './seller-names-erasure.js';
 
 const stored = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value));
 
@@ -129,5 +132,7 @@ export function eraseNamesInOthersRecords(
     + eraseLabelNames(db, exact, suffixPatterns, patterns, who)
     + eraseApprovalNames(db, exact, suffixPatterns, patterns, who)
     + eraseMessageMarks(db, exact, upTo)
-    + eraseContactLinks(db, exact, upTo);
+    + eraseContactLinks(db, exact, upTo)
+    + eraseEventNames(db, name, ghiis, who)
+    + eraseForkSources(db, name, ghiis, who);
 }

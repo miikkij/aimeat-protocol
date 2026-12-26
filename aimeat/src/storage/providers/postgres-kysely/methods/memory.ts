@@ -10,6 +10,7 @@
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
+ *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../memory-rows.ts).
  *   2026-12-25 — Security review portion 59. setMemory: the UPDATE computes the version and answers it, and
@@ -82,6 +83,7 @@ import { resolveGroupId } from '../../../memory-sharing.js';
 import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from '../helpers.js';
 import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, versionKeysWithoutRecord } from '../memory-rows.js';
 import { likePrefix } from '../../../key-prefix.js';
+import { skillVersionKeySql } from '../../../memory-totals.js';
 
 type ListOpts = MemoryListOpts;
 type CountOpts = { prefix?: string; visibility?: string; archived?: ArchiveFilter; excludePrefixes?: string[]; excludeExpired?: boolean };
@@ -699,7 +701,8 @@ export const memoryMethods = {
 
   async sumMemoryBytesForOwners(this: PostgresKyselyStorage, ownerGaiis: string[]): Promise<number> {
     if (ownerGaiis.length === 0) return 0;
-    const r = await this.db.selectFrom('Memory').select(sql<number>`coalesce(sum("byteSize"),0)`.as('b')).where('ownerGaii', 'in', ownerGaiis).where('archived', '=', false).executeTakeFirst();
+    const r = await this.db.selectFrom('Memory').select(sql<number>`coalesce(sum("byteSize"),0)`.as('b')).where('ownerGaii', 'in', ownerGaiis).where('archived', '=', false)
+      .where(sql<boolean>`NOT ${sql.raw(skillVersionKeySql('"key"', 'LIKE'))}`).executeTakeFirst();
     return Number(r?.b ?? 0);
   },
 

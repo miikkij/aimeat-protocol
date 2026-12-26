@@ -6,9 +6,11 @@
  *   TemplateDiscussion): the social/discovery layer over package groups. Listing CRUD with
  *   category/featured/status/tag filtering + sort + pagination, install-count bump, moderation queue,
  *   reviews (upsert keyed by the unique (listingId, authorGhii) + denormalized rating recompute), and
- *   threaded discussions. Translated 1:1 from the Prisma (Mongo/PG) implementation — all columns are
- *   scalar or text[] (no JSONB), so mapping is direct; rating recompute aggregates avg + count in-DB.
+ *   threaded discussions. Translated 1:1 from the Prisma (Mongo/PG) implementation: the columns are
+ *   scalar or text[], and `proposedEdit` is JSONB; rating recompute aggregates avg + count in-DB.
  * @version-history
+ *   2026-12-26 — `proposedEdit`, `ifUpdatedAt` on updateTemplateListing, and the waiting edits in
+ *     listPendingTemplates (migration 0200; security review portion 63, decision U4-5).
  *   v1.1.0 — 2026-09-09 — deleteReview and deleteDiscussion deleted: no caller.
  *   v1.0.0 — 2026-07-15 — Phase 5: template-listing layer on Postgres+Kysely.
  */
@@ -16,7 +18,7 @@ import { sql } from 'kysely';
 import type { Selectable } from 'kysely';
 import type { TemplateListingRecord, TemplateReview, TemplateDiscussion, TemplateFilter } from '../../../interface.js';
 import type { TemplateListing, TemplateReview as TemplateReviewRow, TemplateDiscussion as TemplateDiscussionRow } from '../db-types.js';
-import { dbError } from '../helpers.js';
+import { dbError, jsonb } from '../helpers.js';
 import type { PostgresKyselyStorage } from '../index.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
@@ -47,6 +49,7 @@ function toTemplateListing(r: Selectable<TemplateListing>): TemplateListingRecor
     ...(r.reviewComment ? { reviewComment: r.reviewComment } : {}),
     ...(r.proposedAt ? { proposedAt: iso(r.proposedAt) } : {}),
     ...(r.proposedBy ? { proposedBy: r.proposedBy } : {}),
+    ...(r.proposedEdit ? { proposedEdit: r.proposedEdit as unknown as TemplateListingRecord['proposedEdit'] } : {}),
   };
 }
 
@@ -102,6 +105,7 @@ export const templateListingMethods = {
       reviewComment: record.reviewComment ?? null,
       proposedAt: record.proposedAt ? new Date(record.proposedAt) : null,
       proposedBy: record.proposedBy ?? null,
+      proposedEdit: record.proposedEdit ? jsonb(record.proposedEdit) : null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().executeTakeFirstOrThrow();
     return toTemplateListing(row);
@@ -131,7 +135,7 @@ export const templateListingMethods = {
     return { listings: rows.map(toTemplateListing), total: Number(totalRow?.n ?? 0) };
   },
 
-  async updateTemplateListing(this: PostgresKyselyStorage, id: string, updates: Partial<TemplateListingRecord>): Promise<TemplateListingRecord | null> {
+  async updateTemplateListing(this: PostgresKyselyStorage, id: string, updates: Partial<TemplateListingRecord>, opts: { ifUpdatedAt?: string } = {}): Promise<TemplateListingRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.title !== undefined) data.title = updates.title;
     if (updates.description !== undefined) data.description = updates.description;
@@ -146,9 +150,12 @@ export const templateListingMethods = {
     if (updates.reviewComment !== undefined) data.reviewComment = updates.reviewComment;
     if (updates.proposedAt !== undefined) data.proposedAt = new Date(updates.proposedAt);
     if (updates.proposedBy !== undefined) data.proposedBy = updates.proposedBy;
-    data.updatedAt = new Date();
+    if (updates.proposedEdit !== undefined) data.proposedEdit = updates.proposedEdit ? jsonb(updates.proposedEdit) : null;
+    data.updatedAt = updates.updatedAt !== undefined ? new Date(updates.updatedAt) : new Date();
     try {
-      const rows = await this.db.updateTable('TemplateListing').set(data as never).where('id', '=', id).returningAll().execute();
+      const rows = await this.db.updateTable('TemplateListing').set(data as never).where('id', '=', id)
+        .$if(opts.ifUpdatedAt !== undefined, q => q.where('updatedAt', '=', new Date(opts.ifUpdatedAt!)))
+        .returningAll().execute();
       return rows[0] ? toTemplateListing(rows[0]) : null;
     } catch (err) { throw dbError('updateTemplateListing', err); }
   },
@@ -169,7 +176,7 @@ export const templateListingMethods = {
 
   async listPendingTemplates(this: PostgresKyselyStorage, limit = 20, offset = 0): Promise<TemplateListingRecord[]> {
     const rows = await this.db.selectFrom('TemplateListing').selectAll()
-      .where('status', '=', 'pending_review').orderBy('createdAt', 'asc').limit(limit).offset(offset).execute();
+      .where(sql<boolean>`("status" = 'pending_review' OR ("status" = 'listed' AND "proposedEdit"->>'state' = 'waiting'))`).orderBy('createdAt', 'asc').limit(limit).offset(offset).execute();
     return rows.map(toTemplateListing);
   },
 

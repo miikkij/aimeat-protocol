@@ -43,6 +43,8 @@
  *   deliverOrderWebhook · runUcpUpkeep
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-26 — The fee, the shares, the income and the pending webhook of an order are written only while the
+ *     seller's account stands (security review portion U3).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
  *     no order is written under the erased name; the platform was answered that the checkout is locked.
  *   2026-12-24 — A full refund reported while the checkout completed ends its undelivered tasks (Jouni, 2026-12-24).
@@ -387,7 +389,7 @@ async function finishOrder(storage: Storage, config: AimeatConfig, session: UcpG
     return { ...rest, status: 'completed', orderId: order.id, lastError: null, toBook: 'yes', updatedAt: nowIso() };
   }, SESSION_WRITE);
   if (done?.status !== 'completed') throw new Error('the checkout is not being completed any more');
-  return bookOrder(storage, config, done, order);
+  return bookOrder(storage, config, done, order, accounts);
 }
 
 /** A fulfilment task for each line that has none. A line whose task cannot be created stays with the seller, who sees the order. */
@@ -425,9 +427,11 @@ async function endStoppedBooking(storage: Storage, config: AimeatConfig, s: UcpG
   const lock = await takeLock('ucp-stopped-booking', s.id, { standMs: 60_000, waitMs: 0 });
   if (!lock) return;
   try {
+    // Before the records are read: an account erased since then books nothing.
+    const accounts = await paymentAccounts(storage, [s.sellerGhii]);
     const order = s.orderId ? parseOrder((await storage.getMemory(s.sellerGhii, orderKey(s.orderId)))?.value) : null;
     const now = parseCheckout((await storage.getMemory(s.sellerGhii, sessionKey(s.id)))?.value);
-    if (order?.receipt && now?.toBook === 'booking') await finishSessionlessSale(storage, config, saleOf(s, order));
+    if (order?.receipt && now?.toBook === 'booking') await finishSessionlessSale(storage, config, saleOf(s, order), accounts);
     await endBooking(storage, config, s);
   } finally {
     await lock.release();
@@ -439,8 +443,11 @@ async function endStoppedBooking(storage: Storage, config: AimeatConfig, s: UcpG
  * `booking` on the record's version first. The booking comes after the last write of the order
  * (commerce/settle-purchase.ts), so an order that cannot be written leaves no fee and no share booked. A
  * refund reported before `toBook` is taken off is on the checkout, and is taken back then (endBooking).
+ * The bookings and the pending webhook are written only while the seller's account stands: `accounts` of the
+ * payment, or, for the upkeep, read here before the claim, which an erased seller's checkout does not pass.
  */
-async function bookOrder(storage: Storage, config: AimeatConfig, done: UcpGuestSession, order: CheckoutSessionRecord): Promise<UcpGuestSession> {
+async function bookOrder(storage: Storage, config: AimeatConfig, done: UcpGuestSession, order: CheckoutSessionRecord, paidBy?: PaymentAccounts): Promise<UcpGuestSession> {
+  const accounts = paidBy ?? await paymentAccounts(storage, [done.sellerGhii]);
   let mine = false;
   const booked = await updateRecord(storage, done.sellerGhii, sessionKey(done.id), parseCheckout, (cur): UcpGuestSession | typeof UNCHANGED => {
     mine = cur?.status === 'completed' && cur.toBook === 'yes';
@@ -451,7 +458,7 @@ async function bookOrder(storage: Storage, config: AimeatConfig, done: UcpGuestS
   const { total, currency } = order;
   const trackingCode = order.receipt!.trackingCode;
   await settleUndeliveredPayment(storage, sellerGhii, done.id, trackingCode);
-  await bookSessionlessSale(storage, config, saleOf(done, order));
+  await bookSessionlessSale(storage, config, saleOf(done, order), accounts);
   const ended = await endBooking(storage, config, done);
   recordCheckoutStage(storage, config, { sellerGhii, family, stage: 'completed' });
   recordPurchase(storage, config, { sellerGhii, channel: 'ai', family, via: 'agent', amount: total, currency });
@@ -461,7 +468,7 @@ async function bookOrder(storage: Storage, config: AimeatConfig, done: UcpGuestS
     data: { amount: `${(total / 1_000_000).toFixed(2)} ${currency}`, what: order.items.map((i) => i.title).join(', ').slice(0, 120), who: order.buyerIdentity.slice(0, 120) },
   }, config);
   try {
-    await queueOrderWebhook(storage, config, sellerGhii, order.id);
+    await queueOrderWebhook(storage, config, sellerGhii, order.id, accounts);
   } catch (e) {
     logger.error('ucp: the webhook of a new order could not be queued; the platform reads the order itself', { order: order.id, error: String(e) });
   }
@@ -666,9 +673,10 @@ async function dropPending(storage: Storage, sellerGhii: string, orderId: string
   await storage.deleteMemoryIfVersion(sellerGhii, pendingKey(orderId), rec!.version);
 }
 
-async function queueOrderWebhook(storage: Storage, config: AimeatConfig, sellerGhii: string, orderId: string): Promise<void> {
+async function queueOrderWebhook(storage: Storage, config: AimeatConfig, sellerGhii: string, orderId: string, accounts?: PaymentAccounts): Promise<void> {
   // Over a record another send claimed too: that send leaves this one, which carries the newer snapshot.
-  await updateRecord<Pending | null>(storage, sellerGhii, pendingKey(orderId), parsePending, () => ({ orderId, attempts: 0, nextAt: nowIso(), lastStatus: null }), ORDER_WRITE);
+  const queue = () => updateRecord<Pending | null>(storage, sellerGhii, pendingKey(orderId), parsePending, () => ({ orderId, attempts: 0, nextAt: nowIso(), lastStatus: null }), ORDER_WRITE);
+  if (await (accounts ? accounts.claim([sellerGhii], queue) : queue()) === 'gone') return;
   void deliverOrderWebhook(storage, config, sellerGhii, orderId);
 }
 

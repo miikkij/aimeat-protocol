@@ -1440,6 +1440,8 @@ export interface AppGrant {
   revoked: Generated<boolean>;
   scopes: string[] | null;
   scopesFixedAt: Timestamp | null;
+  /** Migration 0202: when the owner themselves ended the whole grant. */
+  endedByOwnerAt: Timestamp | null;
   spendCapMorsels: number | null;
   spentMorsels: Generated<number>;
 }
@@ -2388,6 +2390,8 @@ export interface OwnerAgentDefault {
 }
 
 export interface Package {
+  /** The status an archived version had. Null on one that is not archived, or was before 0200. */
+  archivedFrom: string | null;
   author: string;
   authorGhii: string;
   category: Generated<string>;
@@ -2797,6 +2801,8 @@ export interface TemplateListing {
   packageName: string;
   proposedAt: Timestamp | null;
   proposedBy: string | null;
+  /** The publisher's edit of an approved listing, until an operator decides (0200). */
+  proposedEdit: Json | null;
   publishedBy: string;
   publishedByGhii: string;
   rating: Generated<number>;

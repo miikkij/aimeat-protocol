@@ -8,6 +8,8 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — listOrganisms reads one page of a list without a city, interest or member filter with LIMIT
+ *     and OFFSET, in one order; getOrganismsByIds reads many organisms in one query (security review U4-16).
  *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
  *     (storage/organism-filter.ts; security review portion 63, F-32d4d91399).
  *   2026-12-26 — listOpenApprovalsOfAccount: the undecided questions of an account, for its data export
@@ -56,7 +58,7 @@ import * as revisionRepo from '../repos/workspace-row-revisions.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
-import { sameText } from '../../../organism-filter.js';
+import { organismSqlPage, sameText } from '../../../organism-filter.js';
 import { partyIdentities } from '../../../erased-party.js';
 
 /** A JSON value as the column gives it back: without its undefined fields, and null when there is none. */
@@ -122,6 +124,13 @@ export const organismMethods = {
     return row ? this.deserializeOrganism(row) : null;
   },
 
+  async getOrganismsByIds(this: SqliteStorage, ids: readonly string[]): Promise<OrganismRecord[]> {
+    if (ids.length === 0) return [];
+    const rows = this.db.prepare(`SELECT * FROM organisms WHERE id IN (${ids.map(() => '?').join(',')})`)
+      .all(...ids) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeOrganism(r));
+  },
+
   async organismNames(this: SqliteStorage, ids: readonly string[]): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
     if (ids.length === 0) return out;
@@ -138,7 +147,22 @@ export const organismMethods = {
     // they belong to more than one page. Only browse/discovery (no member filter) page-caps by default.
     const perPage = opts?.perPage ?? (opts?.member ? Number.MAX_SAFE_INTEGER : 20);
 
-    const rows = this.db.prepare('SELECT * FROM organisms ORDER BY createdAt DESC').all() as Record<string, unknown>[];
+    // Organisms made at the same moment keep one order, so no page repeats a row and none is left out.
+    const sqlPage = organismSqlPage(opts, page, perPage);
+    if (sqlPage) {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (opts?.archived === 'exclude') where.push('archived = 0');
+      else if (opts?.archived === 'only') where.push('archived != 0');
+      if (opts?.type) { where.push('type = ?'); params.push(opts.type); }
+      if (opts?.visibility) { where.push('visibility = ?'); params.push(opts.visibility); }
+      const paged = this.db.prepare(
+        `SELECT * FROM organisms${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY createdAt DESC, rowid LIMIT ? OFFSET ?`,
+      ).all(...params, sqlPage.limit, sqlPage.offset) as Record<string, unknown>[];
+      return paged.map(r => this.deserializeOrganism(r));
+    }
+
+    const rows = this.db.prepare('SELECT * FROM organisms ORDER BY createdAt DESC, rowid').all() as Record<string, unknown>[];
     let results = rows.map(r => this.deserializeOrganism(r));
 
     // Archive filter (default 'include' — preserve legacy behaviour; callers that browse/discover pass

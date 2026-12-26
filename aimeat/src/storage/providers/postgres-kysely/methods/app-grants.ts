@@ -8,6 +8,7 @@
  *   the owner's grant list, and revoke. Translated 1:1 from the SQLite/Prisma implementations — `scopes`
  *   is a native Postgres text[] column; timestamps are ISO on the record, Date in the column.
  * @version-history
+ *   v1.8.1 — 2026-12-26 — endedByOwnerAt on update and read (Jouni, 2026-12-26).
  *   v1.11.0 — 2026-12-24 — setAppGrantScopesIf writes a live grant only, with the fields that change
  *     together with its words (security review portion 53, F-008447ee23).
  *   v1.10.0 — 2026-12-22 — addAppGrantSpend and giveBackAppGrantSpend: an app's spend counted within its
@@ -45,6 +46,7 @@ function toGrant(r: Selectable<AppGrant>): AppGrantRecord {
     scopesFixedAt: isoN(r.scopesFixedAt), ownerAddedScopes: r.ownerAddedScopes ?? [],
     createdAt: iso(r.createdAt), lastUsedAt: isoN(r.lastUsedAt), revoked: r.revoked,
     ...(r.approvedByPat ? { approvedByPat: r.approvedByPat } : {}),
+    ...(r.endedByOwnerAt ? { endedByOwnerAt: iso(r.endedByOwnerAt) } : {}),
   };
 }
 
@@ -88,10 +90,11 @@ export const appGrantMethods = {
   async updateAppGrant(
     this: PostgresKyselyStorage,
     grantId: string,
-    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>,
+    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat' | 'endedByOwnerAt'>>,
   ): Promise<AppGrantRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.approvedByPat !== undefined) data.approvedByPat = updates.approvedByPat;
+    if (updates.endedByOwnerAt !== undefined) data.endedByOwnerAt = updates.endedByOwnerAt ? new Date(updates.endedByOwnerAt) : null;
     if (updates.ownerAddedScopes !== undefined) data.ownerAddedScopes = updates.ownerAddedScopes;
     if (updates.refreshTokenHash !== undefined) data.refreshTokenHash = updates.refreshTokenHash;
     if (updates.lastUsedAt !== undefined) data.lastUsedAt = updates.lastUsedAt ? new Date(updates.lastUsedAt) : null;

@@ -9,6 +9,8 @@
  * @structure templateListingMethods
  * @usage Object.assign(SqliteStorage.prototype, templateListingMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — `proposedEdit`, `ifUpdatedAt` on updateTemplateListing, and the waiting edits in
+ *     listPendingTemplates (migration 0200; security review portion 63, decision U4-5).
  *   2026-12-25 — updateTemplateListing reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   v1.0.0 — 2026-10-05 — 18 methods (deserializeTemplateListing, deserializeReview, deserializeDiscussion,
  *     …) moved here from packages.ts so the file mirrors postgres-kysely/methods/template-listings.ts
@@ -51,6 +53,7 @@ export const templateListingMethods = {
       ...(row.reviewComment ? { reviewComment: row.reviewComment as string } : {}),
       ...(row.proposedAt ? { proposedAt: row.proposedAt as string } : {}),
       ...(row.proposedBy ? { proposedBy: row.proposedBy as string } : {}),
+      ...(row.proposedEdit ? { proposedEdit: JSON.parse(row.proposedEdit as string) as TemplateListingRecord['proposedEdit'] } : {}),
     };
   },
 
@@ -80,8 +83,8 @@ export const templateListingMethods = {
 
   async createTemplateListing(this: SqliteStorage, record: TemplateListingRecord): Promise<TemplateListingRecord> {
     this.db.prepare(
-      `INSERT INTO template_listings (id, packageGroupId, packageName, packageAuthor, publishedBy, publishedByGhii, title, description, screenshots, category, tags, featured, installCount, rating, reviewCount, status, createdAt, updatedAt, rejectionReason, reviewedBy, reviewedAt, reviewComment, proposedAt, proposedBy)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO template_listings (id, packageGroupId, packageName, packageAuthor, publishedBy, publishedByGhii, title, description, screenshots, category, tags, featured, installCount, rating, reviewCount, status, createdAt, updatedAt, rejectionReason, reviewedBy, reviewedAt, reviewComment, proposedAt, proposedBy, proposedEdit)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.packageGroupId, record.packageName, record.packageAuthor,
       record.publishedBy, record.publishedByGhii, record.title, record.description,
@@ -90,6 +93,7 @@ export const templateListingMethods = {
       record.status, record.createdAt, record.updatedAt,
       record.rejectionReason ?? null, record.reviewedBy ?? null, record.reviewedAt ?? null,
       record.reviewComment ?? null, record.proposedAt ?? null, record.proposedBy ?? null,
+      record.proposedEdit ? JSON.stringify(record.proposedEdit) : null,
     );
     return record;
   },
@@ -144,17 +148,19 @@ export const templateListingMethods = {
     return { listings: rows.map(r => this.deserializeTemplateListing(r)), total };
   },
 
-  async updateTemplateListing(this: SqliteStorage, id: string, updates: Partial<TemplateListingRecord>): Promise<TemplateListingRecord | null> {
+  async updateTemplateListing(this: SqliteStorage, id: string, updates: Partial<TemplateListingRecord>, opts: { ifUpdatedAt?: string } = {}): Promise<TemplateListingRecord | null> {
     // Read and written with no await between them: every column is written (see updateGHII).
     const row = this.db.prepare('SELECT * FROM template_listings WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-    if (!row) return null;
-    const merged = { ...this.deserializeTemplateListing(row), ...updates, id };
+    if (!row || (opts.ifUpdatedAt !== undefined && row.updatedAt !== opts.ifUpdatedAt)) return null;
+    const merged: TemplateListingRecord = { ...this.deserializeTemplateListing(row), ...updates, id };
+    // A cleared edit is absent, as it reads from the row.
+    if (!merged.proposedEdit) delete merged.proposedEdit;
     this.db.prepare(
       `UPDATE template_listings SET packageGroupId = ?, packageName = ?, packageAuthor = ?,
        publishedBy = ?, publishedByGhii = ?, title = ?, description = ?, screenshots = ?,
        category = ?, tags = ?, featured = ?, installCount = ?, rating = ?, reviewCount = ?,
        status = ?, updatedAt = ?, rejectionReason = ?, reviewedBy = ?, reviewedAt = ?,
-       reviewComment = ?, proposedAt = ?, proposedBy = ? WHERE id = ?`
+       reviewComment = ?, proposedAt = ?, proposedBy = ?, proposedEdit = ? WHERE id = ?`
     ).run(
       merged.packageGroupId, merged.packageName, merged.packageAuthor,
       merged.publishedBy, merged.publishedByGhii, merged.title, merged.description,
@@ -162,7 +168,8 @@ export const templateListingMethods = {
       merged.featured ? 1 : 0, merged.installCount, merged.rating, merged.reviewCount,
       merged.status, merged.updatedAt, merged.rejectionReason ?? null,
       merged.reviewedBy ?? null, merged.reviewedAt ?? null, merged.reviewComment ?? null,
-      merged.proposedAt ?? null, merged.proposedBy ?? null, id,
+      merged.proposedAt ?? null, merged.proposedBy ?? null,
+      merged.proposedEdit ? JSON.stringify(merged.proposedEdit) : null, id,
     );
     return merged;
   },
@@ -180,8 +187,9 @@ export const templateListingMethods = {
 
   async listPendingTemplates(this: SqliteStorage, limit = 20, offset = 0): Promise<TemplateListingRecord[]> {
     const rows = this.db.prepare(
-      'SELECT * FROM template_listings WHERE status = ? ORDER BY createdAt ASC LIMIT ? OFFSET ?'
-    ).all('pending_review', limit, offset) as Record<string, unknown>[];
+      `SELECT * FROM template_listings WHERE status = 'pending_review' OR (status = 'listed' AND proposedEdit ->> '$.state' = 'waiting')
+       ORDER BY createdAt ASC LIMIT ? OFFSET ?`
+    ).all(limit, offset) as Record<string, unknown>[];
     return rows.map(r => this.deserializeTemplateListing(r));
   },
 

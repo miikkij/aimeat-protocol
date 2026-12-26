@@ -14,6 +14,8 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-records-erasure.test.ts
  * @version-history
+ *   2026-12-26 — Every column once more for a name that was reused: the rows older than the account go or
+ *     take the pseudonym by the operator's decision, and a column without a time is named (rows-left.ts).
  *   2026-12-25 — The rows it wrote into PostgreSQL are deleted when it ends. The rows of the other person
  *     stayed, and a conversation with no list of participants failed the next file that reads them all.
  *   2026-12-25 — A cleared column of a JSON type is filled with a JSON string on PostgreSQL (a waiting
@@ -31,6 +33,7 @@ import type pg from 'pg';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, type ErasedAccountRecordRule } from '../../src/storage/erased-account-records.js';
+import { LEFT_ROW_PARTS, isUntimed, timeOf } from '../../src/storage/rows-left.js';
 
 requirePostgresWhenAsked('account-records-erasure');
 
@@ -168,6 +171,51 @@ describe('account erasure decides the 28 identity columns (QA audit 2026-10-14, 
                 if (rule.action === 'delete') expect.soft(after, `${name}: ${rule.pg}.${rule.column} survived the erasure`).toBeUndefined();
                 else expect.soft(after, `${name}: ${rule.pg}.${rule.column} still names the person`).toMatch(/^erased:[0-9a-f]{24}(\.\d+)?$/);
                 expect.soft(await columnOf(name, storage, rule, theirs), `${name}: ${rule.pg} row of another person changed`).toBe(stranger);
+            }
+        }
+    }, 120_000);
+
+    it('the operator\'s decision on a reused name takes every row older than the account, and no other', async () => {
+        const OLD = '2026-03-01T10:00:00.000Z', SINCE = '2026-08-01T10:00:00.000Z', LATER = '2026-09-01T10:00:00.000Z';
+        const written = async (provider: string, s: Storage, rule: ErasedAccountRecordRule, ref: string, at: string): Promise<void> => {
+            const time = timeOf(rule.pg, rule.column)!;
+            const value = time.as === 'bucket' ? at.slice(0, 10) : at;
+            const [idCol, id] = [ref.slice(0, ref.indexOf('=')), ref.slice(ref.indexOf('=') + 1)];
+            if (provider === 'sqlite') sqliteDb(s).prepare(`UPDATE ${rule.sqlite} SET ${time.column} = ? WHERE ${idCol} = ?`).run(value, id);
+            else await pgPool(s).query(`UPDATE "${rule.pg}" SET "${time.column}" = $1 WHERE "${idCol}"::text = $2`, [time.as === 'timestamp' ? new Date(at) : value, id]);
+        };
+        for (const { name, storage } of provs) {
+            const owner = `reused${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+            const ghii = `${owner}@${NODE}`, bot = `bot#${ghii}`, stranger = `stranger${Date.now().toString(36)}@${NODE}`;
+            await storage.createOwner({ name: owner, displayName: owner, publicKey: 'pk', roles: ['owner'], createdAt: SINCE } as never);
+            await storage.createGHII({
+                username: owner, nodeId: NODE, ghii, displayName: owner, verificationLevel: 0,
+                ownerName: owner, totpEnabled: false, morselBalance: 0, loginCount: 0, createdAt: SINCE, updatedAt: SINCE,
+            } as never);
+            const seeded: Array<{ rule: ErasedAccountRecordRule; old: string; mine: string; theirs: string }> = [];
+            for (const rule of ERASED_ACCOUNT_RECORDS) {
+                const column = `${rule.pg}.${rule.column}`;
+                expect.soft(!!timeOf(rule.pg, rule.column) || isUntimed(column), `${column} has a time in storage/rows-left.ts, or is named in isUntimed with a reason`).toBe(true);
+                if (!timeOf(rule.pg, rule.column)) continue;
+                const row = { rule, old: await seedRow(name, storage, rule, bot), mine: await seedRow(name, storage, rule, ghii), theirs: await seedRow(name, storage, rule, stranger) };
+                await written(name, storage, rule, row.old, OLD);
+                await written(name, storage, rule, row.mine, LATER);
+                await written(name, storage, rule, row.theirs, OLD);
+                seeded.push(row);
+                const part = LEFT_ROW_PARTS.find(p => p.id === column);
+                if (!part) continue;
+                const counted = await storage.countLeftRows({ nodeId: NODE, part: column, names: [owner], before: SINCE, after: null });
+                expect.soft(counted.rows, `${name}: ${column} is not counted`).toEqual([{ name: owner, rows: 1, oldest: part.at.as === 'bucket' ? `${OLD.slice(0, 10)}T00:00:00.000Z` : OLD, newest: expect.any(String) }]);
+            }
+
+            await storage.eraseRowsOlderThanHolder({ name: owner, nodeId: NODE, pseudonym: 'erased:0123456789abcdef01234567' });
+
+            for (const { rule, old, mine, theirs } of seeded) {
+                const column = `${name}: ${rule.pg}.${rule.column}`;
+                if (rule.action === 'delete') expect.soft(await columnOf(name, storage, rule, old), `${column} older than the account stayed`).toBeUndefined();
+                else expect.soft(await columnOf(name, storage, rule, old), `${column} older than the account still names it`).toMatch(/^erased:0123456789abcdef01234567(\.\d+)?$/);
+                expect.soft(await columnOf(name, storage, rule, mine), `${column} of the current account changed`).toBe(ghii);
+                expect.soft(await columnOf(name, storage, rule, theirs), `${column} of another person changed`).toBe(stranger);
             }
         }
     }, 120_000);

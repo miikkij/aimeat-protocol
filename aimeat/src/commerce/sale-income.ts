@@ -9,7 +9,12 @@
  *   seller's Stripe webhook reports the same payment. The two come in either order, and a seller may
  *   have no webhook at all. So both ask here, and both look for the vouchers that name the payment
  *   (`trackingCode`, the payment provider's id) before they write: whichever comes first books the
- *   income, and the other finds it. The reads and the write of one payment run under one lock.
+ *   income, and the other finds it. The reads and the write of one payment run with the seller's books held
+ *   (services/finance/vouchers.ts withBooksHeld), in one transaction.
+ *
+ *   A SALE BOOKS ITS INCOME IN THE SALE'S OWN TRANSACTION (writeSaleIncome), under the same hold of the
+ *   seller's account. Written after it, the row could be stored when an erasure of that account had
+ *   finished, and it kept the name the erasure had freed.
  *
  *   A REFUND IS BOOKED BY WHAT IS NEW IN IT. Stripe reports the total returned so far, so what the
  *   books hold already is subtracted. What a sale never booked as income (a part that was not delivered
@@ -23,9 +28,13 @@
  *   commerce/seller-money-mode.ts) is left out here, and the webhook leaves out what Stripe reports from
  *   its test mode.
  *
- * @structure bookSaleIncome · bookProviderIncome · bookProviderRefund · bookLostDispute · takenByThisNode
- * @usage await bookSaleIncome(storage, { sellerGhii, payment: trackingCode, amount: 9_000_000, currency: 'EUR', what: 'Report' });
+ * @structure writeSaleIncome · bookSaleIncome · bookProviderIncome · bookProviderRefund · bookLostDispute · takenByThisNode
+ * @usage
+ *   const booked = await writeSaleIncome(storage, { sellerGhii, payment: trackingCode, amount: 9_000_000, currency: 'EUR', what: 'Report', test });
+ *   // … and after the commit: if (booked) emitChange('finance', sellerGhii);
  * @version-history
+ *   v1.4.0 — 2026-12-26 — writeSaleIncome, for the sale's own transaction; the seller's books are held in place
+ *     of a lock per payment, which could not be held until the commit (security review portion U3).
  *   v1.3.1 — 2026-12-24 — A sale is booked on the seller's day (services/finance/business-day.ts), as an invoice
  *     is. It was the UTC day (Jouni, 2026-12-24).
  *   v1.3.0 — 2026-12-24 — bookLostDispute: the money of a lost chargeback is booked once and counted with the
@@ -40,29 +49,14 @@
 import type { Storage } from '../storage/interface.js';
 import type { VoucherRecord, VoucherSource } from '../models/finance-schemas.js';
 import { businessDay } from '../services/finance/business-day.js';
-import { bookVoucher } from '../services/finance/vouchers.js';
-import { takeLock } from '../services/ephemeral-claims.js';
+import { bookVoucher, withBooksHeld } from '../services/finance/vouchers.js';
 import { emitChange } from '../services/event-bus.js';
 import { isMoneyCurrency } from './money.js';
 import { bookedOf, DISPUTE_LOST, notBooked, wentBackOf } from './went-back.js';
 import { logger } from '../utils/logger.js';
 
-/** How long the lock of one payment stands when its holder stopped, and how long another caller waits for it. */
-const LOCK = { standMs: 30_000, waitMs: 15_000 };
-
 /** The micros of one cent: the vouchers count in cents, went-back.ts in micros. */
 const MICROS = 10_000;
-
-/** Run `act` alone among everybody who books the payment. Throws when the lock is not free in time. */
-async function onPayment<T>(sellerGhii: string, payment: string, act: () => Promise<T>): Promise<T> {
-  const lock = await takeLock('sale-income', `${sellerGhii}\n${payment}`, LOCK);
-  if (!lock) throw new Error(`The payment ${payment} is being booked by another request.`);
-  try {
-    return await act();
-  } finally {
-    await lock.release();
-  }
-}
 
 export interface SaleIncome {
   sellerGhii: string;
@@ -81,15 +75,16 @@ export interface SaleIncome {
 }
 
 /**
- * Book the income of a sale this node made. Best effort: the money has moved and the buyer has what they
- * paid for, so a failure is logged and never fails the sale. No VAT breakdown is known here: the voucher
- * lands on the accountant's unclassified list.
+ * Write the income of a sale this node made, inside the transaction that stores the sale. Best effort: the
+ * money has moved and the buyer has what they paid for, so a failure is logged, leaves nothing, and never
+ * fails the sale (Storage.savepoint). No VAT breakdown is known here: the voucher lands on the accountant's
+ * unclassified list. Answers whether it was written; the caller announces it after its commit.
  */
-export async function bookSaleIncome(storage: Storage, s: SaleIncome): Promise<void> {
+export async function writeSaleIncome(storage: Storage, s: SaleIncome): Promise<boolean> {
   const amountMinor = Math.round(s.amount / 10_000);
-  if (s.test || !isMoneyCurrency(s.currency) || amountMinor <= 0 || !s.payment) return;
+  if (s.test || !isMoneyCurrency(s.currency) || amountMinor <= 0 || !s.payment) return false;
   try {
-    const booked = await onPayment(s.sellerGhii, s.payment, async () => {
+    return await storage.savepoint(() => withBooksHeld(storage, s.sellerGhii, async () => {
       if ((await bookedOf(storage, s.sellerGhii, s.payment)).income) return false;
       await bookVoucher(storage, s.sellerGhii, {
         date: await businessDay(storage, s.sellerGhii), description: s.what.trim().slice(0, 300) || 'Sale', direction: 'income', source: 'checkout',
@@ -97,13 +92,18 @@ export async function bookSaleIncome(storage: Storage, s: SaleIncome): Promise<v
         externalRef: s.ref ?? `payment:${s.payment}`,
       });
       return true;
-    });
-    if (booked) emitChange('finance', s.sellerGhii);
+    }));
   } catch (e) {
     logger.error('[commerce] the income of a sale was not booked; the seller books it by hand', {
       seller: s.sellerGhii, payment: s.payment, amount: s.amount, currency: s.currency, error: String(e),
     });
+    return false;
   }
+}
+
+/** writeSaleIncome on its own, for a sale that is stored already: written, then announced. */
+export async function bookSaleIncome(storage: Storage, s: SaleIncome): Promise<void> {
+  if (await writeSaleIncome(storage, s)) emitChange('finance', s.sellerGhii);
 }
 
 /** One report of the payment provider, as its webhook sent it. Amounts are in cents. */
@@ -117,7 +117,7 @@ export async function bookProviderIncome(
   storage: Storage, sellerGhii: string,
   r: ProviderReport & { amountMinor: number; description: string; counterparty: string | null },
 ): Promise<{ voucher: VoucherRecord; fresh: boolean }> {
-  return onPayment(sellerGhii, r.payment ?? r.eventId, async () => {
+  return withBooksHeld(storage, sellerGhii, async () => {
     const had = await storage.findVoucherByExternalRef(sellerGhii, r.eventId)
       ?? (r.payment ? (await bookedOf(storage, sellerGhii, r.payment)).income : null);
     if (had) return { voucher: had, fresh: false };
@@ -142,7 +142,7 @@ export async function bookProviderRefund(
   storage: Storage, sellerGhii: string,
   r: ProviderReport & { returnedMinor: number; chargedMinor: number | null; ours: boolean; what?: string },
 ): Promise<VoucherRecord | null> {
-  return onPayment(sellerGhii, r.payment ?? r.eventId, async () => {
+  return withBooksHeld(storage, sellerGhii, async () => {
     const seen = await storage.findVoucherByExternalRef(sellerGhii, r.eventId);
     if (seen) return seen;
     let due = r.returnedMinor;
@@ -174,7 +174,7 @@ export async function bookProviderRefund(
 export async function bookLostDispute(
   storage: Storage, sellerGhii: string, r: ProviderReport & { lostMinor: number },
 ): Promise<VoucherRecord | null> {
-  return onPayment(sellerGhii, r.payment ?? r.eventId, async () => {
+  return withBooksHeld(storage, sellerGhii, async () => {
     const seen = await storage.findVoucherByExternalRef(sellerGhii, r.eventId);
     if (seen) return seen;
     const due = r.payment

@@ -8,10 +8,14 @@
  *   its transaction, with the pseudonym the work and the receipts took. The name inside the values of
  *   other people's records goes with it (named-in-others-erasure.ts). The SQLite twin is
  *   sqlite/repos/account-records-erasure.ts.
- * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseRecordsOfIdentitiesDb(db, ids) ·
- *   eraseNamedPlacesDb(db, name, ghiis, holderSince, pseudonym)
+ * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseListedColumnsDb(db, …, before) ·
+ *   eraseRecordsOfIdentitiesDb(db, ids, before) · eraseNamedPlacesDb(db, name, ghiis, holderSince, pseudonym)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.8.0 — 2026-12-26 — eraseListedColumnsDb: the listed columns on their own, and up to a time for the
+ *     rows an earlier holder of a name left (rows-left.ts; Jouni, 2026-12-26).
+ *   v1.7.0 — 2026-12-26 — The product and the app in other accounts' usage rows name the pseudonym too
+ *     (seller-names-erasure.ts; Jouni, 2026-12-26).
  *   v1.6.0 — 2026-12-26 — The names `<account>/<name>` its uninstalls wrote down are deleted.
  *   v1.6.0 — 2026-12-25 — The marks, contact links, labels and approvals of other people lose the name, in the
  *     erasure and in the pass after its commit (security review portion 59, F-e8f33f27eb, F-29bd08f5de,
@@ -32,13 +36,15 @@
  *     and named by the pseudonym too (RECEIVER_PRINCIPAL_COLUMNS; secaudit2026nov08b round 15).
  *   v1.0.0 — 2026-10-14 — Initial (QA audit 2026-10-14, K3).
  */
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type RawBuilder } from 'kysely';
 import type { DB } from '../db-types.js';
 import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
 import { isPartyIdentity, partyIdentities } from '../../../erased-party.js';
+import { timeOf } from '../../../rows-left.js';
 import { lockBoardsOfDb } from './board-threads.js';
 import { eraseNamesInOthersRecordsDb } from './named-in-others-erasure.js';
 import { renameDoersOfDb } from './names-left-in-others.js';
+import { renameSellerInUsageDb } from './seller-names-erasure.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 async function receiverPrincipalsDb(db: Kysely<DB>, name: string, ghiis: string[]): Promise<string[]> {
@@ -109,8 +115,21 @@ export async function eraseNamedPlacesDb(db: Kysely<DB>, name: string, ghiis: st
     + await renameDoersOfDb(db, name, ghiis, pseudonym, holderSince) + await eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym, holderSince);
 }
 
+/**
+ * The end of a WHERE for rows written before `before` (ISO): nothing when it is null, and no row at all in
+ * a column whose rows have no time (rows-left.ts). A summary counts a whole day or hour, so only one that ended.
+ */
+function writtenBefore(table: string, column: string, before: string | null): RawBuilder<unknown> {
+  if (before === null) return sql``;
+  const at = timeOf(table, column);
+  if (!at) return sql`AND FALSE`;
+  const time = sql.ref(at.column);
+  if (at.as === 'bucket') return sql`AND ${time} < left(${before}::text, length(${time}))`;
+  return at.as === 'timestamp' ? sql`AND ${time} < ${new Date(before)}` : sql`AND ${time} < ${before}`;
+}
+
 /** Name the person by the pseudonym in the usage rows of other accounts (ERASED_COUNTERPARTY_TABLES). */
-async function eraseCounterpartiesDb(db: Kysely<DB>, ids: Array<{ identity: string; replacement: string }>): Promise<number> {
+async function eraseCounterpartiesDb(db: Kysely<DB>, ids: Array<{ identity: string; replacement: string }>, before: string | null): Promise<number> {
   const from = ids.map(i => i.identity);
   const to = ids.map(i => i.replacement);
   const named = (value: ReturnType<typeof sql>) => sql`(SELECT e.r FROM unnest(${from}::text[], ${to}::text[]) AS e(i, r) WHERE e.i = ${value})`;
@@ -123,7 +142,7 @@ async function eraseCounterpartiesDb(db: Kysely<DB>, ids: Array<{ identity: stri
       : sql``;
     const orMeta = t.meta ? sql`OR ${inspected} = ANY(${from}::text[])` : sql``;
     const r = await sql`UPDATE ${sql.table(t.pg)} SET "counterpartyGhii" = COALESCE(${named(party)}, "counterpartyGhii") ${setMeta}
-      WHERE "counterpartyGhii" = ANY(${from}::text[]) ${orMeta}`.execute(db);
+      WHERE ("counterpartyGhii" = ANY(${from}::text[]) ${orMeta}) ${writtenBefore(t.pg, 'counterpartyGhii', before)}`.execute(db);
     touched += Number(r.numAffectedRows ?? 0);
   }
   return touched;
@@ -142,31 +161,34 @@ export async function stopUsageRunsDb(db: Kysely<DB>): Promise<void> {
 
 /**
  * Delete or pseudonymise every row of the listed columns that names one of these identities. The caller ran
- * stopUsageRunsDb first in the same transaction. Returns the rows touched.
+ * stopUsageRunsDb first in the same transaction. With `before`, only rows written before that time (ISO).
+ * Returns the rows touched.
  */
-export async function eraseRecordsOfIdentitiesDb(db: Kysely<DB>, ids: Array<{ identity: string; replacement: string }>): Promise<number> {
+export async function eraseRecordsOfIdentitiesDb(db: Kysely<DB>, ids: Array<{ identity: string; replacement: string }>, before: string | null = null): Promise<number> {
   let touched = 0;
   // A credential and other people's names leave a row that stays, before it takes the pseudonym.
   // The table and the columns come from the fixed list, never from a caller.
   for (const c of ERASED_ACCOUNT_CLEARED) {
     const set = sql.join(c.clear.map(col => sql`${sql.ref(col)} = NULL`), sql`, `);
     for (const { identity } of ids) {
-      const r = await sql`UPDATE ${sql.table(c.pg)} SET ${set} WHERE ${sql.ref(c.column)} = ${identity}`.execute(db);
+      const r = await sql`UPDATE ${sql.table(c.pg)} SET ${set} WHERE ${sql.ref(c.column)} = ${identity} ${writtenBefore(c.pg, c.column, before)}`.execute(db);
       touched += Number(r.numAffectedRows ?? 0);
     }
   }
   for (const rule of ERASED_ACCOUNT_RECORDS) {
+    if (before !== null && !timeOf(rule.pg, rule.column)) continue;
     // The table and column come from the fixed list above, never from a caller.
     const table = sql.table(rule.pg);
     const column = sql.ref(rule.column);
+    const time = writtenBefore(rule.pg, rule.column, before);
     for (const { identity, replacement } of ids) {
       const r = rule.action === 'delete'
-        ? await sql`DELETE FROM ${table} WHERE ${column} = ${identity}`.execute(db)
-        : await sql`UPDATE ${table} SET ${column} = ${replacement} WHERE ${column} = ${identity}`.execute(db);
+        ? await sql`DELETE FROM ${table} WHERE ${column} = ${identity} ${time}`.execute(db)
+        : await sql`UPDATE ${table} SET ${column} = ${replacement} WHERE ${column} = ${identity} ${time}`.execute(db);
       touched += Number(r.numAffectedRows ?? 0);
     }
   }
-  return touched + await eraseCounterpartiesDb(db, ids);
+  return touched + await eraseCounterpartiesDb(db, ids, before);
 }
 
 /**
@@ -185,20 +207,21 @@ async function removedActorsDb(db: Kysely<DB>, name: string, ghiis: string[], kn
 }
 
 /**
- * Delete or pseudonymise every row of the listed columns that names the person, and take the name out of
- * the values of other people's records. Returns the rows touched.
+ * Delete or pseudonymise every row of the listed columns that names the person. With `before`, only the
+ * rows written before that time (ISO), which an earlier holder of the name left. Returns the rows touched.
  */
-export async function eraseAccountRecordsDb(
-  db: Kysely<DB>, name: string, ghiis: string[], listed: string[], pseudonym: string,
+export async function eraseListedColumnsDb(
+  db: Kysely<DB>, name: string, ghiis: string[], listed: string[], pseudonym: string, before: string | null,
 ): Promise<number> {
   const actors = [...listed, ...await removedActorsDb(db, name, ghiis, listed)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   await stopUsageRunsDb(db);
   // A released `<account>/<name>` names the person and serves their reinstall alone; a bare one stays below.
-  const released = await sql`DELETE FROM "ReleasedComponentName" WHERE left("name", ${name.length + 1}::int) = ${`${name}/`}`.execute(db);
+  const released = await sql`DELETE FROM "ReleasedComponentName" WHERE left("name", ${name.length + 1}::int) = ${`${name}/`}
+    ${writtenBefore('ReleasedComponentName', 'holder', before)}`.execute(db);
   let touched = Number(released.numAffectedRows ?? 0);
-  touched += await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);
-  touched += await eraseRecordsOfIdentitiesDb(db, ids);
+  touched += await eraseRecordsOfIdentitiesDb(db, ids, before);
+  touched += await renameSellerInUsageDb(db, name, ghiis, pseudonym, before);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = await receiverPrincipalsDb(db, name, ghiis);
   const receiverIds = erasedIdentities(name, ghiis, [...actors, ...receivers], pseudonym).slice(ids.length);
@@ -206,9 +229,22 @@ export async function eraseAccountRecordsDb(
     const table = sql.table(c.pg);
     const column = sql.ref(c.column);
     for (const { identity, replacement } of receiverIds) {
-      const r = await sql`UPDATE ${table} SET ${column} = ${replacement} WHERE ${column} = ${identity}`.execute(db);
+      const r = await sql`UPDATE ${table} SET ${column} = ${replacement} WHERE ${column} = ${identity} ${writtenBefore(c.pg, c.column, before)}`.execute(db);
       touched += Number(r.numAffectedRows ?? 0);
     }
   }
-  return touched + await eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym);
+  return touched;
+}
+
+/**
+ * The rows above, the person in other people's threads and permissions, and the name in the values of
+ * other people's records. Returns the rows touched.
+ */
+export async function eraseAccountRecordsDb(
+  db: Kysely<DB>, name: string, ghiis: string[], listed: string[], pseudonym: string,
+): Promise<number> {
+  // The cursors of the usage summaries are locked first, before any thread, in every erasure.
+  await stopUsageRunsDb(db);
+  const threads = await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);
+  return threads + await eraseListedColumnsDb(db, name, ghiis, listed, pseudonym, null) + await eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym);
 }

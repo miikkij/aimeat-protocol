@@ -13,6 +13,8 @@
  * @structure eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym, holderSince?)
  * @usage await eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The lines of other people's event lists and the source of a fork lose the name too
+ *     (seller-names-erasure.ts; Jouni, security review U3-3, U3-4).
  *   v1.1.0 — 2026-12-26 — An approval whose text holds the identity in capitals is chosen, as in SQLite, whose
  *     LIKE ignores case (security review portion 59, change-prover).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-e8f33f27eb, F-29bd08f5de, F-1b581e15b8, C3).
@@ -25,6 +27,7 @@ import {
   type ApprovalNames, type ErasedNames, type LabelNames,
 } from '../../../erased-names.js';
 import type { Reactions } from '../../../board-changes.js';
+import { eraseEventNamesDb, eraseForkSourcesDb } from './seller-names-erasure.js';
 
 /** When the account that has the name now was made; null when nobody has it. */
 type HolderSince = () => Promise<string | null>;
@@ -139,5 +142,7 @@ export async function eraseNamesInOthersRecordsDb(
     + await eraseLabelNamesDb(db, exact, suffixPatterns, patterns, whoNow)
     + await eraseApprovalNamesDb(db, exact, suffixPatterns, patterns, whoNow)
     + await eraseMessageMarksDb(db, exact, whoNow)
-    + await eraseContactLinksDb(db, exact, whoNow);
+    + await eraseContactLinksDb(db, exact, whoNow)
+    + await eraseEventNamesDb(db, name, ghiis, whoNow)
+    + await eraseForkSourcesDb(db, name, ghiis, whoNow);
 }

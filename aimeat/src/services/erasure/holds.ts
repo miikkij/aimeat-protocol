@@ -21,7 +21,7 @@
  *   and its writes in progress. The erasure runs in the process that serves DELETE /v1/owners/:name,
  *   so another process's buffer keeps its own rows of the account (the same limit the classification
  *   audit names in services/classification/audit.ts).
- * @structure ErasedAccount · ErasureHolds (hold → release, covers, track, writesSettled,
+ * @structure ErasedAccount · ErasureHolds (hold → release, covers, accountOf, track, writesSettled,
  *   currentWritesSettled, static isOf)
  * @usage
  *   const erasing = new ErasureHolds();
@@ -31,6 +31,7 @@
  *   if (erasing.covers(row.ownerGaii)) return;              // a new row of the account
  *   release();                                              // after the cascade
  * @version-history
+ *   v1.2.0 — 2026-12-26 — accountOf: which held account an identity is of (security review U3-4).
  *   v1.1.0 — 2026-11-14 — currentWritesSettled, for the write-time classification queue.
  *   v1.0.0 — 2026-11-14 — Initial.
  */
@@ -58,9 +59,14 @@ export class ErasureHolds {
 
   /** True when `identity` is an account held now, or acts in its name. */
   covers(identity: string | null | undefined): boolean {
-    if (!identity || this.held.size === 0) return false;
-    for (const account of this.held) if (isOf(identity, account)) return true;
-    return false;
+    return this.accountOf(identity) !== null;
+  }
+
+  /** The account held now that `identity` is, or acts in the name of; null when none is. */
+  accountOf(identity: string | null | undefined): ErasedAccount | null {
+    if (!identity || this.held.size === 0) return null;
+    for (const account of this.held) if (isOf(identity, account)) return account;
+    return null;
   }
 
   /** A storage write of the buffer, answered as it comes; an erasure waits for it (writesSettled). */

@@ -9,6 +9,7 @@
  * @structure settleNamesLeftIn(db, input) · settleNamesOlderThanHolderIn(db, input) · renameDoersOf(db, …)
  * @usage return this.db.transaction(() => settleNamesLeftIn(this.db, input))();
  * @version-history
+ *   v1.1.1 — 2026-12-26 — holdersOf is exported for rows-left.ts.
  *   v1.1.0 — 2026-12-26 — Who archived, deleted or invited; renameDoersOf also runs in the pass after an
  *     erasure's commit. A JSON column that does not parse keeps its text (security review portion 59).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, rows of older erasures).
@@ -42,7 +43,7 @@ function parsed<T>(text: string | null, other: T): T {
 const kept = (text: string | null, was: unknown, now: unknown): string | null => (now === was ? text : stored(now));
 
 /** The accounts and the profiles that hold these names now. */
-function holdersOf(db: Db, names: string[], nodeId: string): Map<string, number> {
+export function holdersOf(db: Db, names: string[], nodeId: string): Map<string, number> {
   const owner = db.prepare('SELECT createdAt FROM owners WHERE name = ?');
   const profile = db.prepare('SELECT createdAt FROM ghiis WHERE ownerName = ? OR ghii = ?');
   const rows: HolderRow[] = [];
