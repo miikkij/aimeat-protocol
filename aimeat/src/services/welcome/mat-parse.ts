@@ -21,6 +21,8 @@
  *   import { parseWelcomeMat } from './mat-parse.js';
  *   const parsed = parseWelcomeMat(req.body.paste);
  * @version-history
+ *   2026-12-26 — takeProfileBlock reads comments as a browser does: a comment that names the profile block
+ *     ends at its own end, and the page after it stays.
  *   2026-12-26 — The private profile block ends at every end tag a browser accepts, and at the end of the
  *     page when nothing ends it: such a block stayed in the stored page (security review, unit 9).
  *   2026-12-23 — hasVisibleContent reads the page with the one-pass helpers of utils/html-blocks.ts, and
@@ -233,27 +235,76 @@ const PROFILE_ID_RE = new RegExp(`\\bid\\s*=\\s*["']?${PROFILE_BLOCK_ID}["']?`, 
  * script nobody closed is still found. The block ends where a browser ends a script: at `</script`
  * followed by a space, a slash or `>`, up to the next `>`. A block with no such end takes the rest of the
  * page with it, because a browser reads that rest as the block and the answers must not be stored.
+ *
+ * Inside a comment nothing is a tag, and the comment ends where it ends. A block named or written there is
+ * taken out no further than that, because the page's source is public too; without an end tag of its own it
+ * is not read as the answers.
  */
 function withoutProfileBlocks(html: string, take: (body: string) => void): string {
-    const opener = /<script\b/gi;
-    const closer = /<\/script(?=[\s/>])/gi;
+    const token = /<!--|<script\b/gi;
+    const endTagAfter = scriptEndTags(html);
     let out = '';
     let at = 0;
-    while (opener.exec(html)) {
-        const gt = html.indexOf('>', opener.lastIndex);
+    // The comment read last, and where the text of the script read last ends.
+    let comment: Ends = { from: 0, to: 0 };
+    let scriptText = 0;
+    let m: RegExpExecArray | null;
+    while ((m = token.exec(html))) {
+        const start = m.index;
+        const commented = start < comment.to;
+        if (m[0] === '<!--') {
+            if (!commented && start >= scriptText) comment = commentEnd(html, start);
+            continue;
+        }
+        const gt = html.indexOf('>', token.lastIndex);
         if (gt < 0) break;
-        const isProfile = PROFILE_ID_RE.test(html.slice(opener.lastIndex, gt));
-        const start = opener.lastIndex - '<script'.length;
-        opener.lastIndex = gt + 1;
-        if (!isProfile) continue;
-        closer.lastIndex = gt + 1;
-        const end = closer.exec(html);
-        const endGt = end ? html.indexOf('>', closer.lastIndex) : -1;
-        take(html.slice(gt + 1, end ? end.index : html.length));
+        const isProfile = PROFILE_ID_RE.test(html.slice(token.lastIndex, gt));
+        const end = endTagAfter(gt + 1);
+        token.lastIndex = commented ? Math.min(gt + 1, comment.to) : gt + 1;
+        if (!isProfile) {
+            if (!commented && end) scriptText = end.from;
+            continue;
+        }
+        const whole = !commented || (end !== null && end.to <= comment.from);
+        if (whole) take(html.slice(gt + 1, end ? end.from : html.length));
         out += html.slice(at, start);
-        at = opener.lastIndex = endGt < 0 ? html.length : endGt + 1;
+        at = token.lastIndex = whole ? end?.to ?? html.length : comment.from;
     }
     return out + html.slice(at);
+}
+
+/** Where an end sign stands and where the text goes on after it. */
+interface Ends { from: number; to: number }
+
+/**
+ * The first `</script …>` at or after a place, null when there is none. Asked with places that only grow, it
+ * reads the page once. An end tag whose `>` never comes reaches to the end of the page.
+ */
+function scriptEndTags(html: string): (place: number) => Ends | null {
+    const closer = /<\/script(?=[\s/>])/gi;
+    let next: Ends | null = { from: -1, to: 0 };
+    return (place) => {
+        if (next && next.from < place) {
+            closer.lastIndex = place;
+            const found = closer.exec(html);
+            const gt = found ? html.indexOf('>', closer.lastIndex) : -1;
+            next = found && { from: found.index, to: gt < 0 ? html.length : gt + 1 };
+        }
+        return next;
+    };
+}
+
+/** The end of the comment that starts at `start`, as a browser finds it: `-->` or `--!>`, and `<!-->` and `<!--->` end at once. */
+function commentEnd(html: string, start: number): Ends {
+    const end = /--!?>/g;
+    end.lastIndex = start + 2;
+    let m: RegExpExecArray | null;
+    while ((m = end.exec(html))) {
+        // The two dashes of the opening are no part of `--!>`.
+        if (m[0] === '-->' || m.index >= start + 4) return { from: Math.max(m.index, start + 4), to: end.lastIndex };
+        end.lastIndex = m.index + 1;
+    }
+    return { from: html.length, to: html.length };
 }
 
 /**

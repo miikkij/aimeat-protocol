@@ -21,6 +21,7 @@
  * @structure registerPortfolioTools(mcp, storage, config, getAgentGaii, caller)
  * @usage registerPortfolioTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-26 — A page that does not fit in the account's file quota answers QUOTA_EXCEEDED.
  *   2026-12-26 — The note about the page's writer names the bytes this call wrote (security review U9).
  *   2026-12-14 — `published` is true only when the stored page is served at `url`; `stored` says the page
  *     was saved. A saved page that was not switched on answered published: true (third walk, 14.12).
@@ -134,7 +135,10 @@ export function registerPortfolioTools(
                 : { kind: 'go' as const };
             if (gate.kind === 'refused') return out({ error: gate.code, message: gate.message }, true);
             const held = gate.kind === 'ask' ? gate.change.field : null;
-            if (data) await writePortfolioHtml(storage, target, data, { config, principal: getAgentGaii(), pipeline: 'mcp.portfolio_publish' });
+            if (data) {
+                const stored = await writePortfolioHtml({ storage, config }, target, data, { principal: getAgentGaii(), pipeline: 'mcp.portfolio_publish' });
+                if (!stored.ok) return out({ error: 'QUOTA_EXCEEDED', message: stored.reason }, true);
+            }
             // A writer without memory:read: the page reads the owner's memory once the owner allows it (audit H-9).
             const readAsk = data ? await notePortfolioWriter({ storage, config }, owner, caller(), undefined, data) : undefined;
             if (access && held !== 'access') await mergePortfolioConfig(storage, target, { access: access.store });

@@ -8,13 +8,17 @@
  *   re-exports it for its other importers. The page's standalone address is
  *   services/portfolio/standalone-url.ts.
  * @structure writePortfolioHtml
- * @usage await writePortfolioHtml(storage, target, data, { config, principal, pipeline });
+ * @usage const stored = await writePortfolioHtml({ storage, config }, target, data, { principal, pipeline }); if (!stored.ok) refuse;
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The page takes room of the account's file quota (security review U9).
  *   v1.0.0 — 2026-11-13 — Moved out of routes/portfolio.ts unchanged (structure programme unit 2).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
+import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../storage/interface.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
+import { staysInDatabase } from '../app-space/file-write.js';
+import { checkStorageQuota } from '../quota.js';
+import { fileRoom, writeInRoom } from '../quota/room.js';
 import { PORTFOLIO_HTML_KEY } from './config.js';
 
 /**
@@ -25,7 +29,10 @@ import { PORTFOLIO_HTML_KEY } from './config.js';
  * lands under is already resolved in one place (portfolioWriteGaii above); the WRITE had no reason
  * to be resolved in three, and a fourth surface would have made a fourth.
  *
- * Returns the target identity, because every caller reports it back one way or another.
+ * The page is one of the account's files and takes room of its file quota, as a company page does
+ * (services/company/company-portfolio.ts): a page that replaces an earlier one counts the difference, so
+ * one that is not larger always passes. When it does not fit, nothing is written, the earlier page stays,
+ * and the caller answers 413 QUOTA_EXCEEDED with the reason.
  *
  * `writer` is who wrote the page, for its AI-provenance record (B10): an agent that writes a page
  * and says nothing about it is stamped model-written (Mint-3), a person writing in person is not.
@@ -33,22 +40,26 @@ import { PORTFOLIO_HTML_KEY } from './config.js';
  * marks with the page.
  */
 export async function writePortfolioHtml(
-  storage: Storage,
+  deps: { storage: Storage; config: AimeatConfig },
   target: string,
   data: Buffer,
-  writer?: { config: AimeatConfig; principal: string; pipeline: string },
-): Promise<string> {
+  writer?: { principal: string; pipeline: string },
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const { storage, config } = deps;
+  const fits = (others = 0) => checkStorageQuota(config, storage, target, data.length, undefined, 'text/html', others, PORTFOLIO_HTML_KEY);
+  const measuredAt = performance.now();
+  const quota = await fits();
+  if (!quota.allowed) return { ok: false, reason: quota.reason ?? 'The account\'s file storage is full.' };
   const held: AiProvenanceRecordRow[] = [];
   const aiProvenanceId = writer ? await provenanceForWrite(storage, {
     principal: writer.principal, content: data, pipeline: writer.pipeline,
     surface: { visibility: 'public', humanAudience: true },
-    labelPolicy: writer.config.aiLabelPublic, nodeId: writer.config.nodeId, baseUrl: writer.config.baseUrl,
-    enabled: writer.config.aiProvenance, held,
+    labelPolicy: config.aiLabelPublic, nodeId: config.nodeId, baseUrl: config.baseUrl,
+    enabled: config.aiProvenance, held,
   }) : undefined;
-  await storage.deleteStorageFile(target, PORTFOLIO_HTML_KEY);
   // The FILE is the owner's: the portfolio origin serves the page from storage while the switch is
   // on, and a public file stayed readable at /v1/pub after its owner took the page off the web.
-  await storage.createStorageFile({
+  const page: StorageFileRecord = {
     key: PORTFOLIO_HTML_KEY,
     ownerGaii: target,
     visibility: 'owner',
@@ -57,7 +68,13 @@ export async function writePortfolioHtml(
     data,
     createdAt: new Date().toISOString(),
     ...(aiProvenanceId ? { aiProvenanceId } : {}),
-  });
+  };
+  const room = fileRoom(deps, target, quota.addedBytes ?? 0, fits, { bytes: quota.currentBytes, at: measuredAt });
+  const landed = await writeInRoom(deps, room, async () => {
+    await storage.deleteStorageFile(target, PORTFOLIO_HTML_KEY);
+    return storage.createStorageFile(page);
+  }, () => staysInDatabase(storage, page));
+  if (!landed.ok) return landed;
   await storeHeldProvenance(storage, held);
-  return target;
+  return { ok: true };
 }

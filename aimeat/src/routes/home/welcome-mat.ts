@@ -24,6 +24,7 @@
  * @structure registerWelcomeMatRoutes(router, ctx): POST /v1/home/welcome-mat, POST /v1/home/ai-client
  * @usage Registered from src/routes/home.ts.
  * @version-history
+ *   v1.4.4 — 2026-12-26 — A mat that does not fit in the account's file quota answers 413 QUOTA_EXCEEDED.
  *   v1.4.3 — 2026-12-26 — A new mat keeps who may open the page, also when the settings are stored under
  *     another identity, and only the accepted bytes may read the owner's memory (security review U9).
  *   v1.4.2 — 2026-10-31 — A mat the owner accepted in person is recorded as a page that reads their
@@ -117,16 +118,18 @@ function branchPayload(decision: BranchDecision) {
  *
  * One write path with PUT /v1/portfolio/upload by construction: both call writePortfolioHtml, so
  * a mat made before the first agent lands under the GHII and a later one under the agent, and the
- * reader finds either.
+ * reader finds either. A page that does not fit in the account's file quota stores nothing and switches
+ * nothing on; the caller answers with the reason.
  */
 async function storeMatAsPortfolio(
     ctx: HomeRouteCtx, owner: string, html: string, title: string | null,
-): Promise<void> {
+): Promise<Awaited<ReturnType<typeof writePortfolioHtml>>> {
     const { storage, config } = ctx;
     const target = await portfolioWriteGaii(storage, owner, config.nodeId);
     const data = Buffer.from(html, 'utf-8');
 
-    await writePortfolioHtml(storage, target, data);
+    const stored = await writePortfolioHtml({ storage, config }, target, data);
+    if (!stored.ok) return stored;
     // The owner accepted this mat in person, so it reads their memory as before (audit H-9): these
     // bytes, and no page another writer stored meanwhile.
     await allowOwnersOwnPage({ storage, config }, owner, data);
@@ -137,6 +140,7 @@ async function storeMatAsPortfolio(
     // the settings in force, also when they are stored under another identity of the owner, and merges
     // on the record's version, so a settings save that lands meanwhile is kept.
     await mergePortfolioConfig(storage, target, { enabled: true, source: 'welcome-mat', ...(title ? { title } : {}) });
+    return stored;
 }
 
 /** Record what we learned about the person's AI. Never carries the mat's content (05-mittaus.md). */
@@ -218,7 +222,11 @@ export function registerWelcomeMatRoutes(router: Router, ctx: HomeRouteCtx): voi
             return;
         }
 
-        await storeMatAsPortfolio(ctx, owner, parsed.html, parsed.meta.title);
+        const stored = await storeMatAsPortfolio(ctx, owner, parsed.html, parsed.meta.title);
+        if (!stored.ok) {
+            res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', stored.reason));
+            return;
+        }
         const { attempts } = await recordWelcomeMatPasted(storage, config, owner, 'ok');
 
         // The interview's answers, from the page's private profile block. The page is stored

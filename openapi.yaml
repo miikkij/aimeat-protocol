@@ -24189,7 +24189,9 @@ paths:
         '403':
           description: Not the account holder's own session
         '413':
-          description: The pasted text is larger than the node's portfolio size cap
+          description: >-
+            QUOTA_EXCEEDED. The pasted text is larger than the node's portfolio size cap, or the page does not
+            fit in the account's file quota. Nothing is stored and the earlier page stays.
 
   /v1/registration-invites:
     post:
@@ -110194,7 +110196,9 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '413':
-          description: Uploaded file exceeds the configured portfolio size limit.
+          description: >-
+            QUOTA_EXCEEDED. The page is larger than the configured portfolio size limit, or it does not fit in the
+            account's file quota. The earlier page stays. A page that is not larger than the stored one always fits.
           content:
             application/json:
               schema:

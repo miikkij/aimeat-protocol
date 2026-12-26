@@ -9,6 +9,7 @@
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
  *   (both in services/portfolio/config.ts, re-exported here)
  * @version-history
+ *   2026-12-26 — A page that does not fit in the account's file quota answers 413 QUOTA_EXCEEDED.
  *   2026-12-26 — GET /v1/portfolio/config answers the settings in force, and an upload's writer is noted
  *     for the bytes it wrote (security review U9).
  *   2026-12-23 — GET /v1/portfolio/data/:username decides the AI label of a page that opens for anyone as
@@ -425,8 +426,12 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     }
     const enable = asksOn && !(gate.kind === 'ask' && gate.change.field === 'enabled');
 
-    await writePortfolioHtml(storage, target, fileData,
-      { config, principal: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.portfolio.upload' });
+    const stored = await writePortfolioHtml({ storage, config }, target, fileData,
+      { principal: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.portfolio.upload' });
+    if (!stored.ok) {
+      res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', stored.reason));
+      return;
+    }
     // A writer without memory:read: the page reads the owner's memory once the owner allows it (audit H-9).
     const readAsk = await notePortfolioWriter({ storage, config }, ownerName, callerOf(req, config.nodeId, storage), req.auth?.app, fileData);
     if (access && !(gate.kind === 'ask' && gate.change.field === 'access')) await mergePortfolioConfig(storage, target, { access: access.store });

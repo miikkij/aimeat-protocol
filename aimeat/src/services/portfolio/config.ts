@@ -13,11 +13,17 @@
  *   what they say together, and everything that shows, serves, lists or gates the page reads it. When
  *   the settings page read the first record and the page origin the first ENABLED one, a page its
  *   owner had switched off or limited stayed open to everyone (security review U9, F-b7f4a7f168).
+ *
+ *   A COPY IS NO NEW CHOICE. A settings write stores every setting in force under one identity, so the
+ *   record keeps beside each field when it was chosen (CHOSEN_KEY). A field counts from that time, not
+ *   from the time of the record: a title saved today does not renew a switch set last week.
  * @structure PORTFOLIO_HTML_KEY · PORTFOLIO_CONFIG_KEY · portfolioWriteGaii · portfolioReadGaiis ·
- *   PortfolioConfigRow · configInForce · portfolioConfigInForce · mergePortfolioConfig ·
+ *   PortfolioConfigRow · choicesInForce · recordWith · configInForce · portfolioConfigInForce · mergePortfolioConfig ·
  *   portfolioSwitchState · switchPortfolioOnUnlessTurnedOff
  * @usage await mergePortfolioConfig(storage, await portfolioWriteGaii(storage, owner, nodeId), { enabled: true });
  * @version-history
+ *   v1.5.0 — 2026-12-26 — Each field keeps the time of its choice, so a copied switch never counts as newer
+ *     than the owner's own, and a record written after the settings write stays as it is.
  *   v1.4.0 — 2026-12-26 — portfolioConfigInForce: one answer from all the owner's settings records, used
  *     by every reader. A write starts from it, and brings the owner's other records to the same settings
  *     (security review U9).
@@ -36,6 +42,8 @@ import type { Storage } from '../../storage/interface.js';
 import { updateRecord, casPause, CAS_ATTEMPTS, UNCHANGED } from '../record-cas.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { stableStringify } from '../../utils/stable-json.js';
+import { createHash } from 'node:crypto';
 
 /** Where this owner's portfolio file and config live. */
 export const PORTFOLIO_HTML_KEY = 'portfolio/index.html';
@@ -82,22 +90,74 @@ const configOrNull = (v: unknown): PortfolioConfig | null =>
   (v && typeof v === 'object' && !Array.isArray(v) ? v as PortfolioConfig : null);
 
 /**
+ * Where a settings record keeps when each of its fields was chosen: `{ enabled: [time, mark of the value] }`.
+ * The mark ties the time to one value: a field that is changed in the record itself, by a memory write that
+ * knows nothing of this, counts from the time of the record, as does every field of a record without the key.
+ */
+const CHOSEN_KEY = 'chosen_at';
+
+/** One field's value and when it was chosen. */
+interface Choice { value: unknown; at: number }
+type Choices = Map<string, Choice>;
+
+const markOf = (value: unknown): string => createHash('sha256').update(stableStringify(value ?? null)).digest('hex').slice(0, 16);
+
+/** The fields of one record, or null when it holds no settings. A time later than the record is the record's own. */
+function choicesOf(row: PortfolioConfigRow | null | undefined): Array<[string, Choice]> | null {
+  const value = configOrNull(row?.value);
+  if (!value) return null;
+  const written = Date.parse(row!.updatedAt) || 0;
+  const kept = new Map(Object.entries(configOrNull(value[CHOSEN_KEY]) ?? {}));
+  return Object.entries(value).filter(([field]) => field !== CHOSEN_KEY).map(([field, v]) => {
+    const k = kept.get(field);
+    const at = Array.isArray(k) && k[1] === markOf(v) ? Date.parse(String(k[0])) : NaN;
+    return [field, { value: v, at: Number.isNaN(at) ? written : Math.min(at, written) }];
+  });
+}
+
+/** Each field as the newest choice has it. Two choices of one moment: the earlier of `rows`. */
+function choicesInForce(rows: ReadonlyArray<PortfolioConfigRow | null | undefined>): Choices | null {
+  const stored = rows.map(choicesOf).filter((r) => r !== null);
+  if (stored.length === 0) return null;
+  const all: Choices = new Map();
+  for (const [field, choice] of stored.flat()) if (choice.at > (all.get(field)?.at ?? -Infinity)) all.set(field, choice);
+  return all;
+}
+
+const valuesOf = (all: Choices): PortfolioConfig => Object.fromEntries([...all].map(([field, c]) => [field, c.value]));
+
+/** The record that holds every setting in force with `patch` chosen at the time `at`. */
+function recordWith(inForce: Choices | null, patch: PortfolioConfig, at: number): PortfolioConfig {
+  const all: Choices = new Map(inForce ?? []);
+  for (const [field, value] of Object.entries(patch)) {
+    // Never older than the choice it replaces, which this writer has seen.
+    if (field !== CHOSEN_KEY && value !== undefined) all.set(field, { value, at: Math.max(at, all.get(field)?.at ?? 0) });
+  }
+  return { ...valuesOf(all), [CHOSEN_KEY]: Object.fromEntries([...all].map(([field, c]) => [field, [new Date(c.at).toISOString(), markOf(c.value)]])) };
+}
+
+/**
  * What an owner's settings records say together, or null when there is none. Each field comes from the
- * record written last that has it, so a switch-off or a limited access in the newer record wins over
- * an older record, and a newer record that does not name a field hides nothing. A field stored as null
+ * record that has the newest choice of it, so a switch-off or a limited access chosen later wins over an
+ * older choice, and a newer record that does not name a field hides nothing. A field stored as null
  * is a field that its owner cleared, and it counts. `rows` in the order of portfolioReadGaiis, which
  * decides between two records of the same moment.
  */
 export function configInForce(rows: ReadonlyArray<PortfolioConfigRow | null | undefined>): PortfolioConfig | null {
-  const stored = rows.flatMap((r) => { const value = configOrNull(r?.value); return value ? [{ value, at: Date.parse(r!.updatedAt) || 0 }] : []; });
-  if (stored.length === 0) return null;
-  return stored.sort((a, b) => b.at - a.at).reduceRight<PortfolioConfig>((all, r) => ({ ...all, ...r.value }), {});
+  const all = choicesInForce(rows);
+  return all && valuesOf(all);
+}
+
+/** Each field's newest choice for this owner, from storage. */
+async function storedChoices(storage: Storage, gaiis: readonly string[]): Promise<Choices | null> {
+  const rows = new Map((await storage.getMemoryForOwners([...gaiis], PORTFOLIO_CONFIG_KEY)).map(r => [r.ownerGaii, r]));
+  return choicesInForce(gaiis.map(g => rows.get(g)));
 }
 
 /** The settings of this owner's page as they are in force now (configInForce), from storage. */
 export async function portfolioConfigInForce(storage: Storage, gaiis: readonly string[]): Promise<PortfolioConfig | null> {
-  const rows = new Map((await storage.getMemoryForOwners([...gaiis], PORTFOLIO_CONFIG_KEY)).map(r => [r.ownerGaii, r]));
-  return configInForce(gaiis.map(g => rows.get(g)));
+  const all = await storedChoices(storage, gaiis);
+  return all && valuesOf(all);
 }
 
 /** Every identity of the owner whose settings `target` holds, `target` among them. */
@@ -109,7 +169,8 @@ async function identitiesOf(storage: Storage, target: string): Promise<string[]>
 /**
  * After a write to `target`, which then holds all the settings: the owner's other settings records say
  * the same, with the same time. Without this an older record, for example a page that is on, came back
- * in force when the agent whose record was newer was removed.
+ * in force when the agent whose record was newer was removed. A record written after the target's holds a
+ * choice made since, and stays as it is.
  */
 async function alignOtherConfigs(storage: Storage, target: string, gaiis: readonly string[]): Promise<void> {
   for (const gaii of gaiis) {
@@ -118,6 +179,7 @@ async function alignOtherConfigs(storage: Storage, target: string, gaiis: readon
       const rec = await storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY);
       const now = rec && await storage.getMemory(target, PORTFOLIO_CONFIG_KEY);
       if (!rec || !now || JSON.stringify(rec.value) === JSON.stringify(now.value)) break;
+      if (Date.parse(rec.updatedAt) > Date.parse(now.updatedAt)) break;
       if (await storage.setMemoryIfVersion({ ...rec, value: now.value, updatedAt: now.updatedAt, version: rec.version + 1 }, rec.version)) break;
       await casPause(attempt);
     }
@@ -135,7 +197,10 @@ export async function mergePortfolioConfig(
   // On the record's version: two saves at the same moment each merge onto what the other wrote. The
   // settings are read again inside each try, so the version that is checked covers what was merged.
   await updateRecord<PortfolioConfig>(storage, target, PORTFOLIO_CONFIG_KEY, (v) => configOrNull(v) ?? {},
-    async () => ({ ...await portfolioConfigInForce(storage, gaiis), ...patch }),
+    async () => {
+      const at = Date.now();
+      return recordWith(await storedChoices(storage, gaiis), patch, at);
+    },
     { tag: 'portfolio', tags: (patch.tags as string[] | undefined) || ['portfolio'], visibility: 'owner' });
   await alignOtherConfigs(storage, target, gaiis);
 }
@@ -185,10 +250,12 @@ export async function switchPortfolioOnUnlessTurnedOff(
   let on = true;
   await updateRecord<PortfolioConfig | null>(storage, target, PORTFOLIO_CONFIG_KEY, configOrNull,
     async () => {
-      const now = await portfolioConfigInForce(storage, gaiis);
+      const at = Date.now();
+      const all = await storedChoices(storage, gaiis);
+      const now = all && valuesOf(all);
       on = now?.enabled !== false;
       if (now?.enabled === false || now?.enabled) return UNCHANGED;
-      return { ...now, enabled: true, source: now?.source ?? 'ai' };
+      return recordWith(all, { enabled: true, ...(now?.source == null ? { source: 'ai' } : {}) }, at);
     }, { tag: 'portfolio', visibility: 'owner' });
   if (on) await alignOtherConfigs(storage, target, gaiis);
   return on;
