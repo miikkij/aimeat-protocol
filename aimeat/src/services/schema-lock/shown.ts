@@ -16,11 +16,13 @@
  *   on the caller's own records are not decided here: they are listed by account
  *   (services/schema-lock/write.ts listSchemaLocks).
  *
- *   READING ONE LOCK by its key is not narrowed: a program that writes a record needs its shape, also
- *   without a sign-in, and it names the key already (readSchemaLock).
+ *   READING ONE LOCK by its key is narrowed for the keys of a private organism only, which a caller with
+ *   no relation to it is told nothing of. Any other is read by its key: a program that writes a record
+ *   needs its shape, also without a sign-in, and it names the key already (readSchemaLock).
  * @structure locksShownTo(deps, viewer, locks)
  * @usage const rows = await locksShownTo({ storage, config }, caller, await storage.listSchemas(prefix));
  * @version-history
+ *   2026-12-26 — The header says what reading one lock by its key tells (write.ts lockKnownTo).
  *   v1.1.0 — 2026-12-26 — `viewer` may be null: the list answers a caller with no sign-in too.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
