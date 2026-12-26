@@ -87,9 +87,9 @@
     "src/commerce/membership-guest.ts": {
       "reads": {
         "getMemory": 5,
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
-      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the purchase record of a membership bought without an account (platform namespace app-member-purchase) and the seller's sealed selling key (commerce.psp) for the card page; the sweep lists the purchase records to delete old ones. No content. 2026-12-21 (security review portion 28): one more read of the same purchase record, to refund a paid page the sale can no longer carry out. 2026-12-22 (portion 34): one more read of the seller's selling key, before the card page is opened."
+      "why": "Reviewed 2026-11-27 (app membership sale), the node's own read: the purchase record of a membership bought without an account (platform namespace app-member-purchase) and the seller's sealed selling key (commerce.psp) for the card page; the sweep lists the purchase records to delete old ones. No content. 2026-12-21 (security review portion 28): one more read of the same purchase record, to refund a paid page the sale can no longer carry out. 2026-12-22 (portion 34): one more read of the seller's selling key, before the card page is opened. 2026-12-25 (security review portion 59): the list is read by listAllMemoryPages, the same records page by page after the last row."
     },
     "src/commerce/membership-sale.ts": {
       "reads": {
@@ -143,9 +143,10 @@
     "src/commerce/product-sale.ts": {
       "reads": {
         "getMemory": 6,
-        "listAllMemory": 2
+        "listAllMemory": 1,
+        "listAllMemoryPages": 1
       },
-      "why": "Reviewed 2026-12-01 (one product of an app sold once), the node's own read: the purchase record of a product bought without an account (platform namespace app-product-purchase, which holds no name and no address) and the seller's sealed selling key (commerce.psp) for the card page and its mode; the owner's sales list, the refund and the sweep list the purchase records of an app. No content."
+      "why": "Reviewed 2026-12-01 (one product of an app sold once), the node's own read: the purchase record of a product bought without an account (platform namespace app-product-purchase, which holds no name and no address) and the seller's sealed selling key (commerce.psp) for the card page and its mode; the owner's sales list, the refund and the sweep list the purchase records of an app. No content. 2026-12-25 (security review portion 59): the list is read by listAllMemoryPages, the same records page by page after the last row."
     },
     "src/commerce/psp-record.ts": {
       "reads": {
@@ -3966,6 +3967,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner-scope read helper; each caller that hands a value on is listed and checked on its own."
     },
+    "src/services/owner/names-left-registry.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 2
+      },
+      "why": "2026-12-26 (security review portion 59), the node's own read: the start step reads the workspace registries (organism.<id>.meta.workspaces) for who archived a workspace, to put the erasure pseudonym in place of an erased account's name. Only that name is read and rewritten, on the version read. Nothing is shown or sent."
+    },
     "src/services/packages/catalogue/catalogue-here.ts": {
       "reads": {
         "getMemory": 1
@@ -4082,9 +4089,9 @@
     "src/services/packages/sale/package-place-purchase.ts": {
       "reads": {
         "getMemory": 3,
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
-      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content. 2026-12-21 (security review portion 28): one more read of the same record, to refund a paid page the sale can no longer carry out."
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content. 2026-12-21 (security review portion 28): one more read of the same record, to refund a paid page the sale can no longer carry out. 2026-12-25 (security review portion 59): the list is read by listAllMemoryPages, the same records page by page after the last row."
     },
     "src/services/packages/sale/package-place-refund.ts": {
       "reads": {

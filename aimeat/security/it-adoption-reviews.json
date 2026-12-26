@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:cb16594aaab3e1860dc1a541"
+      "digest": "sha256:04826fe5f06cec388859229a"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-26",
@@ -133,6 +133,8 @@
         "aimeat/src/services/content/risk-erasure.ts",
         "aimeat/src/services/workspace/place-held.ts",
         "aimeat/src/storage/erased-account-records.ts",
+        "aimeat/src/storage/erased-names.ts",
+        "aimeat/src/services/owner/names-left-once.ts",
         "aimeat/src/services/privacy-proof/proof.ts",
         "aimeat/src/services/app-space/unused-sweep.ts",
         "aimeat/src/services/app-space/touch.ts",
@@ -142,7 +144,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:492f9ff108f64776d7b1e26b"
+      "digest": "sha256:6ee1ac925b34bd076b9cb170"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-24",
@@ -295,7 +297,7 @@
       "digest": "sha256:2f077ede1e964339542bc33d"
     },
     "17-exit-plan.md": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "docs/data-ownership.md",
         "LICENSE",
@@ -303,7 +305,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:806eb6a256eadd28660943fa"
+      "digest": "sha256:a92139fc8134b66496245ae3"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-26",
@@ -459,7 +461,7 @@
     },
     "04-identity-access.md": {
       "aimeat/src/routes/federation-peer/network.ts": "1c96a6005ce26c72",
-      "aimeat/src/services/federation/network/roles-organism.ts": "05959cb902000224",
+      "aimeat/src/services/federation/network/roles-organism.ts": "ae9068e006ada11a",
       "aimeat/src/services/federation/network/store.ts": "c766476b4e821c45",
       "aimeat/src/services/federation/home-attestation.ts": "d53ee5087a4edb79",
       "aimeat/src/services/external-login.ts": "4f71d0808941a7ee",
@@ -518,13 +520,15 @@
       "aimeat/src/services/content/risk-store.ts": "61416240fbd33dfc",
       "aimeat/src/services/content/risk-keys.ts": "2eda85522c0d47a5",
       "aimeat/src/services/content/risk-erasure.ts": "136f06b89b752c35",
-      "aimeat/src/services/workspace/place-held.ts": "690590c756ec7cb4",
-      "aimeat/src/storage/erased-account-records.ts": "c17539263675386f",
+      "aimeat/src/services/workspace/place-held.ts": "eb6f01e37c2af00e",
+      "aimeat/src/storage/erased-account-records.ts": "726b1185634efff9",
+      "aimeat/src/storage/erased-names.ts": "d8ddcb6813d59bd7",
+      "aimeat/src/services/owner/names-left-once.ts": "f7b60cb5f37aa54c",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "2813c185ed70fcc4",
       "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
-      "aimeat/src/services/packages/sale/package-place-purchase.ts": "3bfc69d5f2e5dd8c",
+      "aimeat/src/services/packages/sale/package-place-purchase.ts": "ebc8b54204dba37f",
       "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9",
       "aimeat/src/services/dataproduct/history.ts": "2dd526798341fe6d",
       "aimeat/src/services/datapackage/retention.ts": "d9710391aa856c77"
@@ -656,7 +660,7 @@
       "aimeat/src/services/job-seeding.ts": "515810a9f8479bd2"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "2f15ad12b99130e5",
+      "docs/data-ownership.md": "dfa7bdfc9a38d19c",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "b1ceeaa6849fb41e",
