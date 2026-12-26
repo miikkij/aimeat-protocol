@@ -38114,6 +38114,7 @@ paths:
         `{ value, condition, inject, fields, model }`: `inject` is null unless the model named a field the
         record type declares, `condition` is `status` equals `done` when the model named a field or a
         value the record type cannot hold, and `fields` are the field names a person may choose instead.
+        The caller must read the workspace: one they may not read answers the 404 of one that is not there.
         A held key is refused as on `/v1/librarian/classify`.
       tags: [Tracked Responses]
       security:
@@ -38138,6 +38139,8 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           description: Could not build a value matching the record type's schema
 

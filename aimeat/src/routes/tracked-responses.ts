@@ -19,6 +19,7 @@
  *   - POST   /v1/tracked-responses/:id/cancel        -- cancel + deregister
  * @usage app.use(trackedResponsesRouter(config, storage, peers));
  * @version-history
+ *   2026-12-26 — POST /fill asks that the caller reads the workspace it names (consumer accounts phase 3).
  *   2026-12-26 — POST answers the memory limits' refusal (413 QUOTA_EXCEEDED) when a new contract does not
  *     fit in the account's memory (security review portion 65, coherence C3).
  *   v1.2.1 — 2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl).
@@ -42,6 +43,7 @@ import {
   TrackedResponseRefused, type TrackedResponseState, type CreateTrackedResponseInput,
 } from '../services/tracked-response.js';
 import { triageMessage, fillRecord } from '../services/tracked-classify.js';
+import { canReadWorkspace } from '../services/place/access.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemory } from '../services/classification/present-memory.js';
 import { NotebookAiError } from '../services/notebook/ai.js';
@@ -84,6 +86,13 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
     const b = req.body as { organism_id?: string; ws?: string; namespace?: string; record_id?: string; message?: string; title?: string; content?: string };
     if (!b.organism_id || !b.ws || !b.namespace || !b.record_id || !b.message) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'organism_id, ws, namespace, record_id and message are required'));
+      return;
+    }
+    // The record type's schema is the workspace's content and goes to the caller's own AI provider, so the
+    // caller must read the workspace. One they may not read and one that is not there are one answer.
+    const organism = await storage.getOrganism(b.organism_id);
+    if (!organism || !await canReadWorkspace(storage, config, organism, req.auth!.sub, req.auth!.owner, resolve(req), b.ws)) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Workspace not found'));
       return;
     }
     req.setTimeout(600_000);
