@@ -34,6 +34,8 @@
  *   const held = await livingSpendHold(deps, holder, configKey, title, cfg);   // before the model is called
  *   if (held) { ...skip the derive, note held.requestId... }
  * @version-history
+ *   2026-12-26 -- spenderMayUseAi asks whether an agent holds ai:use now (agentHoldsWordNow), as the read side
+ *     of the pulse does, not its stored list (security review portion 71, F-8096ca17b6).
  *   v1.3.2 -- 2026-12-22 -- forgetLivingSpenders(): the answers of every account are cleared, for a removed
  *     agent and for an erased account; they stood in the account of the document's owner (security review
  *     portion 31, round 11).
@@ -62,6 +64,7 @@ import { canonicalJson } from '../../utils/memory-content.js';
 import type { AimeatConfig } from '../../config.js';
 import { appSlug, isGEAI, isSameOwner, localAccountName, parseGAII, parseGaiiLoose } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
 import { logger } from '../../utils/logger.js';
 import { flushWriteTallyBuffer } from '../data-map/write-tally-buffer.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
@@ -148,7 +151,9 @@ export async function spenderMayUseAi(deps: Deps, spender: string, holder?: stri
     const grants = await deps.storage.listAppGrantsByOwner(localAccountName(spender));
     return grants.some(g => !g.revoked && appSlug(g.app) === slug && scopeIsCovered(g.scopes, LIVING_AI_SCOPE));
   }
-  if (parseGAII(spender)) return scopeIsCovered((await deps.storage.getAgent(spender))?.defaultScopes ?? [], LIVING_AI_SCOPE);
+  // The permissions the agent holds now, as every request of it reads them (an organisation's groups,
+  // an operator service's terms), not its stored list (security review portion 71, F-8096ca17b6).
+  if (parseGAII(spender)) return agentHoldsWordNow(deps.storage, spender, [LIVING_AI_SCOPE]);
   return true;
 }
 

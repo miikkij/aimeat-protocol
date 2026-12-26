@@ -25,6 +25,14 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-26 — Security review portion 71. A section's sources are the holder's own copies (listMemory
+ *     of the holder), never another member's at the same workspace key (F-33a4da11f8). An agent section
+ *     folds a task only of the holder's own account and agents; any other task clears the section's state
+ *     (F-8d2bc38bf3). The status is written on the config as stored now, on its version, so a pause or an
+ *     edit made while the pulse ran stays, and a config deleted meanwhile is not made again (F-3d0a615899).
+ *     A document's ledger keeps its newest LEDGER_KEEP lines (F-17b46664c9). The due-scan pages through
+ *     every organism key, and reads a workspace's keys only for a charter whose trigger or guard counts
+ *     workspace activity (F-5c5e9d84f6).
  *   2026-12-23 — An agent's config is read with the permissions the agent holds now (agentScopesNow), not
  *     with its stored list (security review portion 49).
  *   2026-12-23 — The status a pulse writes into the config changes none of its words, so what was decided on
@@ -116,7 +124,7 @@ import { sendMail } from '../mail-gate.js';
 import type { EmailService } from '../email.js';
 import { emitDelivery } from '../event-bus.js';
 import { OWNER_CALLER } from '../ai/caller-context.js';
-import { updateRecord } from '../record-cas.js';
+import { updateRecord, updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { flushWriteTallyBuffer } from '../data-map/write-tally-buffer.js';
 import { livingSpendHold, pulseSpender, spenderOfOtherAccount } from './pulse-spend.js';
 
@@ -190,6 +198,24 @@ async function upsert(
 
 async function addLedger(storage: Storage, ownerGaii: string, loc: Loc, event: Record<string, unknown>): Promise<void> {
   try { await upsert(storage, ownerGaii, ledgerKey(loc), { ...event, at: new Date().toISOString() }); } catch (err) { logger.warn('addLedger: best-effort', { error: String(err) }); }
+}
+
+/** How many ledger lines a document keeps. The page reads the newest 20 (living.js listLedger). */
+export const LEDGER_KEEP = 200;
+
+/**
+ * Remove all but the newest LEDGER_KEEP ledger lines of one document. Each pulse writes a line per
+ * section, the cadence is the config's own, and a held spend still writes them, so a document with no
+ * bound filled its holder's namespace past the key ceiling (F-17b46664c9). A line's key carries the time
+ * it was written in milliseconds, so key order is time order. Best-effort.
+ */
+async function trimLedger(storage: Storage, ownerGaii: string, loc: Loc): Promise<void> {
+  try {
+    const lines = await storage.listMemoryMeta(ownerGaii, { prefix: `${wsRoot(loc)}.living-ledger.${loc.docId}__` });
+    if (lines.length <= LEDGER_KEEP) return;
+    const old = lines.map(l => l.key).sort().slice(0, lines.length - LEDGER_KEEP);
+    await storage.bulkDeleteMemory(old.map(key => ({ ownerGaii, key })));
+  } catch (err) { logger.warn('living-pulse: the ledger was not trimmed', { error: String(err) }); }
 }
 
 /**
@@ -355,6 +381,16 @@ async function holderCaller(storage: Storage, config: AimeatConfig, holder: stri
   return agentSessionCaller(holder, owner, scopes, config.nodeId, storage);
 }
 
+/**
+ * The source copies of a document: the holder's own, as the pulse writes them (addSrc) and the page
+ * lists them. Read across every owner, they took another member's copies at the same workspace key, so
+ * a member's document of the same id was derived from the other member's private material, and a
+ * member could plant sources into the holder's document (F-33a4da11f8).
+ */
+async function sourcesOf(storage: Storage, holder: string, loc: Loc): Promise<MemoryRecord[]> {
+  return storage.listMemory(holder, { prefix: `${wsRoot(loc)}.living-src.${loc.docId}__`, limit: 500 });
+}
+
 /** Write one source copy and answer its key, so the caller can label it after its sources. */
 async function addSrc(storage: Storage, ownerGaii: string, loc: Loc, slot: string, src: { text: string; origin?: string; producer?: string | null }): Promise<string> {
   const id = 's-' + Math.random().toString(36).slice(2, 10);
@@ -402,6 +438,13 @@ async function readDeliverable(
   return { text: typeof pick.value === 'string' ? pick.value : JSON.stringify(pick.value, null, 2), key: pick.key };
 }
 
+/** A task of the holder's account, done by an agent of that account on this node. */
+function ownTask(config: AimeatConfig, holder: string, task: AgentTaskRecord): boolean {
+  const account = localAccountName(holder);
+  const agent = parseGAII(task.agentGaii);
+  return localAccountName(task.ownerGaii) === account && !!agent && agent.owner === account && agent.node === config.nodeId;
+}
+
 /** Handle an agent-backed section across pulses: dispatch a task, wait, then fold its deliverable.
  *  Returns 'folded' when a deliverable was just added (so the caller re-derives), else dispatched/
  *  waiting/failed (caller skips derive this pulse). */
@@ -423,7 +466,10 @@ async function handleAgentSection(
 
   if (taskId) {
     const task = await storage.getAgentTask(taskId);
-    if (!task) { await clear(); return 'failed'; }
+    // The state is a record of the holder's workspace that a writer can set, so it may name any task id.
+    // The pulse dispatches only for the holder's own agents (dispatchAgentTask), so a task of another
+    // account, or done by an agent of another account, ends the section as a missing one (F-8d2bc38bf3).
+    if (!task || !ownTask(config, ownerGaii, task)) { await clear(); return 'failed'; }
     if (task.status === 'done') {
       if (!await clear()) return 'waiting';
       try {
@@ -524,7 +570,7 @@ export async function pulseInstanceServer(
           riskReader: { principal: reader, ownerGhii: ownerGhiiOf(reader), inPerson: false },
           organismCaller,
         });
-        const { items } = await storage.listAllMemory({ prefix: `${wsRoot(loc)}.living-src.${loc.docId}__`, limit: 500 });
+        const items = await sourcesOf(storage, ownerGaii, loc);
         const seen = new Set(items.map(i => (i.value as { origin?: string })?.origin).filter(Boolean));
         for (const h of hits) {
           if (h.held || h.key === configKey(loc) || seen.has(h.key)) continue;
@@ -538,7 +584,7 @@ export async function pulseInstanceServer(
     }
 
     // 2. Re-derive from active sources.
-    const { items } = await storage.listAllMemory({ prefix: `${wsRoot(loc)}.living-src.${loc.docId}__`, limit: 500 });
+    const items = await sourcesOf(storage, ownerGaii, loc);
     type Src = { slot?: string; text?: string; origin?: string; active?: boolean; id?: string };
     const activeRecs = items.filter(i => (i.value as Src)?.slot === slot && (i.value as Src).active !== false);
     const active = activeRecs.map(i => i.value as Src);
@@ -579,26 +625,41 @@ export async function pulseInstanceServer(
   }
 
   // 3. Update status (+ evaluate stop conditions → retire).
-  const status = (cfg.status as Record<string, unknown>) || {};
-  const pulses = (Number(status.pulses) || 0) + 1;
+  const pulses = (Number(((cfg.status as Record<string, unknown>) || {}).pulses) || 0) + 1;
   const stopReason = await evaluateStop(storage, config, ownerGaii, charter as Record<string, unknown>, rendered.join('\n\n'), pulses);
   await account.mustBeThere();
-  const nextStatus: Record<string, unknown> = {
-    ...status,
-    version: (Number(status.version) || 1) + 1,
-    pulses,
-    last_pulse: new Date().toISOString(),
-    health: stopReason ? 'retired' : 'green',
-    cost: Number(((Number(status.cost) || 0) + costUsd).toFixed(4)),
+  // Written on the config as it is stored now, on its version: the owner may have paused it, edited its
+  // sections or published over it while the sections were derived, and the pulse changes only its
+  // status. Written from the copy read at scan time, the config took back the pause, so the document
+  // went on pulsing and spending the owner's AI (F-3d0a615899). A config deleted meanwhile stays deleted.
+  const nextStatusOf = (status: Record<string, unknown>): Record<string, unknown> => {
+    const next: Record<string, unknown> = {
+      ...status,
+      version: (Number(status.version) || 1) + 1,
+      pulses: (Number(status.pulses) || 0) + 1,
+      last_pulse: new Date().toISOString(),
+      health: stopReason || status.health === 'retired' ? 'retired' : 'green',
+      cost: Number(((Number(status.cost) || 0) + costUsd).toFixed(4)),
+    };
+    if (stopReason) next.retired_reason = stopReason;
+    // The question the sections wait on, for the writer and the page to read; gone once the AI may run.
+    if (spendHold?.requestId) next.ai_spend_request = spendHold.requestId;
+    else if (spendHold === null) delete next.ai_spend_request;
+    return next;
   };
-  if (stopReason) nextStatus.retired_reason = stopReason;
-  // The question the sections wait on, for the writer and the page to read; gone once the AI may run.
-  if (spendHold?.requestId) nextStatus.ai_spend_request = spendHold.requestId;
-  else if (spendHold === null) delete nextStatus.ai_spend_request;
-  const nextCfg = { ...cfg, status: nextStatus };
-  await upsert(storage, ownerGaii, configKey(loc), nextCfg);
-  await keepDecisionOverNodeWrite({ storage, config }, [{ subject: { kind: 'memory', owner: ownerGaii, key: configKey(loc) }, before: cfg, after: nextCfg, own: ['status'] }]);
+  let before: unknown = cfg;
+  let nextCfg = null as Record<string, unknown> | null;
+  await updateMemoryRecord(storage, ownerGaii, configKey(loc), (rec) => {
+    const cur = rec?.value;
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return UNCHANGED;
+    const stored = cur as Record<string, unknown>;
+    before = stored;
+    nextCfg = { ...stored, status: nextStatusOf((stored.status as Record<string, unknown>) || {}) };
+    return { value: nextCfg };
+  });
+  if (nextCfg) await keepDecisionOverNodeWrite({ storage, config }, [{ subject: { kind: 'memory', owner: ownerGaii, key: configKey(loc) }, before, after: nextCfg, own: ['status'] }]);
   await addLedger(storage, ownerGaii, loc, { event: 'pulse', slots: derived, costUsd: Number(costUsd.toFixed(4)) });
+  await trimLedger(storage, ownerGaii, loc);
   if (stopReason) {
     await addLedger(storage, ownerGaii, loc, { event: 'retired', reason: stopReason });
     await notifyStop(services, storage, ownerGaii, String(cfg.title || 'Living document'), stopReason);
@@ -642,21 +703,54 @@ function pulseRecord(rec: { key: string }): Loc | null {
  *  a handful of living-configs — +151..230 MB of native churn per run. The meta projection carries
  *  everything the due-evaluation reads (key + updatedAt); only the matched config records are fetched. */
 export async function scanAllDue(storage: Storage, config: AimeatConfig, services?: LivingNotify): Promise<void> {
-  const { items } = await storage.listAllMemoryMeta({ prefix: 'organism.', limit: 10_000 });
+  // Every organism key, page after page: one window of 10,000 left every document past it unpulsed
+  // once the node held more (F-5c5e9d84f6). Each page begins after the last row of the one before.
   let pulsed = 0;
-  for (const meta of items) {
-    if (pulsed >= MAX_PER_SCAN) break;
-    const loc = pulseRecord(meta);
-    if (!loc) continue;
-    const rec = await storage.getMemory(meta.ownerGaii, meta.key);
-    const cfg = rec?.value as Record<string, unknown> | null | undefined;
-    if (!cfg || cfg.type !== 'living-config') continue;
-    const wsItems = items.filter(i => i.key.startsWith(`${wsRoot(loc)}.`));
-    if (!evaluateDue(cfg, wsItems)) continue;
-    try { await pulseInstanceServer(storage, config, meta.ownerGaii, loc, cfg, services); pulsed++; }
-    catch (e) { logger.warn(`living pulse failed for ${meta.key}: ${String((e as Error).message || e)}`); }
+  for (let after: { key: string; ownerGaii: string } | undefined; pulsed < MAX_PER_SCAN;) {
+    const { items } = await storage.listAllMemoryMeta({ prefix: 'organism.', limit: SCAN_PAGE, ...(after ? { after } : {}) });
+    for (const meta of items) {
+      if (pulsed >= MAX_PER_SCAN) break;
+      const loc = pulseRecord(meta);
+      if (!loc) continue;
+      const rec = await storage.getMemory(meta.ownerGaii, meta.key);
+      const cfg = rec?.value as Record<string, unknown> | null | undefined;
+      if (!cfg || cfg.type !== 'living-config') continue;
+      const wsItems = countsActivity(cfg) ? await workspaceItems(storage, loc) : [];
+      if (!evaluateDue(cfg, wsItems)) continue;
+      try { await pulseInstanceServer(storage, config, meta.ownerGaii, loc, cfg, services); pulsed++; }
+      catch (e) { logger.warn(`living pulse failed for ${meta.key}: ${String((e as Error).message || e)}`); }
+    }
+    const last = items.at(-1);
+    if (!last || items.length < SCAN_PAGE) break;
+    after = { key: last.key, ownerGaii: last.ownerGaii };
   }
   if (pulsed > 0) logger.info(`Living-document pulse: refreshed ${pulsed} due instance(s)`);
+}
+
+/** Rows per page of the due-scan. */
+const SCAN_PAGE = 5_000;
+/** The most workspace rows one due-evaluation reads for its activity count. */
+const WORKSPACE_ITEMS_MAX = 10_000;
+
+/** Whether the charter's due-evaluation counts workspace activity: an activity trigger, or a quiet-workspace guard. */
+function countsActivity(cfg: Record<string, unknown>): boolean {
+  const charter = (cfg.charter as Record<string, unknown>) || {};
+  const triggers = Array.isArray(charter.triggers) ? charter.triggers as Array<Record<string, unknown>> : [];
+  const guards = Array.isArray(charter.guards) ? charter.guards as Array<Record<string, unknown>> : [];
+  return triggers.some(t => t.kind === 'activity') || guards.some(g => typeof g.no_workspace_activity_for_h === 'number');
+}
+
+/** The workspace's rows of every member (key and time only), as the activity count reads them. */
+async function workspaceItems(storage: Storage, loc: Loc): Promise<WsItem[]> {
+  const out: WsItem[] = [];
+  for (let after: { key: string; ownerGaii: string } | undefined; out.length < WORKSPACE_ITEMS_MAX;) {
+    const { items } = await storage.listAllMemoryMeta({ prefix: `${wsRoot(loc)}.`, limit: SCAN_PAGE, ...(after ? { after } : {}) });
+    out.push(...items);
+    const last = items.at(-1);
+    if (!last || items.length < SCAN_PAGE) break;
+    after = { key: last.key, ownerGaii: last.ownerGaii };
+  }
+  return out;
 }
 
 /** Pulse the owner's OWN due instances now (manual trigger via POST /v1/living/pulse-due). */
