@@ -255,7 +255,7 @@ describe.each(names)('a write that stops because its account was erased: %s', wh
       await eraseOwner(s, NODE, p.alice, config);
       await daveTakes(s, p.alice);
       // The erasure frees the places it finds. This install reserves its own again, as one that asks for it after does.
-      await cortexInstallRefusal({ storage: s, config }, true, { reserve: name, owner: p.alice });
+      await cortexInstallRefusal({ storage: s, config }, true, { owner: p.alice, isOperator: false }, { reserve: name });
       waiting.release();
       expect(await sending).toBe('ACCOUNT_GONE');
       expect(await cortexPlaces(s)).not.toContain(name);

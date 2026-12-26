@@ -1454,9 +1454,9 @@
     "src/services/app/transfer/offers.ts": {
       "reads": {
         "getMemory": 1,
-        "listAllMemoryByKeyShape": 1
+        "listAllMemoryByKeyShape": 2
       },
-      "why": "Written 2026-12-08 (app space phase 3). The offers to move an app, held under the platform namespace app-transfer: records about apps, not content, answered only to the offer's two parties and an operator by service.ts. Since 2026-12-17 (security review portion 25) the listing reads only the offers whose key names the account."
+      "why": "Written 2026-12-08 (app space phase 3). The offers to move an app, held under the platform namespace app-transfer: records about apps, not content, answered only to the offer's two parties and an operator by service.ts. Since 2026-12-17 (security review portion 25) the listing reads only the offers whose key names the account. Since 2026-12-26 (security review portion 60) the account erasure finds the offers that name the erased account, in order to delete them; nothing is shown to anyone."
     },
     "src/services/app/transfer/steps.ts": {
       "reads": {
@@ -4014,6 +4014,12 @@
         "listMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Install-request state records."
+    },
+    "src/services/packages/install/package-remove.ts": {
+      "reads": {
+        "listDeletedMemory": 2
+      },
+      "why": "Written 2026-12-26 (security review portion 60), the node's own read: when an account is erased while its package install runs, the rollback lists the keys in that account's recycle bin before and after it takes the parts back, in order to delete for good the rows it binned itself. Only keys and who deleted them are used; nothing is shown to anyone or sent to a model."
     },
     "src/services/packages/install/package-skill-component.ts": {
       "reads": {
