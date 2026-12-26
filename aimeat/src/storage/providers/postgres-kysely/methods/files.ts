@@ -7,6 +7,8 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-26 — A file's size is read, summed and written through ../stored-file-size.ts, so a file of
+ *     2 GiB or more is recorded (migration 0204).
  *   2026-12-26 — storageFileMaxBytes: the largest value PostgreSQL takes.
  *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
@@ -43,6 +45,10 @@ import { sql } from 'kysely';
 import type { ChunkedUploadRecord, StorageFileBytesMove, StorageFileRecord } from '../../../interface.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { utf8VerdictFor } from '../../../../utils/app-content-type.js';
+import { STORED_FILE_SIZE, storedFileSize } from '../stored-file-size.js';
+
+/** The size of a file, inside the statements below. */
+const SIZE = sql.raw(STORED_FILE_SIZE);
 
 /**
  * The most bytea one query brings back.
@@ -88,11 +94,11 @@ async function readInSlices(self: PostgresKyselyStorage, ownerGaii: string, key:
 }
 
 /** Every column except the bytes: what a metadata read, a listing and a range reply select. */
-const META_COLUMNS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 'mimeType', 'size', 'tags', 'federate', 'utf8Verified', 'aiProvenanceId', 'blobRef', 'rowVersion', 'createdAt'] as const;
+const META_COLUMNS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 'mimeType', sql<string>`${SIZE}`.as('size'), 'tags', 'federate', 'utf8Verified', 'aiProvenanceId', 'blobRef', 'rowVersion', 'createdAt'] as const;
 
 interface FileRow {
   key: string; ownerGaii: string; visibility: string; groupId: string | null; workspaceRef: string | null;
-  mimeType: string; size: number; tags: string[] | null; federate: boolean | null; utf8Verified?: boolean | null;
+  mimeType: string; size: string; tags: string[] | null; federate: boolean | null; utf8Verified?: boolean | null;
   aiProvenanceId: string | null; blobRef: string | null; rowVersion?: string | null; createdAt: Date | string;
 }
 
@@ -101,7 +107,7 @@ function toRecord(r: FileRow, data: Buffer): StorageFileRecord {
   return {
     key: r.key, ownerGaii: r.ownerGaii, visibility: r.visibility as StorageFileRecord['visibility'],
     groupId: r.groupId ?? undefined, workspaceRef: r.workspaceRef ?? undefined, mimeType: r.mimeType,
-    size: r.size, data, tags: r.tags || [], federate: r.federate ?? false,
+    size: Number(r.size), data, tags: r.tags || [], federate: r.federate ?? false,
     aiProvenanceId: r.aiProvenanceId ?? undefined,
     blobRef: r.blobRef ?? undefined,
     rowVersion: r.rowVersion ?? undefined,
@@ -119,7 +125,7 @@ export const fileMethods = {
     // file-store wrapper settled from the real bytes; measuring the empty buffer would say "valid".
     const utf8Verified = file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file);
     const shared = {
-      visibility: file.visibility, mimeType: file.mimeType, size: file.size, data: file.data,
+      visibility: file.visibility, mimeType: file.mimeType, ...storedFileSize(file.size), data: file.data,
       tags: file.tags || [], federate: file.federate ?? false, groupId: file.groupId ?? null,
       workspaceRef: file.workspaceRef ?? null, createdAt: new Date(file.createdAt), utf8Verified,
       // A re-upload under the same key replaces the record too: new bytes, new statement or none.
@@ -136,7 +142,7 @@ export const fileMethods = {
     await this.db.insertInto('StorageFile').values({ key: file.key, ownerGaii: file.ownerGaii, ...shared })
       .onConflict(oc => oc.columns(['ownerGaii', 'key']).doUpdateSet(eb => ({
         visibility: eb.ref('excluded.visibility'), mimeType: eb.ref('excluded.mimeType'), size: eb.ref('excluded.size'),
-        data: eb.ref('excluded.data'), tags: eb.ref('excluded.tags'), federate: eb.ref('excluded.federate'),
+        sizeBytes: eb.ref('excluded.sizeBytes'), data: eb.ref('excluded.data'), tags: eb.ref('excluded.tags'), federate: eb.ref('excluded.federate'),
         groupId: eb.ref('excluded.groupId'), workspaceRef: eb.ref('excluded.workspaceRef'),
         createdAt: eb.ref('excluded.createdAt'), utf8Verified: eb.ref('excluded.utf8Verified'),
         aiProvenanceId: eb.ref('excluded.aiProvenanceId'), blobRef: eb.ref('excluded.blobRef'),
@@ -213,16 +219,16 @@ export const fileMethods = {
   async sumStorageBytesForOwners(this: PostgresKyselyStorage, ownerGaiis: string[]): Promise<{ bytes: number; count: number }> {
     if (ownerGaiis.length === 0) return { bytes: 0, count: 0 };
     const r = await this.db.selectFrom('StorageFile')
-      .select([sql<number>`coalesce(sum(size),0)`.as('bytes'), sql<number>`count(*)`.as('count')])
+      .select([sql<number>`coalesce(sum(${SIZE}),0)`.as('bytes'), sql<number>`count(*)`.as('count')])
       .where('ownerGaii', 'in', ownerGaiis).executeTakeFirst();
     return { bytes: Number(r?.bytes ?? 0), count: Number(r?.count ?? 0) };
   },
 
   async fileTotalsOver(this: PostgresKyselyStorage, minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>> {
     const rows = await this.db.selectFrom('StorageFile')
-      .select(['ownerGaii', sql<string>`sum(size)`.as('b')])
+      .select(['ownerGaii', sql<string>`sum(${SIZE})`.as('b')])
       .where(sql<boolean>`("blobRef" is null or "blobRef" not like 'owner:%')`)
-      .groupBy('ownerGaii').having(sql<boolean>`sum(size) > ${minBytes}`)
+      .groupBy('ownerGaii').having(sql<boolean>`sum(${SIZE}) > ${minBytes}`)
       .orderBy('b', 'desc').orderBy('ownerGaii').limit(Math.max(1, Math.floor(limit))).execute();
     return rows.map(r => ({ ownerGaii: r.ownerGaii, bytes: Number(r.b) }));
   },
@@ -273,7 +279,7 @@ export const fileMethods = {
   async setStorageFileBlobRef(this: PostgresKyselyStorage, ownerGaii: string, key: string, blobRef: string, size: number): Promise<boolean> {
     const r = await this.db.updateTable('StorageFile').set({ blobRef, data: Buffer.alloc(0), rowVersion: randomUUID() })
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key)
-      .where('blobRef', 'is', null).where('size', '=', size).executeTakeFirst();
+      .where('blobRef', 'is', null).where(sql<boolean>`${SIZE} = ${size}`).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
 
@@ -286,7 +292,7 @@ export const fileMethods = {
     const c = move.content;
     const r = await this.db.updateTable('StorageFile')
       .set({
-        blobRef: move.blobRef ?? null, data: move.data, size: move.size,
+        blobRef: move.blobRef ?? null, data: move.data, ...storedFileSize(move.size),
         utf8Verified: move.utf8Verified ?? null, rowVersion: randomUUID(),
         ...(c ? { mimeType: c.mimeType, aiProvenanceId: c.aiProvenanceId ?? null, tags: c.tags, createdAt: new Date(c.createdAt) } : {}),
       })
@@ -324,7 +330,7 @@ export const fileMethods = {
     const rows = await this.db.selectFrom('StorageFile')
       .select([
         sql<string>`coalesce(split_part("blobRef", '|', 1), 'database')`.as('store'),
-        sql<number>`count(*)`.as('count'), sql<number>`coalesce(sum(size), 0)`.as('bytes'),
+        sql<number>`count(*)`.as('count'), sql<number>`coalesce(sum(${SIZE}), 0)`.as('bytes'),
       ])
       .groupBy(sql`coalesce(split_part("blobRef", '|', 1), 'database')`).execute();
     return rows.map(r => ({ store: r.store, count: Number(r.count), bytes: Number(r.bytes) }));

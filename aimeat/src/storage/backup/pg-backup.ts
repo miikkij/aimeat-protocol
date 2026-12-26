@@ -16,11 +16,13 @@
  * @structure BackupSink · StoredElsewhere · DatabaseCounts · ProgressStep · connectForBackup · fixTextForm · writePgBackup
  * @usage const counts = await writePgBackup(url, { owner, key }, sink, onProgress);
  * @version-history
+ *   v1.0.2 — 2026-12-26 — The size of a file in a file store is whole at 2 GiB and more (migration 0204).
  *   v1.0.1 — 2026-12-25 — The backup's connection has TCP keepalive.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import pg from 'pg';
 import { KEEPALIVE } from '../providers/postgres-kysely/pool-limits.js';
+import { STORED_FILE_SIZE } from '../providers/postgres-kysely/stored-file-size.js';
 import { readPgSchema, quoteIdent, type PgTable } from './pg-schema.js';
 
 /** Where the parts of a backup go (services/node-backup/container.ts BackupWriter). */
@@ -123,11 +125,12 @@ async function writeTable(c: pg.Client, t: PgTable, sink: BackupSink, onRows: (n
   return total;
 }
 
-/** What the files half needs to know, read in the same snapshot. A database from before migration 0121 has no `blobRef`. */
+/** What the files half needs to know, read in the same snapshot. A database from before migration 0121 has no `blobRef`, one from before 0204 no `sizeBytes`. */
 async function readElsewhere(c: pg.Client, tables: PgTable[], at: RecordAt): Promise<Pick<DatabaseCounts, 'elsewhere' | 'record'>> {
   const has = (table: string, column: string) => tables.some(t => t.name === table && t.columns.some(k => k.name === column));
+  const size = has('StorageFile', 'sizeBytes') ? STORED_FILE_SIZE : '"size"';
   const elsewhere = has('StorageFile', 'blobRef')
-    ? (await c.query<{ ref: string; size: string; type: string }>(`SELECT "blobRef" AS ref, max("size")::text AS size, min("mimeType") AS type FROM "StorageFile" WHERE "blobRef" LIKE 'node:%' GROUP BY 1 ORDER BY 1`)).rows
+    ? (await c.query<{ ref: string; size: string; type: string }>(`SELECT "blobRef" AS ref, max(${size})::text AS size, min("mimeType") AS type FROM "StorageFile" WHERE "blobRef" LIKE 'node:%' GROUP BY 1 ORDER BY 1`)).rows
     : [];
   const record = has('Memory', 'ownerGaii')
     ? (await c.query<{ value: unknown }>('SELECT "value" FROM "Memory" WHERE "ownerGaii" = $1 AND "key" = $2', [at.owner, at.key])).rows[0]?.value ?? null

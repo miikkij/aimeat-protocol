@@ -7,6 +7,7 @@
  * @structure appSpaceStatsMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appSpaceStatsMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-26 — A file of 2 GiB or more counts whole (../stored-file-size.ts, migration 0204).
  *   v1.2.0 — 2026-12-22 — lockAppSpaceWrites (security review portion 30, F-4dedf8a1b9).
  *   v1.1.0 — 2026-12-09 — appSpaceTotalsFor counts only the keys under `appspace.` and the files under
  *     `appspace/`, from the rows rather than "MemoryTotals", and names each kind's bytes
@@ -18,6 +19,7 @@ import type { DB } from '../db-types.js';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
 import type { AppSpaceGroup, AppSpaceTotals } from '../../../types/app-space-stats.js';
 import { spaceContentByOwner } from '../app-space-sums.js';
+import { STORED_FILE_SIZE } from '../stored-file-size.js';
 
 /** Only `db` is used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Kysely<DB> };
@@ -52,7 +54,7 @@ export const appSpaceStatsMethods = {
 
   async appSpaceFileGroups(this: Db, spaceOwner: string, prefix: string): Promise<AppSpaceGroup[]> {
     const r = await sql<Row>`
-      WITH f AS (SELECT substr("key", ${prefix.length + 1}) AS rest, "size", "createdAt" FROM "StorageFile"
+      WITH f AS (SELECT substr("key", ${prefix.length + 1}) AS rest, ${sql.raw(STORED_FILE_SIZE)} AS "size", "createdAt" FROM "StorageFile"
                  WHERE "ownerGaii" = ${spaceOwner} AND left("key", ${prefix.length}) = ${prefix})
       SELECT CASE WHEN position('/' in rest) > 0 THEN split_part(rest, '/', 1) ELSE '' END AS name,
              count(*) AS n, coalesce(sum("size"), 0) AS b, max("createdAt") AS c

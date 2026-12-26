@@ -18,16 +18,19 @@
  * @structure sumSpaces(db, filter) · spaceContentByOwner(db, owners)
  * @usage return sumSpaces(this.db, { ownerGhii });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A file of 2 GiB or more counts whole (stored-file-size.ts, migration 0204).
  *   v1.1.0 — 2026-12-22 — A deleted key not yet purged takes no room (Jouni, 2026-12-22).
  *   v1.0.0 — 2026-12-09 — Initial: the space totals counted every memory row and file of the owner
  *     `app:<id>`, also outside the prefixes (app space phase 5).
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from './db-types.js';
+import { STORED_FILE_SIZE } from './stored-file-size.js';
 import { APP_SPACE_FILE_PREFIX, APP_SPACE_KEY_PREFIX } from '../../../utils/app-id.js';
 
 const KP = APP_SPACE_KEY_PREFIX;
 const FP = APP_SPACE_FILE_PREFIX;
+const FILE_SIZE = sql.raw(STORED_FILE_SIZE);
 
 /**
  * Bytes and live keys of every app space of one owner's apps not bound to an organism, or of one
@@ -52,7 +55,7 @@ export async function sumSpaces(
       (SELECT count(*) FROM "Memory" m
         WHERE m."ownerGaii" IN (SELECT o FROM spaces) AND left(m."key", ${KP.length}) = ${KP}
           AND m."archived" = false AND m."deletedAt" IS NULL) AS mk,
-      (SELECT coalesce(sum(f."size"), 0) FROM "StorageFile" f
+      (SELECT coalesce(sum(${FILE_SIZE}), 0) FROM "StorageFile" f
         WHERE f."ownerGaii" IN (SELECT o FROM spaces) AND left(f."key", ${FP.length}) = ${FP}) AS fb,
       (SELECT coalesce(sum(a."bytes"), 0) FROM "AppRow" a WHERE a."appId" IN (SELECT "appId" FROM apps)) AS rb
   `.execute(db);
@@ -70,7 +73,7 @@ export async function spaceContentByOwner(db: Kysely<DB>, owners: string[]): Pro
            coalesce(sum("byteSize") FILTER (WHERE "deletedAt" IS NULL), 0) AS b
     FROM "Memory" WHERE "ownerGaii" = ANY(${owners}) AND left("key", ${KP.length}) = ${KP} GROUP BY "ownerGaii"`.execute(db);
   const files = await sql<{ o: string; n: string; b: string }>`
-    SELECT "ownerGaii" AS o, count(*) AS n, coalesce(sum("size"), 0) AS b
+    SELECT "ownerGaii" AS o, count(*) AS n, coalesce(sum(${FILE_SIZE}), 0) AS b
     FROM "StorageFile" WHERE "ownerGaii" = ANY(${owners}) AND left("key", ${FP.length}) = ${FP} GROUP BY "ownerGaii"`.execute(db);
   return {
     keys: keys.rows.map(r => ({ o: r.o, k: Number(r.k ?? 0), b: Number(r.b ?? 0) })),
