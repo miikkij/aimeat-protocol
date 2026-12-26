@@ -11,6 +11,8 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/message-retry-and-attachments.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial.
+ *   v1.0.1 — 2026-12-26 — The rounds of the retry job end with their test. On PostgreSQL they piled up, and one
+ *     that outlived its test copied the file of a later test, which then read a file not yet copied.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -141,17 +143,27 @@ describe.each(names)('the retry lists of direct messages (%s)', which => {
       // The job asks for 200; a window of 5 shows its rounds with few rows. The other rows of the node do not matter.
       const real = s.listOutboundForRetry.bind(s);
       const rounds: DirectMessageRecord[][] = [];
-      (s as unknown as Record<string, unknown>).listOutboundForRetry = async (_limit?: number, ...rest: unknown[]) => {
-        rounds.push(await (real as (...a: unknown[]) => Promise<DirectMessageRecord[]>)(5, ...rest));
-        return [];
-      };
-      const job = startMessageRetryJob({ ...config, messageRetryIntervalMs: 5 }, s, new Map());
+      // A round begins every 5 ms and may take longer, so on a slow database rounds would pile up and go on
+      // into the next tests. The job has a view of its own, where a round is one read, after the read before it,
+      // and claims, copies and prunes nothing: the last read is the end of the job.
+      let last: Promise<unknown> = Promise.resolve();
+      const view = Object.create(s, {
+        createMemoryIfAbsent: { value: undefined },
+        listInboundWithAttachments: { value: async () => [] },
+        pruneMessageDeliveryLogs: { value: async () => 0 },
+        listOutboundForRetry: { value: async (_limit?: number, ...rest: unknown[]) => {
+          last = last.then(async () => { rounds.push(await (real as (...a: unknown[]) => Promise<DirectMessageRecord[]>)(5, ...rest)); });
+          await last;
+          return [];
+        } },
+      }) as TestStorage;
+      const job = startMessageRetryJob({ ...config, messageRetryIntervalMs: 5 }, view, new Map());
       try {
         await until(async () => {
           const seen = new Set(rounds.flat().map(m => m.id));
           return [...ids].every(id => seen.has(id)) || rounds.length > 90;
         }, 'the rounds');
-      } finally { clearInterval(job); delete (s as unknown as Record<string, unknown>).listOutboundForRetry; }
+      } finally { clearInterval(job); await last; }
       const seen = new Set(rounds.flat().map(m => m.id));
       expect([...ids].filter(id => !seen.has(id)), 'messages no round reached').toEqual([]);
       for (const r of rounds) expect(r.map(m => m.createdAt)).toEqual(r.map(m => m.createdAt).sort());
