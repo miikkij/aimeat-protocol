@@ -29,7 +29,7 @@ const NODE = 'closing-node';
 const ALICE = `alice@${NODE}`;
 const FILE = 'lent.html';
 const MAP = 'apps.lent.datamap';
-const STEP = 'migrations.2026-12-25.closed-app-maps';
+const STEP = 'migrations.2026-12-26.closed-app-maps';
 const TYPE = 'closing_step_unfinished';
 const PAGE = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
   + `<title>Lent</title><script type="application/json" id="aimeat-model">${JSON.stringify({
