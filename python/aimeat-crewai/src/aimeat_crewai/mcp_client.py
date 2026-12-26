@@ -34,6 +34,10 @@ This module returns dictionaries (for HTTP/SSE/serve) or
 `create_liaison_agent()`.
 
 Changelog:
+  unreleased -- 2026-12-26 -- On Windows a command name that the current folder and PATH both hold
+    starts the program on PATH, and cmd.exe is started by its full path (`_resolve_windows_command`).
+    The daemon start prepares the connector home as the connector does (`paths.prepare_home`).
+    `running_daemon()` reads where a daemon that runs now listens (security review portion 83).
   0.29.0 -- 2026-09-24 -- The serve daemon requires the secret it writes into serve.json at every
     start (connector schema 3), because it used to answer any web page or local process that
     reached 127.0.0.1 (secaudit 2026-09, A9-1). `serve_params()` sends it instead of the old
@@ -55,7 +59,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from .paths import aimeat_home
+from .paths import aimeat_home, prepare_home
 
 try:
     from mcp import StdioServerParameters
@@ -65,7 +69,53 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 
-def _resolve_windows_command(command: str) -> tuple[str, list[str]]:
+#: Characters cmd.exe reads as its own in a path that stands without quotation marks.
+_CMD_SPECIAL = frozenset("&|<>^%")
+
+
+def _windows_cmd() -> str:
+    """cmd.exe by its full path. Windows looks for the bare name in the current folder first."""
+    full = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
+    return full if os.path.isfile(full) else "cmd.exe"
+
+
+def _program_on_path(names: Sequence[str]) -> str | None:
+    """The first full path among PATH's own folders that holds one of ``names``. A relative entry of
+    PATH, which means the current folder, is passed over."""
+    for name in names:
+        for entry in os.environ.get("PATH", "").split(os.pathsep):
+            folder = entry.strip().strip('"')
+            if folder and os.path.isabs(folder) and os.path.isfile(os.path.join(folder, name)):
+                return os.path.join(folder, name)
+    return None
+
+
+def _path_program_over_current_folder(command: str, start_folder: str | None) -> tuple[str, list[str]] | None:
+    """What to start for the bare name ``command`` when the current folder (or the folder the child
+    starts in) holds a program of that name and PATH holds one too: the one on PATH, by its full
+    path. None when only one of them holds it, and the name is then resolved as it always was.
+
+    Windows and cmd.exe look in the current folder before PATH, so a crew program started inside a
+    folder that somebody else made would run that folder's program with the person's environment. The
+    Node connector has the same rule (aimeat/src/cli/connect/command-path.ts)."""
+    has_extension = command.lower().endswith((".exe", ".bat", ".cmd"))
+    extensions = [""] if has_extension else [".exe", ".cmd", ".bat"]
+    folders = {os.getcwd(), *([start_folder] if start_folder else [])}
+    if not any(os.path.isfile(os.path.join(f, command + ext)) for f in folders for ext in (*extensions, "", ".com")):
+        return None
+    found = _program_on_path([command + ext for ext in extensions])
+    if found is None:
+        return None
+    if has_extension or found.lower().endswith(".exe"):
+        return found, []
+    if _CMD_SPECIAL.intersection(found):
+        return None
+    # `call` keeps the quotation marks round a path with spaces: cmd.exe removes the first and the
+    # last one of a command line that starts with one, unless the line meets several conditions.
+    return _windows_cmd(), ["/c", "call", found]
+
+
+def _resolve_windows_command(command: str, start_folder: str | None = None) -> tuple[str, list[str]]:
     """
     Windows-specific shim resolution for stdio MCP transport.
 
@@ -80,9 +130,14 @@ def _resolve_windows_command(command: str) -> tuple[str, list[str]]:
     This function detects whether the caller's `command` is a bare name (no
     path separators, no extension) AND we're on Windows AND a matching
     `.cmd` or `.bat` shim exists on PATH. If so, returns the wrapped form:
-    `("cmd.exe", ["/c", command, ...])`. Otherwise returns the command
-    unchanged so users with a real executable (Linux/Mac, or a Windows .exe
-    on PATH) are unaffected.
+    `(<full path of cmd.exe>, ["/c", command, ...])`. Otherwise returns the
+    command unchanged so users with a real executable (Linux/Mac, or a Windows
+    .exe on PATH) are unaffected.
+
+    When the current folder holds a program of the same name as one on PATH,
+    the one on PATH is returned by its full path
+    (`_path_program_over_current_folder`); `start_folder` is the folder the
+    child starts in, when that is another one.
 
     Returns:
         (resolved_command, args_prefix) -- args_prefix is empty list unless
@@ -94,6 +149,9 @@ def _resolve_windows_command(command: str) -> tuple[str, list[str]]:
     # the caller -- they know what they're doing.
     if os.path.sep in command or (os.path.altsep and os.path.altsep in command):
         return command, []
+    preferred = _path_program_over_current_folder(command, start_folder)
+    if preferred is not None:
+        return preferred
     # If the command already ends in .exe (or .bat/.cmd that the user explicitly
     # named), no rewriting needed.
     lower = command.lower()
@@ -106,7 +164,7 @@ def _resolve_windows_command(command: str) -> tuple[str, list[str]]:
     if shutil.which(command + ".cmd") or shutil.which(command + ".bat") or shutil.which(command):
         # Use cmd.exe /c to handle the shim. The original command name goes
         # into args so PATH resolution picks the .cmd / .bat shim.
-        return "cmd.exe", ["/c", command]
+        return _windows_cmd(), ["/c", command]
     # Couldn't find anything; let it fail downstream with a clearer error
     # rather than silently rewriting.
     return command, []
@@ -375,6 +433,24 @@ def _probe_serve(
     return True
 
 
+def running_daemon(path: Path, known_port: int, known_secret: str | None) -> dict[str, Any] | None:
+    """The discovery document at ``path`` when the daemon it names runs now, else None.
+
+    For a caller that holds an address already (``known_port``, ``known_secret``): the daemon is asked
+    who it is only when the file names another one. It listens on a new port at each start and removes
+    the file when it stops, so an address read earlier says nothing about who listens there today."""
+    doc = _read_discovery(path)
+    if doc is None:
+        # The daemon replaces the file in one step, and on Windows a read in that moment can fail.
+        time.sleep(0.1)
+        doc = _read_discovery(path)
+    if doc is None or not _pid_alive(doc.get("pid") or 0):
+        return None
+    if doc["port"] == known_port and serve_secret(doc) == known_secret:
+        return doc
+    return doc if _probe_serve(doc["port"], doc["pid"], secret=serve_secret(doc) or "") else None
+
+
 def _spawn_serve_daemon(
     aimeat_command: str | Sequence[str],
     extra_args: Sequence[str] | None,
@@ -385,7 +461,7 @@ def _spawn_serve_daemon(
     Python process (it is a SHARED local daemon, not a per-crew child). Its
     output goes to `<AIMEAT_HOME>/serve.log` for debugging."""
     if isinstance(aimeat_command, str):
-        resolved, prefix = _resolve_windows_command(aimeat_command)
+        resolved, prefix = _resolve_windows_command(aimeat_command, cwd)
         argv = [resolved, *prefix]
     else:
         argv = list(aimeat_command)
@@ -393,8 +469,7 @@ def _spawn_serve_daemon(
     if extra_args:
         argv += list(extra_args)
 
-    home = _aimeat_home()
-    home.mkdir(parents=True, exist_ok=True)
+    home = prepare_home()
     popen_kwargs: dict[str, Any] = {}
     if sys.platform == "win32":
         popen_kwargs["creationflags"] = (

@@ -56,6 +56,8 @@ Changelog:
     ledger missed most calls of an agent that works through tools (one agent, 2026-12-12..20: 52 calls
     in the ledger, 133 in the runtime's own count). The "tool_call" crewai emits after running a
     function itself carries no usage and is still skipped.
+  unreleased -- 2026-12-26 -- The rows follow the local serve daemon to a new address, also when the
+    crew's first model call comes after the daemon was started again (security review portion 83).
 """
 from __future__ import annotations
 
@@ -223,7 +225,12 @@ class _UsageSender:
 
     def __init__(self, default_agent: str, base_url: str | None) -> None:
         self._default_agent = default_agent
-        self._base_url = base_url
+        # Made now, while the address is true: a client made after the first model call, hours later,
+        # would keep the address of a daemon that has been started again since.
+        self._first: Any = None
+        if base_url:
+            from .messaging import serve_client  # local import: keep module crewai-free
+            self._first = serve_client(default_agent, base_url=base_url)
         self._q: queue.Queue[tuple[str, dict[str, Any]] | None] = queue.Queue(maxsize=2000)
         self._clients: dict[str, Any] = {}  # agent_name -> ServeClient (sender-thread-only)
         self._thread = threading.Thread(
@@ -242,7 +249,7 @@ class _UsageSender:
         if client is None:
             try:
                 from .messaging import serve_client  # local import: keep module crewai-free
-                client = serve_client(agent_name, base_url=self._base_url)
+                client = serve_client(agent_name, base_url=self._first.address() if self._first else None)
                 self._clients[agent_name] = client
             except Exception:  # noqa: BLE001 -- no serve client means no telemetry this call, which is not the crew's problem
                 return None

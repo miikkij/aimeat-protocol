@@ -26,6 +26,9 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  unreleased -- 2026-12-26 -- Security review portion 83: a crew and a `node_llm()` follow the local serve
+    daemon to a new address, one failing task does not stop the round, `read_answers()` returns the newest answer and
+    `answered_by`, function tools name their owner, and `.aimeat/` is private and kept out of git.
   0.45.3 -- 2026-12-21 -- A contract agent's start costs less: the daemon reads a workspace's
     manifest from its index and its engagements once per cycle, handles the wake's records before
     the catch-up, and a retired contract stops its records when the node pushes the space's namespace.

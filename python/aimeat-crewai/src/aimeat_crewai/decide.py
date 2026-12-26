@@ -52,7 +52,15 @@ from .credentials import (
     shared_name_message,
     stored_agent_token_file,
 )
-from .paths import aimeat_home, connector_config_path, connector_node_url, home_is_explicit
+from .paths import (
+    aimeat_home,
+    append_private_text,
+    connector_config_path,
+    connector_node_url,
+    home_is_explicit,
+    prepare_home,
+    private_dir,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1270,12 +1278,15 @@ def _direct_key(key_env: str) -> str:
 
 def _append_direct_log(entry: dict[str, Any]) -> None:
     """Append one decision to the local log. A log that cannot be written is loud: in direct mode it
-    is the ONLY record that the decision ever happened."""
+    is the ONLY record that the decision ever happened.
+
+    The entry holds the whole state as it was sent, personal data included, so the folder and the
+    file are for this account only and the home stays out of git (paths.prepare_home)."""
     path = direct_log_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        prepare_home()
+        private_dir(path.parent)
+        append_private_text(path, json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError as exc:
         raise DecideError(
             f"Direct mode could not write its decision log at {path}: {exc}. In direct mode this "

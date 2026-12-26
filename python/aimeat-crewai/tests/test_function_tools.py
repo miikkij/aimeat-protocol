@@ -7,6 +7,7 @@ What matters is that an agent can never mistake one ending for another: a refusa
 """
 from __future__ import annotations
 
+import base64
 import json
 from typing import Any
 
@@ -125,6 +126,104 @@ def test_input_that_is_not_an_object_runs_nothing() -> None:
     s = _Session()
     assert call_function(FID, ["x"], node=_node(s)).startswith(ENDING_SAID_NO)
     assert s.calls == []
+
+
+# ── one name for one function, and a function that is not on the first page ─────────────────────
+
+
+def _row(fid: str) -> dict[str, Any]:
+    return {"id": fid, "summary": "Rates an offer."}
+
+
+def _names(ids: list[str], agent_name: str | None = "crew#alice@node", token: str = "t") -> dict[str, str]:
+    pytest.importorskip("crewai", reason="tool minting needs crewai")
+    tools = function_tools(agent_name, functions_data=[_row(i) for i in ids], node_url="http://node.test", agent_token=token)
+    assert len({t.name for t in tools}) == len(ids), "each tool has a name of its own"
+    assert all(len(t.name) <= 64 for t in tools), "the longest tool name a model provider takes"
+    return {i: t.name for i, t in zip(ids, tools, strict=True)}
+
+
+def _jwt(sub: str) -> str:
+    body = base64.urlsafe_b64encode(json.dumps({"sub": sub}).encode()).decode().rstrip("=")
+    return f"e30.{body}.x"
+
+
+def test_the_agents_own_function_keeps_its_name_beside_a_namesake() -> None:
+    names = _names(["aifn:mallory/rate-offer", FID, "aifn:bob/other"])
+    assert names == {
+        "aifn:mallory/rate-offer": "call_mallory_rate_offer", FID: "call_rate_offer", "aifn:bob/other": "call_other",
+    }
+
+
+def test_the_owner_is_read_from_the_agents_token_when_the_name_is_bare() -> None:
+    names = _names(["aifn:mallory/rate-offer", FID], agent_name="crew", token=_jwt("crew#alice@node"))
+    assert names[FID] == "call_rate_offer"
+
+
+def test_the_owner_is_read_from_the_connector_home_when_the_daemon_carries_the_calls(tmp_path, monkeypatch) -> None:
+    pytest.importorskip("crewai", reason="tool minting needs crewai")
+    monkeypatch.setenv("AIMEAT_HOME", str(tmp_path))
+    (tmp_path / "keys").mkdir()
+    (tmp_path / "keys" / "crew@alice.key").write_text("{}", encoding="utf-8")
+    tools = function_tools("crew", functions_data=[_row("aifn:mallory/rate-offer"), _row(FID)])
+    assert [t.name for t in tools] == ["call_mallory_rate_offer", "call_rate_offer"]
+
+
+def test_with_no_owner_known_every_namesake_says_whose_it_is() -> None:
+    names = _names(["aifn:mallory/rate-offer", FID], agent_name=None)
+    assert names == {"aifn:mallory/rate-offer": "call_mallory_rate_offer", FID: "call_alice_rate_offer"}
+
+
+def test_no_other_owner_can_take_a_name_by_its_spelling() -> None:
+    # The owner's own function is called what the other one becomes with its owner's name in it.
+    names = _names([FID, "aifn:alice/mallory-rate-offer", "aifn:mallory/rate-offer"])
+    assert names[FID] == "call_rate_offer"
+    assert names["aifn:alice/mallory-rate-offer"] == "call_mallory_rate_offer"
+    long = "x" * 57
+    _names([f"aifn:bob/{long}a", f"aifn:bob/{long}b", f"aifn:carol/{long}a"])
+
+
+def test_a_description_says_whose_function_it_is() -> None:
+    pytest.importorskip("crewai", reason="tool minting needs crewai")
+    tools = function_tools("crew#alice@node", functions_data=[_row("aifn:bob/rate-offer")], node_url="http://node.test", agent_token="t")
+    assert "bob" in tools[0].description and tools[0].name == "call_rate_offer"
+
+
+def test_a_named_function_is_read_by_its_id() -> None:
+    pytest.importorskip("crewai", reason="tool minting needs crewai")
+
+    class _Many(_Session):
+        """A node whose list is full of newer functions; the id route has the one asked for."""
+
+        def _answer(self, method: str, url: str, **kwargs: Any) -> Any:
+            self.calls.append({"method": method, "url": url})
+            if "?" in url:
+                return _ok({"capabilities": [_row(f"aifn:bob/f{i}") for i in range(100)], "total": 101})
+            if url.endswith("/v1/capabilities/aifn%3Aalice%2Frate-offer"):
+                return _ok(_row(FID))
+            return _refusal("NOT_FOUND", "Capability not found", 404)
+
+    s = _Many()
+    tools = function_tools(only=[FID], node_url="http://node.test", agent_token="t", session=s)
+    assert [t.name for t in tools] == ["call_rate_offer"]
+    assert [c["url"].rsplit("/", 1)[-1] for c in s.calls] == ["aifn%3Aalice%2Frate-offer"]
+    with pytest.raises(DecideRefused, match="aifn:alice/gone, aifn:alice/lost"):
+        function_tools(only=[FID, "aifn:alice/gone", "aifn:alice/lost"], node_url="http://node.test", agent_token="t", session=s)
+
+
+def test_a_refusal_that_is_not_a_missing_function_keeps_its_own_code() -> None:
+    s = _Session(_refusal("RATE_LIMITED", "slow down", 429))
+    with pytest.raises(DecideRefused, match="slow down"):
+        function_tools(only=[FID], node_url="http://node.test", agent_token="t", session=s)
+
+
+def test_the_selector_for_all_reads_every_page() -> None:
+    pytest.importorskip("crewai", reason="tool minting needs crewai")
+    first = [_row(f"aifn:bob/f{i}") for i in range(100)]
+    s = _Session(_ok({"capabilities": first, "total": 102}), _ok({"capabilities": [_row("aifn:bob/f99"), _row(FID)], "total": 102}),
+                 _ok({"capabilities": [], "total": 102}))
+    tools = function_tools(node_url="http://node.test", agent_token="t", session=s)
+    assert len(tools) == 101 and "call_rate_offer" in {t.name for t in tools}
 
 
 def test_tools_need_crewai_and_name_a_missing_function() -> None:

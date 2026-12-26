@@ -272,6 +272,10 @@ the connector home) and the node address in the home's `config.yaml`. An agent t
 and no stored token goes through the connector daemon's `/v1/llm` pass-through, which attaches its
 current credential; the daemon answers whole bodies, so `stream` is off on that path.
 
+You can make the LLM once and keep it. Before each call it asks for the daemon's present address, or
+for the token the home holds now, so it works on after a daemon restart and after a new
+`aimeat connect add`. An address or a token from an argument or the environment stays as it is.
+
 ## Restricting the toolset
 
 By default the liaison sees every `aimeat_*` tool the node exposes (currently ~90+). If you want a narrower surface -- e.g. only memory + knowledge, no wallet, no admin -- pass `tool_filter`:

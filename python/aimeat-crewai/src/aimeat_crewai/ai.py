@@ -26,21 +26,32 @@ HOW CREWAI REACHES THE ROUTE (verified by ``tests/test_ai.py`` against a local H
 Both send ``POST <base_url>/chat/completions`` with ``Authorization: Bearer <api_key>`` and the id
 after the ``openai/`` prefix as the body's ``model``. No trailing ``/v1`` and no environment
 variable is needed.
+
+Changelog:
+  unreleased -- 2026-12-26 -- A `node_llm()` object asks for the address and the credential before each
+    call. It kept the ones it was made with, so after a serve daemon restart it sent the crew's prompts
+    to the old port (security review portion 83).
 """
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Any
 
-from .credentials import AGENT_HEADER
+from .credentials import AGENT_HEADER, jwt_expiry, stored_agent_token_file
 from .decide import (
     DecideError,
     DecideRefused,
     DecideUnreachable,
     _call,
+    _Node,
     _node,
 )
+from .loopback import FollowsServeDaemon
+from .paths import aimeat_home
 
 __all__ = [
     "CAPABILITIES",
@@ -60,6 +71,9 @@ __all__ = [
 #: and the answer's ``model`` field says which model ran. So any non-empty string works here. CrewAI
 #: refuses an empty model, so the package sends this name, which says what happens.
 NODE_CHOOSES_MODEL = "aimeat-node-chooses"
+
+#: The node's OpenAI-compatible route, which an LLM's client adds ``/chat/completions`` to.
+_LLM_PATH = "/v1/llm"
 
 #: The capabilities ``GET /v1/ai/capabilities`` reports on, in the node's order.
 CAPABILITIES = ("text", "vision", "files", "image", "speech", "transcription", "embed")
@@ -144,6 +158,102 @@ def _as_ai_errors() -> Iterator[None]:
         raise AiError(str(exc)) from exc
 
 
+# ── where the next call goes ──────────────────────────────────────────────────────────────────
+
+
+class _DaemonAddress(FollowsServeDaemon):
+    """The address and the secret of the serve daemon that carries the calls, as serve.json has them now."""
+
+    def __init__(self, node: _Node) -> None:
+        # daemon_route() writes "no-secret" for a daemon that is older than the secret.
+        secret = None if node.token == "no-secret" else node.token
+        self._bind(node.url, SimpleNamespace(headers={}), secret, f"node_llm:{node.via_daemon_agent}")
+
+    def now(self) -> tuple[str, str]:
+        return self.address(), self._secret or "no-secret"
+
+
+class _Route:
+    """The address and the credential of a ``node_llm()`` object's next request.
+
+    An object that goes through the serve daemon follows it (loopback.py). One that goes direct keeps
+    its address, and reads the token again from the home it came from. What the program gave itself,
+    as an argument or in the environment, never changes, and such an object has no ``_Route``."""
+
+    def __init__(self, node: _Node, agent_name: str | None) -> None:
+        self._url, self._token, self._agent = node.url, node.token, agent_name
+        self._home = aimeat_home().absolute()
+        self._daemon = _DaemonAddress(node) if node.via_daemon_agent else None
+
+    def now(self) -> tuple[str, str]:
+        """``(base URL of the LLM route, credential)``. Raises before anything is sent when the daemon
+        does not run, or when the stored token has expired and no new one is there."""
+        if self._daemon is not None:
+            import requests
+
+            try:
+                url, token = self._daemon.now()
+            except requests.ConnectionError as exc:
+                raise AiUnreachable(
+                    f"The local serve daemon that carries the model calls of {self._agent} is not running, so "
+                    "nothing was sent. Start it with `aimeat connect serve --http`: the next call finds it."
+                ) from exc
+            return f"{url}{_LLM_PATH}", token
+        # Without AIMEAT_HOME the home is in the current folder. In another folder it is another home.
+        if aimeat_home().absolute() == self._home:
+            self._token = stored_agent_token_file(self._agent or "")[0] or self._token
+        expiry = jwt_expiry(self._token)
+        if expiry is not None and expiry.timestamp() <= time.time():
+            raise AiError(
+                f"The stored agent token for {self._agent} has expired ({expiry.strftime('%Y-%m-%d %H:%M UTC')}), "
+                f"so nothing was sent. Run `aimeat connect add --agent {(self._agent or '').partition('#')[0]}`: "
+                "the next call reads the new token."
+            )
+        return f"{self._url}{_LLM_PATH}", self._token
+
+
+class _FollowingClient:
+    """The OpenAI client of a CrewAI LLM, asked for its address and key at each request.
+
+    CrewAI takes the client from the LLM for every request, so this stands in its place. It is not a
+    subclass of the LLM, because CrewAI's ``llm_overlay`` compares the LLM's exact class when it decides
+    whether a mapped model keeps the address. A copy of the LLM shares this object."""
+
+    def __init__(self, client: Any, route: _Route, used: tuple[str, str]) -> None:
+        self._sdk, self._route, self._used, self._lock = client, route, used, threading.Lock()
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):  # copy and pickle look for their own methods here; CrewAI asks for public names
+            raise AttributeError(name)
+        now = self._route.now()
+        with self._lock:
+            if now != self._used:
+                self._sdk = self._sdk.with_options(base_url=now[0], api_key=now[1])
+                self._used = now
+            return getattr(self._sdk, name)
+
+
+def _follow(llm: Any, route: _Route, used: tuple[str, str]) -> None:
+    """Make each call of ``llm`` ask ``route`` where it goes."""
+    clients = [n for n in ("_client", "_async_client", "client", "async_client")
+               if hasattr(getattr(llm, n, None), "with_options")]
+    for name in clients:
+        setattr(llm, name, _FollowingClient(getattr(llm, name), route, used))
+    if clients:
+        return
+    # The LiteLLM path has no client: it reads the two fields at each call.
+    for name in ("call", "acall"):
+        method = getattr(llm, name, None)
+        if method is None:
+            continue
+
+        def with_the_address_of_now(*args: Any, _method: Any = method, **kwargs: Any) -> Any:
+            llm.base_url, llm.api_key = route.now()
+            return _method(*args, **kwargs)
+
+        object.__setattr__(llm, name, with_the_address_of_now)
+
+
 # ── the LLM ───────────────────────────────────────────────────────────────────────────────────
 
 
@@ -182,6 +292,12 @@ def node_llm(
     argument, then the connector-stored token for ``agent_name`` (an expired JWT is skipped), then
     ``AIMEAT_NODE_URL`` and ``AIMEAT_AGENT_TOKEN``. An expired stored token with nothing else to
     carry the call raises ``AiError`` naming the file and when it expired, before anything is sent.
+
+    THE OBJECT CAN BE KEPT. Before each call it asks where the call goes: the daemon's present address
+    and secret (the daemon takes new ones at each start), or the token the home holds now. While that
+    daemon does not run, the call raises ``AiUnreachable`` and nothing is sent. An address or a token
+    from an argument or the environment that is in use stays as it is.
+
     ``llm_kwargs`` go to ``crewai.LLM`` unchanged (``temperature``, ``max_tokens``, ``timeout``,
     ``stream``...). ``base_url``, ``api_base`` and ``api_key`` are refused, because each one would
     send the crew's calls past the node.
@@ -227,12 +343,18 @@ def node_llm(
         # The pass-through answers with the whole body: a streamed answer would arrive as one
         # parsed object, not as events.
         llm_kwargs["stream"] = False
-    return LLM(
+    base_url = f"{node.url}{_LLM_PATH}"
+    llm = LLM(
         model=f"openai/{model or NODE_CHOOSES_MODEL}",
-        base_url=f"{node.url}/v1/llm",
+        base_url=base_url,
         api_key=node.token,
         **llm_kwargs,
     )
+    stored = bool(agent_name) and not agent_token and stored_agent_token_file(agent_name)[0] == node.token
+    # The address is compared because an active llm_overlay can answer with an LLM of another provider.
+    if (node.via_daemon_agent or stored) and getattr(llm, "base_url", None) == base_url:
+        _follow(llm, _Route(node, agent_name), (base_url, node.token))
+    return llm
 
 
 # ── what the caller can do ────────────────────────────────────────────────────────────────────

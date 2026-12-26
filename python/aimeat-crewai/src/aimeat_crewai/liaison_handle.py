@@ -17,12 +17,15 @@ Two kinds of builder:
     `handle.get()` only on the code path that builds a Crew. A run it answers in
     code never loads the liaison.
 
-The liaison is loaded at most once per handle. A load that fails is kept on the
+The liaison is loaded at most once per handle, until the handle is closed: the
+daemon closes it when the local serve daemon moved to a new address, and the next
+run loads it from there. A load that fails is kept on the
 handle (`failure`), and `get()` raises that same exception again, so the daemon
 can tell a load failure from a crew that crashed, and raise it to its caller as
 the startup load did before 0.45.0.
 
 Changelog:
+  unreleased -- 2026-12-26 -- `close()` always lets the next `get()` load again (security review portion 83).
   0.45.0 -- 2026-12-20 -- New.
 """
 from __future__ import annotations
@@ -96,10 +99,13 @@ class LiaisonHandle:
             return self._agent
 
     def close(self) -> None:
-        """Close the liaison's MCP session when it was loaded. Safe to call more than once."""
+        """Close the liaison's MCP session when it was loaded. Safe to call more than once. A `get()`
+        after it loads the liaison again, also when the close itself raised."""
         with self._lock:
-            self._stack.close()
-            self._agent = None
+            try:
+                self._stack.close()
+            finally:
+                self._agent = None
 
     def __enter__(self) -> Self:
         return self

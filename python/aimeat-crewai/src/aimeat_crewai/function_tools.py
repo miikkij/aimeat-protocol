@@ -31,16 +31,30 @@ THE SELECTOR. A crew JSON picks these the way it picks any other tool:
 not counted by convention, which the caller decides.
 
 crewai is imported lazily, so everything here but the tool object is usable without crewai.
+
+WHOSE FUNCTION. The agent sees every public function of every owner, so two of them can have one name.
+The agent's own owner's function keeps ``call_<name>``, and the other one becomes
+``call_<owner>_<name>``. Every description starts with the owner's name.
+
+Changelog:
+  unreleased -- 2026-12-26 -- Two functions no longer get one tool name, and a description names the
+    function's owner. A function in ``only`` is read by its id, and ``functions`` reads every page:
+    both read one page of 100, which other owners' newer functions could fill (security review
+    portion 83).
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
+from .credentials import owners_holding
 from .decide import DecideRefused, DecideUnreachable, _call, _node
 
 __all__ = [
@@ -82,14 +96,84 @@ def parse_function_selector(ids: list[str]) -> tuple[bool, list[str]]:
     return wants_all, named
 
 
+#: The longest part after ``call_``: a model provider takes a tool name of at most 64 characters.
+_NAME_CHARS = 56
+
+
+def _tool_word(text: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in text).strip("_")
+
+
 def function_tool_name(function_id: str) -> str:
     """``aifn:alice/rate-offer`` -> ``call_rate_offer``."""
     name = function_id.rsplit("/", 1)[-1]
-    return "call_" + "".join(ch if ch.isalnum() else "_" for ch in name).strip("_")[:56]
+    return "call_" + _tool_word(name)[:_NAME_CHARS]
+
+
+def _function_owner(function_id: str) -> str:
+    """The owner in a function's id, which the node writes: ``aifn:alice/rate-offer`` -> ``alice``."""
+    return function_id.removeprefix("aifn:").partition("/")[0]
+
+
+def _tool_names(function_ids: list[str], own_owner: str | None) -> dict[str, str]:
+    """A tool name for each function, no two the same.
+
+    A name one function has alone stays ``call_<name>``. When two or more share it, the function of
+    the agent's own owner keeps it and the others get their owner's name in it. With no owner known
+    all of them do, because nothing then says which one is the crew's own. A name still taken after
+    that ends with a digest of the id, so it is the same at every start. The own functions are named
+    first, so no other owner's function can take a name from them by its spelling."""
+    plain = {fid: function_tool_name(fid) for fid in function_ids}
+    shared = {name for name, count in Counter(plain.values()).items() if count > 1}
+
+    def is_own(fid: str) -> bool:
+        return own_owner is not None and _function_owner(fid) == own_owner
+
+    names: dict[str, str] = {}
+    used: set[str] = set()
+    for fid in sorted(plain, key=lambda f: (not is_own(f), plain[f] in shared, f)):
+        name = plain[fid]
+        if name in shared and not is_own(fid):
+            name = "call_" + _tool_word(f"{_function_owner(fid)}_{fid.rsplit('/', 1)[-1]}")[:_NAME_CHARS]
+        if name in used:
+            digest = hashlib.sha256(fid.encode()).hexdigest()[:8]
+            name = f"{name[: len('call_') + _NAME_CHARS - 9]}_{digest}"
+        used.add(name)
+        names[fid] = name
+    return names
+
+
+def _identity_in(token: str) -> str | None:
+    """The ``sub`` of a JWT, read and not verified: here it only chooses a tool's name."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except ValueError:
+        return None
+    sub = claims.get("sub") if isinstance(claims, dict) else None
+    return sub if isinstance(sub, str) else None
+
+
+def _own_owner(agent_name: str | None, token: str, *, token_given: bool) -> str | None:
+    """The owner this agent works for: from its full identity, else from the identity its token
+    carries, else the one owner whose credential of that name the connector home holds (a call
+    through the connector daemon carries no token of the agent). None when nothing says."""
+    for identity in (agent_name or "", _identity_in(token) or ""):
+        if "#" in identity:
+            return identity.partition("#")[2].partition("@")[0] or None
+    if agent_name and not token_given:
+        owners = owners_holding(agent_name)
+        if len(owners) == 1:
+            return owners[0]
+    return None
 
 
 def _describe(row: dict[str, Any]) -> str:
-    parts = [str(row.get("summary") or row.get("name") or row.get("id") or "An AI function.")]
+    fid = str(row.get("id") or "")
+    parts = [f"An AI function of the owner {_function_owner(fid)}."] if "/" in fid else []
+    parts.append(str(row.get("summary") or row.get("name") or row.get("id") or "An AI function."))
     when = str(row.get("whenToUse") or "").strip()
     if when:
         parts.append(f"When to use it: {when}")
@@ -148,19 +232,21 @@ def call_function(
     return done("ran", json.dumps(result, ensure_ascii=False))
 
 
-def _make_tool(row: dict[str, Any], call_kwargs: dict[str, Any], on_call: Callable[[str, int], None] | None) -> Any:
+def _make_tool(
+    row: dict[str, Any], tool_name: str, call_kwargs: dict[str, Any], on_call: Callable[[str, int], None] | None,
+) -> Any:
     from crewai.tools import BaseTool
     from pydantic import BaseModel, Field, create_model
 
     fid = str(row.get("id"))
     schema = create_model(
-        f"{function_tool_name(fid)}_args",
+        f"{tool_name}_args",
         input_json=(str, Field(description="The input object of the function, as JSON.")),
         __base__=BaseModel,
     )
 
     class _FunctionTool(BaseTool):  # type: ignore[misc]
-        name: str = function_tool_name(fid)
+        name: str = tool_name
         description: str = _describe(row)
         args_schema: type = schema
 
@@ -172,6 +258,42 @@ def _make_tool(row: dict[str, Any], call_kwargs: dict[str, Any], on_call: Callab
             return call_function(fid, obj, on_call=on_call, **call_kwargs)
 
     return _FunctionTool()
+
+
+#: Rows asked for at a time.
+_LIST_PAGE = 100
+
+
+def _read_named(node: Any, function_ids: list[str]) -> list[dict[str, Any]]:
+    """The functions named, each read by its id. One the agent may not see is left out."""
+    rows = []
+    for fid in function_ids:
+        try:
+            row = _call(node, "get", f"/v1/capabilities/{quote(fid, safe='')}")
+        except DecideRefused as err:
+            if err.status == 404 or err.code == "NOT_FOUND":
+                continue
+            raise
+        rows.append(row)
+    return rows
+
+
+def _read_all(node: Any) -> list[dict[str, Any]]:
+    """Every AI function the agent may see, page by page. A row that a change moved to the next page
+    while this read went on comes twice, and the caller keeps one row per id."""
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    page = 1
+    while True:
+        data = _call(node, "get", f"/v1/capabilities?source_type=ai-function&per_page={_LIST_PAGE}" + (f"&page={page}" if page > 1 else ""))
+        got = data.get("capabilities", []) if isinstance(data, dict) else (data or [])
+        new = {str(r.get("id")) for r in got if isinstance(r, dict)} - seen
+        rows.extend(got)
+        seen |= new
+        # A short page is the last one, and a page that brings nothing new ends a list that repeats.
+        if len(got) < _LIST_PAGE or not new:
+            return rows
+        page += 1
 
 
 def function_tools(
@@ -191,13 +313,15 @@ def function_tools(
     """
     call_kwargs: dict[str, Any] = {k: v for k, v in {"agent_name": agent_name, "node_url": node_url, "agent_token": agent_token, "session": session}.items() if v is not None}
     rows = functions_data
+    token = agent_token or ""
     if rows is None:
         node = _node(**call_kwargs)
-        data = _call(node, "get", "/v1/capabilities?source_type=ai-function&per_page=100")
-        rows = data.get("capabilities", []) if isinstance(data, dict) else (data or [])
+        token = node.token
+        rows = _read_named(node, only) if only is not None else _read_all(node)
     by_id = {str(r.get("id")): r for r in rows if isinstance(r, dict) and str(r.get("id", "")).startswith("aifn:")}
     wanted = only if only is not None else list(by_id)
     missing = [f for f in wanted if f not in by_id]
     if missing:
         raise DecideRefused("NOT_FOUND", f"No AI function this agent may call: {', '.join(missing)}. aimeat_capabilities_list {{ source_type: 'ai-function' }} lists the ones it may.", status=404)
-    return [_make_tool(by_id[f], call_kwargs, on_call) for f in wanted]
+    names = _tool_names(wanted, _own_owner(agent_name, token, token_given=agent_token is not None))
+    return [_make_tool(by_id[f], names[f], call_kwargs, on_call) for f in wanted]

@@ -124,6 +124,68 @@ def test_answers_from_dm_only_fetches_for_answer_wakes():
     assert got is not None and got["answers"]["q1"]["selected"] == ["a"]
 
 
+# ── whose answer, and which one: the node's own order is newest first ────────────────────────────
+
+
+def _answer(mid, sender, at, pick, question="q"):
+    return {"id": mid, "senderGhii": sender, "createdAt": at,
+            "interactive": {"role": "answers", "answersFor": question, "answers": {"q1": {"selected": [pick]}}}}
+
+
+def _thread(*messages):
+    return _FakeApi(get_resp=_Resp(200, {"data": {"messages": list(messages)}}))
+
+
+def test_the_newest_answer_wins_in_the_order_the_node_sends():
+    api = _thread(
+        _answer("a2", "bob@node", "2026-12-26T10:05:00.000Z", "no"),
+        _answer("a1", "bob@node", "2026-12-26T10:00:00.000Z", "yes"),
+    )
+    got = read_answers(api, "c1")
+    assert (got["message_id"], got["answers"]["q1"]["selected"]) == ("a2", ["no"])
+
+
+def test_the_newest_answer_is_read_by_time_and_not_by_text():
+    # The same instant written in two ways, and a later one with another offset.
+    api = _thread(
+        _answer("a1", "bob@node", "2026-12-26T10:00:00Z", "yes"),
+        _answer("a3", "bob@node", "2026-12-26T09:30:00-01:00", "no"),
+        _answer("a2", "bob@node", "2026-12-26T10:00:00.000Z", "yes"),
+    )
+    assert read_answers(api, "c1")["message_id"] == "a3"
+
+
+def test_an_answer_says_who_gave_it_and_one_person_s_answer_can_be_asked_for():
+    api = _thread(
+        _answer("a2", "carol@node", "2026-12-26T10:05:00.000Z", "no"),
+        _answer("a1", "bob@node", "2026-12-26T10:00:00.000Z", "yes"),
+    )
+    anybody = read_answers(api, "c1")
+    assert (anybody["message_id"], anybody["answered_by"]) == ("a2", "carol@node")
+    bob = read_answers(api, "c1", answered_by="bob@node")
+    assert (bob["message_id"], bob["answered_by"]) == ("a1", "bob@node")
+    assert read_answers(api, "c1", answered_by="dave@node") is None
+
+
+def test_an_answers_wake_gives_the_answer_it_came_with():
+    api = _thread(
+        _answer("a2", "carol@node", "2026-12-26T10:05:00.000Z", "no"),
+        _answer("a1", "bob@node", "2026-12-26T10:00:00.000Z", "yes"),
+    )
+    event = {"interactive": "answers", "conversationId": "c1", "id": "a1", "senderGhii": "bob@node"}
+    got = answers_from_dm(api, event)
+    assert (got["message_id"], got["answered_by"]) == ("a1", "bob@node")
+    # The message is not on the page: the sender's newest one there, never somebody else's.
+    assert answers_from_dm(api, {**event, "id": "gone"})["message_id"] == "a1"
+    assert answers_from_dm(api, {**event, "id": "gone", "senderGhii": "dave@node"}) is None
+
+
+def test_ask_in_a_group_returns_the_ids_of_the_group_answer():
+    api = _FakeApi(post_resp=_Resp(201, {"data": {"message_id": "m7", "conversation_id": "g1", "participants": []}}))
+    out = ask(api, "g1", [build_question("q", "p", ["a"])], conversation_id="g1")
+    assert (out["message_id"], out["conversation_id"]) == ("m7", "g1")
+
+
 # ── open_group: the node's GroupCreateSchema (subject 1..200 after trim, a non-blank body) ──────
 
 

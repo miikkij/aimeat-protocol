@@ -26,7 +26,8 @@ while ($true) {
     $startTs = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
     $env:AIMEAT_AGENT_NAME = $AgentName
-    $proc = Start-Process -FilePath $Python -ArgumentList $CrewScript -NoNewWindow -PassThru -Wait
+    # Start-Process adds no quotation marks of its own, so a path with a space would reach Python in parts.
+    $proc = Start-Process -FilePath $Python -ArgumentList ('"{0}"' -f $CrewScript.Trim('"')) -NoNewWindow -PassThru -Wait
     $exitCode = $proc.ExitCode
 
     $endTs = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()

@@ -8,6 +8,36 @@ What each release gives you as a user of the package. Releases up to 0.27.1 are 
 - **A rule you judge offline asks a person when one answer came without a certainty.** `evaluate_rule`
   could say `act` when only some of the answers that have a threshold told how sure the model was.
   It now says `ask`, as the node does. Rules whose answers all have a certainty act as before.
+- **A running crew finds the local serve daemon after a restart.** `aimeat connect serve` takes a new
+  port at each start. A crew kept the port it read at its own start, so after a restart it got no more
+  work until you started it again, and it went on calling the old port. It now reads the address from
+  `serve.json` before each call. While no daemon runs, the crew sends nothing, says so once and
+  waits. `ServeClient` and the usage reports do the same.
+- **You can make a `node_llm()` once and keep it.** It kept the daemon's address, or the stored token,
+  from when it was made. It now asks for both before each call. While its daemon does not run, the
+  call raises `AiUnreachable`, and a stored token that has expired is not sent. An address or a token
+  you give yourself, as an argument or in the environment, stays as you gave it.
+- **One task that fails to start does not stop the others.** When your `build_crew` or
+  `propose_todos` raised an error, the daemon ended its round there and did not reach the work
+  behind that task. Now that task fails with its reason and the round goes on. An inbox message
+  whose run fails is tried three times in one run of the daemon, not in every round, and it stays
+  in the inbox.
+- **`read_answers` gives the newest answer and says who gave it.** It gave the oldest one. The result
+  has `answered_by`, and `read_answers(..., answered_by="alice@node")` takes only that person's
+  answers. In a group anybody's answer is accepted, as before. `ask()` into a group now returns the
+  ids that `read_answers` needs.
+- **A direct message that your AIMEAT holds back says so in its task.** The crew got an empty text.
+  The task now has the node's `content_risk` mark and says in words what it means.
+- **Each function tool says whose function it is.** Two functions with the same name got the same tool
+  name, and the model could not tell them apart. The description now starts with the owner's
+  name, the second function of a name is called `call_<owner>_<name>`, and your own function keeps the
+  short name. A function you name by its id is found also when you have more than one page of them.
+- **The local log of model decisions is private.** `.aimeat/` and the log in it can be read only by
+  you on Linux and macOS, also when they exist already, and `.aimeat/.gitignore` keeps the folder
+  out of git.
+- **On Windows the package starts the installed `aimeat`**, also when the current folder has a file of
+  that name.
+- **`examples/watchdog.ps1` starts a crew script whose path has a space in it.**
 
 ## 0.45.3 - 2026-12-21
 
