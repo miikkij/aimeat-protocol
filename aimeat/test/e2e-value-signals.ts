@@ -13,9 +13,11 @@
  *   organism is measured from its own workspace rows (`reports.measure.<organism>.<id>`, the report's
  *   `measures`), a broken or unplaceable measure says why, and a member reads no measure.
  *   A member reads, and subscribes to, the report of a workspace they may read, and of no other.
- * @structure v01..v14 in order; each later test reads what the earlier ones made.
+ * @structure v01..v17 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=value-signals
  * @version-history
+ *   v1.4.0 — 2026-12-26 — v17: an admin who is not an owner gets the organism report they subscribe
+ *     to for themselves; a wider list is skipped as `admin-to-self-only` (security review U5 decision 1, C3).
  *   v1.3.0 — 2026-11-20 — v14: a member's workspace report.
  *   v1.2.0 — 2026-11-20 — v12 and v13: an organism's own measures.
  *   v1.1.0 — 2026-11-20 — v10 and v11: report subscriptions, the send and the refusal (phase 4).
@@ -305,6 +307,34 @@ await test('v16 per member only when a creator turns it on, and every member is 
     assert(told?.on === true && typeof told.yours?.produced === 'number', `the member is told it is on, with his own numbers: ${JSON.stringify(told)}`);
     // A workspace report never carries per-member rows, whoever asks.
     assert((await json(`/v1/organisms/${teamId}/value?ws=open`, { headers: auth(alice.token) })).body.data.by_member === undefined, 'no per-member rows on a workspace report');
+});
+
+await test('v17 an admin who is not an owner gets the organism\'s report; who else gets it stays the owners\' choice', async () => {
+    const dave = await registerOwner(BASE, `vdave${stamp}`);
+    const added = await json(`/v1/organisms/${teamId}/members`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ghii: dave.name, role: 'admin' }) });
+    assert(added.status === 201, `alice makes dave an admin: ${added.status} ${JSON.stringify(added.body).slice(0, 200)}`);
+    const asAdmin = await json(`/v1/organisms/${teamId}/value`, { headers: auth(dave.token) });
+    assert(asAdmin.status === 200, `the admin reads the organism's report: ${asAdmin.status}`);
+    const mine = 'reports.sub.team-for-me';
+    const wide = 'reports.sub.team-for-owners';
+    for (const [key, recipients] of [[mine, 'me'], [wide, 'owners']] as const) {
+        const w = await json('/v1/memory', {
+            method: 'POST', headers: auth(dave.token),
+            body: JSON.stringify({ key, value: { name: `Team ${recipients}`, scope: 'organism', orgId: teamId, recipients, cadence: 'cron', cron: '* * * * *', contents: ['value'] } }),
+        });
+        assert(w.status === 201, `dave writes ${key}: ${w.status}`);
+    }
+    const aliceBefore = (await reportsTo(alice)).length;
+    const bobBefore = (await reportsTo(bob)).length;
+    const run = await runSubscriptions();
+    assert(run.status === 200, `the job runs: ${run.status}`);
+    const sent = await record(dave, mine);
+    assert(typeof sent.lastSentAt === 'string' && sent.lastSkip === undefined, `the admin's own subscription went out: ${JSON.stringify(sent)}`);
+    const got = await reportsTo(dave);
+    assert(got.length === 1 && Number(got[0].i18n.vars.made) >= 1, `dave receives one organism report with what AI made: ${JSON.stringify(got).slice(0, 300)}`);
+    const skipped = await record(dave, wide);
+    assert(skipped.lastSkip === 'admin-to-self-only' && skipped.lastSentAt === undefined, `the wider one says why, truthfully: ${JSON.stringify(skipped)}`);
+    assert((await reportsTo(alice)).length === aliceBefore && (await reportsTo(bob)).length === bobBefore, 'no owner and no member receives the admin\'s wider subscription');
 });
 
 finish();

@@ -21,6 +21,8 @@
  * @structure x · subOf · whenWords · scopeWords · stateOf · ReportsTab (default)
  * @usage registered in profile.js TABS as id 'reports', listed in the Business group of SIDEBAR_GROUPS.
  * @version-history
+ *   v1.4.1 — 2026-12-26 — The skip code `admin-to-self-only` is worded: an admin who is not an owner
+ *     named recipients other than themselves (security review U5 decision 1, C3).
  *   v1.4.0 — 2026-12-05 — Sections 02 (the month's benefit report, the monthly subscription on one
  *     press) and 03 (where the time saved is counted from: goals' baselines and the default minutes
  *     per kind of result, with change, remove and set); a report's contents name `time` too (the
@@ -65,7 +67,7 @@ const PREFIX = 'reports.sub.';
 const MONTHLY = 'monthly-benefit';
 const CONTENTS = ['value', 'data', 'rhythm', 'goals', 'measures', 'time'];
 const enc = encodeURIComponent;
-const SKIPS = ['nothing', 'not-operator', 'organism-gone', 'not-organism-owner', 'no-workspace-read', 'invalid'];
+const SKIPS = ['nothing', 'not-operator', 'organism-gone', 'not-organism-owner', 'admin-to-self-only', 'no-workspace-read', 'invalid'];
 
 /** A memory row as the page reads a subscription; the scheduler checks the same record again at every send. */
 function subOf(row) {

@@ -218,6 +218,7 @@
   "reports.skip.not-operator": "No enviado: ya no eres operador.",
   "reports.skip.organism-gone": "No enviado: el lugar compartido ya no existe.",
   "reports.skip.not-organism-owner": "No enviado: ya no eres quien creó el lugar compartido ni uno de sus administradores.",
+  "reports.skip.admin-to-self-only": "No enviado: como administrador, solo puedes enviarte este informe a ti. Solo los propietarios del lugar compartido pueden enviarlo a otras personas.",
   "reports.skip.no-workspace-read": "No enviado: ya no puedes leer este espacio de trabajo.",
   "reports.skip.invalid": "No enviado: el programador no puede leer este registro ({detail}). Pide a tu IA que lo corrija.",
   "reports.pause": "Pausar",

@@ -218,6 +218,7 @@
   "reports.skip.not-operator": "Ei lähtenyt: et ole enää operaattori.",
   "reports.skip.organism-gone": "Ei lähtenyt: yhteistä paikkaa ei enää ole.",
   "reports.skip.not-organism-owner": "Ei lähtenyt: et ole enää yhteisen paikan luoja tai ylläpitäjä.",
+  "reports.skip.admin-to-self-only": "Ei lähtenyt: ylläpitäjänä voit lähettää tämän raportin vain itsellesi. Muille sen voivat lähettää vain yhteisen paikan omistajat.",
   "reports.skip.no-workspace-read": "Ei lähtenyt: et voi enää lukea tätä työtilaa.",
   "reports.skip.invalid": "Ei lähtenyt: ajastin ei pysty lukemaan tätä tietuetta ({detail}). Pyydä tekoälyäsi korjaamaan se.",
   "reports.pause": "Keskeytä",

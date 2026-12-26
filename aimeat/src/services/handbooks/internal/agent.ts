@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-26 — Report subscriptions: an organism admin who is not an owner takes the report for themselves only
+ *     (security review U5, decision 1).
  *   2026-12-25 — Connected accounts: aimeat_connection_waiting (security review, decisions of portions 53 and 54).
  *   2026-12-24 — Deleting the account: aimeat_account_delete tells what would happen and gives the page.
  *   2026-12-24 — The classification paragraph moved unchanged to agent-classification.ts (the 800-line limit).
@@ -559,7 +561,8 @@ contents: [value | data | rhythm | goals | measures | time], paused? }. Contents
 saved, and where it comes from, to an own report. For the monthly benefit report write
 \`reports.sub.monthly-benefit\` { preset: "monthly-benefit" }: the person's own report on the first of the month
 with what AI made and the time saved (\`name\`, \`hour\` and \`monthDay\` may be given). An own report goes to the person only; an organism
-report needs the person to be its creator or an admin; a workspace report too, except that a member who
+report needs the person to be its creator or an admin, and an admin who is not an owner takes it for
+themselves only (recipients me); a workspace report too, except that a member who
 may read the workspace takes its report for themselves (recipients me); a node report needs an operator and
 goes to them or to every operator. AIMEAT checks the right at every send, sends nothing for an empty
 period, and writes \`lastSentAt\`, or \`lastSkip\` with the reason, into the record; read those when the

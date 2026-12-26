@@ -11,8 +11,8 @@
  *
  *   WHO MAY SEND WHAT, decided at every send and not at the write, because a role can end after the
  *   record was written: `own` goes to its writer only; `workspace` and `organism` need the writer to be
- *   the organism's creator or an admin, and go to the writer, the organism's owners or every active
- *   member; a member who may read a workspace takes that workspace's report for themselves only; `node` needs the writer to be an operator, and goes to the writer or every operator. A
+ *   the organism's creator or an admin; an owner sends them to the writer, the organism's owners or
+ *   every active member, an admin who is not an owner to themselves only; a member who may read a workspace takes that workspace's report for themselves only; `node` needs the writer to be an operator, and goes to the writer or every operator. A
  *   subscription that no longer holds is skipped and says why in `lastSkip`, which the Reports page
  *   shows. A report with nothing in it is not sent: a report that says nothing teaches its reader to
  *   skip it.
@@ -32,6 +32,10 @@
  *   MIN_CRON_GAP_MS · MAX_SUBSCRIPTIONS_PER_WRITER · isDue · windowOf · recipientsOf · ReportMemo ·
  *   buildReport · runReportSubscriptions
  * @version-history
+ *   v1.3.3 — 2026-12-26 — An active organism admin who is not an owner sends an organism or workspace
+ *     report to themselves; a wider list is skipped as `admin-to-self-only`, not as
+ *     `not-organism-owner`, which told the admin they had lost the role (security review U5
+ *     decision 1, C3).
  *   v1.3.2 — 2026-12-26 — A report is stored only for a reader with an account on this node at the send
  *     (`accountSince` of notify; security review portion 80).
  *   v1.3.1 — 2026-12-23 — A cron cadence's next time is looked for in the next 50 years only
@@ -58,7 +62,7 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
-import { canReadWorkspace } from '../access-guard.js';
+import { canReadWorkspace, isOrgManager } from '../access-guard.js';
 import { readValueReport } from '../value/report.js';
 import { readDataReport } from '../value/data-report.js';
 import { readUsageRhythm } from '../value/usage-rhythm.js';
@@ -122,6 +126,8 @@ export const SKIP = {
   notOperator: 'not-operator',
   organismGone: 'organism-gone',
   notOrganismOwner: 'not-organism-owner',
+  /** An admin who is not an owner named recipients other than themselves. */
+  adminToSelfOnly: 'admin-to-self-only',
   noWorkspaceRead: 'no-workspace-read',
   invalid: 'invalid',
 } as const;
@@ -230,6 +236,11 @@ export async function recipientsOf(storage: Storage, config: AimeatConfig, write
   if (!org) return { ok: false, reason: SKIP.organismGone };
   const owners = organismOwners(org);
   if (!owners.includes(name)) {
+    // An active admin reads the organism's and every workspace's report (GET /v1/organisms/:id/value),
+    // so the report goes to them. Who else receives it stays the owners' choice.
+    if (await isOrgManager(storage, sub.orgId!, name)) {
+      return sub.recipients === 'me' ? { ok: true, to: [writerGhii] } : { ok: false, reason: SKIP.adminToSelfOnly };
+    }
     // A member who may read the workspace takes its report for themselves: its sums say nothing the
     // workspace does not already show them. Anything wider is the organism's creators' and admins'.
     if (sub.scope === 'workspace' && sub.recipients === 'me') {

@@ -8,6 +8,8 @@
  *   report; a report with nothing in it is not sent; one with something is sent once and stamped.
  * @usage pnpm exec vitest run test/unit/report-subscriptions.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-26 — An organism admin who is not an owner sends an organism or workspace report
+ *     to themselves; a wider list is skipped as `admin-to-self-only` (security review U5 decision 1, C3).
  *   v1.2.0 — 2026-12-05 — The preset monthly-benefit and the contents `time`: the four wordings and their locale keys.
  *   v1.1.0 — 2026-11-20 — lastSkip as a code, said once; an invalid record says why; organism measures parse.
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 4).
@@ -180,7 +182,64 @@ describe('sending', () => {
   });
 });
 
+describe('an organism admin who is not an owner', () => {
+  let storage: Storage;
+  const ORG = 'org-admin-sub';
+  const DAVE = `dave@${NODE}`;
+  const CAROL = `carol@${NODE}`;
+  const at = '2026-11-23T08:00:00.000Z';
+  beforeAll(async () => {
+    storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' });
+    await storage.createOrganism({
+      id: ORG, name: 'Place', description: 'x', type: 'project', interests: [], creatorGhii: 'alice', createdBy: 'alice', owners: ['alice'],
+      admins: ['dave'], members: ['alice', 'dave', 'carol', 'erin'], agentGaiis: [], boardId: `b-${ORG}`, joinPolicy: 'invite_only', maxMembers: 10, visibility: 'private',
+      moderationConfig: { flagsEnabled: false, autoHideThreshold: 5, appealsEnabled: false },
+      memoryNamespace: `organism.${ORG}`, createdAt: at, updatedAt: at,
+    } as never);
+    const member = (ghii: string, role: string, status = 'active') => storage.createMembership({ id: `m-${ghii}`, organismId: ORG, ghii, role, status, joinedAt: at } as never);
+    await member('alice', 'creator');
+    await member('dave', 'admin');
+    await member('carol', 'member');
+    await member('erin', 'admin', 'banned');
+  });
+
+  it('sends an organism or workspace report to themselves, as the value route lets them read it', async () => {
+    expect(await recipientsOf(storage, config, DAVE, sub({ scope: 'organism', orgId: ORG, recipients: 'me' }))).toEqual({ ok: true, to: [DAVE] });
+    expect(await recipientsOf(storage, config, DAVE, sub({ scope: 'workspace', orgId: ORG, wsId: 'deals', recipients: 'me' }))).toEqual({ ok: true, to: [DAVE] });
+  });
+
+  it('a list wider than themselves stays the owners\' choice, and says so with its own code', async () => {
+    for (const recipients of ['owners', 'members'] as const) {
+      expect(await recipientsOf(storage, config, DAVE, sub({ scope: 'organism', orgId: ORG, recipients }))).toEqual({ ok: false, reason: 'admin-to-self-only' });
+    }
+  });
+
+  it('a plain member and an admin no longer active send nothing for the organism, as before', async () => {
+    expect(await recipientsOf(storage, config, CAROL, sub({ scope: 'organism', orgId: ORG, recipients: 'me' }))).toEqual({ ok: false, reason: 'not-organism-owner' });
+    expect(await recipientsOf(storage, config, `erin@${NODE}`, sub({ scope: 'organism', orgId: ORG, recipients: 'me' }))).toEqual({ ok: false, reason: 'not-organism-owner' });
+  });
+
+  it('the run stamps the admin\'s wider subscription with the new code and sends no notice', async () => {
+    const key = `${SUBSCRIPTION_PREFIX}team`;
+    await storage.setMemory({
+      key, ownerGaii: DAVE, value: { name: 'Team', scope: 'organism', orgId: ORG, recipients: 'members', cadence: 'daily', contents: ['value'] },
+      visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at,
+    });
+    expect(await runReportSubscriptions(storage, config, new Date(at))).toBe(0);
+    expect((await storage.getMemory(DAVE, key))!.value).toMatchObject({ lastSkip: 'admin-to-self-only' });
+  });
+});
+
 describe('the locale has every wording the report can send', () => {
+  it('every skip code the scheduler stores is worded in each language', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { SKIP } = await import('../../src/services/reports/subscriptions.js');
+    for (const tag of ['en', 'fi', 'es']) {
+      const locale = JSON.parse(readFileSync(new URL(`../../locales/${tag}.json`, import.meta.url), 'utf8')) as Record<string, unknown>;
+      for (const code of Object.values(SKIP)) expect(typeof locale[`reports.skip.${code}`], `${tag} ${code}`).toBe('string');
+    }
+  });
+
   it('title and body for each of the four time wordings, in each language', async () => {
     const { readFileSync } = await import('node:fs');
     for (const tag of ['en', 'fi', 'es']) {
