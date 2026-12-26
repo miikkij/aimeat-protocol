@@ -10,6 +10,7 @@
  *   id, bob's list holds alice's late answer, and the picture of a record in workspace A is deleted
  *   while workspace B is open.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A save or a deletion that is answered after the next person signed in.
  *   v1.0.1 — 2026-12-26 — The page's language is given: a machine in another language answered its own words.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 56).
  */
@@ -347,6 +348,69 @@ describe('get() and the seed the app\'s maker ships', () => {
         vi.resetModules();
         expect(await read({ owner: 'bob', ghii: 'bob@node-1', jwt: 'j', fetch: none })).toBeNull();
         expect((globalThis as any).fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('a write that is answered after the next person signed in', () => {
+    const own = (items: Record<string, any>): Record<string, Entry> => ({ 'market.offer': { value: { items }, visibility: 'owner', version: 1 } });
+    const things = (m: any) => m.offer.items().map((r: any) => r.thing).sort();
+    const start = async (opts?: { rule?: boolean }) => {
+        node = { 'bob@node-1': own({ b1: { thing: 'Pay of the director' } }), 'carol@node-1': own({ c1: { thing: 'Tent' } }) };
+        const m = await model(offer('mine'));
+        if (opts?.rule) m.offer.rule(() => null);
+        await m.offer.load();
+        return m;
+    };
+    const writes: [string, (m: any) => Promise<any>][] = [
+        ['a new record', (m) => m.offer.save({ thing: 'Secret plan' })],
+        ['a changed record', (m) => m.offer.save({ id: 'b1', thing: 'Pay of everybody' })],
+        ['a deletion', (m) => m.offer.remove('b1')],
+    ];
+
+    it.each([false, true].flatMap((rule) => writes.map(([what, run]) => [what, rule, run] as const)))('%s (a rule: %s) shows the next person their own records alone', async (_what, rule, run) => {
+        const m = await start({ rule });
+        const release = hold((who, path) => who === 'bob@node-1' && path.includes('market.offer'));
+        const writing = run(m).catch(() => null);
+        await settle();
+        signIn('carol');
+        await settle();
+        expect(things(m)).toEqual(['Tent']);
+        release();
+        await writing;
+        await settle();
+        expect(things(m)).toEqual(['Tent']);
+        expect(patches.filter((p) => p.who === 'carol@node-1')).toEqual([]);
+        expect(node['carol@node-1']!['market.offer']!.value.items).toEqual({ c1: { thing: 'Tent' } });
+    });
+
+    it('a team record saved on a version that had changed is not saved again as the next person', async () => {
+        const team: Record<string, any> = { t1: { thing: 'plan', price: 1 } };
+        let version = 1;
+        const saved: { who: string; value: any }[] = [];
+        let release = () => {};
+        let wait: Promise<void> | null = null;
+        organism = {
+            recall: async () => ({ orgId: 'o', wsId: 'A' }),
+            read: async () => ({ spaces: [{ namespace: 'offer', items: Object.entries(team).map(([id, v]) => ({ id, latest: { ...v, _version: version } })) }] }),
+            publishRecords: async (_o: string, _w: string, _k: string, recs: any[], expected: any) => {
+                const stale = expected[recs[0].id] !== version;
+                if (!stale) saved.push({ who: session.ghii, value: recs[0].value });
+                if (wait) await wait;
+                return { results: [stale ? { id: recs[0].id, ok: false, code: 'VERSION_CONFLICT' } : { id: recs[0].id, ok: true }] };
+            },
+        };
+        const m = await model(offer('team'));
+        await m.offer.load();
+        version = 2;
+        wait = new Promise<void>((r) => { release = r; });
+        const how = m.offer.save({ id: 't1', thing: 'new plan' }).then(() => 'saved', (e: any) => e.code);
+        await settle();
+        signIn('carol');
+        await settle();
+        release();
+        expect(await how).toBe('RECORD_CHANGED');
+        expect(saved).toEqual([]);
+        expect(things(m)).toEqual(['plan']);
     });
 });
 

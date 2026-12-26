@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:bb97d6f2844478029da63b91"
+      "digest": "sha256:3d32cfe0c0c2c60a6a371950"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-26",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:c926d1de664f53dacfa84073"
+      "digest": "sha256:fb4c957adae1ba3f29907593"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-26",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:67e18987e6940e2c9fcf560b"
+      "digest": "sha256:17ef38bb7a0880c9878d2e7e"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-26",
@@ -996,11 +996,11 @@
     },
     "6. Organisms, workspaces and knowledge": {
       "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "44f8583d1ae0c280",
-      "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "30af78be8d5ac4c0",
+      "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "7240964c6d10bc19",
       "aimeat/src/routes/organisms/membership.ts": "bcce33a2dcee9ebb",
-      "aimeat/src/routes/organisms/workspace-rows.ts": "d4edfefbc30d9299",
+      "aimeat/src/routes/organisms/workspace-rows.ts": "b4735988cee693d2",
       "aimeat/src/routes/organisms/intake.ts": "33118db80b8218a7",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4328bcf908e5cc5e",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d",
@@ -1009,11 +1009,12 @@
       "aimeat/src/services/workspace/share-input.ts": "704c313c49d49621",
       "aimeat/src/services/organism/approvals.ts": "1496e355ec83fe8d",
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "040edf568ceca6d6",
-      "aimeat/src/services/workspace-rows/row-quota.ts": "0d3840d573e39a53",
+      "aimeat/src/services/workspace-rows/row-quota.ts": "1fcd26cab27d14fe",
+      "aimeat/src/services/workspace-rows/row-retention.ts": "e4658a9ce94fbde1",
       "aimeat/src/services/workspace-rows/row-revisions.ts": "d3124c97d7f603e1",
       "aimeat/src/services/workspace-rows/row-risk.ts": "2fb50cc84c36d2aa",
       "aimeat/src/services/workspace-rows/row-schema.ts": "c8a64f7c54e77b0d",
-      "aimeat/src/services/workspace-rows/row-service.ts": "218d21d4c6e31dc7",
+      "aimeat/src/services/workspace-rows/row-service.ts": "db339cc459c920f5",
       "aimeat/src/services/workspace-rows/row-space.ts": "bbcfc29e1cc0a741",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",
@@ -1157,7 +1158,7 @@
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "ed61b150e5d16929",
       "aimeat/src/data/library-packs/guide-openings.ts": "35ebba6c7ad63edf",
-      "aimeat/src/data/library-packs/guide-sections.ts": "c5dca1a8314de60d",
+      "aimeat/src/data/library-packs/guide-sections.ts": "13295b2f7aa92e2b",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
       "aimeat/src/data/library-packs/sdk-ai.ts": "acf7a3f062c58a89",
@@ -1175,12 +1176,12 @@
       "aimeat/src/data/library-packs/sdk-picture.ts": "efdaef4af067a119",
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
-      "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "65978539325d0925",
+      "aimeat/src/data/library-packs/sdk-rows.ts": "07dbf85a682cc9e9",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "4d00a8159ff90d75",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",
-      "aimeat/src/data/library-packs/sdk.ts": "3faddf440fd70e96",
+      "aimeat/src/data/library-packs/sdk.ts": "dd91fadae93f47bd",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
@@ -1263,7 +1264,7 @@
       "aimeat/src/tool-catalog/definitions/moderation.ts": "349c3f0c583be447"
     },
     "14. Economy, marketplace and payments": {
-      "aimeat/src/tool-catalog/definitions/commerce.ts": "9d2ca0d16d13afa3",
+      "aimeat/src/tool-catalog/definitions/commerce.ts": "bbc79bf7fa202d50",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "b0723a5f3d4acaa3",
       "aimeat/src/routes/commerce-webhooks.ts": "fabe74746108eb66",
       "aimeat/src/services/morsel.ts": "208cfa9ce54beaca",

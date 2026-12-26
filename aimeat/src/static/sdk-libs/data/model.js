@@ -30,6 +30,8 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.4.1 — 2026-12-26 — An answer to a save or a deletion that comes after another person signed in, or after another
+ *     workspace was opened, does not change what the page shows now, and link() stops there.
  *   v1.4.0 — 2026-12-25 — extend(): fields and choices the app's own settings add while it runs. The app's `save` is
  *     told what changed and which step it takes, and a refusal may name the fields it still needs. A later extend() adds
  *     to the earlier ones; extend({}) takes them all back.
@@ -111,6 +113,19 @@ export class Collection {
     this.again = false;
     /** One more each time a person leaves the page: a view knows by it that its choice is not the next person's. */
     this.left = 0;
+    /** One more each time another person or another workspace is read. */
+    this.turn = 0;
+  }
+
+  /**
+   * @private Asked before a write. The answer says whether the page still shows the same person's records of the
+   * same workspace: when it does not, what the write answered is not put on the page.
+   * @returns {() => boolean}
+   */
+  sameTurn() {
+    const turn = this.turn;
+    const who = myName();
+    return () => this.turn === turn && myName() === who;
   }
 
   /** The person who used the page is gone, and what the page noted for them goes too. Called by the model only. */
@@ -415,7 +430,9 @@ export class Collection {
     const old = this.stored.get(id);
     const whole = applyPatch(old || {}, change.patch);
     const about = { patch: wholeMoney(this.fields, change.patch, whole), before: old || null, move: takenMove(this, old ? toView(old, this.fields) : null, change.next) };
+    const here = this.sameTurn();
     const answer = await this.byServer(this.store.save(id, change.patch, whole, !old, about));
+    if (!here()) return Object.assign({}, change.next);
     // Server code that does not say what it stored may have changed more than was sent, so all is read again.
     if (this.byApp && !(answer && typeof answer === 'object' && answer.id)) {
       await this.model.reload();
@@ -485,11 +502,17 @@ export class Collection {
     }
     /** @type {any} */
     let patch = null;
+    /** @type {any} */
+    let next = null;
+    const here = this.sameTurn();
     const rows = await this.byServer(/** @type {any} */ (this.store).guarded(id, (/** @type {any[]} */ now) => {
       if (old && !now.some(function (r) { return String(r.id) === id; })) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
-      patch = this.change(id, asked, now, by).patch;
+      const change = this.change(id, asked, now, by);
+      patch = change.patch;
+      next = change.next;
       return patch;
     }, !!this.asks));
+    if (!here()) return Object.assign({}, next);
     // The newest records came along, so what another device changed is on the screen too.
     this.stored = new Map(rows.map(function (/** @type {any} */ r) { return [String(r.id), r]; }));
     const before = this.stored.get(id);
@@ -529,7 +552,10 @@ export class Collection {
       }
       mine[r.id] = Object.assign({}, raw.was ? { [raw.was]: null } : {}, { [field]: names.get(name) });
     });
+    const here = this.sameTurn();
     await to.putAll(made);
+    // The records were read for somebody else, or in another workspace: they are not written in this one.
+    if (!here()) return 0;
     await this.putAll(mine);
     return Object.keys(mine).length;
   }
@@ -538,8 +564,13 @@ export class Collection {
   async putAll(patches) {
     const ids = Object.keys(patches);
     if (!ids.length) return;
+    const here = this.sameTurn();
     if (this.store.saveAll) await this.byServer(this.store.saveAll(patches));
-    else for (const id of ids) await this.byServer(this.store.save(id, patches[id], applyPatch(this.stored.get(id) || {}, patches[id]), !this.stored.has(id)));
+    else for (const id of ids) {
+      if (!here()) return;
+      await this.byServer(this.store.save(id, patches[id], applyPatch(this.stored.get(id) || {}, patches[id]), !this.stored.has(id)));
+    }
+    if (!here()) return;
     ids.forEach((id) => { this.stored.set(id, applyPatch(this.stored.get(id) || {}, patches[id])); });
     this.tell();
   }
@@ -614,7 +645,9 @@ export class Collection {
     const id = String(rec && typeof rec === 'object' ? rec.id : rec);
     const old = this.get(id);
     if (!old) return null;
+    const here = this.sameTurn();
     await this.byServer(this.store.remove(id, old));
+    if (!here()) return old;
     this.stored.delete(id);
     this.letGo(old);
     this.tell();
@@ -622,19 +655,7 @@ export class Collection {
   }
 }
 
-/**
- * @typedef {object} ModelOptions  what the app gives for the kinds its own server code keeps
- * @property {Record<string, any>} [stores]  kind → { list, save(rec, isNew, { patch, before, move }), remove(rec), live };
- *   a team kind the app keeps a copy of on the device gives `list` too, and calls load() when the copy changed;
- *   for a team kind the library saves, `complete(rec, before, patch)` → the fields that go with every change, such as who changed it
- * @property {() => Promise<Record<string, any[]>>} [load]  one call that answers every such kind: { loan: [...], item: [...] }
- * @property {(kind: string, rec: any, isNew: boolean, about?: import('./model-stores.js').SaveAbout) => any} [save]
- * @property {(kind: string, rec: any) => any} [remove]
- * @property {Record<string, any>} [refusals]  the server's refusal code → the sentence the person reads,
- *   or `{ field, message, ask }`, which the form shows at that field, or asks the fields `ask` names; also a function of the error
- * @property {Record<string, any>} [pictures]  the storage options a picture is saved with, such as `{ visibility: 'members' }`; the person's own unless said
- * @property {string|string[]} [live]  the live domains that say the records changed, such as "ext:lent-items"
- */
+/** @typedef {import('./model-stores.js').ModelOptions} ModelOptions */
 
 /** @type {any} */
 let made = null;
@@ -742,7 +763,9 @@ export function appModel(data, opts) {
   });
 
   const reload = function (/** @type {(c: Collection) => boolean} */ which) {
-    return Promise.all(collections.filter(which).filter(function (c) { return c.state !== 'idle'; }).map(function (c) {
+    const others = collections.filter(which);
+    others.forEach(function (c) { c.turn += 1; });
+    return Promise.all(others.filter(function (c) { return c.state !== 'idle'; }).map(function (c) {
       c.state = 'loading';
       c.stored = new Map();
       c.tell();

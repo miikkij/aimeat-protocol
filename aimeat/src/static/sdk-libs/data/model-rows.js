@@ -19,6 +19,7 @@
  * @structure rowStore(rows, place, space, opts): Store
  * @usage const store = rowStore(AIMEAT.rows, place, 'crm.rows.contact', { at: 'day', days: 90 });
  * @version-history
+ *   v1.2.1 — 2026-12-26 — A save that began for one person is not tried again as the next one on the page.
  *   v1.2.0 — 2026-12-26 — What one person read is not shown to the next person on the page, an answer that comes
  *     after another workspace was opened is asked again, and a save opened in the one is refused in the other.
  *   v1.1.0 — 2026-12-25 — `gone`: the field with which a shared table marks a deleted row. A deletion the
@@ -138,11 +139,12 @@ export function rowStore(rows, place, space, opts) {
 
   /** Try on what is known, and again on the newest when the row had changed. @template T @param {(w: any) => Promise<T>} step @returns {Promise<T>} */
   const onNewest = async function (step) {
+    const who = accountNow();
     const w = await place.where();
     if (!isOf(nameOf(w))) await read(true);
     for (let n = 1; ; n++) {
-      // Another workspace was opened while this read: its rows are not what the save is made on.
-      if (!isOf(nameOf(w))) throw Object.assign(new Error(say('moved')), { code: 'RECORD_CHANGED' });
+      // Another workspace was opened or another person signed in while this read: the save is not theirs.
+      if (!isOf(nameOf(w)) || accountNow() !== who) throw Object.assign(new Error(say('moved')), { code: 'RECORD_CHANGED' });
       try { return await step(w); } catch (e) {
         if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;
         // A row deleted for good tells no change, so the last tries read everything.
