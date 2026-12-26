@@ -19,7 +19,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-retention
 
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 
 async function registerAndToken(name: string): Promise<string> {
     return (await registerOwner(BASE, name)).token;
@@ -42,7 +42,7 @@ async function versionKeys(base: string): Promise<string[]> {
 }
 async function writeMem(key: string, value: unknown): Promise<void> {
     const r = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key, value, visibility: 'private' }) });
-    assert(r.status === 201 || r.status === 200, `write ${key}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    expectStored(r, `write ${key}`);
 }
 async function publish(namespace: string, id: string): Promise<any> {
     const r = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(), body: JSON.stringify({ ws: WS, namespace, id }) });

@@ -48,7 +48,7 @@
  *   v1.0.0 -- 2026-12-20 -- Initial (wish-crew-valikot-vain-koneelle-jolla-crewaimeat-ajaa-agenttia).
  */
 import { WebSocket } from 'ws';
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, expectStored, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
@@ -273,7 +273,7 @@ await test('the computer list says which computer runs crew definitions', async 
 
 await test('a crew agent proposed for a computer that runs no crews is warned, and one for crewaimeat is not', async () => {
     const onPlain = await propose(`wp${stamp}`, 'Plain laptop');
-    assert(onPlain.status === 201 || onPlain.status === 200, `propose on plain: ${onPlain.status} ${JSON.stringify(onPlain.body?.error)}`);
+    assert(onPlain.status === 201, `propose on plain: ${onPlain.status} ${JSON.stringify(onPlain.body?.error)}`);
     assert(codesOf(onPlain).includes('COMPUTER_RUNS_NO_CREWS'), `warnings: ${JSON.stringify(codesOf(onPlain))}`);
     const onCrew = await propose(`wc${stamp}`, 'Crew server');
     assert(!codesOf(onCrew).includes('COMPUTER_RUNS_NO_CREWS') && !codesOf(onCrew).includes('NO_CREW_COMPUTER'), `warnings on crew: ${JSON.stringify(codesOf(onCrew))}`);
@@ -288,7 +288,7 @@ await test('a crew agent proposed for a computer that runs no crews is warned, a
 
 await test('a computer whose agent lacks agent:write is named as the reason, not "update your connector"', async () => {
     const p = await propose(`nw${stamp}`, 'Narrow computer');
-    assert(p.status === 201 || p.status === 200, `propose: ${p.status} ${JSON.stringify(p.body?.error)}`);
+    assert(p.status === 201, `propose: ${p.status} ${JSON.stringify(p.body?.error)}`);
     const id = p.body.data.proposal.id;
     const ok = await json(`/v1/agents/v2/agent-proposals/${id}/approve`, { method: 'POST', headers: authA, body: JSON.stringify({}) });
     assert(ok.status === 200 && ok.body.data.attached === false, `approve: ${ok.status} ${JSON.stringify(ok.body?.data ?? ok.body?.error)}`);
@@ -335,7 +335,7 @@ const report = (task: string, cost: number) => json('/v1/agents/budget-seat/tele
 
 await test('the Crew read gives the last runs: the runtime\'s tokens and calls, the median, and the ledger\'s price as exact, a floor or unknown', async () => {
     const w = await json('/v1/memory', { method: 'POST', headers: authBudget, body: JSON.stringify({ key: 'agents.budget-seat.statistics.custom.runs', value: rollup, visibility: 'owner' }) });
-    assert(w.status === 201 || w.status === 200, `rollup write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `rollup write: ${w.status} ${JSON.stringify(w.body?.error)}`);
     for (let i = 0; i < 3; i++) assert((await report(`t-new-${stamp}`, 0.01)).status < 300, 'telemetry t-new');
     for (let i = 0; i < 2; i++) assert((await report(`t-mid-${stamp}`, 0.02)).status < 300, 'telemetry t-mid');
     const r = await crewRead('budget-seat');
@@ -404,7 +404,7 @@ const runOf = (n: number, limited?: Record<string, unknown>, left?: number) => (
 const WEB_FULL = { web: { limit: 5, used: 5, refused: 3 } };
 const writeRuns = async (recent: unknown[]) => {
     const w = await json('/v1/memory', { method: 'POST', headers: authLimit, body: JSON.stringify({ key: 'agents.limit-seat.statistics.custom.runs', value: { window_days: 30, updated: '2026-12-22T09:00:00+00:00', recent }, visibility: 'owner' }) });
-    assert(w.status === 201 || w.status === 200, `rollup write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    expectStored(w, 'rollup write');
 };
 const limitNotices = async (auth = authA) => ((await json('/v1/notifications', { headers: auth })).body?.data?.notifications as any[] ?? [])
     .filter(n => n.type === 'agent_tool_limit');

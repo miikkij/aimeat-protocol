@@ -89,7 +89,7 @@ await test('a cortex library that calls an extension gets its edge at install', 
 
 await test('an app gets its edges from its bytes at publish: bare, pinned and declared', async () => {
     const { status, body } = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: APP, content: b64(APP_V1), name: 'Dep app', description: 'uses things', category: 'utility', uses_cortex: ['declared-cx'] }) }));
-    assert(status === 201 || status === 200, `publish ${status}: ${JSON.stringify(body).slice(0, 200)}`);
+    assert(status === 201, `publish ${status}: ${JSON.stringify(body).slice(0, 200)}`);
     const { body: d } = await json(`/v1/dependencies?app=${ownerA}/${APP}`, auth(tokenA));
     const r = d.data.requires;
     const cx = (n: string) => r.cortex.find((c: any) => c.name === n);
@@ -126,7 +126,7 @@ await test('the whole map lists what exists and who uses it', async () => {
 
 await test('a republish replaces the edges; a cortex upsert replaces its own', async () => {
     const { status } = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: APP, content: b64(APP_V2), name: 'Dep app', description: 'uses less', category: 'utility', uses_cortex: [] }) }));
-    assert(status === 201 || status === 200, `republish ${status}`);
+    assert(status === 201, `republish ${status}`);
     const { body: d } = await json(`/v1/dependencies?app=${ownerA}/${APP}`, auth(tokenA));
     assert(d.data.requires.cortex.length === 0, `stale cortex edges survived: ${JSON.stringify(d.data.requires)}`);
     assert(d.data.requires.extensions.length === 1 && d.data.requires.extensions[0].pinned === '1.0.0', `republished extension edge: ${JSON.stringify(d.data.requires)}`);
@@ -138,7 +138,7 @@ await test('a republish replaces the edges; a cortex upsert replaces its own', a
 
 await test('a parked app is counted for a stranger and named only to its owner', async () => {
     const { status } = await json('/v1/apps', auth(tokenB, { method: 'POST', body: JSON.stringify({ filename: PARKED_APP, content: b64(APP_V1), name: 'Parked dep', description: 'private', category: 'utility', parked: true }) }));
-    assert(status === 201 || status === 200, `publish parked ${status}`);
+    assert(status === 201, `publish parked ${status}`);
     const parkedNow = await json(`/v1/apps/${PARKED_APP}`, auth(tokenB, { method: 'PATCH', body: JSON.stringify({ parked: true }) }));
     assert(parkedNow.status === 200, `park ${parkedNow.status}: ${JSON.stringify(parkedNow.body).slice(0, 160)}`);
     const { body: mine } = await json(`/v1/dependencies?extension=${EXT}`, auth(tokenB));
@@ -158,7 +158,7 @@ await test('a parked app is counted for a stranger and named only to its owner',
 await test('a library pack an app includes is an edge too: ?pack=, requires.packs and the pack index used_by', async () => {
     const src = `<!DOCTYPE html><html><head><script src="/v1/libs/aimeat-auth.js"></script><script src="https://example.test/lib/chartjs@4.js"></script></head><body></body></html>`;
     const pub = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: 'dep-pack.html', content: b64(src), name: 'Dep pack app', description: 'includes packs', category: 'utility' }) }));
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
     const { body: d } = await json(`/v1/dependencies?pack=aimeat-auth`, auth(tokenA));
     assert(d.data.pack === 'aimeat-auth' && d.data.used_by.apps.some((a: any) => a.owner === ownerA && a.filename === 'dep-pack.html'), `?pack= used_by: ${JSON.stringify(d.data)}`);
     const { body: r } = await json(`/v1/dependencies?app=${ownerA}/dep-pack.html`, auth(tokenA));
@@ -181,7 +181,7 @@ await test('aimeat-rows and a pack loaded from an inline script are edges, and a
 <script type="module">const su=\`0.12.6\`,cu=\`/lib/ffmpeg-core@\${su}\`;window.loadCore=()=>import(\`\${cu}/ffmpeg-core.js\`);</script>
 <script type="module">window.readPdf=()=>import("/lib/pdfjs@6/pdf.min.mjs");</script></body></html>`;
     const pub = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: 'dep-rows.html', content: b64(src), name: 'Dep rows app', description: 'loads the row library and two packs from inline scripts', category: 'utility' }) }));
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
     const { body: r } = await json(`/v1/dependencies?app=${ownerA}/dep-rows.html`, auth(tokenA));
     const packs = r.data.requires.packs.map((p: any) => p.name).sort();
     assert(packs.join(',') === 'aimeat-auth,aimeat-rows,ffmpeg-core,pdfjs', `requires.packs: ${JSON.stringify(r.data.requires)}`);
@@ -196,7 +196,7 @@ await test('aimeat-rows and a pack loaded from an inline script are edges, and a
     // The failure mode: the names in a paragraph are not a load.
     const prose = `<!DOCTYPE html><html><head><script src="/v1/libs/aimeat-auth.js"></script></head><body><p>This page explains ffmpeg, pdf.js and the aimeat-rows library, and loads none of them.</p></body></html>`;
     const pub2 = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: 'dep-prose.html', content: b64(prose), name: 'Dep prose app', description: 'names libraries in its text only', category: 'utility' }) }));
-    assert(pub2.status === 201 || pub2.status === 200, `publish prose ${pub2.status}: ${JSON.stringify(pub2.body).slice(0, 200)}`);
+    assert(pub2.status === 201, `publish prose ${pub2.status}: ${JSON.stringify(pub2.body).slice(0, 200)}`);
     const { body: r2 } = await json(`/v1/dependencies?app=${ownerA}/dep-prose.html`, auth(tokenA));
     assert(r2.data.requires.packs.map((p: any) => p.name).join(',') === 'aimeat-auth', `a page that loads only auth: ${JSON.stringify(r2.data.requires.packs)}`);
 
@@ -219,7 +219,7 @@ await test('an app that prints by hand is counted under aimeat-print as by hand,
 
     const before = await printPack();
     const pub = await publish(page(''));
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
     const byHand = await printPack();
     assert(byHand.by_hand.apps === before.by_hand.apps + 1 && byHand.by_hand.app_names.includes(mine), `counted as by hand: ${JSON.stringify(byHand.by_hand)}`);
     assert(!byHand.used_by.app_names.includes(mine) && byHand.used_by.apps === before.used_by.apps, `never as a user: ${JSON.stringify(byHand.used_by)}`);
@@ -231,7 +231,7 @@ await test('an app that prints by hand is counted under aimeat-print as by hand,
 
     // The same app with the library loaded is a user, and no longer by hand.
     const again = await publish(page('<script src="/v1/libs/aimeat-print.js"></script>'));
-    assert(again.status === 201 || again.status === 200, `republish ${again.status}`);
+    assert(again.status === 201, `republish ${again.status}`);
     const loaded = await printPack();
     assert(loaded.by_hand.apps === before.by_hand.apps && !loaded.by_hand.app_names.includes(mine), `by hand is gone: ${JSON.stringify(loaded.by_hand)}`);
     assert(loaded.used_by.app_names.includes(mine), `now a user: ${JSON.stringify(loaded.used_by)}`);

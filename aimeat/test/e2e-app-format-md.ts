@@ -96,7 +96,7 @@ assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body.er
 
 await test('1. an app that names its owner\'s extension action publishes, and its manifest says so', async () => {
     const r = await publish(a.token, 'live-md.html', page(meta(`/v1/ext/${EXT}/render`)));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     const list = await json('/v1/apps?own=true&limit=200', auth(a.token));
     const row = (list.body.data?.apps ?? []).find((x: any) => x.filename === 'live-md.html');
     assert(row?.manifest?.formatMd?.extension === EXT && row.manifest.formatMd.action === 'render', `manifest: ${JSON.stringify(row?.manifest?.formatMd ?? list.body.error ?? null)}`);
@@ -125,7 +125,7 @@ await test('4. FAILURE: an action the extension does not have is refused', async
 
 await test('5. FAILURE: an action that throws falls back to the converted page', async () => {
     const r = await publish(a.token, 'broken-md.html', page(meta(`/v1/ext/${EXT}/broken`)));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     const res = await fetch(`${BASE}/v1/apps/${a.name}/broken-md.html?format=md`);
     const text = await res.text();
     assert(res.status === 200 && text.includes('The page body text.'), `fallback: ${res.status} ${text.slice(0, 200)}`);
@@ -164,7 +164,7 @@ assert(inst2.status === 201, `install 2 ${inst2.status}: ${JSON.stringify(inst2.
 const act2 = await json(`/v1/extensions/${EXT2}/activate`, auth(a.token, { method: 'POST', body: '{}' }));
 assert(act2.status === 200, `activate 2 ${act2.status}: ${JSON.stringify(act2.body.error)}`);
 const first = await publish(a.token, DAPP, page(''));
-assert(first.status === 201 || first.status === 200, `publish ${DAPP} ${first.status}: ${JSON.stringify(first.body.error)}`);
+assert(first.status === 201, `publish ${DAPP} ${first.status}: ${JSON.stringify(first.body.error)}`);
 const granted = await grant('publisher');
 assert(granted.status === 200, `grant publisher ${granted.status}: ${JSON.stringify(granted.body.error)}`);
 
@@ -181,7 +181,7 @@ await test('7. FAILURE: a publisher-right developer of another account cannot ad
 
 await test('8. FAILURE: the same refusal through the draft route (save the draft, then publish it)', async () => {
     const saved = await json(`/v1/apps/${a.name}/${DAPP}/draft`, auth(b.token, { method: 'PUT', body: JSON.stringify({ content: Buffer.from(page(meta(`/v1/ext/${EXT}/render`))).toString('base64'), mime_type: 'text/html' }) }));
-    assert(saved.status === 200 || saved.status === 201, `draft save ${saved.status}: ${JSON.stringify(saved.body.error)}`);
+    assert(saved.status === 200, `draft save ${saved.status}: ${JSON.stringify(saved.body.error)}`);
     const r = await json(`/v1/apps/${a.name}/${DAPP}/publish-draft`, auth(b.token, { method: 'POST', body: JSON.stringify({ roadmap: 'Format md delegate draft.' }) }));
     assert(isDelegateRefusal(r), `${r.status} ${JSON.stringify(r.body.error)}`);
     assert((await formatMdOf(DAPP)).formatMd === null, 'manifest unchanged');
@@ -196,7 +196,7 @@ await test('8b. FAILURE: the refusal of the developer of another account is a 40
 
 await test('9. the owner in person adds the declaration to the shared app, and ?format=md serves the action', async () => {
     const r = await publishFor(a.token, a.name, DAPP, page(meta(`/v1/ext/${EXT}/render`)));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     const fm = (await formatMdOf(DAPP)).formatMd;
     assert(fm?.extension === EXT && fm.action === 'render', `manifest: ${JSON.stringify(fm)}`);
     const md = await mdText(DAPP);
@@ -206,7 +206,7 @@ await test('9. the owner in person adds the declaration to the shared app, and ?
 await test('10. the publisher-right developer republishes with the same declaration, and ?format=md still serves the owner\'s action', async () => {
     const before = await formatMdOf(DAPP);
     const r = await publishFor(b.token, a.name, DAPP, page(meta(`/v1/ext/${EXT}/render`)).replace('The page body text.', 'The page body text, v2.'));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     const after = await formatMdOf(DAPP);
     assert(after.formatMd?.extension === EXT && after.formatMd.action === 'render' && after.version !== before.version, `manifest: ${JSON.stringify(after)}`);
     const md = await mdText(DAPP);
@@ -230,7 +230,7 @@ await test('12. FAILURE: the publisher-right developer cannot change the declare
 
 await test('13. the publisher-right developer may remove the declaration, and ?format=md falls back to the page', async () => {
     const r = await publishFor(b.token, a.name, DAPP, page(''));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert((await formatMdOf(DAPP)).formatMd === null, 'the declaration is gone');
     const md = await mdText(DAPP);
     assert(md.text.includes('The page body text.') && !md.text.includes('# Live from the app'), `served: ${md.text.slice(0, 200)}`);
@@ -240,7 +240,7 @@ await test('14. a full-right developer may add the declaration, and ?format=md s
     const g = await grant('full');
     assert(g.status === 200, `grant full ${g.status}: ${JSON.stringify(g.body.error)}`);
     const r = await publishFor(b.token, a.name, DAPP, page(meta(`/v1/ext/${EXT2}/render`)));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     const fm = (await formatMdOf(DAPP)).formatMd;
     assert(fm?.extension === EXT2 && fm.action === 'render', `manifest: ${JSON.stringify(fm)}`);
     const md = await mdText(DAPP);
@@ -249,7 +249,7 @@ await test('14. a full-right developer may add the declaration, and ?format=md s
 
 await test('15. the owner\'s own agent adds the declaration for the owner, unchanged by the delegate rule', async () => {
     const pub = await publish(a.token, 'agent-md.html', page(''));
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body.error)}`);
     const name = `fmdag${stamp}`;
     const reg = await json('/v1/agents', auth(a.token, { method: 'POST', body: JSON.stringify({ name, owner: a.name, scopes: ['app:write'] }) }));
     assert(reg.status === 201, `agent ${reg.status}: ${JSON.stringify(reg.body.error)}`);
@@ -259,7 +259,7 @@ await test('15. the owner\'s own agent adds the declaration for the owner, uncha
     const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp, signature: Buffer.from(sig).toString('base64') }) });
     assert(tok.status === 200, `agent token ${tok.status}: ${JSON.stringify(tok.body.error)}`);
     const r = await publish(tok.body.data.token, 'agent-md.html', page(meta(`/v1/ext/${EXT}/render`)));
-    assert(r.status === 201 || r.status === 200, `agent publish ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `agent publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     const fm = (await formatMdOf('agent-md.html')).formatMd;
     assert(fm?.extension === EXT && fm.action === 'render', `manifest: ${JSON.stringify(fm)}`);
     const md = await mdText('agent-md.html');

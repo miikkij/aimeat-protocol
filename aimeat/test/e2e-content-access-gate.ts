@@ -344,7 +344,7 @@ async function main() {
             }
             for (const [method, path] of [['GET', ''], ['GET', '/abcdef123456/files'], ['GET', '/abcdef123456/files/x?size=1&modified=1'], ['POST', '/changed']] as const) {
                 const got = await json(`/v1/federation/shared-folders${path}`, { method, body: method === 'POST' ? '{}' : undefined });
-                assert((got.status === 401 || got.status === 403) && !got.body.data, `${method} ${path}: ${got.status} ${JSON.stringify(got.body)}`);
+                assert((got.status === 401) && !got.body.data, `${method} ${path}: ${got.status} ${JSON.stringify(got.body)}`);
             }
         });
 
@@ -503,7 +503,7 @@ async function main() {
             // FAILURE: content routes and the origin's own documents stay closed to a stranger there.
             for (const p of ['/v1/apps', `/v1/apps/${owner}/${filename}`, '/llms.txt', '/AGENTS.md']) {
                 const res = await hostRequest(BASE, p, host, { headers: originHeaders });
-                assert((res.status === 404 || res.status === 401) && !res.body.includes(APP_TEXT), `${p} on the app origin: ${res.status}`);
+                assert((res.status === 404) && !res.body.includes(APP_TEXT), `${p} on the app origin: ${res.status}`);
             }
         });
 
@@ -545,7 +545,7 @@ async function main() {
             };
             await closed('a private owner cortex');
             const pub = await json(`/v1/cortex/${encodeURIComponent(fullName)}/visibility`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ visibility: 'public' }) });
-            assert(pub.status === 200 || pub.status === 202, `visibility ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+            assert(pub.status === 200, `visibility ${pub.status} ${JSON.stringify(pub.body?.error)}`);
             await closed('a public owner cortex');
         });
 

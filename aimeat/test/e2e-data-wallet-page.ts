@@ -52,17 +52,17 @@ await test('Two owners register and log in', async () => {
 
 await test('The owner has a private key, an organism with a named workspace, and two permissions', async () => {
   const mem = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: 'probe.dw.secret', value: { note: 'mine' }, visibility: 'private' }) });
-  assert(mem.status === 200 || mem.status === 201, `memory write ${mem.status}: ${JSON.stringify(mem.body.error)}`);
+  assert(mem.status === 201, `memory write ${mem.status}: ${JSON.stringify(mem.body.error)}`);
   const org = await json('/v1/organisms', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'Wallet Org', description: 'x', type: 'project', join_policy: 'open', visibility: 'public' }) });
   assert(org.status === 201, `organism ${org.status}: ${JSON.stringify(org.body.error)}`);
   orgId = org.body.data.organism.id;
   const reg = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Coordination', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
-  assert(reg.status === 200 || reg.status === 201, `registry write ${reg.status}`);
+  assert(reg.status === 201, `registry write ${reg.status}`);
   const c1 = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: `organism.${orgId}.w.${WS}.**`, recipient: `ghii:${bGhii()}`, purpose: 'workspace-viewer', scope: 'private' }) });
-  assert(c1.status === 201 || c1.status === 200, `consent 1 ${c1.status}: ${JSON.stringify(c1.body.error)}`);
+  assert(c1.status === 201, `consent 1 ${c1.status}: ${JSON.stringify(c1.body.error)}`);
   wsConsentId = c1.body.data.id ?? c1.body.data.consent?.id;
   const c2 = await json('/v1/consent', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ data_pattern: 'probe.dw.open.**', recipient: `ghii:${bGhii()}`, purpose: 'a test share', scope: 'private' }) });
-  assert(c2.status === 201 || c2.status === 200, `consent 2 ${c2.status}: ${JSON.stringify(c2.body.error)}`);
+  assert(c2.status === 201, `consent 2 ${c2.status}: ${JSON.stringify(c2.body.error)}`);
   openConsentId = c2.body.data.id ?? c2.body.data.consent?.id;
   assert(!!wsConsentId && !!openConsentId, 'consent ids');
 });
@@ -269,7 +269,7 @@ await test('Clean up: the remaining permission is revoked and the probe key dele
   const r = await json(`/v1/consent/${wsConsentId}`, { method: 'DELETE', headers: auth(A.token) });
   assert(r.status === 200, `revoke ${r.status}`);
   const del = await json('/v1/memory/probe.dw.secret', { method: 'DELETE', headers: auth(A.token) });
-  assert(del.status === 200 || del.status === 204, `delete ${del.status}`);
+  assert(del.status === 200, `delete ${del.status}`);
 });
 
 finish();

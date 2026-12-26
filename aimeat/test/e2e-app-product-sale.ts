@@ -89,7 +89,7 @@ try {
       const pub = await json('/v1/apps', { method: 'POST', headers: auth(s.token), body: JSON.stringify({
         filename: APP, name: 'Cards', description: 'product sale e2e',
         content: Buffer.from('<!doctype html><title>cards</title><p>cards', 'utf8').toString('base64') }) });
-      assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+      assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     }
     ext = `prodext${stamp}`;
     const manifest = [
@@ -100,7 +100,7 @@ try {
     ].join('\n');
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({
       manifest, scripts: { 'open.js': 'export default async function (ctx) { return { purchases: ctx.caller.purchases || [], anonymous: !!ctx.caller.anonymous }; }' } }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${ext}/activate`, { method: 'POST', headers: auth(seller.token), body: '{}' })).status === 200, 'activate');
     assert(operator.token.length > 0, 'the operator exists');
   });

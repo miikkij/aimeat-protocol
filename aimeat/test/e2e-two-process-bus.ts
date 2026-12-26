@@ -159,7 +159,7 @@ try {
             await sleep(500);
             const before = stream.domains().filter(d => d === 'memory').length;
             const w = await json('A', '/v1/memory', { method: 'POST', token: op.token, body: JSON.stringify({ key: `bus.note.${stamp}`, value: { n: 1 }, visibility: 'private' }) });
-            assert(w.status === 201 || w.status === 200, `write on A: ${w.status} ${short(w.body)}`);
+            assert(w.status === 201, `write on A: ${w.status} ${short(w.body)}`);
             const deadline = Date.now() + 5_000;
             while (Date.now() < deadline && stream.domains().filter(d => d === 'memory').length <= before) await sleep(50);
             assert(stream.domains().filter(d => d === 'memory').length > before, `B's stream heard no memory change within 5 s: ${short(stream.domains())}`);

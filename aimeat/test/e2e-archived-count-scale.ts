@@ -28,7 +28,7 @@ import { WORKSPACE_READ_ROWS } from '../src/services/workspace/content.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
-import { BASE, test, assert, json, finish, skip } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, skip, test } from './helpers/harness.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
@@ -70,9 +70,9 @@ function listed(data: Body): number {
 }
 async function publish(id: string, title: string): Promise<void> {
     const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws: WS, space: 'notes', id, value: { title, markdown: `# ${title}` } });
-    assert(d.status === 200 || d.status === 201, `draft ${id}: ${show(d)}`);
+    assert(d.status === 200, `draft ${id}: ${show(d)}`);
     const p = await call(`/v1/organisms/${orgId}/publish`, A.token, { ws: WS, namespace: 'shared.notes', id });
-    assert(p.status === 200 || p.status === 201, `publish ${id}: ${show(p)}`);
+    assert(p.status === 200, `publish ${id}: ${show(p)}`);
 }
 const cli = (name: string, token: string, input: Record<string, unknown>) => {
     const tool = CONNECT_CLI_TOOLS.find(t => t.name === name);
@@ -126,7 +126,7 @@ await test('Setup: zz1 published twice, zz2 a draft, zz3 published once, all sor
     await publish('zz1', 'zz1 First');
     await publish('zz1', 'zz1 Second');
     const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws: WS, space: 'notes', id: 'zz2', value: { title: 'zz2 draft', markdown: '# zz2' } });
-    assert(d.status === 200 || d.status === 201, `draft zz2: ${show(d)}`);
+    assert(d.status === 200, `draft zz2: ${show(d)}`);
     await publish('zz3', 'zz3 page');
 });
 
@@ -177,9 +177,9 @@ await test('CLI: the aimeat_workspace_read and aimeat_organism_overview handlers
 await test('Refused: owner B is not a member; B\'s archive and archive read are refused, and A\'s counts stay 3', async () => {
     needDb();
     const arch = await call(`/v1/organisms/${orgId}/archive`, B.token, { level: 'record', ws: WS, key: `${root()}.shared.notes.a000000` });
-    assert(arch.status === 403, `B's archive: ${show(arch)}`);
+    expectHiddenFromOther(arch, `B's archive: ${show(arch)}`);
     const rd = await call(`/v1/organisms/${orgId}/workspace/index?ws=${WS}&archived=only`, B.token);
-    assert(rd.status === 403 || rd.status === 404, `B's archive read: ${show(rd)}`);
+    expectHiddenFromOther(rd, `B's archive read: ${show(rd)}`);
     const c = await restCounts(A.token);
     assert(c.read === 3 && c.organism === 3 && c.workspace === 3, `after B's refused archive: ${JSON.stringify(c)}`);
 });

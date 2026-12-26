@@ -304,7 +304,7 @@ async function pointAtStub(owner: Owner): Promise<void> {
             value: { provider: 'custom', baseUrl: `${STUB_BASE}/v1`, model: STUB_MODEL, daily_budget_usd: 50 },
         }),
     });
-    assert(r.status === 200 || r.status === 201, `settings ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `settings ${r.status}: ${JSON.stringify(r.body?.error)}`);
 }
 
 const startJob = (owner: Owner, body: Record<string, unknown>) =>
@@ -695,7 +695,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key: 'aijob.fat', value: 'y'.repeat(MAX_PROMPT_BYTES), visibility: 'private' }),
         });
-        assert(seed.status === 201 || seed.status === 200, `seed ${seed.status}`);
+        assert(seed.status === 201, `seed ${seed.status}`);
         const r = await startJob(a, { prompt: 'short', input_keys: ['aijob.fat'], result_key: 'aijob.fat.out' });
         assert(r.status === 413, `expected 413, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
         assert(await noJobFor(a, 'aijob.fat.out'), 'the refused start queued a job');
@@ -787,7 +787,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key: 'aijob.read.result', value: 'the owner wrote this later', visibility: 'private' }),
         });
-        assert(over.status === 200 || over.status === 201, `overwrite ${over.status}`);
+        assert(over.status === 200, `overwrite ${over.status}`);
         const gone = await peek(readJobId);
         assert(gone.body.data.ok === false && gone.body.data.code === 'AI_JOB_RESULT_GONE',
             `after the key was written again: ${JSON.stringify(gone.body.data)}`);
@@ -1606,7 +1606,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
     // ── 24. What the write would refuse is refused before the model is paid ──
     await test('24a. A schema lock that cannot take a text answer refuses the start 422, and the provider hears nothing', async () => {
         const lock = await json(`/v1/memory/${encodeURIComponent('aijob.locked.object')}/schema`, { method: 'PUT', headers: auth(e.token), body: JSON.stringify({ schema: { type: 'object' }, apply_to: 'exact' }) });
-        assert(lock.status === 200 || lock.status === 201, `lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
+        assert(lock.status === 200, `lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
         const seen = completionsSeen;
         const r = await startJob(e, { prompt: 'x', result_key: 'aijob.locked.object' });
         assert(r.status === 422 && r.body.error.code === 'SCHEMA_VALIDATION_FAILED', `expected 422, got ${r.status}: ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
@@ -1616,7 +1616,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
 
     await test('24b. Control: a schema lock that takes a string lets the text job land its answer', async () => {
         const lock = await json(`/v1/memory/${encodeURIComponent('aijob.locked.string')}/schema`, { method: 'PUT', headers: auth(e.token), body: JSON.stringify({ schema: { type: 'string' }, apply_to: 'exact' }) });
-        assert(lock.status === 200 || lock.status === 201, `lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
+        assert(lock.status === 200, `lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
         const r = await startJob(e, { prompt: 'x', result_key: 'aijob.locked.string' });
         assert(r.status === 202, `start ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const done = await waitForState(e, r.body.data.job_id, ['done', 'failed']);

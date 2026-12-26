@@ -83,7 +83,7 @@ await test('Setup owner A', async () => { A = await setupOwner('a'); });
 
 await test('Install + activate the evolved iam extension', async () => {
     const inst = await json('/v1/extensions', { method: 'POST', headers: authH(A.token), body: JSON.stringify({ manifest, scripts }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error || inst.body)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error || inst.body)}`);
     const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: authH(A.token), body: '{}' });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body.error || act.body)}`);
 });
@@ -188,8 +188,12 @@ await test('6. a DIFFERENT authenticated owner CANNOT drive the admin surface', 
     // one principal the check can see. This is the only assertion in the suite that tests the door
     // rather than the script behind it.
     const noone = await json(`/v1/ext/${EXT}/admin`, { method: 'POST', body: JSON.stringify({ op: 'getState' }) });
-    assert(noone.status === 401 || noone.status === 403,
+    assert(noone.status === 401,
         `the admin action answered a caller with no token at all: ${noone.status} ${JSON.stringify(noone.body?.data ?? noone.body?.error)}`);
+
+    // Nor does B remove the extension itself, which would take the whole permission model with it.
+    const gone = await json(`/v1/extensions/${EXT}`, { method: 'DELETE', headers: authH(B.token) });
+    assert(gone.status === 403, `another owner's delete of the extension: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
 
     // The refusals were real: none of what B tried to write landed.
     const after = data(await admin('getState'));

@@ -49,7 +49,7 @@ await test('Setup A (creator) + B (non-member); A builds a workspace with dangli
         { name: 'design', schemaRef: 'schema:none-design@1', namespace: 'room.design', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'document' },
     ] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
 
     // TARGET-1: must_read → doc-present (exists, OK) + doc-gone (missing); born_from.docs → doc-gone;
     // parent_id → TARGET-missing (missing scalar). Three dangling structured refs expected.
@@ -58,16 +58,16 @@ await test('Setup A (creator) + B (non-member); A builds a workspace with dangli
         born_from: { docs: ['doc-gone'], drops: [], intent: null, proposal: null },
         parent_id: 'TARGET-missing', target_id: null, card_id: null, release_id: null,
     }, visibility: 'private' }) });
-    assert(t1.status === 201 || t1.status === 200, `t1 ${t1.status}: ${JSON.stringify(t1.body.error)}`);
+    assert(t1.status === 201, `t1 ${t1.status}: ${JSON.stringify(t1.body.error)}`);
     // doc-present: a real document → any reference to it must resolve.
     const dp = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.room.design.doc-present.latest`, value: { id: 'doc-present', title: 'Present doc', markdown: '# Present\nNothing dangling here.' }, visibility: 'private' }) });
-    assert(dp.status === 201 || dp.status === 200, `doc-present ${dp.status}`);
+    assert(dp.status === 201, `doc-present ${dp.status}`);
     // doc-prose: prose mentions doc-gone (dangling → flag) + doc-present (exists → skip); a fenced
     // ``` block holds the placeholder doc-idt (must be stripped → NOT flagged); app-dev is an unknown
     // prefix (not a workspace id → skip).
     const pr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.room.design.doc-prose.latest`, value: { id: 'doc-prose', title: 'Prose doc',
         markdown: '# Prose\nThis references doc-gone in prose, and doc-present which exists.\n\n```\n{ id, must_read: [doc-idt] }\n```\n\nNote: app-dev is not an id.' }, visibility: 'private' }) });
-    assert(pr.status === 201 || pr.status === 200, `doc-prose ${pr.status}`);
+    assert(pr.status === 201, `doc-prose ${pr.status}`);
 
     const r = await json(`/v1/organisms/${orgId}/workspace/dangling-refs?ws=${WS}`, { headers: auth(A.token) });
     assert(r.status === 200, `scan ${r.status}: ${JSON.stringify(r.body.error)}`);

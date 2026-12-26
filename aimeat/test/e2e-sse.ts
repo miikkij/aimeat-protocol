@@ -229,7 +229,7 @@ async function main() {
                 method: 'POST', headers: { Authorization: `Bearer ${A.token}` },
                 body: JSON.stringify({ key: 'sse.probe.owner', value: { at: 1 }, visibility: 'private' }),
             });
-            assert(w.status === 200 || w.status === 201, `memory write: ${w.status}`);
+            assert(w.status === 201, `memory write: ${w.status}`);
             await owner!.waitFor(t => domainsSeen(t).includes('memory'), 6_000, 'the memory domain');
         });
 
@@ -271,7 +271,7 @@ async function main() {
                 method: 'POST', headers: { Authorization: `Bearer ${A.token}` },
                 body: JSON.stringify({ key: 'sse.probe.app', value: { at: 2 }, visibility: 'private' }),
             });
-            assert(w.status === 200 || w.status === 201, `memory write: ${w.status}`);
+            assert(w.status === 201, `memory write: ${w.status}`);
             await app!.waitFor(t => domainsSeen(t).includes('memory'), 6_000, 'memory on the app stream');
             assert(!domainsSeen(app!.text()).includes('organisms'), 'organisms must still be absent');
         });
@@ -384,11 +384,11 @@ async function main() {
             const mineBefore = count(mine, 'memory');
 
             const w = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: 'sse.private.a', value: { n: 1 }, visibility: 'private' }) });
-            assert(w.status === 200 || w.status === 201, `private write: ${w.status}`);
+            assert(w.status === 201, `private write: ${w.status}`);
             const u = await json('/v1/memory/sse.private.a', { method: 'PUT', headers: authA, body: JSON.stringify({ value: { n: 2 }, version: await versionOf('sse.private.a') }) });
             assert(u.status === 200, `private update: ${u.status} ${JSON.stringify(u.body)}`);
             const p = await json('/v1/memory/sse.private.a', { method: 'PATCH', headers: authA, body: JSON.stringify({ patch: { m: 3 } }) });
-            assert(p.status === 200 || p.status === 201, `private patch: ${p.status} ${JSON.stringify(p.body)}`);
+            assert(p.status === 200, `private patch: ${p.status} ${JSON.stringify(p.body)}`);
             const d = await json('/v1/memory/sse.private.a', { method: 'DELETE', headers: authA });
             assert(d.status === 200, `private delete: ${d.status}`);
 
@@ -404,7 +404,7 @@ async function main() {
             const before = { memory: count(other!, 'memory'), files: count(other!, 'files') };
             const mineBefore = count(mine!, 'files');
             const up = await json('/v1/storage', { method: 'POST', headers: authA, body: JSON.stringify({ key: 'sse/private.txt', data: b64('hello'), mime_type: 'text/plain', visibility: 'private' }) });
-            assert(up.status === 200 || up.status === 201, `private upload: ${up.status} ${JSON.stringify(up.body)}`);
+            assert(up.status === 201, `private upload: ${up.status} ${JSON.stringify(up.body)}`);
             const del = await json('/v1/storage/sse/private.txt', { method: 'DELETE', headers: authA });
             assert(del.status === 200, `private file delete: ${del.status} ${JSON.stringify(del.body)}`);
             await mine!.waitFor(t => domainsSeen(t).filter(x => x === 'files').length > mineBefore, 6_000, 'files on A\'s own stream');
@@ -417,7 +417,7 @@ async function main() {
             assert(!!other, 'B stream open');
             const before = count(other!, 'memory');
             const w = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: 'sse.public.a', value: { n: 1 }, visibility: 'public' }) });
-            assert(w.status === 200 || w.status === 201, `public write: ${w.status}`);
+            assert(w.status === 201, `public write: ${w.status}`);
             await other!.waitFor(t => domainsSeen(t).filter(x => x === 'memory').length > before, 6_000, 'memory on B for A\'s public record');
         });
 
@@ -447,7 +447,7 @@ async function main() {
         const wsDomain = () => `workspace:${wsOrg}/${WS}`;
         const writeInWs = async (id: string) => {
             const w = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: `organism.${wsOrg}.w.${WS}.shared.note.${id}.draft`, value: { id, title: id }, visibility: 'private' }) });
-            assert(w.status === 200 || w.status === 201, `workspace write ${id}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+            assert(w.status === 201, `workspace write ${id}: ${w.status} ${JSON.stringify(w.body?.error)}`);
         };
         await test('a write in a workspace reaches a member\'s stream as that workspace\'s domain', async () => {
             assert(!!mine, 'A stream open');
@@ -455,11 +455,11 @@ async function main() {
             assert(org.status === 201, `organism: ${org.status} ${JSON.stringify(org.body?.error)}`);
             wsOrg = org.body.data.organism.id;
             const reg = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: `organism.${wsOrg}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Notes', createdAt: new Date().toISOString(), createdBy: user }] }, visibility: 'private' }) });
-            assert(reg.status === 200 || reg.status === 201, `registry: ${reg.status}`);
+            assert(reg.status === 201, `registry: ${reg.status}`);
             const man = { manifestVersion: '1.0', id: wsOrg, name: 'Notes', kind: 'project', status: 'active',
                 objectTypes: [{ name: 'note', schemaRef: 'schema:note@1', namespace: 'shared.note', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: true }] };
             const mr = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: `organism.${wsOrg}.w.${WS}.meta.manifest`, value: man, visibility: 'private' }) });
-            assert(mr.status === 200 || mr.status === 201, `manifest: ${mr.status} ${JSON.stringify(mr.body?.error)}`);
+            assert(mr.status === 201, `manifest: ${mr.status} ${JSON.stringify(mr.body?.error)}`);
             await settle();
             await writeInWs('n1');
             // HOLE: before this change no frame named the workspace; a page could only hear `memory`.
@@ -475,7 +475,7 @@ async function main() {
 
         await test('once B joins, B\'s new stream hears the workspace too', async () => {
             const j = await json(`/v1/organisms/${wsOrg}/join`, { method: 'POST', headers: { Authorization: `Bearer ${B.token}` }, body: '{}' });
-            assert(j.status === 201 || j.status === 200, `B joins: ${j.status} ${JSON.stringify(j.body?.error)}`);
+            assert(j.status === 201, `B joins: ${j.status} ${JSON.stringify(j.body?.error)}`);
             const joined = await openStream(B.token);
             await joined.waitFor(t => t.includes(':open'), 3_000, 'the :open comment on B\'s new stream');
             await writeInWs('n2');
@@ -572,7 +572,7 @@ async function main() {
                     { name: 'memo', schemaRef: 'schema:memo@1', namespace: 'shared.memo', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: true },
                 ] };
             const mr = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: `organism.${wsOrg}.w.${WS}.meta.manifest`, value: man, visibility: 'private' }) });
-            assert(mr.status === 200 || mr.status === 201, `manifest: ${mr.status} ${JSON.stringify(mr.body?.error)}`);
+            assert(mr.status === 200, `manifest: ${mr.status} ${JSON.stringify(mr.body?.error)}`);
             await share({ spaces: { note: true } });
             visitor = await openVisitorStream({ workspaces: [`${wsOrg}/${WS}`] });
             await visitor.waitFor(t => t.includes(':open'), 3_000, 'the :open comment on the visitor stream');

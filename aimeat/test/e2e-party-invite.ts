@@ -158,7 +158,7 @@ async function run(): Promise<void> {
         assert(basic.status === 401, `Basic: ${show(basic)}`);
         // A bearer value that is no session reads as no credential: the private package is not there.
         const bearer = await call(`/v1/datapackages/${A.name}/${PKG}`, { token: code });
-        assert([401, 404].includes(bearer.status) && !bearer.body?.data, `Bearer: ${show(bearer)}`);
+        assert(bearer.status === 404 && !bearer.body?.data, `Bearer: ${show(bearer)}`);
         const prefixed = await call('/v1/parties/me', { token: `aimeat_party_${code}` });
         assert(prefixed.status === 401, `as a party token: ${show(prefixed)}`);
     });
@@ -249,7 +249,7 @@ async function run(): Promise<void> {
         assert(s.status === 201, `share: ${show(s)}`);
         const c = (await codeIn(`rev${stamp}@example.test`)).code;
         const del = await call(`/v1/consent/${s.body.data.share.id}`, { token: A.token, method: 'DELETE' });
-        assert([200, 204].includes(del.status), `revoke: ${show(del)}`);
+        assert(del.status === 200, `revoke: ${show(del)}`);
         for (const path of ['/v1/parties/invites/preview', '/v1/parties/invites/redeem']) {
             const r = await call(path, { body: { code: c, accept_terms: true } });
             assert(r.status === 410 && codeOf(r) === 'SHARE_ENDED', `${path}: ${show(r)}`);

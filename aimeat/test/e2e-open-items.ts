@@ -218,7 +218,7 @@ await test('one read gives the agent the WHOLE list, not a scan', async () => {
 
 await test('REFUSAL: the agent may not use the owner-only route', async () => {
     const r = await json('/v1/open-items', auth(agentToken));
-    assert(r.status === 403 || r.status === 401,
+    assert(r.status === 403,
         `an agent token must not reach the owner route, got ${r.status}`);
 });
 
@@ -267,7 +267,7 @@ await test('GATE 0.3: nor can it read the list by key', async () => {
 
 await test('GATE 0.3: and the owner-only route refuses it outright', async () => {
     const r = await json('/v1/open-items', auth(ecoToken));
-    assert(r.status === 403 || r.status === 401, `expected a refusal, got ${r.status}`);
+    assert(r.status === 403, `expected a refusal, got ${r.status}`);
 });
 
 await test('GATE 0.3: owner_scope is not a way past the data-area fence AT ALL', async () => {
@@ -278,7 +278,7 @@ await test('GATE 0.3: owner_scope is not a way past the data-area fence AT ALL',
     const w = await json('/v1/memory', auth(ownerToken, {
         method: 'POST', body: JSON.stringify({ key: secret, value: { pin: 4242 }, visibility: 'private' }),
     }));
-    assert(w.status === 200 || w.status === 201, `owner writes their own key: ${w.status} ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `owner writes their own key: ${w.status} ${JSON.stringify(w.body.error)}`);
     const r = await json(`/v1/memory/${encodeURIComponent(secret)}?owner_scope=true`, auth(ecoToken));
     expectRefusal(r, 404, 'NOT_FOUND');
 });
@@ -341,7 +341,7 @@ await test('a task carries the item reference, and the item carries the task', a
             resources: { memory_keys: [`open-items.list#${promotedItemId}`] },
         }),
     }));
-    assert(task.status === 201 || task.status === 200, `task ${task.status}: ${JSON.stringify(task.body.error)}`);
+    assert(task.status === 201, `task ${task.status}: ${JSON.stringify(task.body.error)}`);
     promotedTaskId = task.body.data.task?.id ?? task.body.data.id;
     assert(!!promotedTaskId, `no task id: ${JSON.stringify(task.body.data)}`);
 

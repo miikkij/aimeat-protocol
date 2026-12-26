@@ -19,7 +19,7 @@ import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -273,7 +273,7 @@ await test('14b. A definition published from the crewaimeat CLI (old envelope, n
   // own token, with capabilities.technical as {name, type} objects. The tab must show it, not "0".
   const cliDoc = { ...goodDoc, capabilities: { technical: [{ name: 'web-search', type: 'tool' }], domain: ['news'], languages: ['fi'] } };
   const w = await tunnel!.request('POST', '/v1/memory', { body: { key: `crews.registry.${agentName}`, value: { version: 1, publishedAt: new Date().toISOString(), agent_name: agentName, doc: cliDoc }, visibility: 'owner' } });
-  assert(w.status === 201 || w.status === 200, `cli-style write ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 200, `cli-style write ${w.status}: ${JSON.stringify(w.body)}`);
   const state = await json(crew(), { headers: auth(ownerToken) });
   assert(state.body.data.published !== null, 'the CLI-published definition is the live one');
   assert(state.body.data.published.revision === 0, `no revision number on a CLI publish: ${state.body.data.published.revision}`);
@@ -283,11 +283,11 @@ await test('14b. A definition published from the crewaimeat CLI (old envelope, n
 });
 
 console.log('\nPhase 3 — isolation');
-await test('18. Another owner cannot read, validate or publish this agent\'s crew → 403/404', async () => {
+await test('18. Another owner cannot read, validate or publish this agent\'s crew → 404', async () => {
   const r1 = await json(crew(), { headers: auth(otherToken) });
-  assert(r1.status === 403 || r1.status === 404, `read ${r1.status}`);
+  expectHiddenFromOther(r1, `read ${r1.status}`);
   const r2 = await json(crew('/publish'), { method: 'POST', headers: auth(otherToken), body: JSON.stringify({ doc: goodDoc }) });
-  assert(r2.status === 403 || r2.status === 404, `publish ${r2.status}`);
+  expectHiddenFromOther(r2, `publish ${r2.status}`);
   const state = await json(crew(), { headers: auth(ownerToken) });
   assert(state.body.data.published.revision === 4, 'unchanged');
 });
@@ -308,10 +308,10 @@ await test('19b. A plain memory write of crews.registry.<agent> from another pri
   assert(r.status === 403, `owner-namespace crew write ${r.status}: ${JSON.stringify(r.body)}`);
   assert(/aimeat_crew_publish/.test(r.body.error?.message ?? ''), `message points at the publish tool: ${r.body.error?.message}`);
   const pub = await json('/v1/memory', { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ key: `crews.registry.${agentName}`, value: { doc: goodDoc }, visibility: 'public' }) });
-  assert(pub.status === 201 || pub.status === 200, `a public copy under the publisher is a share, not a misdirection: ${pub.status}`);
+  assert(pub.status === 201, `a public copy under the publisher is a share, not a misdirection: ${pub.status}`);
   await json(`/v1/memory/${encodeURIComponent(`crews.registry.${agentName}`)}`, { method: 'DELETE', headers: auth(ownerToken) });
   const own = await tunnel!.request('POST', '/v1/memory', { body: { key: `crews.registry.${agentName}`, value: { doc: goodDoc }, visibility: 'owner' } });
-  assert(own.status === 201 || own.status === 200, `the agent itself writing its own key stays allowed (crew_registry.py): ${own.status}`);
+  assert(own.status === 200, `the agent itself writing its own key stays allowed (crew_registry.py): ${own.status}`);
 });
 await test('19c. A same-owner agent WITHOUT memory:write cannot publish → 403', async () => {
   const r = await json('/v1/agents', { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ name: 'noscope', owner: ownerName, capabilities: ['memory'], scopes: ['memory:read'] }) });
@@ -420,9 +420,9 @@ await test("25b. A pinned model the owner's policy leaves out is saved, and both
 
 await test('26. Another owner can neither read the menu nor set the choice', async () => {
   const m = await json(crew('/menu'), { headers: auth(otherToken) });
-  assert(m.status === 404 || m.status === 403, `menu as another owner: ${m.status}`);
+  expectHiddenFromOther(m, `menu as another owner: ${m.status}`);
   const w = await json(crew('/llm'), { method: 'PUT', headers: auth(otherToken), body: JSON.stringify({ choice: { kind: 'profile', profile: 'coding' } }) });
-  assert(w.status === 404 || w.status === 403, `set as another owner: ${w.status}`);
+  expectHiddenFromOther(w, `set as another owner: ${w.status}`);
 });
 
 const PAGE = '<!doctype html><html><head><title>crew llm probe</title></head><body>probe</body></html>';
@@ -529,7 +529,7 @@ await test('27. The agent publishes its catalogue with its own token and no extr
     method: 'POST', headers: auth(agentToken),
     body: JSON.stringify({ key: 'crews.llm.catalog', value: catalogue, visibility: 'owner' }),
   });
-  assert(own.status === 201 || own.status === 200, `into its own namespace: ${own.status} ${JSON.stringify(own.body?.error)}`);
+  assert(own.status === 201, `into its own namespace: ${own.status} ${JSON.stringify(own.body?.error)}`);
 });
 
 await test("28. The menu of an offline agent is that agent's own catalogue", async () => {
@@ -539,7 +539,7 @@ await test("28. The menu of an offline agent is that agent's own catalogue", asy
     method: 'POST', headers: auth(ownerToken),
     body: JSON.stringify({ key: 'crews.llm.catalog', value: { ...catalogue, profiles: ['from-the-owner-key'] }, visibility: 'owner' }),
   });
-  assert(decoy.status === 201 || decoy.status === 200, `decoy ${decoy.status}`);
+  assert(decoy.status === 201, `decoy ${decoy.status}`);
 
   let r = await json(crew('/menu'), { headers: auth(ownerToken) });
   for (let i = 0; i < 20 && r.body?.data?.source === 'runtime'; i++) { await sleep(250); r = await json(crew('/menu'), { headers: auth(ownerToken) }); }

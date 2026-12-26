@@ -193,7 +193,7 @@ await test('1. Setup: owner installs the producing extension; a stranger install
   stranger = await setupOwner('str');
   for (const who of [owner, stranger]) {
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(who.token), body: JSON.stringify({ manifest: manifest(who === owner ? EXT : `${EXT}s`), scripts: SCRIPTS }) });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     const act = await json(`/v1/extensions/${who === owner ? EXT : `${EXT}s`}/activate`, { method: 'POST', headers: auth(who.token) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
   }
@@ -218,7 +218,7 @@ await test('2. A workflow with an extension step SAVES', async () => {
     }],
   };
   const r = await json('/v1/workflows/prod-wf', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(def) });
-  assert(r.status === 200 || r.status === 201, `save ${r.status}: ${JSON.stringify(r.body?.error ?? r.body?.data?.errors)}`);
+  assert(r.status === 200, `save ${r.status}: ${JSON.stringify(r.body?.error ?? r.body?.data?.errors)}`);
 });
 
 await test('3. …and needs no agent to be online (no agent exists on this owner at all)', async () => {
@@ -229,7 +229,7 @@ await test('3. …and needs no agent to be online (no agent exists on this owner
 
 await test('4. THE FIX: the run executes the extension server-side and goes green', async () => {
   const r = await json('/v1/workflows/prod-wf/run', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ mode: 'full' }) });
-  assert(r.status === 200 || r.status === 202, `run ${r.status}: ${JSON.stringify(r.body?.error)}`);
+  assert(r.status === 200, `run ${r.status}: ${JSON.stringify(r.body?.error)}`);
   const runId = r.body.data.run?.runId ?? r.body.data.runId;
   const run = await settle('prod-wf', runId, owner.token);
   assert(run.steps.produce.state === 'green', `step state ${run.steps.produce.state} (${JSON.stringify(run.steps.produce.outputObserved ?? {})})`);
@@ -277,7 +277,7 @@ await test('5. A script that returns EMPTY-HANDED is RED, not green', async () =
     }],
   };
   const put = await json('/v1/workflows/empty-wf', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(def) });
-  assert(put.status === 200 || put.status === 201, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors ?? put.body?.error)}`);
+  assert(put.status === 200, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors ?? put.body?.error)}`);
 
   const r = await json('/v1/workflows/empty-wf/run', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ mode: 'full' }) });
   const runId = r.body.data.run?.runId ?? r.body.data.runId;
@@ -296,7 +296,7 @@ await test('6. A THROWN error is red, and no result is written', async () => {
     }],
   };
   const put = await json('/v1/workflows/throw-wf', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(def) });
-  assert(put.status === 200 || put.status === 201, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors ?? put.body?.error)}`);
+  assert(put.status === 200, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors ?? put.body?.error)}`);
   const r = await json('/v1/workflows/throw-wf/run', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ mode: 'full' }) });
   const runId = r.body.data.run?.runId ?? r.body.data.runId;
   const run = await settle('throw-wf', runId, owner.token);
@@ -335,7 +335,7 @@ await test('6c. The fence holds when the extension disappears AFTER the workflow
   // runner at execute) remain as defence in depth.
   const gone = `${EXT}gone`;
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: manifest(gone), scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}`);
+  assert(inst.status === 201, `install ${inst.status}`);
   await json(`/v1/extensions/${gone}/activate`, { method: 'POST', headers: auth(owner.token) });
   const def = {
     title: { en_US: 'Vanishing capability' }, description: { en_US: 'saved, then deleted' },
@@ -346,7 +346,7 @@ await test('6c. The fence holds when the extension disappears AFTER the workflow
     }],
   };
   const put = await json('/v1/workflows/gone-wf', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(def) });
-  assert(put.status === 200 || put.status === 201, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors)}`);
+  assert(put.status === 200, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors)}`);
   const del = await json(`/v1/extensions/${gone}`, { method: 'DELETE', headers: auth(owner.token) });
   assert(del.status === 200, `delete ${del.status}`);
 
@@ -404,7 +404,7 @@ await test('9. The identity a workflow extension step runs under, vs the REST ro
     }],
   };
   const put = await json('/v1/workflows/probe-wf', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(def) });
-  assert(put.status === 200 || put.status === 201, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors)}`);
+  assert(put.status === 200, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors)}`);
   const r = await json('/v1/workflows/probe-wf/run', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ mode: 'full' }) });
   const runId = r.body.data.run?.runId ?? r.body.data.runId;
   const run = await settle('probe-wf', runId, owner.token);

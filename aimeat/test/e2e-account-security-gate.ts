@@ -242,7 +242,7 @@ async function main() {
 
     await test('an owner-level personal access token', async () => {
         const mint = await req(ownerAToken, 'POST', '/v1/access/tokens', { label: 'account-security probe', grant_owner: true });
-        assert(mint.status === 200 || mint.status === 201, `mint PAT: ${mint.status} ${JSON.stringify(mint.body)}`);
+        assert(mint.status === 201, `mint PAT: ${mint.status} ${JSON.stringify(mint.body)}`);
         ownerPatToken = mint.body.data?.token as string;
         assert(!!ownerPatToken, `the mint returns the raw token once: ${JSON.stringify(mint.body.data)}`);
     });

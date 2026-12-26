@@ -59,7 +59,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { registerExchangeRunTools } from '../src/mcp/exchange-run.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, finish, jsonAt, test } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -216,7 +216,7 @@ await test('Setup: provider installs an extension whose actions declare NO comme
         limits: { timeout_ms: 5000, max_api_calls: 1 },
     }, null, 2);
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ manifest, scripts: SCRIPTS }) });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(provider.token) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
     // Capability aggregation (an operator action) registers ext:{name}:{action} in the capability registry —
@@ -251,7 +251,7 @@ await test('Setup: the manifest prices those actions — one action sold three w
         method: 'POST', headers: auth(provider.token),
         body: JSON.stringify({ key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools } }),
     });
-    assert(put.status === 201 || put.status === 200, `manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 201, `manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
     const offs = await json('/v1/exchange/offerings', { headers: auth(consumer.token) });
     const listed = (offs.body.data.offerings as any[]).filter(o => o.providerOwner === provider.name);
     const mine = listed.filter(o => o.action === 'brief');
@@ -513,7 +513,7 @@ await test('CAPABILITY · an uncontracted caller of a free paced product is serv
 await test("SCHEDULER · a stranger cannot put another owner's priced action on a recurring schedule", async () => {
     const r = await json('/v1/schedules', { method: 'POST', headers: auth(consumer.token),
         body: JSON.stringify({ kind: 'extension', name: 'free-forever', extension_name: EXT, action_id: 'work', cron: '*/5 * * * *', input: { q: 'cron' } }) });
-    assert(r.status === 403 || r.status === 404, `expected refusal, got ${r.status}: ${JSON.stringify(r.body?.data ?? r.body?.error).slice(0, 250)}`);
+    expectHiddenFromOther(r, `expected refusal, got ${r.status}: ${JSON.stringify(r.body?.data ?? r.body?.error).slice(0, 250)}`);
 });
 
 // ── Charge correctness: ceiling, refund, ambiguity, pacing ───────────────────────────────────────
@@ -532,7 +532,7 @@ await test('APP GRANT · an app the consumer connected cannot spend a contract i
             name: 'Grant Probe', description: 'money audit probe', category: 'utility',
         }),
     });
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 
     // A grant with nothing about money. It holds ext:invoke, the word POST /v1/ext/:name/:action asks
     // since 4.0.0, so the refusal below is the missing spend permission
@@ -581,7 +581,7 @@ await test('APP GRANT · without the money permission, a FREE action still answe
             name: 'Free Probe', description: 'money audit probe', category: 'utility',
         }),
     });
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 
     // No spend permission. ext:invoke is the word the extension route asks from 4.0.0.
     const verifier = randomBytes(32).toString('base64url');
@@ -629,7 +629,7 @@ await test('APP GRANT · with the permission, it spends — and the app is NAMED
             name: 'Spend Probe', description: 'money audit probe', category: 'utility',
         }),
     });
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 
     const verifier = randomBytes(32).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -822,7 +822,7 @@ await test('PROJECTION · reconciling twice changes nothing — the source is th
     // Re-writing the identical manifest re-runs the projection.
     const rec = await json(`/v1/memory/${encodeURIComponent(`apps.${APP}.tools`)}`, { headers: auth(provider.token) });
     const put = await json('/v1/memory', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ key: `apps.${APP}.tools`, visibility: 'public', value: rec.body.data.value ?? rec.body.data.record?.value }) });
-    assert(put.status === 201 || put.status === 200, `re-put ${put.status}`);
+    assert(put.status === 200, `re-put ${put.status}`);
     const second = await snap();
     assert(sameJson(first, second), `idempotent:\n  before ${JSON.stringify(first)}\n  after  ${JSON.stringify(second)}`);
 });
@@ -1426,7 +1426,7 @@ await test('CHAIN · a reseller buys from a supplier on ITS OWN account, and its
             },
         }),
     });
-    assert(inst.status === 201 || inst.status === 200, `reseller ext install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `reseller ext install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${RESELL_EXT}/activate`, { method: 'POST', headers: auth(reseller.token) })).status === 200, 'activate');
     assert((await json('/v1/admin/capabilities/aggregate', { method: 'POST', headers: auth(operator.token) })).status === 200, 'aggregate');
 
@@ -1442,7 +1442,7 @@ await test('CHAIN · a reseller buys from a supplier on ITS OWN account, and its
             }] },
         }),
     });
-    assert(put.status === 201 || put.status === 200, `reseller manifest ${put.status}`);
+    assert(put.status === 201, `reseller manifest ${put.status}`);
 
     // Without a contract upstream, the reseller cannot deliver — and says so rather than serving junk.
     const enduser = await setupOwner('endu');

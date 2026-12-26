@@ -324,7 +324,7 @@ async function main() {
         const t2 = await json(`/v1/agents/${RUNNER}/tasks/${r2.body.data.task_id}`, { headers: { Authorization: `Bearer ${owner2Token}` } });
         assert(t2.status === 200, 'owner2 sees own task');
         const t1 = await json(`/v1/agents/${RUNNER}/tasks/${r2.body.data.task_id}`, { headers: { Authorization: `Bearer ${owner1Token}` } });
-        assert(t1.status === 403 || t1.status === 404, `owner1 must not read owner2's deploy task: ${t1.status}`);
+        assert(t1.status === 403, `owner1 must not read owner2's deploy task: ${t1.status}`);
     });
 
     await test('deploy of an UNDECLARED agent name → 404 AGENT_NOT_DECLARED', async () => {
@@ -405,7 +405,7 @@ async function main() {
                 visibility: 'owner',
             }),
         });
-        assert(w.status === 201 || w.status === 200, `key write: ${w.status} ${JSON.stringify(w.body)}`);
+        assert(w.status === 201, `key write: ${w.status} ${JSON.stringify(w.body)}`);
         const r = await json(`/v1/apps/${owner1}/${FILENAME}/agents/demo-joker/status`, { headers: { Authorization: `Bearer ${owner1Token}` } });
         assert(r.status === 200 && r.body.data.live === true, `live: ${JSON.stringify(r.body.data)}`);
         assert(r.body.data.deploy_state?.status === 'live', 'deploy_state surfaced');
@@ -424,7 +424,7 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${runner1Token}` },
             body: JSON.stringify({ key: `agents.${DEPLOYED()}.deploy`, value: { status: 'undeployed' }, visibility: 'owner' }),
         });
-        assert(w.status === 200 || w.status === 201, `key flip: ${w.status}`);
+        assert(w.status === 200, `key flip: ${w.status}`);
         const s = await json(`/v1/apps/${owner1}/${FILENAME}/agents/demo-joker/status`, { headers: { Authorization: `Bearer ${owner1Token}` } });
         assert(s.body.data.live === false && s.body.data.deploy_state?.status === 'undeployed', `after undeploy: ${JSON.stringify(s.body.data)}`);
     });

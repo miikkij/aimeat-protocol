@@ -70,7 +70,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { SignJWT } from 'jose';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -1341,8 +1341,7 @@ await test('61. A STRANGER still cannot read that file (the rule is about one ac
     const asStranger = await json(`/v1/pub/${encodeURIComponent(agentAGaii)}/${encodeURIComponent(key2)}?mode=handle`, {
         headers: { Authorization: `Bearer ${owner2Token}` },
     });
-    assert(asStranger.status === 403 || asStranger.status === 404,
-        `another owner must not read it, got ${asStranger.status}`);
+    expectHiddenFromOther(asStranger, `another owner must not read it, got ${asStranger.status}`);
 });
 
 // What the file is called when it lands on somebody's disk. The download door names it after the

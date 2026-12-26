@@ -24,7 +24,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -52,7 +52,7 @@ async function draft(ns: string, id: string, value: unknown) {
     method: 'POST', headers: auth(A.token),
     body: JSON.stringify({ key: `${root()}.${ns}.${id}.draft`, value, visibility: 'private' }),
   });
-  assert(r.status === 200 || r.status === 201, `draft write ${r.status}: ${JSON.stringify(r.body.error)}`);
+  expectStored(r, 'draft write');
 }
 async function publish(ns: string, id: string, expected?: number) {
   return json(`/v1/organisms/${orgId}/publish`, {
@@ -80,7 +80,7 @@ async function run() {
       ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 200 || mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
   });
 
   await test('regression: an unguarded namespace publishes and re-publishes exactly as before', async () => {
@@ -227,29 +227,23 @@ async function run() {
       method: 'POST', headers: forkerAuth,
       body: JSON.stringify({ key: `${root()}.meta.manifest`, value: permissive, visibility: 'private' }),
     });
-    // Whether the fork is ALLOWED is a separate question (the organism namespace rule answers it).
-    // What must hold either way is that a copy cannot loosen the guard.
-    if (forked.status === 200 || forked.status === 201) {
-      // A fresh draft with content that differs from the published record, so the identical-write
-      // shortcut cannot be what refuses this: the guard has to be what refuses it.
-      await draft('evt', 'e1', { id: 'e1', kind: 'OVERWRITTEN-VIA-FORK' });
-      const p = await publish('evt', 'e1');
-      assert(p.status === 409, `a forked manifest switched create_only off: publish returned ${p.status} ${JSON.stringify(p.body).slice(0, 200)}`);
-      assert(guardRule(p.body) === 'write_guard_conflict', `rule: ${guardRule(p.body)}`);
+    // The namespace rule lets the second identity write its copy; the copy must not loosen the guard.
+    assert(forked.status === 201, `the forked manifest: ${forked.status} ${JSON.stringify(forked.body?.error)}`);
+    // A fresh draft with content that differs from the published record, so the identical-write
+    // shortcut cannot be what refuses this: the guard has to be what refuses it.
+    await draft('evt', 'e1', { id: 'e1', kind: 'OVERWRITTEN-VIA-FORK' });
+    const p = await publish('evt', 'e1');
+    assert(p.status === 409, `a forked manifest switched create_only off: publish returned ${p.status} ${JSON.stringify(p.body).slice(0, 200)}`);
+    assert(guardRule(p.body) === 'write_guard_conflict', `rule: ${guardRule(p.body)}`);
 
-      const direct = await json('/v1/memory', {
-        method: 'POST', headers: auth(A.token),
-        body: JSON.stringify({ key: `${root()}.evt.e9.latest`, value: { id: 'e9', kind: 'VIA-FORK' }, visibility: 'private' }),
-      });
-      assert(direct.status === 422, `a forked manifest opened the direct .latest write: ${direct.status}`);
+    const direct = await json('/v1/memory', {
+      method: 'POST', headers: auth(A.token),
+      body: JSON.stringify({ key: `${root()}.evt.e9.latest`, value: { id: 'e9', kind: 'VIA-FORK' }, visibility: 'private' }),
+    });
+    assert(direct.status === 422, `a forked manifest opened the direct .latest write: ${direct.status}`);
 
-      const read = await json(`/v1/memory/${encodeURIComponent(`${root()}.evt.e1.latest`)}`, { headers: auth(A.token) });
-      assert(read.body?.data?.value?.kind === 'CREATED', 'the original event must still be untouched');
-    } else {
-      // The write door refused the fork outright — also a correct world, and then there is nothing
-      // for the policy read to get wrong. Recorded rather than skipped silently.
-      console.log(`     (the namespace rule refused the forked manifest with ${forked.status} — guard unreachable by this route)`);
-    }
+    const read = await json(`/v1/memory/${encodeURIComponent(`${root()}.evt.e1.latest`)}`, { headers: auth(A.token) });
+    assert(read.body?.data?.value?.kind === 'CREATED', 'the original event must still be untouched');
   });
 
   // A6-12. Putting a record back out of the bin is a write into its namespace, and restore asked

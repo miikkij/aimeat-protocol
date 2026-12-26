@@ -49,7 +49,7 @@ await test('Setup: A creates org + workspace + manifest + two records (t1 pineap
         { name: 'goal', schemaRef: 'schema:goal@1', namespace: 'meta.goals', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' },
     ] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     assert((await writeRec(A.token, 't1', { id: 't1', title: 'Buy a pineapple', status: 'open' })).status <= 201, 't1');
     assert((await writeRec(A.token, 't2', { id: 't2', title: 'Get blueberry jam', status: 'open' })).status <= 201, 't2');
     // an ACTIVE goal in the meta.goals space — must NEVER appear in an archived-only view

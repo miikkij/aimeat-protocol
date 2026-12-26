@@ -442,7 +442,7 @@ await test('compare and fork are refused to a caller who does not read the workf
     for (const r of [
         await json(`${BASE}/v1/workflows/${WRITER}/fork`, { method: 'POST', body: JSON.stringify({ new_id: `sf-anon-${STAMP}` }) }),
         await json(`${BASE}/v1/workflows/${READER}/steps/run/compare`),
-    ]) assert(r.status === 401 || r.status === 403 || r.status === 404, `no session: ${r.status} ${short(r.body)}`);
+    ]) assert(r.status === 401, `no session: ${r.status} ${short(r.body)}`);
     assert((await get(A, `/v1/workflows/sf-nope-${STAMP}`)).status === 404, 'the refused fork wrote nothing');
 });
 

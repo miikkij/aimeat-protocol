@@ -130,7 +130,7 @@ const company = async (owner: { token: string }, body: Body): Promise<Body> => {
 const verify = (id: string, token: string) => rest(`/v1/companies/${id}/verification`, token, { method: 'POST' });
 const upload = async (token: string, key: string, visibility: 'private' | 'public'): Promise<void> => {
   const r = await rest('/v1/storage', token, { body: { key, data: sampleExtractPdf().toString('base64'), mime_type: 'application/pdf', visibility } });
-  assert(r.status === 200 || r.status === 201, `upload ${key}: ${show(r)}`);
+  assert(r.status === 201, `upload ${key}: ${show(r)}`);
 };
 
 await test('Setup: alice, bob and carol; an agent of alice that writes companies, one that only reads', async () => {

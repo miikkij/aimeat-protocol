@@ -39,12 +39,12 @@ await test('Setup A (creator) + B (non-member); A creates org + workspace + cont
         { name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' },
     ] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
     // Two records: one with 'pineapple', one whose body field mentions 'blueberry'
     const r1 = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.shared.tasks.t1.latest`, value: { id: 't1', title: 'Buy a pineapple', status: 'open' }, visibility: 'private' }) });
-    assert(r1.status === 201 || r1.status === 200, `record1 ${r1.status}: ${JSON.stringify(r1.body.error)}`);
+    assert(r1.status === 201, `record1 ${r1.status}: ${JSON.stringify(r1.body.error)}`);
     const r2 = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.shared.tasks.t2.latest`, value: { id: 't2', title: 'Shopping list', note: 'Remember the blueberry jam.' }, visibility: 'private' }) });
-    assert(r2.status === 201 || r2.status === 200, `record2 ${r2.status}: ${JSON.stringify(r2.body.error)}`);
+    assert(r2.status === 201, `record2 ${r2.status}: ${JSON.stringify(r2.body.error)}`);
 });
 
 await test('1. Query shorter than 2 chars is rejected (400)', async () => {

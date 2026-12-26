@@ -153,7 +153,7 @@ await test('Setup: owners + agents; A publishes a public community cortex lib', 
     });
     assert(inst === 201, `cortex install ${inst}`);
     const { status: act } = await json(`/v1/cortex/${extName}/activate`, { method: 'POST', headers: { Authorization: `Bearer ${tokenA}` } });
-    assert(act === 200 || act === 201, `activate ${act}`);
+    assert(act === 200, `activate ${act}`);
 });
 
 await test('proof attach on the community pack (owner) succeeds', async () => {

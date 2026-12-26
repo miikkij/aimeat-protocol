@@ -246,7 +246,7 @@ await test('Usage: the owner saving the agent\'s config again, and a Full access
     const a = await writeOwnerScope(fullAgent.token, key, livingConfig(FULL_WORD.rewritten));
     assert(a.status === 201, `agent config write: ${a.status}: ${JSON.stringify(a.body.error)}`);
     const o = await writeAs(token, key, livingConfig(FULL_WORD.rewritten), 'private');
-    assert(o.status === 200 || o.status === 201, `owner rewrite: ${o.status}: ${JSON.stringify(o.body.error)}`);
+    assert(o.status === 200, `owner rewrite: ${o.status}: ${JSON.stringify(o.body.error)}`);
     const t = await writeOwnerScope(fullTickedAgent.token, `organism.${orgId}.w.${WS}.living.fatdoc.latest`, livingConfig(FULL_WORD.ticked));
     assert(t.status === 201, `ticked agent config write: ${t.status}: ${JSON.stringify(t.body.error)}`);
     await triggerPulse();
@@ -368,7 +368,7 @@ await test('Setup: a member of another account, an admin of the organism, and an
     bobName = `lpbob${stamp}`;
     bobToken = (await registerOwner(BASE, bobName)).token;
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(bobToken), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
+    assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
     const a = await json(`/v1/organisms/${orgId}/admins`, { method: 'POST', headers: auth(token), body: JSON.stringify({ target_ghii: bobName }) });
     assert(a.status === 200, `promote ${a.status}: ${JSON.stringify(a.body.error)}`);
     for (const doc of ['xacct', 'xown']) {
@@ -381,7 +381,7 @@ await test('Setup: a member of another account, an admin of the organism, and an
 
 await test('A config another account published over gathers nothing and calls no AI; the owner is asked once, naming that member', async () => {
     const d = await bobDraft('xacct');
-    assert(d.status === 201 || d.status === 200, `draft: ${d.status}: ${JSON.stringify(d.body.error)}`);
+    assert(d.status === 201, `draft: ${d.status}: ${JSON.stringify(d.body.error)}`);
     const p = await publishAs(bobToken, 'xacct');
     assert(p.status === 200, `publish: ${p.status}: ${JSON.stringify(p.body.error)}`);
     await triggerPulse();
@@ -397,7 +397,7 @@ await test('A config another account published over gathers nothing and calls no
 
 await test('Usage: a draft of another account that the owner publishes is the owner\'s save, and calls the AI unasked', async () => {
     const d = await bobDraft('xown');
-    assert(d.status === 201 || d.status === 200, `draft: ${d.status}: ${JSON.stringify(d.body.error)}`);
+    assert(d.status === 201, `draft: ${d.status}: ${JSON.stringify(d.body.error)}`);
     const p = await publishAs(token, 'xown');
     assert(p.status === 200, `owner publish: ${p.status}: ${JSON.stringify(p.body.error)}`);
     await triggerPulse();
@@ -428,7 +428,7 @@ await test('Usage: after the owner allows the other account\'s config, the next 
 await test('Refused: when that member publishes other sections, the pulse calls no AI and asks the owner again with one press', async () => {
     const d = await json('/v1/memory', { method: 'POST', headers: auth(bobToken), body: JSON.stringify({
         key: `organism.${orgId}.w.${WS}.living.xacct.draft`, value: { ...spendConfig('xacct'), template: [{ slot: 'b', section: `${spendWord('xacct')} changed` }] }, visibility: 'private' }) });
-    assert(d.status === 201 || d.status === 200, `draft: ${d.status}: ${JSON.stringify(d.body.error)}`);
+    assert(d.status === 201, `draft: ${d.status}: ${JSON.stringify(d.body.error)}`);
     const p = await publishAs(bobToken, 'xacct');
     assert(p.status === 200, `publish: ${p.status}: ${JSON.stringify(p.body.error)}`);
     const before = await ledgerEvents('xacct');
@@ -464,12 +464,12 @@ const readConfig = async (doc: string) => {
 const setStatusAsOwner = async (doc: string, change: Record<string, unknown>) => {
     const v = await readConfig(doc);
     const w = await writeAs(token, spendKey(doc), { ...v, status: { ...(v.status ?? {}), ...change } }, 'private');
-    assert(w.status === 200 || w.status === 201, `owner save ${doc}: ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 200, `owner save ${doc}: ${w.status}: ${JSON.stringify(w.body.error)}`);
 };
 const bobPublishes = async (doc: string, value: Record<string, unknown>) => {
     const d = await json('/v1/memory', { method: 'POST', headers: auth(bobToken), body: JSON.stringify({
         key: `organism.${orgId}.w.${WS}.living.${doc}.draft`, value, visibility: 'private' }) });
-    assert(d.status === 201 || d.status === 200, `draft ${doc}: ${d.status}: ${JSON.stringify(d.body.error)}`);
+    assert(d.status === 201, `draft ${doc}: ${d.status}: ${JSON.stringify(d.body.error)}`);
     const p = await publishAs(bobToken, doc);
     assert(p.status === 200, `publish ${doc}: ${p.status}: ${JSON.stringify(p.body.error)}`);
 };

@@ -46,7 +46,7 @@ await test('Setup A (creator) + B (non-member); A creates org + workspace + a re
     assert(w.status === 201 && typeof w.body.data?.ws === 'string', `workspace ${w.status}: ${JSON.stringify(w.body.error)}`);
     WS = w.body.data.ws;
     const r1 = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.shared.tasks.t1.latest`, value: { id: 't1', title: 'Design the API', markdown: 'We should version the endpoints.' }, visibility: 'private' }) });
-    assert(r1.status === 201 || r1.status === 200, `record ${r1.status}`);
+    assert(r1.status === 201, `record ${r1.status}`);
 });
 
 await test('1. Add a general comment on the record', async () => {

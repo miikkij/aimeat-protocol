@@ -29,7 +29,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -86,7 +86,7 @@ async function main() {
         B = await mkOwner('b');
         assert((await putMemory(A.token, 'dpc.towns', [{ town: 'Oulu', n: 1 }, { town: 'Kemi', n: 2 }])).status === 201, 'memory');
         assert((await putMemory(A.token, 'dpc.other', [{ town: 'Pori', n: 5 }])).status === 201, 'memory 2');
-        assert([200, 201].includes((await putCsv(A.token, 'dpc/towns.csv', 'town,n\nOulu,1\nKemi,2\n')).status), 'csv');
+        assert((await putCsv(A.token, 'dpc/towns.csv', 'town,n\nOulu,1\nKemi,2\n')).status === 201, 'csv');
     });
 
     await test('on change: define makes no schedule record and keeps the maker; an extension source is NO_CHANGE_SIGNAL', async () => {
@@ -152,7 +152,7 @@ async function main() {
     });
 
     await test('on change: a stored file written again runs the product built from it', async () => {
-        assert([200, 201].includes((await putCsv(A.token, 'dpc/towns.csv', 'town,n\nOulu,1\nKemi,2\nRaahe,7\n')).status), 'csv again');
+        assert((await putCsv(A.token, 'dpc/towns.csv', 'town,n\nOulu,1\nKemi,2\nRaahe,7\n')).status === 201, 'csv again');
         const h = await newVersion(A.token, N('file'), fileHash);
         assert(h, 'a new version of the file product within 45 s');
     });
@@ -175,7 +175,7 @@ async function main() {
         assert(del.status === 200 && del.body.data.package_kept === true, `delete: ${show(del)}`);
         const before = await call(`/v1/datapackages/${A.name}/${N('file')}`, { token: A.token });
         const was = before.body.data?.descriptor?.aimeat?.contentHash;
-        assert([200, 201].includes((await putCsv(A.token, 'dpc/towns.csv', 'town,n\nOulu,1\n')).status), 'csv a third time');
+        assert((await putCsv(A.token, 'dpc/towns.csv', 'town,n\nOulu,1\n')).status === 201, 'csv a third time');
         await sleep(15_000);
         const after = await call(`/v1/datapackages/${A.name}/${N('file')}`, { token: A.token });
         assert(after.body.data?.descriptor?.aimeat?.contentHash === was, 'no run after the delete');
@@ -194,7 +194,7 @@ async function main() {
             manifestVersion: '1', name: 'Signals', kind: 'project',
             objectTypes: [{ name: 'signal', namespace: 'shared.signals', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:signal@1' }],
         }, schemas: { 'shared.signals': { type: 'object', additionalProperties: true, properties: { id: { type: 'string' }, kunta: { type: 'string', description: 'The municipality' }, signaali: { type: 'integer' } } } } } });
-        assert(w.status === 201 || w.status === 200, `workspace: ${show(w)}`);
+        assert(w.status === 201, `workspace: ${show(w)}`);
         const ws = w.body.data.ws as string;
         const publish = async (id: string, kunta: string, signaali: number) => {
             const dr = await call(`/v1/organisms/${orgId}/workspace/drafts`, { token: A.token, body: { ws, space: 'signal', id, value: { kunta, signaali } } });
@@ -207,7 +207,7 @@ async function main() {
         const src = { kind: 'records', organism_id: orgId, ws, space: 'signal' };
         // Another account, no member of the organism, cannot make a change product of the space.
         const theirs = await define(B.token, N('recx'), { sources: [src], schedule: { on: 'change' } });
-        assert(theirs.status === 403 || theirs.status === 404, `B refused: ${show(theirs)}`);
+        expectHiddenFromOther(theirs, `B refused: ${show(theirs)}`);
         const d = await define(A.token, N('rec'), { visibility: `organism:${orgId}`, sources: [src], schedule: { on: 'change' } });
         assert(d.status === 201, `define: ${show(d)}`);
         const r = await run(A.token, N('rec'));
@@ -259,7 +259,7 @@ async function main() {
     await test('describe: with the owner\'s AI pointed at a stand-in, the draft comes back in the language asked, from the columns and the source', async () => {
         const stubBase = await startStub();
         const s = await putMemory(A.token, 'openrouter.settings', { provider: 'custom', baseUrl: stubBase, model: 'stub/describe', daily_budget_usd: 50 });
-        assert(s.status === 200 || s.status === 201, `AI settings: ${show(s)}`);
+        assert(s.status === 201, `AI settings: ${show(s)}`);
         stubAnswer = 'Suomen kunnat ja niiden signaalien määrä. Yksi rivi on yksi kunta.';
         const r = await call(`/v1/dataproducts/${N('draft')}/describe`, { token: A.token, body: { ...draftBody, lang: 'fi' } });
         assert(r.status === 200 && r.body.data.description === stubAnswer && r.body.data.ai_written === true && r.body.data.lang === 'fi', `draft: ${show(r)}`);

@@ -143,14 +143,14 @@ await test('FEDERATION: a peer is served the public record of an unlabelled work
     assert(ok.status === 200, `approve: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
     for (const ws of [ws1, ws2]) {
         const w = await call('POST', '/v1/memory', alice.token, { key: FED(ws), value: { note: 'meant for the peer' }, visibility: 'public' });
-        assert(w.status === 201 || w.status === 200, `write ${ws}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `write ${ws}: ${w.status} ${JSON.stringify(w.body?.error)}`);
         const back = await call('GET', `/v1/memory/${encodeURIComponent(FED(ws))}`, alice.token);
         assert(back.status === 200 && back.body.data.visibility === 'public', `stored public ${ws}: ${back.status} ${JSON.stringify(back.body?.data ?? back.body?.error).slice(0, 300)}`);
         const l = await setLabelAs(alice.token, { kind: 'memory', key: FED(ws) }, 'julkinen');
         assert(l.status === 200, `public label ${ws}: ${l.status} ${JSON.stringify(l.body?.error)}`);
     }
     const consent = await call('POST', '/v1/consent', alice.token, { data_pattern: `organism.${orgId}.**`, recipient: '*', purpose: 'containers federation probe', scope: 'federation' });
-    assert(consent.status === 200 || consent.status === 201, `consent: ${consent.status} ${JSON.stringify(consent.body?.error)}`);
+    assert(consent.status === 201, `consent: ${consent.status} ${JSON.stringify(consent.body?.error)}`);
     const open = await genesisRead(alice.ghii, FED(ws2));
     assert(open.status === 200 && open.body.data.total === 1, `POSITIVE CONTROL, the record of the unlabelled workspace leaves: ${open.status} ${JSON.stringify(open.body?.data ?? open.body?.error)}`);
     const kept = await genesisRead(alice.ghii, FED(ws1));
@@ -293,7 +293,7 @@ await test('APP: an app\'s label reaches what the app keeps in its own namespace
     const tok = await call('POST', '/v1/ecosystem-apps/token', undefined, { device_code: hello.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
     assert(tok.status === 200 && typeof tok.body.access_token === 'string', `token: ${tok.status} ${JSON.stringify(tok.body)}`);
     const w = await call('POST', '/v1/memory', tok.body.access_token, { key: 'tickets.today', value: { open: 3 }, visibility: 'private' });
-    assert(w.status === 200 || w.status === 201, `the app writes: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `the app writes: ${w.status} ${JSON.stringify(w.body?.error)}`);
     const data = { kind: 'memory', key: 'tickets.today', owner: geai };
     const before = await labelOf(alice.token, data);
     assert(before.status === 200 && before.body.data.effective?.from === 'own', `before: ${JSON.stringify(before.body?.data?.effective ?? before.body?.error)}`);

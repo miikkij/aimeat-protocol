@@ -162,7 +162,7 @@ await test('Setup: A\'s organism, a workspace with a locked claim schema, B join
     const o = await json('/v1/organisms', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'Coding Central e2e', type: 'project', join_policy: 'open', visibility: 'public' }) });
     assert(o.status === 201, `org ${o.status}: ${JSON.stringify(o.body?.error)}`); orgId = o.body.data.organism.id;
     const reg = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Claims', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
-    assert(reg.status === 201 || reg.status === 200, `registry ${reg.status}`);
+    assert(reg.status === 201, `registry ${reg.status}`);
     const man = {
         manifestVersion: '1.0', id: orgId, name: 'Claims', kind: 'project', status: 'active',
         objectTypes: [
@@ -171,13 +171,13 @@ await test('Setup: A\'s organism, a workspace with a locked claim schema, B join
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: man, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     // The claim schema: `port` is a string. A write carrying a number must be refused.
     const lock = await json(`/v1/memory/${encodeURIComponent(`${root()}.shared.claim`)}/schema`, {
         method: 'PUT', headers: auth(A.token),
         body: JSON.stringify({ apply_to: 'prefix', schema_mode: 'strict', schema: { type: 'object', required: ['id', 'port'], properties: { id: { type: 'string' }, port: { type: 'string' }, by: { type: 'string' } } } }),
     });
-    assert(lock.status === 200 || lock.status === 201, `schema lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
+    assert(lock.status === 200, `schema lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(B.token), body: '{}' });
     assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
     const g = await json(`/v1/organisms/${orgId}/workspace-access/grant`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS, grantee: B.name, role: 'contributor' }) });
@@ -416,7 +416,7 @@ await test('A scheduled run (nobody present) gets no ctx.workspace', async () =>
         method: 'POST', headers: auth(A.token),
         body: JSON.stringify({ name: `probe-${EXT}`, kind: 'extension', cron: '0 6 * * *', extension_name: EXT, action_id: 'probe' }),
     });
-    assert(s.status === 201 || s.status === 200, `schedule ${s.status}: ${JSON.stringify(s.body?.error)}`);
+    assert(s.status === 201, `schedule ${s.status}: ${JSON.stringify(s.body?.error)}`);
     const scheduleId = s.body.data.schedule?.id ?? s.body.data.id;
     const t = await json(`/v1/schedules/${scheduleId}/trigger`, { method: 'POST', headers: auth(A.token), body: '{}' });
     assert(t.status === 200 && t.body.data.schedule?.lastRunResult === 'success', `trigger ${t.status}: ${JSON.stringify(t.body?.data?.schedule?.lastRunError ?? t.body?.error)}`);

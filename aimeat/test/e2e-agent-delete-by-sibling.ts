@@ -238,7 +238,7 @@ async function run() {
         const kept = (waiting.body.data.proposals ?? []).find((x: any) => x.id === p.body.data.proposal.id);
         assert(kept?.state === 'proposed' && kept.proposed_by === scout.gaii, `the proposal: ${JSON.stringify({ state: kept?.state, by: kept?.proposed_by })}`);
         const ok = await json(`/v1/agents/v2/agent-proposals/${p.body.data.proposal.id}/approve`, { method: 'POST', headers: auth, body: '{}' });
-        assert(ok.status === 201 || ok.status === 200, `approve: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+        assert(ok.status === 200, `approve: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
 
         const next = await ownerRegisters(o.owner, o.ownerToken, 'scout', ['memory:read', 'memory:write', 'agent:delete']);
         const r = await del('scouthelper', next.token);
@@ -252,7 +252,7 @@ async function run() {
             method: 'POST', headers: auth,
             body: JSON.stringify({ statement: 'Summarise the week.', mode: 'coordinator', coordinator: 'scout', agents: ['scout', 'concierge'], works: [{ title: 'Collect the notes' }] }),
         });
-        assert(g.status === 201 || g.status === 200, `goal: ${g.status} ${JSON.stringify(g.body?.error)}`);
+        assert(g.status === 201, `goal: ${g.status} ${JSON.stringify(g.body?.error)}`);
         const id = g.body.data.goal.id as string;
         const read = async () => (await json(`/v1/goals/${id}`, { headers: auth })).body.data.goal;
         assert((await read()).coordinator === 'scout', 'the goal names its coordinator');

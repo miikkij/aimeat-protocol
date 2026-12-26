@@ -219,7 +219,7 @@ await test('A republish carries the declaration and the switches forward', async
         method: 'POST',
         body: JSON.stringify({ filename: FILE, content: b64(HTML_V2), name: 'Marks App', description: 'the app with marks, v2', category: 'utility', tags: ['demo'] }),
     }));
-    assert(status === 201 || status === 200, `republish status ${status}`);
+    assert(status === 201, `republish status ${status}`);
     const row = await listingRow(aToken);
     assert(row.version_number >= 2, `version bumped: ${row.version_number}`);
     assert(row.manifest?.authorship?.name === REVIEWER, 'reviewer survived the republish');

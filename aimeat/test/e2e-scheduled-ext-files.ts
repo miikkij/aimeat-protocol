@@ -121,7 +121,7 @@ let failScheduleId = '';
 await test('1. Setup: owner installs and activates the producing extension', async () => {
   owner = await setupOwner('a');
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: manifest(EXT), scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(owner.token) });
   assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
 });
@@ -141,7 +141,7 @@ await test('3. An extension action can be put on a clock', async () => {
       input: { key: OUT_KEY, b64: Buffer.from(CSV).toString('base64'), visibility: 'public' },
     }),
   });
-  assert(r.status === 201 || r.status === 200, `schedule ${r.status}: ${JSON.stringify(r.body?.error)}`);
+  assert(r.status === 201, `schedule ${r.status}: ${JSON.stringify(r.body?.error)}`);
   okScheduleId = r.body.data.schedule?.id ?? r.body.data.id;
   assert(!!okScheduleId, `no schedule id in ${JSON.stringify(r.body.data)}`);
 });
@@ -178,7 +178,7 @@ await test('6. A failed run produces a visible error and NO version', async () =
     method: 'POST', headers: auth(owner.token),
     body: JSON.stringify({ name: `fail-${EXT}`, kind: 'extension', cron: '0 7 * * *', extension_name: EXT, action_id: 'fail' }),
   });
-  assert(mk.status === 201 || mk.status === 200, `schedule ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
+  assert(mk.status === 201, `schedule ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
   failScheduleId = mk.body.data.schedule?.id ?? mk.body.data.id;
 
   const t = await json(`/v1/schedules/${failScheduleId}/trigger`, { method: 'POST', headers: auth(owner.token), body: '{}' });
@@ -215,7 +215,7 @@ await test('8. A stranger cannot read the private artefact a scheduled run produ
       input: { key: privKey, b64: Buffer.from(CSV).toString('base64'), visibility: 'private' },
     }),
   });
-  assert(mk.status === 201 || mk.status === 200, `schedule ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
+  assert(mk.status === 201, `schedule ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
   const privScheduleId = mk.body.data.schedule?.id ?? mk.body.data.id;
   const t = await json(`/v1/schedules/${privScheduleId}/trigger`, { method: 'POST', headers: auth(owner.token), body: '{}' });
   assert(t.body.data.schedule.lastRunResult === 'success', `run ${t.body.data.schedule.lastRunError ?? ''}`);
@@ -436,7 +436,7 @@ await test('16. Publishing new code does not reset the owner\'s choice', async (
     method: 'PUT', headers: auth(agent.token),
     body: JSON.stringify({ manifest: probeManifest(AGENT_EXT), scripts: PROBE_SCRIPTS }),
   });
-  assert(again.status === 200 || again.status === 201, `redeploy ${again.status}: ${JSON.stringify(again.body?.error)}`);
+  assert(again.status === 200, `redeploy ${again.status}: ${JSON.stringify(again.body?.error)}`);
   const view = await readerSetting(AGENT_EXT, reader.token);
   assert(view.authority === 'installer', `the narrowing must survive a redeploy, got ${view.authority}`);
 });

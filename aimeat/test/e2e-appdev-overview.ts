@@ -43,7 +43,7 @@
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 
 const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
 
@@ -154,12 +154,12 @@ await test('a publish names the curated pitfall a finding enforces, with its add
         body: JSON.stringify({ filename: 'ovgrid.html', content: page(cols), name: 'Grid', description: 'grid probe', category: 'utility' }),
     });
     const bad = await pub('250px 1fr');
-    assert(bad.status === 201 || bad.status === 200, `publish ${bad.status}: ${JSON.stringify(bad.body?.error)}`);
+    assert(bad.status === 201, `publish ${bad.status}: ${JSON.stringify(bad.body?.error)}`);
     const hit = (bad.body.data.app_hints ?? []).find((h: any) => h.pitfall === 'grid-track-blowout');
     assert(!!hit && hit.severity === 'warn' && hit.url === '/v1/appdev/pitfalls/grid-track-blowout', `app_hints: ${JSON.stringify(bad.body.data.app_hints)}`);
     assert((bad.body.data.mobile_hints ?? []).some((h: string) => /grid-track-blowout/.test(h)), 'the string hint is still there');
     const ok = await pub('250px minmax(0,1fr)');
-    assert(ok.status === 200 || ok.status === 201, `republish ${ok.status}`);
+    assert(ok.status === 201, `republish ${ok.status}`);
     assert(!(ok.body.data.app_hints ?? []).some((h: any) => h.pitfall === 'grid-track-blowout'), `a safe grid was named: ${JSON.stringify(ok.body.data.app_hints)}`);
 });
 
@@ -191,7 +191,7 @@ await test('learned KB REST: seed via memory → list → PATCH share → cross-
             value: seed, visibility: 'owner', tags: ['knowledge-entry', 'pitfall', 'model:claude-haiku-4.5'],
         }),
     });
-    assert(ws === 200 || ws === 201, `seed write ${ws}`);
+    assert(ws === 201, `seed write ${ws}`);
 
     const { status: ls, body: list } = await json('/v1/appdev/pitfalls/learned', { headers: { Authorization: `Bearer ${tokenA}` } });
     assert(ls === 200, `learned list ${ls}`);
@@ -243,7 +243,7 @@ await test('learned KB REST: pages, filters, searches, counts facets and says ho
                 visibility: extra.visibility ?? 'owner', tags: ['knowledge-entry', 'pitfall', 'model:claude-haiku-4.5'],
             }),
         });
-        assert(status === 200 || status === 201, `seed ${slug}: ${status}`);
+        assert(status === 201, `seed ${slug}: ${status}`);
     };
     const a = { Authorization: `Bearer ${tokenA}` };
     // Owner A: three active warnings, one critical from another model, one outdated. Owner B: one shared.
@@ -334,7 +334,7 @@ await test('overview learned pitfalls: ?model= orders and never hides; shared en
                 visibility: visibility ?? 'owner', tags: ['knowledge-entry', 'pitfall', `model:${value.model}`],
             }),
         });
-        assert(status === 200 || status === 201, `seed ${slug}: ${status}`);
+        assert(status === 201, `seed ${slug}: ${status}`);
     };
     await seed(tokenA, 'ov-a-warn-goose', { model: 'goose' });
     await seed(tokenA, 'ov-a-warn-haiku', { model: 'claude-haiku-4.5', updated: '2026-01-02T00:00:00.000Z' });
@@ -451,7 +451,7 @@ await test('templates REST: seed manifest → list/get with source app → cross
             value: manifest, visibility: 'private', tags: ['template', 'template-proposal'],
         }),
     });
-    assert(ws === 200 || ws === 201, `seed write ${ws}`);
+    assert(ws === 201, `seed write ${ws}`);
 
     const { status: ls, body: list } = await json('/v1/appdev/templates', { headers: { Authorization: `Bearer ${tokenA}` } });
     assert(ls === 200 && list.data.templates.some((t: any) => t.id === 'ui-test-template'), 'template missing from list');
@@ -577,7 +577,7 @@ const writeCentral = async (value: unknown, visibility: string) => {
         method: 'POST', headers: { Authorization: `Bearer ${tokenA}` },
         body: JSON.stringify({ key: MSC_KEY, value, visibility }),
     });
-    assert(status === 200 || status === 201, `write ${MSC_KEY}: ${status} ${JSON.stringify(body?.error)}`);
+    expectStored({ status, body }, `write ${MSC_KEY}`);
 };
 const centralFor = async (token: string) => {
     const { status, body } = await json('/v1/appdev/overview?sections=apps', { headers: { Authorization: `Bearer ${token}` } });

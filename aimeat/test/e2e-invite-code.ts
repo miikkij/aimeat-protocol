@@ -117,7 +117,7 @@ async function run() {
         const r = await json(`/v1/organisms/${orgId}/invitations/email`, {
             method: 'POST', headers: { Authorization: `Bearer ${inviterToken}` }, body: JSON.stringify({ email, orgRole: 'admin' }),
         });
-        assert(r.status === 201 || r.status === 200, `invite ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `invite ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const token = tokenOf(r.body.data.accept_url);
         assert(token.length > 20, `accept_url: ${r.body.data.accept_url}`);
         return token;

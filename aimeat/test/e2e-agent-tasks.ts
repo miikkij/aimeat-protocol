@@ -299,7 +299,7 @@ await test('9e. Agent writes a live-progress record while the task runs', async 
             visibility: 'owner',
         }),
     });
-    assert([200, 201].includes(status), `seed live key: ${status}: ${JSON.stringify(body)}`);
+    assert(status === 201, `seed live key: ${status}: ${JSON.stringify(body)}`);
     // 10c reads this address as gone, which proves a reclaim only when the record was there.
     const there = await json(`/v1/memory/${encodeURIComponent(liveKeyForComplete)}`, { headers: { Authorization: `Bearer ${agentToken}` } });
     assert(there.status === 200 && there.body.data.value?.phase === 'step 1', `the live record is there while the task runs: ${there.status}`);
@@ -325,13 +325,13 @@ await test('9f. …and two records that the completion must leave alone', async 
         headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: 'agents.dirbot.report', value: { body: 'the deliverable' }, visibility: 'owner' }),
     });
-    assert([200, 201].includes(deliverable.status), `seed deliverable: ${deliverable.status}`);
+    assert(deliverable.status === 201, `seed deliverable: ${deliverable.status}`);
     const otherTask = await json('/v1/memory', {
         method: 'POST',
         headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: otherTaskLiveKey, value: { state: 'running' }, visibility: 'owner' }),
     });
-    assert([200, 201].includes(otherTask.status), `seed the other task's live key: ${otherTask.status}`);
+    assert(otherTask.status === 201, `seed the other task's live key: ${otherTask.status}`);
 });
 
 await test('10. Complete task (active -> done) with deliverable_key', async () => {
@@ -442,7 +442,7 @@ await test('10f. Owner B and B\'s agent are refused every write door on A\'s tas
         headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ title: 'Denial fixture', description: 'Only the refusals touch this one', status: 'queued' }),
     });
-    assert(created.status === 201 || created.status === 200, `create the fixture task: ${created.status}`);
+    assert(created.status === 201, `create the fixture task: ${created.status}`);
     const fixtureTaskId = created.body.data.task.id as string;
     // Started, so that complete and fail are state-valid: a queued task answers 409 on those doors
     // whoever asks, and a refusal that would have happened anyway proves nothing about identity.
@@ -517,11 +517,11 @@ await test('10g. Owner B naming A\'s agent by its whole identity can neither que
         headers: { Authorization: `Bearer ${otherOwnerToken}` },
         body: JSON.stringify({ title: 'queued by another account', description: 'must be refused' }),
     });
-    assert(create.status === 403 || create.status === 404, `owner B creating a task on A's agent: expected 403 or 404, got ${create.status} ${JSON.stringify(create.body.error)}`);
+    assert(create.status === 403, `owner B creating a task on A's agent: expected 403, got ${create.status} ${JSON.stringify(create.body.error)}`);
 
     const list = await json(`/v1/agents/${g}/tasks?per_page=100`, { headers: { Authorization: `Bearer ${otherOwnerToken}` } });
     const leaked = (list.body?.data?.tasks ?? []) as Array<{ title?: string }>;
-    assert((list.status === 403 || list.status === 404) && leaked.length === 0,
+    assert((list.status === 403) && leaked.length === 0,
         `owner B listing A's agent's tasks: expected 403 or 404 and nothing, got ${list.status} with ${leaked.length} task(s)`);
 
     const listAfter = await json(`/v1/agents/${agentName}/tasks?per_page=100`, { headers: { Authorization: `Bearer ${ownerToken}` } });
@@ -606,7 +606,7 @@ await test('11b. FAILING a task keeps the live-progress record (it is the diagno
         headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: liveKey, value: { state: 'running', phase: 'calling the API' }, visibility: 'owner' }),
     });
-    assert([200, 201].includes(seed.status), `seed live key: ${seed.status}`);
+    assert(seed.status === 201, `seed live key: ${seed.status}`);
 
     const failed = await json(`/v1/agents/${agentName}/tasks/${id}/fail`, {
         method: 'POST',
@@ -739,13 +739,13 @@ await test('13b. Deleting a failed task removes it and cleans operational traces
         method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: liveKey, value: { state: 'failed' }, visibility: 'owner' }),
     });
-    assert([200, 201].includes(liveWrite.status), `seed live key: ${liveWrite.status}: ${JSON.stringify(liveWrite.body)}`);
+    assert(liveWrite.status === 201, `seed live key: ${liveWrite.status}: ${JSON.stringify(liveWrite.body)}`);
 
     const cancelWrite = await json('/v1/memory', {
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ key: cancelKey, value: [failTaskId], visibility: 'owner' }),
     });
-    assert([200, 201].includes(cancelWrite.status), `seed cancel marker: ${cancelWrite.status}: ${JSON.stringify(cancelWrite.body)}`);
+    assert(cancelWrite.status === 201, `seed cancel marker: ${cancelWrite.status}: ${JSON.stringify(cancelWrite.body)}`);
 
     // Delete the failed task.
     const del = await json(`/v1/agents/${agentName}/tasks/${failTaskId}`, {

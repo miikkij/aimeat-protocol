@@ -19,7 +19,7 @@
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
 import { sameJson } from './helpers/same-json.js';
-import { assert, finish, json, test } from './helpers/harness.js';
+import { assert, expectStored, finish, json, test } from './helpers/harness.js';
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -50,13 +50,13 @@ async function publishApp(owner: { token: string }, filename: string) {
     const r = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({
         filename, name: filename, description: 'own-tools e2e',
         content: Buffer.from(`<!doctype html><title>${filename}</title><p>${filename}`, 'utf8').toString('base64') }) });
-    assert(r.status === 200 || r.status === 201, `publish ${filename} ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `publish ${filename} ${r.status}: ${JSON.stringify(r.body?.error)}`);
 }
 
 async function putManifest(owner: { token: string }, filename: string, visibility: 'public' | 'private', tools: unknown[]) {
     const r = await json('/v1/memory', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({
         key: `apps.${filename}.tools`, visibility, value: { version: 1, tools } }) });
-    assert(r.status === 200 || r.status === 201, `manifest ${filename} ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    expectStored(r, `manifest ${filename}`);
 }
 
 const catalog = (token?: string, query = '') =>
@@ -90,7 +90,7 @@ await test('setup: A has a free tool on an installed extension, a priced tool an
     ].join('\n');
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(a.token), body: JSON.stringify({
         manifest, scripts: { 'run.js': 'export default async function () { return { ok: true, answer: 42 }; }' } }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${ext}/activate`, { method: 'POST', headers: auth(a.token), body: '{}' })).status === 200, 'activate');
     // The first account on a fresh test database is the operator, whose aggregation registers
     // ext:<name>:<action> as a capability.

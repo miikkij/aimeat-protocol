@@ -37,7 +37,7 @@ await test('Setup creator + org + workspace (manifest + readme + registry)', asy
     orgId = o.body.data.organism.id;
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'Old Name', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', mode: 'records', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true }] };
     const m = await json('/v1/memory', { method: 'POST', headers: auth(creatorTok), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(m.status === 200 || m.status === 201, `manifest write ${m.status}: ${JSON.stringify(m.body)}`);
+    assert(m.status === 201, `manifest write ${m.status}: ${JSON.stringify(m.body)}`);
     await json('/v1/memory', { method: 'POST', headers: auth(creatorTok), body: JSON.stringify({ key: `${root()}.meta.readme`, value: '# Old Name\n\nold intro', visibility: 'private' }) });
     await json('/v1/memory', { method: 'POST', headers: auth(creatorTok), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Old Name', createdBy: creator, createdAt: new Date().toISOString() }] }, visibility: 'private' }) });
 });

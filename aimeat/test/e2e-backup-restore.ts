@@ -128,7 +128,7 @@ async function writeBefore(): Promise<Before> {
     const w = await json('/v1/memory', { method: 'POST', headers: bearer(token), body: JSON.stringify({ key: 'ops.restore-probe', value: { note: 'written before the backup' }, visibility: 'private' }) });
     assert(w.status === 201, `record ${w.status}`);
     const f = await json('/v1/storage', { method: 'POST', headers: bearer(token), body: JSON.stringify({ key: 'ops/restore-probe.bin', data: FILE_BYTES.toString('base64'), content_type: 'application/octet-stream', visibility: 'private' }) });
-    assert(f.status === 200 || f.status === 201, `file ${f.status}: ${JSON.stringify(f.body?.error)}`);
+    assert(f.status === 201, `file ${f.status}: ${JSON.stringify(f.body?.error)}`);
     const s = await json('/v1/commerce/payout/stripe', { method: 'PUT', headers: bearer(token), body: JSON.stringify({ secret_key: STRIPE_KEY }) });
     assert(s.status === 200, `sealed secret ${s.status}: ${JSON.stringify(s.body?.error)}`);
     return { token, ghii: `${OWNER}@${NODE_ID}` };

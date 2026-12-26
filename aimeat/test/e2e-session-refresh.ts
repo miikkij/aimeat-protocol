@@ -349,7 +349,7 @@ async function main() {
         const out = await call('/v1/auth/revoke', { jwt: l.token, cookie: l.rt, csrf: true });
         assert(out.status === 200, `sign out ${out.status}`);
         const r = await call('/v1/auth/refresh', { jwt: l.token });
-        assert(r.status === 401 || r.status === 403, `the old access token must not renew, got ${r.status}`);
+        assert(r.status === 401, `the old access token must not renew, got ${r.status}`);
         assert(!r.data?.data?.token, 'no token may come back');
     });
 

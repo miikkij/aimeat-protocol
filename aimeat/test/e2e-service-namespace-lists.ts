@@ -80,7 +80,7 @@ await test('4b. A bensplit. record another account wrote into its own memory is 
     beneficiaries: [{ ghii: mallory.ghii, weight: 1 }], roles: [], dynamic: false, state: 'active',
     createdAt: new Date().toISOString(), createdBy: mallory.ghii,
   });
-  assert(w.status === 201 || w.status === 200, `the record is stored as an ordinary record: ${w.status}`);
+  assert(w.status === 201, `the record is stored as an ordinary record: ${w.status}`);
   const l = await splits(provider.token);
   assert(l.status === 200 && l.body.data.count === 0, `the provider lists no forged split: ${JSON.stringify(l.body.data)}`);
 });
@@ -128,20 +128,20 @@ await test('9a. Usage: the provider\'s and the member\'s lists answer with nothi
 
 await test('9b. An entgrant. record another account wrote is not on the provider\'s grant list, and a bulk revoke by its app reaches nothing', async () => {
   const w = await write(mallory.token, `entgrant.forged${stamp}`, forgedEntitlement('grant'));
-  assert(w.status === 201 || w.status === 200, `the record is stored as an ordinary record: ${w.status}`);
+  assert(w.status === 201, `the record is stored as an ordinary record: ${w.status}`);
   const g = await json('/v1/exchange/grants', { headers: auth(provider.token) });
   assert(g.status === 200 && g.body.data.count === 0, `the provider lists no forged grant: ${JSON.stringify(g.body.data)}`);
   const own = await write(mallory.token, `entgrant.selfforged${stamp}`, forgedEntitlement('grant', { providerGhii: mallory.ghii }));
-  assert(own.status === 201 || own.status === 200, `stored: ${own.status}`);
+  assert(own.status === 201, `stored: ${own.status}`);
   const r = await json('/v1/exchange/grants/revoke', { method: 'POST', headers: auth(mallory.token), body: JSON.stringify({ app_id: `snlapp${stamp}` }) });
   assert(r.status === 200 && r.body.data.revoked === 0, `the bulk revoke reached a listed row: ${r.status} ${JSON.stringify(r.body)}`);
 });
 
 await test('9c. An entitlement. or me-hist. record another account wrote is not on the member\'s or the provider\'s lists', async () => {
   const c = await write(mallory.token, `entitlement.forged${stamp}`, forgedEntitlement('contract'));
-  assert(c.status === 201 || c.status === 200, `stored: ${c.status}`);
+  assert(c.status === 201, `stored: ${c.status}`);
   const h = await write(mallory.token, `me-hist.forged${stamp}`, { ...forgedEntitlement('contract'), archivedId: `forged-${stamp}`, archivedAt: new Date().toISOString(), archiveReason: 'superseded', supersededByProposal: null });
-  assert(h.status === 201 || h.status === 200, `stored: ${h.status}`);
+  assert(h.status === 201, `stored: ${h.status}`);
   const e = await json('/v1/exchange/entitlements', { headers: auth(member.token) });
   assert(e.status === 200 && (e.body.data.entitlements ?? []).length === 0, `entitlements: ${JSON.stringify(e.body.data)}`);
   const ch = await json('/v1/exchange/entitlements/history', { headers: auth(member.token) });

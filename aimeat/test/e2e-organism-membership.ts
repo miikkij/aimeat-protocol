@@ -424,7 +424,7 @@ const WS4 = 'ws-eject';
  */
 async function agentFor(who: { name: string; token: string }, agentName: string) {
     const da = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: agentName, owner: who.name }) });
-    assert(da.status === 200 || da.status === 201, `device-authorize ${da.status}: ${JSON.stringify(da.body.error)}`);
+    assert(da.status === 200, `device-authorize ${da.status}: ${JSON.stringify(da.body.error)}`);
     const v = await json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: da.body.data.user_code, action: 'approve', scopes: ['memory:read', 'organism:read'], owner_token: who.token }) });
     assert(v.status === 200, `verify ${v.status}: ${JSON.stringify(v.body.error)}`);
     const t = await json('/v1/agents/device-token', { method: 'POST', body: JSON.stringify({ device_code: da.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
@@ -456,13 +456,13 @@ await test('29. Setup: A opens an organism with a workspace, C joins, gets a con
         method: 'POST', headers: auth(A.token),
         body: JSON.stringify({ key: `organism.${org4}.meta.workspaces`, value: { workspaces: [{ id: WS4, name: 'Eject WS', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }),
     });
-    assert(reg.status === 200 || reg.status === 201, `registry ${reg.status}`);
+    assert(reg.status === 201, `registry ${reg.status}`);
     const manifest = { manifestVersion: '1.0', id: org4, name: 'Eject WS', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${org4}.w.${WS4}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 200 || mr.status === 201, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 
     const j = await json(`/v1/organisms/${org4}/join`, { method: 'POST', headers: auth(C.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `C join ${j.status}: ${JSON.stringify(j.body.error)}`);
+    assert(j.status === 201, `C join ${j.status}: ${JSON.stringify(j.body.error)}`);
 
     const g = await json(`/v1/organisms/${org4}/workspace-access/grant`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS4, grantee: C.name, role: 'contributor' }) });
     assert(g.status === 200, `grant ${g.status}: ${JSON.stringify(g.body.error)}`);
@@ -492,7 +492,7 @@ await test('32. C\'s workspace-role consent went with the membership', async () 
 
 await test('33. Leaving does the same: C re-joins, re-attaches, leaves → agent detached, grant gone', async () => {
     const j = await json(`/v1/organisms/${org4}/join`, { method: 'POST', headers: auth(C.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `re-join ${j.status}: ${JSON.stringify(j.body.error)}`);
+    assert(j.status === 201, `re-join ${j.status}: ${JSON.stringify(j.body.error)}`);
     const g = await json(`/v1/organisms/${org4}/workspace-access/grant`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS4, grantee: C.name, role: 'viewer' }) });
     assert(g.status === 200, `re-grant ${g.status}: ${JSON.stringify(g.body.error)}`);
     const att = await json(`/v1/organisms/${org4}/agents`, { method: 'POST', headers: auth(C.token), body: JSON.stringify({ agent_gaii: cAgent.gaii }) });
@@ -510,13 +510,13 @@ await test('33. Leaving does the same: C re-joins, re-attaches, leaves → agent
 await test('34. Banning ejects the same way, and B\'s own agent is untouched by C\'s removal', async () => {
     // B is a different owner in the same organism: their agent must survive C being ejected.
     const j = await json(`/v1/organisms/${org4}/join`, { method: 'POST', headers: auth(B.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `B join ${j.status}: ${JSON.stringify(j.body.error)}`);
+    assert(j.status === 201, `B join ${j.status}: ${JSON.stringify(j.body.error)}`);
     const bAgent = await agentFor(B, 'bystander');
     const attB = await json(`/v1/organisms/${org4}/agents`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ agent_gaii: bAgent.gaii }) });
     assert(attB.status === 201, `B attach ${attB.status}: ${JSON.stringify(attB.body.error)}`);
 
     const rj = await json(`/v1/organisms/${org4}/join`, { method: 'POST', headers: auth(C.token), body: '{}' });
-    assert(rj.status === 200 || rj.status === 201, `C re-join ${rj.status}`);
+    assert(rj.status === 201, `C re-join ${rj.status}`);
     const attC = await json(`/v1/organisms/${org4}/agents`, { method: 'POST', headers: auth(C.token), body: JSON.stringify({ agent_gaii: cAgent.gaii }) });
     assert(attC.status === 201, `C re-attach ${attC.status}: ${JSON.stringify(attC.body.error)}`);
 

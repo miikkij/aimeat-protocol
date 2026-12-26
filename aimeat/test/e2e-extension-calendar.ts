@@ -175,7 +175,7 @@ await test('Another owner calling the extension gets the same computation, and n
     const anonymous = await json(`/v1/ext/${EXT}/zone`, { method: 'POST', body: JSON.stringify({ local: '2026-10-26T09:00:00', zone: 'Europe/Helsinki', other: 'UTC' }) });
     assert(anonymous.status === 401, `no credential: ${anonymous.status}`);
     const remove = await json(`/v1/extensions/${EXT}`, { method: 'DELETE', headers: auth(B.token) });
-    assert(remove.status === 403 || remove.status === 404, `owner B cannot remove A's extension: ${remove.status}`);
+    assert(remove.status === 403, `owner B cannot remove A's extension: ${remove.status}`);
     const still = await invoke('zone', A.token, { local: '2026-10-26T09:00:00', zone: 'Europe/Helsinki', other: 'UTC' });
     assert(still.status === 200 && still.body.data.instant === '2026-10-26T07:00:00Z', `A's extension is still installed: ${still.status} ${JSON.stringify(still.body?.error)}`);
 });

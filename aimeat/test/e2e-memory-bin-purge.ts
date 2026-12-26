@@ -87,7 +87,7 @@ await test('An owner with three records: one stays live, two go to the bin, one 
     token = (await registerOwner(BASE, owner)).token;
     for (const key of [LIVE, YOUNG, OLD]) {
         const w = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key, value: { note: key }, visibility: 'private' }) });
-        assert(w.status === 200 || w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body)}`);
+        assert(w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body)}`);
     }
     for (const key of [YOUNG, OLD]) {
         const d = await json(`/v1/memory/${key}`, { method: 'DELETE', headers: auth(token) });
@@ -161,14 +161,14 @@ await test('Setup: two published notes with a comment each; the second also has 
     WS = w.body.data.ws;
     for (const id of ['gone', 'kept']) {
         const d = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, space: 'notes', id, value: { title: id, markdown: `# ${id}` } }) });
-        assert(d.status === 200 || d.status === 201, `draft ${id}: ${d.status} ${JSON.stringify(d.body)}`);
+        assert(d.status === 200, `draft ${id}: ${d.status} ${JSON.stringify(d.body)}`);
         const p = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, namespace: 'shared.notes', id }) });
-        assert(p.status === 200 || p.status === 201, `publish ${id}: ${p.status} ${JSON.stringify(p.body)}`);
+        assert(p.status === 200, `publish ${id}: ${p.status} ${JSON.stringify(p.body)}`);
         const c = await json(`/v1/organisms/${orgId}/comments`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, space: 'notes', instance_id: id, body: `About ${id}` }) });
         assert(c.status === 201, `comment on ${id}: ${c.status} ${JSON.stringify(c.body)}`);
     }
     const again = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, space: 'notes', id: 'kept', value: { title: 'kept', markdown: '# kept, edited' } }) });
-    assert(again.status === 200 || again.status === 201, `the open draft: ${again.status} ${JSON.stringify(again.body)}`);
+    assert(again.status === 200, `the open draft: ${again.status} ${JSON.stringify(again.body)}`);
     assert((await threadOf('gone')).join() === 'About gone' && (await threadOf('kept')).join() === 'About kept', 'both threads read back');
 });
 

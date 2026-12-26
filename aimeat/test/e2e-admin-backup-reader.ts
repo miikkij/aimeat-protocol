@@ -58,7 +58,7 @@ await test('Setup: classification on for everyone; alice\'s agent keeps a Confid
     bot = await makeAgent(BASE, alice, ['*'], `bkrbot${stamp % 100000}`);
     for (const key of [SECRET, PLAIN]) {
         const w = await call('POST', '/v1/memory', bot.token, { key, value: { note: `backup reader ${key}` }, visibility: 'private' });
-        assert(w.status === 201 || w.status === 200, `write ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
     }
     const l = await call('PUT', '/v1/classification/label', alice.token, { kind: 'memory', key: SECRET, owner: bot.gaii, label: 'luottamuksellinen' });
     assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);

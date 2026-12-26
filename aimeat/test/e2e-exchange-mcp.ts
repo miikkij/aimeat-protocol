@@ -287,7 +287,7 @@ await test('aimeat_app_tool_invoke — no contract for the app-tool → NO_CONTR
         // hinta-tarjouksen-kaksi-arvoa), and a tool with only that is free and needs no contract.
         value: { tools: [{ name: 'getBrief', action_id: 'cap-x', description: 'brief', priceMoney: { amount: 5000, currency: 'EUR' }, inputSchema: { type: 'object' }, outputSchema: { type: 'object' } }] },
     }) });
-    assert(put.status === 200 || put.status === 201, `manifest put ${put.status}`);
+    assert(put.status === 201, `manifest put ${put.status}`);
     const res = parse(await C()['aimeat_app_tool_invoke']({ owner: provider.name, app: 'brief', tool: 'getBrief', input: {} }));
     assert(!!res.error && res.error.includes('NO_CONTRACT'), `expected NO_CONTRACT, got ${JSON.stringify(res)}`);
 });
@@ -316,7 +316,7 @@ await test('Setup: provider installs a priced extension and sells it as an app-t
         }),
         scripts: { echo: 'export default async function(ctx, input){ return { echo: input, caller: ctx.caller.owner }; }' },
     }) });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(provider.token) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
     // The aggregator that mints `ext:{name}:{action}` capability records runs on a schedule; drive it
@@ -333,7 +333,7 @@ await test('Setup: provider installs a priced extension and sells it as an app-t
             inputSchema: { type: 'object' }, outputSchema: { type: 'object' },
         }] },
     }) });
-    assert(put.status === 200 || put.status === 201, `manifest put ${put.status}`);
+    assert(put.status === 201, `manifest put ${put.status}`);
 
     // List it on EXCHANGE, then contract against the offering (an app-tool coordinate is only
     // contractable through its listing — the offering carries the authoritative price).

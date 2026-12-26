@@ -261,7 +261,7 @@ await test('5b. FAILURE: a note, an app or a shared place without a card does no
 
 await test('6. FAILURE: an agent token cannot read its owner\'s home state', async () => {
     const { status } = await json('/v1/home/state', auth(me.agentToken));
-    assert(status === 401 || status === 403, `agent must be refused, got ${status}`);
+    assert(status === 403, `agent must be refused, got ${status}`);
 });
 
 await test('7. FAILURE: another owner\'s home never shows this owner\'s words', async () => {

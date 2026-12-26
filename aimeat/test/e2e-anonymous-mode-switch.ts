@@ -17,7 +17,7 @@
 import { randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 
 /** The status of a realtime upgrade with no credential. */
 function upgradeStatus(query: string): Promise<number> {
@@ -53,7 +53,7 @@ async function freshRoom(): Promise<string> {
 /** What a visitor can do with the mode on: mint, write and read its own record, open a room with no credential. */
 async function visitorPathWorks(token: string) {
     const w = await json('/v1/memory', { method: 'POST', headers: bearer(token), body: JSON.stringify({ key, value: { n: Date.now() }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `write: ${w.status} ${JSON.stringify(w.body)}`);
+    expectStored(w, 'write');
     const r = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(token) });
     assert(r.status === 200, `read: ${r.status}`);
     const up = await upgradeStatus(`room=${await freshRoom()}&nick=visitor`);
@@ -104,7 +104,7 @@ await test('switched off: a token minted before the switch stops working', async
 
 await test('switched off: the operator and signed-in accounts see no change', async () => {
     const r = await json('/v1/memory', { method: 'POST', headers: asOperator(), body: JSON.stringify({ key: `mode-switch.owner-${Date.now()}`, value: { ok: true } }) });
-    assert(r.status === 201 || r.status === 200, `owner write: ${r.status}`);
+    assert(r.status === 201, `owner write: ${r.status}`);
     const roomId = await freshRoom();
     const room = await json(`/v1/realtime/rooms/${roomId}`, { headers: asOperator() });
     assert(room.status === 200, `owner reads the room: ${room.status}`);

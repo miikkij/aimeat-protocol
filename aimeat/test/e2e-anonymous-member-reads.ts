@@ -208,10 +208,10 @@ const libraryNodeNames = (lib: any): string[] => ((lib?.node ?? []) as any[]).ma
 await test('fixture: an owner publishes a skill at members and one at public; REST hides the members ones from the minted token', async () => {
     for (const [name, visibility] of [[membersSkill, 'members'], [publicSkill, 'public']] as const) {
         const r = await json('/v1/skills', as(tokenA, { method: 'POST', body: JSON.stringify({ skill_md: skillText(name), visibility }) }));
-        assert(r.status === 201 || r.status === 200, `publish ${name}: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data).slice(0, 200)}`);
+        assert(r.status === 201, `publish ${name}: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data).slice(0, 200)}`);
     }
     const hidden = await json(`/v1/skills/${membersSkill}?scope=user&owner=${ownerA}`, as(anonToken));
-    expectRefusal(hidden, 403, 'FORBIDDEN');
+    expectRefusal(hidden, 404, 'NOT_FOUND');
     const shown = await json(`/v1/skills/${publicSkill}?scope=user&owner=${ownerA}`, as(anonToken));
     assert(shown.status === 200, `minted token REST get of a public skill: ${shown.status} ${JSON.stringify(shown.body?.error)}`);
     const anonLib = await json('/v1/skills', as(anonToken));

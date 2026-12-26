@@ -27,7 +27,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const ownerName = `hwfowner${Date.now()}`;
@@ -36,7 +36,7 @@ let auth: Record<string, string> = {};
 
 async function writeMem(key: string, value: string) {
   const { status, body } = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key, value, visibility: 'private' }) });
-  assert(status === 200 || status === 201, `writeMem ${key}: ${status} ${JSON.stringify(body)}`);
+  expectStored({ status, body }, `writeMem ${key}`);
 }
 
 // draft (agent step): produces plan.draft. ship (agent step): gated on the human decision.
@@ -270,7 +270,7 @@ async function run() {
       method: 'POST', headers: auth,
       body: JSON.stringify({ level: 'assisted', humanInvolvement: 'none', content: 'the draft plan', attachToMemoryKey: 'plan.draft' }),
     });
-    assert(declared.status === 201 || declared.status === 200, `declare: ${declared.status} ${JSON.stringify(declared.body?.error)}`);
+    assert(declared.status === 201, `declare: ${declared.status} ${JSON.stringify(declared.body?.error)}`);
     const ok = await json(`/v1/workflows/gated/runs/${runId}/steps/gate/answer`, { method: 'POST', headers: auth, body: JSON.stringify({ picks: ['approve'] }) });
     assert(ok.status === 200, `answer ${ok.status}: ${JSON.stringify(ok.body)}`);
     await waitRun('gated', runId, d => d.steps.gate.state === 'green', 'gate green');

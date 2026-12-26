@@ -282,7 +282,7 @@ async function main() {
             assert(r.status >= 200 && r.status < 300, `${what}: ${r.status} ${JSON.stringify(r.body?.error)}`);
         }
         const pat = await json('/v1/access/tokens', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ label: 'sweep', scopes: ['memory:read'] }) });
-        assert(pat.status === 201 || pat.status === 200, `PAT ${pat.status} ${JSON.stringify(pat.body?.error)}`);
+        assert(pat.status === 201, `PAT ${pat.status} ${JSON.stringify(pat.body?.error)}`);
         learned.pat = String(pat.body.data?.token ?? pat.body.data?.access_token ?? '');
         assert(learned.pat.length > 10, `the PAT value came back once: ${JSON.stringify(pat.body.data).slice(0, 200)}`);
         const totp = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(owner.token), body: '{}' });
@@ -294,7 +294,7 @@ async function main() {
         const hook = await json(`/v1/agents/swpwide${STAMP}/webhook`, {
             method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ url: 'https://example.com/aimeat-sweep-hook', secret: C.webhook }),
         });
-        assert(hook.status === 200 || hook.status === 201, `webhook ${hook.status} ${JSON.stringify(hook.body?.error)}`);
+        assert(hook.status === 200, `webhook ${hook.status} ${JSON.stringify(hook.body?.error)}`);
     });
 
     const principals: Array<[string, () => string | null]> = [

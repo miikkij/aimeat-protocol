@@ -129,7 +129,7 @@ await test('Setup: the operator signs in through the sign-in form', async () => 
         method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${owner.token}` },
         body: JSON.stringify({ family: 'Menu Probe', files: [{ weight: '400' }] }),
     });
-    assert(font.status === 201 || font.status === 200, `the face without licence data: ${font.status} ${(await font.text()).slice(0, 200)}`);
+    assert(font.status === 201, `the face without licence data: ${font.status} ${(await font.text()).slice(0, 200)}`);
     page = p;
 });
 

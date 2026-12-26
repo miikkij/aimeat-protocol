@@ -18,7 +18,7 @@
       "digest": "sha256:ea9780354f465ae71309d628"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:3991caecc599748e3f07720b"
+      "digest": "sha256:290844f1cccc4274ea877502"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-26",
@@ -900,11 +900,11 @@
       "aimeat/src/services/sso/scim-groups.ts": "17a385c6fa50c05f",
       "aimeat/src/routes/ghii/login-link-open.ts": "d3dd358acd305ec5",
       "aimeat/src/routes/ghii/login-link-second-factor.ts": "c5493aabd27d56c9",
-      "aimeat/src/routes/ghii/login-two-step.ts": "9b14b876f3f90d12",
+      "aimeat/src/routes/ghii/login-two-step.ts": "e934befe4f46c284",
       "aimeat/src/routes/registration-invites.ts": "93d40f7243646f8f",
       "aimeat/src/routes/verification.ts": "5629f22abbbc5ee0",
-      "aimeat/src/routes/passkeys.ts": "7c828228d2c77274",
-      "aimeat/src/routes/totp.ts": "fc5948cba0d72c53",
+      "aimeat/src/routes/passkeys.ts": "af3215be2504c005",
+      "aimeat/src/routes/totp.ts": "fedd373b93766f5b",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
       "aimeat/src/services/adult-assurance.ts": "76573002fb7d23f5",
       "aimeat/src/services/vc-issuer.ts": "3c4aeee2367f39cb"

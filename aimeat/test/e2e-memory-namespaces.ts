@@ -673,7 +673,7 @@ async function main() {
                 method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
                 body: JSON.stringify({ key, value: { managed: 'by agent' }, owner_scope: true }),
             });
-            assert(w.status === 201 || w.status === 200, `${key}: ${w.status} ${JSON.stringify(w.body)}`);
+            assert(w.status === 201, `${key}: ${w.status} ${JSON.stringify(w.body)}`);
             assert(w.body.data.owner_gaii === ownerGhii(), `${key} must land under the owner`);
         }
         // Read back by the owner at the owner's own address (an owner session's plain GET also finds

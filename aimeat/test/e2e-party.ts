@@ -285,9 +285,9 @@ await test('Every party endpoint refuses the caller it is not for', async () => 
 
 await test('The parties record is service-owned: no memory route writes or deletes it', async () => {
     const w = await call('/v1/memory', { token: A.token, body: { key: 'parties', value: { parties: [] } } });
-    assert(w.status === 403 || w.status === 400, `write parties: ${show(w)}`);
+    assert(w.status === 403, `write parties: ${show(w)}`);
     const d = await call('/v1/memory/parties', { token: A.token, method: 'DELETE' });
-    assert(d.status === 403 || d.status === 400, `delete parties: ${show(d)}`);
+    assert(d.status === 403, `delete parties: ${show(d)}`);
     assert((await call('/v1/parties/matti', { token: A.token })).status === 200, 'matti is still there');
 });
 

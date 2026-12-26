@@ -49,7 +49,7 @@ type Who = { name: string; token: string };
 
   const publish = async (who: Who, f: string) => {
     const r = await json('/v1/apps', { method: 'POST', headers: auth(who.token), body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(page(f)), name: 'Team', description: 'An app of a team.' }) });
-    assert(r.status === 201 || r.status === 200, `publish ${f}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `publish ${f}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const html = await (await fetch(`${BASE}/v1/apps/${encodeURIComponent(who.name)}/${encodeURIComponent(f)}?mode=inline`)).text();
     const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(html);
     const id = m ? (JSON.parse(m[1]!) as { stable_id?: string }).stable_id ?? '' : '';
@@ -69,7 +69,7 @@ type Who = { name: string; token: string };
       assert(m.status === 201, `member ${who.name}: ${m.status} ${JSON.stringify(m.body?.error)}`);
     }
     const g = await json(`/v1/organisms/${org}/groups/makers`, { method: 'PUT', headers: auth(boss.token), body: JSON.stringify({ name: 'Makers', members: [grp.name] }) });
-    assert(g.status === 200 || g.status === 201, `group: ${g.status} ${JSON.stringify(g.body?.error)}`);
+    assert(g.status === 201, `group: ${g.status} ${JSON.stringify(g.body?.error)}`);
     appId = await publish(dev, FILE);
     strangerApp = await publish(stranger, `own${stamp}.html`);
     assert((await writeKey(dev, 'start')).status === 200, 'the owner writes the space');

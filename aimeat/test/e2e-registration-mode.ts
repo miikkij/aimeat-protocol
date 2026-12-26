@@ -50,7 +50,7 @@ await test('Setup (open mode): first owner registers, becomes operator, mints an
     await json('/v1/memory', { method: 'POST', headers: auth(opToken), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }) });
 
     const inv = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(opToken), body: JSON.stringify({ email: `${invitedUsername}@example.com`, orgRole: 'member', workspaces: [{ ws: WS, role: 'contributor' }] }) });
-    assert(inv.status === 201 || inv.status === 200, `invite mint: ${inv.status}: ${JSON.stringify(inv.body.error)}`);
+    assert(inv.status === 201, `invite mint: ${inv.status}: ${JSON.stringify(inv.body.error)}`);
     inviteToken = tokenFrom(inv.body.data.accept_url);
     assert(inviteToken.length > 0, 'accept_url carries a token');
 });
@@ -124,7 +124,7 @@ await test('OAUTH: the password doors are refused and discovery reports the mode
 await test('OAUTH: a member-minted invitation still creates the account', async () => {
     const invitee = `rmoainv${Date.now()}`;
     const inv = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(opToken), body: JSON.stringify({ email: `${invitee}@example.com`, orgRole: 'member', workspaces: [{ ws: WS, role: 'contributor' }] }) });
-    assert(inv.status === 201 || inv.status === 200, `invite mint: ${inv.status}: ${JSON.stringify(inv.body.error)}`);
+    assert(inv.status === 201, `invite mint: ${inv.status}: ${JSON.stringify(inv.body.error)}`);
     const accept = await json(`/v1/invitations/${tokenFrom(inv.body.data.accept_url)}/accept`, { method: 'POST', body: JSON.stringify({ username: invitee, password: 'OauthInvite123', display_name: 'Invited In Oauth' }) });
     assert(accept.status === 200, `accept: ${accept.status}: ${JSON.stringify(accept.body.error)}`);
     assert(accept.body.data.created_account === true, 'the invitation created the account while the password doors were shut');

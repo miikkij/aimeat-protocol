@@ -27,7 +27,7 @@
 import { createHash } from 'node:crypto';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, test } from './helpers/harness.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const stamp = Date.now().toString(36).slice(-6);
@@ -82,7 +82,7 @@ function forgedManifest(name: string, contentHash: string): Body {
 }
 async function writeManifest(token: string, key: string, value: Body): Promise<void> {
     const w = await call('POST', '/v1/memory', token, { key, value, visibility: 'public', tags: ['knowledge-package', 'dataset', 'data-package'] });
-    assert(w.status === 200 || w.status === 201, `the memory write: ${show(w)}`);
+    expectStored(w, 'the memory write');
 }
 async function discoverIds(scope: string, token?: string): Promise<string[]> {
     const r = await call('GET', `/v1/discover?scope=${scope}&type=dataset&per_page=100`, token);

@@ -78,7 +78,7 @@ await test('Register an agent', async () => {
 await test('Write a couple memory keys (owner)', async () => {
     for (const k of ['usage.a', 'usage.b']) {
         const { status } = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ key: k, value: { n: 1 }, visibility: 'private' }) });
-        assert(status === 201 || status === 200, `write ${k} status ${status}`);
+        assert(status === 201, `write ${k} status ${status}`);
     }
 });
 
@@ -133,7 +133,7 @@ await test('A memory write INVALIDATES the cache before the TTL (new cached_at +
     // Write a new key — the memory route emits emitChange('memory'), which the central event-bus
     // wiring translates into a `domain:memory` tag drop, evicting this owner's cached usage entry.
     const { status } = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ key: 'usage.c', value: { n: 1 }, visibility: 'private' }) });
-    assert(status === 201 || status === 200, `write usage.c status ${status}`);
+    assert(status === 201, `write usage.c status ${status}`);
     // Immediately re-read (well within the 60s TTL). If the cache were NOT invalidated we'd get the
     // stale cached_at + old count; invalidation forces a recompute.
     const { body } = await json('/v1/owner/usage', { headers: { Authorization: `Bearer ${ownerToken}` } });
@@ -156,7 +156,7 @@ await test('A SECOND owner with a different amount of data', async () => {
             method: 'POST', headers: { Authorization: `Bearer ${otherToken}` },
             body: JSON.stringify({ key: k, value: { n: 1 }, visibility: 'private' }),
         });
-        assert(status === 201 || status === 200, `write ${k} status ${status}`);
+        assert(status === 201, `write ${k} status ${status}`);
     }
 });
 
@@ -180,7 +180,7 @@ await test('A write by one owner never turns the other owner\'s summary into the
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ key: 'usage.d', value: { n: 1 }, visibility: 'private' }),
     });
-    assert(w.status === 201 || w.status === 200, `A writes: ${w.status}`);
+    assert(w.status === 201, `A writes: ${w.status}`);
 
     const bAgain = await json('/v1/owner/usage', { headers: { Authorization: `Bearer ${otherToken}` } });
     assert(bAgain.body.data.owner === otherName, `B must still get B, got ${bAgain.body.data.owner}`);

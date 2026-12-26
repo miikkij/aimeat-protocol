@@ -487,7 +487,7 @@ limits:
         method: 'POST', headers: auth(seller.token),
         body: JSON.stringify({ manifest, scripts: { 'actions/echo.js': script } }),
     });
-    assert(install.status === 201 || install.status === 200, `ext install ${install.status}: ${JSON.stringify(install.body.error)}`);
+    assert(install.status === 201, `ext install ${install.status}: ${JSON.stringify(install.body.error)}`);
     const act = await json(`/v1/extensions/${extName}/activate`, { method: 'POST', headers: auth(seller.token) });
     assert(act.status === 200, `ext activate ${act.status}: ${JSON.stringify(act.body.error)}`);
     // Capability aggregation (operator action) registers ext:{name}:echo in the capability registry.
@@ -511,7 +511,7 @@ limits:
         method: 'POST', headers: auth(seller.token),
         body: JSON.stringify({ key: `apps.${appId}.tools`, value: tools, visibility: 'public' }),
     });
-    assert(write.status === 200 || write.status === 201, `manifest write ${write.status}: ${JSON.stringify(write.body.error)}`);
+    assert(write.status === 201, `manifest write ${write.status}: ${JSON.stringify(write.body.error)}`);
 });
 
 await test('21. Morsel-priced app-tools stay out of the money feed; the tool catalog keeps the fulfillment hint (call vs task)', async () => {
@@ -965,7 +965,7 @@ await test('37c. The invoice rail is refused for a tool call until the seller ta
     const withPaid = { ...doc, tools: [...doc.tools.filter((t: any) => t.name !== 'paid-echo'),
         { name: 'paid-echo', description: 'Echo, sold in euros per call', action_id: echoCapId, priceMoney: { amount: 1_000_000, currency: 'EUR' } }] };
     const write = await json('/v1/memory', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({ key, value: withPaid, visibility: 'public' }) });
-    assert(write.status === 200 || write.status === 201, `manifest write ${write.status}: ${JSON.stringify(write.body.error)}`);
+    assert(write.status === 200, `manifest write ${write.status}: ${JSON.stringify(write.body.error)}`);
 
     const open = async () => {
         const r = await json('/v1/commerce/checkout-sessions', {
@@ -1067,7 +1067,7 @@ await test('33. Outbound UCP profile fetch carries a verifiable Web Bot Auth sig
                 category: 'tool', content: Buffer.from('<html><body>spend</body></html>').toString('base64'),
             }),
         });
-        assert(pub.status === 200 || pub.status === 201, `publish app ${pub.status}: ${JSON.stringify(pub.body.error)}`);
+        assert(pub.status === 201, `publish app ${pub.status}: ${JSON.stringify(pub.body.error)}`);
         const q = new URLSearchParams({
             app: `${buyer.name}/${APP_FILE}`, response_type: 'code', scope,
             redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256',

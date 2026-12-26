@@ -581,7 +581,7 @@ await test('28. Non-owner agent-B cannot list private board posts', async () => 
 
 await test('29. Unauthenticated cannot access private board', async () => {
     const { status } = await json(`/v1/boards/${privateBoardId}/posts`);
-    assert(status === 401 || status === 403, `expected 401 or 403, got ${status}`);
+    assert(status === 401, `expected 401, got ${status}`);
 });
 
 await test('30. Public board posts readable without auth', async () => {
@@ -1029,7 +1029,7 @@ await test('43. A reader sees the poster\'s standing: notices, thanks, since whe
     const { status: thanksStatus } = await json(`/v1/boards/${nonOpPublicBoardId}/posts/${mine.id}/react`, {
         method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: JSON.stringify({ reaction: 'thanks' }),
     });
-    assert(thanksStatus === 200 || thanksStatus === 201, `thanks: ${thanksStatus}`);
+    assert(thanksStatus === 200, `thanks: ${thanksStatus}`);
     const { body: again } = await json(`/v1/boards/${nonOpPublicBoardId}/posts`);
     const standing = again.data.authors?.[nonOpAgentGaii];
     assert(standing, `authors block carries ${nonOpAgentGaii}: ${JSON.stringify(again.data.authors)}`);

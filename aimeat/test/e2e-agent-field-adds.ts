@@ -33,7 +33,7 @@
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession, type ToolAnswer } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -130,7 +130,7 @@ console.log('\naimeat_mail_send');
             key: `outbound.template.${templateId}`, visibility: 'private',
             value: { subject: 'Hello {{name}}', body: 'Your order {{number}} is ready.' },
         });
-        assert(tpl.status === 200 || tpl.status === 201, `template write: ${tpl.status} ${JSON.stringify(tpl.body.error)}`);
+        assert(tpl.status === 201, `template write: ${tpl.status} ${JSON.stringify(tpl.body.error)}`);
         const contact = await post('/v1/outbound/contacts', alice.token, { name: 'Plain Customer', email: `fadd-${suffix}@example.com` });
         assert(contact.status === 201, `contact: ${contact.status} ${JSON.stringify(contact.body.error)}`);
         contactId = contact.body.data.contact.id;
@@ -306,7 +306,7 @@ console.log('\naimeat_schedule_create, aimeat_schedule_update');
     await test('schedule_update: another owner\'s agent is refused through the tool as through REST', async () => {
         const bobs = await agentOf(bob, bobAgents, 'sched', ['task:write', 'workflow:read', 'workflow:write']);
         const rest = await json(`/v1/schedules/${scheduleId}`, { method: 'PATCH', headers: auth(bobs.agent.token), body: JSON.stringify({ purpose: 'hijacked' }) });
-        assert(rest.status === 403 || rest.status === 404, `REST: ${rest.status} ${rest.body.error?.code}`);
+        assert(rest.status === 403, `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_schedule_update', { schedule_id: scheduleId, purpose: 'hijacked' });
         assert(tool.isError && toolCode(tool) === rest.body.error?.code, `tool: ${tool.text}, REST: ${rest.body.error?.code}`);
         const job = (await get(`/v1/schedules/${scheduleId}`, alice.token)).body.data.schedule;
@@ -367,7 +367,7 @@ console.log('\naimeat_organism_create, aimeat_organism_update, aimeat_organism_l
     await test('organism_update: another owner\'s agent is refused through the tool as through REST, and the organism stays', async () => {
         const bobs = await agentOf(bob, bobAgents, 'org', ['organism:write', 'organism:read']);
         const rest = await put(`/v1/organisms/${orgId}`, bobs.agent.token, { max_members: 99 });
-        assert(rest.status === 403, `REST: ${rest.status} ${rest.body.error?.code}`);
+        expectHiddenFromOther(rest, `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_organism_update', { organism_id: orgId, max_members: 99 });
         assert(tool.isError, `tool: ${tool.text}`);
         const org = (await get(`/v1/organisms/${orgId}`, alice.token)).body.data;
@@ -473,7 +473,7 @@ console.log('\nRead filters');
     await test('message_history: direction filters the agent\'s own conversation as on the route', async () => {
         const a = await agentOf(alice, agents, 'msg', ['memory:read']);
         const sent = await post(`/v1/agents/${a.agent.name}/messages`, alice.token, { content: `Hello ${suffix}`, direction: 'inbound' });
-        assert(sent.status === 200 || sent.status === 201, `owner message: ${sent.status} ${JSON.stringify(sent.body.error)}`);
+        assert(sent.status === 201, `owner message: ${sent.status} ${JSON.stringify(sent.body.error)}`);
         const inbound = await callTool(a.session, 'aimeat_message_history', { direction: 'inbound' });
         assert(!inbound.isError && JSON.stringify(inbound.data).includes(`Hello ${suffix}`), `inbound: ${inbound.text.slice(0, 300)}`);
         const outbound = await callTool(a.session, 'aimeat_message_history', { direction: 'outbound' });
@@ -494,7 +494,7 @@ console.log('\nRead filters');
         const a = await agentOf(alice, agents, 'consent', ['consent:manage']);
         const recipient = `fadd-r-${suffix}@example.node`;
         const made = await post('/v1/consent', a.agent.token, { recipient, data_pattern: 'notes.*', scope: 'local', purpose: 'test' });
-        assert(made.status === 200 || made.status === 201, `consent: ${made.status} ${JSON.stringify(made.body.error)}`);
+        assert(made.status === 201, `consent: ${made.status} ${JSON.stringify(made.body.error)}`);
         const tool = await callTool(a.session, 'aimeat_consent_list', { recipient });
         assert(!tool.isError && (tool.data as any[]).length >= 1 && (tool.data as any[]).every(c => c.recipient === recipient), `tool: ${tool.text.slice(0, 300)}`);
         const rest = await get(`/v1/consent?recipient=${encodeURIComponent(recipient)}`, a.agent.token);
@@ -522,7 +522,7 @@ console.log('\nThe other write tools');
             title: `Todo ${suffix}`, description: 'One step', status: 'queued',
             todos: [{ id: 's1', order: 1, title: 'Do the step', environment: 'agent' }],
         });
-        assert(made.status === 201 || made.status === 200, `task: ${made.status} ${JSON.stringify(made.body.error)}`);
+        assert(made.status === 201, `task: ${made.status} ${JSON.stringify(made.body.error)}`);
         const taskId = made.body.data.task?.id ?? made.body.data.id;
         const started = await post(`/v1/agents/${crew.name}/tasks/${taskId}/start`, alice.token, {});
         assert(started.status === 200, `start: ${started.status} ${JSON.stringify(started.body.error)}`);
@@ -533,7 +533,7 @@ console.log('\nThe other write tools');
         assert(task.todos?.[0]?.completedAt === at, `completedAt: ${task.todos?.[0]?.completedAt}`);
         const bobs = await agentOf(bob, bobAgents, 'task', ['task:write']);
         const rest = await json(`/v1/agents/${crew.name}/tasks/${taskId}/todos/s1`, { method: 'PATCH', headers: auth(bobs.agent.token), body: JSON.stringify({ status: 'failed', completed_at: at }) });
-        assert(rest.status === 403 || rest.status === 404, `REST for another owner's agent: ${rest.status}`);
+        assert(rest.status === 403, `REST for another owner's agent: ${rest.status}`);
         const tool = await callTool(bobs.session, 'aimeat_task_todo', { task_id: taskId, todo_id: 's1', status: 'failed', completed_at: at });
         assert(tool.isError, `tool for another owner's agent: ${tool.text}`);
     });
@@ -594,7 +594,7 @@ console.log('\nThe other read filters');
         const m = await agentOf(alice, agents, 'mem', ['memory:read', 'memory:write']);
         const key = `fadd.live.${suffix}`;
         const wrote = await post('/v1/memory', m.agent.token, { key, value: { a: 1 }, visibility: 'private' });
-        assert(wrote.status === 200 || wrote.status === 201, `write: ${wrote.status}`);
+        assert(wrote.status === 201, `write: ${wrote.status}`);
         const live = await callTool(m.session, 'aimeat_memory_list', { prefix: 'fadd.' });
         assert(JSON.stringify(live.data).includes(key), `the live record is listed by default: ${live.text.slice(0, 200)}`);
         const only = await callTool(m.session, 'aimeat_memory_list', { prefix: 'fadd.', archived: 'only' });
@@ -655,7 +655,7 @@ console.log('\naimeat_board_create, aimeat_board_post');
         const board = await boardOf(b.agent.token, boardId);
         assert(board?.federate === true, `federate: ${JSON.stringify(board)}`);
         const rest = await post('/v1/boards', b.agent.token, { name: `Field adds REST ${suffix}`, visibility: 'public', federate: true });
-        assert(rest.status === 201 || rest.status === 202, `REST board: ${rest.status} ${JSON.stringify(rest.body.error)}`);
+        assert(rest.status === 201, `REST board: ${rest.status} ${JSON.stringify(rest.body.error)}`);
         assert((await boardOf(b.agent.token, rest.body.data.id))?.federate === true, 'the REST board is federated too');
     });
 
@@ -668,7 +668,7 @@ console.log('\naimeat_board_create, aimeat_board_post');
         assert(!tool.isError, `tool: ${tool.text}`);
         assert((await boardOf(b.agent.token, tool.data.id))?.federate === false, 'the tool\'s organisation board stays on this node');
         const rest = await post('/v1/boards', b.agent.token, { name: `Org board REST ${suffix}`, visibility: audience, federate: true });
-        assert(rest.status === 201 || rest.status === 202, `REST: ${rest.status} ${JSON.stringify(rest.body.error)}`);
+        assert(rest.status === 201, `REST: ${rest.status} ${JSON.stringify(rest.body.error)}`);
         assert((await boardOf(b.agent.token, rest.body.data.id))?.federate === false, 'the REST organisation board stays on this node');
     });
 
@@ -706,7 +706,7 @@ console.log('\naimeat_board_create, aimeat_board_post');
         const priv = await callTool(b.session, 'aimeat_board_create', { name: `Private ${suffix}`, visibility: 'private' });
         const bobs = await agentOf(bob, bobAgents, 'board', ['social:write', 'social:read']);
         const rest = await post(`/v1/boards/${priv.data.id}/posts`, bobs.agent.token, { title: 'x', body: 'x', ttl_hours: 2 });
-        assert(rest.status === 403 || rest.status === 404, `board ${priv.text}, REST: ${rest.status} ${rest.body.error?.code}`);
+        expectHiddenFromOther(rest, `board ${priv.text}, REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_board_post', { board_id: priv.data.id, title: 'x', body: 'x', ttl_hours: 2 });
         assert(tool.isError && toolCode(tool) === rest.body.error?.code, `tool: ${tool.text}, REST: ${rest.body.error?.code}`);
         const posts = await get(`/v1/boards/${priv.data.id}/posts`, b.agent.token);
@@ -723,7 +723,7 @@ console.log('\naimeat_storage_upload');
         const tool = await callTool(s.session, 'aimeat_storage_upload', { key: `fadd-${suffix}.txt`, data_base64: data, mime_type: 'text/plain', federate: true });
         assert(!tool.isError && tool.data.federate === true, `tool: ${tool.text.slice(0, 300)}`);
         const rest = await post('/v1/storage', s.agent.token, { key: `fadd-rest-${suffix}.txt`, data, mime_type: 'text/plain', federate: true });
-        assert((rest.status === 200 || rest.status === 201) && rest.body.data.federate === true, `REST: ${rest.status} ${JSON.stringify(rest.body.data ?? rest.body.error).slice(0, 200)}`);
+        assert((rest.status === 201) && rest.body.data.federate === true, `REST: ${rest.status} ${JSON.stringify(rest.body.data ?? rest.body.error).slice(0, 200)}`);
         const plainUpload = await callTool(s.session, 'aimeat_storage_upload', { key: `fadd-plain-${suffix}.txt`, data_base64: data, mime_type: 'text/plain' });
         assert(plainUpload.data.federate === false, `without the flag the mark is off: ${plainUpload.text.slice(0, 200)}`);
         // Read back: the agent's file list and the owner's Memory-page list carry each file's mark.
@@ -767,7 +767,7 @@ console.log('\naimeat_knowledge_links');
         const a = await importPackage(`fadd-a-${suffix}`);
         const b = await importPackage(`fadd-b-${suffix}`);
         const link = await post(`/v1/knowledge/${a}/link`, k.agent.token, { target: b, relation: 'extends', description: 'A builds on B' });
-        assert(link.status === 200 || link.status === 201, `link: ${link.status} ${JSON.stringify(link.body.error)}`);
+        assert(link.status === 201, `link: ${link.status} ${JSON.stringify(link.body.error)}`);
         const count = (x: any) => (x?.links ?? []).length;
         const extendsTool = await callTool(k.session, 'aimeat_knowledge_links', { package_id: a, relation: 'extends' });
         assert(!extendsTool.isError && count(extendsTool.data) >= 1, `extends: ${extendsTool.text.slice(0, 300)}`);

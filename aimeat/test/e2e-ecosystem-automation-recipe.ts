@@ -238,7 +238,7 @@ await test('Writing feedback.stats.weekly → a task is materialised for wisdomb
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ key: 'feedback.stats.weekly', value: { resolved: 42, csat: 4.6 }, visibility: 'owner' }),
   });
-  assert(w.status === 200 || w.status === 201, `memory write status ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 201, `memory write status ${w.status}: ${JSON.stringify(w.body)}`);
   // The trigger fires asynchronously after the write response; poll briefly.
   let after = before;
   for (let i = 0; i < 20; i++) {
@@ -321,7 +321,7 @@ await test('Re-enable the recipe WITH an organism → matching write stamps the 
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ key: 'feedback.stats.monthly', value: { resolved: 7 }, visibility: 'owner' }),
   });
-  assert(w.status === 200 || w.status === 201, `write status ${w.status}`);
+  assert(w.status === 201, `write status ${w.status}`);
 
   let task: any;
   for (let i = 0; i < 24; i++) {
@@ -355,7 +355,7 @@ await test('Recipe with NULL organism → the task carries no organism', async (
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ key: 'feedback.stats.noorg', value: { x: 1 }, visibility: 'owner' }),
   });
-  assert(w.status === 200 || w.status === 201, `write status ${w.status}`);
+  assert(w.status === 201, `write status ${w.status}`);
 
   let task: any;
   for (let i = 0; i < 24; i++) {
@@ -390,7 +390,7 @@ async function materialiseAndComplete(emailFlag: boolean, key: string): Promise<
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ key, value: { ok: true }, visibility: 'owner' }),
   });
-  assert(w.status === 200 || w.status === 201, `write status ${w.status}`);
+  assert(w.status === 201, `write status ${w.status}`);
 
   let task: any;
   for (let i = 0; i < 24; i++) {
@@ -455,7 +455,7 @@ await test('email:true + seeded advisories → the report carries the advisory c
       method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
       body: JSON.stringify({ key: `eco.${APP}.advisory.outbox.${a.id}`, value: a, visibility: 'owner' }),
     });
-    assert(seed.status === 200 || seed.status === 201, `seed advisory status ${seed.status}`);
+    assert(seed.status === 201, `seed advisory status ${seed.status}`);
   }
 
   const before = (await listReports()).length;
@@ -528,7 +528,7 @@ async function seedAndDrain(opts: { requireApproval: boolean; advisoryId: string
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ key: outboxKey, value: sampleAdvisory(opts.advisoryId), visibility: 'owner' }),
   });
-  assert(seed.status === 200 || seed.status === 201, `seed outbox status ${seed.status}: ${JSON.stringify(seed.body)}`);
+  assert(seed.status === 201, `seed outbox status ${seed.status}: ${JSON.stringify(seed.body)}`);
 
   // Configure the recipe with the desired approval flag, then materialise + complete an automation task.
   const upd = await json(`/v1/ecosystem-apps/${APP}/automation/recipe`, {
@@ -542,7 +542,7 @@ async function seedAndDrain(opts: { requireApproval: boolean; advisoryId: string
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ key: opts.triggerKey, value: { ok: true }, visibility: 'owner' }),
   });
-  assert(w.status === 200 || w.status === 201, `trigger write status ${w.status}`);
+  assert(w.status === 201, `trigger write status ${w.status}`);
 
   let task: any;
   for (let i = 0; i < 24; i++) {

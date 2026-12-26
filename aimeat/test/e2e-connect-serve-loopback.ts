@@ -312,7 +312,7 @@ await test('POST /local/call/:tool — owner_scope reaches the node from the CLI
     method: 'POST', headers: { Authorization: `Bearer ${account.ownerToken}` },
     body: JSON.stringify({ key, value: { written_by: 'the owner' }, visibility: 'private' }),
   });
-  assert(written.status === 200 || written.status === 201, `owner write: ${written.status}`);
+  assert(written.status === 201, `owner write: ${written.status}`);
 
   const plain = await json(loopbackBase, '/local/call/aimeat_memory_read', {
     method: 'POST', body: JSON.stringify({ key }),
@@ -484,7 +484,7 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
       members: [{ identifier: `${agentName}#${account.ownerName}@${NODE_ID}`, identifier_type: 'gaii' }],
     }),
   });
-  assert(grp.status === 200 || grp.status === 201, `owner group create: ${grp.status} ${JSON.stringify(grp.body).slice(0, 300)}`);
+  assert(grp.status === 201, `owner group create: ${grp.status} ${JSON.stringify(grp.body).slice(0, 300)}`);
   const groupId = (grp.body.data?.group?.id ?? grp.body.data?.id) as string;
   assert(typeof groupId === 'string' && groupId.length > 0, `no group id in ${JSON.stringify(grp.body.data).slice(0, 300)}`);
 
@@ -546,7 +546,7 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
     method: 'POST', headers: { Authorization: `Bearer ${account.ownerToken}` },
     body: JSON.stringify({ name: `Loopback capability ${stamp}`, summary: 'dead-door probe', visibility: 'public' }),
   });
-  assert(cap.status === 200 || cap.status === 201, `owner capability create: ${cap.status} ${JSON.stringify(cap.body).slice(0, 300)}`);
+  assert(cap.status === 201, `owner capability create: ${cap.status} ${JSON.stringify(cap.body).slice(0, 300)}`);
   const capId = (cap.body.data?.capability?.id ?? cap.body.data?.id) as string;
   assert(typeof capId === 'string' && capId.length > 0, `no capability id in ${JSON.stringify(cap.body.data).slice(0, 300)}`);
   const capGot = await json(loopbackBase, '/local/call/aimeat_capabilities_get', {
@@ -874,7 +874,7 @@ await test('owner_scope survives the connector — a dropped permission flag loo
     method: 'POST', headers: { Authorization: `Bearer ${account.ownerToken}` },
     body: JSON.stringify({ key, value: { written_by: 'the owner' }, visibility: 'private' }),
   });
-  assert(written.status === 200 || written.status === 201, `owner write: ${written.status} ${JSON.stringify(written.body)}`);
+  assert(written.status === 201, `owner write: ${written.status} ${JSON.stringify(written.body)}`);
 
   const client = new Client({ name: 'loopback-e2e-scope', version: '1.0.0' });
   const transport = new StreamableHTTPClientTransport(new URL(`${loopbackBase}/v1/mcp`), {

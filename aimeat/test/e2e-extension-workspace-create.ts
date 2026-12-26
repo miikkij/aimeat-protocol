@@ -178,7 +178,7 @@ await test('The owner in person: creates a workspace with two spaces and a locke
     const bad = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: wsByOwner, space: 'customer', id: 'c1', value: { id: 'c1' } }) });
     expectRefusal(bad, 422, 'SCHEMA_VALIDATION_FAILED');
     const good = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: wsByOwner, space: 'customer', id: 'c1', value: { id: 'c1', name: 'Alice Oy' } }) });
-    assert(good.status === 200 || good.status === 201, `a whole record is written: ${good.status} ${JSON.stringify(good.body?.error)}`);
+    assert(good.status === 200, `a whole record is written: ${good.status} ${JSON.stringify(good.body?.error)}`);
     const draft = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${wsByOwner}.shared.customer.c1.draft`)}`, { headers: auth(A.token) });
     assert(draft.body.data?.value?.name === 'Alice Oy', `the stored draft is the whole record: ${draft.status} ${JSON.stringify(draft.body.data?.value ?? draft.body.error)}`);
 });

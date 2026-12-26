@@ -130,7 +130,7 @@ let freshGroup = '';
 
 await test('A package that would overwrite a record the installer has is refused, on a dry run too, and the record is untouched', async () => {
     const own = await json('/v1/memory', { method: 'POST', headers: authed(bToken), body: JSON.stringify({ key: MINE, value: { mine: true } }) });
-    assert(own.status === 200 || own.status === 201, `B writes its record: ${own.status} ${JSON.stringify(own.body)}`);
+    assert(own.status === 201, `B writes its record: ${own.status} ${JSON.stringify(own.body)}`);
     const group = await publish(bToken, `guardmem${stamp}`, [memoryComponent('seed', [{ key: MINE, value: { theirs: true } }])]);
     const dry = await install(bToken, group, { dry_run: true });
     assert(dry.status === 409 && dry.body.error?.code === 'KEY_EXISTS', `dry run: ${dry.status} ${JSON.stringify(dry.body)}`);
@@ -307,7 +307,7 @@ await test('Compose refuses an app whose cortex calls an extension, naming it, a
     });
     assert(cx.status === 201, `cortex: ${cx.status} ${JSON.stringify(cx.body)}`);
     const act = await json(`/v1/cortex/${encodeURIComponent(CX)}/activate`, { method: 'POST', headers: authed(bToken), body: '{}' });
-    assert(act.status === 200 || act.status === 201, `activate: ${act.status} ${JSON.stringify(act.body)}`);
+    assert(act.status === 200, `activate: ${act.status} ${JSON.stringify(act.body)}`);
     const app = await json('/v1/apps', {
         method: 'POST', headers: authed(bToken),
         body: JSON.stringify({

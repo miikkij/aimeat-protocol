@@ -54,7 +54,7 @@ await test('Create organism + seed a workspace (records + document spaces)', asy
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.shared.notes.n1`, value: { id: 'n1', title: 'First note' }, visibility: 'private' }) });
     await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.shared.pages.doc-1`, value: { id: 'doc-1', title: 'Welcome page', markdown: '# Welcome' }, visibility: 'private' }) });
 });

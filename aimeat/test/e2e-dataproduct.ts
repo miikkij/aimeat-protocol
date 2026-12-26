@@ -42,7 +42,7 @@
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -96,7 +96,7 @@ await test('Setup: A has a records space, memory, an app with a data map, an ext
         manifestVersion: '1', name: 'Signals', kind: 'project',
         objectTypes: [{ name: 'signal', namespace: 'shared.signals', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:signal@1' }],
     }, schemas: { 'shared.signals': { type: 'object', additionalProperties: true, properties: { id: { type: 'string' }, kunta: { type: 'string' }, signaali: { type: 'integer' } } } } } });
-    assert(w.status === 201 || w.status === 200, `workspace: ${show(w)}`);
+    assert(w.status === 201, `workspace: ${show(w)}`);
     ws = w.body.data.ws;
     for (const [id, kunta, signaali] of [['s1', 'Espoo', 3], ['s2', 'Vantaa', 5], ['s3', 'Oulu', 1]] as const) {
         const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, { token: A.token, body: { ws, space: 'signal', id, value: { kunta, signaali } } });
@@ -113,7 +113,7 @@ await test('Setup: A has a records space, memory, an app with a data map, an ext
     assert((await putMemory(A.token, 'dpr.more', [{ kunta: 'Turku', budjetti: 4 }], 'public')).status < 300, 'more');
 
     const app = await call('/v1/apps', { token: A.token, body: { filename: APP, name: 'Dp', description: 'dp e2e', content: Buffer.from('<!doctype html><title>d</title><p>d', 'utf8').toString('base64') } });
-    assert(app.status === 200 || app.status === 201, `app: ${show(app)}`);
+    assert(app.status === 201, `app: ${show(app)}`);
     const base = { holds: 'x', kind: 'register', usedFor: 'shown-as-a-list', where: 'owner-memory-private', owner: 'person', readers: 'owner-only',
         writers: ['the-app-for-the-person'], shape: 'one-per-thing', keptFor: 'until-deleted', lossRisk: 'only-copy', why: 'test' };
     const appId = APP.replace(/\.html$/, '');
@@ -138,7 +138,7 @@ await test('Setup: A has a records space, memory, an app with a data map, an ext
         boom: 'export default async function(ctx, input){ throw new Error("upstream did not answer"); }',
     };
     const inst = await call('/v1/extensions', { token: A.token, body: { manifest, scripts } });
-    assert(inst.status === 201 || inst.status === 200, `extension: ${show(inst)}`);
+    assert(inst.status === 201, `extension: ${show(inst)}`);
     assert((await call(`/v1/extensions/${EXT}/activate`, { token: A.token, body: {} })).status === 200, 'activate');
 
     const csv = 'kunta,vuosi,summa\nEspoo,2025,100\nOulu,2025,40\n';
@@ -407,7 +407,7 @@ await test('X1 B cannot define from A\'s private memory key, A\'s workspace or A
     const mem = await define(B.token, N('xm'), { sources: [{ kind: 'memory', key: 'dpr.budget', owner: A.name, rows_at: 'items' }] });
     assert(mem.status === 403 && mem.body.error?.code === 'FORBIDDEN', `memory: ${show(mem)}`);
     const rec = await define(B.token, N('xr'), { sources: [{ kind: 'records', organism_id: orgId, ws, space: 'signal' }] });
-    assert(rec.status === 403 || rec.status === 404, `records: ${show(rec)}`);
+    expectHiddenFromOther(rec, `records: ${show(rec)}`);
     const node = (await call('/v1/dataproducts', { token: B.token })).body.node as string;
     const file = await define(B.token, N('xf'), { sources: [{ kind: 'file', key: `${A.name}@${node}/dpr/towns.csv` }] });
     assert(file.status === 403 && file.body.error?.code === 'FORBIDDEN', `file: ${show(file)}`);

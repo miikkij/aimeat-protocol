@@ -18,7 +18,7 @@
  *   v1.0.0 — 2026-12-15 — Initial (ninth walk, 15.12).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-invite-email-preview
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, mcpRpc, openSession, type McpSession } from './helpers/mcp-session.js';
 
@@ -97,7 +97,7 @@ await test('3. the preview runs the send\'s checks: an invalid address is 400, a
 
 await test('4. who may not invite may not preview: bob is refused, an agent without organism:invite is refused', async () => {
   const r = await invite(bob.token, { email: PREVIEW_TO, dry_run: true });
-  assert(r.status === 403 || r.status === 404, `bob previewed ${show(r)}`);
+  expectHiddenFromOther(r, `bob previewed ${show(r)}`);
   assert(r.body?.data?.preview === undefined, 'bob got a preview');
   const t = await callTool(bystander, 'aimeat_organism_invite_email', { organism_id: orgId, email: PREVIEW_TO, dry_run: true });
   assert(t.isError || !t.offered, `an agent without organism:invite previewed ${t.text.slice(0, 200)}`);
@@ -129,7 +129,7 @@ await test('7. the tool is marked as reaching outside this node (openWorldHint t
 
 await test('Cleanup: alice deletes the organism', async () => {
   const r = await json(`/v1/organisms/${orgId}`, { method: 'DELETE', headers: authed(alice.token) });
-  assert(r.status === 200 || r.status === 204, `delete ${show(r)}`);
+  assert(r.status === 200, `delete ${show(r)}`);
   const gone = await json(`/v1/organisms/${orgId}`, { headers: authed(alice.token) });
   assert(gone.status === 404 || gone.body?.data?.organism?.status === 'archived', `the organism is still there: ${show(gone)}`);
 });

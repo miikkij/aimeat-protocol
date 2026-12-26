@@ -78,7 +78,7 @@ import * as ed from '@noble/ed25519';
 import { startFakeProvider, type FakeProvider } from './helpers/fake-oauth-provider.js';
 import { BROWSER_START, roundCookie, roundCookieLine, readRoundRow } from './helpers/oauth-round.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const FAKE_PORT = Number(new URL(process.env.AIMEAT_CONNECT_FAKE_BASE_URL ?? 'http://127.0.0.1:28388').port);
 
@@ -966,7 +966,7 @@ async function main(): Promise<void> {
           data: Buffer.from('not really a video, but real bytes').toString('base64'),
         },
       });
-      assert(put.status === 200 || put.status === 201, `storage put: ${put.status} ${put.data?.error?.message}`);
+      assert(put.status === 201, `storage put: ${put.status} ${put.data?.error?.message}`);
 
       const before = provider.stats.publishes;
       const r = await api('/v1/connections/publish', {
@@ -1844,7 +1844,7 @@ async function main(): Promise<void> {
           visibility: 'private',
         },
       });
-      assert(draft.status === 200 || draft.status === 201, `write draft: ${draft.status} ${draft.data?.error?.message}`);
+      assert(draft.status === 201, `write draft: ${draft.status} ${draft.data?.error?.message}`);
 
       const mine = await readWs(spaceOrg, spaceWs, jwtA);
       assert(mine.status === 200, `creator read: ${mine.status}`);
@@ -1861,7 +1861,7 @@ async function main(): Promise<void> {
       // and the workspace is still not theirs. If this ever returns p1, the fence is decoration and
       // every space on the node leaks to everyone who joined the organism.
       const join = await api(`/v1/organisms/${spaceOrg}/join`, { bearer: jwtB, body: {} });
-      assert(join.status === 200 || join.status === 201, `join: ${join.status} ${join.data?.error?.message}`);
+      assert(join.status === 201, `join: ${join.status} ${join.data?.error?.message}`);
 
       const r = await readWs(spaceOrg, spaceWs, jwtB);
       assert(r.status === 200, `member read: ${r.status}`);
@@ -1922,7 +1922,7 @@ async function main(): Promise<void> {
       assert(promote.status === 200, `promote: ${promote.status} ${promote.data?.error?.message}`);
 
       const asContributor = await asApp('b-contributor');
-      assert(asContributor.status === 200 || asContributor.status === 201,
+      assert(asContributor.status === 201,
         `a contributor's app could not write: ${asContributor.status} ${asContributor.data?.error?.message}`);
 
       // ...and the creator sees it, because a space is shared content and not a pile of private
@@ -1949,7 +1949,7 @@ async function main(): Promise<void> {
           visibility: 'private',
         },
       });
-      assert(draft.status === 200 || draft.status === 201, `write second draft: ${draft.status}`);
+      assert(draft.status === 201, `write second draft: ${draft.status}`);
 
       const r = await readWs(spaceOrg, otherWs, jwtB);
       assert(r.status === 200, `second space read: ${r.status}`);
@@ -2000,7 +2000,7 @@ async function main(): Promise<void> {
           input: { connection_id: connA, caption: `scheduled-${stamp}`, ref: 'org/ws/p1' },
         },
       });
-      assert(r.status === 200 || r.status === 201, `schedule: ${r.status} ${r.data?.error?.message}`);
+      assert(r.status === 201, `schedule: ${r.status} ${r.data?.error?.message}`);
       const s = r.data.data.schedule ?? r.data.data;
       schedId = s.id;
       assert(!!schedId, 'no schedule id came back');
@@ -2075,7 +2075,7 @@ async function main(): Promise<void> {
       // The agent cannot read the owner's private file, which is the whole point.
       const ownerGhii = gaii.split('#')[1];
       const read = await api(`/v1/pub/${encodeURIComponent(ownerGhii)}/vid/test.mp4`, { method: 'GET', bearer: agent });
-      assert(read.status === 403 || read.status === 404, `the agent can read the owner's private file: ${read.status}`);
+      expectHiddenFromOther(read, `the agent can read the owner's private file: ${read.status}`);
 
       // THE REFUSAL: naming it on a schedule is refused where somebody can see it.
       const refused = await api('/v1/schedules', {
@@ -2107,7 +2107,7 @@ async function main(): Promise<void> {
           data: Buffer.from('bytes the owner opened to signed-in accounts').toString('base64'),
         },
       });
-      assert(open.status === 200 || open.status === 201, `storage put: ${open.status} ${open.data?.error?.message}`);
+      assert(open.status === 201, `storage put: ${open.status} ${open.data?.error?.message}`);
       const allowed = await api('/v1/schedules', {
         bearer: agent,
         body: {
@@ -2135,7 +2135,7 @@ async function main(): Promise<void> {
           data: Buffer.from('bytes the owner opened to signed-in accounts').toString('base64'),
         },
       });
-      assert(closed.status === 200 || closed.status === 201, `narrowing the file: ${closed.status} ${closed.data?.error?.message}`);
+      assert(closed.status === 201, `narrowing the file: ${closed.status} ${closed.data?.error?.message}`);
       const before = provider.stats.publishes;
       const fired = await api(`/v1/schedules/${openSched}/trigger`, { bearer: jwtA });
       assert(fired.status === 200, `trigger: ${fired.status} ${fired.data?.error?.message}`);
@@ -2254,7 +2254,7 @@ async function main(): Promise<void> {
           constraints: ONE_SHOT, input: { connection_id: connA, caption },
         },
       });
-      assert(s.status === 200 || s.status === 201, `schedule: ${s.status}`);
+      assert(s.status === 201, `schedule: ${s.status}`);
       const id = (s.data.data.schedule ?? s.data.data).id;
 
       const before = provider.stats.publishes;
@@ -2287,7 +2287,7 @@ async function main(): Promise<void> {
           input: { connection_id: connA, caption: `swap-${stamp}` },
         },
       });
-      assert(created.status === 200 || created.status === 201, `create: ${created.status}`);
+      assert(created.status === 201, `create: ${created.status}`);
       const id = (created.data.data.schedule ?? created.data.data).id;
 
       // B's own connection, made the same way A's was.

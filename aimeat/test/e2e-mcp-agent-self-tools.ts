@@ -212,7 +212,7 @@ await test('4f. console set: an address that is not http(s) and another owner\'s
 // ── Phase 5: narrowing a '*' agent ────────────────────────────────────────────────────────────────
 await test('5a. scope narrow: the \'*\' agent uses memory:write once, and the manager narrows it to what it used', async () => {
     const used = await rest('POST', '/v1/memory', star.token, { key: `parity.narrow.${stamp}`, value: 'used once', visibility: 'private' });
-    assert(used.status === 200 || used.status === 201, `the '*' agent's write: ${used.status} ${short(used.body.error)}`);
+    assert(used.status === 201, `the '*' agent's write: ${used.status} ${short(used.body.error)}`);
     const r = await callTool(mgrMcp, 'aimeat_agent_scope_narrow', { target_agent_name: star.name });
     assert(!r.isError && Array.isArray(r.data.scopes) && !r.data.scopes.includes('*') && r.data.scopes.includes('memory:write'),
         `narrow: ${r.text.slice(0, 300)}`);

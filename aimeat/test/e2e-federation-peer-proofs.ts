@@ -149,7 +149,7 @@ await test('An introduction under a generated key still lands as a request for t
         method: 'POST',
         body: JSON.stringify({ node_id: nodeId, node_url: nodeUrl, public_key: k.pub, role: 'contributor', timestamp, signature: await signText(k.priv, signed), ...await audienceProof(k.priv, signed, NODE_ID) }),
     });
-    assert((r.status === 202 || r.status === 200) && typeof r.body.data?.request_id === 'string', `introduction: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
+    assert((r.status === 202) && typeof r.body.data?.request_id === 'string', `introduction: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
 });
 
 await test('A peer\'s key is changed to another generated key by the operator, and back', async () => {

@@ -288,7 +288,7 @@ const GOOD_BODY = {
         const forged = await fetch(`${BASE}/v1/designbook/${partId}/preview?t=not-a-token`);
         assert(forged.status === 404, `a forged token opens nothing, got ${forged.status}`);
         const record = await fetch(`${BASE}/v1/memory/${encodeURIComponent(`system@${NODE_ID}`)}/atelier.book.part.${partId}`);
-        assert(record.status === 404 || record.status === 403, `the proposal's record is not public memory, got ${record.status}`);
+        assert(record.status === 403, `the proposal's record is not public memory, got ${record.status}`);
     });
 
     await test('re-proposing your own part updates it in place (200, version 2)', async () => {
@@ -447,7 +447,7 @@ const GOOD_BODY = {
         assert(put.status === 200, `ui set ${put.status}: ${JSON.stringify(put.body?.error)}`);
         const again = await json('/v1/apps', { method: 'POST', headers: auth(other.token),
             body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(page(layout)), name: 'Named', description: 'Names its Design Book parts.' }) });
-        assert(again.status === 201 || again.status === 200, `republish ${again.status}: ${JSON.stringify(again.body?.error)}`);
+        assert(again.status === 201, `republish ${again.status}: ${JSON.stringify(again.body?.error)}`);
         const told2 = again.body.data.next_steps?.design_book_parts;
         assert(told2.layout === 'kept-existing' && JSON.stringify(told2.already) === '["leiska-dashboard"]',
             `a republish neither writes over the owner's arrangement nor counts again: ${JSON.stringify(told2)}`);
@@ -524,7 +524,7 @@ const GOOD_BODY = {
 
         // A REBUILD replaces its own row and is not yet one the owner called good.
         const second = await publish('second try, after the first was thrown away');
-        assert(second.status === 201 || second.status === 200, `republish ${second.status}`);
+        assert(second.status === 201, `republish ${second.status}`);
         r = await part();
         assert(r.taken === takenBefore + 1 && mine(r)?.version === 2 && mine(r)?.kept === false && r.kept === keptBefore,
             `one row per app, the newest, and not kept until the owner says so again: ${JSON.stringify(mine(r))}`);
@@ -994,7 +994,7 @@ const GOOD_BODY = {
         assert(notOwn.body.data.status === 'proposed' && /fork of an existing genre is that genre/.test(why(notOwn)), `a fork of a shipped genre is not offered back: ${why(notOwn)}`);
 
         // The page says its look is its own; the owner keeps THAT version; the proposal is on the shelf.
-        assert([200, 201].includes((await publish('custom:ledgerline')).status), 'publish v2 with a register of its own');
+        assert((await publish('custom:ledgerline')).status === 201, 'publish v2 with a register of its own');
         const stale = await propose(id, body());
         assert(stale.body.data.status === 'proposed' && /fork of an existing genre/.test(why(stale)), 'the KEPT version is what counts, and that is still v1');
         const keep2 = await json('/v1/designbook/keep', { method: 'POST', headers: auth(other.token), body: JSON.stringify({ filename: f }) });
@@ -1017,7 +1017,7 @@ const GOOD_BODY = {
             `the tool door answers it for ANOTHER owner, with how to start: ${tool.status}`);
 
         // A later version does not change the genre until its owner keeps that one too.
-        assert([200, 201].includes((await json('/v1/apps', { method: 'POST', headers: auth(other.token), body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(page('custom:ledgerline').replace('LEDGERLINE-MARK', 'THIRD-DRAFT')), name: 'Ledgerline', description: 'A ruled ledger.' }) })).status), 'publish v3');
+        assert((await json('/v1/apps', { method: 'POST', headers: auth(other.token), body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(page('custom:ledgerline').replace('LEDGERLINE-MARK', 'THIRD-DRAFT')), name: 'Ledgerline', description: 'A ruled ledger.' }) })).status === 201, 'publish v3');
         const still = await json(`/v1/app-templates/${id}`);
         assert(still.body.data.template.content.includes('LEDGERLINE-MARK') && !still.body.data.template.content.includes('THIRD-DRAFT'), 'a fork still starts from the version its owner kept');
 

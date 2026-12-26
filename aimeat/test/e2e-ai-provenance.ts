@@ -141,7 +141,7 @@ async function startStub(): Promise<void> {
                 value: { provider: 'custom', baseUrl: `http://127.0.0.1:${STUB_PORT}/v1`, model: STUB_MODEL, daily_budget_usd: 5 },
             }),
         });
-        assert(r.status === 200 || r.status === 201, `settings ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `settings ${r.status}: ${JSON.stringify(r.body?.error)}`);
     });
 
     let mintedHash = '';
@@ -210,7 +210,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key: PUBLIC_KEY, value: PUBLIC_TEXT, visibility: 'public' }),
         });
-        assert(r.status === 200 || r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
     });
 
     await test('Owner A declares provenance for that public content', async () => {
@@ -285,7 +285,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key: A_KEY, value: { body: STUB_CONTENT }, visibility: 'private' }),
         });
-        assert(r.status === 200 || r.status === 201, `mem ${r.status}`);
+        assert(r.status === 201, `mem ${r.status}`);
     });
 
     await test('Owner B cannot declare provenance against owner A\'s memory key', async () => {
@@ -373,7 +373,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key: A_KEY, value: { body: 'a human rewrote this entirely' }, visibility: 'private' }),
         });
-        assert(w.status === 200 || w.status === 201, `overwrite ${w.status}`);
+        assert(w.status === 200, `overwrite ${w.status}`);
         const mem = await json(`/v1/memory/${encodeURIComponent(A_KEY)}`, { headers: auth(a.token) });
         assert(!mem.body.data.ai_provenance_id,
             `stale provenance survived an overwrite: ${mem.body.data.ai_provenance_id} still asserts something about bytes that are gone`);
@@ -501,7 +501,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key: `generator.${projectId}.project`, value: { name: 'phase 8b' }, visibility: 'private' }),
         });
-        assert(mk.status === 200 || mk.status === 201, `project setup ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
+        assert(mk.status === 201, `project setup ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
 
         const before = await json('/v1/ai/usage', { headers: auth(a.token) });
         assert(before.status === 200, `usage before ${before.status}`);
@@ -548,7 +548,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(agentW.token),
             body: JSON.stringify({ key: AGENT_KEY, value: AGENT_TEXT, visibility: 'public' }),
         });
-        assert(w.status === 200 || w.status === 201, `agent write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `agent write ${w.status}: ${JSON.stringify(w.body?.error)}`);
 
         const read = await json(`/v1/memory/${encodeURIComponent(AGENT_KEY)}`, { headers: auth(agentW.token) });
         agentProvId = read.body.data.ai_provenance_id;
@@ -571,7 +571,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key, value: 'I typed this myself.', visibility: 'public' }),
         });
-        assert(w.status === 200 || w.status === 201, `owner write ${w.status}`);
+        assert(w.status === 201, `owner write ${w.status}`);
         const read = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(a.token) });
         assert(!read.body.data.ai_provenance_id,
             `an owner's own writing was stamped as model-written: ${read.body.data.ai_provenance_id}`);
@@ -597,7 +597,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key, value: STUB_CONTENT, visibility: 'public', ai_provenance_id: mintedId }),
         });
-        assert(w.status === 200 || w.status === 201, `publish ${w.status}: ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `publish ${w.status}: ${JSON.stringify(w.body?.error)}`);
 
         const after = await json(`/v1/provenance/${mintedId}`);
         assert(after.status === 200, `the published completion record still 404s: ${after.status}`);
@@ -613,7 +613,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(b.token),
             body: JSON.stringify({ key, value: 'not mine', visibility: 'public', ai_provenance_id: mintedId }),
         });
-        assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+        assert(w.status === 201, `write ${w.status}`);
         const read = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(b.token) });
         assert(read.body.data.ai_provenance_id !== mintedId,
             'owner B attached owner A\'s provenance record to B\'s own item');
@@ -653,7 +653,7 @@ async function startStub(): Promise<void> {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({ key, value: text, visibility: 'public' }),
         });
-        assert(w.status === 200 || w.status === 201, `publish ${w.status}`);
+        assert(w.status === 201, `publish ${w.status}`);
         const r = await json('/v1/provenance', {
             method: 'POST', headers: auth(a.token),
             body: JSON.stringify({
@@ -940,7 +940,7 @@ async function startStub(): Promise<void> {
 
     await test('The logging policy needs a session — it describes YOUR data', async () => {
         const r = await json('/v1/ai-transparency/logging-policy');
-        assert(r.status === 401 || r.status === 403, `anonymous → 401/403, got ${r.status}`);
+        assert(r.status === 401, `anonymous → 401, got ${r.status}`);
     });
 
     await test('GET /v1/admin/ai-transparency-report refuses a non-operator (403)', async () => {
@@ -954,7 +954,7 @@ async function startStub(): Promise<void> {
 
     await test('...and refuses an anonymous caller too', async () => {
         const r = await json('/v1/admin/ai-transparency-report');
-        assert(r.status === 401 || r.status === 403, `anonymous → 401/403, got ${r.status}`);
+        assert(r.status === 401, `anonymous → 401, got ${r.status}`);
     });
 
     // ── The correction procedure (Code of Practice Section 2, Commitment 2) ──

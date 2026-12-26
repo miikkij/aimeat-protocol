@@ -192,7 +192,7 @@ await test('5b. GET /data-access/overview folds directives + memory keys (meta) 
         headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: 'dataaccess.probe', value: { hello: 'world' }, visibility: 'private' }),
     });
-    assert(wr.status === 200 || wr.status === 201, `write agent memory ${wr.status}: ${JSON.stringify(wr.body)}`);
+    assert(wr.status === 201, `write agent memory ${wr.status}: ${JSON.stringify(wr.body)}`);
 
     const { status, body } = await json(`/v1/agents/${agentName}/data-access/overview`, {
         headers: { Authorization: `Bearer ${ownerToken}` },

@@ -185,7 +185,7 @@ await test('Setup: owners + commerce-scoped and narrow MCP agents + seller manif
     sellerAppRef = `${sellerOwner.name}/shop.html`;
     const manifest = { tools: [{ name: 'concierge', description: 'White-glove run (task path)', tollMorsels: 3, agent: 'vendor' }] };
     const w = await json('/v1/memory', { method: 'POST', headers: auth(sellerOwner.token), body: JSON.stringify({ key: 'apps.shop.html.tools', value: manifest, visibility: 'public' }) });
-    assert(w.status === 200 || w.status === 201, `seller manifest ${w.status}`);
+    assert(w.status === 201, `seller manifest ${w.status}`);
 });
 
 // ─── Phase 1: scope-gated tool surface ───

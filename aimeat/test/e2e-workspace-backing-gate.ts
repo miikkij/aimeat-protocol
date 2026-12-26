@@ -187,7 +187,7 @@ await test('5b. a SECOND owner is refused the same published document, on both s
         assert(docs.length === 0,
             `a stranger must not see the workspace's documents: ${JSON.stringify(docs.map((d: any) => d.id))}`);
     } else {
-        assert(rest.status === 403 || rest.status === 404, `expected a refusal, got ${rest.status}`);
+        assert(rest.status === 403, `expected a refusal, got ${rest.status}`);
     }
 
     // MCP: the surface that returned an empty objects map for a month during the incident, so an

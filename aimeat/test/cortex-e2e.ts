@@ -368,7 +368,7 @@ await test('Conforming memory write succeeds (recipe matches schema)', async () 
       visibility: 'public',
     }),
   });
-  assert(status === 201 || status === 200, `status ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.ok === true, `ok: ${JSON.stringify(body.error)}`);
   const read = await json(`/v1/memory/${encodeURIComponent('recipe:test-pasta')}`, { headers: { Authorization: `Bearer ${agentToken}` } });
   assert(read.body.data?.value?.title === 'Test Pasta', `read back: ${read.status} ${JSON.stringify(read.body.data?.value)}`);
@@ -421,7 +421,7 @@ await test('After deactivation, violating write succeeds (schema removed)', asyn
       visibility: 'public',
     }),
   });
-  assert(status === 201 || status === 200, `status ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.ok === true, `ok: ${JSON.stringify(body.error)}`);
 
   // Clean up

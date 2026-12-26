@@ -45,7 +45,7 @@ async function seed(token: string, gaii: string, rec: any) {
     method: 'POST', headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify({ key: `ai-usage.${gaii}.${rec.date}`, value: rec, visibility: 'private' }),
   });
-  assert(status === 201 || status === 200, `seed ${gaii} ${rec.date} status ${status}`);
+  assert(status === 201, `seed ${gaii} ${rec.date} status ${status}`);
 }
 
 /**
@@ -78,7 +78,7 @@ async function makeAgent(token: string, owner: string, name: string) {
     method: 'POST', headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify({ name, owner, capabilities: ['test'] }),
   });
-  assert(r.status === 201 || r.status === 200, `agent ${name}: ${r.status} ${JSON.stringify(r.body.error)}`);
+  assert(r.status === 201, `agent ${name}: ${r.status} ${JSON.stringify(r.body.error)}`);
 }
 
 const opName = `aiusageop${Date.now()}`;

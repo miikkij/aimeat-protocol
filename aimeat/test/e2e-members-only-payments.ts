@@ -89,7 +89,7 @@ await test('setup: an app, its extension naming it, a priced tool, a member, and
     const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({
         filename: APP, name: 'Members shop', description: 'members-only e2e',
         content: Buffer.from('<!doctype html><title>shop</title><p>shop', 'utf8').toString('base64') }) });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 
     ext = `moext${Date.now().toString(36)}`;
     const manifest = [
@@ -100,7 +100,7 @@ await test('setup: an app, its extension naming it, a priced tool, a member, and
     ].join('\n');
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({
         manifest, scripts: { [`${TOOL}.js`]: 'export default async function () { return { ok: true, answer: 42 }; }' } }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${ext}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' })).status === 200, 'activate');
     // The operator's capability aggregation registers ext:<name>:<action>; the first account on a
     // fresh test database is the operator.
@@ -113,7 +113,7 @@ await test('setup: an app, its extension naming it, a priced tool, a member, and
     const put = await json('/v1/memory', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({
         key: `apps.${APP}.tools`, visibility: 'public',
         value: { version: 1, tools: [{ name: TOOL, description: 'look it up', action_id: `ext:${ext}:${TOOL}`, inputSchema: schema, outputSchema: schema, tollMorsels: 3, exchange: true }] } }) });
-    assert(put.status === 200 || put.status === 201, `tool manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 201, `tool manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
     const listed = await json('/v1/exchange/offerings', { headers: auth(owner.token) });
     offering = ((listed.body.data.offerings as any[]).find(o => o.providerOwner === owner.name && o.action === TOOL)?.offeringId) ?? '';
     assert(!!offering, 'the tool is listed');
@@ -123,7 +123,7 @@ await test('setup: an app, its extension naming it, a priced tool, a member, and
     assert(ok.status === 201, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
     const grant = await json('/v1/exchange/grants', { method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ consumer: stranger.name, offering_id: offering, note: 'an outsider the owner once carried' }) });
-    assert(grant.status === 200 || grant.status === 201, `grant ${grant.status}: ${JSON.stringify(grant.body?.error)}`);
+    assert(grant.status === 201, `grant ${grant.status}: ${JSON.stringify(grant.body?.error)}`);
 });
 
 const restCall = (token: string) => json(`/v1/apps/${owner.name}/${APP}/webmcp/tools/${TOOL}`, {

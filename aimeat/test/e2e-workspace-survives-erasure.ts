@@ -31,7 +31,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workspace-survives-erasure
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
-import { BASE, assert, expectRefusal, finish, json as request, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json as request, test } from './helpers/harness.js';
 
 function json(path: string, opts: Omit<RequestInit, 'body'> & { token?: string; body?: unknown } = {}): Promise<{ status: number; body: any }> {
   const { token, body, ...rest } = opts;
@@ -56,7 +56,7 @@ async function makeOrganism(creator: RegisteredOwner, name: string): Promise<str
 }
 async function join(org: string, who: RegisteredOwner): Promise<void> {
   const r = await json(`/v1/organisms/${org}/join`, { method: 'POST', token: who.token, body: {} });
-  assert(r.status === 201 || r.status === 200, `${who.name} joins: ${r.status} ${short(r.body?.error)}`);
+  assert(r.status === 201, `${who.name} joins: ${r.status} ${short(r.body?.error)}`);
 }
 /** A workspace through the route every surface uses. */
 async function makeWorkspace(org: string, by: RegisteredOwner, name: string): Promise<string> {
@@ -67,13 +67,13 @@ async function makeWorkspace(org: string, by: RegisteredOwner, name: string): Pr
 /** A workspace registered by hand under its creator's own name: how every workspace was held until 2026-12-05. */
 async function makeOwnHeldWorkspace(org: string, by: RegisteredOwner, ws: string, name: string): Promise<void> {
   const reg = await json('/v1/memory', { method: 'POST', token: by.token, body: { key: `organism.${org}.meta.workspaces`, value: { workspaces: [{ id: ws, name, createdAt: new Date().toISOString(), createdBy: by.name }] }, visibility: 'private' } });
-  assert(reg.status === 201 || reg.status === 200, `registry ${reg.status} ${short(reg.body?.error)}`);
+  assert(reg.status === 201, `registry ${reg.status} ${short(reg.body?.error)}`);
   const manifest = {
     manifestVersion: '1.0', id: org, name, kind: 'project', status: 'active',
     objectTypes: SPACES.map(s => ({ ...s, schemaRef: `schema:${s.name}@1`, cardinality: 'many' })),
   };
   const man = await json('/v1/memory', { method: 'POST', token: by.token, body: { key: `organism.${org}.w.${ws}.meta.manifest`, value: manifest, visibility: 'private' } });
-  assert(man.status === 201 || man.status === 200, `manifest ${man.status} ${short(man.body?.error)}`);
+  assert(man.status === 201, `manifest ${man.status} ${short(man.body?.error)}`);
 }
 async function grant(org: string, ws: string, by: RegisteredOwner, to: RegisteredOwner, role: 'viewer' | 'contributor' = 'contributor'): Promise<void> {
   const r = await json(`/v1/organisms/${org}/workspace-access/grant`, { method: 'POST', token: by.token, body: { ws, grantee: to.name, role } });
@@ -121,7 +121,7 @@ await test('1. alice makes a shared place with two workspaces; bob and carol joi
     assert(before.status === 200 && noteIds(before) === 'from-alice,from-bob,from-carol', `before the erasure bob reads three documents in ${w}: ${before.status} ${noteIds(before)}`);
   }
   const c = await json(`/v1/organisms/${org}/comments`, { method: 'POST', token: alice.token, body: { ws, space: 'notes', instance_id: 'from-bob', body: 'A comment by alice.' } });
-  assert(c.status === 201 || c.status === 200, `alice comments: ${c.status} ${short(c.body?.error)}`);
+  assert(c.status === 201, `alice comments: ${c.status} ${short(c.body?.error)}`);
 });
 
 let eraseLog: string[] = [];
@@ -265,10 +265,10 @@ await test('11. hank makes a workspace in gina\'s place and writes into it; ivan
   wsHank = `wsrepairs${stamp}`;
   // Held under hank's own name: the state every workspace made before 2026-12-05 is in.
   const reg = await json('/v1/memory', { method: 'POST', token: gina.token, body: { key: `organism.${org2}.meta.workspaces`, value: { workspaces: [{ id: wsHank, name: 'Repairs', createdAt: new Date().toISOString(), createdBy: hank.name }] }, visibility: 'private' } });
-  assert(reg.status === 201 || reg.status === 200, `registry ${reg.status} ${short(reg.body?.error)}`);
+  assert(reg.status === 201, `registry ${reg.status} ${short(reg.body?.error)}`);
   const manifest = { manifestVersion: '1.0', id: org2, name: 'Repairs', kind: 'project', status: 'active', objectTypes: SPACES.map(s => ({ ...s, schemaRef: `schema:${s.name}@1`, cardinality: 'many' })) };
   const man = await json('/v1/memory', { method: 'POST', token: hank.token, body: { key: `organism.${org2}.w.${wsHank}.meta.manifest`, value: manifest, visibility: 'private' } });
-  assert(man.status === 201 || man.status === 200, `hank's manifest ${man.status} ${short(man.body?.error)}`);
+  assert(man.status === 201, `hank's manifest ${man.status} ${short(man.body?.error)}`);
   await grant(org2, wsHank, hank, ivan);
   await mustWriteDoc(org2, wsHank, hank, 'from-hank', 'Hank wrote this.');
   await mustWriteDoc(org2, wsHank, ivan, 'from-ivan', 'Ivan wrote this.');
@@ -292,7 +292,7 @@ await test('13. the leaver keeps no access through the old ownership: no row, no
   const held = (mine.body?.data?.items ?? mine.body?.data?.memories ?? mine.body?.data ?? []) as any[];
   assert(mine.status === 200 && Array.isArray(held) && held.length === 0, `hank holds no row of the place: ${short(mine.body?.data).slice(0, 300)}`);
   const del = await json(`/v1/memory/${encodeURIComponent(`organism.${org2}.w.${wsHank}.shared.notes.from-ivan.latest`)}`, { method: 'DELETE', token: hank.token });
-  assert(del.status === 403 || del.status === 404, `hank does not delete in the place: ${del.status}`);
+  assert(del.status === 403, `hank does not delete in the place: ${del.status}`);
   await join(org2, hank);
   const back = await readWs(org2, wsHank, hank);
   assert(back.status === 200 && !back.body.data.manifest, `back as a plain member, he reads nothing without a role: ${short(back.body?.data).slice(0, 200)}`);
@@ -366,7 +366,7 @@ await test('16b. a workspace restored from a backup is held by its importer, and
   assert(zip.status === 200, `export ${zip.status}`);
   const res = await fetch(`${BASE}/v1/organisms/${org2}/workspace/import`, { method: 'POST', headers: { Authorization: `Bearer ${nils.token}`, 'Content-Type': 'application/zip' }, body: Buffer.from(await zip.arrayBuffer()) });
   const body = await res.json() as any;
-  assert(res.status === 200 || res.status === 201, `import ${res.status} ${short(body?.error)}`);
+  assert(res.status === 201, `import ${res.status} ${short(body?.error)}`);
   const restored = body.data.ws as string;
   const mine = await json(`/v1/memory?prefix=${encodeURIComponent(`organism.${org2}.w.${restored}.meta`)}&limit=50`, { token: nils.token });
   const held = (mine.body?.data?.items ?? mine.body?.data?.memories ?? mine.body?.data ?? []) as any[];
@@ -384,7 +384,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const enc = (s: string) => encodeURIComponent(s);
 async function upload(who: RegisteredOwner, key: string, bytes: Buffer, mime: string, visibility = 'private'): Promise<string> {
   const r = await json('/v1/storage', { method: 'POST', token: who.token, body: { key, data: bytes.toString('base64'), mime_type: mime, visibility } });
-  assert(r.status === 201 || r.status === 200, `upload ${key}: ${r.status} ${short(r.body?.error)}`);
+  assert(r.status === 201, `upload ${key}: ${r.status} ${short(r.body?.error)}`);
   return `/v1/pub/${enc(who.ghii)}/${key}`;
 }
 const open = (address: string, who?: RegisteredOwner) => fetch(`${BASE}${address}`, { headers: who ? { Authorization: `Bearer ${who.token}` } : {}, redirect: 'manual' });
@@ -426,11 +426,11 @@ await test('16c. a picture a document embeds stays when its uploader is erased: 
     assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(PNG), `${who.name} opens the picture, the same bytes: ${got.status}`);
   }
   const outsider = await open(now, quinn);
-  assert(outsider.status === 403 || outsider.status === 404, `a non-member does not open it: ${outsider.status}`);
+  expectHiddenFromOther(outsider, `a non-member does not open it: ${outsider.status}`);
   const anon = await open(now);
   assert(anon.status === 404, `nobody signed in does not open it, and is told nothing exists there: ${anon.status}`);
   const old = await open(picture, rita);
-  assert(old.status === 404 || old.status === 403, `the old address opens nothing: ${old.status}`);
+  expectHiddenFromOther(old, `the old address opens nothing: ${old.status}`);
 
   // The released name: a new pia holds neither file, and a file she puts at the old key changes nothing.
   const again = await registerOwner(BASE, pia.name);
@@ -460,7 +460,7 @@ await test('16d. a picture stays when its uploader leaves: the place holds it, a
   assert(now.startsWith(`/v1/pub/${enc(`organism:${org3}`)}/`), `the document names the place's file: ${doc?.markdown}`);
   assert((await open(now, rita)).status === 200, 'a member opens it');
   const leaver = await open(now, sam);
-  assert(leaver.status === 403 || leaver.status === 404, `the leaver is no member, so does not: ${leaver.status}`);
+  expectHiddenFromOther(leaver, `the leaver is no member, so does not: ${leaver.status}`);
   assert((await open(picture, sam)).status === 404, 'the leaver no longer holds the picture');
   assert((await open(kept, sam)).status === 200, 'a file of his that no record references is still his');
 });
@@ -471,20 +471,20 @@ await test('16e. the public share, the sections and a row space of a workspace s
   const w = `wslogbook${stamp}`;
   // The registry is the organism's meta namespace, which its owner writes; the entry names tess as the creator.
   const reg = await json('/v1/memory', { method: 'POST', token: olga.token, body: { key: `organism.${org3}.meta.workspaces`, value: { workspaces: [{ id: w, name: 'Log book', createdAt: new Date().toISOString(), createdBy: tess.name }] }, visibility: 'private' } });
-  assert(reg.status === 201 || reg.status === 200, `registry ${reg.status} ${short(reg.body?.error)}`);
+  assert(reg.status === 200, `registry ${reg.status} ${short(reg.body?.error)}`);
   const spaces = [
     ...SPACES.map(s => ({ ...s, schemaRef: `schema:${s.name}@1`, cardinality: 'many' })),
     { name: 'log', schemaRef: 'schema:log@1', namespace: 'shared.log', backing: 'rows', writeRole: 'member', mode: 'records', cardinality: 'many' },
   ];
   const man = await json('/v1/memory', { method: 'POST', token: tess.token, body: { key: `organism.${org3}.w.${w}.meta.manifest`, value: { manifestVersion: '1.0', id: org3, name: 'Log book', kind: 'project', status: 'active', objectTypes: spaces }, visibility: 'private' } });
-  assert(man.status === 201 || man.status === 200, `manifest ${man.status} ${short(man.body?.error)}`);
+  assert(man.status === 201, `manifest ${man.status} ${short(man.body?.error)}`);
   await mustWriteDoc(org3, w, tess, 'harbour-guide', 'A guide anyone may read.');
   const share = await json(`/v1/organisms/${org3}/workspace/share?ws=${w}`, { method: 'PUT', token: tess.token, body: { spaces: { notes: true } } });
   assert(share.status === 200, `share ${share.status} ${short(share.body?.error)}`);
   const sec = await json(`/v1/organisms/${org3}/workspace/sections/notes?ws=${w}`, { method: 'PUT', token: tess.token, body: { sections: [{ id: 'guides', name: 'Guides', parentId: null, documents: ['harbour-guide'] }] } });
   assert(sec.status === 200, `sections ${sec.status} ${short(sec.body?.error)}`);
   const rows = await json(`/v1/organisms/${org3}/workspace/rows/log?ws=${w}`, { method: 'POST', token: tess.token, body: { rows: [{ row_id: 'r-1', body: { entry: 'left harbour' } }, { row_id: 'r-2', body: { entry: 'back in harbour' } }] } });
-  assert(rows.status === 200 || rows.status === 201, `rows ${rows.status} ${short(rows.body?.error)}`);
+  assert(rows.status === 200, `rows ${rows.status} ${short(rows.body?.error)}`);
   const publicBefore = await json(`/v1/organisms/${org3}/workspace/public/documents?ws=${w}`);
   assert(publicBefore.status === 200, `the public reads the shared document before: ${publicBefore.status}`);
 
@@ -542,14 +542,14 @@ await test('16g. the creator of a workspace gives write with a consent, sees it 
   assert(refused.status === 403 && refused.body?.error?.code === 'WRITE_NOT_SUPPORTED', `a plain member is refused: ${refused.status} ${short(refused.body?.error)}`);
   assert((await writeDoc(orgShed, wsRig, niko, 'nope', 'x')).status !== 200, 'niko cannot write before a role');
   const given = await give(maja, niko);
-  assert(given.status === 201 || given.status === 200, `the creator gives write: ${given.status} ${short(given.body?.error)}`);
+  assert(given.status === 201, `the creator gives write: ${given.status} ${short(given.body?.error)}`);
   const consentId = (given.body.data?.consent?.id ?? given.body.data?.id) as string;
   await mustWriteDoc(orgShed, wsRig, niko, 'knots', 'Niko wrote this.');
   const seen = await json('/v1/consent', { token: maja.token });
   const rows = (seen.body?.data?.consents ?? []) as any[];
   assert(rows.some(c => c.id === consentId), `maja sees the grant she gave: ${short(rows.map(c => c.id))}`);
   const nikoTries = await json(`/v1/consent/${consentId}`, { method: 'DELETE', token: niko.token });
-  assert(nikoTries.status === 403 || nikoTries.status === 404, `the grantee cannot withdraw it: ${nikoTries.status}`);
+  assert(nikoTries.status === 403, `the grantee cannot withdraw it: ${nikoTries.status}`);
   const withdrawn = await json(`/v1/consent/${consentId}`, { method: 'DELETE', token: maja.token });
   assert(withdrawn.status === 200, `maja withdraws it: ${withdrawn.status} ${short(withdrawn.body?.error)}`);
   assert((await writeDoc(orgShed, wsRig, niko, 'after', 'x')).status !== 200, 'niko writes nothing after it is withdrawn');

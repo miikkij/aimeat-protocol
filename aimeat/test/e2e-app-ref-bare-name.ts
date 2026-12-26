@@ -66,7 +66,7 @@ console.log('\nPhase 1 — fixtures');
 
 await test('1. Alice publishes the app as a .html file and a public tool manifest for it', async () => {
     const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(FILE, 'Bare one') });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const tools = await callTool(session, 'aimeat_app_tools_publish', { app_id: FILE, tools: [TOOL] });
     assert(!tools.isError, `tools publish refused: ${tools.text.slice(0, 300)}`);
 });
@@ -102,7 +102,7 @@ const ownApps = async (): Promise<string[]> =>
     ((await json('/v1/apps?own=true&limit=200', { headers: authed(alice.token) })).body.data?.apps ?? []).map((a: any) => a.filename as string);
 await test('5. POST /v1/apps under the bare name updates the .html app instead of starting a second one', async () => {
     const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(APP, 'Bare two') });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const data = pub.body.data ?? {};
     assert(data.filename === FILE, `the publish lands on ${FILE}: ${JSON.stringify(data).slice(0, 300)}`);
     assert(Number(data.version_number ?? data.versionNumber) === 2, `it is the app's second version: ${JSON.stringify(data).slice(0, 300)}`);
@@ -112,7 +112,7 @@ await test('5. POST /v1/apps under the bare name updates the .html app instead o
 
 await test('6. A new HTML app published under a name with no extension is stored as name.html', async () => {
     const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(NEW, 'Brand new') });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     assert(pub.body.data?.filename === `${NEW}.html`, `stored as ${NEW}.html: ${JSON.stringify(pub.body.data).slice(0, 300)}`);
 });
 
@@ -165,7 +165,7 @@ await test('11. A new app whose name cannot be a subdomain is refused with a nam
     const none = await json(`/v1/apps/${alice.name}/${BAD}.html/news`, { headers: authed(alice.token) });
     expectRefusal(none, 404, 'NOT_FOUND');
     const ok = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(`${GOOD}.html`, 'Team calendar') });
-    assert(ok.status === 200 || ok.status === 201, `the suggested name publishes: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    assert(ok.status === 201, `the suggested name publishes: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
     const own = await ownApps();
     assert(own.includes(`${GOOD}.html`) && !own.includes(`${BAD}.html`), `the suggested name is stored, the refused one is not: ${own}`);
 });
@@ -200,7 +200,7 @@ await test('13. aimeat_app_publish refuses it too and says the name that passes'
 
 await test('14. An app already published keeps publishing under its name (the rule is for new apps)', async () => {
     const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(`${GOOD}.html`, 'Team calendar two') });
-    assert(pub.status === 200 || pub.status === 201, `update ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `update ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     assert(Number(pub.body.data?.version_number ?? pub.body.data?.versionNumber) === 2, `second version: ${JSON.stringify(pub.body.data).slice(0, 300)}`);
 });
 
@@ -227,7 +227,7 @@ await test('16. PUT /v1/apps/me/<name>/structure updates the app\'s plan instead
         method: 'PUT', headers: authed(alice.token), body: JSON.stringify({ name: 'Bare one', purpose }),
     });
     const first = await put(FILE, 'A plan written under the full name.');
-    assert(first.status === 200 || first.status === 201, `the plan is written: ${first.status} ${JSON.stringify(first.body?.error)}`);
+    assert(first.status === 201, `the plan is written: ${first.status} ${JSON.stringify(first.body?.error)}`);
     const second = await put(APP, 'The same plan, rewritten under the bare name.');
     assert(second.status === 200, `the bare name updates the plan (200), it does not create one (201): ${second.status}`);
     const read = await json(`${ME}/${FILE}/structure`, { headers: authed(alice.token) });
@@ -258,7 +258,7 @@ await test('18. GET /v1/dependencies?app=owner/<name> and POST /v1/events/ticket
 await test('19. A fork named without an extension is stored as name.html, and a name in use is refused as the full name is', async () => {
     const fork = (name: string) => json(`/v1/apps/${alice.name}/${FILE}/fork`, { method: 'POST', headers: authed(alice.token), body: JSON.stringify({ new_filename: name }) });
     const made = await fork(`bnfork${STAMP}`);
-    assert(made.status === 200 || made.status === 201, `fork ${made.status} ${JSON.stringify(made.body?.error)}`);
+    assert(made.status === 201, `fork ${made.status} ${JSON.stringify(made.body?.error)}`);
     assert(made.body?.data?.filename === `bnfork${STAMP}.html`, `stored as bnfork${STAMP}.html: ${JSON.stringify(made.body?.data).slice(0, 200)}`);
     expectRefusal(await fork(`bnfork${STAMP}.html`), 409, 'ALREADY_EXISTS');
     expectRefusal(await fork(`bnfork${STAMP}`), 409, 'ALREADY_EXISTS');
@@ -266,7 +266,7 @@ await test('19. A fork named without an extension is stored as name.html, and a 
 
 await test('20. POST /v1/apps/me/<name>/rollback puts an earlier version back by the bare name', async () => {
     const r = await json(`${ME}/${APP}/rollback`, { method: 'POST', headers: authed(alice.token), body: JSON.stringify({ version: 1, note: 'Rolled back by the bare name.' }) });
-    assert(r.status === 200 || r.status === 201, `rollback ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `rollback ${r.status} ${JSON.stringify(r.body?.error)}`);
     const versions = await json(`/v1/apps/${alice.name}/${FILE}/versions`, { headers: authed(alice.token) });
     assert(JSON.stringify(versions.body?.data ?? {}).includes('"version_number":3') || JSON.stringify(versions.body?.data ?? {}).includes('"versionNumber":3'),
         `a third version exists: ${JSON.stringify(versions.body?.data).slice(0, 300)}`);

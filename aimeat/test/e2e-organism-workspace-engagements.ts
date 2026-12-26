@@ -58,12 +58,12 @@ await test('A creates an OPEN organism + a workspace (A is creator)', async () =
     await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Coordination', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'Coordination', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 });
 
 await test('B joins the organism', async () => {
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(B.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+    assert(j.status === 201, `join ${j.status}`);
 });
 
 await test('0b. a NON-MEMBER is refused on every engagement door', async () => {
@@ -77,17 +77,17 @@ await test('0b. a NON-MEMBER is refused on every engagement door', async () => {
         method: 'POST', headers: auth(C.token),
         body: JSON.stringify({ ws: WS, agent: agentGaii, contract: 'research' }),
     });
-    assert(post.status === 403 || post.status === 404,
+    assert(post.status === 403,
         `a non-member adopted a contract: ${post.status} ${JSON.stringify(post.body?.data ?? post.body?.error)}`);
 
     const retire = await json(`${engUrl()}/retire`, {
         method: 'POST', headers: auth(C.token),
         body: JSON.stringify({ ws: WS, agent: agentGaii, contract: 'research' }),
     });
-    assert(retire.status === 403 || retire.status === 404, `a non-member retired one: ${retire.status}`);
+    assert(retire.status === 403, `a non-member retired one: ${retire.status}`);
 
     const list = await json(`${engUrl()}?ws=${WS}`, { headers: auth(C.token) });
-    assert(list.status === 403 || list.status === 404,
+    assert(list.status === 403,
         `a non-member read the contract roster: ${list.status} ${JSON.stringify(list.body?.data ?? list.body?.error)}`);
 });
 

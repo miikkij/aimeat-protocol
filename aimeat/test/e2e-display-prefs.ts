@@ -169,7 +169,7 @@ await test("A second owner reads and writes their own settings, never the first 
 
     // And no credential at all reaches either.
     const anon = await json('/v1/ghii/me');
-    assert(anon.status === 401 || anon.status === 403, `unauthenticated: got ${anon.status}`);
+    assert(anon.status === 401, `unauthenticated: got ${anon.status}`);
 });
 
 // Apps follow the settings too (Jouni 2026-11-05, decision 10b): the served aimeat-auth reads them

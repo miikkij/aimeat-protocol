@@ -207,7 +207,7 @@ await test("aimeat_admin_owner_disable: the operator's agent deactivates the acc
     assert(!r.isError && r.data.disabled === true && r.data.name === target.name, `operator owner_disable: ${r.text.slice(0, 300)}`);
     assert(!(await canSignIn(target)), 'a deactivated account still signs in');
     const old = await json('/v1/ghii/me', { headers: bearer(target.token) });
-    assert(old.status === 401 || old.status === 403, `the deactivated account's old session still works: ${old.status}`);
+    assert(old.status === 401, `the deactivated account's old session still works: ${old.status}`);
     const self = await callTool(opAdmin, 'aimeat_admin_owner_disable', { name: op.name });
     assert(self.isError && /own account/.test(self.text), `the operator deactivating themselves: ${self.text.slice(0, 200)}`);
 });

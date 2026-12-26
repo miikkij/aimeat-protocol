@@ -36,7 +36,7 @@ await test('Setup: owner + a few memory keys', async () => {
     A = await setupOwner('a');
     for (let i = 0; i < 5; i++) {
         const r = await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `home.item.${i}`, value: { n: i, note: 'row' }, visibility: 'private' }) });
-        assert(r.status === 201 || r.status === 200, `write ${i} → ${r.status}`);
+        assert(r.status === 201, `write ${i} → ${r.status}`);
     }
 });
 
@@ -47,9 +47,9 @@ await test('Setup: owner B publishes an app and stores a file; A gets a chat ses
     B = await setupOwner('b');
     const html = '<!DOCTYPE html><html><head><title>B app</title></head><body>B</body></html>';
     const app = await json('/v1/apps', { method: 'POST', headers: authB(), body: JSON.stringify({ filename: 'home-b.html', mime_type: 'text/html', content: Buffer.from(html).toString('base64'), name: 'B app', description: 'Owned by B.' }) });
-    assert(app.status === 200 || app.status === 201, `B app ${app.status}: ${JSON.stringify(app.body?.error)}`);
+    assert(app.status === 201, `B app ${app.status}: ${JSON.stringify(app.body?.error)}`);
     const file = await json('/v1/storage', { method: 'POST', headers: authB(), body: JSON.stringify({ key: 'home/b.txt', visibility: 'private', mime_type: 'text/plain', data: Buffer.from('B bytes').toString('base64') }) });
-    assert(file.status === 200 || file.status === 201, `B file ${file.status}: ${JSON.stringify(file.body?.error)}`);
+    assert(file.status === 201, `B file ${file.status}: ${JSON.stringify(file.body?.error)}`);
     const session = await json('/v1/agents', { method: 'POST', headers: authA(), body: JSON.stringify({ name: `session-home${Date.now() % 100000}`, owner: A.name, capabilities: ['memory'] }) });
     assert(session.status === 201, `session agent ${session.status}: ${JSON.stringify(session.body?.error)}`);
     const action = `home-probe-${Date.now()}`;

@@ -74,7 +74,7 @@ await test('Setup: two owners', async () => {
 
 await test('The first owner installs and activates a cortex that makes the board', async () => {
     const inst = await install(first, firstCortex, 'general');
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
     const act = await json(`/v1/cortex/${firstCortex}/activate`, { method: 'POST', headers: auth(first) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body.error)}`);
     assert(await boardOf(first), `board ${boardId} exists`);
@@ -91,7 +91,7 @@ await test('Another owner may not deactivate the first owner\'s private cortex: 
 
 await test('Another owner\'s cortex that derives the same board id is refused with 409, and the board stays', async () => {
     const inst = await install(second, secondCortex, 'board-general');
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
     const act = await json(`/v1/cortex/${secondCortex}/activate`, { method: 'POST', headers: auth(second) });
     if (act.status === 200) {
         await json(`/v1/cortex/${secondCortex}/deactivate`, { method: 'POST', headers: auth(second) });
@@ -125,7 +125,7 @@ await test('The owner redeploys the active cortex: the board is made from the ne
     const up = await json(`/v1/cortex/${firstCortex}`, {
         method: 'PUT', headers: auth(first), body: JSON.stringify({ manifest: manifest(firstCortex, 'general', '1.0.1', 'Fixture v2') }),
     });
-    assert(up.status === 200 || up.status === 201, `redeploy ${up.status}: ${JSON.stringify(up.body.error)}`);
+    assert(up.status === 200, `redeploy ${up.status}: ${JSON.stringify(up.body.error)}`);
     const board = await boardOf(first);
     assert(board?.name === 'Fixture v2', `board after redeploy: ${JSON.stringify(board)}`);
 });

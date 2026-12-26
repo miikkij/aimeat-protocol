@@ -73,21 +73,21 @@ await test('setup: an owner with an app, a builder and a stranger', async () => 
     builder = await setupOwner('bld');
     stranger = await setupOwner('str');
     const pub = await publish(owner.token, APP, 'v1');
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 });
 
 // ── Publishing alone ──────────────────────────────────────────────────────────────────────────────
 
 await test('publishing your own app without a line is allowed, and says so', async () => {
     const pub = await publish(owner.token, APP, 'v2');
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}`);
+    assert(pub.status === 201, `publish ${pub.status}`);
     assert(typeof pub.body.data.roadmap_hint === 'string', 'the answer carries a hint rather than a refusal');
     assert(pub.body.data.roadmap_hint.includes('required'), 'and it says where it WOULD be required');
 });
 
 await test('a line carried on the publish lands on the roadmap with its version', async () => {
     const pub = await publish(owner.token, APP, 'v3', { roadmap: 'The heading fits a phone now.' });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}`);
+    assert(pub.status === 201, `publish ${pub.status}`);
     assert(pub.body.data.roadmap_hint === undefined, 'and there is nothing left to hint about');
 
     const r = await json(road(), { headers: auth(owner.token) });
@@ -177,7 +177,7 @@ await test('the refusal happens before anything is published', async () => {
 
 await test('the same publish with a line goes through', async () => {
     const pub = await publish(owner.token, APP, 'v4', { roadmap: 'Search remembers the last thing you typed.' });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 });
 
 await test('and the builder publishing into the owner\'s app owes the same line', async () => {
@@ -194,7 +194,7 @@ await test('and the builder publishing into the owner\'s app owes the same line'
             content: html('by the builder'), roadmap: 'The empty state says what to do next.',
         }),
     });
-    assert(withLine.status === 200 || withLine.status === 201, `with a line ${withLine.status}: ${JSON.stringify(withLine.body?.error)}`);
+    assert(withLine.status === 201, `with a line ${withLine.status}: ${JSON.stringify(withLine.body?.error)}`);
 
     const r = await json(road(), { headers: auth(owner.token) });
     const done = (r.body.data.roadmap.entries as any[]).filter(e => e.state === 'done');

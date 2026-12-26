@@ -84,7 +84,7 @@ await test('A creates an OPEN organism + a PRIVATE workspace (manifest gate)', a
   await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Coordination', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
   const manifest = { manifestVersion: '1.0', id: orgId, name: 'Coordination', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: SPACE, backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] };
   const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-  assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+  assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
 });
 
 // ─── Happy path: A's agent (same owner ⇒ may read the workspace) ───
@@ -202,7 +202,7 @@ console.log('\nPhase 2 — Read-consent parity (no read ⇒ no push)');
 
 await test('4. B joins the org (member, but no workspace read grant)', async () => {
   const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(B.token), body: '{}' });
-  assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body)}`);
+  assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body)}`);
 });
 
 // Retiring an engagement switches the push off, so who may retire is who may silence an agent.
@@ -242,9 +242,9 @@ await test("6. A write produces NO record push to B's agent (no read ⇒ no push
   // A second workspace B may read, so the same socket proves the push path is alive within the window.
   const WS2 = 'ws-rec2';
   const reg = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [WS, WS2].map(id => ({ id, name: id, createdAt: new Date().toISOString(), createdBy: A.name })) }, visibility: 'private' }) });
-  assert(reg.status === 200 || reg.status === 201, `registry ${reg.status}: ${JSON.stringify(reg.body.error)}`);
+  assert(reg.status === 200, `registry ${reg.status}: ${JSON.stringify(reg.body.error)}`);
   const man = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.w.${WS2}.meta.manifest`, value: { manifestVersion: '1.0', id: orgId, name: WS2, kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: SPACE, backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] }, visibility: 'private' }) });
-  assert(man.status === 200 || man.status === 201, `manifest ${man.status}: ${JSON.stringify(man.body.error)}`);
+  assert(man.status === 201, `manifest ${man.status}: ${JSON.stringify(man.body.error)}`);
   const g = await json(`/v1/organisms/${orgId}/workspace-access/grant`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS2, grantee: B.name, role: 'viewer' }) });
   assert(g.status === 200, `grant ${g.status}: ${JSON.stringify(g.body.error)}`);
 
@@ -323,7 +323,7 @@ await test('8. Writing a cancel marker pushes task.cancelled to the task\'s agen
     method: 'POST', headers: auth(A.token),
     body: JSON.stringify({ key: `agents.cancel.task.${taskId}`, value: [taskId], visibility: 'owner' }),
   });
-  assert(w.status === 201 || w.status === 200, `cancel marker write ${w.status}`);
+  assert(w.status === 201, `cancel marker write ${w.status}`);
   const d = await t.waitForDeliver(2000);
   assert(d !== null && d!.kind === 'task.cancelled', `expected task.cancelled, got ${JSON.stringify(d)}`);
   assert((d!.payload as any)?.id === taskId, `cancelled id ${(d!.payload as any)?.id} != ${taskId}`);
@@ -341,7 +341,7 @@ async function queuedTaskOfA(title: string): Promise<string> {
 }
 async function writeMarker(tok: string, key: string, ids: string[]): Promise<void> {
   const w = await json('/v1/memory', { method: 'POST', headers: auth(tok), body: JSON.stringify({ key, value: ids, visibility: 'owner' }) });
-  assert(w.status === 201 || w.status === 200, `cancel marker write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  assert(w.status === 201, `cancel marker write ${w.status}: ${JSON.stringify(w.body?.error)}`);
 }
 
 await test('8b. A marker another account writes listing A\'s task pushes NO task.cancelled (r48)', async () => {

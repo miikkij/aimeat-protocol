@@ -199,10 +199,9 @@ await test('a registration shaped like Claude Code\'s is accepted', async () => 
     assert(r.body.redirect_uris?.length === 2, `uris echoed: ${short(r.body)}`);
 });
 
-await test('FAILURE: a client_name of 1 MB is refused 400, naming the field and its limit', async () => {
+await test('FAILURE: a client_name of 1 MB is refused 413, before the field is read', async () => {
     const r = await register({ client_name: 'a'.repeat(1024 * 1024), redirect_uris: [LOOPBACK_NAME] });
-    assert(r.status === 400 || r.status === 413, `expected 400 or 413, got ${r.status} ${short(r.body)}`);
-    if (r.status === 400) assert(/client_name/.test(String(r.body.error_description)), `names the field: ${short(r.body)}`);
+    assert(r.status === 413, `expected 413, got ${r.status} ${short(r.body)}`);
 });
 
 await test('FAILURE: a client_name of 201 characters is refused 400', async () => {

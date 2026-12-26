@@ -31,7 +31,7 @@ const CLIENT = '11111111-2222-3333-4444-555555555555';
     const A = { Authorization: `Bearer ${alice.token}` };
     const B = { Authorization: `Bearer ${bob.token}` };
     const made = await json('/v1/companies', { method: 'POST', headers: A, body: JSON.stringify({ name: 'Laskutus Oy', slug: `laskutus${Date.now().toString(36)}` }) });
-    assert(made.status === 201 || made.status === 200, `company: ${made.status} ${JSON.stringify(made.body?.error)}`);
+    assert(made.status === 201, `company: ${made.status} ${JSON.stringify(made.body?.error)}`);
     const url = `/v1/companies/${made.body.data.company.id}/smtp`;
     const base = { host: '127.0.0.1', port: 1, from_address: 'laskut@perustaja.fi' };
     const read = async (headers = A) => (await json(url, { headers })).body.data?.smtp;

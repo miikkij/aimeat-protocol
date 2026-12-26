@@ -476,12 +476,12 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
             body: JSON.stringify({ key: PRIVATE_KEY, value: { word: 'zebrafinch' }, visibility: 'private' }),
         });
-        assert(w.status === 201 || w.status === 200, `private record: ${w.status} ${JSON.stringify(w.body.error)}`);
+        assert(w.status === 201, `private record: ${w.status} ${JSON.stringify(w.body.error)}`);
         const p = await json('/v1/memory', {
             method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
             body: JSON.stringify({ key: PUBLIC_KEY, value: { word: 'public' }, visibility: 'public' }),
         });
-        assert(p.status === 201 || p.status === 200, `public record: ${p.status} ${JSON.stringify(p.body.error)}`);
+        assert(p.status === 201, `public record: ${p.status} ${JSON.stringify(p.body.error)}`);
         const f = await json('/v1/storage', {
             method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
             body: JSON.stringify({ key: PRIVATE_FILE, data: b64('private bytes'), mime_type: 'text/plain', visibility: 'private' }),
@@ -699,7 +699,7 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
             body: JSON.stringify({ filename: FILENAME, content: b64(declared), name: 'Grant Demo', description: 'grant demo app', category: 'utility' }),
         });
-        assert(pub.status === 201 || pub.status === 200, `republish: ${pub.status} ${JSON.stringify(pub.body).slice(0, 160)}`);
+        assert(pub.status === 201, `republish: ${pub.status} ${JSON.stringify(pub.body).slice(0, 160)}`);
 
         const r = await json('/v1/admin/app-grants', { headers: { Authorization: `Bearer ${ownerToken}` } });
         const mine = (r.body.data.grants as any[]).find(g => g.app === `${owner}/${FILENAME}`);
@@ -751,14 +751,14 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
             body: JSON.stringify({ name: `grant-board-${Date.now() % 100000}`, description: 'app grant reactions', visibility: 'public' }),
         });
-        assert(board.status === 201 || board.status === 200, `create board: ${board.status} ${JSON.stringify(board.body).slice(0, 160)}`);
+        assert(board.status === 201, `create board: ${board.status} ${JSON.stringify(board.body).slice(0, 160)}`);
         const boardId = board.body.data.board?.id ?? board.body.data.id;
 
         const post = await json(`/v1/boards/${boardId}/posts`, {
             method: 'POST', headers: { Authorization: `Bearer ${socialToken}` },
             body: JSON.stringify({ title: 'a tape', body: 'posted from inside an app' }),
         });
-        assert(post.status === 201 || post.status === 200, `app post expected 2xx, got ${post.status} ${JSON.stringify(post.body.error ?? {})}`);
+        assert(post.status === 201, `app post expected 2xx, got ${post.status} ${JSON.stringify(post.body.error ?? {})}`);
         const postId = post.body.data.post?.id ?? post.body.data.id;
 
         const react = await json(`/v1/boards/${boardId}/posts/${postId}/react`, {
@@ -771,7 +771,7 @@ async function main() {
         assert(reacted.includes('❤️'), `the reaction reads back: ${reacted}`);
 
         const sub = await json(`/v1/boards/${boardId}/subscribe`, { method: 'POST', headers: { Authorization: `Bearer ${socialToken}` } });
-        assert(sub.status === 200 || sub.status === 201, `app subscribe expected 2xx, got ${sub.status} ${JSON.stringify(sub.body.error ?? {})}`);
+        assert(sub.status === 201, `app subscribe expected 2xx, got ${sub.status} ${JSON.stringify(sub.body.error ?? {})}`);
         const subs = await json('/v1/boards/subscriptions', { headers: { Authorization: `Bearer ${ownerToken}` } });
         assert(JSON.stringify(subs.body.data ?? {}).includes(boardId), `the subscription reads back: ${JSON.stringify(subs.body.data)}`);
 

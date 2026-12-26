@@ -124,13 +124,13 @@ await test('Setup: A has an extension, a private file, a private package and a w
     assert(org.status === 201, `organism: ${show(org)}`);
     orgId = org.body.data.organism.id;
     const j = await call('POST', `/v1/organisms/${orgId}/join`, B.token, {});
-    assert(j.status === 200 || j.status === 201, `join: ${show(j)}`);
+    assert(j.status === 201, `join: ${show(j)}`);
     const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, A.token, { name: 'Alerts', manifest: {
         manifestVersion: '1', name: 'Alerts', kind: 'project',
         objectTypes: [{ name: 'alert', namespace: 'shared.alert', mode: 'records', backing: 'rows', writeRole: 'member', schemaRef: 'schema:alert@1',
             indexOn: ['severity'], extensions: [`${A.name}/${EXT}`] }],
     } });
-    assert(w.status === 201 || w.status === 200, `workspace: ${show(w)}`);
+    assert(w.status === 201, `workspace: ${show(w)}`);
     ws = w.body.data.ws;
     const manifest = JSON.stringify({
         metadata: { name: EXT, version: '1.0.0', description: 'extension audience e2e', author: 'e2e' },
@@ -146,11 +146,11 @@ await test('Setup: A has an extension, a private file, a private package and a w
         assert(r.status === 200, `${action}: ${show(r)}`);
     }
     const up = await call('POST', '/v1/storage', A.token, { key: FILE_KEY, data: Buffer.from(SECRET).toString('base64'), mime_type: 'text/plain', visibility: 'private' });
-    assert(up.status === 200 || up.status === 201, `file: ${show(up)}`);
+    assert(up.status === 201, `file: ${show(up)}`);
     const pk = await call('POST', '/v1/datapackages', A.token, { name: N('src'), title: SECRET, changes: 'first', visibility: 'private', resources: [{ name: 'rows', rows: [{ note: SECRET }], schema: 'infer' }] });
-    assert(pk.status === 200 || pk.status === 201, `package: ${show(pk)}`);
+    assert(pk.status === 201, `package: ${show(pk)}`);
     const m = await call('POST', '/v1/memory', A.token, { key: 'dxa.open', value: { note: OPEN }, visibility: 'public' });
-    assert(m.status === 200 || m.status === 201, `public record: ${show(m)}`);
+    assert(m.status === 201, `public record: ${show(m)}`);
 });
 
 await test('R1. Rows from the extension\'s own private key: public is refused by get, getVersioned and search', async () => {

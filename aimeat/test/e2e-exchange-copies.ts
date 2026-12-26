@@ -32,7 +32,7 @@ await test('t01 setup: B posts a need; A0 stores a row under the same need id na
     assert(n.status === 201, `need ${n.status} ${JSON.stringify(n.body.error ?? '')}`);
     needId = n.body.data.need.needId;
     const forged = await memWrite(copier, `exchange.need.${needId}`, { ...n.body.data.need, requesterGaii: `${copier.name}@${NODE_ID}`, requesterOwner: copier.name, description: 'COPY' });
-    assert(forged.status === 201 || forged.status === 200, `the memory write itself: ${forged.status}`);
+    assert(forged.status === 201, `the memory write itself: ${forged.status}`);
 });
 
 await test('t02 the need is B\'s: listed once under B, B closes it, A0 cannot', async () => {
@@ -60,8 +60,8 @@ await test('t04 an offering page shows B\'s listing, not a copy under the same i
         surface: null, title: `Weather ${stamp}`, description: 'x', unit: 'money', basePrice: price, currency: 'EUR', plans: [], state: 'listed',
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     });
-    assert([200, 201].includes((await memWrite(seller, `exchange.offering.${id}`, offering(seller, 1))).status), 'B\'s listing');
-    assert([200, 201].includes((await memWrite(copier, `exchange.offering.${id}`, offering(copier, 500))).status), 'A0\'s copy');
+    assert((await memWrite(seller, `exchange.offering.${id}`, offering(seller, 1))).status === 201, 'B\'s listing');
+    assert((await memWrite(copier, `exchange.offering.${id}`, offering(copier, 500))).status === 201, 'A0\'s copy');
     const page = await json(`/v1/exchange/offerings/${id}`);
     const o = page.body.data?.offering ?? page.body.data;
     const provider = o?.providerOwner ?? o?.provider_owner;

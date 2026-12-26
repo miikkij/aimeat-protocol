@@ -68,7 +68,7 @@ const read = (token: string) => json(`/v1/ext/${EXT}/read`, { method: 'POST', he
 
 await test('Setup: the studio installs the extension, publishes its plan and declares the split for its subscriptions', async () => {
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(studio.token), body: JSON.stringify({ manifest, scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(studio.token) });
   assert(act.status === 200, `activate ${act.status}`);
   const p = await json(`/v1/ext/${EXT}/plans`, { method: 'POST', headers: auth(studio.token), body: JSON.stringify({ artist: artist.ghii }) });
@@ -190,7 +190,7 @@ await test('Nobody writes a subscription record through the memory routes, the a
     key: `commerce.subscription.${EXT}.studio-harbour`, visibility: 'private',
     value: { ext: EXT, plan: 'studio-harbour', active_until: '2099-01-01T00:00:00Z' },
   }) });
-  assert(w.status === 403 || w.status === 400, `expected a refusal, got ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 403, `expected a refusal, got ${w.status}: ${JSON.stringify(w.body)}`);
   const r = await read(artist.token);
   assert(r.body.data.subscribed === false, 'the forged record gives no subscription');
 });

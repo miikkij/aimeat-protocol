@@ -52,7 +52,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
@@ -776,11 +776,11 @@ await test('PATCH /v1/agents/:name/scopes — narrowing to read-only takes effec
     assert(read.status === 200, `…while its reading still works: ${read.status}`);
 });
 
-await test('A DIFFERENT owner cannot narrow this agent → 403/404', async () => {
+await test('A DIFFERENT owner cannot narrow this agent → 404', async () => {
     const { status, body } = await authJson('/v1/agents/profileagent/scopes', owner2Token, {
         method: 'PATCH', body: JSON.stringify({ scopes: ['*'] }),
     });
-    assert(status === 403 || status === 404, `cross-owner scope PATCH must 403/404, got ${status}: ${JSON.stringify(body).slice(0, 160)}`);
+    expectHiddenFromOther({ status }, `cross-owner scope PATCH must 404, got ${status}: ${JSON.stringify(body).slice(0, 160)}`);
     const stored = await storedScopes();
     assert(!stored.includes('*'), `the agent must still be read-only: ${JSON.stringify(stored)}`);
 });
@@ -798,7 +798,7 @@ await test('PATCH /v1/agents/:name/scopes — widening back to standard is store
     const write = await authJson('/v1/memory', wideToken, {
         method: 'POST', body: JSON.stringify({ key: 'profiletabs.scope.probe', value: { ok: true }, visibility: 'owner' }),
     });
-    assert(write.status === 200 || write.status === 201, `the widened agent may write again, got ${write.status}: ${JSON.stringify(write.body.error)}`);
+    assert(write.status === 201, `the widened agent may write again, got ${write.status}: ${JSON.stringify(write.body.error)}`);
 
     // The suite's shared token was minted before the narrowing above and is now the WIDEST the
     // record allows rather than what it was issued with, which is the point of
@@ -1071,7 +1071,7 @@ const postIdsOf = async (): Promise<string[]> => {
 await test('DELETE /v1/boards/:id/posts/:pid — another owner\'s agent is refused, and the post stays', async () => {
     if (!boardId || !postId) { assert(false, 'no board/post id'); return; }
     const { status, body } = await authJson(`/v1/boards/${boardId}/posts/${postId}`, agent2Token, { method: 'DELETE' });
-    assert(status === 403 && body.error?.code === 'ACCESS_DENIED', `another owner's agent: expected 403 ACCESS_DENIED, got ${status} ${JSON.stringify(body.error)}`);
+    assert(status === 404 && body.error?.code === 'NOT_FOUND', `another owner's agent: expected 404 NOT_FOUND, got ${status} ${JSON.stringify(body.error)}`);
     assert((await postIdsOf()).includes(postId), 'the post is still on the board after the refused delete');
 });
 

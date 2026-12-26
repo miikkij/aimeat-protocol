@@ -557,7 +557,7 @@ await test('Company page: the minted token is refused on REST and MCP, the owner
     assert((await json(`/v1/companies/${id}`, ownerAuth())).body.data?.company?.id === id, 'the refused delete removed the company');
     assert((await json(`/v1/companies/${id}/portfolio`, ownerAuth())).body.data?.portfolio?.published === false, 'the refused page PUT stored a page');
     const page = await json(`/v1/companies/${id}/portfolio`, ownerAuth({ method: 'PUT', body: JSON.stringify({ html: '<!doctype html><title>x</title><p>x</p>' }) }));
-    assert(page.status === 200 || page.status === 202, `owner company page: ${shown(page)}`);
+    assert(page.status === 200, `owner company page: ${shown(page)}`);
     await json(`/v1/companies/${id}`, ownerAuth({ method: 'DELETE' }));
 });
 
@@ -588,7 +588,7 @@ await test('POST /v1/memory/copy: the minted token copies only into anonymous.*,
     const anonKey = `anonymous.copy-src-${s3e}`;
     for (const key of [plainKey, anonKey]) {
         const w = await json('/v1/memory', ownerAuth({ method: 'POST', body: JSON.stringify({ key, value: { text: 'public' }, visibility: 'public' }) }));
-        assert(w.status === 201 || w.status === 200, `owner write ${key}: ${shown(w)}`);
+        assert(w.status === 201, `owner write ${key}: ${shown(w)}`);
     }
     // The copy keeps its default level (private): the fence is what is asked here, not the publish gate.
     const copy = (key: string) => JSON.stringify({ source_gaii: dirOwner!.ghii, key });
@@ -596,10 +596,10 @@ await test('POST /v1/memory/copy: the minted token copies only into anonymous.*,
     assert(outside.status === 403, `minted token copy outside anonymous.*: ${shown(outside)}`);
     assert((await json(`/v1/memory/${encodeURIComponent(plainKey)}`, anonAuth())).status === 404, 'the refused copy stored the record for the minted token');
     const inside = await json('/v1/memory/copy', anonAuth({ method: 'POST', body: copy(anonKey) }));
-    assert(inside.status === 200 || inside.status === 202, `minted token copy into anonymous.*: ${shown(inside)}`);
+    assert(inside.status === 200, `minted token copy into anonymous.*: ${shown(inside)}`);
     await json(`/v1/memory/${encodeURIComponent(anonKey)}`, anonAuth({ method: 'DELETE' }));
     const agent = await json('/v1/memory/copy', agentAuth({ method: 'POST', body: copy(plainKey) }));
-    assert(agent.status === 200 || agent.status === 202, `agent copy: ${shown(agent)}`);
+    assert(agent.status === 200, `agent copy: ${shown(agent)}`);
 });
 
 const hook = JSON.stringify({ url: 'http://127.0.0.1:9/anon-hook' });
@@ -771,7 +771,7 @@ await test('Normal tiers still work', async () => {
 
     // Tier 0.5 (keyed browse / micro-memory) was removed 2026-08-23 — the prompt tier is gone too.
     const { status: s05 } = await json('/v1/prompts/0.5');
-    assert(s05 === 400 || s05 === 404, `Tier 0.5 should be gone, got ${s05}`);
+    assert(s05 === 400, `Tier 0.5 should be gone, got ${s05}`);
 });
 
 // ─── Phase 5: Co-existence with authenticated mode ───

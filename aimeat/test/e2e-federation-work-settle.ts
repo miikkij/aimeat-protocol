@@ -250,7 +250,7 @@ try {
 
   await test('7. A person\'s own limit: at 0, H refuses the request over REST and MCP before anything is held; without it, the request goes', async () => {
     const set = await H.json('/v1/memory', { method: 'POST', headers: auth(H.operator.token), body: JSON.stringify({ key: 'federation.work.budget', value: { morsels_per_day: 0 } }) });
-    assert(set.status === 200 || set.status === 201, `budget: ${set.status} ${JSON.stringify(set.body).slice(0, 200)}`);
+    assert(set.status === 201, `budget: ${set.status} ${JSON.stringify(set.body).slice(0, 200)}`);
     const before = await balance(H);
     const inboxBefore = ((await B.json('/v1/work/inbox', { headers: auth(doer.token) })).body?.data?.items ?? []).length;
     const r = await ask();
@@ -270,7 +270,7 @@ try {
     assert(still.status === 402 && still.body.error?.code === 'BUDGET_EXCEEDED', `the limit still holds: ${still.status}`);
 
     const del = await H.json('/v1/memory/federation.work.budget', { method: 'DELETE', headers: auth(H.operator.token) });
-    assert(del.status === 200 || del.status === 204, `remove the limit: ${del.status}`);
+    assert(del.status === 200, `remove the limit: ${del.status}`);
     const go = await ask();
     assert(go.status === 201, `without the limit: ${go.status} ${JSON.stringify(go.body).slice(0, 200)}`);
     assert(await balance(H) === before - TOTAL - 1, 'the escrow and the routing fee are held');

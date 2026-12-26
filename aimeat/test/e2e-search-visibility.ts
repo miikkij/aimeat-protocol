@@ -51,7 +51,7 @@ import { hostRequest, type HostResponse } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { assert, expectRefusal, finish, test } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, expectRefusal, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_SEARCH_VISIBILITY_PORT ?? '28531';
 const BASE = `http://localhost:${PORT}`;
@@ -269,7 +269,7 @@ async function main() {
         await test('a second owner cannot set the text of the first owner\'s app', async () => {
             const other = (await registerOwner(BASE, `${owner}c`)).token;
             const r = await json(`/v1/apps/${FINDABLE.filename}`, other, 'PATCH', { about: 'Not yours.', about_lang: 'en' });
-            assert(r.status === 404 || r.status === 403, `a second owner's PATCH got ${r.status}`);
+            expectHiddenFromOther(r, `a second owner's PATCH got ${r.status}`);
             const page = await on('app', '/', FINDABLE.sub);
             assert(!page.body.includes('Not yours.'), 'the second owner\'s text reached the page');
         });
@@ -329,7 +329,7 @@ async function main() {
             // Nor can the second owner switch search on for the first owner's app: the filename
             // names an app in their own account, where there is none.
             const steal = await json(`/v1/apps/${UNLISTED.filename}`, other, 'PATCH', { seo: { index: true } });
-            assert(steal.status === 404 || steal.status === 403, `a second owner's PATCH got ${steal.status}`);
+            expectHiddenFromOther(steal, `a second owner's PATCH got ${steal.status}`);
             const still = await on('app', '/', UNLISTED.sub);
             assert(!still.body.includes('aimeat-app-body') && /noindex/i.test(still.header('x-robots-tag') ?? ''), 'the first owner\'s app became search-visible');
         });

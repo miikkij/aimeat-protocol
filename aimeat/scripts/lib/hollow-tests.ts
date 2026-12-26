@@ -11,6 +11,10 @@
  *     looseOutcome  an assertion that holds for a success and for a refusal alike: one status taken as
  *                   200 or 404, `status < 500`, `status !== 500`, or `body.ok === true || body.error`;
  *                   and one that always holds, `assert(true)` or `x.length >= 0`.
+ *     eitherStatus  an assertion that takes two statuses of one call, both a success or both a refusal
+ *                   (`s === 200 || s === 201`, `[401, 403].includes(s)`), so the answer can change from
+ *                   one to the other and nothing turns red. A callback inside the assertion counts:
+ *                   `answers.every(a => a.status === 401 || a.status === 429)`.
  *
  *   NOT COUNTED. A return whose branch asserts, throws or skips first, by itself or through a function
  *   of the suite that asserts. A return inside a loop when only
@@ -19,11 +23,12 @@
  * @structure hollowTests() and its helpers
  * @usage import { hollowTests } from './lib/hollow-tests.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-26 -- eitherStatus, which was a regular expression in check-suite-hygiene.ts and missed the list form.
  *   v1.0.0 -- 2026-12-25 -- Initial.
  */
 import ts from 'typescript';
 
-export interface HollowHit { kind: 'hollowReturn' | 'looseOutcome'; line: number; test: string; text: string }
+export interface HollowHit { kind: 'hollowReturn' | 'looseOutcome' | 'eitherStatus'; line: number; test: string; text: string }
 
 const ASSERTS = /^(?:assert\w*|expect\w*|ok|equal|strictEqual|deepEqual|deepStrictEqual|fail|must\w*|check\w*|skip)$/;
 
@@ -114,10 +119,13 @@ function branchAsserts(ret: ts.ReturnStatement, body: ts.Block): boolean {
     return false;
 }
 
-const statusOf = (n: ts.Expression): string | null => (/(?:^|\.|\b)\w*status\w*$/i.test(n.getText()) ? n.getText() : null);
+const namedStatus = (n: ts.Expression): string | null => (/(?:^|\.|\b)\w*status\w*$/i.test(n.getText()) ? n.getText() : null);
+
+/** Any expression a status code is compared with: a suite keeps the status in `s` or `code` too. */
+const anyName = (n: ts.Expression): string => n.getText();
 
 /** The codes a condition accepts for each status expression, from its `===` and `includes` parts. */
-function acceptedCodes(cond: ts.Expression, out: Map<string, Set<number>>): void {
+function acceptedCodes(cond: ts.Expression, out: Map<string, Set<number>>, statusOf: (n: ts.Expression) => string | null = namedStatus): void {
     const add = (key: string, code: number) => { out.set(key, (out.get(key) ?? new Set()).add(code)); };
     const visit = (n: ts.Node): void => {
         if (ts.isBinaryExpression(n)) {
@@ -153,7 +161,7 @@ function looseOutcome(cond: ts.Expression): boolean {
     if (ts.isBinaryExpression(cond)) {
         const op = cond.operatorToken.kind;
         const right = ts.isNumericLiteral(cond.right) ? Number(cond.right.text) : null;
-        if (statusOf(cond.left) && right !== null) {
+        if (namedStatus(cond.left) && right !== null) {
             if (op === ts.SyntaxKind.LessThanToken && right > 400) return true;
             if (op === ts.SyntaxKind.ExclamationEqualsEqualsToken && right >= 500) return true;
         }
@@ -163,6 +171,19 @@ function looseOutcome(cond: ts.Expression): boolean {
         }
     }
     return false;
+}
+
+/** Whether a condition, or a part of it, accepts two statuses of one call. */
+function eitherStatus(cond: ts.Expression): boolean {
+    const visit = (n: ts.Node): boolean => {
+        if (ts.isBinaryExpression(n) || ts.isCallExpression(n)) {
+            const codes = new Map<string, Set<number>>();
+            acceptedCodes(n, codes, anyName);
+            for (const set of codes.values()) if ([...set].filter(c => c >= 100 && c <= 599).length > 1) return true;
+        }
+        return ts.forEachChild(n, c => visit(c) || undefined) ?? false;
+    };
+    return visit(cond);
 }
 
 /** Every hollow test in one suite's source. */
@@ -194,7 +215,10 @@ export function hollowTests(text: string, fileName = 'suite.ts'): HollowHit[] {
             if (callee === 'test' && fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) {
                 name = n.arguments[0].getText(sf).replace(/^['"`]|['"`]$/g, '');
                 if (ts.isBlock(fn.body)) { const b = fn.body; ts.forEachChild(b, c => inBody(c, b, name)); }
-            } else if (callee === 'assert' && n.arguments[0] && looseOutcome(n.arguments[0])) add('looseOutcome', n, test);
+            } else if (callee === 'assert' && n.arguments[0]) {
+                if (looseOutcome(n.arguments[0])) add('looseOutcome', n, test);
+                else if (eitherStatus(n.arguments[0])) add('eitherStatus', n, test);
+            }
         }
         ts.forEachChild(n, c => visit(c, name));
     };

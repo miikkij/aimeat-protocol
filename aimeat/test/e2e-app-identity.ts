@@ -50,20 +50,20 @@ const UUID7 = /^app_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
   let first: string | null = null;
   await test('a publish gives the app an app_<uuidv7> id, which the served page carries', async () => {
     const r = await publish(alice.token, 1);
-    assert(r.status === 201 || r.status === 200, `publish failed: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `publish failed: ${r.status} ${JSON.stringify(r.body?.error)}`);
     first = await servedId(alice.name);
     assert(!!first && UUID7.test(first), `expected a stable id in #aimeat-app-ref, got ${first}`);
   });
 
   await test('a new version keeps the id', async () => {
     const r = await publish(alice.token, 2);
-    assert(r.status === 201 || r.status === 200, `second publish failed: ${r.status}`);
+    assert(r.status === 201, `second publish failed: ${r.status}`);
     assert(await servedId(alice.name) === first, 'the id changed with a new version');
   });
 
   await test('another owner\'s app of the same file name has an id of its own', async () => {
     const r = await publish(bob.token, 1);
-    assert(r.status === 201 || r.status === 200, `bob's publish failed: ${r.status}`);
+    assert(r.status === 201, `bob's publish failed: ${r.status}`);
     const bobs = await servedId(bob.name);
     assert(!!bobs && UUID7.test(bobs) && bobs !== first, `expected a different id for bob's app, got ${bobs}`);
   });
@@ -87,20 +87,20 @@ const UUID7 = /^app_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
     assert(!!id && UUID7.test(id), `the app has no stable id: ${id}`);
     const key = `markgame.save.${Date.now()}`;
     const w = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key, value: { level: 3 }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `the app's write failed: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `the app's write failed: ${w.status} ${JSON.stringify(w.body?.error)}`);
     const read = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(alice.token) });
     assert(read.body?.data?.written_by_app === id, `expected written_by_app ${id}, got ${JSON.stringify(read.body?.data?.written_by_app)}`);
     const own = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key, value: { level: 4 }, visibility: 'private' }) });
-    assert(own.status === 200 || own.status === 201, `the person's write failed: ${own.status}`);
+    assert(own.status === 200, `the person's write failed: ${own.status}`);
     const after = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(alice.token) });
     assert(after.body?.data?.written_by_app === null, `the person's own write must clear the mark: ${JSON.stringify(after.body?.data?.written_by_app)}`);
   });
 
   await test('a deleted app takes its id with it: the same name published again gets a new one', async () => {
     const del = await json(`/v1/apps/${encodeURIComponent(filename)}`, { method: 'DELETE', headers: auth(alice.token) });
-    assert(del.status === 200 || del.status === 204, `delete failed: ${del.status} ${JSON.stringify(del.body?.error)}`);
+    assert(del.status === 200, `delete failed: ${del.status} ${JSON.stringify(del.body?.error)}`);
     const r = await publish(alice.token, 3);
-    assert(r.status === 201 || r.status === 200, `re-publish failed: ${r.status}`);
+    assert(r.status === 201, `re-publish failed: ${r.status}`);
     const again = await servedId(alice.name);
     assert(!!again && UUID7.test(again) && again !== first, `expected a new id after the delete, got ${again}`);
   });

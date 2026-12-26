@@ -137,7 +137,7 @@ await test('Setup: an organism with classification on, two labels, records, rows
     assert(o.status === 201, `organism: ${show(o)}`);
     orgId = o.body.data.organism.id;
     const j = await call('POST', `/v1/organisms/${orgId}/join`, C.token, {});
-    assert(j.status === 200 || j.status === 201, `join: ${show(j)}`);
+    assert(j.status === 201, `join: ${show(j)}`);
     const space = (name: string, namespace: string) => ({ name, namespace, mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: `schema:${name}@1` });
     const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, A.token, { name: 'Labels', manifest: {
         manifestVersion: '1', name: 'Labels', kind: 'project',
@@ -145,7 +145,7 @@ await test('Setup: an organism with classification on, two labels, records, rows
             { name: 'alert', namespace: 'shared.alert', mode: 'records', backing: 'rows', writeRole: 'member', schemaRef: 'schema:alert@1',
               indexOn: ['severity'], extensions: [`${A.name}/${EXT}`] }],
     } });
-    assert(w.status === 201 || w.status === 200, `workspace: ${show(w)}`);
+    assert(w.status === 201, `workspace: ${show(w)}`);
     ws = w.body.data.ws;
     const put = async (spaceName: string, ns: string, id: string, note: string) => {
         const d = await call('POST', `/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws, space: spaceName, id, value: { note } });
@@ -165,12 +165,12 @@ await test('Setup: an organism with classification on, two labels, records, rows
     const manValue = man.body.data?.value ?? man.body.data?.record?.value;
     assert(man.status === 200 && manValue && typeof manValue === 'object', `the manifest: ${show(man)}`);
     const opened = await call('POST', '/v1/memory', A.token, { key: manKey, value: manValue, visibility: org() });
-    assert(opened.status === 200 || opened.status === 201, `open the workspace: ${show(opened)}`);
+    assert(opened.status === 200, `open the workspace: ${show(opened)}`);
     // A plain organism record the organism's members read, labelled below; and A's own record at
     // the organism's audience, unlabelled.
     for (const [key, note, visibility] of [[noteKey('hrnote'), HR, org()], [OWN_NOTE, OPEN, org()], [PRIVATE_NOTE, HR, 'private']] as const) {
         const m = await call('POST', '/v1/memory', A.token, { key, value: { note }, visibility });
-        assert(m.status === 200 || m.status === 201, `note ${key}: ${show(m)}`);
+        assert(m.status === 201, `note ${key}: ${show(m)}`);
     }
     const manifest = JSON.stringify({
         metadata: { name: EXT, version: '1.0.0', description: 'label sources e2e', author: 'e2e' },

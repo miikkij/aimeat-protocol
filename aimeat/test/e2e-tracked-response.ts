@@ -77,7 +77,7 @@ let autoTrId = '';
 await test('1. Alice creates the bug record (status open)', async () => {
     autoBugKey = `tr-bug-auto.${stamp}.latest`;
     const r = await writeMemory(alice.token, autoBugKey, { id: 'auto', title: 'googleSub bug', status: 'open' });
-    assert(r.status === 201 || r.status === 200, `write bug: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `write bug: ${r.status} ${JSON.stringify(r.body)}`);
 });
 
 await test('2. Alice creates an AUTO Tracked Response bound to the message', async () => {
@@ -165,7 +165,7 @@ await test('3b. Binding a message that exists under ANOTHER owner is rejected â†
 
 await test('4. Marking the bug done fires the reply (reactive; evaluate as fallback)', async () => {
     const w = await writeMemory(alice.token, autoBugKey, { id: 'auto', title: 'googleSub bug', status: 'done', resolution: 'fixed in 1.2.4' });
-    assert(w.status === 200 || w.status === 201, `mark done: ${w.status}`);
+    assert(w.status === 200, `mark done: ${w.status}`);
     const c = await waitForState(autoTrId, 'replied');
     assert(c.state === 'replied', `state should be replied, got ${c.state}`);
     assert(!!c.delivery.sentMessageId, 'sentMessageId is set');
@@ -299,7 +299,7 @@ await test('13. A contract record stored by one account acts for no other accoun
         delivery: { sentMessageId: null, sentAt: null, draftKey: null },
         ledger: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     });
-    assert(stored.status === 200 || stored.status === 201, `storing the record: ${stored.status}`);
+    assert(stored.status === 201, `storing the record: ${stored.status}`);
     await writeMemory(alice.token, watched, { status: 'done', note: marker });
     // The write hook wakes only keys the node registered; the storing account's own evaluate-due
     // (and the ten-minute reconciler) reach this row.

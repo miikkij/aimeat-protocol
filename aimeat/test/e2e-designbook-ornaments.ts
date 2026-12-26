@@ -80,7 +80,7 @@ await test('A proposal inside the bounds lands as proposed and keeps only what d
     method: 'POST', headers: auth(me.token),
     body: JSON.stringify({ part: { id, kind: 'ornament', title: 'Lush frame', summary: 'The engraved frame with every leaf it can carry.', body: { ornament: 'frame', params: { leaves: 2, speed: 1 }, look: 'lounge' }, tags: ['ornament'] } }),
   });
-  assert(r.status === 201 || r.status === 200, `propose ${r.status} ${JSON.stringify(r.body.error)}`);
+  assert(r.status === 201, `propose ${r.status} ${JSON.stringify(r.body.error)}`);
   const back = await json(`/v1/designbook/${id}`, { headers: auth(me.token) });
   assert(back.body.data?.part?.status === 'proposed', `status ${back.body.data?.part?.status}`);
   assert(sameJson(back.body.data?.part?.body, { ornament: 'frame', params: { leaves: 2 }, look: 'lounge' }), `body ${JSON.stringify(back.body.data?.part?.body)}`);
@@ -109,7 +109,7 @@ await test('A set proposal keeps its own knob and only what differs', async () =
     method: 'POST', headers: auth(me.token),
     body: JSON.stringify({ part: { id, kind: 'ornament', title: 'Wild scribbles', summary: 'The chaotic set at its messiest.', body: { set: 'chaotic', params: { mess: 2, speed: 1 } } } }),
   });
-  assert(r.status === 201 || r.status === 200, `propose ${r.status} ${JSON.stringify(r.body.error)}`);
+  assert(r.status === 201, `propose ${r.status} ${JSON.stringify(r.body.error)}`);
   const back = await json(`/v1/designbook/${id}`, { headers: auth(me.token) });
   assert(sameJson(back.body.data?.part?.body, { set: 'chaotic', params: { mess: 2 } }), `body ${JSON.stringify(back.body.data?.part?.body)}`);
 });

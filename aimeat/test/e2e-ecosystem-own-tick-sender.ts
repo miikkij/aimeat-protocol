@@ -97,7 +97,7 @@ await test('an approval without scopes does not grant the words the owner did no
   assert(JSON.stringify([...(answer.held_back_scopes ?? [])].sort()) === JSON.stringify(['memory:read-as-owner', 'receivers:manage']),
     `held_back_scopes: ${JSON.stringify(answer.held_back_scopes)}`);
   const refused = await json('/v1/receivers', {}, t.token);
-  assert(refused.status === 403 || refused.status === 404, `receivers list without the word: ${refused.status}`);
+  assert(refused.status === 403, `receivers list without the word: ${refused.status}`);
 });
 
 const KEPT = `tickkept${stamp}`;

@@ -18,7 +18,7 @@ const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 /** A private memory write that must land; a refusal fails the calling test with its code. */
 async function put(tok: string, key: string, value: unknown) {
     const w = await json('/v1/memory', { method: 'POST', headers: auth(tok), body: JSON.stringify({ key, value, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `write ${key.split('.').slice(-3).join('.')} ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `write ${key.split('.').slice(-3).join('.')} ${w.status}: ${JSON.stringify(w.body?.error)}`);
 }
 
 console.log('\n=== AIMEAT Workspace Activity E2E ===\n');
@@ -91,7 +91,7 @@ await test('5. another member\'s private draft and version stay out of the first
     const bTok = (await ownerSignIn(BASE, bName, 'Act12345')).body.data.token;
     try {
         const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(bTok), body: '{}' });
-        assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
+        assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
         // A registered workspace (the grant route needs one) that B may write as a contributor.
         const w = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: auth(token), body: JSON.stringify({ name: 'Shared', manifest: { manifestVersion: '1', name: 'Shared', kind: 'project', objectTypes: [{ name: 'task', namespace: 'shared.tasks', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:task@1' }] } }) });
         assert(w.status === 201 && typeof w.body?.data?.ws === 'string', `workspace ${w.status}: ${JSON.stringify(w.body?.error)}`);

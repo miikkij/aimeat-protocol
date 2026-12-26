@@ -163,7 +163,7 @@ async function stopNode(child: ChildProcess): Promise<void> {
 
         const store = async (token: string, key: string, data: Buffer, mime: string) => {
             const r = await json('/v1/storage', token, { method: 'POST', body: JSON.stringify({ key, data: data.toString('base64'), mime_type: mime, visibility: 'private' }) });
-            assert(r.status === 200 || r.status === 201, `store ${key} ${r.status}: ${JSON.stringify(r.body?.error)}`);
+            assert(r.status === 201, `store ${key} ${r.status}: ${JSON.stringify(r.body?.error)}`);
         };
         await store(alice.token, 'comic/sheet.png', SHEET, 'image/png');
         await store(alice.token, 'comic/setting.png', SETTING, 'image/png');

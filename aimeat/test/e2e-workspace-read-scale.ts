@@ -95,7 +95,7 @@ await test('Setup: owner, organism and a workspace with one record space', async
         objectTypes: [{ name: 'claim', schemaRef: 'schema:claim@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: false }],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 });
 
 await test(`Seed: ${APPS} app rows and ${RECORDS} agent-written records with provenance`, async () => {

@@ -783,13 +783,13 @@ await test('I9. THE LEAK: an unsigned key exchange cannot bring a removed peer b
     // secaudit2026oct22 (Core FED-15): the removal revokes the approval, so the exchange is refused,
     // with an address of the caller's choosing and with the approved one alike. Until 2026-10-23 this
     // test accepted either a re-admission at the approved address or a refusal.
-    for (const nodeUrl of ['http://attacker.invalid:49990', I_URL]) {
+    // An address this node does not send to is refused before the peer is looked up.
+    for (const [nodeUrl, status, code] of [['http://attacker.invalid:49990', 400, 'INVALID_URL'], [I_URL, 403, 'FORBIDDEN']] as const) {
         const r = await V.json('/v1/federation/key-exchange', {
             method: 'POST',
             body: JSON.stringify({ node_id: I_NODE, node_url: nodeUrl, node_public_key: iKeys.publicKey, timestamp: new Date().toISOString() }),
         });
-        // 403 FORBIDDEN, or 400 INVALID_URL first for an address this node does not send to.
-        assert(r.status === 403 || r.status === 400, `a key exchange re-admitted a removed peer from ${nodeUrl}: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(r.status === status && r.body.error?.code === code, `a key exchange re-admitted a removed peer from ${nodeUrl}: ${r.status} ${JSON.stringify(r.body)}`);
     }
     const list = await V.json('/v1/federation/peers', { headers: auth(V.ownerToken) });
     const row = (list.body.data.peers as any[]).find(p => p.node_id === I_NODE);

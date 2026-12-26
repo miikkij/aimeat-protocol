@@ -89,7 +89,7 @@ await test('Setup: seller + buyer + buyer\'s agent, seller publishes a paid app'
 
 await test('The buyer purchases the app AS THE OWNER in person', async () => {
     const buy = await json('/v1/app-store/purchase', { ...auth(buyerTok), method: 'POST', body: JSON.stringify({ app_filename: PAID, app_owner: sellerName }) });
-    assert(buy.status === 200 || buy.status === 201, `purchase: ${buy.status} ${JSON.stringify(buy.body)}`);
+    assert(buy.status === 201, `purchase: ${buy.status} ${JSON.stringify(buy.body)}`);
     // A morsel is pacing, never a price (2026-10-11): the take is one pacing charge of the app's
     // pacing amount, and the old `price_morsels` is gone.
     const d = buy.body.data;
@@ -137,7 +137,7 @@ await test('The purchase is in the agent\'s purchase list, not split off under t
 
 await test('The buyer\'s agent can fork the paid app it now holds a licence for', async () => {
     const fork = await json(`/v1/apps/${sellerName}/${PAID}/fork`, { ...auth(buyerAgent.token), method: 'POST', body: JSON.stringify({ new_filename: 'bought-and-forked.html' }) });
-    assert(fork.status === 200 || fork.status === 201, `the licensed fork must pass the paywall, got ${fork.status}: ${JSON.stringify(fork.body).slice(0, 200)}`);
+    assert(fork.status === 201, `the licensed fork must pass the paywall, got ${fork.status}: ${JSON.stringify(fork.body).slice(0, 200)}`);
 });
 
 // The DOWNLOAD door, which the 2026-08-23 fix did not reach. /license-check and /fork were keyed on
@@ -175,12 +175,12 @@ await test('A single licence opens the version bought, and not the next one; a l
     const pub = await json('/v1/apps', { ...auth(sellerTok), method: 'POST', body: JSON.stringify({ filename: SINGLE, content: b64('<h1>v1</h1>'), name: 'Single App', description: 'single licence', category: 'utility', tags: [], toll_morsels: 10, license_type: 'single' }) });
     assert(pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body)}`);
     const buy = await json('/v1/app-store/purchase', { ...auth(buyerTok), method: 'POST', body: JSON.stringify({ app_filename: SINGLE, app_owner: sellerName }) });
-    assert(buy.status === 200 || buy.status === 201, `purchase: ${buy.status} ${JSON.stringify(buy.body.error)}`);
+    assert(buy.status === 201, `purchase: ${buy.status} ${JSON.stringify(buy.body.error)}`);
     const v1 = await json(`/v1/apps/${sellerName}/${SINGLE}`, auth(buyerTok));
     assert(v1.status === 200, `the version bought: ${v1.status} ${JSON.stringify(v1.body).slice(0, 200)}`);
 
     const update = await json('/v1/apps', { ...auth(sellerTok), method: 'POST', body: JSON.stringify({ filename: SINGLE, content: b64('<h1>v2</h1>'), name: 'Single App', description: 'single licence', category: 'utility', tags: [], toll_morsels: 10, license_type: 'single' }) });
-    assert(update.status === 200 || update.status === 201, `update: ${update.status} ${JSON.stringify(update.body.error)}`);
+    assert(update.status === 201, `update: ${update.status} ${JSON.stringify(update.body.error)}`);
     const v2 = await json(`/v1/apps/${sellerName}/${SINGLE}`, auth(buyerTok));
     assert(v2.status === 402 && v2.body.error?.code === 'PURCHASE_REQUIRED', `a later version must not open: ${v2.status} ${JSON.stringify(v2.body).slice(0, 200)}`);
     const agentV2 = await json(`/v1/apps/${sellerName}/${SINGLE}`, auth(buyerAgent.token));
@@ -189,7 +189,7 @@ await test('A single licence opens the version bought, and not the next one; a l
     assert(chk.body.data?.has_license === false, `license-check answers for the version served: ${JSON.stringify(chk.body.data)}`);
 
     const lifeUpdate = await json('/v1/apps', { ...auth(sellerTok), method: 'POST', body: JSON.stringify({ filename: PAID, content: b64('<h1>licensed v2</h1>'), name: 'Licensed App', description: 'costs morsels', category: 'utility', tags: [], toll_morsels: 50, license_type: 'lifetime' }) });
-    assert(lifeUpdate.status === 200 || lifeUpdate.status === 201, `lifetime update: ${lifeUpdate.status}`);
+    assert(lifeUpdate.status === 201, `lifetime update: ${lifeUpdate.status}`);
     const life = await json(`/v1/apps/${sellerName}/${PAID}`, auth(buyerTok));
     assert(life.status === 200, `a lifetime licence opens the later version: ${life.status}`);
 });
@@ -275,7 +275,7 @@ await test('An APP GRANT without contract:spend cannot buy — and with it, can'
     // assertion above would pass just as well on a door that refuses everybody.
     const allowed = await grantToken('memory:read contract:spend');
     const bought = await buy(allowed);
-    assert(bought.status === 200 || bought.status === 201,
+    assert(bought.status === 201,
         `an app granted contract:spend was still refused: ${bought.status} ${JSON.stringify(bought.body?.error)}`);
     const licence = await json(`/v1/app-store/license-check?app_filename=${PAID2}&app_owner=${sellerName}`, auth(buyerTok));
     assert(licence.body.data?.has_license === true, `the permitted purchase wrote no licence: ${JSON.stringify(licence.body.data)}`);
@@ -404,7 +404,7 @@ await test('A paid app behind an access code: a buyer without the code gets no c
     assert(pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body.error)}`);
     codedBuyer = { token: (await registerOwner(`apcb${ts}`)).token, name: `apcb${ts}` };
     const buy = await json('/v1/app-store/purchase', { ...auth(codedBuyer.token), method: 'POST', body: JSON.stringify({ app_filename: CODED, app_owner: sellerName }) });
-    assert(buy.status === 200 || buy.status === 201, `the purchase itself goes through as before: ${buy.status} ${JSON.stringify(buy.body.error)}`);
+    assert(buy.status === 201, `the purchase itself goes through as before: ${buy.status} ${JSON.stringify(buy.body.error)}`);
     const rec = await json(`/v1/app-store/purchases/${buy.body.data.transaction_id}`, auth(codedBuyer.token));
     assert(rec.status === 200 && !rec.body.data.app_content, `the receipt carries the coded app's bytes: ${rec.status} ${!!rec.body.data?.app_content}`);
     // With the code, the licence opens the app on the apex, as before.
@@ -413,7 +413,7 @@ await test('A paid app behind an access code: a buyer without the code gets no c
 
     codeHolder = { token: (await registerOwner(`apch${ts}`)).token, name: `apch${ts}` };
     const withCode = await json('/v1/app-store/purchase', { ...auth(codeHolder.token), method: 'POST', headers: { Authorization: `Bearer ${codeHolder.token}`, 'X-Access-Code': 'cp-code-2026' }, body: JSON.stringify({ app_filename: CODED, app_owner: sellerName }) });
-    assert(withCode.status === 200 || withCode.status === 201, `purchase with the code: ${withCode.status} ${JSON.stringify(withCode.body.error)}`);
+    assert(withCode.status === 201, `purchase with the code: ${withCode.status} ${JSON.stringify(withCode.body.error)}`);
     const held = await json(`/v1/app-store/purchases/${withCode.body.data.transaction_id}`, auth(codeHolder.token));
     assert(Buffer.from(String(held.body.data?.app_content ?? ''), 'base64').toString('utf8').includes('coded paid body'), 'a buyer with the code gets the copy as before');
 });

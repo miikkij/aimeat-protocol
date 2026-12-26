@@ -204,7 +204,7 @@ await test('7. B pays 12 EUR; the purchase says what it covers, and B reads, exp
     const e = await fetch(`${BASE}/v1/packages/${encodeURIComponent(group)}/export`, { headers: auth(B.token) });
     assert(e.status === 200 && (e.headers.get('content-type') ?? '').includes('zip'), `export: ${e.status}`);
     const i = await json(`/v1/packages/${encodeURIComponent(group)}/install`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ label: 'bought' }) });
-    assert(i.status === 201 || i.status === 200, `install: ${show(i)}`);
+    assert(i.status === 201, `install: ${show(i)}`);
     instanceId = i.body.data.instance?.id ?? i.body.data.id;
     assert(!!instanceId, `instance id: ${show(i)}`);
 });

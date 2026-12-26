@@ -38,7 +38,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const FILENAME = 'queue-demo.html';
 const REDIRECT = 'http://localhost:9922/callback';
@@ -233,10 +233,10 @@ await test('The agent without memory:purge is refused the list and the restore, 
 
 await test('A stranger in person is refused the list and the restore', async () => {
     const list = await json(revisionsUrl('log', 'r-1'), { headers: bearer(C.token) });
-    assert(list.status === 403 || list.status === 404, `stranger list: ${list.status} ${JSON.stringify(list.body.error ?? list.body)}`);
+    expectHiddenFromOther(list, `stranger list: ${list.status} ${JSON.stringify(list.body.error ?? list.body)}`);
     assert(!JSON.stringify(list.body).includes('original written by A'), 'no revision body rode the refusal');
     const restore = await restoreAs(C.token, 'log', 'r-1', firstRevision || 'x');
-    assert(restore.status === 403 || restore.status === 404, `stranger restore: ${restore.status}`);
+    expectHiddenFromOther(restore, `stranger restore: ${restore.status}`);
 });
 
 await test('A restores the original; the content it replaced is kept in turn', async () => {

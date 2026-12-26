@@ -285,9 +285,9 @@ try {
     for (const [method, path, b] of [['GET', '/v1/admin/event-targets', undefined], ['POST', '/v1/admin/event-targets', body], ['PUT', `/v1/admin/event-targets/${hookId}`, { address: 'https://attacker.example/in' }],
       ['DELETE', `/v1/admin/event-targets/${hookId}`, undefined], ['POST', `/v1/admin/event-targets/${hookId}/test`, {}]] as const) {
       const r = await call(path, alice.token, { method, ...(b === undefined ? {} : { body: b }) });
-      assert(r.status === 401 || r.status === 403, `${method} ${path} as a member: ${r.status}`);
+      assert(r.status === 403, `${method} ${path} as a member: ${r.status}`);
       const anon = await call(path, null, { method, ...(b === undefined ? {} : { body: b }) });
-      assert(anon.status === 401 || anon.status === 403, `${method} ${path} with no sign-in: ${anon.status}`);
+      assert(anon.status === 401, `${method} ${path} with no sign-in: ${anon.status}`);
     }
     for (const [who, s] of [['a member\'s agent', aliceMcp], ['the operator\'s agent without operator:admin', weakMcp]] as const) {
       for (const [tool, args] of [['aimeat_admin_event_targets', {}], ['aimeat_admin_event_target_set', body], ['aimeat_admin_event_target_set', { id: hookId, enabled: false }],
@@ -347,7 +347,7 @@ try {
     for (const [method, path, body] of [['GET', '/v1/admin/operator-alerts', undefined], ['PUT', '/v1/admin/operator-alerts', { alerts: { security_incident: 'off' }, emails: ['attacker@example.test'] }],
       ['POST', '/v1/admin/operator-alerts/test', { test: 'email' }]] as const) {
       const r = await call(path, alice.token, { method, ...(body === undefined ? {} : { body }) });
-      assert(r.status === 401 || r.status === 403, `${method} ${path} as a member: ${r.status}`);
+      assert(r.status === 403, `${method} ${path} as a member: ${r.status}`);
     }
     const mcp = await callTool(aliceMcp, 'aimeat_admin_operator_alerts', { alerts: { security_incident: 'off' } }).catch((e: Error) => ({ isError: true, text: String(e.message) }));
     assert(mcp.isError, `a member's agent over MCP: ${mcp.text.slice(0, 200)}`);

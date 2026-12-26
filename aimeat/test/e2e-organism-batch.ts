@@ -123,7 +123,7 @@ await test('7b. /agents/activity names an agent of the creator once it writes in
     const agentName = `batchbot${Date.now() % 100000}`;
     const agent = await connectAgentByDevice(BASE, { owner: ownerName, ownerToken: token, name: agentName, scopes: ['memory:read', 'memory:write', 'organism:read', 'organism:write'] });
     const w = await json('/v1/memory', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ key: `${rootA()}.shared.tasks.t3.latest`, value: { id: 't3', title: 'Agent task' }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `agent write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `agent write ${w.status}: ${JSON.stringify(w.body?.error)}`);
     const r = await json(`/v1/organisms/${orgId}/agents/activity`, { headers: auth(token) });
     assert(r.status === 200, `agents/activity ${r.status}`);
     const entry = r.body.data.agents?.[agentName];
@@ -153,7 +153,7 @@ await test('SECURITY 9b. a MEMBER without a workspace grant gets the row but no 
     // for workspaces they were never granted.
     const joiner = await newOwner(`join${Date.now()}`);
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(joiner), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
+    assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
 
     const enr = await json(`/v1/organisms/${orgId}/workspaces?include=enrichment`, { headers: auth(joiner) });
     assert(enr.status === 200, `a member may list the workspaces: ${enr.status}`);

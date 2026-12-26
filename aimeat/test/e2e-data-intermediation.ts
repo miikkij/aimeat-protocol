@@ -78,7 +78,7 @@ await test('Setup: an operator, provider A with an extension, buyer B, and C', a
     const b = await registerOwner(BASE, `dib${stamp}`); B = { name: b.name, token: b.token };
     const c = await registerOwner(BASE, `dic${stamp}`); C = { name: c.name, token: c.token };
     const inst = await call('/v1/extensions', { token: A.token, body: { manifest: MANIFEST, scripts: SCRIPTS } });
-    assert(inst.status === 201 || inst.status === 200, `install: ${show(inst)}`);
+    assert(inst.status === 201, `install: ${show(inst)}`);
     assert((await call(`/v1/extensions/${EXT}/activate`, { token: A.token, body: {} })).status === 200, 'activate');
     assert((await setMode('report')).status === 200, 'mode report');
 });

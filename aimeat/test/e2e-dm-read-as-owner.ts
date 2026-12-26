@@ -363,7 +363,7 @@ await test('10b. The agent holding messages:read-as-owner opens a mailbox attach
         body: JSON.stringify({ key, data: Buffer.from(data).toString('base64'), mime_type: 'text/plain', visibility: 'private' }),
     });
     const up = await upload(bob.token, `out/invoice-${stamp}.txt`, text);
-    assert(up.status === 201 || up.status === 200, `bob's upload: ${up.status} ${JSON.stringify(up.body).slice(0, 200)}`);
+    assert(up.status === 201, `bob's upload: ${up.status} ${JSON.stringify(up.body).slice(0, 200)}`);
     const BODY = `bob sends an invoice ${stamp}`;
     const sent = await json('/v1/messages', {
         method: 'POST', headers: { Authorization: `Bearer ${bob.token}` },
@@ -400,12 +400,12 @@ await test('10b. The agent holding messages:read-as-owner opens a mailbox attach
     const plainMcp = await (await connectMcp(storebot.gaii, storebot.key)).call('aimeat_storage_download', { key: ref });
     assert(!plainMcp.ok, 'an agent without messages:read-as-owner opened the attachment over MCP');
     const other = await upload(alice.token, `notes/secret-${stamp}.txt`, 'not mail');
-    assert(other.status === 201 || other.status === 200, `alice's upload: ${other.status}`);
+    assert(other.status === 201, `alice's upload: ${other.status}`);
     const otherRead = await fetch(`${BASE}${pubPath(`notes/secret-${stamp}.txt`)}`, bearer(attbot.token));
     assert(otherRead.status === 404, `the mailbox word opened the owner's other private file: ${otherRead.status}`);
     const forgedKey = `dm/${sent.body.data.message.conversationId}/not-a-message/x${stamp}`;
     const forged = await upload(alice.token, forgedKey, 'placed, not received');
-    assert(forged.status === 201 || forged.status === 200, `alice's dm/ upload: ${forged.status} ${JSON.stringify(forged.body).slice(0, 200)}`);
+    assert(forged.status === 201, `alice's dm/ upload: ${forged.status} ${JSON.stringify(forged.body).slice(0, 200)}`);
     const forgedRead = await fetch(`${BASE}${pubPath(forgedKey)}`, bearer(attbot.token));
     assert(forgedRead.status === 404, `a file merely placed under a dm/ key opened: ${forgedRead.status}`);
     const cross = await fetch(`${BASE}${pubPath(localKey)}`, bearer(bobfilebot.token));

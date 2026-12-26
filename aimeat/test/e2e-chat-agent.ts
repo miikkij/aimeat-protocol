@@ -860,7 +860,7 @@ async function run(): Promise<void> {
             const put = await json('/v1/memory', authed({
                 method: 'POST', body: JSON.stringify({ key, value: { ...value, gooseSessionId: firstStamp }, tags: ['chat', 'thread'] }),
             }));
-            assert(put.status === 200 || put.status === 201, `the owner may still write their own record: ${put.status}`);
+            assert(put.status === 200, `the owner may still write their own record: ${put.status}`);
 
             const opened = peerRequests('session/new').length;
             const planted = await turn(mine, { text: 'second turn from the second owner' });

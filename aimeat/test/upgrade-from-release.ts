@@ -196,7 +196,7 @@ try {
         const w = await json('/v1/memory', { method: 'POST', headers: bearer(ownerToken), body: JSON.stringify({ key: 'upgrade.probe', value: { written_by: release, n: 42 }, visibility: 'private', tags: ['upgrade'] }) });
         assert(w.status === 201, `record ${w.status}`);
         const f = await json('/v1/storage', { method: 'POST', headers: bearer(ownerToken), body: JSON.stringify({ key: 'upgrade/probe.bin', data: FILE_BYTES.toString('base64'), content_type: 'application/octet-stream', visibility: 'private' }) });
-        assert(f.status === 200 || f.status === 201, `file ${f.status}: ${JSON.stringify(f.body?.error)}`);
+        assert(f.status === 201, `file ${f.status}: ${JSON.stringify(f.body?.error)}`);
         const a = await json('/v1/agents', { method: 'POST', headers: bearer(ownerToken), body: JSON.stringify({ name: 'upgradebot', owner: OWNER, capabilities: ['memory'] }) });
         assert(a.status === 201, `agent ${a.status}: ${JSON.stringify(a.body?.error)}`);
         agentGaii = a.body.data.agent.gaii;

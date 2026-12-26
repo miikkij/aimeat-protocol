@@ -311,9 +311,9 @@ await test('9b. A stranger and an anonymous caller are refused on every group ro
     assert(leave.status === 403, `a stranger leaves ${leave.status}`);
     const create = await json('/v1/messages/groups', { method: 'POST', body: JSON.stringify({ members: [bob.ghii], subject: 'x', body: 'x' }) });
     // With anonymous mode on the caller is the anonymous identity rather than nobody, and is refused 403.
-    assert(create.status === 401 || create.status === 403, `anonymous create ${create.status}`);
+    assert(create.status === 401, `anonymous create ${create.status}`);
     const answer = await json(`/v1/messages/groups/${groupId}/invitation`, { method: 'POST', body: JSON.stringify({ accept: true }) });
-    assert(answer.status === 401 || answer.status === 403, `anonymous answer ${answer.status}`);
+    assert(answer.status === 401, `anonymous answer ${answer.status}`);
 });
 
 await test('10. A support thread\'s members are not chosen by hand (NOT_A_GROUP)', async () => {

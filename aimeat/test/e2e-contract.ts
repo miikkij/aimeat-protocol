@@ -248,7 +248,7 @@ await test('POST /v1/organisms answers what the contract declares', async () => 
 await test('Memory: POST, GET, PUT and the list answer what the contract declares', async () => {
     const key = 'contract.note';
     const w = await call('POST', '/v1/memory', { token: agent.token, body: { key, value: { title: 'first' }, visibility: 'private' } });
-    assert(w.status === 200 || w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
     checkAnswer('POST', '/v1/memory', w.status, w.body);
     const g = await call('GET', `/v1/memory/${encodeURIComponent(key)}`, { token: agent.token });
     assert(g.status === 200, `read ${g.status}: ${JSON.stringify(g.body?.error)}`);

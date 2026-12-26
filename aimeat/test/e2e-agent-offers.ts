@@ -151,7 +151,7 @@ await test('7b. Owner B cannot publish offers for A\'s agent addressed by its fu
 let taskId = '';
 await test('8. An asked task appears in the deliverables Inbox with provenance', async () => {
     const ct = await json(`/v1/agents/${agentName}/tasks`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ title: 'Research the AI Act', description: 'find findings + sources', status: 'queued' }) });
-    assert(ct.status === 201 || ct.status === 200, `create task ${ct.status}: ${JSON.stringify(ct.body.error)}`);
+    assert(ct.status === 201, `create task ${ct.status}: ${JSON.stringify(ct.body.error)}`);
     taskId = ct.body.data.task?.id || ct.body.data.id;
     assert(!!taskId, `task id from ${JSON.stringify(ct.body.data)}`);
     const dl = await json('/v1/deliverables', { headers: auth(A.token) });
@@ -281,7 +281,7 @@ await test('14b. A callable capability of A, backed by a real extension action',
         method: 'POST', headers: auth(A.token),
         body: JSON.stringify({ manifest, scripts: { echo: script } }),
     });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
     const act = await json(`/v1/extensions/${extName}/activate`, { method: 'POST', headers: auth(A.token) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body.error)}`);
 
@@ -443,7 +443,7 @@ await test('16. A run carries its offer_id in /v1/deliverables so a card can lis
         title: 'Generate the Q2 report', description: 'structured', status: 'queued',
         scope: [{ name: 'offer_id', value: 'json-report', type: 'text' }],
     }) });
-    assert(ct.status === 201 || ct.status === 200, `create task ${ct.status}: ${JSON.stringify(ct.body.error)}`);
+    assert(ct.status === 201, `create task ${ct.status}: ${JSON.stringify(ct.body.error)}`);
     const offerTaskId = ct.body.data.task?.id || ct.body.data.id;
     const dl = await json('/v1/deliverables', { headers: auth(A.token) });
     assert(dl.status === 200, `deliverables ${dl.status}`);
@@ -470,7 +470,7 @@ await test('17. An offer with an unmet HARD prerequisite is gated; satisfying it
 
     // Satisfy the prerequisite by writing the owner-memory key the signal checks.
     const w = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: 'prereq.ready', value: 'go' }) });
-    assert(w.status === 200 || w.status === 201, `memory write ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `memory write ${w.status}: ${JSON.stringify(w.body.error)}`);
 
     const after = await find();
     assert(after.prereq.blocked === false && after.prereq.runnable === true, `runnable after satisfying: ${JSON.stringify(after.prereq)}`);
@@ -511,7 +511,7 @@ await test('19. An offer bound to another owner\'s private capability answers 40
             scripts: { echo: 'export default async function(ctx, input){ return { b: true }; }' },
         }),
     });
-    assert(inst.status === 201 || inst.status === 200, `B install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
+    assert(inst.status === 201, `B install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
     await json(`/v1/extensions/${bExt}/activate`, { method: 'POST', headers: auth(B.token) });
     const made = await json('/v1/capabilities', {
         method: 'POST', headers: auth(B.token),

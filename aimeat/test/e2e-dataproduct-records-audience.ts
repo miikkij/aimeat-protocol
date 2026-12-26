@@ -28,7 +28,7 @@
  *   v1.0.0 — 2026-11-02 — Initial (secaudit2026nov02d round 13).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36).slice(-6);
 
@@ -71,13 +71,13 @@ await test('Setup: A\'s organism and workspace with one published record; B a vi
     orgId = org.body.data.organism.id;
     for (const who of [B, C]) {
         const j = await call('POST', `/v1/organisms/${orgId}/join`, who.token, {});
-        assert(j.status === 200 || j.status === 201, `join ${who.name}: ${show(j)}`);
+        assert(j.status === 201, `join ${who.name}: ${show(j)}`);
     }
     const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, A.token, { name: 'Restricted', manifest: {
         manifestVersion: '1', name: 'Restricted', kind: 'project',
         objectTypes: [{ name: 'signal', namespace: 'shared.signals', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:signal@1' }],
     }, schemas: { 'shared.signals': { type: 'object', additionalProperties: true, properties: { id: { type: 'string' }, note: { type: 'string' } } } } });
-    assert(w.status === 201 || w.status === 200, `workspace: ${show(w)}`);
+    assert(w.status === 201, `workspace: ${show(w)}`);
     ws = w.body.data.ws;
     const d = await call('POST', `/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws, space: 'signal', id: 's1', value: { note: SECRET } });
     assert(d.status === 200, `draft: ${show(d)}`);
@@ -106,7 +106,7 @@ await test('R1. B (a viewer) defines a product over the restricted workspace at 
     assert(!c.text.includes(SECRET), `C reads the restricted record: ${show(c)}`);
     // C, who does not read the workspace, builds no product from it at any audience.
     const byC = await define(C.token, N('c'), 'private');
-    assert(byC.status === 403 || byC.status === 404, `C's product over the restricted workspace: ${show(byC)}`);
+    expectHiddenFromOther(byC, `C's product over the restricted workspace: ${show(byC)}`);
 });
 
 await test('U1. B\'s product over the workspace at private builds, and B reads its rows', async () => {
@@ -134,7 +134,7 @@ await test('U3. A opens the workspace to every member: B\'s product at the organ
     const value = man.body.data?.value ?? man.body.data?.record?.value;
     assert(value && typeof value === 'object', `the manifest value: ${show(man)}`);
     const open = await call('POST', '/v1/memory', A.token, { key, value, visibility: `organism:${orgId}` });
-    assert(open.status === 200 || open.status === 201, `open the workspace: ${show(open)}`);
+    assert(open.status === 200, `open the workspace: ${show(open)}`);
     const readC = await call('GET', `/v1/organisms/${orgId}/workspace?ws=${ws}`, C.token);
     assert(readC.status === 200 && readC.body.data?.manifest, `C reads the opened workspace: ${show(readC)}`);
     const d = await define(B.token, N('open'), `organism:${orgId}`);

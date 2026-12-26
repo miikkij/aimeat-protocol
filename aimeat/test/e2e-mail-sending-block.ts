@@ -80,7 +80,7 @@ async function startNode(): Promise<void> {
 
 /** What one way answered, in one shape for REST and MCP. */
 interface Said { ok: boolean; blocked: boolean; text: string }
-const ofRest = (r: Answer): Said => ({ ok: r.status === 200 || r.status === 201, blocked: r.status === 403 && r.body?.error?.code === 'ACTION_BLOCKED', text: said(r) });
+const ofRest = (r: Answer, okStatus = 201): Said => ({ ok: r.status === okStatus, blocked: r.status === 403 && r.body?.error?.code === 'ACTION_BLOCKED', text: said(r) });
 
 /** One way an account sends mail to an address outside the node. */
 interface Way { label: string; send(to: string, n: string): Promise<Said> }
@@ -91,7 +91,7 @@ async function contactOf(token: string, email: string): Promise<string> {
     return r.body.data.contact.id;
 }
 const outbound = async (token: string, to: string): Promise<Said> =>
-    ofRest(await call('/v1/outbound/send', token, { contact_id: await contactOf(token, to), kind: 'transactional', subject: 'Order', body: 'Your order is ready.' }));
+    ofRest(await call('/v1/outbound/send', token, { contact_id: await contactOf(token, to), kind: 'transactional', subject: 'Order', body: 'Your order is ready.' }), 200);
 async function tool(name: string, args: Record<string, unknown>): Promise<Said> {
     const r = await callTool(await openSession(BASE, agent.token), name, args);
     return { ok: !r.isError, blocked: !!r.isError && r.text.includes('ACTION_BLOCKED'), text: r.text.slice(0, 500) };

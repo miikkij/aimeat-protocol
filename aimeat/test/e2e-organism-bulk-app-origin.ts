@@ -60,7 +60,7 @@ await test('Setup: owner + org + workspace + records namespace + published app',
     await json('/v1/memory', { method: 'POST', headers: ownerAuth(), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'WS', createdAt: new Date().toISOString(), createdBy: owner }] }, visibility: 'private' }) });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'WS', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: ownerAuth(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 });
 
 await test('Mint an app-origin token (role app) with the CADENCE scopes', async () => {
@@ -68,13 +68,13 @@ await test('Mint an app-origin token (role app) with the CADENCE scopes', async 
     assert(!!appToken, 'got an app access token');
     // Sanity: it is NOT an agent — writing a draft works (memory:write), the org is the owner's.
     const w = await json('/v1/memory', { method: 'POST', headers: appAuth(), body: JSON.stringify({ key: `${root()}.${NS}.probe.draft`, value: { id: 'probe', title: 'probe' }, visibility: 'owner' }) });
-    assert(w.status === 201 || w.status === 200, `app draft write ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `app draft write ${w.status} ${JSON.stringify(w.body?.error)}`);
 });
 
 await test('APP publishRecords (batch) succeeds — not blocked by an agent-role gate', async () => {
     for (const id of ['a1', 'a2', 'a3']) {
         const w = await json('/v1/memory', { method: 'POST', headers: appAuth(), body: JSON.stringify({ key: `${root()}.${NS}.${id}.draft`, value: { id, title: `Task ${id}` }, visibility: 'owner' }) });
-        assert(w.status === 201 || w.status === 200, `${id} draft ${w.status}`);
+        assert(w.status === 201, `${id} draft ${w.status}`);
     }
     const r = await json(`/v1/organisms/${orgId}/workspace/records/publish`, { method: 'POST', headers: appAuth(), body: JSON.stringify({ ws: WS, namespace: NS, instances: ['a1', 'a2', 'a3'] }) });
     assert(r.status === 200, `publishRecords status ${r.status} ${JSON.stringify(r.body?.error)}`);

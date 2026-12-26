@@ -157,7 +157,7 @@ async function main() {
 
         await test('saving a provider inside the allowlist still works', async () => {
             const r = await saveProvider(token, ALLOWED_URL);
-            assert(r.status === 200 || r.status === 201, `expected the save to succeed, got ${r.status} ${JSON.stringify(r.body)}`);
+            assert(r.status === 200, `expected the save to succeed, got ${r.status} ${JSON.stringify(r.body)}`);
             const list = await json('/v1/ai/providers', { headers: auth(token) });
             const saved = (list.body.data.providers as any[]).find(p => p.id === OWN_PROVIDER);
             assert(saved && JSON.stringify(saved).includes(ALLOWED_URL), `the saved provider reads back: ${JSON.stringify(saved)}`);
@@ -170,7 +170,7 @@ async function main() {
             // like on the day an operator adds the setting, and it is why the read door needs its
             // own test rather than trusting the one on the way in.
             const w = await storeSettings(token, OUTSIDE_URL);
-            assert(w.status === 200 || w.status === 201, `storing the row directly: ${w.status} ${JSON.stringify(w.body)}`);
+            assert(w.status === 201, `storing the row directly: ${w.status} ${JSON.stringify(w.body)}`);
 
             // The row becomes the owner's provider `custom` on the first read (provider-store.ts),
             // and a test of it is a call to its address: refused before anything is sent.
@@ -187,7 +187,7 @@ async function main() {
             // call through: a connection failure is a different answer from a refusal, and telling
             // the two apart is the whole assertion.
             const w = await storeSettings(token, ALLOWED_URL);
-            assert(w.status === 200 || w.status === 201, `storing the allowed row: ${w.status}`);
+            assert(w.status === 200, `storing the allowed row: ${w.status}`);
 
             const t = await json('/v1/ai/providers/custom/test', { method: 'POST', headers: auth(token), body: JSON.stringify({ capability: 'text' }) });
             assert(t.status === 502 && t.body.error?.code === 'PROVIDER_ERROR', `provider test: an allowed host with nothing listening answered ${t.status}: ${JSON.stringify(t.body)}`);

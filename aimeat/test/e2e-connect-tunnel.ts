@@ -174,7 +174,7 @@ await test('6. Forward POST writes a key; visible via direct read (round-trip)',
   const t = await TunnelClient.connect(BASE, fullAgentToken);
   const key = `tunnel.roundtrip.${Date.now()}`;
   const w = await t.request('POST', '/v1/memory', { body: { key, value: { via: 'tunnel' } } });
-  assert(w.status === 200 || w.status === 201, `write status ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 201, `write status ${w.status}: ${JSON.stringify(w.body)}`);
   const direct = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${fullAgentToken}` } });
   assert(direct.status === 200, `direct read status ${direct.status}`);
   assert(direct.body.data?.value?.via === 'tunnel', 'value written via tunnel is readable directly');

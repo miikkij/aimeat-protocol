@@ -67,7 +67,7 @@ await test('Setup: alice\'s organism and workspace, bob a viewer, carol asks for
     orgId = o.body.data.organism.id;
     for (const who of [bob, carol]) {
         const j = await call('POST', `/v1/organisms/${orgId}/join`, who.token, {});
-        assert(j.status === 200 || j.status === 201, `join ${who.name}: ${show(j)}`);
+        assert(j.status === 201, `join ${who.name}: ${show(j)}`);
     }
     const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, alice.token, { name: 'Reserved', manifest: { objectTypes: baseTypes } });
     assert(w.status === 201, `workspace ${show(w)}`);
@@ -134,9 +134,9 @@ await test('Setup: a manifest already declares spaces over meta, access.request 
     assert(put.status === 200, `manifest write ${show(put)}`);
     // A row the manager wrote into the declared `meta` space, and one at a fingerprint key.
     const own = await call('POST', '/v1/memory', alice.token, { key: `${root()}.meta.kept1.latest`, value: { title: 'Kept row' }, visibility: 'private' });
-    assert(own.status === 201 || own.status === 200, `own row ${show(own)}`);
+    assert(own.status === 201, `own row ${show(own)}`);
     const fp = await call('POST', '/v1/memory', alice.token, { key: `${root()}.meta.fingerprint.notes~n1`, value: { doc: 'n1', sections: [{ heading: 'h', claims: [FP_SECRET] }] }, visibility: 'private' });
-    assert(fp.status === 201 || fp.status === 200, `fingerprint-shaped row ${show(fp)}`);
+    assert(fp.status === 201, `fingerprint-shaped row ${show(fp)}`);
 });
 
 await test('Refused: the workspace read gives no reserved record as a row: no share hash, no access request, no fingerprint', async () => {
@@ -202,9 +202,9 @@ await test('Setup: zorg\'s workspace; aadm, an admin, writes a registry copy nam
         assert(add.status === 201, `add ${who.name}: ${show(add)}`);
     }
     const promote = await call('POST', `/v1/organisms/${zOrg}/admins`, zorg.token, { target_ghii: aadm.name });
-    assert(promote.status === 200 || promote.status === 201, `promote ${show(promote)}`);
+    assert(promote.status === 200, `promote ${show(promote)}`);
     const reg = await call('POST', '/v1/memory', aadm.token, { key: `organism.${zOrg}.meta.workspaces`, value: { workspaces: [{ id: zWs, name: 'Notes', createdBy: aadm.name }] }, visibility: 'private' });
-    assert(reg.status === 201 || reg.status === 200, `aadm's registry copy ${show(reg)}`);
+    assert(reg.status === 201, `aadm's registry copy ${show(reg)}`);
     const demote = await call('DELETE', `/v1/organisms/${zOrg}/admins/${aadm.name}`, zorg.token);
     assert(demote.status === 200, `demote ${show(demote)}`);
     const ask = await call('POST', `/v1/organisms/${zOrg}/workspace-access`, dan.token, { ws: zWs, message: `dan-asks-${stamp}` });

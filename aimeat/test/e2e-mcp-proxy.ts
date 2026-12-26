@@ -617,7 +617,7 @@ await test('asking that server to sign in is refused cleanly when it offers no O
   const { status, body } = await json('/v1/mcp-servers/signme/authorize', {
     method: 'POST', headers: ownerAuth(), body: JSON.stringify({ return_url: '/spa.html#access' }),
   });
-  assert(status === 400 || status === 502, `expected 400 or 502, got ${status}`);
+  assert(status === 502, `expected 502, got ${status}`);
   assert(!JSON.stringify(body).includes(String(UPSTREAM_PORT)), 'the endpoint leaked into the refusal');
 });
 
@@ -1348,7 +1348,7 @@ await test('a remote tool can be published as a capability', async () => {
       usage: 'Give it text.',
     }),
   });
-  assert(status === 201 || status === 200, `status ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   capabilityId = body.data.capability?.id ?? body.data.id;
   assert(capabilityId, `no id in ${JSON.stringify(body.data)}`);
 });
@@ -1492,7 +1492,7 @@ await test('a capability over a server only the publisher has', async () => {
       usage: 'Give it text.',
     }),
   });
-  assert(status === 201 || status === 200, `status ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   privateCapabilityId = body.data.capability?.id ?? body.data.id;
   assert(privateCapabilityId, `no id in ${JSON.stringify(body.data)}`);
 
@@ -1528,7 +1528,7 @@ await test('the owner makes a group', async () => {
       type: 'team', visibility: 'private', join_policy: 'invite_only',
     }),
   });
-  assert(status === 201 || status === 200, `status ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   organismId = body.data.organism?.id ?? body.data.id;
   assert(organismId, `no organism id in ${JSON.stringify(body.data)}`);
 });
@@ -2192,7 +2192,7 @@ async function personalCapability(bearer: string, name: string, ref: string, vis
       source: { type: 'mcp', ref }, status: 'active', callable: true, authRequired: 'registered', usage: 'No input.',
     }),
   });
-  assert(made.status === 201 || made.status === 200, `capability ${name}: ${made.status} ${JSON.stringify(made.body?.error)}`);
+  assert(made.status === 201, `capability ${name}: ${made.status} ${JSON.stringify(made.body?.error)}`);
   return (made.body.data.capability?.id ?? made.body.data.id) as string;
 }
 /** The caller's waiting questions of the kind this rule files. */

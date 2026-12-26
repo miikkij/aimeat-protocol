@@ -228,7 +228,7 @@ await test('confirm: true marks the spec current without the text, and the revis
     assert(r.body.data.design_spec.version === 3 && r.body.data.stale === false, 'and the spec is current for version 3');
     assert(r.body.data.design_spec.markdown === SPEC_V1.replace(/\r\n?/g, '\n').trim() + '\n' || String(r.body.data.design_spec.markdown).includes(SPEC_V1.trim().slice(0, 40)), 'the document is the one that was there');
     const stranger_ = await json(spec(), { method: 'PUT', headers: auth(stranger.token), body: JSON.stringify({ confirm: true }) });
-    assert(stranger_.status === 403 || stranger_.status === 404, `a stranger may not confirm it: ${stranger_.status}`);
+    assert(stranger_.status === 403, `a stranger may not confirm it: ${stranger_.status}`);
 });
 
 await test('a write naming the wrong revision is refused with the document that is there', async () => {
@@ -265,7 +265,7 @@ await test('the history gives the replaced revision back, to the builders only',
     const one = await json(`${spec()}/history?revision=1`, { headers: auth(owner.token) });
     assert(one.status === 200 && String(one.body.data.revisions[0]?.markdown).includes(SPEC_V1.trim().slice(0, 40)), `revision 1 with its text: ${one.status}`);
     const outsider = await json(`/v1/apps/${owner.name}/${APP}/design-spec/history`, { headers: auth(stranger.token) });
-    assert(outsider.status === 403 || outsider.status === 404, `a stranger does not read it: ${outsider.status}`);
+    assert(outsider.status === 403, `a stranger does not read it: ${outsider.status}`);
     assert(!JSON.stringify(outsider.body).includes(SPEC_V1.trim().slice(0, 40)), 'and gets no text of it');
 });
 

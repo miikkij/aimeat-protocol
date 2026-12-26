@@ -164,7 +164,7 @@ await test('1. Set provider directives (enables task system)', async () => {
             resources: [],
         }),
     });
-    assert(status === 200 || status === 201, `status ${status}: ${JSON.stringify(body)}`);
+    assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
 });
 
 // ─── Phase 2: Publish Action ───
@@ -463,7 +463,7 @@ await test('Delete provider owner (cascade)', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${providerOwnerToken}` },
     });
-    assert(status === 200 || status === 204, `status: ${status}`);
+    assert(status === 200, `status: ${status}`);
 });
 
 await test('Delete requester owner (cascade)', async () => {
@@ -471,7 +471,7 @@ await test('Delete requester owner (cascade)', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${requesterOwnerToken}` },
     });
-    assert(status === 200 || status === 204, `status: ${status}`);
+    assert(status === 200, `status: ${status}`);
 });
 
 await test('Delete no-directives owner (cascade)', async () => {
@@ -479,7 +479,7 @@ await test('Delete no-directives owner (cascade)', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${noDirectivesOwnerToken}` },
     });
-    assert(status === 200 || status === 204, `status: ${status}`);
+    assert(status === 200, `status: ${status}`);
 });
 
 // ─── Summary ───

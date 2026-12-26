@@ -577,7 +577,7 @@ await test('22b. Only the porting path writes the redirect pointer, and a self-w
     const profile = await fetch(`${BASE}/v1/agents/${encodeURIComponent(ownerGhii)}`, { redirect: 'manual' });
     await profile.text();
     // Whatever an unfixed node let through is removed before the verdict, so a failing run leaves nothing behind.
-    if (own.status === 200 || own.status === 201) await json('/v1/memory/__redirect__', { method: 'DELETE', headers: auth(P.token) });
+    if (own.body.ok) await json('/v1/memory/__redirect__', { method: 'DELETE', headers: auth(P.token) });
     assert(profile.status === 404, `the owner's address forwards nobody: ${profile.status} Location ${profile.headers.get('location')}`);
     assert(own.status === 403 && own.body.error?.code === 'RESERVED_KEY', `the owner in person: ${own.status} ${JSON.stringify(own.body.error)}`);
 
@@ -599,7 +599,7 @@ await test('22b. Only the porting path writes the redirect pointer, and a self-w
 await test('22c. The hold and beneficiary ledgers are written only by their books', async () => {
     for (const key of [`commerce.hold.ad${Date.now()}`, `commerce.hold-in.ad${Date.now()}`, `commerce.benefit.ad${Date.now()}`]) {
         const own = await json('/v1/memory', { method: 'POST', headers: auth(P.token), body: JSON.stringify({ key, value: { id: key, status: 'held' }, visibility: 'private' }) });
-        if (own.status === 200 || own.status === 201) await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(P.token) });
+        if (own.body.ok) await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(P.token) });
         assert(own.status === 403 && own.body.error?.code === 'RESERVED_KEY', `the owner in person wrote ${key}: ${own.status} ${JSON.stringify(own.body.error)}`);
     }
     const writer = await setupAgent(P, 'ledger-writer', ['memory:read', 'memory:write']);

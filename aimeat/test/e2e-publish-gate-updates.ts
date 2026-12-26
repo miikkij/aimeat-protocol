@@ -26,7 +26,7 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-publish-gate-updates
 
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
@@ -225,7 +225,7 @@ await test('Decline drops the held content, and the public items stay as they we
     // Another owner, and another owner's agent, decide nothing on A's request, and the held value stays.
     for (const token of [E.token, eAgent.token]) {
         const stranger = await decide(id, 'approve', token);
-        assert(stranger.status === 403 || stranger.status === 404, `another account approves A's request: ${stranger.status} ${short(stranger.body)}`);
+        expectHiddenFromOther(stranger, `another account approves A's request: ${stranger.status} ${short(stranger.body)}`);
     }
     assert((await heldCount(nodeId, id)).memory === 1 && (await anonRecord(A.ghii, k('four'))).body.data.value.v === 'original', 'a stranger\'s decision changed something');
     const d = await decide(id, 'decline');

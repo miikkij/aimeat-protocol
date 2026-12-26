@@ -505,7 +505,7 @@ async function main() {
             `the lookup names the certificate and the caveat: ${JSON.stringify(pubSig)}`);
         // The verified name is the node's to write: no memory route takes it, the account holder in person included.
         const forged = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: 'identity.verified-name.current', value: { name: 'Somebody Else', method: 'ftn', verifiedAt: new Date().toISOString() }, visibility: 'private' }) });
-        assert(forged.status === 403 || forged.status === 400, `a written verified name: ${forged.status} ${JSON.stringify(forged.body)}`);
+        assert(forged.status === 403, `a written verified name: ${forged.status} ${JSON.stringify(forged.body)}`);
     });
 
     await test('bob signs the signed PDF with his wallet, never the original; an agent starts it for its owner over MCP', async () => {
@@ -513,7 +513,7 @@ async function main() {
         assert(original.status === 409, `the original after a wallet signature: ${original.status}`);
         const bobAgent = await agentOf(names.bob, bob.token, `dsbobbot${stamp}`, ['memory:read', 'memory:write', 'storage:read', 'storage:write']);
         const up = await json('/v1/storage', { method: 'POST', headers: auth(bobAgent.token), body: JSON.stringify({ key: 'kauppakirja-signed.pdf', data: signedPdf.toString('base64'), mime_type: 'application/pdf', visibility: 'private' }) });
-        assert(up.status === 201 || up.status === 200, `upload: ${up.status} ${JSON.stringify(up.body.error)}`);
+        assert(up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body.error)}`);
         const started = JSON.parse(toolText(await mcpCall(bobAgent.token, 'aimeat_docsign_wallet_start', { id: walletRequestId, storage_key: 'kauppakirja-signed.pdf' })));
         assert(started.signer === ghii(names.bob) && String(started.wallet_link).startsWith('eudi-rqes://'), `tool: ${JSON.stringify(started).slice(0, 200)}`);
         const { claims, pdf } = await walletOpens(started.wallet_link);
@@ -552,7 +552,7 @@ async function main() {
     await test('a request made from a stored PDF starts a wallet signature with no file sent; one made from a hash asks for the PDF', async () => {
         const pdf = plainPdf(`Vuokrasopimus PDF ${stamp}`);
         const up = await json('/v1/storage', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `docsign/${stamp}/vuokra.pdf`, data: pdf.toString('base64'), mime_type: 'application/pdf', visibility: 'private' }) });
-        assert(up.status === 201 || up.status === 200, `upload: ${up.status} ${JSON.stringify(up.body.error)}`);
+        assert(up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body.error)}`);
         const r = await post('/v1/docsign/requests', alice.token, { title: 'Vuokra', storage_key: `docsign/${stamp}/vuokra.pdf`, parties: [ghii(names.alice), ghii(names.bob)] });
         assert(r.status === 201 && r.body.data.request.document.source?.key === `docsign/${stamp}/vuokra.pdf`, `create from storage: ${r.status} ${JSON.stringify(r.body.data?.request?.document ?? r.body.error)}`);
         const id = r.body.data.request.id;

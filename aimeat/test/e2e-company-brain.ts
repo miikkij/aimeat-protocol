@@ -26,7 +26,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { serverDbUrl, serverSqlitePath } from './helpers/server-db.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const GROUP = 'company-brain::system';
 
@@ -326,7 +326,7 @@ await test('18. the workspace locks a schema that refuses a claim with no addres
     method: 'POST', headers: authed(A.token),
     body: JSON.stringify({ name: 'Brain org', visibility: 'private' }),
   });
-  assert(made.status === 201 || made.status === 200, `organism failed: ${made.status} ${JSON.stringify(made.body).slice(0, 200)}`);
+  assert(made.status === 201, `organism failed: ${made.status} ${JSON.stringify(made.body).slice(0, 200)}`);
   org = made.body.data?.id ?? made.body.data?.organism?.id;
   assert(org, `no organism id in ${JSON.stringify(made.body).slice(0, 200)}`);
 
@@ -362,7 +362,7 @@ await test('18. the workspace locks a schema that refuses a claim with no addres
       },
     }),
   });
-  assert(wsRes.status === 200 || wsRes.status === 201, `workspace failed: ${wsRes.status} ${JSON.stringify(wsRes.body).slice(0, 300)}`);
+  assert(wsRes.status === 201, `workspace failed: ${wsRes.status} ${JSON.stringify(wsRes.body).slice(0, 300)}`);
   ws = wsRes.body.data?.ws ?? wsRes.body.data?.id;
   assert(ws, `no ws id in ${JSON.stringify(wsRes.body).slice(0, 200)}`);
 });
@@ -395,7 +395,7 @@ await test('20. a finding WITH an address is accepted, and it lands as a draft',
       },
     }),
   });
-  assert(r.status === 200 || r.status === 201, `accepted finding refused: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+  assert(r.status === 201, `accepted finding refused: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
   // A DRAFT, deliberately. An agent that could publish straight into what the company knows would
   // be deciding what is true on the owner's behalf.
   const read = await json(`/v1/memory/${encodeURIComponent(draftKey(NS_FINDING, 'finding-1'))}`, { headers: authed(A.token) });
@@ -417,7 +417,7 @@ await test('21. promoting writes an OBSERVED fact whose source is the address it
       },
     }),
   });
-  assert(wrote.status === 200 || wrote.status === 201, `the promoted fact was refused: ${wrote.status} ${JSON.stringify(wrote.body).slice(0, 200)}`);
+  assert(wrote.status === 201, `the promoted fact was refused: ${wrote.status} ${JSON.stringify(wrote.body).slice(0, 200)}`);
 
   const read = await json(`/v1/memory/${encodeURIComponent(draftKey(NS_FACT, factId))}`, { headers: authed(A.token) });
   const v = read.body.data?.value ?? read.body.data;
@@ -437,7 +437,7 @@ await test('22. an ANCHORED fact claiming a web address is still storable, and t
       value: { id: 'fact-anchored-url', claim: 'Our own price list', kind: 'anchored', source_ref: 'https://example.test/us/prices', as_of: '2026-08-23' },
     }),
   });
-  assert(r.status === 200 || r.status === 201, `the schema should allow this: ${r.status}`);
+  assert(r.status === 201, `the schema should allow this: ${r.status}`);
   const read = await json(`/v1/memory/${encodeURIComponent(draftKey(NS_FACT, 'fact-anchored-url'))}`, { headers: authed(A.token) });
   const v = read.body.data?.value ?? read.body.data;
   assert(v?.kind === 'anchored' && v?.source_ref === 'https://example.test/us/prices', `the stored fact: ${JSON.stringify(v).slice(0, 200)}`);
@@ -445,8 +445,7 @@ await test('22. an ANCHORED fact claiming a web address is still storable, and t
 
 await test('23. a stranger cannot read this brain’s findings', async () => {
   const r = await json(`/v1/memory/${encodeURIComponent(draftKey(NS_FINDING, 'finding-1'))}`, { headers: authed(B.token) });
-  assert(r.status === 403 || r.status === 404,
-    `another owner must not read the findings, got ${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+  expectHiddenFromOther(r, `another owner must not read the findings, got ${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
 });
 
 console.log('\nPhase 5b — an agent proposes, the owner decides, and the queue empties');
@@ -468,7 +467,7 @@ await test('23b. an AGENT’s draft is consumed when its OWNER publishes the rec
       value: { id, claim: 'Weekly billing is spreading', source_url: 'https://example.test/billing', accessed: '2026-08-23', status: 'new' },
     }),
   });
-  assert(byAgent.status === 200 || byAgent.status === 201, `the agent could not propose: ${byAgent.status} ${JSON.stringify(byAgent.body).slice(0, 200)}`);
+  assert(byAgent.status === 201, `the agent could not propose: ${byAgent.status} ${JSON.stringify(byAgent.body).slice(0, 200)}`);
 
   // The owner decides: same record, now marked promoted, written under the OWNER's identity.
   const byOwner = await json('/v1/memory', {
@@ -478,7 +477,7 @@ await test('23b. an AGENT’s draft is consumed when its OWNER publishes the rec
       value: { id, claim: 'Weekly billing is spreading', source_url: 'https://example.test/billing', accessed: '2026-08-23', status: 'promoted' },
     }),
   });
-  assert(byOwner.status === 200 || byOwner.status === 201, `the owner could not decide: ${byOwner.status}`);
+  assert(byOwner.status === 201, `the owner could not decide: ${byOwner.status}`);
 
   const pub = await json(`/v1/organisms/${encodeURIComponent(org)}/publish`, {
     method: 'POST', headers: authed(A.token),
@@ -507,7 +506,7 @@ async function bulkPublish(namespace: string, records: Array<{ id: string; value
     method: 'POST', headers: authed(A.token),
     body: JSON.stringify({ ws, namespace, records }),
   });
-  assert(r.status === 200 || r.status === 201, `bulk publish failed: ${r.status} ${JSON.stringify(r.body).slice(0, 250)}`);
+  assert(r.status === 200, `bulk publish failed: ${r.status} ${JSON.stringify(r.body).slice(0, 250)}`);
   return r.body.data?.published ?? records.length;
 }
 
@@ -620,7 +619,7 @@ await test('24b. settled findings can be cleared, which is what keeps the ceilin
   // it no longer comes back on a read. Whether its version history is reclaimed at the same moment
   // is the version-pruning job's business, not this feature's, so this asserts the read and reports
   // the key count rather than asserting a number this feature does not own.
-  assert(gone === 404 || gone === 403, `a cleared finding must stop reading back, got ${gone}`);
+  expectHiddenFromOther({ status: gone }, `a cleared finding must stop reading back, got ${gone}`);
 });
 
 await test('25. the caretaker’s own records do not grow with time or with the number of sources', async () => {

@@ -245,7 +245,7 @@ async function main() {
         await test('BAND: a picture alone makes a band; the operator\'s own public file is read at /v1/pub without signing in', async () => {
             const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
             const up = await post('/v1/storage', { key: `band-${stamp}.png`, data: png, mime_type: 'image/png', visibility: 'public' }, auth(op.token));
-            assert(up.status === 200 || up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
+            assert(up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
             const path = `/v1/pub/${encodeURIComponent(`${op.name}@aimeat-local-001-dev`)}/band-${stamp}.png`;
             const anon = await fetch(`${BASE}${path}`);
             assert(anon.status === 200 && (anon.headers.get('content-type') ?? '').startsWith('image/png'), `anonymous read: ${anon.status} ${anon.headers.get('content-type')}`);

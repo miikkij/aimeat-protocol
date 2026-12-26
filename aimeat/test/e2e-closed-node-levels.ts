@@ -283,7 +283,7 @@ await test('PATCH a knowledge entry public: members with the warning', async () 
 const dataName = `cndata${tag}`;
 await test('POST /v1/datapackages with the public default: the warning; owner B reads it', async () => {
     const d = await publishData(A.token, dataName);
-    assert((d.status === 201 || d.status === 200) && warned(d.body.data) && !d.body.data.publish_request, `publish: ${show(d)}`);
+    assert((d.status === 201) && warned(d.body.data) && !d.body.data.publish_request, `publish: ${show(d)}`);
     assert((await readData(B.token, dataName)).status === 200, 'owner B reads the data package');
 });
 
@@ -413,7 +413,7 @@ await test('An unlisted fork is not announced', async () => {
     const forkName = `cn-fork-${tag}.html`;
     const f = await call(`/v1/apps/${encodeURIComponent(A.name)}/${encodeURIComponent(source)}/fork`, { token: A.token, body: { new_filename: forkName } });
     await setConfig('apps.default_listing', 'listed');
-    assert(f.status === 201 || f.status === 200, `fork: ${show(f)}`);
+    assert(f.status === 201, `fork: ${show(f)}`);
     assert((await settledFeed(forkName, 1)).length === 0, 'the unlisted fork is not in the feed');
 });
 

@@ -67,7 +67,7 @@ await test('setup: an owner publishes an app; two other accounts exist', async (
     builder = await setupOwner('bld');
     stranger = await setupOwner('str');
     const pub = await publish(owner.token, APP, 'v1');
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 });
 
 // ── Giving it ─────────────────────────────────────────────────────────────────────────────────────
@@ -188,7 +188,7 @@ await test('the right comes off without taking the membership with it', async ()
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ account: builder.name, role: 'subscriber' }),
     });
-    assert(m.status === 200 || m.status === 201, `approve ${m.status}: ${JSON.stringify(m.body?.error)}`);
+    assert(m.status === 200, `approve ${m.status}: ${JSON.stringify(m.body?.error)}`);
 
     const r = await json(grantPath(owner.name, builder.name), { method: 'DELETE', headers: auth(owner.token) });
     assert(r.status === 200 && r.body.data.revoked === true, `revoke ${r.status}`);
@@ -234,7 +234,7 @@ await test('a role change at the roster door does not quietly revoke the right',
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ account: builder.name, role: 'editor' }),
     });
-    assert(m.status === 200 || m.status === 201, `role change ${m.status}`);
+    assert(m.status === 200, `role change ${m.status}`);
     const grants = await json(`/v1/apps/${owner.name}/${APP}/dev-grants`, { headers: auth(owner.token) });
     assert(grants.body.data.grants.length === 1, 'the right is still there after the role changed');
     assert(grants.body.data.grants[0].levelName === 'full', 'and it is still the rung that was given');
@@ -246,7 +246,7 @@ await test('the owner still publishes their own app exactly as before', async ()
     const before = await json(`/v1/apps/${owner.name}/${APP}/versions`, { headers: auth(owner.token) });
     const n = (before.body.data.versions as any[]).length;
     const pub = await publish(owner.token, APP, 'v2', { roadmap: 'A second version, for the version count.' });
-    assert(pub.status === 200 || pub.status === 201, `re-publish ${pub.status}`);
+    assert(pub.status === 201, `re-publish ${pub.status}`);
     const after = await json(`/v1/apps/${owner.name}/${APP}/versions`, { headers: auth(owner.token) });
     assert((after.body.data.versions as any[]).length === n + 1, "a version was added to the owner's own app");
 });
@@ -263,7 +263,7 @@ await test("a full right publishes INTO the owner's catalogue, not the builder's
             roadmap: 'The builder published this one.',
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `delegated publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `delegated publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 
     const after = await json(`/v1/apps/${owner.name}/${APP}/versions`, { headers: auth(owner.token) });
     assert((after.body.data.versions as any[]).length === n + 1, "the OWNER's app gained the version");
@@ -284,7 +284,7 @@ await test("the consent request names the builder who published the live version
     assert(typeof byBuilder.published_by_other === 'string' && byBuilder.published_by_other.startsWith(builder.name),
         `the builder is named (got ${byBuilder.published_by_other})`);
     const pub = await publish(owner.token, APP, 'v3 by the owner', { roadmap: 'The owner published this one.' });
-    assert(pub.status === 200 || pub.status === 201, `owner re-publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `owner re-publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     assert((await ask()).published_by_other === null, 'the owner\'s own version names nobody');
 });
 
@@ -433,7 +433,7 @@ await test('taking the right back stops the next publish', async () => {
 await test('a blanket right reaches an app that has no roster row of its own', async () => {
     const OTHER = 'devgrant-second.html';
     const made = await publish(owner.token, OTHER, 'second app');
-    assert(made.status === 200 || made.status === 201, `publish second app ${made.status}`);
+    assert(made.status === 201, `publish second app ${made.status}`);
 
     const before = await json(`/v1/apps/${owner.name}/${OTHER}/versions`, { headers: auth(owner.token) });
     const n = (before.body.data.versions as any[]).length;
@@ -448,7 +448,7 @@ await test('a blanket right reaches an app that has no roster row of its own', a
             content: html('blanket'), roadmap: 'Reached through the blanket right.',
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `blanket publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `blanket publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const after = await json(`/v1/apps/${owner.name}/${OTHER}/versions`, { headers: auth(owner.token) });
     assert((after.body.data.versions as any[]).length === n + 1, "the owner's second app gained the version");
 });

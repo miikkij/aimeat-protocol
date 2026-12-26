@@ -15,7 +15,7 @@
  *     MCP) and through the CLI handler run with its own client against the node (Rule 2b, stub scan round 2 B19).
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { appFeedbackCliTools } from '../src/tool-dispatch/tool-call-defs-app-feedback.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
@@ -59,9 +59,9 @@ await test('setup: an owner with an app, a giver, a builder with a development r
     builder = await setupOwner('bld');
     stranger = await setupOwner('str');
     const pub = await publish(owner.token, APP, 'v1');
-    assert(pub.status === 200 || pub.status === 201, `publish ${show(pub)}`);
+    assert(pub.status === 201, `publish ${show(pub)}`);
     const grant = await json(`/v1/apps/${owner.name}/${APP}/dev-grants/${builder.name}`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ level: 'drafter' }) });
-    assert(grant.status === 200 || grant.status === 201, `grant ${show(grant)}`);
+    assert(grant.status === 200, `grant ${show(grant)}`);
 });
 
 // ── The switch ─────────────────────────────────────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ await test('a mode that is not one is refused, and another owner cannot set it',
     const bad = await setMode('maybe');
     assert(bad.status === 400, `bad mode ${show(bad)}`);
     const other = await json(`/v1/apps/${APP}`, { method: 'PATCH', headers: auth(stranger.token), body: JSON.stringify({ marks: { feedback: 'on' } }) });
-    assert(other.status === 404 || other.status === 403, `another owner ${show(other)}`);
+    expectHiddenFromOther(other, `another owner ${show(other)}`);
 });
 
 await test('on: the served app carries the feedback mark linking to its feedback page', async () => {
@@ -197,7 +197,7 @@ await test('fixed in the next version: pending until the publish, which stamps t
     const r = await json(`/v1/apps/${owner.name}/${APP}/feedback/${first.id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ status: 'fixed', version: 'next' }) });
     assert(r.status === 200 && r.body.data.feedback.fix_pending === true && r.body.data.feedback.open === true, `pending ${show(r)}`);
     const pub = await publish(owner.token, APP, 'v2', { roadmap: 'Saving works on an empty list.' });
-    assert(pub.status === 200 || pub.status === 201, `publish ${show(pub)}`);
+    assert(pub.status === 201, `publish ${show(pub)}`);
     const after = await read(owner.token);
     const item = (after.body.data.items as any[]).find(i => i.id === first.id);
     assert(item && item.status === 'fixed' && item.fixed_version === 2 && !item.fix_pending, `stamped ${JSON.stringify(item)}`);

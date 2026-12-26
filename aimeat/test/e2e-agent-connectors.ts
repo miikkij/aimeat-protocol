@@ -510,7 +510,7 @@ async function run() {
 
     await test('an agent whose definition wakes on messages reads as one a person can talk to', async () => {
         const p = await propose('chat-watcher', { connector: SERVER, crew_def: { ...DEF, listen_for: ['tasks', 'messages'] } });
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
         const r = await approve(p.body.data.proposal.id);
         assert(r.status === 200, `approve ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const one = await homeAgents(authA, '?agent=chat-watcher');
@@ -521,7 +521,7 @@ async function run() {
     await test('an agent whose definition names the spaces it watches reads as one that works on records', async () => {
         const watched = { organism_id: 'org-of-the-test', ws: 'ws-support', space: 'shared.support-requests' };
         const p = await propose('record-watcher', { connector: SERVER, crew_def: { ...DEF, listen_for: ['tasks', 'records'], record_spaces: [watched] } });
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
         const r = await approve(p.body.data.proposal.id);
         assert(r.status === 200, `approve ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const one = await homeAgents(authA, '?agent=record-watcher');
@@ -531,7 +531,7 @@ async function run() {
         // "records" in listen_for with no space named wakes on nothing: the runtime subscribes the
         // spaces the definition names, so such an agent works when asked.
         const q = await propose('record-nowhere', { connector: SERVER, crew_def: { ...DEF, listen_for: ['tasks', 'records'] } });
-        assert(q.status === 201 || q.status === 200, `propose ${q.status}: ${JSON.stringify(q.body?.error)}`);
+        assert(q.status === 201, `propose ${q.status}: ${JSON.stringify(q.body?.error)}`);
         const s = await approve(q.body.data.proposal.id);
         assert(s.status === 200, `approve ${s.status}: ${JSON.stringify(s.body?.error)}`);
         const bare = ((await homeAgents(authA, '?agent=record-nowhere')).body.data.workers as any[])[0];
@@ -557,7 +557,7 @@ async function run() {
         const asApp = await homeAgents({ Authorization: `Bearer ${eco}` });
         assert(asApp.status === 403, `expected 403 for an ecosystem app, got ${asApp.status}`);
         const anonymous = await homeAgents({});
-        assert(anonymous.status === 401 || anonymous.status === 403, `no credential is refused, got ${anonymous.status}`);
+        assert(anonymous.status === 401, `no credential is refused, got ${anonymous.status}`);
         const other = await homeAgents(authB);
         assert(other.status === 200, `the other owner reads their own home, got ${other.status}`);
         assert(!(other.body.data.workers as any[]).some(w => w.name === 'late-watcher'), 'and none of this owner\'s agents');

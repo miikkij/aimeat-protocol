@@ -264,7 +264,7 @@ async function run() {
         const r = await json('/v1/memory', {
             method: 'POST', headers: authW, body: JSON.stringify({ key: 'prim.direct', value: { via: 'the old road' } }),
         });
-        assert(r.status === 200 || r.status === 201, `expected a write, got ${r.status}`);
+        assert(r.status === 201, `expected a write, got ${r.status}`);
         const back = await json('/v1/memory/prim.direct', { headers: authW });
         assert(back.body.data.value.via === 'the old road', 'and it should hold what was written');
     });

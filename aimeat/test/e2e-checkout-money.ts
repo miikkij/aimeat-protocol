@@ -71,7 +71,7 @@ await test('setup: a seller with a paid extension call, a tool that works and a 
     const inst = await call('/v1/extensions', { token: seller.token, body: { manifest, scripts: {
         answer: 'export default async function(ctx, input){ return { answer: 42 }; }', boom: 'export default async function(){ throw new Error("the machine stopped"); }',
     } } });
-    assert([200, 201].includes(inst.status), `install: ${show(inst)}`);
+    assert(inst.status === 201, `install: ${show(inst)}`);
     assert((await call(`/v1/extensions/${EXT}/activate`, { token: seller.token, method: 'POST' })).status === 200, 'activate');
     assert((await call('/v1/admin/capabilities/aggregate', { token: op.token, method: 'POST' })).status === 200, 'aggregate');
     const one = (name: string) => ({
@@ -79,7 +79,7 @@ await test('setup: a seller with a paid extension call, a tool that works and a 
         inputSchema: { type: 'object', properties: { q: { type: 'string' } } },
     });
     const put = await call('/v1/memory', { token: seller.token, body: { key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools: [one('good'), one('bad')] } } });
-    assert([200, 201].includes(put.status), `the tools: ${show(put)}`);
+    assert(put.status === 201, `the tools: ${show(put)}`);
     mcp = await openSession(BASE, (await makeAgent(BASE, buyer, ['commerce:buy'])).token, 'checkout-money');
 });
 
@@ -143,7 +143,7 @@ await test('a price the buyer did not read is refused with both prices, on REST,
     const sell = async (prices: Body) => {
         const def = { name: 'good', description: 'A paid tool', action_id: `ext:${EXT}:good`, inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, ...prices };
         const r = await call('/v1/memory', { token: seller.token, body: { key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools: [def] } } });
-        assert([200, 201].includes(r.status), `the price: ${show(r)}`);
+        assert(r.status === 200, `the price: ${show(r)}`);
     };
     const read = (price: number, currency = 'EUR') => ({ ...tool('good'), expected_price: price, expected_currency: currency });
     const openAny = (items: unknown[], token = buyer.token) => call('/v1/commerce/checkout-sessions', { token, body: { items } });
@@ -222,7 +222,7 @@ await test('a buyer and a seller whose memory is full: a note is refused, and a 
     seller.token = await ownerToken(BASE, seller.name);   // the deactivation above ended the earlier one
     assert((await setting(3)).status === 200, 'room for three megabytes');
     try {
-        for (const who of [buyer, seller]) for (const key of ['full.a', 'full.b']) { const r = await note(who, key, 700); assert([200, 201].includes(r.status), `fill ${key}: ${show(r)}`); }
+        for (const who of [buyer, seller]) for (const key of ['full.a', 'full.b']) { const r = await note(who, key, 700); assert(r.status === 201, `fill ${key}: ${show(r)}`); }
         assert((await setting(1)).status === 200, 'lower the quota');
         for (const who of [buyer, seller]) expectRefusal(await note(who, 'full.c', 1), 413, 'QUOTA_EXCEEDED');
 
@@ -248,7 +248,7 @@ await test('a buyer and a seller whose memory is full: a note is refused, and a 
         const taken = await call('/v1/memory/export', { token: again });
         assert(taken.status === 200, `export: ${show(taken)}`);
         assert((await call('/v1/memory/full.a', { token: again, method: 'DELETE' })).status === 200, 'delete');
-        assert([200, 201].includes((await note(buyer, 'full.c', 1)).status), 'and a note is stored again');
+        assert((await note(buyer, 'full.c', 1)).status === 201, 'and a note is stored again');
     } finally {
         assert((await setting(10)).status === 200, 'the quota is the default again');
     }

@@ -182,7 +182,7 @@ await test('fixture: alice\'s forkable app, open to her organism only, offered a
         id: GENRE, kind: 'genre', title: 'Source Access', summary: 'A page with a look of its own, for the source access suite.',
         body: { app: { owner: alice.owner.name, filename: FILE }, judgement: { reach: 'general', why: 'Any app that shows one page of entries can start from this page.' } },
     } }) });
-    assert([200, 201].includes(genre.status) && genre.body.data.status === 'published',
+    assert(genre.status === 201 && genre.body.data.status === 'published',
         `the genre earns the shelf for its owner: ${genre.status} ${JSON.stringify(genre.body?.data?.publishing ?? genre.body?.error)}`);
 });
 

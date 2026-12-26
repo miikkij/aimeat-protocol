@@ -33,7 +33,7 @@ import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { registerOwner, ownerSignIn, setupOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
-import { assert, finish, test } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 // ─── Boot embedded server ───
 const TEST_PORT = parseInt(process.env.E2E_PORT ?? '40251', 10);
@@ -807,7 +807,7 @@ await test('Data Wallet composite folds consents + audit + permission summary (P
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ data_pattern: 'notes.*', recipient: '*', purpose: 'data-wallet composite test', scope: 'federation' }),
     });
-    assert(g.status === 201 || g.status === 200, `grant status ${g.status}: ${JSON.stringify(g.body)}`);
+    assert(g.status === 201, `grant status ${g.status}: ${JSON.stringify(g.body)}`);
 
     const { status, body } = await json('/v1/data-wallet', { method: 'GET', headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(status === 200, `data-wallet status ${status}: ${JSON.stringify(body)}`);
@@ -1111,7 +1111,7 @@ await test('Maintenance — toggle on and off', async () => {
     // Non-essential endpoint should return 503 (for non-operator users)
     // With no auth, the maintenance guard blocks the request
     const { status: memStatus } = await json('/v1/memory/test');
-    assert(memStatus === 503 || memStatus === 401, `expected 503 or 401 during maintenance, got ${memStatus}`);
+    assert(memStatus === 503, `expected 503 during maintenance, got ${memStatus}`);
 
     // A browser asks for HTML and gets the house page, carrying the operator's own line — the
     // same line the admin page previews. An API client keeps getting the JSON envelope above.
@@ -1989,7 +1989,7 @@ await test('Re-auth scoped agent gets new scopes', async () => {
         headers: { Authorization: `Bearer ${scopedAgentToken}` },
         body: JSON.stringify({ key: 'scope-test-write', value: 'allowed now', visibility: 'private' }),
     });
-    assert(writeStatus === 200 || writeStatus === 201, `write after scope update: ${writeStatus} ${JSON.stringify(writeBody.error)}`);
+    assert(writeStatus === 201, `write after scope update: ${writeStatus} ${JSON.stringify(writeBody.error)}`);
 });
 
 // Clean up template for GDPR cascade
@@ -2227,8 +2227,8 @@ await test('Consent — ghii: wrong user is denied', async () => {
     // If we try from a non-matching accessor, it should fail
     // Use the owner token directly (acts as owner, not matching ghii)
     const { status } = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/consent-test.ghii.data`);
-    // No auth = anonymous → no matching consent → 403 or 404
-    assert(status === 403 || status === 404, `expected 403/404 for unauthenticated, got ${status}`);
+    // No auth = anonymous → no matching consent → the answer of a key that does not exist
+    expectHiddenFromOther({ status }, `expected 404 for unauthenticated, got ${status}`);
 });
 
 // The anonymous probe above never asks the ghii: matcher about a signed-in reader. A third owner
@@ -2312,7 +2312,7 @@ await test('GET /v1/permissions/check — answers what the real read does for a 
         method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: 'perm-check.members', value: { for: 'members' }, visibility: 'members' }),
     });
-    assert(put.status === 201 || put.status === 200, `write ${put.status}`);
+    assert(put.status === 201, `write ${put.status}`);
     const real = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/perm-check.members`, { headers: { Authorization: `Bearer ${agent2bToken}` } });
     const { status, body } = await json(
         `/v1/permissions/check?key=perm-check.members&accessor=${encodeURIComponent(agent2bGaii)}`, {

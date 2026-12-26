@@ -92,7 +92,7 @@ await test('Setup: provider lists a MONEY-priced capability that declares no tol
   });
   const ins = await json('/v1/extensions', { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ manifest, scripts: { echo: 'export default async function(ctx, input){ return { q: "ok" }; }' } }) });
-  assert(ins.status === 201 || ins.status === 200, `install ${ins.status}: ${JSON.stringify(ins.body?.error)}`);
+  assert(ins.status === 201, `install ${ins.status}: ${JSON.stringify(ins.body?.error)}`);
   await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(provider.token) });
   const list = await json('/v1/exchange/offerings');
   const o = (list.body.data.offerings as any[]).find(x => x.ext === EXT && x.action === 'run');
@@ -121,7 +121,7 @@ await test('A money contract is paced: each call burns the node toll from the CA
 await test('A signed-out caller is refused before anything burns, and cannot read the pacing flag', async () => {
   const pBefore = await balance(provider.token);
   const call = await json(`/v1/ext/${EXT}/run`, { method: 'POST', body: JSON.stringify({ q: 'anon' }) });
-  assert(call.status === 401 || call.status === 403, `signed-out paced call ${call.status}`);
+  assert(call.status === 401, `signed-out paced call ${call.status}`);
   assert(await balance(provider.token) === pBefore, 'a refused call moved no morsels');
   const w = await json('/v1/wallet');
   assert(w.status === 401, `signed-out wallet read ${w.status}`);
@@ -195,7 +195,7 @@ async function listExtAction(token: string, name: string, toll: number | undefin
   });
   const ins = await json('/v1/extensions', { method: 'POST', headers: auth(token),
     body: JSON.stringify({ manifest, scripts: { echo: 'export default async function(ctx, input){ return { q: "ok" }; }' } }) });
-  assert(ins.status === 201 || ins.status === 200, `install ${name}: ${ins.status} ${JSON.stringify(ins.body?.error)}`);
+  assert(ins.status === 201, `install ${name}: ${ins.status} ${JSON.stringify(ins.body?.error)}`);
   await json(`/v1/extensions/${name}/activate`, { method: 'POST', headers: auth(token) });
   const list = await json('/v1/exchange/offerings');
   const o = (list.body.data.offerings as any[]).find(x => x.ext === name && x.action === 'run' && x.unit === 'money');
@@ -237,6 +237,15 @@ await test('The declared toll is stated on the listing BEFORE a buyer signs', as
   const pacing = detail.body.data.pacing;
   assert(pacing?.toll_morsels === 7, `detail states the real burn: ${JSON.stringify(pacing)}`);
   assert(pacing?.source === 'capability', `and says who set it: ${JSON.stringify(pacing)}`);
+});
+
+await test('Another owner cannot change the paced capability, and its toll stands', async () => {
+  const off = await json(`/v1/extensions/${EXT_HIGH}/actions/run`, { method: 'PATCH', headers: auth(dialConsumer.token), body: JSON.stringify({ scriptContent: 'export default async function(){ return { q: "taken" }; }' }) });
+  assert(off.status === 403, `another owner's change of the action: ${off.status} ${JSON.stringify(off.body?.error)}`);
+  const list = await json('/v1/exchange/offerings');
+  const o = (list.body.data.offerings as any[]).find(x => x.ext === EXT_HIGH && x.unit === 'money');
+  const pacing = (await json(`/v1/exchange/offerings/${o.offeringId}`)).body.data.pacing;
+  assert(pacing?.toll_morsels === 7, `the provider's own toll stands: ${JSON.stringify(pacing)}`);
 });
 
 await test('The contract remembers the toll it was signed at', async () => {

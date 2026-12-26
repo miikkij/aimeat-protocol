@@ -181,9 +181,9 @@ await test('Seed workspace registry + manifest + records schema (REST, owner 1)'
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` }, body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest write ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest write ${mr.status}: ${JSON.stringify(mr.body.error)}`);
     const sr = await json(`/v1/memory/${encodeURIComponent(`${root()}.shared.notes`)}/schema`, { method: 'PUT', headers: { Authorization: `Bearer ${A.ownerToken}` }, body: JSON.stringify({ schema: { type: 'object', required: ['id', 'title'], properties: { id: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' } } }, apply_to: 'prefix', schema_mode: 'strict' }) });
-    assert(sr.status === 200 || sr.status === 201, `schema ${sr.status}`);
+    assert(sr.status === 200, `schema ${sr.status}`);
 });
 
 await test('1. workspace_list returns the workspace', async () => {
@@ -507,7 +507,7 @@ await test('8d. delete also removes a BARE record key (no .latest) — regressio
     // (delete said "deleted"/"nothing to delete" while the object kept showing). It must be removed.
     const key = `${root()}.shared.notes.bare1`;
     const w = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` }, body: JSON.stringify({ key, value: { id: 'bare1', title: 'Bare note' }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `bare write ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `bare write ${w.status}: ${JSON.stringify(w.body.error)}`);
     const rd1 = await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS }, 1084);
     assert((JSON.parse(rd1.result.content[0].text).index?.note || []).some((o: any) => o.id === 'bare1'), 'bare record visible before delete');
     const del = await A.client.call('aimeat_workspace_object_delete', { organism_id: orgId, ws: WS, namespace: 'shared.notes', id: 'bare1' }, 1085);
@@ -700,7 +700,7 @@ await test("19. A's OWN agent (same owner) reads + writes A's workspace via the 
     // write a record UNDER THE AGENT'S OWN GAII (attribution), then read it back as the agent
     const wkey = `organism.${bootOrgId}.w.${bootWs.id}.shared.items.agent-rec-1.draft`;
     const wr = await json('/v1/memory', { method: 'POST', headers: ah, body: JSON.stringify({ key: wkey, value: { id: 'agent-rec-1', title: 'from A agent' }, visibility: 'private' }) });
-    assert(wr.status === 200 || wr.status === 201, `sub-agent write ${wr.status}: ${JSON.stringify(wr.body)}`);
+    assert(wr.status === 201, `sub-agent write ${wr.status}: ${JSON.stringify(wr.body)}`);
     const read2 = await json(`/v1/organisms/${bootOrgId}/workspace?ws=${bootWs.id}`, { headers: ah });
     assert((read2.body.data.drafts?.item || []).some((o: any) => o.id === 'agent-rec-1'), `agent sees its own draft: ${JSON.stringify(read2.body.data.drafts)}`);
     // the OWNER session sees the sub-agent's write (same-owner aggregation, the other direction)
@@ -716,7 +716,7 @@ await test('20. B (cross-owner, APPROVED) can read + write A\'s workspace via th
     assert(read.status === 200 && read.body.data.manifest?.name === 'Bootstrapped', `approved cross-owner read: ${JSON.stringify(read.body.data?.manifest ?? read.body)}`);
     const wkey = `organism.${bootOrgId}.w.${bootWs.id}.shared.items.b-rest-1.draft`;
     const wr = await json('/v1/memory', { method: 'POST', headers: bh, body: JSON.stringify({ key: wkey, value: { id: 'b-rest-1', title: 'B via REST' }, visibility: 'private' }) });
-    assert(wr.status === 200 || wr.status === 201, `approved cross-owner write ${wr.status}: ${JSON.stringify(wr.body)}`);
+    assert(wr.status === 201, `approved cross-owner write ${wr.status}: ${JSON.stringify(wr.body)}`);
 });
 
 await test("21. an agent's MCP-serve write is attributed to its GAII (not collapsed onto the owner)", async () => {
@@ -765,9 +765,9 @@ await test('24. creator upgrades B to CONTRIBUTOR → B reads and writes; member
     assert(g.status === 200 && g.body.data.role === 'contributor', `grant contributor ${g.status}: ${JSON.stringify(g.body)}`);
     assert((await bReadManifest())?.name === 'Bootstrapped', 'contributor B can read');
     const wr = await bWrite('b-contrib');
-    assert(wr.status === 200 || wr.status === 201, `contributor B write ${wr.status}: ${JSON.stringify(wr.body)}`);
+    assert(wr.status === 201, `contributor B write ${wr.status}: ${JSON.stringify(wr.body)}`);
     const person = await bWriteAs(bOwner(), 'b-contrib-person');
-    assert(person.status === 200 || person.status === 201, `contributor B IN PERSON write ${person.status}: ${JSON.stringify(person.body)}`);
+    assert(person.status === 201, `contributor B IN PERSON write ${person.status}: ${JSON.stringify(person.body)}`);
     const list = await json(`/v1/organisms/${bootOrgId}/workspace-access?ws=${bootWs.id}`, { headers: aOwner() });
     assert((list.body.data.members || []).some((m: any) => m.owner === B.ownerName && m.role === 'contributor'), `members list shows B as contributor: ${JSON.stringify(list.body.data?.members)}`);
 });
@@ -783,7 +783,7 @@ await test('24b. a contributor\'s draft into a declared meta space is refused, a
     if (!(manifest.objectTypes ?? []).some((t: any) => t.namespace === 'meta.extra')) {
         manifest.objectTypes = [...(manifest.objectTypes ?? []), { mode: 'records', name: 'metaextra', schemaRef: 'schema:note@1', namespace: 'meta.extra', backing: 'memory', writeRole: 'member' }];
         const put = await json('/v1/memory', { method: 'POST', headers: aOwner(), body: JSON.stringify({ key: `${root}.meta.manifest`, value: manifest, visibility: 'private' }) });
-        assert(put.status === 200 || put.status === 201, `declare the meta space ${put.status}: ${JSON.stringify(put.body?.error)}`);
+        assert(put.status === 200, `declare the meta space ${put.status}: ${JSON.stringify(put.body?.error)}`);
     }
     const rest = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${B.ownerToken}` }, body: JSON.stringify({ key: `${root}.meta.extra.x1.draft`, value: { title: 'x' }, visibility: 'private' }) });
     assert(rest.status === 403, `POST /v1/memory refuses the meta key to a contributor: ${rest.status}`);
@@ -840,7 +840,7 @@ await test('29. member_grant UPGRADES B viewer → contributor (B writes; exactl
     const g = await A.client.call('aimeat_workspace_member_grant', { organism_id: bootOrgId, ws: bootWs.id, grantee: B.ownerName, role: 'contributor' }, 129);
     assert(g.result.isError !== true, `upgrade: ${g.result.content?.[0]?.text}`);
     const wr = await bWrite('b-contrib-mcp');
-    assert(wr.status === 200 || wr.status === 201, `contributor B writes, got ${wr.status}`);
+    assert(wr.status === 201, `contributor B writes, got ${wr.status}`);
     const rows = (await membersMcp(A, bootWs.id, 1291)).members.filter((x: any) => x.owner === B.ownerName);
     assert(rows.length === 1 && rows[0].role === 'contributor', `single contributor row (re-grant replaced prior): ${JSON.stringify(rows)}`);
 });

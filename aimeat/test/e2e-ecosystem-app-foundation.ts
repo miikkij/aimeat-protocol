@@ -218,7 +218,7 @@ await test('GEAI writes a memory entry (scope-enforced, eco: namespace)', async 
     headers: { Authorization: `Bearer ${geaiToken}` },
     body: JSON.stringify({ key: MEM_KEY, value: { ticket: 'resolved' }, visibility: 'private' }),
   });
-  assert(status === 200 || status === 201, `status ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.ok === true, `write failed: ${JSON.stringify(body.error)}`);
 });
 
@@ -366,7 +366,7 @@ await test('A GEAI refresh cannot turn it into the owner', async () => {
     });
     assert(del.status === 403, `the refreshed GEAI deleted a record it has no scope for (${del.status})`);
   } else {
-    assert(r.status === 401 || r.status === 403, `unexpected refresh status ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
+    assert(r.status === 401, `unexpected refresh status ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
   }
   // On either branch the record is still there.
   const kept = await json(`/v1/memory/${encodeURIComponent(MEM_KEY)}`, { headers: { Authorization: `Bearer ${geaiToken}` } });
@@ -429,7 +429,7 @@ await test('owner_scope on PUT and restore does not reach the owner\'s agents fo
   const BIN = 'probe.r6e.binned';
   for (const k of [KEY, BIN]) {
     const w = await json('/v1/memory', { method: 'POST', headers: asAgent(writer.token), body: JSON.stringify({ key: k, value: { from: 'agent' }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `agent write ${k}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `agent write ${k}: ${w.status} ${JSON.stringify(w.body?.error)}`);
   }
   const del = await json(`/v1/memory/${encodeURIComponent(BIN)}`, { method: 'DELETE', headers: asAgent(writer.token) });
   assert(del.status === 200, `agent delete: ${del.status} ${JSON.stringify(del.body?.error)}`);

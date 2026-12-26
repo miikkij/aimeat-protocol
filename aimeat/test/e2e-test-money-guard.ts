@@ -32,7 +32,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
-import { setupOperator } from './helpers/owner-login.js';
+import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 const PORT_PUBLIC = process.env.E2E_TMG_PUBLIC_PORT ?? '28486';
@@ -174,9 +174,16 @@ try {
     assert(['watch', 'open'].includes(r.body.data.now.status), `the page status asks for a look: ${r.body.data.now.status}`);
   });
 
-  await test('a caller with no credentials cannot read that finding (401/403)', async () => {
+  await test('a caller with no credentials cannot read that finding (401)', async () => {
     const r = await overview(pub);
-    assert(r.status === 401 || r.status === 403, `signed-out overview ${r.status}`);
+    assert(r.status === 401, `signed-out overview ${r.status}`);
+    assert(r.body.data === undefined, 'no overview data in the refusal');
+  });
+
+  await test('a signed-in person who is not the operator cannot read it either (403)', async () => {
+    const plain = await registerOwner(pub.base, `tmgplain${stamp}`);
+    const r = await overview(pub, plain.token);
+    assert(r.status === 403, `a plain owner's overview ${r.status}`);
     assert(r.body.data === undefined, 'no overview data in the refusal');
   });
 } finally {

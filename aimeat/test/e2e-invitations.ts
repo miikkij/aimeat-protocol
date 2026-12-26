@@ -78,7 +78,7 @@ await test('A creates an organism + a workspace (registry + manifest)', async ()
     await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Coordination', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'Coordination', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
 });
 
 await test('1. A invites an external email (member + WS as contributor)', async () => {
@@ -338,7 +338,7 @@ await test('10g. A direct-adds B as a plain member (code-key quota tests below m
     // Recipient binding means B (no verified email) can no longer join by accepting an email invite —
     // so make B a member the operator way (direct add), which is exactly the flow those customers use.
     const r = await json(`/v1/organisms/${orgId}/members`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ghii: B.name, role: 'member' }) });
-    assert(r.status === 200 || r.status === 201, `direct-add B ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `direct-add B ${r.status}: ${JSON.stringify(r.body.error)}`);
     const m = await json(`/v1/organisms/${orgId}/members`, { headers: auth(A.token) });
     assert((m.body.data.members || []).some((x: any) => x.ghii === B.name && x.status === 'active'), 'B is now an active member');
 });

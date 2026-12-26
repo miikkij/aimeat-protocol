@@ -170,7 +170,7 @@ await test('t07 a member who may not read the workspace sees the approval withou
 
 await test('t08 the publish review gate keeps a person\'s note, and the approval is described', async () => {
     const gate = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `organism.${orgId}.meta.config`, value: { gates: { publish: { enabled: true, approverRole: 'owner' } } }, visibility: 'private' }) });
-    assert(gate.status === 200 || gate.status === 201, `gate on ${gate.status} ${JSON.stringify(gate.body.error ?? '')}`);
+    assert(gate.status === 201, `gate on ${gate.status} ${JSON.stringify(gate.body.error ?? '')}`);
     const id = `gated-${stamp}`;
     const d = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws: wsId, space: 'notes', id, value: { title: `Gated ${stamp}`, markdown: '# Gated\n\nOne line.\n' } }) });
     assert(d.status === 200, `draft ${d.status} ${JSON.stringify(d.body.error ?? '')}`);
@@ -293,7 +293,7 @@ await test('t17 a manifest written through the memory write is bound to its valu
     const r2 = await write({ ...first, objectives: [...(now.objectives as any[]), { id: 'third', statement: `Third ${stamp}` }] });
     expectRefusal(r2, 403, 'AGENT_APPROVAL_REQUIRED');
     const r3 = await write(first);
-    assert(r3.status === 200 || r3.status === 201, `the approved value is written: ${r3.status} ${JSON.stringify(r3.body.error ?? '')}`);
+    assert(r3.status === 201, `the approved value is written: ${r3.status} ${JSON.stringify(r3.body.error ?? '')}`);
 });
 
 await test('t18 refused: an approved change waits again when the manifest changed after the approval, and keeps what was added', async () => {

@@ -138,18 +138,18 @@ await test('Setup: A\'s organism, a workspace with a locked contact schema, B co
     const o = await json('/v1/organisms', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'CRM batch e2e', type: 'project', join_policy: 'open', visibility: 'public' }) });
     assert(o.status === 201, `org ${o.status}: ${JSON.stringify(o.body?.error)}`); orgId = o.body.data.organism.id;
     const reg = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'CRM', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
-    assert(reg.status === 201 || reg.status === 200, `registry ${reg.status}`);
+    assert(reg.status === 201, `registry ${reg.status}`);
     const man = {
         manifestVersion: '1.0', id: orgId, name: 'CRM', kind: 'project', status: 'active',
         objectTypes: [{ name: 'contact', schemaRef: 'schema:contact@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: true }],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: man, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     const lock = await json(`/v1/memory/${encodeURIComponent(`${root()}.${NS}`)}/schema`, {
         method: 'PUT', headers: auth(A.token),
         body: JSON.stringify({ apply_to: 'prefix', schema_mode: 'strict', schema: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, email: { type: 'string' } } } }),
     });
-    assert(lock.status === 200 || lock.status === 201, `schema lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
+    assert(lock.status === 200, `schema lock ${lock.status}: ${JSON.stringify(lock.body?.error)}`);
     for (const who of [B, C]) {
         const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(who.token), body: '{}' });
         assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);

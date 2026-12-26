@@ -162,10 +162,10 @@ async function main() {
     assert(roles.includes('owner'), `owner token JWT must have owner role, got ${roles}`);
     // Owner bypasses scopes → memory write works via the exchanged JWT...
     const write = await api('/v1/memory', { bearer: x.data.data.access_token, body: { key: 'owner-test', value: { ok: true }, visibility: 'private' } });
-    assert(write.status === 200 || write.status === 201, `owner memory write should work, got ${write.status}`);
+    assert(write.status === 201, `owner memory write should work, got ${write.status}`);
     // ...and equally via the raw owner token used DIRECTLY as a Bearer header.
     const directWrite = await api('/v1/memory', { bearer: ownerToken, body: { key: 'owner-direct', value: { ok: true }, visibility: 'private' } });
-    assert(directWrite.status === 200 || directWrite.status === 201, `direct owner token write should work, got ${directWrite.status}`);
+    assert(directWrite.status === 201, `direct owner token write should work, got ${directWrite.status}`);
   });
 
   console.log('\nPhase 3 — Operator gating');
@@ -291,7 +291,7 @@ async function main() {
 
   await test('management requires owner auth; exchange rejects garbage tokens', async () => {
     const noauth = await api('/v1/access/tokens', { body: { label: 'x', scopes: ['memory:read'] } });
-    assert(noauth.status === 401 || noauth.status === 403, `create without auth should be 401/403, got ${noauth.status}`);
+    assert(noauth.status === 401, `create without auth should be 401, got ${noauth.status}`);
     const bad = await api('/v1/auth/token/exchange', { bearer: 'aimeat_pat_not_a_real_token' });
     assert(bad.status === 401, `garbage exchange should be 401, got ${bad.status}`);
   });

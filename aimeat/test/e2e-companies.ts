@@ -125,7 +125,7 @@ async function publishApp(token: string, filename: string, marker: string): Prom
       content: Buffer.from(html, 'utf-8').toString('base64'),
     }),
   });
-  assert(r.status === 200 || r.status === 201, `app publish failed: ${r.status} ${JSON.stringify(r.body)}`);
+  assert(r.status === 201, `app publish failed: ${r.status} ${JSON.stringify(r.body)}`);
 }
 
 console.log('═══ E2E: company registry + co origin ═══');

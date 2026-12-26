@@ -31,7 +31,7 @@
  *     that an address was made (wish-sovelluksen-omaan-tilaan-voi-ladata-suuren-tiedoston-latauso).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { appConsent } from './helpers/purpose-kit.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
@@ -75,7 +75,7 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
   await test('setup: the owner publishes an app, gives two people build levels and declares who reads which part', async () => {
     for (const f of [FILE, OTHER]) {
       const r = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(page(f)), name: 'Space', description: 'An app with a space.' }) });
-      assert(r.status === 201 || r.status === 200, `publish ${f}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+      assert(r.status === 201, `publish ${f}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     }
     const html = await (await fetch(`${BASE}/v1/apps/${encodeURIComponent(owner.name)}/${encodeURIComponent(FILE)}?mode=inline`)).text();
     const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(html);
@@ -233,7 +233,7 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
 
   await test('the space is no person\'s memory: the public read and the owner\'s own memory never reach it', async () => {
     const pub = await json(`/v1/pub/${encodeURIComponent(`app:${appId}`)}/${encodeURIComponent('appspace.levels.one')}`, {});
-    assert(pub.status === 404 || pub.status === 403, `public read of a space row: ${pub.status}`);
+    expectHiddenFromOther(pub, `public read of a space row: ${pub.status}`);
     const own = await json(`/v1/memory/${encodeURIComponent('appspace.levels.one')}`, { headers: auth(owner.token) });
     assert(own.status === 404, `the owner's own memory: ${own.status}`);
   });
@@ -356,7 +356,7 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
 
   await test('a deleted app takes its space and its id with it', async () => {
     const del = await json(`/v1/apps/${encodeURIComponent(FILE)}`, { method: 'DELETE', headers: auth(owner.token) });
-    assert(del.status === 200 || del.status === 204, `delete: ${del.status}`);
+    assert(del.status === 200, `delete: ${del.status}`);
     const r = await get(owner, key('levels.one'));
     expectRefusal(r, 404);
     assert(r.body?.error?.code === 'APP_NOT_FOUND', `code: ${r.body?.error?.code}`);

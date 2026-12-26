@@ -184,7 +184,7 @@ await test('4b. a plain owner cannot read, resolve or delete the incident list',
 
     // Unauthenticated is the same answer or better.
     const anon = await json('/v1/admin/security/incidents');
-    assert(anon.status === 401 || anon.status === 403, `unauthenticated read: ${anon.status}`);
+    assert(anon.status === 401, `unauthenticated read: ${anon.status}`);
 
     await json(`/v1/owners/${other}`, { method: 'DELETE', headers: auth(otherToken) });
 });

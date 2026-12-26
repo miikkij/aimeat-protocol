@@ -300,7 +300,7 @@ try {
 
   await test('3c. A group cannot attach one either', async () => {
     const org = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Gateway ${stamp}`, description: 'registry-only' }) });
-    assert(org.status === 201 || org.status === 200, `organism: ${org.status} ${JSON.stringify(org.body?.error)}`);
+    assert(org.status === 201, `organism: ${org.status} ${JSON.stringify(org.body?.error)}`);
     const organismId = org.body.data.organism?.id ?? org.body.data.id;
     const r = await json('/v1/mcp-servers/organism', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ organism_id: organismId, name: 'groupone', url: UPSTREAM_URL }) });
     expectRefusal(r, 403, 'REGISTRY_ONLY');

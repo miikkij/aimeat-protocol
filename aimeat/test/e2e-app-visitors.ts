@@ -412,7 +412,7 @@ console.log('\nPhase 4b — every app of the account in one answer (no app named
         name: 'Statistics demo', description: 'statistics fixture', category: 'utility', tags: ['demo'],
       }),
     });
-    assert(pub.status === 201 || pub.status === 200, `publish failed: ${pub.status} ${JSON.stringify(pub.body)}`);
+    assert(pub.status === 201, `publish failed: ${pub.status} ${JSON.stringify(pub.body)}`);
   };
   /**
    * The answer without the instant the counts were last folded, which moves between two reads, and

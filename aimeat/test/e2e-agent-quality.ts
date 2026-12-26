@@ -248,7 +248,7 @@ await test('11. Custom metric under agents.<name>.statistics.custom.* surfaces i
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ key, value: { rounds: 7, avg: 0.82 }, visibility: 'public', agent: agentGaii }),
     });
-    assert(w.status === 200 || w.status === 201, `write status ${w.status}: ${JSON.stringify(w.body)}`);
+    assert(w.status === 201, `write status ${w.status}: ${JSON.stringify(w.body)}`);
 
     const { status, body } = await json(`/v1/agents/${agentName}/statistics`, {
         headers: { Authorization: `Bearer ${ownerToken}` },
@@ -317,7 +317,7 @@ await test('A FOREIGN account cannot rate this agent\'s task, or read its statis
         method: 'POST', headers: strangerAuth,
         body: JSON.stringify({ stars: 1, context: 'creative', comment: 'poisoned' }),
     });
-    assert(rate.status === 403 || rate.status === 404,
+    assert(rate.status === 403,
         `a stranger rated another owner's task: ${rate.status} ${JSON.stringify(rate.body?.data ?? rate.body?.error)}`);
 
     // The rating on the task is what the refusal has to leave alone: test 1 put five stars there,

@@ -54,9 +54,9 @@ function listed(data: Body): { total: number; counts: Record<string, number> } {
 }
 async function publish(space: string, namespace: string, id: string, title: string): Promise<void> {
     const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws: WS, space, id, value: { title, markdown: `# ${title}` } });
-    assert(d.status === 200 || d.status === 201, `draft ${id}: ${show(d)}`);
+    assert(d.status === 200, `draft ${id}: ${show(d)}`);
     const p = await call(`/v1/organisms/${orgId}/publish`, A.token, { ws: WS, namespace, id });
-    assert(p.status === 200 || p.status === 201, `publish ${id}: ${show(p)}`);
+    assert(p.status === 200, `publish ${id}: ${show(p)}`);
 }
 const cli = (name: string, token: string, input: Record<string, unknown>) => {
     const tool = CONNECT_CLI_TOOLS.find(t => t.name === name);
@@ -94,7 +94,7 @@ await test('Setup: A\'s organism and workspace with two document spaces, A\'s ag
 await test('Setup: n1 published three times, n2 a draft, p1 and n3 published once', async () => {
     for (const t of ['First', 'Second', 'Third']) await publish('notes', 'shared.notes', 'n1', `n1 ${t}`);
     const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws: WS, space: 'notes', id: 'n2', value: { title: 'n2 draft', markdown: '# n2' } });
-    assert(d.status === 200 || d.status === 201, `draft n2: ${show(d)}`);
+    assert(d.status === 200, `draft n2: ${show(d)}`);
     await publish('pages', 'shared.pages', 'p1', 'p1 page');
     await publish('notes', 'shared.notes', 'n3', 'n3 stays');
 });
@@ -140,9 +140,9 @@ await test('Refused: owner B is not a member; B\'s archive, overview and read ar
     const arch = await call(`/v1/organisms/${orgId}/archive`, B.token, { level: 'record', ws: WS, key: `${root()}.shared.notes.n3` });
     expectHiddenFromOther(arch, `B's archive: ${show(arch)}`);
     const ov = await call(`/v1/organisms/${orgId}/overview`, B.token);
-    assert(ov.status === 403 || ov.status === 404, `B's overview: ${show(ov)}`);
+    expectHiddenFromOther(ov, `B's overview: ${show(ov)}`);
     const rd = await call(`/v1/organisms/${orgId}/workspace/index?ws=${WS}&archived=only`, B.token);
-    assert(rd.status === 403 || rd.status === 404, `B's archive read: ${show(rd)}`);
+    expectHiddenFromOther(rd, `B's archive read: ${show(rd)}`);
     const c = await restCounts(A.token);
     assert(c.read === 3 && c.organism === 3 && c.workspace === 3, `after B's refused archive: ${JSON.stringify(c)}`);
 });

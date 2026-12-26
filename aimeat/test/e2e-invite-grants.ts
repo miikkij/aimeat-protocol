@@ -70,11 +70,11 @@ await test('A creates an invite_only organism with two workspaces', async () => 
             visibility: 'private',
         }),
     });
-    assert(reg.status === 200 || reg.status === 201, `registry ${reg.status}`);
+    assert(reg.status === 201, `registry ${reg.status}`);
     for (const ws of [WS1, WS2]) {
         const manifest = { manifestVersion: '1.0', id: orgId, name: ws, kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] };
         const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.w.${ws}.meta.manifest`, value: manifest, visibility: 'private' }) });
-        assert(mr.status === 200 || mr.status === 201, `manifest ${ws} ${mr.status}`);
+        assert(mr.status === 201, `manifest ${ws} ${mr.status}`);
     }
 });
 

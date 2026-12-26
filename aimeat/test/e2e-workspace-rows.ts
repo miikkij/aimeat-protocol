@@ -34,7 +34,7 @@
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 /** An owner with a token. Two of them, because half of what this suite proves is the boundary. */
 async function setupOwner(label: string) {
@@ -86,7 +86,7 @@ await test('Setup: two owners, an organism, and a workspace with a row space', a
         method: 'POST', headers: authA(),
         body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }),
     });
-    assert(m.status === 200 || m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body)}`);
+    assert(m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body)}`);
 });
 
 // ── The manifest gate ────────────────────────────────────────────────────────
@@ -239,7 +239,7 @@ await test('the workspace index shows the row space as a COUNT and never as rows
 
 await test('a stranger cannot read the rows', async () => {
     const r = await json(rowsUrl('mailmessage'), { headers: authB() });
-    assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}: ${JSON.stringify(r.body)}`);
+    expectHiddenFromOther(r, `expected a refusal, got ${r.status}: ${JSON.stringify(r.body)}`);
 });
 
 await test('a stranger cannot append rows', async () => {
@@ -247,7 +247,7 @@ await test('a stranger cannot append rows', async () => {
         method: 'POST', headers: authB(),
         body: JSON.stringify({ body: { contactRef: 'c-9', subject: 'intrusion' } }),
     });
-    assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}: ${JSON.stringify(r.body)}`);
+    expectHiddenFromOther(r, `expected a refusal, got ${r.status}: ${JSON.stringify(r.body)}`);
     const s = await json(`/v1/organisms/${orgId}/workspace/rows/mailmessage/stats?ws=${WS}`, { headers: authA() });
     assert(s.body.data.stats.rows === 31, `nothing was written: ${s.body.data.stats.rows}`);
 });
@@ -431,7 +431,7 @@ await test('a write past the organism row quota is refused, and none of its rows
             method: 'POST', headers: authA(),
             body: JSON.stringify({ key: `organism.${orgId}.w.${otherWs}.meta.manifest`, value: manifest, visibility: 'private' }),
         });
-        assert(m.status === 200 || m.status === 201, `second workspace manifest ${m.status}: ${JSON.stringify(m.body)}`);
+        assert(m.status === 201, `second workspace manifest ${m.status}: ${JSON.stringify(m.body)}`);
         const elsewhere = await json(`/v1/organisms/${orgId}/workspace/rows/mailmessage?ws=${otherWs}`, {
             method: 'POST', headers: authA(), body: JSON.stringify({ rows: [big(5)] }),
         });
@@ -681,7 +681,7 @@ await test('COL-09 setup: the creator declares a member-writable memory space an
         ],
     };
     const m = await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: ledgerKey(), value: manifest, visibility: 'private' }) });
-    assert(m.status === 200 || m.status === 201, `the creator's manifest ${m.status}: ${JSON.stringify(m.body.error)}`);
+    assert(m.status === 200, `the creator's manifest ${m.status}: ${JSON.stringify(m.body.error)}`);
     for (const rowId of ['role-1', 'role-2', 'role-3']) {
         const r = await json(`/v1/organisms/${org2}/workspace/rows/log?ws=${WS2}`, {
             method: 'POST', headers: authA(), body: JSON.stringify({ row_id: rowId, body: { account: 'a-1', amount: 1 } }),
@@ -717,7 +717,7 @@ await test('COL-09: a CONTRIBUTOR makes both, in person', async () => {
     const g = await setRole('contributor');
     assert(g.status === 200 && g.body.data.role === 'contributor', `grant contributor ${g.status}: ${JSON.stringify(g.body)}`);
     const wr = await noteWrite(authB(), 'n-contrib');
-    assert(wr.status === 200 || wr.status === 201, `a contributor was refused the content write: ${wr.status} ${JSON.stringify(wr.body.error)}`);
+    assert(wr.status === 201, `a contributor was refused the content write: ${wr.status} ${JSON.stringify(wr.body.error)}`);
     const del = await logRowDelete(authB(), 'role-3');
     assert(del.status === 200, `a contributor was refused the row delete: ${del.status} ${JSON.stringify(del.body.error)}`);
     const note = await json(`/v1/memory/${encodeURIComponent(notesKey('n-contrib'))}`, { headers: authB() });

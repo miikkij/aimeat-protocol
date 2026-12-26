@@ -99,7 +99,7 @@ await test('The manifest name set on the first piece survived the appends', asyn
 
 await test('Publishing the draft makes the assembled app live', async () => {
     const { status, body } = await json(`/v1/apps/${ownerAName}/${APP}/publish-draft`, aAuthed({ method: 'POST' }));
-    assert(status === 200 || status === 201, `publish status ${status}: ${JSON.stringify(body)}`);
+    assert(status === 201, `publish status ${status}: ${JSON.stringify(body)}`);
     const live = await raw(`/v1/apps/${ownerAName}/${APP}?mode=inline`);
     assert(live.status === 200, `live fetch status ${live.status}`);
     assert(live.text.includes('<canvas id="board">'), 'the middle piece is in the live app');
@@ -177,7 +177,7 @@ await test('A template that does not ship, a template beside a source app, and a
     const both = await json(`/v1/apps/${ownerAName}/${FORK}/draft/seed`, aAuthed({ method: 'POST', body: JSON.stringify({ template: 'genre-workbench', from_filename: APP }) }));
     assert(both.status === 400 && both.body.error?.code === 'INVALID_INPUT', `two sources are refused: ${both.status} ${both.body.error?.code}`);
     const other = await json(`/v1/apps/${ownerAName}/${FORK}/draft/seed`, bAuthed({ method: 'POST', body: JSON.stringify({ template: 'genre-workbench' }) }));
-    assert(other.status === 403 || other.status === 404, `owner B may not seed owner A's draft: ${other.status}`);
+    assert(other.status === 403, `owner B may not seed owner A's draft: ${other.status}`);
 });
 
 // ── Phase 3: the refusals ──
@@ -315,7 +315,7 @@ await test('An oversized append leaves the previous content intact', async () =>
     await write(ownerAName, APP, { content: 'KEEP ME', mode: 'replace' }, aAuthed);
     // The node default is 5 MB; 6 MB of text is over it on any sane configuration.
     const { status } = await write(ownerAName, APP, { content: 'x'.repeat(6 * 1024 * 1024) }, aAuthed);
-    assert(status === 413 || status === 400, `oversized append is refused, got ${status}`);
+    assert(status === 413, `oversized append is refused, got ${status}`);
 
     const after = await json(`/v1/apps/${ownerAName}/${APP}/draft`, aAuthed());
     const text = Buffer.from(after.body.data.content, 'base64').toString('utf8');

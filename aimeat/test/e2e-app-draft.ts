@@ -204,7 +204,7 @@ await test('Owner B\'s preview token on owner A\'s app URL is refused (403 TOKEN
     const save = await json(`/v1/apps/${ownerBName}/${APP}/draft`, bAuthed({
         method: 'PUT', body: JSON.stringify({ content: b64('<h1>B OWN DRAFT</h1>') }),
     }));
-    assert(save.status === 200 || save.status === 201, `B saves its own draft: ${save.status} ${JSON.stringify(save.body?.error)}`);
+    assert(save.status === 200, `B saves its own draft: ${save.status} ${JSON.stringify(save.body?.error)}`);
     const tok = await json(`/v1/apps/${ownerBName}/${APP}/draft/preview-token`, bAuthed({ method: 'POST' }));
     assert(tok.status === 200, `B's own preview-token: ${tok.status}`);
     const onB = await raw(`/v1/apps/${ownerBName}/${APP}?mode=inline&preview=${encodeURIComponent(tok.body.data.token)}`);

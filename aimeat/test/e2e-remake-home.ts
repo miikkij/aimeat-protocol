@@ -879,7 +879,7 @@ await test('E11: emptying the mailbox closes the door again', async () => {
     assert(messages.length > 0, 'precondition: there is mail to clear');
     for (const m of messages) {
         const del = await json(`/v1/messages/${encodeURIComponent(m.id)}`, auth(tokenAgentOwner, { method: 'DELETE' }));
-        assert(del.status === 200 || del.status === 204, `delete ${m.id}: ${del.status}`);
+        assert(del.status === 200, `delete ${m.id}: ${del.status}`);
     }
 
     const { body } = await json('/v1/home/state', auth(tokenAgentOwner));

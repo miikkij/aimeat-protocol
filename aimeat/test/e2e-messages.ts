@@ -447,7 +447,7 @@ await test('20c. overview?compact=true cuts the last message to a preview and ea
 
 await test('21. /v1/messages/overview requires an owner session (agent/anon rejected)', async () => {
     const anon = await json('/v1/messages/overview');
-    assert(anon.status === 401 || anon.status === 403, `anon overview should be 401/403, got ${anon.status}`);
+    assert(anon.status === 401, `anon overview should be 401, got ${anon.status}`);
 });
 
 // ─── support@operators: a named address that reaches whoever runs the node ───

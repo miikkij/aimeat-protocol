@@ -53,7 +53,7 @@ function topic(title: string, opts: { markdown?: string; place?: string | null; 
 }
 async function writeTopic(owner: RegisteredOwner, slug: string, value: unknown): Promise<void> {
   const r = await call('/v1/memory', owner.token, { body: { key: `handover.${slug}`, value, visibility: 'owner' } });
-  assert(r.status === 201 || r.status === 200, `topic ${slug}: ${r.status} ${short(r.body)}`);
+  assert(r.status === 201, `topic ${slug}: ${r.status} ${short(r.body)}`);
 }
 const decide = (owner: { token: string }, slug: string, body: Record<string, unknown>) =>
   call(`/v1/handover/topics/${slug}/decide`, owner.token, { body });
@@ -88,7 +88,7 @@ await test('Setup: an operator; bob leads an organism with alice and dave as mem
   await writeTopic(alice, 'reminders', topic('Payment reminders', { markdown: `Reminders go out on Fridays. ${DRAFT_WORD}`, place: orgId }));
   await writeTopic(alice, 'private', topic('My own notes', { markdown: `Not for the team. ${DRAFT_WORD}` }));
   const plain = await call('/v1/memory', alice.token, { body: { key: 'notes.plain', value: { text: `an ordinary note ${PLAIN_WORD}` }, visibility: 'private' } });
-  assert(plain.status === 201 || plain.status === 200, `a plain record: ${plain.status}`);
+  assert(plain.status === 201, `a plain record: ${plain.status}`);
 });
 
 await test('1. alice lists her topics with the places she can hand over to, and the counts', async () => {
@@ -229,7 +229,7 @@ await test('11b. A topic handed over to a place deleted since reads "handed over
 
 await test('12. After alice\'s account is erased the document stays with the team, and her line says the account is gone', async () => {
   const del = await call(`/v1/owners/${alice.name}`, alice.token, { method: 'DELETE' });
-  assert(del.status === 200 || del.status === 202, `erase: ${del.status} ${short(del.body)}`);
+  assert(del.status === 200, `erase: ${del.status} ${short(del.body)}`);
   const r = await call(`/v1/organisms/${orgId}/handover`, bob.token);
   assert(r.status === 200, `lead's read: ${r.status} ${short(r.body)}`);
   assert((r.body.data.documents as any[]).some(x => x.id === docId), `the document stays: ${short(r.body.data.documents)}`);

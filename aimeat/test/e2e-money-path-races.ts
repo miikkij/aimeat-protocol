@@ -123,7 +123,9 @@ await test('Wrong passwords sent at the same moment lock the account, and the ri
     const guesses = config.passwordLockoutAttempts + 2;
     const wrong = await Promise.all(Array.from({ length: guesses }, (_, i) =>
         json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: victim.name, password: `Wrong-guess-${i}-2026` }) })));
-    assert(wrong.every(r => r.status === 401 || r.status === 429), `every guess is refused: ${JSON.stringify(wrong.map(r => r.status))}`);
+    const compared = wrong.filter(r => r.status === 401).length;
+    const locked = wrong.filter(r => r.status === 429 && r.body.error?.code === 'PASSWORD_LOCKED').length;
+    assert(compared === config.passwordLockoutAttempts && locked === guesses - compared, `the limit's guesses are compared and the rest meet the lock: ${JSON.stringify(wrong.map(r => r.status))}`);
     const right = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: victim.name, password: victim.password }) });
     assert(right.status === 429 && right.body.error?.code === 'PASSWORD_LOCKED',
         `${guesses} wrong guesses at once lock the account as ${config.passwordLockoutAttempts} one by one do: ${right.status} ${JSON.stringify(right.body.error ?? right.body.data?.token?.slice(0, 8))}`);
@@ -343,7 +345,7 @@ await test('The node\'s own UCP records do not count against the seller\'s memor
     config.memoryMaxKeysPerAgent = all - ucp - notices + 1;   // room for one key of the owner's own
     try {
         const w = await json('/v1/memory', { method: 'POST', headers: auth(shop.token), body: JSON.stringify({ key: `notes.races${stamp}`, value: { a: 1 } }) });
-        assert(w.status === 200 || w.status === 201, `the owner's own write was refused: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `the owner's own write was refused: ${w.status} ${JSON.stringify(w.body?.error)}`);
         // That write used the one free key, so the next new key is past the ceiling and refused.
         const over = await json('/v1/memory', { method: 'POST', headers: auth(shop.token), body: JSON.stringify({ key: `notes.races${stamp}b`, value: { a: 2 } }) });
         assert(over.status === 413 && over.body?.error?.code === 'QUOTA_EXCEEDED', `a key past the ceiling: ${over.status} ${JSON.stringify(over.body?.error)}`);
@@ -365,7 +367,7 @@ await test('A subscription cancelled while its renewal is charging stays cancell
     });
     const scripts = { plans: `export default async function(ctx){ await ctx.memory.set('subscription.plans', { plans: [{ id: 'monthly', title: 'Monthly', amount: 3990000, currency: 'EUR', period_days: 30 }] }); return { ok: true }; }` };
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(shop.token), body: JSON.stringify({ manifest, scripts }) });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(shop.token) })).status === 200, 'activate');
     const plans = await json(`/v1/ext/${EXT}/plans`, { method: 'POST', headers: auth(shop.token), body: '{}' });
     assert(plans.status === 200, `plans ${plans.status}: ${JSON.stringify(plans.body?.error)}`);

@@ -90,7 +90,7 @@ await test('Setup: an owner with a stored file, a second owner, and the extensio
   });
   assert(put.status === 201, `storage ${put.status}: ${JSON.stringify(put.body?.error)}`);
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: manifest(EXT), scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(owner.token) });
   assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
 });

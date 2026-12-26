@@ -140,7 +140,7 @@ await test('An app that loads it is counted, and named', async () => {
             manifest: { name: 'Cortex Reader' },
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body.error)}`);
+    assert(pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body.error)}`);
 
     const { body } = await json('/v1/cortex', { headers: auth(operatorToken) });
     const row = cortexOf(body);

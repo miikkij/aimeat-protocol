@@ -60,7 +60,7 @@ const bigJson = '<script type="application/json" id="campaign">' + JSON.stringif
 
     await test('a page with 160 kB of JSON data inside it publishes with the inline-assets-and-data warning', async () => {
         const r = await publish(`inline${Date.now()}.html`, gamePage('inline.html', BASE_LIB, bigJson));
-        assert(r.status === 201 || r.status === 200, `publish should succeed: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `publish should succeed: ${r.status} ${JSON.stringify(r.body?.error)}`);
         const h = hints(r, 'inline-assets-and-data');
         assert(h.length === 1, `expected the inline-assets-and-data hint: ${JSON.stringify(r.body?.data?.app_hints)}`);
         assert(String(h[0].message).includes('AIMEAT.assets.upload'), 'the hint must say where the content goes');
@@ -68,13 +68,13 @@ const bigJson = '<script type="application/json" id="campaign">' + JSON.stringif
 
     await test('the same page with its data moved out publishes without it', async () => {
         const r = await publish(`outside${Date.now()}.html`, gamePage('outside.html', BASE_LIB, ''));
-        assert(r.status === 201 || r.status === 200, `publish should succeed: ${r.status}`);
+        assert(r.status === 201, `publish should succeed: ${r.status}`);
         assert(hints(r, 'inline-assets-and-data').length === 0, `a page with no inline data must not warn: ${JSON.stringify(r.body?.data?.app_hints)}`);
     });
 
     await test('a game on the bare Phaser engine publishes with the game-without-phaser-base warning', async () => {
         const r = await publish(`bare${Date.now()}.html`, gamePage('bare.html', BARE_ENGINE, ''));
-        assert(r.status === 201 || r.status === 200, `publish should succeed: ${r.status}`);
+        assert(r.status === 201, `publish should succeed: ${r.status}`);
         const h = hints(r, 'game-without-phaser-base');
         assert(h.length === 1, `expected the game-without-phaser-base hint: ${JSON.stringify(r.body?.data?.app_hints)}`);
         assert(String(h[0].message).includes('/v1/libs/aimeat-phaser.js'), 'the hint must name the base');
@@ -92,7 +92,7 @@ const bigJson = '<script type="application/json" id="campaign">' + JSON.stringif
 
     await test('a manifest the publisher wrote public is read with no credential, where every player\'s load() reads it', async () => {
         const w = await write('stars.assets', 'public');
-        assert(w.status === 200 || w.status === 201, `write should succeed: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `write should succeed: ${w.status} ${JSON.stringify(w.body?.error)}`);
         const r = await json(`/v1/memory/${encodeURIComponent(o.ghii)}/stars.assets?soft=1`);
         assert(r.status === 200 && r.body?.ok, `anonymous read failed: ${r.status}`);
         assert(r.body?.data?.value?.data?.campaign?.file === manifest.data.campaign.file, `the manifest must come back whole: ${JSON.stringify(r.body?.data)}`);

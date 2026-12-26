@@ -128,7 +128,7 @@ async function sendDm(fromToken: string, toGhii: string, body: string): Promise<
         method: 'POST', headers: { Authorization: `Bearer ${fromToken}` },
         body: JSON.stringify({ to: toGhii, body }),
     });
-    assert(r.status === 201 || r.status === 200, `send ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `send ${r.status}: ${JSON.stringify(r.body)}`);
     const id = r.body?.data?.message?.id ?? r.body?.data?.id;
     assert(typeof id === 'string', `sent message id (${JSON.stringify(r.body)})`);
     return id;

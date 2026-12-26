@@ -45,7 +45,7 @@ await test('setup: one tool sold only through pricesMoney (USD), one sold in EUR
     const pub = await json('/v1/apps', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({
         filename: APP, name: 'Money shop', description: 'money-prices e2e',
         content: Buffer.from('<!doctype html><title>shop</title><p>shop', 'utf8').toString('base64') }) });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const put = await json('/v1/memory', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({
         key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools: [
             { name: 'usdonly', description: 'sold only through pricesMoney', action_id: 'ext:mpnone:run', inputSchema: schema,
@@ -54,7 +54,7 @@ await test('setup: one tool sold only through pricesMoney (USD), one sold in EUR
               priceMoney: { amount: 100000, currency: 'EUR' },
               pricesMoney: [{ amount: 100000, currency: 'EUR' }, { amount: 120000, currency: 'USD' }] },
         ] } }) });
-    assert(put.status === 200 || put.status === 201, `manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 201, `manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
 });
 
 await test('the catalog lists the pricesMoney-only tool with its USD price, and the dual tool with both', async () => {

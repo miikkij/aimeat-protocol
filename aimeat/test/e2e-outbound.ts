@@ -328,7 +328,7 @@ await test('9. a template substitutes {{variables}}', async () => {
     method: 'POST', headers: authed(A.token),
     body: JSON.stringify({ key: 'outbound.template.tervehdys', value: { subject: 'Hei {{nimi}}!', body: 'Kiitos {{nimi}}, tilauksesi {{numero}} on valmis.' }, visibility: 'private' }),
   });
-  assert(tpl.status === 200 || tpl.status === 201, `template write failed: ${tpl.status}`);
+  assert(tpl.status === 201, `template write failed: ${tpl.status}`);
   const r = await json('/v1/outbound/send', {
     method: 'POST', headers: authed(A.token),
     body: JSON.stringify({ contact_id: ghiiContactId, kind: 'transactional', template_id: 'tervehdys', variables: { nimi: 'Vastaanottaja', numero: 'T-42' } }),
@@ -606,7 +606,7 @@ await test('15g. themes are listed already validated, and a bad one never reache
       visibility: 'private',
     }),
   });
-  assert(stored.status === 200 || stored.status === 201, `theme write failed: ${stored.status}`);
+  assert(stored.status === 201, `theme write failed: ${stored.status}`);
 
   const after = await json('/v1/outbound/themes', { headers: authed(B.token) });
   const house = (after.body.data.themes as { id: string; source: string; ok: boolean; tokens: Record<string, string>; problems: { field: string }[] }[])
@@ -685,7 +685,7 @@ await test('16c. the sender record is read back validated, is each owner\'s own,
     method: 'POST', headers: authed(B.token),
     body: JSON.stringify({ key: 'outbound.sender', visibility: 'private', value: { legal_name: 'Toinen Oy', privacy_url: 'javascript:alert(1)' } }),
   });
-  assert(write.status === 200 || write.status === 201, `record write: ${write.status}`);
+  assert(write.status === 201, `record write: ${write.status}`);
   const read = await json('/v1/outbound/sender', { headers: authed(B.token) });
   assert(read.status === 200 && read.body.data.found === true && read.body.data.ok === false, `read: ${JSON.stringify(read.body)}`);
   assert(read.body.data.sender.legal_name === 'Toinen Oy' && read.body.data.sender.privacy_url === undefined,
@@ -698,7 +698,7 @@ await test('16c. the sender record is read back validated, is each owner\'s own,
   const narrow = await json('/v1/outbound/sender', { headers: authed(narrowAgentToken) });
   assert(narrow.status === 403, `an agent without outbound:send: expected 403, got ${narrow.status}`);
   const clean = await json('/v1/memory/outbound.sender', { method: 'DELETE', headers: authed(B.token) });
-  assert(clean.status === 200 || clean.status === 204, `cleanup: ${clean.status}`);
+  assert(clean.status === 200, `cleanup: ${clean.status}`);
 });
 
 await test('16d. a lead image without alt text, or not on https, is refused before anything is logged', async () => {
@@ -885,7 +885,7 @@ await test('D9. a sent message carries only the sender\'s own record, and an age
   const cid = contact.body.data.contact.id as string;
   const mint = async (token: string, content: string) => {
     const r = await json('/v1/provenance', { method: 'POST', headers: authed(token), body: JSON.stringify({ level: 'ai-generated', humanInvolvement: 'none', content }) });
-    assert(r.status === 201 || r.status === 200, `mint: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `mint: ${r.status} ${JSON.stringify(r.body?.error)}`);
     return r.body.data.id as string;
   };
   const send = (token: string, subject: string, disclosure: unknown) => json('/v1/outbound/send', {

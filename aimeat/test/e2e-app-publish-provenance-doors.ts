@@ -148,7 +148,7 @@ async function main() {
         agentGaii = t.body.gaii;
 
         const start = await json(`/v1/agents/${encodeURIComponent(agentName)}/onboarding/start`, { method: 'POST', headers: auth(agentToken) });
-        assert(start.status === 200 || start.status === 201, `onboarding start: ${start.status} ${JSON.stringify(start.body.error ?? '')}`);
+        assert(start.status === 200, `onboarding start: ${start.status} ${JSON.stringify(start.body.error ?? '')}`);
         const step = await json(`/v1/agents/${encodeURIComponent(agentName)}/onboarding/step/identify_platform`, {
             method: 'POST', headers: auth(agentToken),
             body: JSON.stringify({ platform: 'claude-code', model: AGENT_MODEL }),
@@ -201,7 +201,7 @@ async function main() {
                 name: 'Inline door', description: 'Declared inline.', ai_provenance: DECLARATION,
             }),
         });
-        assert(r.status === 200 || r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
         const { prov } = await storedRecord(inlineFile);
         assertDeclarationSurvived(prov, 'inline');
         // A declaration that names its model earns no hint about the model.
@@ -222,7 +222,7 @@ async function main() {
                 ai_provenance: { level: 'ai-generated', provider: 'openai' },
             }),
         });
-        assert(r.status === 200 || r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
         const hints = ((r.body.data?.app_hints ?? []) as any[]).filter(h => h.pitfall === 'provenance-without-model');
         assert(hints.length === 1, `expected one provenance-without-model hint, got ${JSON.stringify(r.body.data?.app_hints)}`);
         assert(hints[0].message.includes('"openai"') && hints[0].message.includes('ai_provenance.model'),
@@ -244,7 +244,7 @@ async function main() {
                 ai_provenance: { level: 'original' },
             }),
         });
-        assert(r.status === 200 || r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
         const hints = ((r.body.data?.app_hints ?? []) as any[]).filter(h => h.pitfall === 'provenance-without-model');
         assert(hints.length === 0, `no model was involved, so no model is asked for: ${JSON.stringify(hints)}`);
     });
@@ -260,13 +260,13 @@ async function main() {
                 name: 'Draft door', description: 'Declared at promotion.',
             }),
         });
-        assert(save.status === 200 || save.status === 201, `draft save: ${save.status} ${JSON.stringify(save.body)}`);
+        assert(save.status === 200, `draft save: ${save.status} ${JSON.stringify(save.body)}`);
 
         const pub = await json(`/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(draftFile)}/publish-draft`, {
             method: 'POST', headers: auth(ownerToken),
             body: JSON.stringify({ ai_provenance: DECLARATION }),
         });
-        assert(pub.status === 201 || pub.status === 200, `publish-draft: ${pub.status} ${JSON.stringify(pub.body)}`);
+        assert(pub.status === 201, `publish-draft: ${pub.status} ${JSON.stringify(pub.body)}`);
         const { prov } = await storedRecord(draftFile);
         assertDeclarationSurvived(prov, 'publish-draft');
     });
@@ -334,7 +334,7 @@ async function main() {
                 name: 'States public interest', description: 'Declares it.', ai_provenance: UNREVIEWED,
             }),
         });
-        assert(r.status === 200 || r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const { prov } = await storedRecord(f);
         const d = prov?.record?.disclosure;
         assert(d?.reason === 'art50_4_public_interest',
@@ -351,7 +351,7 @@ async function main() {
                 name: 'States nothing', description: 'No posture meta.', ai_provenance: UNREVIEWED,
             }),
         });
-        assert(r.status === 200 || r.status === 201, `publish ${r.status}`);
+        assert(r.status === 201, `publish ${r.status}`);
         const { prov } = await storedRecord(f);
         const d = prov?.record?.disclosure;
         assert(d?.reason === 'art50_4_precautionary',
@@ -524,7 +524,7 @@ async function main() {
             // opening it asks (E2E audit M093); this case is about the record the fork carries.
             method: 'POST', headers: auth(otherToken), body: JSON.stringify({ new_filename: 'forked-private.html', access_code: 'forkcode123' }),
         });
-        assert(fork.status === 200 || fork.status === 201, `fork: ${fork.status} ${JSON.stringify(fork.body?.error)}`);
+        assert(fork.status === 201, `fork: ${fork.status} ${JSON.stringify(fork.body?.error)}`);
         const forked = await json(`/v1/apps/${encodeURIComponent(other)}/forked-private.html/versions`);
         const forkProv = forked.body.meta?.provenance;
         assert(!!forkProv?.id && forkProv.id !== sourceId, `the fork carries its own record: ${JSON.stringify(forkProv?.id)} vs ${sourceId}`);

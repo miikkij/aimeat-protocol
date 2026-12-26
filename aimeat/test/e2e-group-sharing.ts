@@ -279,7 +279,7 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` },
             body: JSON.stringify({ identifier: C.ghii, identifier_type: 'ghii', permissions: { read: true, write: false } }),
         });
-        assert(add.status === 200 || add.status === 201, `add C to group 2: ${add.status}`);
+        assert(add.status === 201, `add C to group 2: ${add.status}`);
         const r = await readForeign(C.agentToken, A.ghii, MOVED);
         assert(gotValue(r), `C reads the moved record: ${r.status} ${JSON.stringify(r.body?.error)}`);
     });
@@ -328,7 +328,7 @@ async function main() {
     for (const p of [A, B, C]) {
         await test(`cascade-delete ${p.name}`, async () => {
             const d = await json(`/v1/owners/${p.name}`, { method: 'DELETE', headers: { Authorization: `Bearer ${p.ownerToken}` } });
-            assert(d.status === 200 || d.status === 204, `delete ${p.name}: ${d.status}`);
+            assert(d.status === 200, `delete ${p.name}: ${d.status}`);
         });
     }
 

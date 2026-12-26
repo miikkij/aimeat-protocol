@@ -66,7 +66,7 @@ async function publish(file: string, html: string, extra: Record<string, unknown
         method: 'POST',
         body: JSON.stringify({ filename: file, content: b64(html), name: 'News App', description: 'an app with news', category: 'utility', ...extra }),
     }));
-    assert(r.status === 201 || r.status === 200, `publish ${file} ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `publish ${file} ${r.status}: ${JSON.stringify(r.body)}`);
     return r;
 }
 
@@ -157,7 +157,7 @@ await test('The news: anyone gets the version, only a builder gets the draft', a
 
 await test('Another account cannot write a notice on the owner\'s draft', async () => {
     const r = await saveDraft(strangerTok, { notice: 'Written by a stranger.' });
-    assert(r.status === 403 || r.status === 401, `a stranger's draft write answered ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 403, `a stranger's draft write answered ${r.status}: ${JSON.stringify(r.body)}`);
     const own = await news(ownerTok);
     assert(own.body.data.draft?.notice?.text === NOTICE, `the owner's notice changed: ${JSON.stringify(own.body.data.draft)}`);
 });
@@ -223,7 +223,7 @@ await test('Promoting the draft without a roadmap line makes the notice that lin
     const s = await saveDraft(ownerTok, { notice: NOTICE });
     assert(s.status === 200, `draft ${s.status}`);
     const p = await json(`/v1/apps/${ownerName}/${FILE}/publish-draft`, auth(ownerTok, { method: 'POST', body: '{}' }));
-    assert(p.status === 200 || p.status === 201, `publish-draft ${p.status}: ${JSON.stringify(p.body)}`);
+    assert(p.status === 201, `publish-draft ${p.status}: ${JSON.stringify(p.body)}`);
     const n = await news();
     assert(n.body.data.version === 3, `version ${n.body.data.version}`);
     assert(n.body.data.changes[0]?.what === NOTICE && n.body.data.changes[0]?.version === 3, `changes ${JSON.stringify(n.body.data.changes)}`);

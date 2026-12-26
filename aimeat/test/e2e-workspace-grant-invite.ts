@@ -53,7 +53,7 @@ await test('Setup: four owners; alice makes an invite-only organism and a worksp
     orgId = o.body.data.organism.id;
     const w = await post(alice.token, `/v1/organisms/${orgId}/workspaces`, { name: 'Table', manifest: MANIFEST('Table'), schemas: SCHEMAS });
     ws1 = w.body.data?.ws;
-    assert((w.status === 200 || w.status === 201) && !!ws1, `workspace ${w.status}: ${JSON.stringify(w.body.error ?? w.body.data)}`);
+    assert((w.status === 201) && !!ws1, `workspace ${w.status}: ${JSON.stringify(w.body.error ?? w.body.data)}`);
 });
 
 await test('1. A grant to an account outside the organism invites it and says so', async () => {
@@ -68,7 +68,7 @@ await test('1. A grant to an account outside the organism invites it and says so
 
 await test('2. Before he accepts, bob still reads nothing', async () => {
     const r = await json(`/v1/organisms/${orgId}/workspace?ws=${ws1}`, { headers: auth(bob.token) });
-    assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}`);
+    assert(r.status === 403, `expected a refusal, got ${r.status}`);
 });
 
 await test('3. A second grant says the invitation is pending and sends no second one', async () => {
@@ -95,7 +95,7 @@ await test('6. A workspace creator who is not an organism admin cannot invite: n
     assert(add.status === 201, `direct add ${add.status}: ${JSON.stringify(add.body.error)}`);
     const w = await post(carol.token, `/v1/organisms/${orgId}/workspaces`, { name: 'Carol', manifest: MANIFEST('Carol'), schemas: SCHEMAS });
     ws2 = w.body.data?.ws;
-    assert((w.status === 200 || w.status === 201) && !!ws2, `carol's workspace ${w.status}: ${JSON.stringify(w.body.error ?? w.body.data)}`);
+    assert((w.status === 201) && !!ws2, `carol's workspace ${w.status}: ${JSON.stringify(w.body.error ?? w.body.data)}`);
     const g = await post(carol.token, `/v1/organisms/${orgId}/workspace-access/grant`, { ws: ws2, grantee: dave.name, role: 'viewer' });
     assert(g.status === 200 && g.body.data.organism_member === false && g.body.data.invitation === 'needs_admin', `standing: ${JSON.stringify(g.body)}`);
     assert((await invitationsFor(dave.token)) === 0, 'dave got no organism invitation');

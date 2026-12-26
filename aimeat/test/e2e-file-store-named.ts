@@ -212,7 +212,7 @@ async function main() {
             const chunk = await fetch(`${BASE}/v1/storage/upload/${id}/0`, { method: 'PUT', headers: { Authorization: `Bearer ${A.token}`, 'Content-Type': 'application/octet-stream' }, body: 'chunked to archive' });
             assert(chunk.status === 200, `chunk ${chunk.status}`);
             const done = await call(`/v1/storage/upload/${id}/complete`, { token: A.token, body: {} });
-            assert(done.status === 201 || done.status === 200, `complete ${done.status} ${JSON.stringify(done.body)}`);
+            assert(done.status === 201, `complete ${done.status} ${JSON.stringify(done.body)}`);
             assert(holding(ARCHIVE_BUCKET, 'chunked to archive').length === 1, 'the chunked file is not in the archive bucket');
             const badInit = await call('/v1/storage/upload/init', { token: B.token, body: { key: 'b/c.txt', mime_type: 'text/plain', chunk_size: 1024, total_chunks: 1, store: 'own:none' } });
             assert(badInit.status === 404 && badInit.body.error?.code === 'UNKNOWN_STORE', `chunked init with an unknown store ${badInit.status}`);

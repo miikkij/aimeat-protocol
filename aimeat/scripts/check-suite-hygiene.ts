@@ -17,11 +17,12 @@
  *                   any status; expectRefusal() in the harness holds both
  *     eitherStatus  an assertion that takes two statuses for one call (`s === 200 || s === 201`), so the
  *                   answer can change from one to the other and nothing turns red. ESLint warned of
- *                   it from 2026-08-15, and with nothing holding the number it went from 373 to over 1000
+ *                   it from 2026-08-15, and with nothing holding the number it went from 373 to over 1000;
+ *                   each was replaced by the status the node answers on 2026-12-26, and no suite has one
  *     hollowReturn  a conditional `return` in a test body that asserts nothing and skips an assertion
  *                   after it: the run counts the test as passed. skip('why') counts it as skipped
  *     looseOutcome  an assertion that holds for a success and a refusal alike, or always
- *                   (scripts/lib/hollow-tests.ts reads both from the syntax tree)
+ *                   (scripts/lib/hollow-tests.ts reads these three from the syntax tree)
  *     lines         lines past 800 after the leading header (the limit src/ has; the lint rule is off
  *                   for test/, so this is where it is held)
  *     lintErrors    ESLint errors (`pnpm lint:tests`), which no hook, gate or CI step read before
@@ -39,6 +40,7 @@
  *   cd aimeat && pnpm check:suite-hygiene --update    # lower the baseline where counts fell
  *   cd aimeat && pnpm check:suite-hygiene --no-lint   # skip ESLint (about 100 s cold)
  * @version-history
+ *   v1.4.0 -- 2026-12-26 -- eitherStatus is read from the syntax tree, and the baseline holds none.
  *   v1.3.0 -- 2026-12-25 -- ownHarness reads what a suite defines: an import of one helper from the harness hid an own test().
  *   v1.2.0 -- 2026-12-25 -- eitherStatus, seeded with the counts of the day.
  *   v1.1.0 -- 2026-12-25 -- hollowReturn and looseOutcome, with no suite in the baseline.
@@ -63,8 +65,6 @@ const OWN_HARNESS = /^[ \t]*(?:export\s+)?(?:(?:async\s+)?function\s+(?:test|ass
 // the August audit's part E (2026-11-15) found both shapes still open.
 const LOOSE_STATUS = /assert\(\s*[\w.?!]+\.status\s*(?:!==?\s*\d{3}\b|>=?\s*400\b)/g;
 const LOOSE_CODE = /\?\.code\s*!==?\s*['"`]/g;
-// Two statuses of the same call: the back-reference keeps two different calls out.
-const EITHER_STATUS = /assert\(\s*([\w.?!]+)\s*===\s*\d{3}\s*\|\|\s*\1\s*===\s*\d{3}\b/g;
 const MAX_LINES = 800;
 
 /** Lines after the leading header comment, the way aimeat/max-file-lines counts them in src/. */
@@ -84,8 +84,6 @@ export function suiteCounts(text: string, hollow: HollowHit[] = hollowTests(text
     // a status check costs one entry in the baseline, never a refusal of new work.
     const loose = (text.match(LOOSE_STATUS)?.length ?? 0) + (text.match(LOOSE_CODE)?.length ?? 0);
     if (loose > 0) c.looseRefusal = loose;
-    const either = text.match(EITHER_STATUS)?.length ?? 0;
-    if (either > 0) c.eitherStatus = either;
     for (const h of hollow) c[h.kind] = (c[h.kind] ?? 0) + 1;
     const n = bodyLines(text);
     if (n > MAX_LINES) c.lines = n;

@@ -937,7 +937,7 @@ async function run(): Promise<void> {
             method: 'POST', headers: bearer(ownerToken),
             body: JSON.stringify({ filename: 'club.html', name: 'Club', description: 'invitations', content: Buffer.from('<!doctype html><title>club</title><p>hi', 'utf8').toString('base64') }),
         });
-        assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${short(pub.body)}`);
+        assert(pub.status === 201, `publish ${pub.status}: ${short(pub.body)}`);
         const da = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: 'inviter', owner: name }) });
         const v = await json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: da.body.data.user_code, action: 'approve', scopes: ['exchange:grant'], owner_token: ownerToken }) });
         assert(v.status === 200, `agent approve ${v.status}: ${short(v.body)}`);
@@ -1043,7 +1043,7 @@ async function run(): Promise<void> {
                 },
             }),
         });
-        assert(sender.status === 200 || sender.status === 201, `sender record ${sender.status}: ${short(sender.body)}`);
+        assert(sender.status === 201, `sender record ${sender.status}: ${short(sender.body)}`);
         const read = await json('/v1/outbound/sender', { headers: bearer(opToken) });
         assert(read.status === 200 && read.body.data.ok === true && read.body.data.sender?.legal_name === 'Uutiset Oy',
             `GET /v1/outbound/sender: ${read.status} ${short(read.body)}`);

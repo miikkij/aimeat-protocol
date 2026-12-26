@@ -822,14 +822,14 @@ await test('Cascade delete owner', async () => {
     const { status } = await json(`/v1/owners/${ownerName}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` },
     });
-    assert(status === 200 || status === 204, `status ${status}`);
+    assert(status === 200, `status ${status}`);
 });
 
 await test('Cascade delete provider owner', async () => {
     const { status } = await json(`/v1/owners/${provOwnerName}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${provOwnerToken}` },
     });
-    assert(status === 200 || status === 204, `status ${status}`);
+    assert(status === 200, `status ${status}`);
 });
 
 // ─── Summary ───

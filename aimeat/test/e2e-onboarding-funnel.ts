@@ -99,7 +99,7 @@ await test('Publishing an app activates the account with kind=app', async () => 
             mime_type: 'text/html', description: 'Funnel e2e fixture',
         }),
     }));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body)}`);
     const v = await waitForActivation(tokenApp);
     assert(!!v, 'activation marker must exist after a publish');
     assert(v.kind === 'app', `expected kind=app, got ${JSON.stringify(v.kind)}`);
@@ -116,7 +116,7 @@ await test('A SECOND publish does not move the marker (write-once)', async () =>
             mime_type: 'text/html', description: 'Second app',
         }),
     }));
-    assert(r.status === 201 || r.status === 200, `second publish ${r.status}`);
+    assert(r.status === 201, `second publish ${r.status}`);
     const moved = await changedWithin(tokenApp, before);
     assert(moved === null, `marker moved: ${JSON.stringify(before)} → ${JSON.stringify(moved)}`);
 });

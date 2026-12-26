@@ -422,10 +422,10 @@ try {
         const attach = await api('/v1/connections/attach', {
             bearer: mailbot.token, body: { provider: 'bluesky', fields: { identifier: 'tester.bsky.social', password: 'app-pw-1234' } },
         });
-        assert(attach.status === 201 || attach.status === 200, `attach bluesky: ${attach.status} ${JSON.stringify(attach.data?.error)}`);
+        assert(attach.status === 201, `attach bluesky: ${attach.status} ${JSON.stringify(attach.data?.error)}`);
         const bsky = attach.data.data.connection.id as string;
         const pub = await api('/v1/connections/publish', { bearer: mailbot.token, body: { connection_id: bsky, caption: `history probe ${stamp}` } });
-        assert(pub.status === 200 || pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.data?.error)}`);
+        assert(pub.status === 200, `publish: ${pub.status} ${JSON.stringify(pub.data?.error)}`);
         attemptId = pub.data.data.attempt.id as string;
         const r = await callTool(sMail, 'aimeat_connection_history', { limit: 10 });
         assert(!r.isError, `history refused: ${r.text}`);

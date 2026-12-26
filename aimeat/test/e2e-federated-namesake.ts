@@ -244,7 +244,7 @@ async function run() {
         const local = await json(path, as(bob.token));
         assert(local.status === 200, `a local account reads a members skill: ${local.status}`);
         const visitor = await json(path, as(fedToken));
-        assert(visitor.status === 404 || visitor.status === 403, `a visitor from another node read a members skill: ${visitor.status}`);
+        expectHiddenFromOther(visitor, `a visitor from another node read a members skill: ${visitor.status}`);
     });
 
     await test('A memory record for "members" is this node\'s accounts: the visitor gets the miss, a local account reads it', async () => {
@@ -260,7 +260,7 @@ async function run() {
         const local = await json(path, as(bob.token));
         assert(local.status === 200 && local.body.data?.value?.note === `members-${stamp}`, `a local account reads a members record: ${local.status}`);
         const visitor = await json(path, as(fedToken));
-        assert(visitor.status === 404 || visitor.status === 403, `a visitor from another node read a members record: ${visitor.status}`);
+        expectHiddenFromOther(visitor, `a visitor from another node read a members record: ${visitor.status}`);
         assert(!JSON.stringify(visitor.body ?? '').includes(`members-${stamp}`), 'the visitor was handed the members record value');
 
         // Kept: a public record still reads for the visitor, and a consent the owner gives the
@@ -779,7 +779,7 @@ spec:
                 mime_type: 'text/plain', visibility: 'private',
             }),
         }));
-        assert(stored.status === 200 || stored.status === 201, `storing the namesake's file: ${stored.status} ${JSON.stringify(stored.body?.error)}`);
+        assert(stored.status === 201, `storing the namesake's file: ${stored.status} ${JSON.stringify(stored.body?.error)}`);
         const hers = await json('/v1/memory/files?count=true', as(alice.token));
         assert(hers.body.data.count >= 1, `the namesake cannot see her own file: ${JSON.stringify(hers.body?.data)}`);
 

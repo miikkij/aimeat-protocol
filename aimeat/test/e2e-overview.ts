@@ -110,7 +110,7 @@ const overview = (tok: string, q = '') => json(`/v1/overview${q}`, { headers: au
         ws = made.body.data.ws;
         const html = Buffer.from('<!doctype html><html><head><meta charset="utf-8"><title>Mapped</title></head><body>m</body></html>').toString('base64');
         const app = await json('/v1/apps', { method: 'POST', headers: authA, body: JSON.stringify({ filename: 'mapped.html', content: html, description: 'An app for the overview suite.' }) });
-        assert(app.status === 201 || app.status === 200, `app ${app.status}: ${JSON.stringify(app.body?.error)}`);
+        assert(app.status === 201, `app ${app.status}: ${JSON.stringify(app.body?.error)}`);
         for (const n of ['one', 'two', 'three']) {
             const w = await json('/v1/memory', { method: 'POST', headers: auth(writer.token), body: JSON.stringify({ key: `organism.${orgId}.w.${ws}.shared.notes.${n}`, value: { title: n, markdown: n }, visibility: 'private' }) });
             assert(w.status === 201, `agent write ${n}: ${w.status} ${JSON.stringify(w.body?.error)}`);

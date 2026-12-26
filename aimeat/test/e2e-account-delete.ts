@@ -54,7 +54,7 @@ async function stillThere(who: RegisteredOwner, key: string): Promise<void> {
 }
 async function note(who: RegisteredOwner, key: string): Promise<void> {
   const r = await call('POST', '/v1/memory', who.token, { key, value: { text: 'mine' }, visibility: 'private' });
-  assert(r.status === 201 || r.status === 200, `record: ${r.status} ${short(r.body?.error)}`);
+  assert(r.status === 201, `record: ${r.status} ${short(r.body?.error)}`);
 }
 async function organism(by: RegisteredOwner, name: string, members: RegisteredOwner[]): Promise<string> {
   const r = await call('POST', '/v1/organisms', by.token, { name, description: 'a shared place', type: 'project', join_policy: 'open', visibility: 'public' });
@@ -62,7 +62,7 @@ async function organism(by: RegisteredOwner, name: string, members: RegisteredOw
   const id = r.body.data.organism.id as string;
   for (const m of members) {
     const j = await call('POST', `/v1/organisms/${id}/join`, m.token, {});
-    assert(j.status === 201 || j.status === 200, `join: ${j.status} ${short(j.body?.error)}`);
+    assert(j.status === 201, `join: ${j.status} ${short(j.body?.error)}`);
   }
   return id;
 }
@@ -223,7 +223,7 @@ async function armTwoStep(who: RegisteredOwner): Promise<{ secret: string; backu
     const file = `given${stamp}.html`;
     const page = Buffer.from('<!doctype html><html><head><title>Given</title></head><body><h1>Given</h1></body></html>').toString('base64');
     const made = await call('POST', '/v1/apps', hana.token, { filename: file, mime_type: 'text/html', content: page, name: 'Given', description: 'An app that is given on.' });
-    assert(made.status === 201 || made.status === 200, `app: ${made.status} ${short(made.body?.error)}`);
+    assert(made.status === 201, `app: ${made.status} ${short(made.body?.error)}`);
     const nobody = `nobody${stamp}`;
     for (const to of [nobody, hana.name]) {
       const r = await erase(hana.token, hana.name, { password: hana.password, apps: { [file]: { give: to } } });

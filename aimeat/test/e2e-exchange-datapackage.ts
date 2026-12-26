@@ -478,7 +478,7 @@ await test('D5.5 deliversData: true for a package, proposed from an extension ac
         config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 },
     });
     const inst = await call('/v1/extensions', { token: A.token, body: { manifest, scripts: { echo: 'export default async function(){ return {}; }' } } });
-    assert(inst.status === 201 || inst.status === 200, `install: ${show(inst)}`);
+    assert(inst.status === 201, `install: ${show(inst)}`);
     assert((await call(`/v1/extensions/${ext}/activate`, { token: A.token, body: {} })).status === 200, 'activate');
     const rows = await call('/v1/exchange/offerings', { token: A.token, body: { ext, action: 'rows', usage_terms: terms } });
     const scalar = await call('/v1/exchange/offerings', { token: A.token, body: { ext, action: 'scalar', usage_terms: terms } });
@@ -532,7 +532,7 @@ await test('D6 a hand-published package lists as unscheduled, never fresh', asyn
 
 await test('D6 a daily product lists fresh with both deadlines; a changed schedule and a missed run show on the listing at once', async () => {
     const mem = await call('/v1/memory', { token: A.token, body: { key: 'xdp.rows', value: { items: [{ k: 1, v: 'one' }, { k: 2, v: 'two' }] } } });
-    assert(mem.status === 201 || mem.status === 200, `memory: ${show(mem)}`);
+    assert(mem.status === 201, `memory: ${show(mem)}`);
     const def = await call(`/v1/dataproducts/${DAILY}`, { token: A.token, method: 'PUT', body: { sources: [{ kind: 'memory', key: 'xdp.rows', rows_at: 'items' }], schedule: { cron: '0 6 * * *', timezone: 'UTC' } } });
     assert(def.status === 201, `define: ${show(def)}`);
     const run = await call(`/v1/dataproducts/${DAILY}/run`, { token: A.token, body: {} });

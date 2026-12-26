@@ -37,7 +37,7 @@ await test('Register the owner (first = operator)', async () => {
         method: 'POST',
         body: JSON.stringify({ username: owner, display_name: 'Shop owner', password: 'Pw-shop-12345' }),
     });
-    assert(status === 201 || status === 200, `Expected 201, got ${status}: ${JSON.stringify(body)}`);
+    assert(status === 201, `Expected 201, got ${status}: ${JSON.stringify(body)}`);
 });
 
 await test('Sign in', async () => {
@@ -216,7 +216,7 @@ await test('They cannot uninstall somebody else\'s shop', async () => {
         method: 'DELETE',
         headers: authed(strangerToken),
     });
-    assert(status === 403 || status === 404, `Expected 403 or 404, got ${status}`);
+    assert(status === 403, `Expected 403, got ${status}`);
 });
 
 // The shop belongs to whoever installed it from the first second, because the node resolves that

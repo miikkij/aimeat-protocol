@@ -88,7 +88,7 @@ await test('Three manifests register: two at one address, one that offers a shar
             headers: auth(operatorToken),
             body: JSON.stringify({ yaml: manifest(m) }),
         });
-        assert(res.status === 200 || res.status === 201,
+        assert(res.status === 201,
             `register ${m.name}: ${res.status} ${JSON.stringify(res.body.error ?? res.body)}`);
     }
 });

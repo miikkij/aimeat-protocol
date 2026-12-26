@@ -226,7 +226,7 @@ async function run() {
     // A manifest's schedules are registered when the extension is turned ON, not when it is
     // installed (services/extension/lifecycle.ts), so an inactive extension has no clock to keep.
     const on = await json(`/v1/extensions/${name}/activate`, { method: 'POST', headers: auth(ownerA.token) });
-    assert(on.status === 200 || on.status === 201, `activate ${on.status}: ${JSON.stringify(on.body?.error)}`);
+    assert(on.status === 200, `activate ${on.status}: ${JSON.stringify(on.body?.error)}`);
 
     const mine = await json('/v1/schedules', {
       method: 'POST', headers: auth(ownerA.token),
@@ -235,7 +235,7 @@ async function run() {
         action_id: 'ping', cron: '30 1 * * *', input: { wide: true },
       }),
     });
-    assert(mine.status === 201 || mine.status === 200, `own schedule: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
+    assert(mine.status === 201, `own schedule: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
     const mineId = mine.body.data.schedule?.id ?? mine.body.data.id;
     assert(typeof mineId === 'string' && !mineId.startsWith('ext:'),
       `an owner's schedule must not wear a manifest id: ${mineId}`);
@@ -246,7 +246,7 @@ async function run() {
       method: 'PUT', headers: auth(ownerA.token),
       body: JSON.stringify({ manifest: manifest('1.1.0'), scripts: { echo: ECHO } }),
     });
-    assert(second.status === 201 || second.status === 200, `update ${second.status}: ${JSON.stringify(second.body?.error)}`);
+    assert(second.status === 200, `update ${second.status}: ${JSON.stringify(second.body?.error)}`);
 
     // The aggregate keeps the two apart by construction: `managed` is what the owner made,
     // `extensions` is what manifests declare. Both must be intact after a redeploy.
@@ -331,7 +331,7 @@ async function run() {
         scripts: { echo: ECHO },
       }),
     });
-    assert(put.status === 200 || put.status === 201, `update ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 200, `update ${put.status}: ${JSON.stringify(put.body?.error)}`);
     check('PUT /v1/extensions/:name', put.body);
     const deact = await json(`/v1/extensions/${name}/deactivate`, { method: 'POST', headers: auth(ownerA.token) });
     assert(deact.status === 200, `deactivate ${deact.status}`);
@@ -374,7 +374,7 @@ async function run() {
       method: 'POST', headers: auth(ownerA.token),
       body: JSON.stringify({ id: 'probe', config: {} }),
     });
-    assert(inst.status === 201 || inst.status === 200, `instance create ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `instance create ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
 
     const wrote = await json(`/v1/ext/${base}/probe/put`, { method: 'POST', headers: auth(ownerA.token), body: '{}' });
     assert(wrote.status === 200, `victim write ${wrote.status}: ${JSON.stringify(wrote.body?.error)}`);
@@ -694,7 +694,7 @@ async function run() {
         method: 'POST', headers: auth(token),
         body: JSON.stringify({ key: `apps.${appId}.tools`, value: { tools }, visibility: 'public' }),
       });
-      assert(w.status === 200 || w.status === 201, `manifest ${appId}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+      assert(w.status === 201, `manifest ${appId}: ${w.status} ${JSON.stringify(w.body?.error)}`);
     };
     // ownerA sells their own capability, and publishes a free tool onto the same action. Both legitimate.
     // `paid` carries a MONEY price: since da1fc12cc (2026-10-17) only a money price makes the paywall

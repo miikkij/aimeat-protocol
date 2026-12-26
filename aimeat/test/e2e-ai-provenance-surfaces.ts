@@ -184,7 +184,7 @@ const APP_HTML = [
                 name: 'Provenance surface test', description: 'Reads four ways.',
             }),
         });
-        assert(r.status === 200 || r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
 
         const versions = await json(`/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(filename)}/versions`);
         assert(versions.status === 200, `versions ${versions.status}`);
@@ -271,7 +271,7 @@ const APP_HTML = [
                 name: 'Own declaration test', description: 'Declares its own AI disclosure.',
             }),
         });
-        assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+        assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
         const res = await fetch(`${BASE}/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(ownFile)}?mode=inline`);
         assert(res.status === 200, `inline ${res.status}`);
         const html = await res.text();
@@ -432,7 +432,7 @@ const APP_HTML = [
             method: 'POST', headers: auth(agent.token),
             body: JSON.stringify({ key: noteKey, value: 'Kirjoitettu mallilla.', visibility: 'public' }),
         });
-        assert(w.status === 200 || w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
         const r = await json(`/v1/memory/${encodeURIComponent(agent.gaii)}/${encodeURIComponent(noteKey)}`);
         assert(r.status === 200, `public read ${r.status}`);
         noteProvId = r.body.meta?.provenance?.id;
@@ -499,7 +499,7 @@ const APP_HTML = [
             method: 'POST', headers: auth(agent.token),
             body: JSON.stringify({ key: privKey, value: 'Vain omistajalle.', visibility: 'private' }),
         });
-        assert(w.status === 200 || w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
         const r = await json(`/v1/memory/${encodeURIComponent(privKey)}`, { headers: auth(o.token) });
         assert(r.status === 200, `owner read ${r.status}`);
         privProvId = r.body.meta?.provenance?.id;
@@ -560,7 +560,7 @@ const APP_HTML = [
             method: 'POST', headers: auth(agent.token),
             body: JSON.stringify({ key: `apps.${filename}.agentface`, value: '# Surface test\n\nWritten for agents by the agent.', visibility: 'public' }),
         });
-        assert(w.status === 201 || w.status === 200, `face write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `face write ${w.status}: ${JSON.stringify(w.body?.error)}`);
         const read = await json(`/v1/memory/apps.${filename}.agentface`, { headers: auth(agent.token) });
         const faceProvId = read.body.data?.ai_provenance_id ?? read.body.meta?.provenance?.id;
         assert(typeof faceProvId === 'string' && faceProvId !== appProvId, `the agent's face carries its own record: ${faceProvId}`);
@@ -577,13 +577,13 @@ const APP_HTML = [
         const manifest = { tools: [{ name: 'echo', description: 'echo', inputSchema: { type: 'object' }, outputSchema: { type: 'object' } }] };
         // FALLBACK: a manifest the owner wrote with no record leaves the app's record in place.
         const plain = await json('/v1/memory', { method: 'POST', headers: auth(o.token), body: JSON.stringify({ key: `apps.${filename}.tools`, value: manifest, visibility: 'public' }) });
-        assert(plain.status === 201 || plain.status === 200, `manifest write ${plain.status}: ${JSON.stringify(plain.body?.error)}`);
+        assert(plain.status === 201, `manifest write ${plain.status}: ${JSON.stringify(plain.body?.error)}`);
         const before = await json(base);
         assert(before.body.ai_provenance_url?.endsWith(`/v1/provenance/${appProvId}`), `with no manifest record, the app's: ${before.body.ai_provenance_url}`);
         // The owner's own record of the manifest, attached to it: the listing names that one.
         const mint = await json('/v1/provenance', { method: 'POST', headers: auth(o.token),
             body: JSON.stringify({ level: 'assisted', humanInvolvement: 'editorial-control', content: JSON.stringify(manifest), attachToMemoryKey: `apps.${filename}.tools` }) });
-        assert(mint.status === 201 || mint.status === 200, `declare ${mint.status}: ${JSON.stringify(mint.body?.error)}`);
+        assert(mint.status === 201, `declare ${mint.status}: ${JSON.stringify(mint.body?.error)}`);
         const after = await json(base);
         assert(after.body.ai_provenance_url?.endsWith(`/v1/provenance/${mint.body.data.id}`),
             `the listing names the manifest's record: ${after.body.ai_provenance_url} (app ${appProvId})`);

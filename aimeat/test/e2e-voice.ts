@@ -305,7 +305,7 @@ try {
   await test('App without ai:use receives 403', async () => {
     const html = '<!doctype html><title>Voice test</title>';
     const saved = await call('/v1/apps', { filename: 'voice.html', description: 'Local voice pipeline integration test.', content: Buffer.from(html).toString('base64'), visibility: 'public' }, alice.token);
-    assert([200, 201].includes(saved.status), saved.text);
+    assert(saved.status === 201, saved.text);
     const token = await grant('memory:read'); const result = await call('/v1/ai/speak', speech, token); assert(result.status === 403, result.text);
   });
   await test('App with ai:use cannot spoof another app attribution', async () => {

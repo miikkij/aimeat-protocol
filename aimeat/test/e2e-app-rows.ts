@@ -104,7 +104,7 @@ await test('Setup: two owners, an organism, a workspace naming the app on one ro
         method: 'POST', headers: bearer(A.token),
         body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }),
     });
-    assert(m.status === 200 || m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body)}`);
+    assert(m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body)}`);
     const pub = await json('/v1/apps', {
         method: 'POST', headers: bearer(A.token),
         body: JSON.stringify({ filename: FILENAME, content: b64('<!DOCTYPE html><html><body>rows</body></html>'), name: 'Rows Demo', description: 'app rows', category: 'utility' }),
@@ -151,7 +151,7 @@ await test('The organism\'s hand missing: a space that does not name the app ref
 
 await test('A memory space is not a row space, whoever asks', async () => {
     const r = await json(rowsUrl('note'), { method: 'POST', headers: bearer(appNamed), body: JSON.stringify(row('order', 'note')) });
-    assert(r.status === 400 || r.status === 403 || r.status === 404, `memory space: ${r.status}`);
+    assert(r.status === 400, `memory space: ${r.status}`);
 });
 
 await test('Membership still required: B (not a member) granting the same app is refused', async () => {

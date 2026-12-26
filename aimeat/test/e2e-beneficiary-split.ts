@@ -136,7 +136,7 @@ await test('Setup: a provider with priced actions, a consumer, three would-be be
   delta = await setupOwner('delta');
   stranger = await setupOwner('str');
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ manifest: manifest(EXT), scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(provider.token) });
   assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
 });
@@ -651,7 +651,7 @@ await test('APP-TOOL: a sale through the outer door accrues the share the capabi
         priceMoney: { amount: PRICE, currency: 'EUR' } },
     ] } }),
   });
-  assert(w.status === 200 || w.status === 201, `write manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  assert(w.status === 201, `write manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
 
   const listed = await json('/v1/exchange/offerings', {
     method: 'POST', headers: auth(provider.token),

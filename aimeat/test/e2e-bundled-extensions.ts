@@ -30,7 +30,7 @@
  *     nothing for a listing, and the purchase debited the buyer price + fee in morsels.
  */
 import { registerOwner, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
-import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { sameJson } from './helpers/same-json.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -174,7 +174,7 @@ await test('the listing is public, the purchase record (who bought what) is priv
     const listing = await json(`/v1/memory/${ns}/${encodeURIComponent('listing.' + listingId)}`);
     assert(listing.status === 200, `the public listing read is the control for the path: ${listing.status}`);
     const { status } = await json(`/v1/memory/${ns}/${encodeURIComponent('purchase.' + purchaseId)}`);
-    assert(status === 403 || status === 404, `a private purchase record must not be readable, got ${status}`);
+    expectHiddenFromOther({ status }, `a private purchase record must not be readable, got ${status}`);
 });
 
 // The refusals. Each names its code, so the caller reads a 4xx and a reason instead of the 500 of a
@@ -295,9 +295,9 @@ const profileKey = (owner: string) =>
 
 await test('a profile that was not opted in is not readable by another owner', async () => {
     const asOther = await json(profileKey(sellerName), as(buyerName));
-    assert(asOther.status === 403 || asOther.status === 404, `another owner read the profile: ${asOther.status} ${JSON.stringify(asOther.body).slice(0, 200)}`);
+    expectHiddenFromOther(asOther, `another owner read the profile: ${asOther.status} ${JSON.stringify(asOther.body).slice(0, 200)}`);
     const anonymous = await json(profileKey(sellerName));
-    assert(anonymous.status === 403 || anonymous.status === 404, `an anonymous caller read the profile: ${anonymous.status}`);
+    expectHiddenFromOther(anonymous, `an anonymous caller read the profile: ${anonymous.status}`);
 });
 
 await test('a matching round pairs only opted-in profiles, and each sees only the other', async () => {
@@ -316,7 +316,7 @@ await test('a matching round pairs only opted-in profiles, and each sees only th
     const u = await call(sellerName, '/v1/ext/matching-behaviors/hobbies/update-profile', { matchable: true });
     assert(u.status === 200, `update-profile ${u.status}: ${JSON.stringify(u.body.error)}`);
     const opted = await json(profileKey(sellerName), as(buyerName));
-    assert(opted.status === 403 || opted.status === 404, `opting in to matching does not publish the profile: ${opted.status}`);
+    expectHiddenFromOther(opted, `opting in to matching does not publish the profile: ${opted.status}`);
 
     const round = await call(operatorName, '/v1/ext/matching-behaviors/hobbies/run-matching', {});
     assert(round.status === 200, `run-matching ${round.status}: ${JSON.stringify(round.body.error ?? round.body)}`);
@@ -331,7 +331,7 @@ await test('a matching round pairs only opted-in profiles, and each sees only th
     assert(Array.isArray(hidden) && hidden.length === 0, `a profile that did not opt in gets no suggestions: ${JSON.stringify(hidden)}`);
     const suggestionKey = `/v1/memory/${encodeURIComponent('ext:matching-behaviors.hobbies')}/${encodeURIComponent(`suggestion.${sellerName}@${NODE_ID}.${buyerName}@${NODE_ID}`)}`;
     const sk = await json(suggestionKey, as(operatorName));
-    assert(sk.status === 403 || sk.status === 404, `a suggestion is private to the extension: ${sk.status}`);
+    expectHiddenFromOther(sk, `a suggestion is private to the extension: ${sk.status}`);
 });
 
 // The refusals of matching. No action of this extension has a wrong-state refusal, so there is no 409.
@@ -400,7 +400,7 @@ await test('installs; create makes a group and join adds a member to it', async 
     const result = body.data.result ?? body.data;
     assert(result.status === 'joined', `joined: ${JSON.stringify(result)}`);
     const members = await json(`/v1/memory/${encodeURIComponent('ext:membership-behaviors')}/${encodeURIComponent(`org.club${stamp}.members`)}`);
-    assert(members.status === 403 || members.status === 404, `the member list is private, got ${members.status}`);
+    expectHiddenFromOther(members, `the member list is private, got ${members.status}`);
 });
 
 // The refusals of membership. The member list is private to the extension, so what a refusal left is

@@ -27,7 +27,7 @@ function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const ownerName = `ecocapowner${Date.now()}`;
@@ -107,8 +107,7 @@ async function run() {
       const r = await json(`/v1/capabilities/${capId}/invoke`, {
         method: 'POST', headers: strangerAuth, body: JSON.stringify({ input: { x: 1 } }),
       });
-      assert(r.status === 403 || r.status === 404,
-        `a stranger invoked a private ecosystem capability: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
+      expectHiddenFromOther(r, `a stranger invoked a private ecosystem capability: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
       assert(!reached, 'and the call reached the owner\'s connected app');
 
       // The control: the owner's own invoke still works over the same tunnel.
@@ -216,17 +215,17 @@ async function run() {
   const WS = 'wsA';
   await test('Owner creates organism + workspace registry', async () => {
     const o = await json('/v1/organisms', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Eco Org', description: 'x', type: 'project', join_policy: 'open', visibility: 'public' }) });
-    assert(o.status === 200 || o.status === 201, `org ${o.status}: ${JSON.stringify(o.body)}`);
+    assert(o.status === 201, `org ${o.status}: ${JSON.stringify(o.body)}`);
     orgId = o.body.data.id ?? o.body.data.organism?.id;
     assert(!!orgId, `got orgId: ${JSON.stringify(o.body.data)}`);
     const reg = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'WS', createdAt: new Date().toISOString(), createdBy: ownerName }] }, visibility: 'private' }) });
-    assert(reg.status === 200 || reg.status === 201, `registry ${reg.status}`);
+    assert(reg.status === 201, `registry ${reg.status}`);
   });
 
   await test('A GEAI WITH an organisms grant may deposit into the workspace', async () => {
     const g = await connectGeai('depositapp', ['memory:read', 'memory:write'], [{ area: 'organisms', pattern: `organism.${orgId}.**`, rights: ['write'] }]);
     const r = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${g.token}` }, body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.refined`, value: { ok: 1 }, visibility: 'owner' }) });
-    assert(r.status === 200 || r.status === 201, `deposit should succeed, got ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `deposit should succeed, got ${r.status}: ${JSON.stringify(r.body)}`);
     // Read back as the OWNER, not the app: a write path that moved the deposit somewhere the
     // owner's scope does not reach would still answer 201 to the app.
     const back = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${WS}.refined`)}`, { headers: auth });
@@ -241,7 +240,7 @@ async function run() {
     // granted `organism.<A>.**` reads and writes EVERY organism on the node, with all four data-area
     // tests green.
     const o2 = await json('/v1/organisms', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Eco Org Two', description: 'x', type: 'project', join_policy: 'open', visibility: 'public' }) });
-    assert(o2.status === 200 || o2.status === 201, `second org ${o2.status}: ${JSON.stringify(o2.body)}`);
+    assert(o2.status === 201, `second org ${o2.status}: ${JSON.stringify(o2.body)}`);
     const otherOrgId = (o2.body.data.id ?? o2.body.data.organism?.id) as string;
     assert(!!otherOrgId && otherOrgId !== orgId, `a genuinely different organism: ${otherOrgId}`);
 
@@ -253,7 +252,7 @@ async function run() {
       method: 'POST', headers: hdr,
       body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.covered`, value: { ok: 1 }, visibility: 'owner' }),
     });
-    assert(inside.status === 200 || inside.status === 201,
+    assert(inside.status === 201,
       `the granted organism is still writable: ${inside.status} ${JSON.stringify(inside.body?.error)}`);
 
     const outside = await json('/v1/memory', {
@@ -317,7 +316,7 @@ async function run() {
     const target = await connectGeai('reftarget', ['memory:read']);
     const w = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${writer.token}` },
       body: JSON.stringify({ key: 'refs.crossapp', value: { _type: 'ecosystem_ref', app: 'reftarget', remoteId: 'x', readCapability: 'purge', title: 'cross' }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `the app writes its reference: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `the app writes its reference: ${w.status} ${JSON.stringify(w.body?.error)}`);
     const frames: any[] = [];
     const tunnel = await TunnelClient.connect(BASE, target.token);
     tunnel.onInvoke(f => { frames.push(f); return { ok: true, result: { body: 'done' } }; });
@@ -333,7 +332,7 @@ async function run() {
     const self = await connectGeai('refself', ['memory:read', 'memory:write']);
     const w = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${self.token}` },
       body: JSON.stringify({ key: 'refs.selfapp', value: { _type: 'ecosystem_ref', app: 'refself', remoteId: 's1', title: 'mine' }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `the app writes its reference: ${w.status}`);
+    assert(w.status === 201, `the app writes its reference: ${w.status}`);
     const tunnel = await TunnelClient.connect(BASE, self.token);
     tunnel.onInvoke(f => ({ ok: true, result: { body: `live:${(f.input as any)?.remoteId}` } }));
     try {
@@ -349,7 +348,7 @@ async function run() {
     const auth2 = { Authorization: `Bearer ${g.token}` };
     const key = `organism.${orgId}.w.${WS}.mine`;
     const w = await json('/v1/memory', { method: 'POST', headers: auth2, body: JSON.stringify({ key, value: { ok: 1 }, visibility: 'owner' }) });
-    assert(w.status === 200 || w.status === 201, `deposit ${w.status}: ${JSON.stringify(w.body)}`);
+    assert(w.status === 201, `deposit ${w.status}: ${JSON.stringify(w.body)}`);
     const r = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth2 });
     assert(r.status === 200, `read should succeed, got ${r.status}: ${JSON.stringify(r.body)}`);
     assert(r.body.data?.value?.ok === 1, `expected value back, got ${JSON.stringify(r.body.data)}`);
@@ -360,7 +359,7 @@ async function run() {
     const auth2 = { Authorization: `Bearer ${g.token}` };
     const key = `organism.${orgId}.w.${WS}.mine2`;
     const w = await json('/v1/memory', { method: 'POST', headers: auth2, body: JSON.stringify({ key, value: { ok: 2 }, visibility: 'owner' }) });
-    assert(w.status === 200 || w.status === 201, `deposit should still succeed (has write), got ${w.status}: ${JSON.stringify(w.body)}`);
+    assert(w.status === 201, `deposit should still succeed (has write), got ${w.status}: ${JSON.stringify(w.body)}`);
     const r = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth2 });
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body)}`);
     assert(r.body.error?.code === 'DATA_AREA_DENIED', `expected DATA_AREA_DENIED, got ${r.body.error?.code}`);
@@ -371,7 +370,7 @@ async function run() {
     const auth2 = { Authorization: `Bearer ${g.token}` };
     const key = 'workspace.notes';
     const w = await json('/v1/memory', { method: 'POST', headers: auth2, body: JSON.stringify({ key, value: { n: 1 }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `flat deposit ${w.status}: ${JSON.stringify(w.body)}`);
+    assert(w.status === 201, `flat deposit ${w.status}: ${JSON.stringify(w.body)}`);
     const r = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth2 });
     assert(r.status === 200 && r.body.data?.value?.n === 1, `flat read should succeed, got ${r.status}: ${JSON.stringify(r.body)}`);
   });
@@ -444,7 +443,7 @@ async function phaseCrossOwner(): Promise<void> {
           { name: 'paid', description: 'Paced, bought at checkout', action_id: declaredCap, tollMorsels: 2, lockedInput: { marker: 'from-M' } },
         ] },
       }) });
-      assert(m.status === 200 || m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body.error)}`);
+      assert(m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body.error)}`);
     });
 
     await test('REFUSED: V calling M\'s tool does not run M\'s chosen action on V\'s app; the refusal names the one-press page', async () => {
@@ -558,7 +557,7 @@ async function phaseCrossOwner(): Promise<void> {
       const FILE2 = 'own-tools.html';
       const m = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({
         key: `apps.${FILE2}.tools`, visibility: 'public', value: { version: 1, tools: [{ name: 'own', description: 'Own', action_id: reg.body.data.id }] } }) });
-      assert(m.status === 200 || m.status === 201, `own manifest ${m.status}`);
+      assert(m.status === 201, `own manifest ${m.status}`);
       const r = await json(`/v1/apps/${ownerName}/${FILE2}/webmcp/tools/own`, { method: 'POST', headers: auth, body: JSON.stringify({ input: {} }) });
       assert(r.status === 200 && r.body.data?.result?.own === 'anything', `own tool: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
     });

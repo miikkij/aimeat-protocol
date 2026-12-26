@@ -61,7 +61,7 @@ async function makeCompany(token: string, name: string): Promise<{ id: string; o
     method: 'POST', headers: authed(token),
     body: JSON.stringify({ name, visibility: 'private' }),
   });
-  assert(orgRes.status === 201 || orgRes.status === 200, `organism failed: ${orgRes.status} ${JSON.stringify(orgRes.body).slice(0, 200)}`);
+  assert(orgRes.status === 201, `organism failed: ${orgRes.status} ${JSON.stringify(orgRes.body).slice(0, 200)}`);
   const org = orgRes.body.data?.id ?? orgRes.body.data?.organism?.id;
   assert(org, `no organism id in ${JSON.stringify(orgRes.body).slice(0, 200)}`);
 
@@ -277,7 +277,7 @@ await test('11. a send records WHICH company sent it, and a refused one records 
     method: 'POST', headers: authed(A.token),
     body: JSON.stringify({ name: 'Vastaanottaja', email: `rcpt${Date.now().toString(36)}@example.test` }),
   });
-  assert(contact.status === 201 || contact.status === 200, `contact failed: ${contact.status} ${JSON.stringify(contact.body).slice(0, 200)}`);
+  assert(contact.status === 201, `contact failed: ${contact.status} ${JSON.stringify(contact.body).slice(0, 200)}`);
   const contactId = contact.body.data.contact.id;
 
   // Opting out makes a marketing send a REFUSED one, which is the log row worth checking.

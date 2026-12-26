@@ -126,12 +126,12 @@ try {
     const p = await registerOwner(H.baseUrl, `hmalice${stamp}`);
     alice = { name: p.name, token: p.token, ghii: `${p.name}@${H_ID}` };
     const put = await H.json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: 'notes.cloudberries', value: { text: 'The good patch is behind the old barn.' } }) });
-    assert(put.status === 200 || put.status === 201, `her record: ${put.status} ${JSON.stringify(put.body).slice(0, 200)}`);
+    assert(put.status === 201, `her record: ${put.status} ${JSON.stringify(put.body).slice(0, 200)}`);
     // Five records near the node's value size: together over one page's bytes and the peer answer
     // cap, so the records pages must split by size (move-home.ts recordsPage).
     for (const n of [1, 2, 3, 4, 5]) {
       const big = await H.json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `archive.part${n}`, value: { n, text: String(n).repeat(BIG_CHARS) } }) });
-      assert(big.status === 200 || big.status === 201, `her large record ${n}: ${big.status} ${JSON.stringify(big.body).slice(0, 200)}`);
+      assert(big.status === 201, `her large record ${n}: ${big.status} ${JSON.stringify(big.body).slice(0, 200)}`);
     }
     // A small file and one larger than a files page, so it moves in slices (move-files.ts).
     for (const [key, data] of [['notes/barn-map.txt', SMALL_FILE], ['photos/patch.bin', BIG_FILE]] as const) {
@@ -142,7 +142,7 @@ try {
     }
     agent = await makeAgent(H.baseUrl, alice, ['memory:read', 'memory:write', 'organism:read', 'organism:write'], `hmbot${stamp}`.slice(0, 30));
     const own = await H.json('/v1/memory', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ key: 'bot.notes', value: { text: 'The agent keeps its own notes.' } }) });
-    assert(own.status === 200 || own.status === 201, `the agent's own record: ${own.status} ${JSON.stringify(own.body).slice(0, 200)}`);
+    assert(own.status === 201, `the agent's own record: ${own.status} ${JSON.stringify(own.body).slice(0, 200)}`);
     const id = await H.json('/v1/identity', { headers: auth(alice.token) });
     personId = id.body.data.person_id;
     assert(/^ap1-/.test(personId), `her identifier: ${JSON.stringify(id.body?.data)}`);
@@ -246,7 +246,7 @@ try {
     const login = await H.json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: alice.name, password: OWNER_PASSWORD }) });
     assert(login.status === 403 && login.body.error?.code === 'SIGN_IN_AT_HOME' && JSON.stringify(login.body).includes(N_ID), `password refused, new home named: ${login.status} ${JSON.stringify(login.body).slice(0, 300)}`);
     const oldPat = await H.json('/v1/memory/notes.cloudberries', { headers: auth(alicePat) });
-    assert(oldPat.status === 401 || oldPat.status === 403, `her access token on H ended with the move: ${oldPat.status} ${JSON.stringify(oldPat.body).slice(0, 200)}`);
+    assert(oldPat.status === 401, `her access token on H ended with the move: ${oldPat.status} ${JSON.stringify(oldPat.body).slice(0, 200)}`);
     const oldGaii = `${agent.name}#${alice.name}@${H_ID}`;
     const ts = new Date().toISOString();
     const sig = await ed.signAsync(new TextEncoder().encode(oldGaii + ts), Buffer.from(agent.privateKey, 'base64'));

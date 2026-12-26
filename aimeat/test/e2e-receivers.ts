@@ -291,14 +291,14 @@ await test('Fence: a record space that names extensions refuses a webhook, at cr
     const manifest = (await readMemory(mkey))!.value;
     const fenced = { ...manifest, objectTypes: (manifest.objectTypes as Body[]).map(o => (o.name === 'alerts' ? { ...o, extensions: [`${A.name}/minutes-tool`] } : o)) };
     const set = await call('/v1/memory', { token: A.token, body: { key: mkey, value: fenced, visibility: 'private' } });
-    assert(set.status === 201 || set.status === 200, `the fence is set: ${show(set)}`);
+    assert(set.status === 200, `the fence is set: ${show(set)}`);
     const sent = await send(A.name, 'minutes', key, { level: 'high' });
     const fencedOf = (r: Answer) => r.status === 403 && codeOf(r) === 'ACCESS_DENIED' && r.body?.error?.details?.reason === 'FENCED_SPACE';
     assert(fencedOf(sent), `a send into the fenced space is refused: ${show(sent)}`);
     const made = await call('/v1/receivers', { token: A.token, body: { name: 'minutes2', target: { organism_id: orgId, ws: WS, space: 'alerts' } } });
     assert(fencedOf(made), `a webhook into the fenced space is not made: ${show(made)}`);
     const back = await call('/v1/memory', { token: A.token, body: { key: mkey, value: manifest, visibility: 'private' } });
-    assert(back.status === 201 || back.status === 200, `the fence is taken off again: ${show(back)}`);
+    assert(back.status === 200, `the fence is taken off again: ${show(back)}`);
 });
 
 // Regression (found by this suite on 2026-11-07, fixed in src/middleware/idempotency.ts): the node-wide

@@ -40,7 +40,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -295,8 +295,8 @@ await test('2. IDOR: Agent A cannot export Agent B\'s data', async () => {
 await test('2b. IDOR: Owner A cannot modify Agent B\'s scopes', async () => {
     // Owner A tries to update Agent B's scopes — Agent B belongs to Owner B
     const { status } = await json('/v1/agents/sec-agent-b/scopes', { method: 'PATCH', headers: { Authorization: `Bearer ${ownerAToken}` }, body: JSON.stringify({ scopes: ['*'] }) });
-    // Should be 404 (agent not found under Owner A) or 403
-    assert(status === 404 || status === 403, `expected 403 or 404 for cross-owner scope update, got ${status}`);
+    // The agent is not found under Owner A
+    expectHiddenFromOther({ status }, `expected 404 for cross-owner scope update, got ${status}`);
     const kept = (await json('/v1/agents', { headers: { Authorization: `Bearer ${ownerBToken}` } })).body.data.agents.find((a: any) => a.name === 'sec-agent-b');
     assert(kept?.default_scopes?.length === 4 && !kept.default_scopes.includes('*'), `the scopes after the refusal: ${JSON.stringify(kept?.default_scopes)}`);
 });
@@ -652,7 +652,7 @@ await test('10c. Idempotency key: Valid UUID is accepted', async () => {
         body: JSON.stringify({ key: 'idem-valid', value: 'test', visibility: 'private' }),
     });
     // Should succeed (2xx) — not rejected for format
-    assert(status === 200 || status === 201, `expected 2xx for valid UUID idempotency key, got ${status}`);
+    assert(status === 201, `expected 2xx for valid UUID idempotency key, got ${status}`);
     assert(body.ok === true, 'valid UUID idempotency key accepted');
 });
 
@@ -668,7 +668,7 @@ await test('10d. Idempotency key: Replayed UUID returns cached response', async 
         },
         body: JSON.stringify({ key: 'idem-replay', value: 'first', visibility: 'private' }),
     });
-    assert(s1 === 200 || s1 === 201, `first request: expected 2xx, got ${s1}`);
+    assert(s1 === 201, `first request: expected 2xx, got ${s1}`);
 
     // Replay the same idempotency key — should return cached response, not create duplicate
     const { status: s2, body: b2 } = await json('/v1/memory', {
@@ -699,7 +699,7 @@ await test('10e. A second principal replaying another\'s idempotency key is not 
         headers: { Authorization: `Bearer ${agentAToken}`, 'Idempotency-Key': sharedUuid },
         body: JSON.stringify({ key: 'idem-cross', value: 'owner A wrote this', visibility: 'private' }),
     });
-    assert(sA === 200 || sA === 201, `A's write expected 2xx, got ${sA}`);
+    assert(sA === 201, `A's write expected 2xx, got ${sA}`);
 
     // B is a DIFFERENT owner's agent presenting the same key.
     const { body: bB } = await json('/v1/memory', {

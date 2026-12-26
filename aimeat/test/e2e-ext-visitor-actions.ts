@@ -70,7 +70,7 @@ const reader = await registerOwner(BASE, `visread${Date.now().toString(36)}`);
 
 await test('Setup: the owner installs and activates an extension with two public actions, and writes its catalogue', async () => {
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: manifest(EXT), scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(owner.token) });
   assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
   const w = await json(`/v1/ext/${EXT}/write`, { method: 'POST', headers: auth(owner.token), body: JSON.stringify({}) });
@@ -175,7 +175,7 @@ await test('10. GET /v1/ghii/me/adult answers not verified, with no birth date o
 
 await test('11. Nobody can write the record through the memory routes, the account holder in person included', async () => {
   const w = await json('/v1/memory', { method: 'POST', headers: auth(reader.token), body: JSON.stringify({ key: 'identity.adult.status', value: { adult: true, method: 'ftn', verifiedAt: new Date().toISOString(), methods: {} }, visibility: 'private' }) });
-  assert(w.status === 403 || w.status === 400, `expected a refusal, got ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 403, `expected a refusal, got ${w.status}: ${JSON.stringify(w.body)}`);
   const r = await json('/v1/ghii/me/adult', { headers: auth(reader.token) });
   assert(r.body.data.verified === false, 'still not verified');
 });

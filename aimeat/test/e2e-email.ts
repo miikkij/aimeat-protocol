@@ -117,8 +117,8 @@ await test('POST /v1/ghii/email/confirm — wrong code returns error', async () 
         body: JSON.stringify({ code: '000000' }),
     });
     assert(data.ok === false, 'should fail with wrong code');
-    // Could be 400 (INVALID_CODE) or 404 (NOT_FOUND if no pending verification)
-    assert(data._status === 400 || data._status === 404, `expected 400 or 404, got ${data._status}`);
+    // The verification above stands open, so the code itself is what is refused.
+    assert(data._status === 400, `expected 400, got ${data._status}`);
 });
 
 await test('POST /v1/ghii/email/confirm — without auth returns 401', async () => {

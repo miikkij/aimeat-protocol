@@ -78,7 +78,7 @@ await test('setup: the operator, A with four packages, B in A\'s organism, C out
     orgId = org.body.data?.id ?? org.body.data?.organism?.id;
     assert(orgId, `organism: ${show(org)}`);
     const j = await call(`/v1/organisms/${orgId}/join`, { token: B.token, body: {} });
-    assert(j.status === 200 || j.status === 201, `B joins: ${show(j)}`);
+    assert(j.status === 201, `B joins: ${show(j)}`);
     for (const [name, vis] of [[PUB, 'public'], [MEM, 'members'], [ORG, `organism:${orgId}`], [PRIV, 'private']] as const) {
         const p = await publish(name, vis);
         assert(p.status === 201, `${name}: ${show(p)}`);

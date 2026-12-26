@@ -93,7 +93,7 @@ async function publish(filename: string, content: string, name: string, t = toke
         method: 'POST',
         body: JSON.stringify({ filename, content: Buffer.from(content).toString('base64'), name, description: `Backup/restore test app: ${name}.` }),
     }, t));
-    assert(status === 201 || status === 200, `publish ${filename}: ${status} ${JSON.stringify(body.error)}`);
+    assert(status === 201, `publish ${filename}: ${status} ${JSON.stringify(body.error)}`);
 }
 
 async function getVersions(ownerName: string, filename: string, t = token) {
@@ -353,13 +353,13 @@ await test('Oversized entry (zip bomb) → 422 rejected cleanly', async () => {
     assert(res.status === 422 && body.error?.code === 'ZIP_REJECTED', `${res.status} ${body.error?.code}`);
 });
 
-await test('Not-a-zip body → 400 INVALID_BACKUP or 422', async () => {
+await test('Not-a-zip body → 422', async () => {
     const res = await fetch(`${BASE}/v1/apps/backup/inspect`, authed({
         method: 'POST',
         headers: { 'Content-Type': 'application/zip' },
         body: new Uint8Array(Buffer.from('this is not a zip')),
     }));
-    assert(res.status === 422 || res.status === 400, `expected 4xx, got ${res.status}`);
+    assert(res.status === 422, `expected 422, got ${res.status}`);
 });
 
 // ─── Cross-owner import ───

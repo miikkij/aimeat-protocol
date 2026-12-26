@@ -373,7 +373,7 @@ await test('Deposited insight data lands in the owner Memory (preserved across d
     headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ key: DEPOSITED_KEY, value: { score: 4.7, n: 120 }, visibility: 'owner' }),
   });
-  assert(status === 200 || status === 201, `status ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.ok === true, `deposit write failed: ${JSON.stringify(body.error)}`);
 });
 

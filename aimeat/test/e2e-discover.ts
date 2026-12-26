@@ -66,7 +66,7 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
 
 async function putMem(token: string, key: string, value: unknown, visibility: string, tags?: string[]) {
     const r = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key, value, visibility, tags }) });
-    assert(r.status === 200 || r.status === 201, `mem ${key} ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `mem ${key} ${r.status}: ${JSON.stringify(r.body.error)}`);
 }
 
 async function discover(query: string, token?: string) {
@@ -128,7 +128,7 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
                 version: '1.0.0', category: 'tools', tags: ['demo'],
             }),
         });
-        assert(app.status === 200 || app.status === 201, `app ${app.status}: ${JSON.stringify(app.body.error)}`);
+        assert(app.status === 201, `app ${app.status}: ${JSON.stringify(app.body.error)}`);
     });
 
     await test('own scope returns + classifies all of the owner\'s content', async () => {
@@ -528,7 +528,7 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
         await putMem(sA.token, SHARED_KEY, { title: 'Collab task', description: 'shared workspace content' }, 'private');
         // B joins (open policy → active member, but cannot READ the workspace yet).
         const j = await json(`/v1/organisms/${sOrgId}/join`, { method: 'POST', headers: auth(sB.token), body: '{}' });
-        assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
+        assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
     });
 
     await test('member WITHOUT workspace read does NOT see the shared record (entries + facets)', async () => {
@@ -547,7 +547,7 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
 
     await test('after approval the member DOES see the shared record', async () => {
         const req = await json(`/v1/organisms/${sOrgId}/workspace-access`, { method: 'POST', headers: auth(sB.token), body: JSON.stringify({ ws: WS, message: 'let me in' }) });
-        assert(req.status === 200 || req.status === 201, `request ${req.status}: ${JSON.stringify(req.body.error)}`);
+        assert(req.status === 201, `request ${req.status}: ${JSON.stringify(req.body.error)}`);
         const dec = await json(`/v1/organisms/${sOrgId}/workspace-access/decision`, { method: 'POST', headers: auth(sA.token), body: JSON.stringify({ ws: WS, requester: sB.name, decision: 'approve' }) });
         assert(dec.status === 200, `approve ${dec.status}: ${JSON.stringify(dec.body.error)}`);
         const r = await discover('scope=shared&per_page=100', sB.token);
@@ -596,11 +596,11 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
                 version: '1.0.0', category: 'tools', tags: ['sales'],
             }),
         });
-        assert(app.status === 200 || app.status === 201, `app ${app.status}: ${JSON.stringify(app.body.error)}`);
+        assert(app.status === 201, `app ${app.status}: ${JSON.stringify(app.body.error)}`);
         const skill = await json('/v1/skills', { method: 'POST', headers: auth(sB.token), body: JSON.stringify({
             scope: 'user', skill_md: `---\nname: ${SKILL_NAME}\ndescription: Prepare an offer for a customer from the price list.\n---\n\n# Offers\n\nRead the price list first.\n`,
         }) });
-        assert(skill.status === 200 || skill.status === 201, `skill ${skill.status}: ${JSON.stringify(skill.body.error)}`);
+        assert(skill.status === 201, `skill ${skill.status}: ${JSON.stringify(skill.body.error)}`);
 
         const r = await discover(`scope=all&per_page=10&q=${encodeURIComponent(ASK)}`, sB.token);
         assert(r.status === 200, `status ${r.status}: ${JSON.stringify(r.body.error)}`);

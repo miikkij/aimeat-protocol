@@ -132,7 +132,7 @@ await test('POST /v1/agents — fails without auth', async () => {
         }),
     });
     assert(data.ok === false, 'should have failed without auth');
-    assert(data._status === 401 || data._status === 403, `expected 401/403, got ${data._status}`);
+    assert(data._status === 401, `expected 401, got ${data._status}`);
 });
 
 await test('POST /v1/agents — fails with X-AIMEAT-Owner-Key (old broken way)', async () => {
@@ -146,7 +146,7 @@ await test('POST /v1/agents — fails with X-AIMEAT-Owner-Key (old broken way)',
         }),
     });
     assert(data.ok === false, 'X-AIMEAT-Owner-Key should not work for agent registration');
-    assert(data._status === 401 || data._status === 403, `expected 401/403, got ${data._status}`);
+    assert(data._status === 401, `expected 401, got ${data._status}`);
 });
 
 // ─── Phase 4: Agent Authentication ───
@@ -322,6 +322,17 @@ await test('Authenticated ops with password-login JWT (owner JWT)', async () => 
     assert(read.data?.value?.from === 'password login', `pw-test reads back: ${read._status} ${JSON.stringify(read.data?.value ?? read.error)}`);
 });
 
+await test('POST /v1/ghii/password/change — an agent cannot change its person\'s password', async () => {
+    const data = await authApi('/v1/ghii/password/change', agentJwt, {
+        method: 'POST',
+        body: JSON.stringify({ current_password: ownerPassword, new_password: 'AgentPicked-2026' }),
+    });
+    assert(data._status === 403, `expected 403, got ${data._status}: ${data.error?.message}`);
+    const still = await api('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username, password: ownerPassword }) });
+    const me = await authApi('/v1/ghii/me', still.data?.token ?? '');
+    assert(me._status === 200 && String(me.data?.ghii).startsWith(`${username}@`), `the person's own password still signs in: ${still._status}, then ${me._status} ${me.data?.ghii}`);
+});
+
 await test('POST /v1/ghii/login — wrong password rejected', async () => {
     const data = await api('/v1/ghii/login', {
         method: 'POST',
@@ -365,8 +376,9 @@ await test('POST /v1/ghii/login — repeated wrong passwords LOCK the account (b
         });
         lastStatus = r._status;
         lastCode = r.error?.code ?? '';
-        // Every attempt must be a clean rejection, never a 500 from a failed counter write.
-        assert(r._status === 401 || r._status === 423 || r._status === 429,
+        // Every attempt must be a clean rejection, never a 500 from a failed counter write: the limit's
+        // attempts are compared, and the one after them meets the lock.
+        assert(r._status === (i < attempts - 1 ? 401 : 429),
             `attempt ${i + 1} returned ${r._status} (${lastCode}) — a failed lockout-counter write must not surface as a server error`);
         if (r._status !== 401) { locked = true; break; }
     }

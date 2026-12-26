@@ -61,7 +61,7 @@ const auth = (token: string) => ({ Authorization: `Bearer ${token}`, 'Content-Ty
 
 async function ticket(token: string): Promise<string> {
     const r = await json('/v1/ws/ticket', { method: 'POST', headers: auth(token), body: JSON.stringify({ socket: 'realtime' }) });
-    assert(r.status === 200 || r.status === 201, `ticket: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 200, `ticket: ${r.status} ${JSON.stringify(r.body?.error)}`);
     return encodeURIComponent(r.body.data.ticket as string);
 }
 
@@ -73,7 +73,7 @@ await test('setup: two owners (the first on a fresh node is its operator)', asyn
 
 await test('a socket whose session is signed out closes with 4401; the owner\'s other session stays in the room', async () => {
     const created = await json('/v1/realtime/rooms', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ app_type: 'whiteboard', name: 'rt-signout' }) });
-    assert(created.status === 200 || created.status === 201, `room: ${created.status} ${JSON.stringify(created.body?.error)}`);
+    assert(created.status === 201, `room: ${created.status} ${JSON.stringify(created.body?.error)}`);
     const roomId = created.body.data.id as string;
     const second = await ownerToken(BASE, owner.name);
     const stays = await Sock.open(`room=${roomId}&ticket=${await ticket(owner.token)}&nick=stays`);

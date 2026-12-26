@@ -29,7 +29,7 @@
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BASE, assert, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 import { bootNode } from './helpers/boot-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
@@ -247,7 +247,7 @@ await test('10. an agent without connections:use cannot write; another owner nei
     const theirs = await rest('/v1/connections', bob.token);
     assert(!JSON.stringify(theirs.body).includes(writeConn.id), 'bob does not see alice\'s connection');
     const bw = await rest(`/v1/connections/${writeConn.id}/write/event`, bob.token, { body: { ...EVENT, title: 'By bob' } });
-    assert(bw.status === 404 || bw.status === 403, `bob writes on alice's connection: ${bw.status}`);
+    expectHiddenFromOther(bw, `bob writes on alice's connection: ${bw.status}`);
     const h = JSON.stringify((await rest('/v1/connections/attempts', alice.token)).body.data);
     assert(!h.includes('By the reader') && !h.includes('By bob'), 'neither landed');
 });

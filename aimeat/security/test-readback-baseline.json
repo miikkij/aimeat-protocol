@@ -894,13 +894,6 @@
         "write-no-readback :: POST /v1/contacts/handles": 1
       }
     },
-    "e2e-content-access-browser": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/events/visitor-ticket; R-right: POST /v1/events/ticket.",
-      "rows": {
-        "refusal-no-read :: POST /v1/events/ticket": 1,
-        "refusal-no-read :: POST /v1/events/visitor-ticket": 1
-      }
-    },
     "e2e-content-access-gate": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/apps/{owner}/{filename}/open.",
       "rows": {
@@ -995,7 +988,6 @@
     "e2e-ecosystem-capabilities": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/memory (2); R-run: POST /v1/capabilities/{id}/invoke; W-answer: POST /v1/ecosystem-apps/{app}/capability-approvals/decline; W-run: POST /v1/capabilities/{id}/invoke; W-status: POST /v1/memory, PUT /v1/capabilities/{id} (2).",
       "rows": {
-        "refusal-no-read :: POST /v1/capabilities/{id}/invoke": 1,
         "refusal-no-read :: POST /v1/memory": 2,
         "write-no-readback :: POST /v1/capabilities/{id}/invoke": 1,
         "write-no-readback :: POST /v1/ecosystem-apps/{app}/capability-approvals/decline": 1,
@@ -1861,12 +1853,6 @@
       "rows": {
         "refusal-no-read :: DELETE /v1/organisms/{id}/comments/{commentId}": 1,
         "write-no-readback :: POST /v1/organisms/{id}/comments": 2
-      }
-    },
-    "e2e-organism-member-visibility": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: PUT /v1/organisms/{id}.",
-      "rows": {
-        "refusal-no-read :: PUT /v1/organisms/{id}": 1
       }
     },
     "e2e-organism-membership-doors": {

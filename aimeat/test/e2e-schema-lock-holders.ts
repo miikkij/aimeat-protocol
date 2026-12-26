@@ -153,7 +153,7 @@ await test('attack: B is refused a wildcard lock that outranks the operator\'s t
     const governing = await json(`/v1/memory/${enc(`${DEEP}.italian.x`)}/schema`, { headers: auth(B.token) });
     assert(governing.body.data?.locked_by === op.name, `the key is governed by ${governing.body.data?.locked_by}`);
     const w = await writeMemory(A.token, `${DEEP}.italian.x`, { dish: 'pasta' });
-    assert(w.status === 200 || w.status === 201, `A's write under the lock: ${show(w)}`);
+    assert(w.status === 201, `A's write under the lock: ${show(w)}`);
     const back = await json(`/v1/memory/${enc(`${DEEP}.italian.x`)}`, { headers: auth(A.token) });
     assert(back.status === 200 && back.body.data?.value?.dish === 'pasta', `A reads the write back: ${show(back)}`);
 });

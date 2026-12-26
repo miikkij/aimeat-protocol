@@ -14,7 +14,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-revert
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 console.log('\n=== AIMEAT Workspace Revert-to-Draft E2E ===\n');
@@ -110,13 +110,12 @@ await test('7. an organism member with no workspace grant cannot revert', async 
     assert(typeof jToken === 'string' && jToken.length > 0, 'joiner token');
 
     const joined = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(jToken), body: JSON.stringify({}) });
-    assert(joined.status === 200 || joined.status === 201, `join expected 2xx, got ${joined.status} ${JSON.stringify(joined.body)}`);
+    assert(joined.status === 201, `join expected 2xx, got ${joined.status} ${JSON.stringify(joined.body)}`);
 
     // Pin the door that is known to be closed, so the revert assertion is measured against what this
     // member may actually see rather than against an assumption.
     const listed = await json(`/v1/organisms/${orgId}/workspace/records?ws=${WS}&namespace=${NS}`, { headers: auth(jToken) });
-    assert(listed.status === 404 || listed.status === 403,
-        `a member with no workspace grant should not read the records, got ${listed.status} ${JSON.stringify(listed.body).slice(0, 200)}`);
+    expectHiddenFromOther(listed, `a member with no workspace grant should not read the records, got ${listed.status} ${JSON.stringify(listed.body).slice(0, 200)}`);
 
     const r = await json(`/v1/organisms/${orgId}/revert`, { method: 'POST', headers: auth(jToken), body: JSON.stringify({ ws: WS, namespace: NS, id: 't1' }) });
     assert(r.status === 404, `member without a workspace grant reverting expected 404, got ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
@@ -141,7 +140,7 @@ await test('7. an organism member with no workspace grant cannot revert', async 
 await test('8. a record stored only under its bare key is reopened, and a second reopen is refused', async () => {
     const bare = `${root()}.${NS}.t2`;
     const w = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: bare, value: { id: 't2', title: 'Bare' }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `bare write: ${w.status} ${JSON.stringify(w.body).slice(0, 200)}`);
+    assert(w.status === 201, `bare write: ${w.status} ${JSON.stringify(w.body).slice(0, 200)}`);
     const roles = await rolesOf('t2');
     assert(!roles.has('latest') && !roles.has('draft'), `only the bare key exists (got ${[...roles]})`);
 

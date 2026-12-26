@@ -95,7 +95,7 @@ await test('setup: two owners and a member, A\'s agents, an offer, and A\'s mode
     }] });
     assert(offers.status === 200, `offers ${offers.status}: ${short(offers.body)}`);
     const cfg = await post(A, '/v1/memory', { key: K_CFG, value: 'on', visibility: 'private' });
-    assert(cfg.status === 200 || cfg.status === 201, `cfg ${cfg.status}`);
+    assert(cfg.status === 201, `cfg ${cfg.status}`);
     ai = await startFakeAiProvider(AI_PORT);
     ai.setDefault('chat', chatJson('Hello from the draft', { model: 'stub/run-log-model' }));
     const settings = await post(A, '/v1/memory', { key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: ai.baseUrl, model: 'stub/run-log-model', daily_budget_usd: 5 } });
@@ -148,7 +148,7 @@ await test('the agent reports its model, the ai step runs, the owner answers, an
     const r = (await get(A, `/v1/workflows/${PERSONAL}/runs/${personalRun}`)).body.data;
     const task2 = r.steps.fetch.taskIds[0];
     const wrote = await post(bot, '/v1/memory', { key: K_RAW, value: 'raw text', visibility: 'private' });
-    assert(wrote.status === 200 || wrote.status === 201, `the agent's write ${wrote.status}: ${short(wrote.body)}`);
+    assert(wrote.status === 201, `the agent's write ${wrote.status}: ${short(wrote.body)}`);
     const done = await post(bot, `/v1/agents/${bot.name}/tasks/${task2}/complete`, { message: 'done', model: 'test/agent-model', provider: 'test-provider' });
     assert(done.status === 200, `complete ${done.status}: ${short(done.body)}`);
     assert(done.body.data.task?.telemetry?.model === 'test/agent-model', `the task keeps the reported model: ${short(done.body.data.task?.telemetry)}`);

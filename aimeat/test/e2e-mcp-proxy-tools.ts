@@ -201,7 +201,7 @@ const NO_SERVER = onSurface({ mcp: `no server called "${SERVER}"`, cli: 'NOT_FOU
         const put = await json(`/v1/mcp-servers/${SERVER}/grants`, alice.token, {
             method: 'PUT', body: JSON.stringify({ grantee: reader.gaii, tools: ['echo'] }),
         });
-        assert(put.status === 200 || put.status === 201, `PUT grant ${put.status}: ${JSON.stringify(put.body?.error)}`);
+        assert(put.status === 200, `PUT grant ${put.status}: ${JSON.stringify(put.body?.error)}`);
         const r = await callTool(sReader, 'aimeat_mcp_grant_list', { server: SERVER });
         assert(!r.isError, `grant list refused: ${r.text}`);
         const g = (r.data.grants ?? []).find((x: any) => x.grantee === reader.gaii);
@@ -242,7 +242,7 @@ const NO_SERVER = onSurface({ mcp: `no server called "${SERVER}"`, cli: 'NOT_FOU
     // ── Phase 5: clean-up ──
     await test('5. the server is detached through REST', async () => {
         const del = await json(`/v1/mcp-servers/${SERVER}`, alice.token, { method: 'DELETE' });
-        assert(del.status === 200 || del.status === 204, `DELETE ${del.status}: ${JSON.stringify(del.body?.error)}`);
+        assert(del.status === 200, `DELETE ${del.status}: ${JSON.stringify(del.body?.error)}`);
     });
 
     upstream.close();

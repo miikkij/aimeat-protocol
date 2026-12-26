@@ -214,7 +214,7 @@ await test('A activates it, so the lib bytes are served (that is what makes an o
     const { status, body } = await json(`/v1/cortex/${VICTIM_ENC}/activate`, {
         method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` },
     });
-    assert(status === 200 || status === 201, `activate status ${status}: ${JSON.stringify(body)}`);
+    assert(status === 200, `activate status ${status}: ${JSON.stringify(body)}`);
 });
 
 // ── Visibility is enforced on the READ doors, not only stored ─────────────────────────────────

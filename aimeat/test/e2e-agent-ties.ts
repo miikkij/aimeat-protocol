@@ -146,7 +146,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
     // ── 1. The first run ───────────────────────────────────────────────────────
     await test('a new agent gets its work once: the task carries its name and purpose and is marked as the first run', async () => {
         const p = await propose('news', 'Morning news');
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
         const ok = await approve(p.body.data.proposal.id);
         assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
         const run = ok.body.data.first_run;
@@ -180,7 +180,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
 
     await test('an agent proposed in a mode that waits starts its first run anyway: the owner\'s approval is the OK', async () => {
         const p = await proposeAs('newsauto', { mode: 'autonomous' });
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
         const ok = await approve(p.body.data.proposal.id);
         assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
         assert(ok.body.data.agent.task_start === 'automatic', `task_start: ${JSON.stringify(ok.body.data.agent)}`);
@@ -200,7 +200,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
 
     await test('the safety floor still holds: an agent that can send as the owner waits, approval or not', async () => {
         const p = await proposeAs('newsmail', { mode: 'autonomous', scopes: ['memory:read', 'outbound:send'] });
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
         const ok = await approve(p.body.data.proposal.id);
         assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
         assert(ok.body.data.first_run?.started === false, `first_run: ${JSON.stringify(ok.body.data.first_run)}`);
@@ -258,7 +258,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
                 crew_def: { ...DEF, offers: [{ id: 'daily-digest', title: 'A daily digest', ask: 'Give me a topic and I return what is new on it.' }] },
             }),
         });
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
         const ok = await approve(p.body.data.proposal.id, { first_run: false });
         assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
         const crew = await json('/v1/agents/digester/crew', { headers: authA });
@@ -277,7 +277,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
                 crew_def: { ...DEF, offers: [{ id: 'sloganer', title: 'A slogan', ask: 'Give me a product name.', example: EXAMPLE }] },
             }),
         });
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+        assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
         const ok = await approve(p.body.data.proposal.id);
         assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
         const t = await json(`/v1/agents/sloganer/tasks/${ok.body.data.first_run?.task_id}`, { headers: authA });
@@ -399,7 +399,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
         assert(o.status === 201, `org ${o.status}: ${JSON.stringify(o.body?.error)}`);
         orgId = o.body.data.organism.id;
         const reg = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Morning', createdAt: new Date().toISOString(), createdBy: a.name }] }, visibility: 'private' }) });
-        assert(reg.status === 201 || reg.status === 200, `registry ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
+        assert(reg.status === 201, `registry ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
     });
 
     const place = (o: Owner, agent: string, body: Record<string, unknown>) =>
@@ -438,7 +438,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
     const writer = await keyedAgent(a, 'writer');
     const finish = async (title: string, visibility: 'private' | 'public') => {
         const made = await json(`/v1/agents/${writer.name}/tasks`, { method: 'POST', headers: authA, body: JSON.stringify({ title, description: title }) });
-        assert(made.status === 201 || made.status === 200, `task ${made.status}: ${JSON.stringify(made.body?.error)}`);
+        assert(made.status === 201, `task ${made.status}: ${JSON.stringify(made.body?.error)}`);
         const id = made.body.data.task.id as string;
         if (made.body.data.task.status !== 'active') {
             const started = await json(`/v1/agents/${writer.name}/tasks/${id}/start`, { method: 'POST', headers: authA });
@@ -446,7 +446,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
         }
         const key = `results.${id}`;
         const wrote = await json('/v1/memory', { method: 'POST', headers: auth(writer.token), body: JSON.stringify({ key, value: { summary: 'Three things happened.', items: [{ title: 'One', url: 'https://example.test/1' }] }, visibility, tags: [`task:${id}`] }) });
-        assert(wrote.status === 201 || wrote.status === 200, `write ${wrote.status}: ${JSON.stringify(wrote.body?.error)}`);
+        assert(wrote.status === 201, `write ${wrote.status}: ${JSON.stringify(wrote.body?.error)}`);
         const done = await json(`/v1/agents/${writer.name}/tasks/${id}/complete`, { method: 'POST', headers: authA, body: JSON.stringify({ message: 'Done.', deliverable_key: key }) });
         assert(done.status === 200, `complete ${done.status}: ${JSON.stringify(done.body?.error)}`);
         return { id, key };
@@ -696,7 +696,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
 
     await test('a waiting proposal off a store place lists what it asked, with no place default', async () => {
         const p = await proposeAs('plainprev', {});
-        assert(p.status === 201 || p.status === 200, `propose ${p.status}`);
+        assert(p.status === 201, `propose ${p.status}`);
         const row = await listed('plainprev');
         assert(row && row.place_default === false && Array.isArray(row.beyond_place) && row.beyond_place.length === 0, `row ${JSON.stringify(row)}`);
         assert(row.holds.includes('memory:read') && row.holds.includes('memory:write'), `holds ${JSON.stringify(row.holds)}`);
@@ -707,7 +707,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
         assert((await put('Solo')).status === 200, 'the place is a store place');
         try {
             const p = await proposeAs('placeprev', { scopes: ['memory:read', 'outbound:send'] });
-            assert(p.status === 201 || p.status === 200, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
+            assert(p.status === 201, `propose ${p.status}: ${JSON.stringify(p.body?.error)}`);
             const row = await listed('placeprev');
             assert(row && row.place_default === true, `row ${JSON.stringify(row)}`);
             assert(row.holds.length > row.scopes.length && row.holds.includes('exchange:invoke'), `holds ${row.holds.length}: ${JSON.stringify(row.holds)}`);

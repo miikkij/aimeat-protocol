@@ -45,7 +45,7 @@ await test('Setup: owner + org + workspace + a records namespace', async () => {
     await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'WS', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'WS', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 });
 
 await test('Batch publish 3 drafts → version.1 + latest created, drafts consumed', async () => {
@@ -190,7 +190,7 @@ await test('A record the batch refuses opens none of its embedded files; the rec
 await test('With the publish review gate on, the batch answers 409 GATE_ENABLED and the single publish files an approval (audit M237)', async () => {
     const setGate = (enabled: boolean) => json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `organism.${orgId}.meta.config`, value: { gates: { publish: { enabled, approverRole: 'owner' } } }, visibility: 'private' }) });
     const on = await setGate(true);
-    assert(on.status === 201 || on.status === 200, `gate on ${on.status}`);
+    assert(on.status === 201, `gate on ${on.status}`);
     try {
         await writeDraft('g1', { id: 'g1', title: 'Gated' });
         const r = await json(`/v1/organisms/${orgId}/workspace/records/publish`, { method: 'POST', headers: authA(), body: JSON.stringify({ ws: WS, namespace: NS, instances: ['g1'] }) });

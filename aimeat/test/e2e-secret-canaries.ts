@@ -132,7 +132,7 @@ async function main() {
         const outsider = await agentToken(owner, `cannoread${STAMP}`, ['social:read']);
         for (const key of [PROVIDER_KEY_RECORD, 'openrouter.apikey']) {
             const r = await json(`/v1/memory/${key}`, { headers: auth(outsider) });
-            assert(r.status === 403 || r.status === 401, `expected a refusal, got ${r.status}`);
+            assert(r.status === 403, `expected a refusal, got ${r.status}`);
             noCredential(`/v1/memory/${key} (agent without memory:read, ${r.status})`, r.body);
         }
     });

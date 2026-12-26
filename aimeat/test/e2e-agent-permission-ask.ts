@@ -285,7 +285,7 @@ await test('The renewed token sends the message, and the recipient reads it', as
     assert(t.status === 200 && !!renewed, `refresh ${t.status} ${JSON.stringify(t.body?.error)}`);
     const subject = `Uusittu ${Date.now() % 100000}`;
     const s = await json('/v1/messages', auth(renewed, { method: 'POST', body: JSON.stringify({ to: strangerGhii, subject, body: 'Uusitulla tunnuksella' }) }));
-    assert(s.status === 200 || s.status === 201, `send ${s.status} ${JSON.stringify(s.body?.error)}`);
+    assert(s.status === 201, `send ${s.status} ${JSON.stringify(s.body?.error)}`);
     // A first message from an agent waits as a request; the recipient accepts it and reads the inbox.
     const reqs = await json('/v1/messages/requests', auth(strangerToken));
     const pending = (reqs.body?.data?.requests ?? []).find((r: any) => r.contactId === agentGaii);

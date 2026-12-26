@@ -89,7 +89,7 @@ await test('unknown prompt id still rejects (route ordering intact)', async () =
     // The /:tier fallback rejects unknown ids with 400 INVALID_TIER (pre-existing behavior);
     // the point here is that the new literal route did not shadow it into a 200.
     const res = await fetch(`${BASE}/v1/prompts/no-such-prompt-xyz`);
-    assert(res.status === 400 || res.status === 404, `expected 400/404, got ${res.status}`);
+    assert(res.status === 400, `expected 400, got ${res.status}`);
 });
 
 await test('a gated prompt on the same router refuses an anonymous caller', async () => {
@@ -99,7 +99,7 @@ await test('a gated prompt on the same router refuses an anonymous caller', asyn
     // route exists and nothing about whether the public/gated split is real.
     for (const p of ['/v1/prompts/draft-offer', '/v1/prompts/agent-connect']) {
         const res = await fetch(`${BASE}${p}`);
-        assert(res.status === 401 || res.status === 403, `${p} answered ${res.status} with no credentials`);
+        assert(res.status === 401, `${p} answered ${res.status} with no credentials`);
     }
 });
 

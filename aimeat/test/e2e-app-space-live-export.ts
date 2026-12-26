@@ -150,7 +150,7 @@ async function until(s: { text: () => string }, needle: string, ms = 6000): Prom
     assert(Array.isArray(spaces) && !spaces.some(x => x.app_id === appId), `ann's export: ${JSON.stringify(spaces)}`);
     // Another person asking for the owner's export, with the app space in it, is refused.
     const theirs = await json(`/v1/owners/${owner.name}/export`, { headers: auth(ann.token) });
-    assert(theirs.status === 403 || theirs.status === 401, `ann reads the owner's export: ${theirs.status}`);
+    assert(theirs.status === 403, `ann reads the owner's export: ${theirs.status}`);
   });
 
   finish();

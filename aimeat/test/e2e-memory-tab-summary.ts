@@ -62,7 +62,7 @@ await test('The owner writes five keys in one key space (one public, one for mem
   ];
   for (const [key, value, visibility] of writes) {
     const r = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key, value, visibility }) });
-    assert(r.status === 200 || r.status === 201, `write ${key}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `write ${key}: ${r.status} ${JSON.stringify(r.body.error)}`);
   }
 });
 
@@ -189,11 +189,11 @@ await test("Another owner's summary holds none of the owner's keys", async () =>
 await test('Clean up: the written keys are deleted', async () => {
   for (const key of ['alpha', 'bravo', 'charlie', 'delta', 'echo'].map(k => `${SPACE}.${k}`).concat(`nodot${stamp}`)) {
     const r = await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(A.token) });
-    assert(r.status === 200 || r.status === 204, `delete ${key}: ${r.status}`);
+    assert(r.status === 200, `delete ${key}: ${r.status}`);
   }
   for (const key of ['a', 'b', 'c'].map(n => `${SPACE}/file-${n}.txt`).concat(`contentclass-text/${SPACE}.txt`)) {
     const r = await json(`/v1/memory/files/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(A.token) });
-    assert(r.status === 200 || r.status === 204, `delete file ${key}: ${r.status}`);
+    assert(r.status === 200, `delete file ${key}: ${r.status}`);
   }
 });
 

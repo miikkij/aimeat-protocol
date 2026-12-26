@@ -56,7 +56,7 @@ await test('Setup: an owner, a member, an organism and a workspace with a record
     assert(o.status === 201, `org ${o.status}: ${JSON.stringify(o.body?.error)}`);
     orgId = o.body.data.organism.id;
     const join = await post(`/v1/organisms/${orgId}/join`, member.token, {});
-    assert(join.status === 200 || join.status === 201, `join ${join.status}: ${JSON.stringify(join.body?.error)}`);
+    assert(join.status === 201, `join ${join.status}: ${JSON.stringify(join.body?.error)}`);
     const reg = await post('/v1/memory', owner.token, { key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Dotted', createdAt: new Date().toISOString(), createdBy: owner.name }] }, visibility: 'private' });
     assert(reg.status === 201, `registry ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
     const manifest = {
@@ -153,7 +153,7 @@ await test('Setup 10b: a second workspace with a records space, a document space
         { id: WS2, name: 'Dotted two', createdAt: at, createdBy: owner.name },
         { id: WS3, name: 'Dotted three', createdAt: at, createdBy: owner.name },
     ] }, visibility: 'private' });
-    assert(r.status === 201 || r.status === 200, `registry ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 200, `registry ${r.status}: ${JSON.stringify(r.body?.error)}`);
     const manifest = {
         manifestVersion: '1.0', id: orgId, name: 'Dotted two', kind: 'project', status: 'active',
         objectTypes: [

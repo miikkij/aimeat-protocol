@@ -160,7 +160,7 @@ await test('With realtime switched off the overview answers 200 and says so', as
 await test('Cleanup: the two owners this suite made are gone', async () => {
     for (const [name, token] of [[opName, opToken], [otherName, otherToken]] as const) {
         const r = await json(`/v1/owners/${name}`, { method: 'DELETE', headers: auth(token) });
-        assert(r.status === 200 || r.status === 204, `delete ${name}: ${r.status}`);
+        assert(r.status === 200, `delete ${name}: ${r.status}`);
     }
 });
 

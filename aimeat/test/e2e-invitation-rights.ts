@@ -405,7 +405,7 @@ await test('16. A full organism takes nobody by an emailed or a named invitation
     assert((await accept(link, byMail)).status === 200, 'the same emailed invitation opens');
     assert((await acceptName(byName)).status === 200, 'the same named invitation opens');
     const added = await addNow(direct.name);
-    assert(added.status === 200 || added.status === 201, `the direct add works: ${added.status}`);
+    assert(added.status === 201, `the direct add works: ${added.status}`);
 });
 
 await test('17. A present member of a full organism is still raised to admin, and a limit under the present number removes nobody', async () => {

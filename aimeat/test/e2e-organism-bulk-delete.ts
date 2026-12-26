@@ -56,7 +56,7 @@ await test('Setup: owner A + org + workspace (a normal + an append-only namespac
         { name: 'logentry', schemaRef: 'schema:log@1', namespace: 'shared.log', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', create_only: true },
     ] };
     const mr = await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     for (const n of ['n1', 'n2', 'n3']) {
         await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `${root()}.shared.notes.${n}`, value: { id: n, body: `note ${n}` }, visibility: 'private' }) });
     }
@@ -96,11 +96,11 @@ await test('CROSS-OWNER: a member cannot bulk-delete another member\'s record (R
     // content needs the contributor role, in person as through an agent, so A grants it first
     // (Core 2026-11 COL-09, ruled 2026-10-20). Membership alone used to be enough here.
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: authB() });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+    assert(j.status === 201, `join ${j.status}`);
     const g = await json(`/v1/organisms/${orgId}/workspace-access/grant`, { method: 'POST', headers: authA(), body: JSON.stringify({ ws: WS, grantee: B.name, role: 'contributor' }) });
     assert(g.status === 200, `grant contributor ${g.status}: ${JSON.stringify(g.body?.error)}`);
     const w = await json('/v1/memory', { method: 'POST', headers: authB(), body: JSON.stringify({ key: `${root()}.shared.notes.b1`, value: { id: 'b1', body: 'B owns this' }, visibility: 'members' }) });
-    assert(w.status === 201 || w.status === 200, `B write ${w.status}`);
+    assert(w.status === 201, `B write ${w.status}`);
     // A (a member) tries to bulk-delete B's record — B's rows are NOT owned by A, so nothing is deleted.
     const r = await json(delUrl(), { method: 'POST', headers: authA(), body: JSON.stringify({ ws: WS, namespace: 'shared.notes', ids: ['b1'] }) });
     assert(r.status === 200, `status ${r.status}`);
@@ -119,7 +119,7 @@ let mcpA!: McpSession;
 let mcpB!: McpSession;
 const bWrites = async (id: string) => {
     const w = await json('/v1/memory', { method: 'POST', headers: authB(), body: JSON.stringify({ key: `${root()}.shared.notes.${id}`, value: { id, body: 'B owns this' }, visibility: 'members' }) });
-    assert(w.status === 201 || w.status === 200, `B write ${id}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `B write ${id}: ${w.status} ${JSON.stringify(w.body?.error)}`);
 };
 const objectDelete = (s: McpSession, id: string) => mcpRpc(s, 'tools/call', { name: 'aimeat_workspace_object_delete', arguments: { organism_id: orgId, ws: WS, namespace: 'shared.notes', id } });
 const aSees = async (id: string) => {
@@ -173,7 +173,7 @@ await test('CLI: A\'s agent deletes a record its owner wrote; A no longer reads 
     cliAgentA = (await makeAgent(BASE, A, words)).token;
     cliAgentB = (await makeAgent(BASE, B, words)).token;
     const w = await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `${root()}.shared.notes.c1`, value: { id: 'c1', body: 'owner wrote this' }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `A write ${w.status}`);
+    assert(w.status === 201, `A write ${w.status}`);
     assert(await aSees('c1'), 'A does not read c1 before the delete');
     const r = await cliDelete(cliAgentA, 'shared.notes', 'c1');
     assert(r.ok === true && r.data?.keys >= 1 && r.data?.deleted === `${root()}.shared.notes.c1`, `CLI delete: ${JSON.stringify(r).slice(0, 300)}`);

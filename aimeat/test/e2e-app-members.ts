@@ -73,7 +73,7 @@ await test('setup: an owner publishes an app, and two other accounts exist', asy
             content: Buffer.from('<!doctype html><title>roster</title><p>hi', 'utf8').toString('base64'),
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 });
 
 await test('the roster starts empty, and only the OWNER may read it', async () => {
@@ -159,7 +159,7 @@ await test('a stranger cannot approve, remove, or decline — only the owner dec
 
 await test('the roster is NOT readable without a token, which is what moving it off ext memory bought', async () => {
     const anon = await json(`/v1/apps/${owner.name}/${APP}/members`);
-    assert(anon.status === 401 || anon.status === 403, `anonymous roster read must be refused, got ${anon.status}`);
+    assert(anon.status === 401, `anonymous roster read must be refused, got ${anon.status}`);
     // And it is not sitting in a world-readable namespace under some other name either.
     const viaMemory = await json(`/v1/memory/app-member/appmember.${owner.name.toLowerCase()}-roster-demo-html.${member.name.toLowerCase()}`);
     assert(viaMemory.status === 404 && viaMemory.body?.error?.code === 'NOT_FOUND', `the record must not be served by the public memory door, got ${viaMemory.status}`);
@@ -242,7 +242,7 @@ await test('setup: the owner lists two priced capabilities', async () => {
         [`${OFFER_B}.js`]: 'export default async function () { return { ok: true }; }',
     };
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest, scripts }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${ext}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' })).status === 200, 'activate');
 
     const schema = { type: 'object', properties: { q: { type: 'string' } } };
@@ -254,7 +254,7 @@ await test('setup: the owner lists two priced capabilities', async () => {
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools } }),
     });
-    assert(put.status === 200 || put.status === 201, `tool manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 201, `tool manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
 
     const listed = await json('/v1/exchange/offerings', { headers: auth(owner.token) });
     const mine = (listed.body.data.offerings as any[]).filter(o => o.providerOwner === owner.name);
@@ -325,7 +325,7 @@ async function providerWithOffering(label: string): Promise<{ owner: Awaited<Ret
         method: 'POST', headers: auth(them.token),
         body: JSON.stringify({ manifest, scripts: { [`${action}.js`]: 'export default async function () { return { ok: true }; }' } }),
     });
-    assert(inst.status === 200 || inst.status === 201, `their install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `their install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${theirExt}/activate`, { method: 'POST', headers: auth(them.token), body: '{}' })).status === 200, 'their activate');
 
     const schema = { type: 'object', properties: { q: { type: 'string' } } };
@@ -337,7 +337,7 @@ async function providerWithOffering(label: string): Promise<{ owner: Awaited<Ret
             value: { version: 1, tools: [{ name: action, description: 'theirs', action_id: `ext:${theirExt}:${action}`, inputSchema: schema, outputSchema: schema, tollMorsels: 9, exchange: true }] },
         }),
     });
-    assert(put.status === 200 || put.status === 201, `their manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 201, `their manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
 
     const listed = await json('/v1/exchange/offerings', { headers: auth(them.token) });
     const theirs = (listed.body.data.offerings as any[]).find(o => o.providerOwner === them.name && o.action === action);
@@ -415,7 +415,7 @@ await test('setup: an extension declares which app it gates', async () => {
         ].join('\n'),
     };
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest, scripts }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${gateExt}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' })).status === 200, 'activate');
 });
 
@@ -475,7 +475,7 @@ await test('an extension that declares NO app is unaffected, and keeps whatever 
     ].join('\n');
     const scripts = { 'whoami.js': 'export default async function (ctx) { return { member: (ctx.caller && ctx.caller.member) ?? null, isAppOwner: !!(ctx.caller && ctx.caller.isAppOwner) }; }' };
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest, scripts }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}`);
+    assert(inst.status === 201, `install ${inst.status}`);
     assert((await json(`/v1/extensions/${plain}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' })).status === 200, 'activate');
 
     const r = (await json(`/v1/ext/${plain}/whoami`, { method: 'POST', headers: auth(owner.token), body: '{}' })).body.data;
@@ -578,7 +578,7 @@ await test('a declared IAM spec generates a gate that installs and runs', async 
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ manifest: gen.manifest, scripts: gen.scripts }),
     });
-    assert(inst.status === 200 || inst.status === 201, `the generated manifest installs: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `the generated manifest installs: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${gen.name}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' })).status === 200, 'activate');
 
     // The schemas must ARRIVE — three of the six live gates advertise none, which is why an agent
@@ -671,7 +671,7 @@ await test('defaultRole: a signed-in stranger holds the public tier, an anonymou
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ manifest: gen.manifest, scripts: gen.scripts }),
     });
-    assert(inst.status === 200 || inst.status === 201, `installs: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `installs: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${gen.name}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' })).status === 200, 'activate');
 
     const stranger = await setupOwner('pub');
@@ -733,7 +733,7 @@ await test('the carry plan is the APP OWNER\'s declaration — a stranger can ne
     // Anonymous is refused too — the plan names what an approval is worth, and a paid app's pricing
     // stance is not public.
     const anon = await json(`/v1/apps/${owner.name}/${APP}/members/plan`);
-    assert(anon.status === 401 || anon.status === 403, `anonymous read of the plan: ${anon.status}`);
+    assert(anon.status === 401, `anonymous read of the plan: ${anon.status}`);
 });
 
 await test('a declared carry plan makes a bare approval actually carry the member', async () => {
@@ -750,7 +750,7 @@ await test('a declared carry plan makes a bare approval actually carry the membe
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ account: newcomer.name, role: 'member' }),
     });
-    assert(approved.status === 200 || approved.status === 201, `approve: ${approved.status} ${JSON.stringify(approved.body?.error)}`);
+    assert(approved.status === 201, `approve: ${approved.status} ${JSON.stringify(approved.body?.error)}`);
     assert(approved.body.data.member.offerings.length === 2,
         `the plan filled in what the approval did not name: ${JSON.stringify(approved.body.data.member.offerings)}`);
     assert((approved.body.data.access?.granted ?? []).length === 2,
@@ -805,7 +805,7 @@ await test('the generated gate states its role vocabulary, and versions where it
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ manifest: gen.manifest, scripts: gen.scripts }),
     });
-    assert(inst.status === 200 || inst.status === 201, `installs: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `installs: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${gen.name}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' })).status === 200, 'activate');
 
     // A regenerated gate must not read as a rollback in the extension list.
@@ -835,7 +835,7 @@ await test('the generated gate states its role vocabulary, and versions where it
     const anon = await json(`/v1/ext/${gen.name}/roles`, { method: 'POST', body: '{}' });
     assert(anon.status === 401, `an extension call still needs a principal: ${anon.status}`);
     const rosterAnon = await json(`/v1/apps/${owner.name}/${APP3}/members`);
-    assert(rosterAnon.status === 401 || rosterAnon.status === 403,
+    assert(rosterAnon.status === 401,
         `the roster still refuses an unauthenticated read: ${rosterAnon.status}`);
 });
 
@@ -879,7 +879,7 @@ await test('rosterVisibility members: a member reads the roster, and only the pa
     const strangerRead = await json(`/v1/apps/${owner.name}/${APP4}/members`, { headers: auth(outsider.token) });
     assert(strangerRead.status === 403, `a non-member is still refused: ${strangerRead.status}`);
     const anonRead = await json(`/v1/apps/${owner.name}/${APP4}/members`);
-    assert(anonRead.status === 401 || anonRead.status === 403, `and so is an anonymous caller: ${anonRead.status}`);
+    assert(anonRead.status === 401, `and so is an anonymous caller: ${anonRead.status}`);
 
     // The owner keeps the full view.
     const asOwner = await json(`/v1/apps/${owner.name}/${APP4}/members`, { headers: auth(owner.token) });
@@ -959,7 +959,7 @@ await test('seats: an approval past the last seat is refused and says how many a
     const ok = await json(`/v1/apps/${owner.name}/${APP6}/members`, {
         method: 'POST', headers: auth(owner.token), body: JSON.stringify({ account: first.name, role: 'member' }),
     });
-    assert(ok.status === 200 || ok.status === 201, `the first seat fills: ${ok.status}`);
+    assert(ok.status === 201, `the first seat fills: ${ok.status}`);
 
     const full = await json(`/v1/apps/${owner.name}/${APP6}/members`, {
         method: 'POST', headers: auth(owner.token), body: JSON.stringify({ account: second.name, role: 'member' }),
@@ -972,14 +972,14 @@ await test('seats: an approval past the last seat is refused and says how many a
     const renew = await json(`/v1/apps/${owner.name}/${APP6}/members`, {
         method: 'POST', headers: auth(owner.token), body: JSON.stringify({ account: first.name, role: 'member', note: 'renewed' }),
     });
-    assert(renew.status === 200 || renew.status === 201, `a renewal is not a new seat: ${renew.status}`);
+    assert(renew.status === 200, `a renewal is not a new seat: ${renew.status}`);
 
     // Freeing the seat lets the next person in, which is what makes it a queue and not a wall.
     await json(`/v1/apps/${owner.name}/${APP6}/members/${first.name}`, { method: 'DELETE', headers: auth(owner.token) });
     const after = await json(`/v1/apps/${owner.name}/${APP6}/members`, {
         method: 'POST', headers: auth(owner.token), body: JSON.stringify({ account: second.name, role: 'member' }),
     });
-    assert(after.status === 200 || after.status === 201, `the freed seat is usable: ${after.status}`);
+    assert(after.status === 201, `the freed seat is usable: ${after.status}`);
 });
 
 await test('terms: a membership lapses on the clock, and the sweep takes the free access back', async () => {
@@ -1107,7 +1107,7 @@ await test('access free: nobody pays, not the stranger and not the contract hold
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ manifest, scripts: { 'ask.js': 'export default async function () { return { ok: true }; }' } }),
     });
-    assert(inst.status === 200 || inst.status === 201, `install: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
     await json(`/v1/extensions/${fext}/activate`, { method: 'POST', headers: auth(owner.token), body: '{}' });
 
     const call = async (token: string) =>
@@ -1253,7 +1253,7 @@ await test('an agent of the owner needs exchange:grant to approve or remove a me
     const asOwner = await json(`/v1/apps/${owner.name}/${APP}/members`, {
         method: 'POST', headers: auth(owner.token), body: JSON.stringify({ account: stranger.name, role: 'member' }),
     });
-    assert(asOwner.status === 200 || asOwner.status === 201, `the owner was refused their own roster: ${asOwner.status} ${JSON.stringify(asOwner.body?.error)}`);
+    assert(asOwner.status === 201, `the owner was refused their own roster: ${asOwner.status} ${JSON.stringify(asOwner.body?.error)}`);
     await json(`/v1/apps/${owner.name}/${APP}/members/${stranger.name}`, { method: 'DELETE', headers: auth(owner.token) });
 });
 
@@ -1319,7 +1319,7 @@ await test('the app\'s own token manages its roster without exchange:grant; anot
         method: 'POST', headers: auth(own),
         body: JSON.stringify({ account: stranger.name, role: 'member', offerings: ['not-in-the-plan'] }),
     });
-    assert(ok.status === 200 || ok.status === 201, `the app's own token approves: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    assert(ok.status === 201, `the app's own token approves: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
     assert(!(ok.body.data.member.offerings as string[]).includes('not-in-the-plan'),
         `an app token cannot name offerings of its own: ${JSON.stringify(ok.body.data.member.offerings)}`);
     const rm = await json(`/v1/apps/${owner.name}/${APP}/members/${stranger.name}`, { method: 'DELETE', headers: auth(own) });
@@ -1372,7 +1372,7 @@ await test('a member reads their own standing without the owner\'s note on it', 
     const base = `/v1/apps/${owner.name}/${APP}/members`;
     const ok = await json(base, { method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ account: stranger.name, role: 'member', note: 'only the owner reads this' }) });
-    assert(ok.status === 200 || ok.status === 201, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
+    assert(ok.status === 201, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
     const me = await json(`${base}/me`, { headers: auth(stranger.token) });
     assert(me.status === 200 && !!me.body.data.member, `standing ${me.status}: ${JSON.stringify(me.body?.data)}`);
     assert(!('note' in me.body.data.member) && !('approvedBy' in me.body.data.member),
@@ -1806,7 +1806,7 @@ await test('A1: the owner sees the address their own address book holds for a me
     const bare = (before.body.data.members as any[]).find(m => m.owner === person.name);
     assert(bare && bare.email === null, `no address before the owner saved one: ${JSON.stringify(bare)}`);
     const saved = await json('/v1/contacts', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ name: 'Book Person', email }) });
-    assert(saved.status === 201 || saved.status === 200, `save the contact ${saved.status}: ${JSON.stringify(saved.body?.error)}`);
+    assert(saved.status === 201, `save the contact ${saved.status}: ${JSON.stringify(saved.body?.error)}`);
     const after = await json(`${r2()}?q=${encodeURIComponent(email)}`, { headers: auth(owner.token) });
     const row = (after.body.data.members as any[]).find(m => m.owner === person.name);
     assert(row?.email === email, `the owner's row carries the saved address, and a search by it finds the row: ${JSON.stringify(after.body.data.members)}`);

@@ -87,7 +87,7 @@ async function publish(ownerToken: string, name: string, description: string, fi
             body: JSON.stringify({ skill_md: md, files }),
         });
         if (res.status === 429 && attempt < 6) { await new Promise(r => setTimeout(r, 1500)); continue; }
-        assert(res.status === 201 || res.status === 200, `publish ${name}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+        assert(res.status === 201, `publish ${name}: ${res.status} ${(await res.text()).slice(0, 200)}`);
         return;
     }
 }

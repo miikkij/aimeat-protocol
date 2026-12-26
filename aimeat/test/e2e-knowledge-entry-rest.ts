@@ -112,7 +112,7 @@ await test('4. FAILURE: POST /v1/memory of a knowledge manifest the schema refus
     assert(String(bad.body.error.message).includes('/entries'), `the refusal does not name the part: ${bad.body.error.message}`);
     assert((await manifestOf(writer.token, `bad-${stamp}`)).status === 404, 'the refused manifest was stored');
     const good = await json('/v1/memory', as(writer.token, 'POST', { key: `packages/m-${stamp}/manifest`, value: validManifest('Good'), tags: ['knowledge-package'] }));
-    assert(good.status === 200 || good.status === 201, `valid manifest: ${good.status} ${JSON.stringify(good.body).slice(0, 300)}`);
+    assert(good.status === 201, `valid manifest: ${good.status} ${JSON.stringify(good.body).slice(0, 300)}`);
 });
 
 await test('5. FAILURE: a PATCH that empties a valid manifest\'s entries is refused, and the manifest stays', async () => {
@@ -128,7 +128,7 @@ await test('6. FAILURE: a bulk write fails the invalid manifest and stores the r
         { key: `packages/bulkbad-${stamp}/manifest`, value: { type: 'knowledge-package', name: 'Bulk bad' } },
         { key: `notes.bulk-${stamp}`, value: { text: 'kept' } },
     ] }));
-    assert(r.status === 200 || r.status === 207, `bulk: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(r.status === 200, `bulk: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
     const results = JSON.stringify(r.body.data);
     assert(results.includes('SCHEMA_VALIDATION_FAILED'), `the bulk answer does not name the refusal: ${results.slice(0, 400)}`);
     assert((await manifestOf(writer.token, `bulkbad-${stamp}`)).status === 404, 'the invalid manifest was stored by the bulk write');
@@ -138,7 +138,7 @@ await test('6. FAILURE: a bulk write fails the invalid manifest and stores the r
 
 await test('7. a manifest that is not a knowledge package\'s is not checked', async () => {
     const r = await json('/v1/memory', as(writer.token, 'POST', { key: `packages/data-${stamp}/manifest`, value: { name: 'Rows', resources: [] }, tags: ['dataset'] }));
-    assert(r.status === 200 || r.status === 201, `a data package shaped manifest: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(r.status === 201, `a data package shaped manifest: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
     const back = await json(`/v1/memory/${encodeURIComponent(`packages/data-${stamp}/manifest`)}`, as(writer.token, 'GET'));
     assert(back.status === 200 && back.body.data?.value?.name === 'Rows', `the stored manifest: ${back.status} ${JSON.stringify(back.body.data?.value)}`);
 });

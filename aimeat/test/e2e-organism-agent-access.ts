@@ -196,7 +196,7 @@ async function run() {
         method: 'POST', headers: bearer(B.ownerToken),
         body: JSON.stringify({ key: 'bnote.plan', value: { text: 'for the organism' }, visibility: 'private' }),
     });
-    assert(note.status === 200 || note.status === 201, `B's record ${note.status}: ${JSON.stringify(note.body?.error)}`);
+    assert(note.status === 201, `B's record ${note.status}: ${JSON.stringify(note.body?.error)}`);
     const consent = await json('/v1/consent', {
         method: 'POST', headers: bearer(B.ownerToken),
         body: JSON.stringify({ data_pattern: 'bnote.**', recipient: `organism.${orgId}`, purpose: 'agent access e2e', scope: 'private' }),

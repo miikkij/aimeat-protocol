@@ -52,7 +52,7 @@ const base = (id: string) => `${root()}.${NS}.${id}`;
 
 async function writeDraft(who: RegisteredOwner, id: string, title: string): Promise<void> {
     const r = await call('POST', '/v1/memory', who.token, { key: `${base(id)}.draft`, value: { id, title }, visibility: 'private' });
-    assert(r.status === 201 || r.status === 200, `draft ${id} by ${who.name}: ${show(r)}`);
+    assert(r.status === 201, `draft ${id} by ${who.name}: ${show(r)}`);
 }
 /** True when `who` holds a copy of the record's `suffix` (draft, latest) in their own namespace. */
 async function holds(who: RegisteredOwner, id: string, suffix: 'draft' | 'latest'): Promise<boolean> {
@@ -86,19 +86,19 @@ await test('Setup: the operator; alice\'s organism and workspace; carol a contri
     assert(o.status === 201, `organism: ${show(o)}`);
     orgId = o.body.data.organism.id;
     const ws = await call('POST', '/v1/memory', alice.token, { key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Main', createdAt: new Date().toISOString(), createdBy: alice.name }] }, visibility: 'private' });
-    assert(ws.status === 201 || ws.status === 200, `workspaces: ${show(ws)}`);
+    assert(ws.status === 201, `workspaces: ${show(ws)}`);
     const manifest = {
         manifestVersion: '1.0', id: orgId, name: 'Main', kind: 'project', status: 'active',
         objectTypes: [{ name: 'note', schemaRef: 'schema:note@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: true }],
     };
     const m = await call('POST', '/v1/memory', alice.token, { key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' });
-    assert(m.status === 201 || m.status === 200, `manifest: ${show(m)}`);
+    assert(m.status === 201, `manifest: ${show(m)}`);
     for (const who of [bob, carol]) {
         const j = await call('POST', `/v1/organisms/${orgId}/join`, who.token, {});
-        assert(j.status === 200 || j.status === 201, `join ${who.name}: ${show(j)}`);
+        assert(j.status === 201, `join ${who.name}: ${show(j)}`);
     }
     const g = await call('POST', `/v1/organisms/${orgId}/workspace-access/grant`, alice.token, { ws: WS, grantee: carol.name, role: 'contributor' });
-    assert(g.status === 200 || g.status === 201, `grant: ${show(g)}`);
+    assert(g.status === 200, `grant: ${show(g)}`);
 });
 
 // ─── The write test of the draft's key ───
@@ -130,7 +130,7 @@ console.log('\nPUBLISH GATE: a publish the organism\'s gate sends to the owner i
 
 await test('Setup: alice turns the publish gate on, with the organism\'s owner as the approver', async () => {
     const r = await call('POST', '/v1/memory', alice.token, { key: `organism.${orgId}.meta.config`, value: { gates: { publish: { enabled: true, approverRole: 'owner' } } }, visibility: 'private' });
-    assert(r.status === 201 || r.status === 200, `config: ${show(r)}`);
+    assert(r.status === 201, `config: ${show(r)}`);
 });
 
 let gatedAid = '';

@@ -180,7 +180,7 @@ console.log('\nPhase 1 — fixtures');
 
 await test('1. The seller installs an extension, publishes the app, and the action is registered', async () => {
     const inst = await json('/v1/extensions', { method: 'POST', headers: authed(seller.token), body: JSON.stringify({ manifest: extManifest, scripts: SCRIPTS }) });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: authed(seller.token) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
     const pub = await json('/v1/apps', {
@@ -189,7 +189,7 @@ await test('1. The seller installs an extension, publishes the app, and the acti
             mime_type: 'text/html', name: 'Tools key app', description: 'An app whose tools are for sale', version: '1.0.0', category: 'tools', tags: [],
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const agg = await json('/v1/admin/capabilities/aggregate', { method: 'POST', headers: authed(seller.token) });
     assert(agg.status === 200, `aggregate ${agg.status}: ${JSON.stringify(agg.body?.error)}`);
 });
@@ -230,7 +230,7 @@ await test('6. POST /v1/memory (the connector and CLI road) lands a nameless-ext
         method: 'POST', headers: authed(seller.token),
         body: JSON.stringify({ key: `apps.${APP}.tools`, visibility: 'public', tags: ['commerce', 'app-tools'], value: { version: 1, tools: [TOOL, { ...TOOL, name: 'audit2' }] } }),
     });
-    assert(w.status === 200 || w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
     assert(w.body.data.key === `apps.${FILE}.tools`, `the answer names the stored key: ${w.body.data.key}`);
     const r = await json(`/v1/memory/${encodeURIComponent(`apps.${FILE}.tools`)}`, { headers: authed(seller.token) });
     assert((r.body.data.value ?? r.body.data.record?.value)?.tools?.length === 2, 'the catalogue read sees the rewrite');
@@ -358,7 +358,7 @@ await test('14. An app with no manifest answers that it publishes no tools, not 
             mime_type: 'text/html', name: 'Screen only', description: 'An app with no tools', version: '1.0.0', category: 'tools', tags: [],
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const own = await callTool(session, 'aimeat_app_tools_get', { app_id: SCREEN });
     assert(!own.isError && own.data?.publishes_tools === false && Array.isArray(own.data?.tools) && own.data.tools.length === 0
         && own.data?.manifest === null && own.data?.app === `${seller.owner}/${SCREEN}.html`, `the owner's read: ${own.text.slice(0, 300)}`);

@@ -103,7 +103,7 @@ async function main() {
             maxPerDay: null, title: 'Planted', fields: [{ key: 'nimi' }], successMessage: '', redirectUrl: null, createdAt: now, updatedAt: now,
         };
         const w = await json('/v1/memory', { method: 'POST', headers: bearer(bobToken), body: JSON.stringify({ key: `organism.${b.org}.w.${b.ws}.meta.intake.planted`, value: cfg, visibility: 'owner' }) });
-        assert(w.status === 201 || w.status === 200, `plain config write: ${w.status} ${JSON.stringify(w.body.error)}`);
+        assert(w.status === 201, `plain config write: ${w.status} ${JSON.stringify(w.body.error)}`);
         const r = await submit(b.org, b.ws, 'planted', 'Planted');
         assert(r.status === 200 && r.body.ok === true, `submit: ${r.status} ${JSON.stringify(r.body.error)}`);
         const read = await readAs(bobToken, leadKey(b.org, b.ws, (r.body.data as { id: string }).id));

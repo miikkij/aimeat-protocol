@@ -224,7 +224,7 @@ await test('13b. The feed is a door onto PACKAGES, not onto the owner\'s storage
 
   for (const crafted of [secret, `../${secret}`, `..%2F..%2F${secret}`, 'datapkg', '']) {
     const res = await fetch(`${BASE}/v1/odata/${encodeURIComponent(owner.name)}/${encodeURIComponent(crafted)}`);
-    assert(res.status === 404 || res.status === 400,
+    assert(res.status === 404,
       `"${crafted}" must not resolve to anything, got ${res.status}`);
     const body = await res.text();
     assert(!body.includes('not a package'), `and must never carry the file's bytes: ${body.slice(0, 80)}`);

@@ -95,7 +95,7 @@ await test('1. Off: A\'s address book holds none of the strangers, and the direc
 
 await test('2. Off: a stranger\'s first message is a request (E to A)', async () => {
     const r = await send(E.token, A.ghii, 'hello from E, setting off');
-    assert(r.status === 200 || r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data?.awaiting_approval === true, `the first message waits for approval: ${JSON.stringify(r.body.data).slice(0, 300)}`);
     const row = (await contactsOf(A.token)).find(c => c.contact_id === E.ghii);
     assert(row?.state === 'pending', `A holds E as pending: ${JSON.stringify(row)}`);
@@ -103,7 +103,7 @@ await test('2. Off: a stranger\'s first message is a request (E to A)', async ()
 
 await test('3. Only an operator turns the setting on (A is refused)', async () => {
     const r = await setSetting(A.token, true);
-    assert(r.status === 403 || r.status === 401, `a person who is not an operator: ${r.status}`);
+    assert(r.status === 403, `a person who is not an operator: ${r.status}`);
     assert(!(await contactsOf(B.token)).some(c => c.contact_id === C.ghii), 'the setting did not change');
 });
 
@@ -140,7 +140,7 @@ await test('7. On: the member directory lists everyone without the opt-in', asyn
 
 await test('8. On: a colleague\'s first message arrives, not as a request (B to A)', async () => {
     const r = await send(B.token, A.ghii, 'hello from B, colleague');
-    assert(r.status === 200 || r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data?.awaiting_approval !== true, `a colleague is not a request: ${JSON.stringify(r.body.data).slice(0, 300)}`);
     const row = (await contactsOf(A.token)).find(c => c.contact_id === B.ghii);
     assert(row?.state === 'accepted', `A holds B as accepted: ${JSON.stringify(row)}`);
@@ -148,7 +148,7 @@ await test('8. On: a colleague\'s first message arrives, not as a request (B to 
 
 await test('9. On: a request sent while it was off is accepted with the colleague\'s next message (E to A)', async () => {
     const r = await send(E.token, A.ghii, 'hello again from E');
-    assert(r.status === 200 || r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data?.awaiting_approval !== true, `no longer a request: ${JSON.stringify(r.body.data).slice(0, 300)}`);
     const row = (await contactsOf(A.token)).find(c => c.contact_id === E.ghii);
     assert(row?.state === 'accepted', `A holds E as accepted: ${JSON.stringify(row)}`);
@@ -167,7 +167,7 @@ await test('10. On: a block still wins. C, blocked by A, leaves A\'s book and C\
 await test('11. On: an agent still asks first. B\'s agent writing to D is a request', async () => {
     const bot = await agentOf(B, 'colgwriter', ['messages:send']);
     const r = await send(bot.token, D.ghii, 'hello from B\'s agent');
-    assert(r.status === 200 || r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `send ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data?.awaiting_approval === true, `an agent is not a colleague: ${JSON.stringify(r.body.data).slice(0, 300)}`);
 });
 

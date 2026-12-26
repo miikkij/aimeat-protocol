@@ -34,7 +34,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { suitePort } from './helpers/free-port.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeS3, type FakeS3 } from './helpers/fake-s3.js';
-import { assert, finish, test } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? `http://localhost:${process.env.AIMEAT_PORT ?? '80'}`;
 // The blocks of e2e-file-store: a lane runs its suites one after another and adds its own digits.
@@ -167,15 +167,15 @@ async function main() {
             // could replace the bytes the node had measured with anything, of any size.
             const other = Buffer.alloc(three.length * 2, 9);
             const again = await putTo(first.upload_url, first.upload_headers, other);
-            assert(again.status === 412 || again.status === 403, `a second PUT to the address: ${again.status}`);
+            assert(again.status === 412, `a second PUT to the address: ${again.status}`);
             assert(holding(three).length === 1 && holding(other).length === 0, 'the bucket holds other bytes than the measured ones');
             const bare = await fetch(first.upload_url, { method: 'PUT', body: other });
-            assert(bare.status === 403 || bare.status === 412, `a PUT without the upload headers: ${bare.status}`);
+            assert(bare.status === 403, `a PUT without the upload headers: ${bare.status}`);
         });
 
         await test('a token completes once', async () => {
             const r = await call(first.complete_url, { method: 'POST' });
-            assert(r.status === 409 || r.status === 410, `${r.status} ${JSON.stringify(r.body)}`);
+            assert(r.status === 409, `${r.status} ${JSON.stringify(r.body)}`);
         });
 
         await test('the same file through the node is refused by the per-file ceiling', async () => {
@@ -213,7 +213,7 @@ async function main() {
 
         await test('another owner gets no redirect to a private file', async () => {
             const r = await fetch(`${BASE}/v1/pub/${encodeURIComponent(A.ghii)}/${encodeURIComponent('big/sixty-five.img')}`, { headers: { Authorization: `Bearer ${B.token}` }, redirect: 'manual' });
-            assert(r.status === 403 || r.status === 404, `${r.status}`);
+            expectHiddenFromOther(r, `${r.status}`);
             assert(!r.headers.get('location'), 'no store address handed out');
         });
 

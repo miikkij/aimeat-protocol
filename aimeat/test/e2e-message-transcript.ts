@@ -57,7 +57,7 @@ await test('Sender stores a voice clip', async () => {
       data: Buffer.from('voice-bytes').toString('base64'),
     }),
   });
-  assert(status === 200 || status === 201, `store: ${status} ${JSON.stringify(body)}`);
+  assert(status === 201, `store: ${status} ${JSON.stringify(body)}`);
 });
 
 let messageId = '';
@@ -80,7 +80,7 @@ await test('Send a voice message carrying a sender transcript', async () => {
       }],
     }),
   });
-  assert(status === 200 || status === 201, `send: ${status} ${JSON.stringify(body)}`);
+  assert(status === 201, `send: ${status} ${JSON.stringify(body)}`);
   messageId = body.data?.message?.id || body.data?.id;
   assert(!!messageId, `no message id in ${JSON.stringify(body.data)}`);
 });
@@ -295,7 +295,7 @@ for (const owner of [sender, recipient]) {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${owner.token}` },
     });
-    assert(status === 200 || status === 204, `status ${status}`);
+    assert(status === 200, `status ${status}`);
   });
 }
 

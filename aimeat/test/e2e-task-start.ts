@@ -468,7 +468,7 @@ await test('7a. A fresh `*` agent is still being observed: its tasks start, and 
 
 await test('7b. What it used is recorded, and the owner narrows it to that with one press', async () => {
   const wrote = await json('/v1/memory', { method: 'POST', headers: auth(star.token), body: JSON.stringify({ key: 'star.note', value: { ok: true } }) });
-  assert(wrote.status === 201 || wrote.status === 200, `write ${wrote.status}`);
+  assert(wrote.status === 201, `write ${wrote.status}`);
   const read = await json('/v1/memory?prefix=star.', { headers: auth(star.token) });
   assert(read.status === 200, `read ${read.status}`);
   const a = await listAgent(owner.token, 'star');

@@ -121,7 +121,7 @@ try {
   const pub = await json('/v1/apps', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({
     filename: FILE, name: 'Scope tools', description: 'App-tool scope fixture app.', category: 'tool',
     content: Buffer.from('<!DOCTYPE html><html><body>scope tools</body></html>', 'utf8').toString('base64') }) });
-  assert(pub.status === 201 || pub.status === 200, 'publish ' + pub.status + ' ' + JSON.stringify(pub.body.error));
+  assert(pub.status === 201, 'publish ' + pub.status + ' ' + JSON.stringify(pub.body.error));
   const site = await json('/v1/admin/subdomains', { method: 'POST', headers: auth(seller.token),
     body: JSON.stringify({ subdomain: SUB, kind: 'app', target: seller.name + '/' + FILE }) });
   assert(site.status === 201, 'app origin ' + site.status + ' ' + JSON.stringify(site.body.error));
@@ -131,7 +131,7 @@ try {
     key: 'apps.' + FILE + '.tools', visibility: 'public',
     value: { version: 1, tools: [{ name: 'paced', description: 'Free with pacing', action_id: CAP, tollMorsels: 4, ...io },
       { name: 'sold', description: 'Sold under a contract', action_id: CAP, tollMorsels: 6, ...io }] } }) });
-  assert(saved.status === 201 || saved.status === 200, 'manifest ' + saved.status + ' ' + JSON.stringify(saved.body.error));
+  assert(saved.status === 201, 'manifest ' + saved.status + ' ' + JSON.stringify(saved.body.error));
   const listed = await json('/v1/exchange/offerings', { method: 'POST', headers: auth(seller.token),
     body: JSON.stringify({ kind: 'app-tool', app_id: FILE, tool: 'sold', title: 'Sold tool', usage_terms: TERMS }) });
   assert(listed.status === 201, 'offering ' + listed.status + ' ' + JSON.stringify(listed.body.error));

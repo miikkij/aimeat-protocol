@@ -130,7 +130,7 @@ await test('Setup: two owners, an organism, a workspace whose alert space names 
     const o = await json('/v1/organisms', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'SOC rows e2e', type: 'project', join_policy: 'invite_only', visibility: 'private' }) });
     assert(o.status === 201, `org ${o.status}: ${JSON.stringify(o.body?.error)}`); orgId = o.body.data.organism.id;
     const reg = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'SOC', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
-    assert(reg.status === 201 || reg.status === 200, `registry ${reg.status}`);
+    assert(reg.status === 201, `registry ${reg.status}`);
     const man = {
         manifestVersion: '1.0', id: orgId, name: 'SOC', kind: 'project', status: 'active',
         objectTypes: [
@@ -144,7 +144,7 @@ await test('Setup: two owners, an organism, a workspace whose alert space names 
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: man, visibility: 'private' }) });
     // HOLE: a strict schema refusing `extensions` would answer 422 here; the open envelope takes it.
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body?.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body?.error)}`);
 });
 
 await test('Install: rows + hosts (A), rows (X, not a member), named without rows (A)', async () => {
@@ -212,7 +212,7 @@ await test('On a schedule, with nobody present: appendRows works', async () => {
         method: 'POST', headers: auth(A.token),
         body: JSON.stringify({ name: `ingest-${EXT}`, kind: 'extension', cron: '0 6 * * 1', extension_name: EXT, action_id: 'ingest', input: { org: orgId, ws: WS, ids: ['s1'] } }),
     });
-    assert(mk.status === 201 || mk.status === 200, `schedule ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
+    assert(mk.status === 201, `schedule ${mk.status}: ${JSON.stringify(mk.body?.error)}`);
     scheduleId = mk.body.data.schedule?.id ?? mk.body.data.id;
     const t = await json(`/v1/schedules/${scheduleId}/trigger`, { method: 'POST', headers: auth(A.token), body: '{}' });
     assert(t.status === 200, `trigger ${t.status}`);
@@ -331,7 +331,7 @@ await test('Workflow: an extension step acts on an earlier result and a person\'
     const put = await json(`/v1/workflows/${wf}`, { method: 'PUT', headers: auth(A.token), body: JSON.stringify(def) });
     // Before this change the save passed too: zod strips the unknown key on this lax step kind, and
     // the act step then threw NO_INPUT. The HOLE assertion below is the one that catches it.
-    assert(put.status === 200 || put.status === 201, `save ${put.status}: ${JSON.stringify(put.body?.error ?? put.body?.data?.errors)}`);
+    assert(put.status === 200, `save ${put.status}: ${JSON.stringify(put.body?.error ?? put.body?.data?.errors)}`);
     const r = await json(`/v1/workflows/${wf}/run`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ mode: 'full' }) });
     const runId = r.body.data.run?.runId ?? r.body.data.runId;
     assert(typeof runId === 'string', `run ${r.status}: ${JSON.stringify(r.body?.error)}`);
@@ -361,7 +361,7 @@ await test('Workflow: a missing input_from key arrives as null, and the act step
                       result_to_key: `exr.${STAMP}.miss.acted` } }],
     };
     const put = await json(`/v1/workflows/${wf}`, { method: 'PUT', headers: auth(A.token), body: JSON.stringify(def) });
-    assert(put.status === 200 || put.status === 201, `save ${put.status}`);
+    assert(put.status === 200, `save ${put.status}`);
     const r = await json(`/v1/workflows/${wf}/run`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ mode: 'full' }) });
     const runId = r.body.data.run?.runId ?? r.body.data.runId;
     let run: any;

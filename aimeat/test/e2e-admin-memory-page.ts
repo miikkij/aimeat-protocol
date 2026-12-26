@@ -57,7 +57,7 @@ async function write(token: string, key: string, value: unknown, visibility = 'p
         headers: { Authorization: `Bearer ${token}` },
         body: JSON.stringify({ key, value, visibility, ...extra }),
     });
-    assert(status === 201 || status === 200, `write ${key}: ${status} ${JSON.stringify(body.error ?? body)}`);
+    assert(status === 201, `write ${key}: ${status} ${JSON.stringify(body.error ?? body)}`);
 }
 
 const enc = encodeURIComponent;

@@ -108,7 +108,7 @@ async function main() {
             assert(o.status === 201, `org ${o.status}`);
             orgId = o.body.data.organism.id;
             const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(memberTok), body: '{}' });
-            assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+            assert(j.status === 201, `join ${j.status}`);
         });
 
         await test('a FIRST publish takes the node\'s new-app defaults: unlisted, opens for signed-in people', async () => {
@@ -243,7 +243,7 @@ async function main() {
             assert(s.status === 200 && s.body.data.open_to === 'anyone', `set anyone ${s.status}`);
             const pub = await json('/v1/apps', { method: 'POST', headers: auth(ownerTok),
                 body: JSON.stringify({ filename: file, content: b64(`<!DOCTYPE html><html><body><h1>${BODY} v2</h1></body></html>`), name: 'Team Tool', description: 'd', category: 'utility', tags: [] }) });
-            assert(pub.status === 201 || pub.status === 200, `republish ${pub.status}`);
+            assert(pub.status === 201, `republish ${pub.status}`);
             const anon = await fetch(`${BASE}/v1/apps/${owner}/${file}`);
             assert(anon.status === 200 && (await anon.text()).includes('v2'), `anyone opens it: ${anon.status}`);
             const after = await settings({ forkable: false });

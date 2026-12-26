@@ -441,7 +441,7 @@ await test('8f. A delivering schedule takes notify out of its agent\'s live defi
             doc: { agent_name: bot.agentName, agents: [{ name: 'editor', tools: ['news', 'notify'] }], tasks: [] },
         } }),
     });
-    assert(seeded.status === 200 || seeded.status === 201, `seed ${seeded.status}: ${JSON.stringify(seeded.body)}`);
+    assert(seeded.status === 201, `seed ${seeded.status}: ${JSON.stringify(seeded.body)}`);
     const created = await json(`/v1/agents/${bot.agentName}/schedules`, {
         method: 'POST', headers: auth1,
         body: JSON.stringify({ kind: 'agent_task', cron: '0 7 * * *', display_name: 'Digest', task_template: { title: 'D' }, deliver: 'owner' }),
@@ -511,7 +511,7 @@ console.log('\nPhase 6 -- Authorization');
 
 await test('12. Cross-owner cannot delete another owner\'s schedule', async () => {
     const { status } = await json(`/v1/schedules/${agentTaskScheduleId}`, { method: 'DELETE', headers: auth2 });
-    assert(status === 403 || status === 404, `expected 403/404, got ${status}`);
+    assert(status === 403, `expected 403, got ${status}`);
 });
 
 await test('12b. Cross-owner cannot TRIGGER another owner\'s schedule — the one that spends', async () => {
@@ -522,12 +522,12 @@ await test('12b. Cross-owner cannot TRIGGER another owner\'s schedule — the on
     // creating sibling agent, so tests 7, 8, 8b, 8c, 10, 11 and 18 all stay green.
     const before = await countOccurrences();
     const { status, body } = await json(`/v1/schedules/${agentTaskScheduleId}/trigger`, { method: 'POST', headers: auth2 });
-    assert(status === 403 || status === 404, `another owner fired this schedule: ${status} ${JSON.stringify(body?.data ?? body?.error)}`);
+    assert(status === 403, `another owner fired this schedule: ${status} ${JSON.stringify(body?.data ?? body?.error)}`);
     assert(await countOccurrences() === before, 'and it materialised an occurrence anyway');
 
     // The AI schedule is the sharper case: firing it spends the owner's budget.
     const ai = await json(`/v1/schedules/${aiScheduleId}/trigger`, { method: 'POST', headers: auth2 });
-    assert(ai.status === 403 || ai.status === 404, `another owner fired an AI schedule: ${ai.status}`);
+    assert(ai.status === 403, `another owner fired an AI schedule: ${ai.status}`);
 });
 
 await test('13. Cross-owner master list does not leak the schedule', async () => {

@@ -121,7 +121,7 @@ await test('A peer added and never switched on is counted, and the standing chan
         headers: { Authorization: `Bearer ${opToken}` },
         body: JSON.stringify({ node_id: 'peer-waiting-001', url: 'https://waiting.example', public_key: aKey }),
     });
-    assert(add.status === 201 || add.status === 200, `add peer: ${add.status} ${JSON.stringify(add.body.error ?? '')}`);
+    assert(add.status === 201, `add peer: ${add.status} ${JSON.stringify(add.body.error ?? '')}`);
 
     const d = (await overview()).body.data;
     assert(d.peers.awaiting === 1, `one peer waiting to be switched on, got ${d.peers.awaiting}`);
@@ -166,7 +166,7 @@ await test('The version baseline spans the whole federation, this node included'
         headers: { Authorization: `Bearer ${opToken}` },
         body: JSON.stringify({ node_id: 'peer-old-001', url: 'https://old.example', public_key: aKey, software_version: '1.0.0' }),
     });
-    assert(old.status === 201 || old.status === 200, `add old peer: ${old.status}`);
+    assert(old.status === 201, `add old peer: ${old.status}`);
 
     const d = (await overview()).body.data;
     assert(typeof d.newest_version === 'string' && d.newest_version.length > 0,
@@ -201,7 +201,7 @@ await test('A request this node SENT is not a request waiting on this node', asy
             message: 'Research node, we would like to read the boards.',
         }),
     });
-    assert(req.status === 201 || req.status === 200, `request: ${req.status} ${JSON.stringify(req.body.error ?? '')}`);
+    assert(req.status === 201, `request: ${req.status} ${JSON.stringify(req.body.error ?? '')}`);
 
     const d = (await overview()).body.data;
     // THIS ONE POINTS OUTWARD. `/peer/request` records `fromNodeId: this node` — WE asked them —
@@ -426,7 +426,7 @@ await test('The door is operator-only', async () => {
     const other = await overviewAs(otherToken);
     assert(other.status === 403, `a non-operator: expected 403, got ${other.status}`);
     const anon = await json('/v1/admin/federation/overview');
-    assert(anon.status === 401 || anon.status === 403, `unauthenticated: got ${anon.status}`);
+    assert(anon.status === 401, `unauthenticated: got ${anon.status}`);
 });
 
 finish();

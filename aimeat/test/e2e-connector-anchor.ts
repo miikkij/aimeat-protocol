@@ -207,7 +207,7 @@ await test('an agent the owner approves is taken on through the anchor, with no 
 
 await test('the owner deletes the anchor like an agent, and the row no longer lists it', async () => {
   const del = await json(`/v1/agents/${ANCHOR}`, { method: 'DELETE', headers: auth(A.token) });
-  assert(del.status === 200 || del.status === 204, `delete: ${del.status} ${JSON.stringify(del.body?.error)}`);
+  assert(del.status === 200, `delete: ${del.status} ${JSON.stringify(del.body?.error)}`);
   let still = true;
   for (let i = 0; i < 40 && still; i++) {
     await sleep(150);

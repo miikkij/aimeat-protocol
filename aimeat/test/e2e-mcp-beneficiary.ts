@@ -193,7 +193,7 @@ await test('Setup: operator, provider, beneficiary and consumer, each with an MC
     narrowAgent = await agentSession(provider.token, provider.name, 'narrow', ['memory:read']);
 
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ manifest: manifest(EXT), scripts: SCRIPTS }) });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(provider.token) });
     assert(act.status === 200, `activate ${act.status}`);
 });

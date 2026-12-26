@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -290,11 +290,11 @@ await test('16b. After B leaves, B\'s own agent no longer reads or lists B\'s or
 // author still does, and they show again when the author rejoins (decision 2026-11-28).
 await test('16c. After B leaves, A (still a member) no longer reads B\'s organism record; B does; B rejoins and A reads it again', async () => {
     const a = await readBRec(A.token);
-    assert(a.status === 403 || a.status === 404, `A still reads the record of a member who left: ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
+    expectHiddenFromOther(a, `A still reads the record of a member who left: ${a.status} ${JSON.stringify(a.body).slice(0, 300)}`);
     const own = await readBRec(B.token);
     assert(own.status === 200 && own.body.data?.value?.note === 'b for the organism', `B's own read ${own.status} ${JSON.stringify(own.body).slice(0, 300)}`);
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({}) });
-    assert(j.status === 201 || j.status === 200, `rejoin ${j.status} ${JSON.stringify(j.body)}`);
+    assert(j.status === 201, `rejoin ${j.status} ${JSON.stringify(j.body)}`);
     const again = await readBRec(A.token);
     assert(again.status === 200, `A after B rejoined ${again.status} ${JSON.stringify(again.body).slice(0, 300)}`);
 });

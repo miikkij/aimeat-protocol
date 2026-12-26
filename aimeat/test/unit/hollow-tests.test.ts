@@ -8,6 +8,7 @@
  *   every suite in the repository is at zero in both, the baseline file included.
  * @usage pnpm exec vitest run test/unit/hollow-tests.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The assertion that takes two statuses of one call, in each of its forms, and no suite with one.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -69,6 +70,11 @@ describe('an assertion that holds whatever happened', () => {
   it.each([
     'r.status === 200 || r.status === 201',
     'r.status === 401 || r.status === 403',
+  ])('assert(%s) is counted as two statuses, not as a success and a refusal', (cond) => {
+    expect(kinds(`assert(${cond}, "x");`)).toEqual(['eitherStatus']);
+  });
+
+  it.each([
     'a.status === 200 && b.status === 404',
     'r.status < 400',
     'items.length > 0',
@@ -90,13 +96,27 @@ describe('the suites of the repository', () => {
 
   it('have no allowance for one in the baseline, so the first one grows the count', () => {
     const baseline = JSON.parse(readFileSync(fileURLToPath(new URL('../../security/suite-hygiene-baseline.json', import.meta.url)), 'utf8')) as { suites: Record<string, Counts> };
-    expect(Object.entries(baseline.suites).filter(([, c]) => c.hollowReturn || c.looseOutcome)).toEqual([]);
+    expect(Object.entries(baseline.suites).filter(([, c]) => c.hollowReturn || c.looseOutcome || c.eitherStatus)).toEqual([]);
     const c = suiteCounts('await test("t", async () => { if (!a) return; assert(b.status === 200 || b.status === 500, "x"); });');
     expect(c).toMatchObject({ hollowReturn: 1, looseOutcome: 1 });
   });
 
-  it("an assertion that takes two statuses of one call is counted, one of two calls is not", () => {
-    expect(suiteCounts("assert(r.status === 200 || r.status === 201, String(r.status)); assert(status === 403 || status === 404, \"x\");", []).eitherStatus).toBe(2);
-    expect(suiteCounts("assert(a.status === 200 || b.status === 201, \"x\"); assert(r.status === 200 && r.body.ok, \"x\");", []).eitherStatus).toBeUndefined();
+  it.each([
+    'r.status === 200 || r.status === 201',
+    's === 403 || s === 404',
+    '[401, 403].includes(r.status)',
+    '(r.status === 200 || r.status === 201) && r.body.ok',
+    '(await put(a)).status === 200 || (await put(a)).status === 201',
+  ])('an assertion that takes two statuses of one call is counted: %s', (cond) => {
+    expect(suiteCounts(`assert(${cond}, "x");`).eitherStatus).toBe(1);
+  });
+
+  it.each([
+    'a.status === 200 || b.status === 201',
+    'r.status === 200 && r.body.ok',
+    'n === 1 || n === 2',
+    "r.status === 409 || r.body.code === 'X'",
+  ])('one status of each call, or a number that is no status, is not: %s', (cond) => {
+    expect(suiteCounts(`assert(${cond}, "x");`).eitherStatus).toBeUndefined();
   });
 });

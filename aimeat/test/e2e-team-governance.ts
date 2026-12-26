@@ -25,7 +25,7 @@
  */
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -223,7 +223,7 @@ await test('t14 a send by an agent that works for the team waits; an agent with 
     assert((await received()).join() === `hei ${stamp}`, `the member's inbox: ${JSON.stringify(await received())}`);
     // Another person cannot point the lead's agent at a team: the workplace decides what the gate holds.
     const foreign = await json(`/v1/agents/${leadAgent.name}/workplace`, { method: 'PUT', headers: auth(member.token), body: JSON.stringify({ organism_id: teamId, workspace_id: sharedWs }) });
-    assert(foreign.status === 403 || foreign.status === 404, `another person sets the workplace: ${foreign.status}`);
+    expectHiddenFromOther(foreign, `another person sets the workplace: ${foreign.status}`);
     const wp = await json(`/v1/agents/${leadAgent.name}/workplace`, { method: 'PUT', headers: auth(lead.token), body: JSON.stringify({ organism_id: teamId, workspace_id: sharedWs }) });
     assert(wp.status === 200, `workplace ${wp.status} ${JSON.stringify(wp.body.error ?? '')}`);
     const msg = JSON.stringify({ to: member.ghii, body: `tarjous lähtee ${stamp}` });
@@ -326,7 +326,7 @@ await test('t18 people "invite": the member is invited with their role and joins
 
 await test('t19 refusals: an outsider\'s export, an agent without organism:write imports', async () => {
     const out = await json(`/v1/organisms/${teamId}/export?format=base64`, { headers: auth(operator.token) });
-    assert(out.status === 403 || out.status === 404, `outsider export ${out.status}`);
+    assert(out.status === 403, `outsider export ${out.status}`);
     const reader = await makeAgent(BASE, lead, ['organism:read']);
     const imp = await json('/v1/organisms/import', { method: 'POST', headers: auth(reader.token), body: JSON.stringify({ zip_base64: bundle, preview: true }) });
     assert(imp.status === 403, `without organism:write ${imp.status}`);

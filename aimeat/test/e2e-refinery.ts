@@ -62,7 +62,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeMailServer, type FakeMailServer } from '../scripts/lib/fake-mail-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, finish, jsonAt, test } from './helpers/harness.js';
+import { assert, expectStored, finish, jsonAt, test } from './helpers/harness.js';
 
 // Its own port, outside the 40251-up range sessions claim; the mailbox takes an ephemeral one.
 const PORT = process.env.E2E_REFINERY_PORT ?? '28449';
@@ -229,7 +229,7 @@ async function connectMailbox(owner: Owner): Promise<string> {
 async function makeWorkspace(owner: Owner): Promise<{ org: string; ws: string }> {
   const o = await json('/v1/organisms', { method: 'POST', headers: auth(owner.token),
     body: JSON.stringify({ name: 'Refinery ' + Date.now().toString(36), description: 'Refinery e2e', type: 'team', visibility: 'private' }) });
-  assert(o.status === 201 || o.status === 200, `organism ${o.status}: ${JSON.stringify(o.body?.error)}`);
+  assert(o.status === 201, `organism ${o.status}: ${JSON.stringify(o.body?.error)}`);
   const org = o.body.data.id ?? o.body.data.organism?.id;
   const space = (name: string, ns: string, indexOn: string[]) =>
     ({ name, schemaRef: `schema:${name}@1`, namespace: ns, backing: 'rows', writeRole: 'member', mode: 'records', indexOn, retention: { maxDays: 365 } });
@@ -237,7 +237,7 @@ async function makeWorkspace(owner: Owner): Promise<{ org: string; ws: string }>
     body: JSON.stringify({ name: 'Postin jalostus', manifest: { name: 'Postin jalostus', objectTypes: [
       space('viesti', 'posti.viesti', ['queue', 'klass', 'status']), space('tapahtuma', 'posti.tapahtuma', ['kind']),
     ] } }) });
-  assert(w.status === 201 || w.status === 200, `workspace ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  assert(w.status === 201, `workspace ${w.status}: ${JSON.stringify(w.body?.error)}`);
   const d = w.body.data;
   const ws = d.id ?? d.workspace?.id ?? d.workspaceId ?? d.wsId ?? d.ws;
   assert(typeof ws === 'string' && ws.length > 0, `a workspace id: ${JSON.stringify(d).slice(0, 200)}`);
@@ -246,7 +246,7 @@ async function makeWorkspace(owner: Owner): Promise<{ org: string; ws: string }>
 
 async function saveDefinition(owner: Owner, prefix: string, value: Record<string, unknown>): Promise<void> {
   const r = await json('/v1/memory', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ key: `${prefix}.config`, visibility: 'private', value }) });
-  assert(r.status === 201 || r.status === 200, `definition ${r.status}: ${JSON.stringify(r.body?.error)}`);
+  expectStored(r, 'definition');
 }
 
 async function waitRun(token: string, id: string): Promise<any> {

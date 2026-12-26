@@ -131,7 +131,7 @@ await test('Setup: an owner, an organism and a workspace with two record spaces'
     const space = (n: string) => ({ name: n, schemaRef: `schema:${n}@1`, namespace: `shared.${n}`, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: false });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'Wish bucket', kind: 'project', status: 'active', objectTypes: [space('wish'), space('brief')] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     // The reader is the person's own agent with the one word the tool asks, as a connected AI is.
     const agent = await makeAgent(BASE, owner, ['organism:read']);
     session = await openSession(BASE, agent.token, 'workspace-read-bounded');

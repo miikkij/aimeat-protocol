@@ -79,7 +79,7 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { appTokenByGrant } from './helpers/app-grant.js';
 import { aiMarkedPng, heifZeroBox, invoicePdf } from './helpers/content-class-fixtures.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, finish, test } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_CONTENT_CLASS_PORT ?? '28451';
 const BASE = `http://localhost:${PORT}`;
@@ -604,7 +604,7 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
     const other = await json(`${factsPath('notes.report.heat', 'memory', D.gaii)}&with_profile=true`, { headers: auth(B.token) });
     assert(other.status === 404, `another owner ${other.status}`);
     const file = await json(`/v1/storage/${encodeURIComponent(p.detailKey)}?owner=${encodeURIComponent(D.gaii)}`, { headers: auth(B.token) });
-    assert(file.status === 403 || file.status === 404, `another owner on the sections file ${file.status}`);
+    expectHiddenFromOther(file, `another owner on the sections file ${file.status}`);
     // A text too short to tell its kind: the step runs and says why it wrote nothing.
     await json('/v1/memory', { method: 'POST', headers: auth(D.token), body: JSON.stringify({ key: 'notes.short', value: 'Lyhyt muistiinpano.', visibility: 'private' }) });
     const short = await json('/v1/content/inspect', { method: 'POST', headers: auth(D.token), body: JSON.stringify({ source: { kind: 'memory', key: 'notes.short' }, stages: ['profile'] }) });
@@ -740,7 +740,7 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
     assert(withOnly.body.data.items.map((i: any) => i.id).join() === 'fp1' && withoutOnly.body.data.items.map((i: any) => i.id).join() === 'fp2', 'has_profile');
     const barred = await list(N);
     assert(barred.status === 403 && barred.body.error?.code === 'ACCESS_DENIED', `a member who may not read the workspace lists it ${barred.status}`);
-    assert((await list(X)).status === 403, 'a non-member lists the workspace');
+    expectHiddenFromOther((await list(X)), 'a non-member lists the workspace');
     // The fingerprint stays out of the workspace read.
     const read = await json(`/v1/organisms/${org}/workspace?ws=${ws}`, { headers: auth(V.token) });
     assert(read.status === 200 && !JSON.stringify(read.body).includes('meta.fingerprint'), 'the workspace read hands out the fingerprint record');

@@ -121,9 +121,9 @@ await test('2. a company made over REST in Finnish gets its two workspaces, its 
 await test('3. the customers workspace has its records space, locked by its schema', async () => {
     const ws = (await workspacesOf(me.ownerToken, companyId)).find(w => w.name === 'Asiakkaat')!;
     const bad = await json('/v1/memory', auth(me.ownerToken, { method: 'POST', body: JSON.stringify({ key: `organism.${companyId}.w.${ws.id}.shared.customers.c1.draft`, value: { id: 'c1' }, visibility: 'private' }) }));
-    assert(bad.status === 400 || bad.status === 422, `a customer without a name must be refused by the schema, got ${bad.status}`);
+    assert(bad.status === 422, `a customer without a name must be refused by the schema, got ${bad.status}`);
     const good = await json('/v1/memory', auth(me.ownerToken, { method: 'POST', body: JSON.stringify({ key: `organism.${companyId}.w.${ws.id}.shared.customers.c2.draft`, value: { id: 'c2', name: 'Kahvila Kulma' }, visibility: 'private' }) }));
-    assert(good.status === 200 || good.status === 201, `a valid customer is stored, got ${good.status}: ${JSON.stringify(good.body.error)}`);
+    assert(good.status === 201, `a valid customer is stored, got ${good.status}: ${JSON.stringify(good.body.error)}`);
 });
 
 await test('4. a team made over MCP gets its handbook with a decisions space', async () => {
@@ -167,7 +167,7 @@ await test('8. the project template lands on an existing empty workspace through
     // registry entry with no manifest, which the one-click template then fills.
     const wsId = `ws-e2e${stamp}`;
     const reg = await json('/v1/memory', auth(me.ownerToken, { method: 'POST', body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: wsId, name: 'Plan', createdAt: new Date().toISOString(), createdBy: me.ownerName }] }, visibility: 'private' }) }));
-    assert(reg.status === 200 || reg.status === 201, `registry ${reg.status}: ${JSON.stringify(reg.body.error)}`);
+    assert(reg.status === 201, `registry ${reg.status}: ${JSON.stringify(reg.body.error)}`);
     const shapes = await json('/v1/organisms/shapes?lang=en');
     const project = shapes.body.data.shapes.find((s: any) => s.id === 'project').workspaces[0];
     const put = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, auth(me.ownerToken, { method: 'PUT', body: JSON.stringify({ manifest: { ...project.manifest, id: orgId, name: 'Plan' }, schemas: project.schemas, readme: '# Plan' }) }));

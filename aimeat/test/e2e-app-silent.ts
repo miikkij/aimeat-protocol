@@ -216,7 +216,7 @@ async function main() {
                 method: 'POST', headers: { Authorization: `Bearer ${r0.access_token}` },
                 body: JSON.stringify({ key: 'shot.png', mime_type: 'image/png', visibility: 'private', data: b64('PNGBYTES') }),
             });
-            assert(up.status === 200 || up.status === 201, `app token storage write should pass, got ${up.status} ${JSON.stringify(up.body)}`);
+            assert(up.status === 201, `app token storage write should pass, got ${up.status} ${JSON.stringify(up.body)}`);
             const back = await fetch(`${BASE}/v1/storage/shot.png`, { headers: { Authorization: `Bearer ${A.token}` } });
             assert(back.status === 200 && (await back.text()) === 'PNGBYTES', `the owner reads the app's file back: ${back.status}`);
         });
@@ -693,7 +693,7 @@ async function main() {
                 method: 'PUT', headers: { Authorization: `Bearer ${A.token}` },
                 body: JSON.stringify({ content: Buffer.from(html, 'utf8').toString('base64') }),
             });
-            assert(save.status === 200 || save.status === 201, `draft save: ${save.status} ${JSON.stringify(save.body?.error)}`);
+            assert(save.status === 200, `draft save: ${save.status} ${JSON.stringify(save.body?.error)}`);
             const tok = await json(`/v1/apps/${a}/app-a.html/draft/preview-token`, { method: 'POST', headers: { Authorization: `Bearer ${A.token}` }, body: '{}' });
             assert(tok.status === 200, `preview token: ${tok.status} ${JSON.stringify(tok.body?.error)}`);
             previewUrl = tok.body.data.preview_url as string;
@@ -770,14 +770,14 @@ async function main() {
         });
         await test('another app\'s inline HTML is not served on this app\'s origin, it moves to its own', async () => {
             const r = await onOrigin('aaa', `/v1/apps/${bn}/app-b.html?mode=inline`);
-            assert(r.status === 301 || r.status === 302, `app-b ran on app-a's origin: ${r.status}`);
+            assert(r.status === 301, `app-b ran on app-a's origin: ${r.status}`);
             // app-b's own origin, whichever of its labels appOriginUrl names; never app-a's.
             const host = new URL(String(r.header('location'))).hostname;
             assert(host.endsWith(`.${APP_HOST}`) && !host.startsWith('aaa'), `moved elsewhere: ${r.header('location')}`);
         });
         await test('the draft origin serves no published app through /v1/apps/...', async () => {
             const r = await onOrigin('aaa--draft', `/v1/apps/${a}/app-a.html?mode=inline`);
-            assert(r.status === 301 || r.status === 302, `a published app ran on the draft origin: ${r.status}`);
+            assert(r.status === 301, `a published app ran on the draft origin: ${r.status}`);
             assert(String(r.header('location')).includes(`//aaa.${APP_HOST}`), `moved elsewhere: ${r.header('location')}`);
         });
         await test('the origin\'s own app is still served inline through /v1/apps/...', async () => {

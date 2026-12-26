@@ -140,7 +140,7 @@ async function main() {
             method: 'POST', headers: auth(founderToken),
             body: JSON.stringify({ ghii: TAKER, role: 'member' }),
         });
-        assert(add.status === 200 || add.status === 201, `add member: ${add.status} ${JSON.stringify(add.body)}`);
+        assert(add.status === 201, `add member: ${add.status} ${JSON.stringify(add.body)}`);
     });
 
     console.log('\nPhase 1: The trap — the founder hands it over and cannot get it back');
@@ -297,7 +297,7 @@ async function main() {
         const add = await json(`/v1/organisms/${orgId}/members`, {
             method: 'POST', headers: auth(outsiderToken), body: JSON.stringify({ ghii: BLOCKED, role: 'member' }),
         });
-        assert(add.status === 200 || add.status === 201, `add blocked-to-be: ${add.status} ${JSON.stringify(add.body)}`);
+        assert(add.status === 201, `add blocked-to-be: ${add.status} ${JSON.stringify(add.body)}`);
         const ban = await json(`/v1/organisms/${orgId}/members/${BLOCKED}?ban=true`, { method: 'DELETE', headers: auth(outsiderToken) });
         assert(ban.body.ok === true, `ban: ${ban.status} ${JSON.stringify(ban.body)}`);
 

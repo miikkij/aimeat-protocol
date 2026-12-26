@@ -28,7 +28,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -160,7 +160,7 @@ await test('3. request/response works for each of the six, under its OWN identit
     // Each writes a key only it should own, then reads it back. If frames were routed by socket
     // rather than by identity these would land in one namespace and the reads would cross.
     const w = await hub!.request('POST', '/v1/memory', { agent: first ? undefined : gaii, body: { key: 'mux.probe', value: { who: gaii } } });
-    assert(w.status === 200 || w.status === 201, `${gaii} write: ${w.status} ${JSON.stringify(w.body)}`);
+    assert(w.status === 201, `${gaii} write: ${w.status} ${JSON.stringify(w.body)}`);
     const r = await hub!.request('GET', '/v1/memory/mux.probe', { agent: first ? undefined : gaii });
     assert(r.status === 200, `${gaii} read: ${r.status}`);
     assert((r.body as any).data.value.who === gaii, `${gaii} read its own value, got ${JSON.stringify((r.body as any).data.value)}`);
@@ -192,7 +192,7 @@ await test('6. deliver reaches the right identity, and its ack is accepted', asy
     method: 'POST', headers: { Authorization: `Bearer ${ownerBTok}` },
     body: JSON.stringify({ title: 'mux probe', type: 'probe', input: { hello: 'mux' } }),
   });
-  assert(status === 201 || status === 200, `create task: ${status} ${JSON.stringify(body)}`);
+  assert(status === 201, `create task: ${status} ${JSON.stringify(body)}`);
   for (let i = 0; i < 40 && hub!.delivers.length === before; i++) await sleep(100);
   const got = hub!.delivers.slice(before).find(f => f.agent === target);
   assert(!!got, `deliver for ${target}, saw ${JSON.stringify(hub!.delivers.slice(before).map(f => f.agent))}`);
@@ -240,7 +240,7 @@ await test('8b. Sharing a socket does not share an OWNER: a cross-owner read is 
   const wrote = await hub!.request('POST', '/v1/memory', {
     agent: gaiisB[1], body: { key: priv, value: { secret: 'owner B only' }, visibility: 'private' },
   });
-  assert(wrote.status === 200 || wrote.status === 201, `owner B write: ${wrote.status}`);
+  assert(wrote.status === 201, `owner B write: ${wrote.status}`);
   // The record is stored under the writing agent's own identity. The path below must address it,
   // or the refusal proves nothing: until 2026-11-15 the read named owner B's account instead, where
   // no such record was, so the route answered 404 for everybody and the check could not fail
@@ -251,8 +251,7 @@ await test('8b. Sharing a socket does not share an OWNER: a cross-owner read is 
     `the path must address the record: its writer reads it, got ${own.status} ${JSON.stringify(own.body)}`);
   // Owner A's agent asks for the same record by the same path, over the same socket.
   const stolen = await hub!.request('GET', path, { agent: gaiisA[1] });
-  assert(stolen.status === 403 || stolen.status === 404,
-    `owner A must be refused owner B's private record, got ${stolen.status} ${JSON.stringify(stolen.body)}`);
+  expectHiddenFromOther(stolen, `owner A must be refused owner B's private record, got ${stolen.status} ${JSON.stringify(stolen.body)}`);
 });
 
 await test('8c. A scope-limited identity is refused exactly as it would be over HTTP', async () => {
@@ -314,7 +313,7 @@ await test('11. One identity\'s revoked credential closes THAT identity, not the
   const { status, body } = await json(`/v1/agents/${doomed.split('#')[0]}`, {
     method: 'DELETE', headers: { Authorization: `Bearer ${ownerATok}` },
   });
-  assert(status === 200 || status === 204, `delete: ${status} ${JSON.stringify(body)}`);
+  assert(status === 200, `delete: ${status} ${JSON.stringify(body)}`);
   for (let i = 0; i < 40 && hub!.authRevokeds.length === before; i++) await sleep(100);
   const rev = hub!.authRevokeds.slice(before)[0];
   assert(!!rev, 'an auth_revoked frame arrived');
@@ -359,7 +358,7 @@ await test('13. One owner, one agent, no attach — behaves exactly as before', 
   assert(solo.welcome !== null, 'welcomed');
   // No `agent` field on anything, exactly as a client older than this change sends.
   const w = await solo.request('POST', '/v1/memory', { body: { key: 'solo.probe', value: { ok: true } } });
-  assert(w.status === 200 || w.status === 201, `write: ${w.status}`);
+  assert(w.status === 201, `write: ${w.status}`);
   const r = await solo.request('GET', '/v1/memory/solo.probe');
   assert(r.status === 200 && (r.body as any).data.value.ok === true, `read: ${r.status}`);
   assert(solo.backlogs.length >= 1, 'got its backlog');

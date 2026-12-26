@@ -119,13 +119,13 @@ async function run(): Promise<void> {
         const a = await registerOwner(BASE, `pea${stamp}`); A = { name: a.name, token: a.token };
         const b = await registerOwner(BASE, `peb${stamp}`); B = { name: b.name, token: b.token };
         const app = await call('/v1/apps', { token: A.token, body: { filename: APP, name: 'Club', description: 'party access e2e', content: Buffer.from('<!doctype html><title>c</title><p>club', 'utf8').toString('base64') } });
-        assert([200, 201].includes(app.status), `publish: ${show(app)}`);
+        assert(app.status === 201, `publish: ${show(app)}`);
         assert((await call(P('/parties/registration'), { token: A.token, method: 'PUT', body: { open: true } })).status === 200, 'the signup is open');
         const pkg = await call('/v1/datapackages', { token: A.token, body: { name: PKG, changes: 'first', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1, label: 'one' }] }] } });
         assert(pkg.status === 201, `package: ${show(pkg)}`);
         csv = new URL(pkg.body.data.resources[0].url).pathname;
         const shared = await call('/v1/parties/share', { token: A.token, body: { name: 'matti', package: PKG, purpose: 'Budget report', kind: 'program' } });
-        assert([200, 201].includes(shared.status) && shared.body.data.connection.key, `share: ${show(shared)}`);
+        assert(shared.status === 201 && shared.body.data.connection.key, `share: ${show(shared)}`);
         key = shared.body.data.connection.key as string;
     });
 

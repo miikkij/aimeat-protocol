@@ -307,7 +307,7 @@ await test('19. a delegated agent cannot forge a stream through the memory API',
     method: 'POST', headers: authed(delegateAgentToken),
     body: JSON.stringify({ key: 'cadence.proof-of-write', value: { ok: true }, visibility: 'owner', owner_scope: true }),
   });
-  assert(ordinary.status === 200 || ordinary.status === 201,
+  assert(ordinary.status === 201,
     `the delegate must be able to write ordinary owner keys, got ${ordinary.status} ${JSON.stringify(ordinary.body)}`);
 
   const forged = await json('/v1/memory', {

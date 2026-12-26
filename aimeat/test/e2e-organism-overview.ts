@@ -54,7 +54,7 @@ await test('Create organism + seed workspace (records + document spaces) + schem
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
     await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.meta.readme`, value: '# Main\nThe primary workspace for the overview test.', visibility: 'private' }) });
 
     // Two published note records (bare-key writes — the overview surfaces .latest ?? bare).

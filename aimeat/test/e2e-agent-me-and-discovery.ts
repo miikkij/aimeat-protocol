@@ -257,7 +257,7 @@ await test('9e. And another owner cannot describe your agent', async () => {
     method: 'PATCH', headers: { Authorization: `Bearer ${tokB}` },
     body: JSON.stringify({ description: 'not yours to say' }),
   });
-  assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}`);
+  assert(r.status === 403, `expected a refusal, got ${r.status}`);
   const after = (await json(`/v1/a2a/${encodeURIComponent(ownerA)}/webresearcher/agent-card.json`)).body.description;
   assert(after === before && after !== 'not yours to say', `the refused write changed the card: ${before} -> ${after}`);
 });
@@ -290,7 +290,7 @@ await test('12. And a stranger is refused outright', async () => {
     method: 'POST', headers: { Authorization: `Bearer ${tokB}` },
     body: JSON.stringify({ card: 'a.b.c' }),
   });
-  assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}`);
+  assert(r.status === 403, `expected a refusal, got ${r.status}`);
 });
 
 finish();

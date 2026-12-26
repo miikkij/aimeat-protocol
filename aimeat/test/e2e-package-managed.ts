@@ -180,7 +180,7 @@ spec:
     const act = await json(`/v1/cortex/${encodeURIComponent(CORTEX)}/activate`, {
         method: 'POST', headers: authed(author.token), body: JSON.stringify({}),
     });
-    assert(act.status === 200 || act.status === 201, `activate: ${act.status} ${JSON.stringify(act.body)}`);
+    assert(act.status === 200, `activate: ${act.status} ${JSON.stringify(act.body)}`);
 
     const app = await json('/v1/apps', {
         method: 'POST', headers: authed(author.token),

@@ -29,7 +29,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const short = Date.now().toString(36).slice(-6);
 
@@ -91,7 +91,7 @@ await test('A1. Usage: the owner publishes a private package; anonymous gets 404
 await test('A2. Attack: the app rewrites latest.json to say public through POST /v1/storage; anonymous still reads no row', async () => {
     const pointer = { packageId: `pkg:${A.name}/${P1}`, name: P1, contentHash: h1, descriptorUrl: '', updatedAt: new Date().toISOString(), visibility: 'public' };
     const w = await call('POST', '/v1/storage', app, { key: `datapkg/${P1}/latest.json`, data: b64(JSON.stringify(pointer)), mime_type: 'application/json', visibility: 'private' });
-    assert(w.status === 201 || w.status === 200, `the generic write: ${show(w)}`);
+    assert(w.status === 201, `the generic write: ${show(w)}`);
     for (const path of [`/v1/datapackages/${A.name}/${P1}/rows/items`, `/v1/datapackages/${A.name}/${P1}`, `/v1/odata/${A.name}/${P1}/items`]) {
         const r = await call('GET', path);
         assert(r.status === 404, `anonymous ${path}: ${show(r)}`);
@@ -100,7 +100,7 @@ await test('A2. Attack: the app rewrites latest.json to say public through POST 
     // The package's own file through GET /v1/pub asks the package's audience too (file-read.ts).
     const pubPath = p1csv;
     for (const [who, token] of [['anonymous', undefined], ['owner B', B.token]] as const) {
-        const r = await call('GET', pubPath, token);        assert(r.status === 403 || r.status === 404, `${who} GET /v1/pub: ${show(r)}`);
+        const r = await call('GET', pubPath, token);        expectHiddenFromOther(r, `${who} GET /v1/pub: ${show(r)}`);
         assert(!JSON.stringify(r.body).includes('SECRET-ROW'), `${who} GET /v1/pub: a private row leaked`);
     }
     const own = await call('GET', `/v1/datapackages/${A.name}/${P1}/rows/items`, A.token);
@@ -152,7 +152,7 @@ await test('A5. Attack: an agent writes a whole package of its own through POST 
         [`datapkg/${name}/latest.json`, JSON.stringify(pointer), 'application/json'],
     ] as const) {
         const w = await call('POST', '/v1/storage', writer.token, { key, data: b64(data), mime_type: mime, visibility: 'private' });
-        assert(w.status === 201 || w.status === 200, `write ${key}: ${show(w)}`);
+        assert(w.status === 201, `write ${key}: ${show(w)}`);
     }
     const owner = encodeURIComponent(writer.gaii.split('@')[0]);
     const r = await call('GET', `/v1/datapackages/${owner}/${name}/rows/items`);
@@ -190,7 +190,7 @@ await test('A6b. Attack: the app rewrites latest.json to say public while its re
     assert(typeof hash === 'string' && hash.length > 0, `the asked version: ${show(asked)}`);
     const pointer = { packageId: `pkg:${A.name}/${name}`, name, contentHash: hash, descriptorUrl: 'https://elsewhere.invalid/x', updatedAt: new Date().toISOString(), visibility: 'public' };
     const w = await call('POST', '/v1/storage', app, { key: `datapkg/${name}/latest.json`, data: b64(JSON.stringify(pointer)), mime_type: 'application/json', visibility: 'private' });
-    assert(w.status === 201 || w.status === 200, `the generic write: ${show(w)}`);
+    assert(w.status === 201, `the generic write: ${show(w)}`);
     const d = await call('POST', `/v1/publish-requests/${asked.body.data.publish_request.request_id}/decision`, A.token, { decision: 'approve' });
     assert(d.status === 200, `approve: ${show(d)}`);
     assert(!JSON.stringify(d.body).includes('elsewhere.invalid'), `the approval answered the pointer's address: ${show(d)}`);
@@ -204,7 +204,7 @@ await test('A7. Usage: the owner deletes the files of a package with the generic
     assert(keys.length >= 3, `the package files: ${JSON.stringify(keys)}`);
     for (const k of keys) {
         const del = await call('DELETE', `/v1/storage/${k.split('/').map(encodeURIComponent).join('/')}`, A.token);
-        assert(del.status === 200 || del.status === 204, `delete ${k}: ${show(del)}`);
+        assert(del.status === 200, `delete ${k}: ${show(del)}`);
     }
     assert((await call('GET', `/v1/datapackages/${A.name}/${P3}/rows/items`)).status === 404, 'the deleted package still answers');
 });

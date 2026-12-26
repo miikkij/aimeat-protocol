@@ -61,7 +61,7 @@ await test('Counts name the memory, owner and agent tables, and the memory count
     assert(typeof countOf(before, ['owners', 'owner']) === 'number' && countOf(before, ['owners', 'owner'])! >= 2, 'owner table missing or below the two owners of this run');
     assert(typeof countOf(before, ['agents', 'agent']) === 'number', 'agent table missing from counts');
     const w = await json('/v1/memory', { method: 'POST', headers: authOp(), body: JSON.stringify({ key: `statsprobe.${Date.now()}`, value: { n: 1 }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `memory write ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `memory write ${w.status}: ${JSON.stringify(w.body.error)}`);
     const after = (await json('/v1/admin/storage-stats', { headers: authOp() })).body.data.current.counts as Record<string, number>;
     const mem1 = countOf(after, ['memory'])!;
     assert(mem1 >= mem0! + 1, `memory count should grow after a write: ${mem0} -> ${mem1}`);

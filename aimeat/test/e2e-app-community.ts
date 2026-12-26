@@ -17,7 +17,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -147,19 +147,19 @@ await test('listing and parked that disagree are refused 400 and change nothing'
 
 await test("Another owner cannot change A's listing (PATCH → 404)", async () => {
     const { status } = await json(`/v1/apps/${FILE}`, as(tokenB, { method: 'PATCH', body: JSON.stringify({ listing: 'listed' }) }));
-    assert(status === 404, `cross-owner PATCH must 404, got ${status}`);
+    expectHiddenFromOther({ status }, 'a cross-owner PATCH');
     assert((await rowIn(tokenA))?.listing === 'unlisted', 'still unlisted');
 });
 
-await test('Signed out, a listing change is refused (401 or 403) and changes nothing', async () => {
+await test('Signed out, a listing change is refused (401) and changes nothing', async () => {
     const { status } = await json(`/v1/apps/${FILE}`, { method: 'PATCH', body: JSON.stringify({ listing: 'listed' }) });
-    assert(status === 401 || status === 403, `a signed-out PATCH must be refused, got ${status}`);
+    assert(status === 401, `a signed-out PATCH must be refused, got ${status}`);
     assert((await rowIn(tokenA))?.listing === 'unlisted', 'still unlisted');
 });
 
 await test('Cleanup: delete the test app', async () => {
     const { status } = await json(`/v1/apps/${FILE}`, as(tokenA, { method: 'DELETE' }));
-    assert(status === 200 || status === 204, `delete: ${status}`);
+    assert(status === 200, `delete: ${status}`);
 });
 
 finish();

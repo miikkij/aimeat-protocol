@@ -134,7 +134,7 @@ async function run() {
             method: 'POST', headers: bearer(victim.ownerToken),
             body: JSON.stringify({ label: 'doomed-pat', grant_owner: true }),
         });
-        assert(r.status === 201 || r.status === 200, `pat mint ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `pat mint ${r.status}: ${JSON.stringify(r.body?.error)}`);
         pat = r.body.data.token;
         assert(typeof pat === 'string' && pat.startsWith('aimeat_pat_'), 'raw PAT returned once');
     });
@@ -322,7 +322,7 @@ async function run() {
         const r = await json('/v1/federation/auth/attest', {
             method: 'POST', headers: { Authorization: `Bearer ${victim.ownerToken}` }, body: JSON.stringify({ audience: fedPeerId }),
         });
-        assert(r.status === 401 || r.status === 403, `expected a refusal, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 401, `expected a refusal, got ${r.status} ${JSON.stringify(r.body?.error)}`);
         assert(typeof r.body?.data?.signature !== 'string', 'a deactivated person got an attestation');
     });
 

@@ -110,7 +110,7 @@ await h.test('5. a plain member neither reads nor decides the requests (403), an
     const byMember = await review(member.token, askerRequest, 'approved');
     assert(byMember.status === 403 && byMember.body.error?.code === 'ACCESS_DENIED', `member review ${byMember.status} ${JSON.stringify(byMember.body.error)}`);
     const bySelf = await review(asker.token, askerRequest, 'approved');
-    assert(bySelf.status === 403 || bySelf.status === 404, `self review ${bySelf.status}`);
+    assert(bySelf.status === 403, `self review ${bySelf.status}`);
     assert((await openApp(asker.token)).status === 403, 'the app opened without a decision');
 });
 
@@ -263,7 +263,7 @@ await h.test('14. an e-mail invitation to the verified address: the state is `in
     const before = await state(emailed.token);
     assert(before.body.data.state === 'none' && before.body.data.requestable === true && before.body.data.invite_url === null, `before the invitation: ${JSON.stringify(before.body.data)}`);
     const inv = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ email: EMAILED_ADDRESS }) });
-    assert(inv.status === 201 || inv.status === 200, `invite ${inv.status} ${JSON.stringify(inv.body?.error)}`);
+    assert(inv.status === 201, `invite ${inv.status} ${JSON.stringify(inv.body?.error)}`);
     emailInvitation = inv.body.data.invitation?.id ?? inv.body.data.id;
     assert(typeof emailInvitation === 'string' && emailInvitation.length > 0, `invitation id: ${JSON.stringify(inv.body.data)}`);
     const s = await state(emailed.token);
@@ -279,7 +279,7 @@ await h.test('15. another verified address is not told the invitation, and an ac
 
 await h.test('16. the invited person accepts by the id, and the app opens; the state then says open', async () => {
     const a = await json(`/v1/invitations/${emailInvitation}/accept`, { method: 'POST', headers: auth(emailed.token), body: '{}' });
-    assert(a.status === 200 || a.status === 201, `accept ${a.status} ${JSON.stringify(a.body?.error)}`);
+    assert(a.status === 200, `accept ${a.status} ${JSON.stringify(a.body?.error)}`);
     assert((await openApp(emailed.token)).status === 200, 'the app does not open after the accept');
     assert((await state(emailed.token)).body.data.state === 'open', 'the state after the accept');
 });

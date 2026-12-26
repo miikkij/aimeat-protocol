@@ -79,7 +79,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
   await test('setup: the owner publishes an app and declares its row spaces in the data map', async () => {
     for (const f of [FILE, OTHER]) {
       const r = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(page(f)), name: 'Rows', description: 'An app with rows.' }) });
-      assert(r.status === 201 || r.status === 200, `publish ${f}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+      assert(r.status === 201, `publish ${f}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     }
     const html = await (await fetch(`${BASE}/v1/apps/${encodeURIComponent(owner.name)}/${encodeURIComponent(FILE)}?mode=inline`)).text();
     const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(html);
@@ -255,7 +255,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const after = (await read(owner, 'scores')).body.data.rows as Array<{ author: string }>;
     assert(!after.some(r => r.author.startsWith(`${ann.name}@`)) && after.some(r => r.author.startsWith(`${ben.name}@`)), `after erasure: ${JSON.stringify(after)}`);
     const gone = await json(`/v1/apps/${encodeURIComponent(FILE)}`, { method: 'DELETE', headers: auth(owner.token) });
-    assert(gone.status === 200 || gone.status === 204, `app delete: ${gone.status}`);
+    assert(gone.status === 200, `app delete: ${gone.status}`);
     const r = await read(owner, 'scores');
     expectRefusal(r, 404);
     assert(r.body?.error?.code === 'APP_NOT_FOUND', `code: ${r.body?.error?.code}`);

@@ -3,36 +3,16 @@
  "suites": {
   "test/api-full.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 5,
    "lines": 2609
   },
   "test/cortex-e2e.ts": {
-   "eitherStatus": 2,
    "lines": 834
   },
   "test/e2e-access-page.ts": {
    "mcpOauth": 1
   },
-  "test/e2e-access-tokens.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-account-delete.ts": {
-   "eitherStatus": 3
-  },
   "test/e2e-account-doors.ts": {
    "lines": 1686
-  },
-  "test/e2e-account-security-gate.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-apps-page.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-backup-reader.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-cortex-page.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-admin-doors-2.ts": {
    "lines": 843
@@ -43,88 +23,11 @@
   "test/e2e-admin-features.ts": {
    "lines": 1041
   },
-  "test/e2e-admin-federation-page.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-admin-knowledge-page.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-admin-memory-page.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-msm-page.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-owners-page.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-realtime-page.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-restore-trail.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-sso-page.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-storage-stats.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-admin-usage-page.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-agent-capabilities.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-agent-connectors.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-agent-console-url.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-agent-crew.ts": {
-   "eitherStatus": 9
-  },
   "test/e2e-agent-delete-by-sibling.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 2
-  },
-  "test/e2e-agent-directives.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-agent-field-adds.ts": {
-   "eitherStatus": 11
-  },
-  "test/e2e-agent-file-handoff.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-agent-governance.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-agent-me-and-discovery.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-agent-messages.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-agent-offers.ts": {
-   "eitherStatus": 5
+   "deviceFlow": 1
   },
   "test/e2e-agent-onboarding.ts": {
-   "eitherStatus": 5,
    "lines": 1709
-  },
-  "test/e2e-agent-permission-ask.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-agent-policy.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-agent-quality.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-agent-readiness.ts": {
-   "eitherStatus": 2
   },
   "test/e2e-agent-reapproval.ts": {
    "deviceFlow": 1
@@ -132,23 +35,12 @@
   "test/e2e-agent-refusals.ts": {
    "deviceFlow": 1
   },
-  "test/e2e-agent-runtime-source.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-agent-schedules.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 4,
    "lines": 1263
   },
-  "test/e2e-agent-services.ts": {
-   "eitherStatus": 4
-  },
   "test/e2e-agent-tasks.ts": {
-   "eitherStatus": 2,
    "lines": 1236
-  },
-  "test/e2e-agent-ties.ts": {
-   "eitherStatus": 10
   },
   "test/e2e-agent-token-revocation.ts": {
    "deviceFlow": 1
@@ -156,17 +48,7 @@
   "test/e2e-agent-v2-a2a.ts": {
    "lines": 1225
   },
-  "test/e2e-agent-v2-messaging.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-agent-v2-primitives.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-agent-v2-tasks.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-agent-v2.ts": {
-   "eitherStatus": 5,
    "lines": 2149
   },
   "test/e2e-ai-capabilities.ts": {
@@ -176,27 +58,13 @@
   "test/e2e-ai-decide.ts": {
    "deviceFlow": 1,
    "mcpOauth": 1,
-   "eitherStatus": 1,
    "lines": 1285
   },
   "test/e2e-ai-embed.ts": {
    "deviceFlow": 1
   },
-  "test/e2e-ai-functions-federation.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-ai-functions-guard.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-ai-functions-sale.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-ai-image-references.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-ai-jobs.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 5,
    "lines": 1699
   },
   "test/e2e-ai-model-policy.ts": {
@@ -204,27 +72,20 @@
    "mcpOauth": 1
   },
   "test/e2e-ai-node-key-metering.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 1
+   "mcpOauth": 1
   },
   "test/e2e-ai-provenance-agent-plane.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-ai-provenance-served.ts": {
    "deviceFlow": 1
   },
   "test/e2e-ai-provenance-surfaces.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 7
+   "deviceFlow": 1
   },
   "test/e2e-ai-provenance.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 12,
    "lines": 999
-  },
-  "test/e2e-ai-provider-allowlist.ts": {
-   "eitherStatus": 3
   },
   "test/e2e-ai-provider-stub.ts": {
    "deviceFlow": 1,
@@ -236,501 +97,138 @@
   },
   "test/e2e-ai-roles.ts": {
    "deviceFlow": 1,
-   "mcpOauth": 1,
-   "eitherStatus": 1
-  },
-  "test/e2e-ai-transcribe.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-ai-usage-history.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-aml-mode.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-anonymous-identity-leaks.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-anonymous-member-reads.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-anonymous-mode-switch.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-anonymous.ts": {
-   "eitherStatus": 5
+   "mcpOauth": 1
   },
   "test/e2e-app-access-code.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 4
-  },
-  "test/e2e-app-access-request.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-app-access.ts": {
-   "eitherStatus": 2
+   "deviceFlow": 1
   },
   "test/e2e-app-agent-deploy.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 3,
    "lines": 878
   },
-  "test/e2e-app-ai-path.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-app-ai-posture.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 6
-  },
-  "test/e2e-app-ai-use.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-app-community.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-app-criteria.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-app-design-spec.ts": {
-   "eitherStatus": 2
+   "deviceFlow": 1
   },
   "test/e2e-app-dev-grant.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 8
-  },
-  "test/e2e-app-draft-edit.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-app-draft.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-app-errors.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-app-feedback.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-app-fork.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-app-format-md.ts": {
-   "eitherStatus": 10
+   "mcpOauth": 1
   },
   "test/e2e-app-frame.ts": {
    "mcpOauth": 1
   },
-  "test/e2e-app-freshness.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-app-grants-tasks.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 1
+   "mcpOauth": 1
   },
   "test/e2e-app-grants.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 6,
    "lines": 871
-  },
-  "test/e2e-app-identity.ts": {
-   "eitherStatus": 7
-  },
-  "test/e2e-app-internet-opening.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-app-legal.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-app-manage.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-app-marks.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-app-members.ts": {
    "deviceFlow": 1,
    "mcpOauth": 1,
-   "eitherStatus": 23,
    "lines": 1969
-  },
-  "test/e2e-app-membership-sale.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-app-msc-roles.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-app-news.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-app-organism.ts": {
-   "eitherStatus": 2
   },
   "test/e2e-app-origin.ts": {
    "lines": 1407
   },
-  "test/e2e-app-product-sale.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-app-protect.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-app-publish-game-content.ts": {
-   "eitherStatus": 4
-  },
   "test/e2e-app-publish-gate.ts": {
-   "eitherStatus": 4,
-   "lines": 844
+   "lines": 814
   },
   "test/e2e-app-publish-provenance-doors.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 9
+   "deviceFlow": 1
   },
   "test/e2e-app-publish-scopes.ts": {
    "deviceFlow": 1,
    "mcpOauth": 1
   },
-  "test/e2e-app-ref-bare-name.ts": {
-   "eitherStatus": 8
-  },
-  "test/e2e-app-roadmap.ts": {
-   "eitherStatus": 5
-  },
   "test/e2e-app-rows.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 2
+   "mcpOauth": 1
   },
   "test/e2e-app-scope-allowance.ts": {
    "mcpOauth": 1
   },
-  "test/e2e-app-screenshot-capture.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-app-silent.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 4,
    "lines": 870
   },
-  "test/e2e-app-space-adopt.ts": {
-   "eitherStatus": 9
-  },
-  "test/e2e-app-space-live-export.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-app-space-overview.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-app-space-rows.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-app-space.ts": {
-   "eitherStatus": 3
-  },
   "test/e2e-app-store-license.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 8
-  },
-  "test/e2e-app-subscription-checkout.ts": {
-   "eitherStatus": 1
+   "mcpOauth": 1
   },
   "test/e2e-app-tool-invoke-scope.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 2
+   "mcpOauth": 1
   },
   "test/e2e-app-tool-money-prices.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 2
-  },
-  "test/e2e-app-tools-key.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-app-transfer.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-app-version-retention.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-app-visitors.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-appdev-flow.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-appdev-overview.ts": {
-   "eitherStatus": 7
-  },
-  "test/e2e-appdev-proofs.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-approval-context.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-approvals-export.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-apps-backup.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-apps-moderation.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-apps.ts": {
-   "eitherStatus": 7,
    "lines": 914
   },
-  "test/e2e-archived-count-scale.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-archived-count.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-ard-manifest.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-audience-memory-files.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-auth-lib.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-backup-restore.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-behaviour.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-beneficiary-split.ts": {
-   "eitherStatus": 2,
    "lines": 1162
   },
   "test/e2e-board-ttl.ts": {
-   "eitherStatus": 2,
    "lines": 1042
   },
-  "test/e2e-build-with-you.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-bundled-extensions.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-businesslauncher.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-calendar-write-connection.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-calibrator.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-capabilities.ts": {
-   "eitherStatus": 3,
    "lines": 1238
-  },
-  "test/e2e-capability-extension-ref.ts": {
-   "eitherStatus": 2
   },
   "test/e2e-catalogue-identity.ts": {
    "mcpOauth": 1
   },
   "test/e2e-chat-agent.ts": {
-   "eitherStatus": 1,
    "lines": 1078
   },
   "test/e2e-chat-ai-settings.ts": {
    "deviceFlow": 1
   },
-  "test/e2e-chat-capabilities.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-classification-audience-cap.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-classification-clearance.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-classification-containers.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-classification-packs.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-classification.ts": {
    "lines": 1043
   },
-  "test/e2e-cli-handlers.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-cli-mcp-parity.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-cli-tool-parity.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-closed-node-levels.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-colleagues.ts": {
-   "eitherStatus": 5
-  },
   "test/e2e-commerce-own-tools.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 3
+   "deviceFlow": 1
   },
   "test/e2e-commerce.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 4,
    "lines": 1079
   },
   "test/e2e-companies.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 1
-  },
-  "test/e2e-company-brain.ts": {
-   "eitherStatus": 10
-  },
-  "test/e2e-company-smtp-entra.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-company-verification.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-compliance-agreements.ts": {
-   "eitherStatus": 1
+   "mcpOauth": 1
   },
   "test/e2e-compliance-report.ts": {
    "lines": 826
-  },
-  "test/e2e-component-versions.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-concurrency.ts": {
-   "eitherStatus": 2
   },
   "test/e2e-connect-cli.ts": {
    "lines": 995
   },
   "test/e2e-connect-serve-loopback.ts": {
-   "eitherStatus": 4,
    "lines": 1594
-  },
-  "test/e2e-connect-tunnel-multiplex.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-connect-tunnel-records.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-connect-tunnel.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-connections-social.ts": {
    "mcpOauth": 1
   },
   "test/e2e-connections.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 11,
    "lines": 2414
-  },
-  "test/e2e-connector-anchor.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-contact-picker.ts": {
    "mcpOauth": 1
   },
   "test/e2e-contacts.ts": {
-   "eitherStatus": 1,
    "lines": 878
   },
   "test/e2e-content-access-gate.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-content-class.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
-  },
-  "test/e2e-content-defaults.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-content-risk.ts": {
-   "eitherStatus": 16
+   "deviceFlow": 1
   },
   "test/e2e-contract.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-core-jobs.ts": {
    "lines": 811
   },
-  "test/e2e-cortex-board-ownership.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-cortex-node-library.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-cortex-upload-ownership.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-crew-runtime.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-csm-ownership.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-data-intermediation.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-data-lifecycle.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-data-wallet-page.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-datapackage-audience-fixes.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-datapackage-catalogue-forgery.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-datapackage-discovery.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-datapackage-label-sources.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-datapackage-odata.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-datapackage-schedule-zone.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-datapackage-slice1.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-datapackage-trusted-reads.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-dataproduct-canvas.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-dataproduct-extension-audience.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-dataproduct-links.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-dataproduct-records-audience.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-dataproduct.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-dependency-map.ts": {
-   "eitherStatus": 8
-  },
-  "test/e2e-designbook-ornaments.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-designbook.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 3,
    "lines": 1455
   },
   "test/e2e-device-auth-requested-scopes.ts": {
@@ -740,195 +238,56 @@
    "deviceFlow": 1
   },
   "test/e2e-discover.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 6
-  },
-  "test/e2e-display-prefs.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-disputes.ts": {
-   "eitherStatus": 2,
    "lines": 805
-  },
-  "test/e2e-dm-delete-as-owner.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-dm-read-as-owner.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-docsign-caller-refusals.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-docsign.ts": {
-   "eitherStatus": 3
   },
   "test/e2e-ecosystem-app-foundation.ts": {
-   "eitherStatus": 3,
    "lines": 805
-  },
-  "test/e2e-ecosystem-automation-recipe.ts": {
-   "eitherStatus": 7
-  },
-  "test/e2e-ecosystem-automation.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-ecosystem-capabilities.ts": {
-   "eitherStatus": 13
-  },
-  "test/e2e-ecosystem-own-tick-sender.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-email-delivery.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 2,
    "lines": 1075
   },
-  "test/e2e-email.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-evals.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-event-targets.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-exchange-copies.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-exchange-datapackage.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-exchange-mcp.ts": {
-   "eitherStatus": 3
-  },
   "test/e2e-exchange-projection.ts": {
-   "eitherStatus": 21,
    "lines": 1026
   },
   "test/e2e-exchange.ts": {
-   "eitherStatus": 9,
    "lines": 1182
   },
-  "test/e2e-exposure-conflicts.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-ext-files.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-ext-hardening.ts": {
-   "eitherStatus": 6,
    "lines": 927
   },
-  "test/e2e-ext-operator-limits.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-ext-paywall.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-ext-visitor-actions.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-extension-calendar.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-extension-rows.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 5
+   "deviceFlow": 1
   },
   "test/e2e-extension-workspace-batch.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 3
-  },
-  "test/e2e-extension-workspace-create.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-extension-workspace.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 4
-  },
-  "test/e2e-federated-members-reads.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-federated-namesake.ts": {
-   "eitherStatus": 3
+   "deviceFlow": 1
   },
   "test/e2e-federated-session.ts": {
    "lines": 972
   },
   "test/e2e-federation-contact-link.ts": {
-   "eitherStatus": 1,
    "lines": 808
-  },
-  "test/e2e-federation-home-move.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-federation-hub-message.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-federation-settlements-sync.ts": {
    "lines": 1228
   },
-  "test/e2e-federation-work-settle.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-federation.ts": {
-   "eitherStatus": 5,
    "lines": 1278
-  },
-  "test/e2e-file-store-direct.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-file-store-named.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-finance-per-company.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-generic-approval-publish.ts": {
-   "eitherStatus": 6
   },
   "test/e2e-genesis-federation.ts": {
    "lines": 1024
   },
-  "test/e2e-genesis-intake.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-group-chat.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-group-sharing.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-guess-limits.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-handover.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-hello-mcp.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-home-folders.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-home-journey.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-hooks.ts": {
    "lines": 872
   },
-  "test/e2e-html-pages.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-iam-extension.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 2
-  },
-  "test/e2e-iam-parties.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-input-validation.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-install-set-grants.ts": {
    "mcpOauth": 1
@@ -936,56 +295,23 @@
   "test/e2e-install-sets.ts": {
    "lines": 865
   },
-  "test/e2e-intake-form-owner.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-invitation-rights.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-invitations.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 2
-  },
-  "test/e2e-invite-code.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-invite-email-preview.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-invite-grants.ts": {
-   "eitherStatus": 2
+   "deviceFlow": 1
   },
   "test/e2e-key-space-shares.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 4
-  },
-  "test/e2e-knowledge-entry-rest.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-knowledge-link-owner.ts": {
-   "eitherStatus": 5
+   "mcpOauth": 1
   },
   "test/e2e-knowledge.ts": {
    "lines": 803
   },
-  "test/e2e-kyc.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-librarian.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 10
-  },
-  "test/e2e-library-packs.ts": {
-   "eitherStatus": 3
+   "deviceFlow": 1
   },
   "test/e2e-libs.ts": {
    "lines": 1336
   },
   "test/e2e-living-hooks.ts": {
    "deviceFlow": 1
-  },
-  "test/e2e-living-pulse.ts": {
-   "eitherStatus": 7
   },
   "test/e2e-mail-connections.ts": {
    "mcpOauth": 1,
@@ -994,81 +320,24 @@
   "test/e2e-mail-read-consent.ts": {
    "mcpOauth": 1
   },
-  "test/e2e-mcp-admin-tools.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-agent-self-tools.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-ai-tools.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-beneficiary.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-commerce.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-mcp-extensions.ts": {
-   "eitherStatus": 3,
    "lines": 970
   },
-  "test/e2e-mcp-gateway-egress.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-mail-connection-tools.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-mcp-oauth-loopback.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-operator-site-tools.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-organisms.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-package-tools.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-proxy-tools.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-mcp-proxy.ts": {
-   "eitherStatus": 5,
    "lines": 2404
   },
-  "test/e2e-mcp-skills.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-mcp-warn-only-scopes.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-mcp-workspaces.ts": {
-   "eitherStatus": 9,
    "lines": 1112
   },
   "test/e2e-mcp.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 3,
-   "lines": 1291
+   "lines": 1290
   },
   "test/e2e-members-only-payments.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 4
-  },
-  "test/e2e-memory-bin-purge.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-memory-bin-rules.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-memory-bin.ts": {
-   "eitherStatus": 2
+   "deviceFlow": 1
   },
   "test/e2e-memory-door-parity.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 1
+   "mcpOauth": 1
   },
   "test/e2e-memory-doors.ts": {
    "lines": 813
@@ -1078,40 +347,11 @@
   },
   "test/e2e-memory-full.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 15,
    "lines": 1365
-  },
-  "test/e2e-memory-group-binding.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-memory-namespaces.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-memory-tab-summary.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-message-transcript.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-messages.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-metrics.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-model-suite.ts": {
-   "eitherStatus": 3
   },
   "test/e2e-money-audit.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 9,
    "lines": 1726
-  },
-  "test/e2e-money-path-races.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-node-backup.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-notifications.ts": {
    "mcpOauth": 1
@@ -1119,197 +359,41 @@
   "test/e2e-oauth-consent-refusals.ts": {
    "deviceFlow": 1
   },
-  "test/e2e-onboarding-funnel.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-ontology.ts": {
-   "eitherStatus": 6
-  },
   "test/e2e-open-items.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 4
-  },
-  "test/e2e-organism-agent-access.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-organism-archive.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-organism-batch.ts": {
-   "eitherStatus": 2
+   "deviceFlow": 1
   },
   "test/e2e-organism-bulk-app-origin.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 3
-  },
-  "test/e2e-organism-bulk-delete.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-organism-bulk-publish.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-organism-comments.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-organism-dangling-refs.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-organism-decision-cap.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-organism-delete-cascade.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-organism-delete-tools.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-organism-member-visibility.ts": {
-   "eitherStatus": 2
+   "mcpOauth": 1
   },
   "test/e2e-organism-membership.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 7
-  },
-  "test/e2e-organism-meta-copies.ts": {
-   "eitherStatus": 9
-  },
-  "test/e2e-organism-overview.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-organism-owner-repair.ts": {
-   "eitherStatus": 2
+   "deviceFlow": 1
   },
   "test/e2e-organism-provision.ts": {
-   "mcpOauth": 1,
-   "eitherStatus": 1
-  },
-  "test/e2e-organism-search.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-organism-shapes.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-organism-structure.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-organism-workspace-access.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-organism-workspace-engagements.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-outbound-organism-sender.ts": {
-   "eitherStatus": 2
+   "mcpOauth": 1
   },
   "test/e2e-outbound.ts": {
    "mcpOauth": 1,
-   "eitherStatus": 5,
    "lines": 876
-  },
-  "test/e2e-overview.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-own-reach-oct26.ts": {
-   "eitherStatus": 11
   },
   "test/e2e-owner-deactivation.ts": {
    "deviceFlow": 1,
-   "mcpOauth": 1,
-   "eitherStatus": 2
-  },
-  "test/e2e-owner-home.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-owner-usage.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-pacing-two-values.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-pacing.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-package-account-sale.ts": {
-   "eitherStatus": 1
+   "mcpOauth": 1
   },
   "test/e2e-package-components.ts": {
    "mcpOauth": 1,
    "lines": 940
   },
-  "test/e2e-package-compose-holder.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-package-compose.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-package-file-label-reads.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-package-guards.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-package-managed.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-package-place-purchase.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-package-workspace-component.ts": {
-   "eitherStatus": 3
-  },
   "test/e2e-packages.ts": {
-   "eitherStatus": 3,
    "lines": 1753
-  },
-  "test/e2e-party.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-passkeys.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-paywall-locked-input.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-phase0.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-place-agent-default-at-approval.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-place-agent-scopes.ts": {
    "deviceFlow": 1
   },
-  "test/e2e-portal.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-portfolio-memory-gate.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-portfolio-read-hold.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 4
-  },
-  "test/e2e-privacy-proof.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-production-size.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-profile-tabs.ts": {
-   "eitherStatus": 2,
    "lines": 1567
-  },
-  "test/e2e-projects.ts": {
-   "eitherStatus": 11
-  },
-  "test/e2e-prompt-modules.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-public-activity.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-publish-gate-updates.ts": {
-   "eitherStatus": 1
   },
   "test/e2e-publish-upstreams.ts": {
    "mcpOauth": 1,
@@ -1318,52 +402,20 @@
   "test/e2e-realtime-rooms.ts": {
    "lines": 1119
   },
-  "test/e2e-realtime-signout.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-receivers.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-recorded-events.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-refinery-definition-ask.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-refinery.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 3
-  },
-  "test/e2e-registration-mode.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-remake-funnel.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-remake-home.ts": {
-   "eitherStatus": 1,
    "lines": 872
   },
   "test/e2e-scheduled-ext-files.ts": {
-   "eitherStatus": 5,
    "lines": 843
   },
-  "test/e2e-schema-lock-holders.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-scim-users.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-search-visibility.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-secret-canaries.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-secret-canary-sweep.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 2
+   "deviceFlow": 1
   },
   "test/e2e-secrets-approvals.ts": {
    "deviceFlow": 1
@@ -1372,219 +424,48 @@
    "deviceFlow": 1
   },
   "test/e2e-secrets.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-security.ts": {
    "deviceFlow": 1,
-   "eitherStatus": 4,
    "lines": 826
   },
-  "test/e2e-service-namespace-lists.ts": {
-   "eitherStatus": 5
-  },
   "test/e2e-session-refresh.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
-  },
-  "test/e2e-settings-menu-browser.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-shared-data-library.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-sign-in-policy.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-signage-agent-faced.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-signals.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/e2e-skills.ts": {
-   "eitherStatus": 7,
    "lines": 1677
-  },
-  "test/e2e-sse-revocation.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-sse.ts": {
-   "eitherStatus": 11
   },
   "test/e2e-storage-file-provenance.ts": {
    "deviceFlow": 1
   },
   "test/e2e-storage-visibility.ts": {
-   "eitherStatus": 1,
-   "lines": 1496
-  },
-  "test/e2e-subdomains.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-subscriptions.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-table-file.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-task-start.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-team-governance.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-test-money-guard.ts": {
-   "eitherStatus": 1
+   "lines": 1495
   },
   "test/e2e-tool-route-parity.ts": {
-   "eitherStatus": 13,
    "lines": 1229
-  },
-  "test/e2e-tracked-response.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-trail-recorded.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-two-process-bus.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-unattended-publish-gate.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-upload.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-upsert.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-usage-watch.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-value-signals.ts": {
-   "eitherStatus": 10
-  },
-  "test/e2e-visibility-answer-test.ts": {
-   "eitherStatus": 2
   },
   "test/e2e-voice.ts": {
    "deviceFlow": 1,
    "mcpOauth": 1
   },
-  "test/e2e-work-delivery-metadata.ts": {
-   "eitherStatus": 1
-  },
   "test/e2e-workflow-extension-step.ts": {
-   "eitherStatus": 8,
    "lines": 909
   },
-  "test/e2e-workflow-run-log.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-workflow-subflows.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workflows-human.ts": {
-   "eitherStatus": 2
-  },
   "test/e2e-workflows.ts": {
-   "eitherStatus": 4,
    "lines": 2009
-  },
-  "test/e2e-workspace-activity.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-workspace-backing-gate.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-doc-edit.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-workspace-dotted-id.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-workspace-export-import.ts": {
-   "eitherStatus": 5
   },
   "test/e2e-workspace-fenced-space.ts": {
    "lines": 875
   },
-  "test/e2e-workspace-grant-invite.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-kpi.ts": {
-   "eitherStatus": 13
-  },
   "test/e2e-workspace-member-records.ts": {
-   "deviceFlow": 1,
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-public-records.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-public-sharing.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-workspace-publish-guard.ts": {
-   "eitherStatus": 4
-  },
-  "test/e2e-workspace-read-ambiguous.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-read-bounded.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-read-scale.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-record-files.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-workspace-reserved-parts.ts": {
-   "eitherStatus": 5
-  },
-  "test/e2e-workspace-retention.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-workspace-revert.ts": {
-   "eitherStatus": 3
-  },
-  "test/e2e-workspace-row-revisions.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-workspace-rows.ts": {
-   "eitherStatus": 6
-  },
-  "test/e2e-workspace-survives-erasure.ts": {
-   "eitherStatus": 17
-  },
-  "test/e2e-workspace-update.ts": {
-   "eitherStatus": 1
-  },
-  "test/e2e-write-guards.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-x402.ts": {
-   "eitherStatus": 2
-  },
-  "test/e2e-zip-security.ts": {
-   "eitherStatus": 1
+   "deviceFlow": 1
   },
   "test/federation-mesh.ts": {
    "lines": 869
   },
   "test/federation-multinode.ts": {
    "lines": 956
-  },
-  "test/federation-support.ts": {
-   "eitherStatus": 1
-  },
-  "test/openrouter.ts": {
-   "eitherStatus": 3
-  },
-  "test/upgrade-from-release.ts": {
-   "eitherStatus": 1
   }
  }
 }

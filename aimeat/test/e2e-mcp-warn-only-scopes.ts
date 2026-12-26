@@ -81,7 +81,7 @@ try {
     const vault = await makeAgent(BASE, owner, ['memory:read', 'memory:write', 'secrets:manage', 'account:security']);
 
     await test('setup: the owner stores a secret, and the narrow agent is refused the vault on REST', async () => {
-        assert(put.status === 200 || put.status === 201, `PUT secret: ${put.status} ${JSON.stringify(put.body?.error)}`);
+        assert(put.status === 200, `PUT secret: ${put.status} ${JSON.stringify(put.body?.error)}`);
         const rest = await json(`/v1/secrets/${SECRET}`, { method: 'PUT', headers: bearer(narrow.token), body: JSON.stringify({ value: 'replaced' }) });
         assert(rest.status === 403, `REST twin: ${rest.status}`);
     });

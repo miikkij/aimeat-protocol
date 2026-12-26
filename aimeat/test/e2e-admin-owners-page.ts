@@ -156,7 +156,7 @@ await test('Erase: the operator erases the deactivated account, it leaves the li
     assert(Array.isArray(r.body.data.deletion_log), 'the answer has no deletion_log');
     assert(!row(await owners(opToken), goneName), 'the erased account is still on the list');
     const me = await json('/v1/ghii/me', { headers: auth(goneToken) });
-    assert(me.status === 401 || me.status === 403 || me.status === 404, `the erased account's session still answers: ${me.status}`);
+    assert(me.status === 401, `the erased account's session still answers: ${me.status}`);
     const again = await json(`/v1/admin/owners/${goneName}`, { method: 'DELETE', headers: auth(opToken) });
     assert(again.status === 404, `a second erase: expected 404, got ${again.status}`);
 });

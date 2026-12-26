@@ -197,7 +197,7 @@ await test('The owner\'s own count shows a private write at once (cache warmed f
   const ownerScopeBefore = await countOf('&owner_scope=true', agentAuth);
   assert(await countOf('', agentAuth) === before, 'the second read is the cached one');
   const w = await json('/v1/memory', agentAuth({ method: 'POST', body: JSON.stringify({ key: `pac.fresh.private.${stamp}`, value: { n: 1 }, visibility: 'private' }) }));
-  assert(w.status === 200 || w.status === 201, `private write status ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 201, `private write status ${w.status}: ${JSON.stringify(w.body)}`);
   assert(await countOf('', agentAuth) === before + 1, 'the agent\'s count rose by one at once');
   assert(await countOf('&owner_scope=true', agentAuth) === ownerScopeBefore + 1, 'the owner-scope count rose by one at once');
 });
@@ -206,7 +206,7 @@ await test('The public ticker shows a public write at once (cache warmed first),
   await json('/v1/public/activity-ticker');
   const key = `pac.fresh.public.${stamp}`;
   const w = await json('/v1/memory', ownerAuth({ method: 'POST', body: JSON.stringify({ key, value: { n: 2 }, visibility: 'public' }) }));
-  assert(w.status === 200 || w.status === 201, `public write status ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 201, `public write status ${w.status}: ${JSON.stringify(w.body)}`);
   const { body } = await json('/v1/public/activity-ticker');
   const items = body?.data?.items ?? [];
   // The ticker shows the key's last two dot segments.

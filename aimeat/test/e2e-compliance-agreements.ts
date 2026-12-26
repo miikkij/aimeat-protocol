@@ -375,7 +375,7 @@ await test('A signed copy: the operator\'s yes is bound to the copy it saw, and 
     assert(typeof sig?.evidence?.copyKey === 'string' && !String(sig.evidence.copyKey).endsWith(keyB), `a copy the node keeps: ${sig?.evidence?.copyKey}`);
     // The uploader's own file can change later; the evidence does not move with it.
     const replaced = await put(keyB, PNG);
-    assert(replaced.status === 201 || replaced.status === 200, `the counterparty replaces its own file: ${replaced.status}`);
+    assert(replaced.status === 201, `the counterparty replaces its own file: ${replaced.status}`);
     const after = (await call('GET', `${A}/${cid}`, op.token)).body.data.versions[0].signatures[0];
     assert(after.evidence.sha256 === sha && after.evidence.copyKey === sig.evidence.copyKey, 'the evidence stays');
 });

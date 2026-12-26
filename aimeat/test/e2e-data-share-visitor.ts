@@ -193,7 +193,7 @@ async function main() {
     await test('the local account of the same name reaches nothing of the private package', async () => {
         for (const path of [`/v1/datapackages/${alice.name}/${PKG}`, `/v1/datapackages/${alice.name}/${PKG}/rows/rows`]) {
             const r = await call(path, { token: localBob.token });
-            assert((r.status === 403 || r.status === 404) && !r.text.includes('Kemi'), `${path}: ${show(r)}`);
+            assert((r.status === 404) && !r.text.includes('Kemi'), `${path}: ${show(r)}`);
         }
     });
 

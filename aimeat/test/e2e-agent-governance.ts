@@ -285,7 +285,7 @@ await test('Delete owner cascades (cleanup)', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
-    assert(status === 200 || status === 204, `status ${status}`);
+    assert(status === 200, `status ${status}`);
 });
 
 await test('Delete second owner (cleanup)', async () => {
@@ -293,7 +293,7 @@ await test('Delete second owner (cleanup)', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${owner2Token}` },
     });
-    assert(status === 200 || status === 204, `status ${status}`);
+    assert(status === 200, `status ${status}`);
 });
 
 // ─── Summary ───

@@ -311,7 +311,7 @@ await test('Cascade-delete owner', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
-    assert(status === 200 || status === 204, `delete owner: ${status}`);
+    assert(status === 200, `delete owner: ${status}`);
 });
 
 // ── GET /v1/prompts/build-extension ────────────────────────────────────────

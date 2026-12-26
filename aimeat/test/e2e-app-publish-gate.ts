@@ -54,7 +54,8 @@
  *   v1.0.0 — 2026-08-11 — initial.
  */
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { app, BROKEN_JS_APP, DEAD_URL_APP, HARDCODED_THEME_APP } from './helpers/publish-gate-apps.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
@@ -71,43 +72,6 @@ async function setupOwner(label: string) {
     assert(tok.status === 200 && tok.body?.data?.token, `auth/token ${tok.status}`);
     return { name, token: tok.body.data.token as string };
 }
-
-/** An app that follows the spec: real library URLs, platform theme, the head declarations. */
-const GOOD_APP = [
-    '<!DOCTYPE html><html lang="en"><head>',
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">',
-    '<meta name="aimeat-app" content="APPFILE">',
-    '<meta name="aimeat-scopes" content="memory:read memory:write">',
-    '<meta name="aimeat-locales" content="en fi">',
-    '<link rel="stylesheet" href="/lib/aimeat-theme.css">',
-    '<style>.card{background:var(--color-base-200);display:grid;grid-template-columns:minmax(0,1fr)}.card>*{min-width:0}</style>',
-    '</head><body style="overflow-x:clip"><div id="login"></div><div class="card">ok</div>',
-    '<script src="/v1/libs/aimeat-auth.js"></' + 'script>',
-    '<script>',
-    'AIMEAT.auth.mountLoginButton("#login", { onLogin: start });',
-    'async function start() {',
-    '  const { items } = await AIMEAT.data.list({ prefix: "gate.", ownerScope: true, meta: true });',
-    '  await AIMEAT.data.set("gate.seen", items.length);',
-    '}',
-    '</' + 'script></body></html>',
-].join('\n');
-
-const app = (filename: string, html = GOOD_APP) => html.split('APPFILE').join(filename);
-
-/** The first defect from the incident: a library URL that does not exist on this node. */
-const DEAD_URL_APP = GOOD_APP.replace('/v1/libs/aimeat-auth.js', '/lib/aimeat-auth.js');
-
-/** An inline script the browser would stop at. */
-const BROKEN_JS_APP = GOOD_APP.replace('const { items } =', 'const { items = =');
-
-/** The second defect: its own light/dark, past the platform tokens. */
-const HARDCODED_THEME_APP = GOOD_APP
-    .replace('<link rel="stylesheet" href="/lib/aimeat-theme.css">', '')
-    .replace('<style>.card{background:var(--color-base-200);',
-        '<style>:root{--bg:#ffffff;--fg:#111111;--card:#f4f4f4;--line:#dddddd;--brand:#2266cc}'
-        + '@media (prefers-color-scheme: dark){:root{--bg:#121212;--fg:#eeeeee;--card:#1e1e1e}}'
-        + 'body{background:#ffffff;color:#111111}.card{background:#f4f4f4;');
 
 /** Read one app back the way the owner's catalogue does. */
 async function appRow(owner: string, filename: string, token?: string) {
@@ -724,7 +688,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
             filename: f, mode: 'presigned', mime_type: 'text/html',
             name: 'Door 2', description: 'Presigned.', spec_token: specToken,
         });
-        assert(pre.status === 200 || pre.status === 201, `presigned ${pre.status}: ${JSON.stringify(pre.body?.error)}`);
+        assert(pre.status === 200, `presigned ${pre.status}: ${JSON.stringify(pre.body?.error)}`);
         const url = pre.body.data.upload_url as string;
 
         const bad = await fetch(url.startsWith('http') ? url : `${BASE}${url}`, {
@@ -753,7 +717,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
             method: 'PUT', headers: auth(o.token),
             body: JSON.stringify({ content: b64(app(f, BROKEN_JS_APP)), mime_type: 'text/html', name: 'Door 3', description: 'Staged.' }),
         });
-        assert(save.status === 200 || save.status === 201, `draft save ${save.status}: ${JSON.stringify(save.body?.error)}`);
+        assert(save.status === 200, `draft save ${save.status}: ${JSON.stringify(save.body?.error)}`);
 
         const pub = await json(`/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(f)}/publish-draft`, {
             method: 'POST', headers: auth(o.token), body: JSON.stringify({ spec_token: specToken }),
@@ -884,13 +848,19 @@ const publish = (token: string, body: Record<string, unknown>) =>
             name: 'Denied', description: 'No token.', spec_token: specToken,
         });
         const anon = await json('/v1/apps', { method: 'POST', body });
-        assert(anon.status === 401 || anon.status === 403, `an unauthenticated publish must be refused, got ${anon.status}`);
+        assert(anon.status === 401, `an unauthenticated publish must be refused, got ${anon.status}`);
 
         const anonDraft = await json(`/v1/apps/${o.name}/${f}/publish-draft`, { method: 'POST', body: '{}' });
-        assert(anonDraft.status === 401 || anonDraft.status === 403,
+        assert(anonDraft.status === 401,
             `an unauthenticated draft promotion must be refused, got ${anonDraft.status}`);
 
         assert(!(await appRow(o.name, f, o.token)), 'a refused publish still left a row behind');
+    });
+
+    await test('another owner cannot take an app off the air, and it stays published', async () => {
+        const gone = await json(`/v1/apps/${skippedName}`, { method: 'DELETE', headers: { Authorization: `Bearer ${other.token}` } });
+        expectHiddenFromOther(gone, "another owner's delete");
+        assert(!!(await appRow(o.name, skippedName, o.token)), 'the app is gone after the refused delete');
     });
 
     finish();

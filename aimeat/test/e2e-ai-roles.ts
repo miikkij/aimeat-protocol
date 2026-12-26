@@ -315,7 +315,7 @@ const APP_HTML = `<!doctype html><html><head><title>Recipes</title>
       const after = (await roles(a.token)).body.data.apps.find((x: any) => x.app === `${a.name}/reader.html`)?.roles.find((x: any) => x.name === 'illustrator');
       assert(!after?.requestedAt, `dismissed: ${JSON.stringify(after)}`);
       const del = await json('/v1/apps/reader.html', { method: 'DELETE', headers: auth(a.token) });
-      assert(del.status === 200 || del.status === 204, `delete app ${del.status}`);
+      assert(del.status === 200, `delete app ${del.status}`);
       // longreader is still bound, so the app stays in the list, marked, and its binding can be removed.
       const gone = (await roles(a.token)).body.data.apps.find((x: any) => x.app === `${a.name}/reader.html`);
       assert(gone?.gone === true && gone.roles.some((x: any) => x.name === 'longreader' && x.boundTo === 'brief'), `the removed app: ${JSON.stringify(gone)}`);

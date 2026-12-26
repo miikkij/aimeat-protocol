@@ -13,7 +13,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -485,7 +485,7 @@ async function runtimeReports(listenFor: string[]) {
         method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: `crews.runtime.${agentName}`, value: { loadedAt: new Date().toISOString(), ok: true, listen_for: listenFor }, visibility: 'owner', tags: ['crew-runtime'] }),
     });
-    assert(w.status === 200 || w.status === 201, `runtime record: ${w.status} ${JSON.stringify(w.body)}`);
+    expectStored(w, 'runtime record');
 }
 
 await test('16. With no crew record the node cannot tell, and says nothing more', async () => {

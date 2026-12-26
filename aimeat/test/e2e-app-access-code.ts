@@ -63,7 +63,7 @@ await test('Register owners A + B, publish a protected app under A', async () =>
             access_code: CODE,
         }),
     }));
-    assert(r.status === 201 || r.status === 200, `publish ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body)}`);
 });
 
 console.log('\nPhase 1: the owner is never gated by their own code');
@@ -206,19 +206,19 @@ await test('Another user forking with a wrong code → 403 ACCESS_DENIED', async
 
 await test('Another user forking with the code → the fork is made', async () => {
     const r = await forkAs(tokenB, 'coded-fork.html', { access_code: CODE });
-    assert(r.status === 201 || r.status === 202, `fork with the code ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `fork with the code ${r.status}: ${JSON.stringify(r.body?.error)}`);
     assert(r.body?.data?.filename === 'coded-fork.html', `fork filename: ${JSON.stringify(r.body?.data)}`);
 });
 
 await test('The owner forks their own protected app without the code', async () => {
     const r = await forkAs(tokenA, 'own-fork.html');
-    assert(r.status === 201 || r.status === 202, `owner fork ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `owner fork ${r.status}: ${JSON.stringify(r.body?.error)}`);
 });
 
 await test('An agent of the owner with app:write forks the owner\'s protected app without the code', async () => {
     const writer = await agentTokenOfA(`accforker${Date.now() % 100000}`, ['app:write']);
     const r = await forkAs(writer, 'agent-fork.html');
-    assert(r.status === 201 || r.status === 202, `owner's agent fork ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `owner's agent fork ${r.status}: ${JSON.stringify(r.body?.error)}`);
 });
 
 console.log('\nPhase 6: the app catalogue asks for the code on Fork and sends it as access_code (M093 follow-up)');

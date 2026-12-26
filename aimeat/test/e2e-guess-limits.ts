@@ -73,10 +73,10 @@ await test('Seed: two owners, an open organism with one workspace and a publishe
     const root = `organism.${orgId}.w.${WS}`;
     await call('POST', '/v1/memory', { token: alice.token, body: { key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: WS_NAME, createdAt: new Date().toISOString(), createdBy: alice.name }] }, visibility: 'private' } });
     const m = await call('POST', '/v1/memory', { token: alice.token, body: { key: `${root}.meta.manifest`, value: { manifestVersion: '1.0', id: orgId, name: WS_NAME, kind: 'project', status: 'active', objectTypes: [{ name: 'page', schemaRef: 'schema:page@1', namespace: 'shared.pages', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'document' }] }, visibility: 'private' } });
-    assert(m.status === 201 || m.status === 200, `manifest ${err(m)}`);
+    assert(m.status === 201, `manifest ${err(m)}`);
     await call('POST', '/v1/memory', { token: alice.token, body: { key: `${root}.shared.pages.intro.latest`, value: { id: 'intro', title: 'Sopimus', markdown: '# Sopimus' }, visibility: 'private' } });
     const j = await call('POST', `/v1/organisms/${orgId}/join`, { token: bob.token, body: {} });
-    assert(j.status === 201 || j.status === 200, `bob joins ${err(j)}`);
+    assert(j.status === 201, `bob joins ${err(j)}`);
 });
 
 // ── 28. A share password: wrong guesses from many addresses ──────────────────────────────────────

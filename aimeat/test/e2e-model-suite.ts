@@ -16,7 +16,7 @@
  *     2026-11-15, 5.2, 5.4 and 5.5).
  *   v1.0.0 - 2026-10-11 - Initial: the password-signed-in model for new suites.
  */
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -44,7 +44,7 @@ await test('Two owners register with a password and sign in', async () => {
 
 await test('The owner writes a private record and reads it back', async () => {
   const w = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: KEY, value: { text: 'mine' }, visibility: 'private' }) });
-  assert(w.status === 200 || w.status === 201, `write ${w.status}: ${JSON.stringify(w.body.error)}`);
+  assert(w.status === 201, `write ${w.status}: ${JSON.stringify(w.body.error)}`);
   const r = await json(`/v1/memory/${KEY}`, { headers: auth(A.token) });
   assert(r.status === 200, `read ${r.status}: ${JSON.stringify(r.body.error)}`);
   assert(r.body.data?.value?.text === 'mine', `read back ${JSON.stringify(r.body.data?.value)}`);
@@ -61,14 +61,14 @@ await test("Another owner cannot read the private record", async () => {
   const own = await json(path, { headers: auth(A.token) });
   assert(own.status === 200 && own.body.data?.value?.text === 'mine', `the owner reads the address, got ${own.status}`);
   const r = await json(path, { headers: auth(B.token) });
-  assert(r.status === 403 || r.status === 404, `expected 403 or 404, got ${r.status}`);
+  expectHiddenFromOther(r, `expected 404, got ${r.status}`);
   assert(JSON.stringify(r.body).includes('mine') === false, 'the private value leaked');
 });
 
 await test('Clean up: both owners are deleted', async () => {
   for (const who of [A, B]) {
     const del = await json(`/v1/owners/${who.name}`, { method: 'DELETE', headers: auth(who.token) });
-    assert(del.status === 200 || del.status === 204, `delete ${who.name} ${del.status}: ${JSON.stringify(del.body.error)}`);
+    assert(del.status === 200, `delete ${who.name} ${del.status}: ${JSON.stringify(del.body.error)}`);
   }
 });
 

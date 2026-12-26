@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { homeSignIn } from './helpers/home-sign-in.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -112,7 +112,7 @@ async function run() {
             assert(put.status === 201 && put.body.data.visibility === visibility, `storing ${key}: ${put.status} ${JSON.stringify(put.body?.error ?? put.body?.data?.visibility)}`);
         }
         const inst = await json('/v1/extensions', as(alice.token, { method: 'POST', body: JSON.stringify({ manifest, scripts: { peek: PEEK } }) }));
-        assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+        assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
         const act = await json(`/v1/extensions/${EXT}/activate`, as(alice.token, { method: 'POST' }));
         assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
 
@@ -174,7 +174,7 @@ async function run() {
         assert(visitor.status === 200 && visitor.body.data.allowed === false,
             `the check said a visitor from another node may read a members record, which the read refuses: ${JSON.stringify(visitor.body?.data ?? visitor.body?.error)}`);
         const read = await json(`/v1/memory/${encodeURIComponent(alice.ghii)}/${encodeURIComponent(key)}`, as(fedToken));
-        assert(read.status === 404 || read.status === 403, `the read itself: ${read.status}`);
+        expectHiddenFromOther(read, `the read itself: ${read.status}`);
         // The check is the owner's own: it needs consent:manage, which a visitor session never holds.
         const visitorAsks = await json(`/v1/permissions/check?key=${encodeURIComponent(key)}&accessor=${encodeURIComponent(visitorGhii)}`, as(fedToken));
         assert(visitorAsks.status === 403, `a visitor ran the owner's permission check: ${visitorAsks.status} ${JSON.stringify(visitorAsks.body?.data ?? visitorAsks.body?.error)}`);
@@ -188,7 +188,7 @@ async function run() {
             body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'members reads e2e', version: '1.0.0' } } }),
         });
         const text = await r.text();
-        assert(r.status === 401 || r.status === 403, `a visitor session opened MCP: ${r.status} ${text.slice(0, 200)}`);
+        assert(r.status === 401, `a visitor session opened MCP: ${r.status} ${text.slice(0, 200)}`);
     });
 }
 

@@ -52,7 +52,7 @@ const crewEnv = (sites: string[]) => ({ version: 1, revision: 1, agent_name: cre
 
 async function binTheCrewWithASite(): Promise<void> {
     const own = await call('POST', '/v1/memory', crewAgent.token, { key: crewKey, value: crewEnv([]), visibility: 'private' });
-    assert(own.status === 201 || own.status === 200, `the agent writes its definition with no site ${err(own)}`);
+    assert(own.status === 201, `the agent writes its definition with no site ${err(own)}`);
     const cur = await call('GET', `/v1/memory/${k(crewKey)}?owner_scope=true`, alice.token);
     const set = await call('PUT', `/v1/memory/${k(crewKey)}?owner_scope=true`, alice.token, { value: crewEnv(['example.com']), version: cur.body.data.version });
     assert(set.status === 200, `alice sets a site in person ${err(set)}`);
@@ -87,7 +87,7 @@ await h.test('3. an agent the publish gate asks about does not put back the welc
     const off = await setGate('off');
     assert(off.status === 200, `gate off ${err(off)}`);
     const on = await call('POST', '/v1/memory', asker.token, { key: 'portfolio.config', value: { enabled: true }, visibility: 'owner' });
-    assert((on.status === 201 || on.status === 200) && !on.body.data.publish_request, `the agent switches the page on with the gate off ${err(on)}`);
+    assert((on.status === 201) && !on.body.data.publish_request, `the agent switches the page on with the gate off ${err(on)}`);
     assert(await anonPortfolio() === 200, 'served');
     const gate = await setGate('agents');
     assert(gate.status === 200, `gate on ${err(gate)}`);
@@ -135,10 +135,10 @@ await h.test('6. the memory route does not delete a workspace workflow\'s record
             ],
         },
     });
-    assert(manifest.status === 201 || manifest.status === 200, `manifest ${err(manifest)}`);
+    assert(manifest.status === 201, `manifest ${err(manifest)}`);
     const wfKey = `organism.${orgId}.w.${WS}.shared.workflows.hyvaksynta.latest`;
     const w = await call('POST', '/v1/memory', alice.token, { key: wfKey, value: { id: 'hyvaksynta', steps: [] }, visibility: 'private' });
-    assert(w.status === 201 || w.status === 200, `the record is there ${err(w)}`);
+    assert(w.status === 201, `the record is there ${err(w)}`);
     // Before the fix this answered 200 and left the installed workflow running.
     const d = await call('DELETE', `/v1/memory/${k(wfKey)}`, alice.token);
     assert(d.status === 409 && d.body.error?.code === 'WORKFLOW_SPACE', `delete through the memory route ${err(d)}`);
@@ -150,7 +150,7 @@ await h.test('6. the memory route does not delete a workspace workflow\'s record
 await h.test('7. USE: an ordinary record of the same workspace is deleted through the memory route', async () => {
     const key = `organism.${orgId}.w.${WS}.shared.notes.n1.latest`;
     const w = await call('POST', '/v1/memory', alice.token, { key, value: { title: 'n' }, visibility: 'private' });
-    assert(w.status === 201 || w.status === 200, `write ${err(w)}`);
+    assert(w.status === 201, `write ${err(w)}`);
     const d = await call('DELETE', `/v1/memory/${k(key)}`, alice.token);
     assert(d.status === 200, `delete ${err(d)}`);
     const gone = await call('GET', `/v1/memory/${k(key)}`, alice.token);
@@ -165,7 +165,7 @@ await h.test('8. USE: a record of an ordinary space named under shared.workflows
     assert(w.status === 201, `workspace ${err(w)}`);
     const key = `organism.${orgId}.w.${w.body.data.ws}.shared.workflows.arkisto.r1.latest`;
     const r = await call('POST', '/v1/memory', alice.token, { key, value: { title: 'r1' }, visibility: 'private' });
-    assert(r.status === 201 || r.status === 200, `write ${err(r)}`);
+    assert(r.status === 201, `write ${err(r)}`);
     // The first version of the fix refused this with WORKFLOW_SPACE (change-prover run 17).
     const d = await call('DELETE', `/v1/memory/${k(key)}`, alice.token);
     assert(d.status === 200, `delete ${err(d)}`);
@@ -185,7 +185,7 @@ await h.test('9. USE: a workflow deleted with DELETE /v1/workflows comes back fr
             action: { kind: 'human-input', work: 'approve', question: { header: 'h', prompt: 'p?', options: [{ id: 'y', label: 'Y' }, { id: 'n', label: 'N' }] } } }],
     };
     const saved = await call('PUT', `/v1/workflows/kulku?${q}`, alice.token, def);
-    assert(saved.status === 200 || saved.status === 201, `save ${err(saved)}`);
+    assert(saved.status === 200, `save ${err(saved)}`);
     const pub = await call('POST', `/v1/workflows/kulku/publish?${q}`, alice.token, {});
     assert(pub.status === 200, `publish ${err(pub)}`);
     const del = await call('DELETE', `/v1/workflows/kulku?${q}`, alice.token);

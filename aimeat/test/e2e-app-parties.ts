@@ -120,8 +120,8 @@ async function run(): Promise<void> {
         nodeId = op.ghii.split('@')[1]!;
         const a = await registerOwner(BASE, `apa${stamp}`); A = { name: a.name, token: a.token };
         const c = await registerOwner(BASE, `apc${stamp}`); C = { name: c.name, token: c.token };
-        for (const f of [APP, OTHER]) assert([200, 201].includes((await publish(A.token, f)).status), `publish ${f}`);
-        assert([200, 201].includes((await publish(C.token, APP)).status), 'C publishes an app of the same name');
+        for (const f of [APP, OTHER]) assert((await publish(A.token, f)).status === 201, `publish ${f}`);
+        assert((await publish(C.token, APP)).status === 201, 'C publishes an app of the same name');
     });
 
     console.log('\nD4.3 the setting');
@@ -345,7 +345,7 @@ async function run(): Promise<void> {
             version: 1, updatedAt: new Date().toISOString(),
             tools: [{ name: 'listing', description: 'A listing', inputSchema: { type: 'object' }, outputSchema: { type: 'object' }, priceMoney: { amount: 1_000_000, currency: 'EUR' } }],
         } } });
-        assert([200, 201].includes(tools.status), `tools: ${show(tools)}`);
+        assert(tools.status === 201, `tools: ${show(tools)}`);
         const after = await call('/v1/admin/compliance/report', { token: OP.token });
         const d = (after.body.data.data_intermediation.findings as Body[]).find(f => f.id === 'app_open_registration_commerce');
         assert(d?.count >= 1 && d.items.some((i: Body) => i.app === `${A.name}/${APP}`), `(d): ${JSON.stringify(d)}`);
@@ -390,7 +390,7 @@ async function run(): Promise<void> {
         const roster = await call(P('/members'), { token: A.token });
         assert(!JSON.stringify(roster.body.data.members).includes(String(v.body.data.party.name)), `the roster after the sign-in: ${show(roster)}`);
         const re = await call(P('/members'), { token: A.token, body: { party: zRef, role: 'member' } });
-        assert([200, 201].includes(re.status), `the owner puts Z back on purpose: ${show(re)}`);
+        assert(re.status === 201, `the owner puts Z back on purpose: ${show(re)}`);
         assert((await call(P('/parties/me'), { token: back.body.data.token })).body.data.role === 'member', 'Z has the role again');
     });
 
@@ -435,7 +435,7 @@ async function run(): Promise<void> {
         // The path names the caller's own app: C deleting "market.html" deletes C's, never A's.
         const del = await call(`/v1/apps/${APP}`, { token: A.token, method: 'DELETE' });
         assert(del.status === 200, `delete the app: ${show(del)}`);
-        assert([200, 201].includes((await publish(A.token, APP)).status), 'the same name published again');
+        assert((await publish(A.token, APP)).status === 201, 'the same name published again');
         const after = await call(P('/parties'), { token: A.token });
         assert(after.status === 200 && after.body.data.total === 0 && (after.body.data.limit as Body).used === 0, `nobody is left: ${show(after)}`);
         assert(after.body.data.registration?.state === 'closed', `the signup setting went with the app: ${show(after)}`);

@@ -135,7 +135,7 @@ await test('A hidden app\'s tools leave discover and the commerce catalog; a man
     const orphan = { tools: [{ name: 'orphantool', description: 'A tool of a file the node does not host', priceMoney: { amount: 500_000, currency: 'EUR' }, action_id: 'ext:demo:orphan' }] };
     for (const [key, value] of [[`apps.${FILENAME}.tools`, tools], [`apps.not-hosted-${FILENAME}.tools`, orphan]] as const) {
         const w = await json('/v1/memory', victimAuthed({ method: 'POST', body: JSON.stringify({ key, value, visibility: 'public' }) }));
-        assert(w.status === 200 || w.status === 201, `manifest ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `manifest ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
     }
     const ids = await toolIds();
     assert(!ids.includes(TOOL_ID), `the hidden app's tool is still in public discover: ${JSON.stringify(ids)}`);

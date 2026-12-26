@@ -71,7 +71,7 @@ await test('Setup creator + org + workspace (manifest with objectives + records)
         }],
     };
     const m = await writeMem(`${root()}.meta.manifest`, manifest);
-    assert(m.status === 200 || m.status === 201, `manifest write ${m.status}: ${JSON.stringify(m.body)}`);
+    assert(m.status === 201, `manifest write ${m.status}: ${JSON.stringify(m.body)}`);
     await writeMem(`organism.${orgId}.meta.workspaces`, { workspaces: [{ id: WS, name: 'Build my cabin', createdBy: creator, createdAt: new Date().toISOString() }] });
 
     // Published cost records (bare keys = published; .draft must be EXCLUDED from the sum).
@@ -161,7 +161,7 @@ await test('9. the organism manifest\'s objectives reach the organism read with 
         objectTypes: [{ name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', mode: 'document', backing: 'memory', writeRole: 'member' }],
         objectives: [ORG_OBJECTIVE],
     });
-    assert(w.status === 200 || w.status === 201, `organism manifest write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `organism manifest write ${w.status}: ${JSON.stringify(w.body?.error)}`);
     const g = await json(`/v1/organisms/${orgId}`, { headers: auth(creatorTok) });
     const o = g.body.data.objectives?.[0];
     assert(o && o.id === 'year-round' && o.level === 'main' && o.until === '2027-06-30', `organism objective: ${JSON.stringify(o)}`);
@@ -211,7 +211,7 @@ await test('12. the current expected_version updates the manifest, and the works
 await test('SECURITY. the organism objectives: a member without the workspace gets the declared value only, a visitor gets none', async () => {
     const memberTok = await mkOwner(`kpiorg${Date.now()}`);
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(memberTok), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+    assert(j.status === 201, `join ${j.status}`);
     const g = await json(`/v1/organisms/${orgId}`, { headers: auth(memberTok) });
     const cost = g.body.data.objectives?.[0]?.kpis?.find((k: any) => k.name === 'org-build-cost');
     assert(cost && cost.computed === false && cost.current === null, `the KPI was computed from a workspace the member may not read: ${JSON.stringify(cost)}`);
@@ -229,7 +229,7 @@ await test('SECURITY. the KPI numbers are gated: a member without the workspace,
     const memberName = `kpimem${Date.now()}`;
     const memberTok = await mkOwner(memberName);
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(memberTok), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
+    assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
 
     const r = await json(`/v1/organisms/${orgId}/workspace/overview?ws=${WS}`, { headers: auth(memberTok) });
     assert(r.status === 200, `a member may ask: ${r.status}`);
@@ -245,7 +245,7 @@ await test('SECURITY. the KPI numbers are gated: a member without the workspace,
     // And a complete stranger does not get as far as asking.
     const outsiderTok = await mkOwner(`kpiout${Date.now()}`);
     const out = await json(`/v1/organisms/${orgId}/workspace/overview?ws=${WS}`, { headers: auth(outsiderTok) });
-    assert(out.status === 403 || out.status === 404, `a non-member read the overview: ${out.status}`);
+    assert(out.status === 403, `a non-member read the overview: ${out.status}`);
 });
 
 // ── The organism's own manifest holds objectives alone, and a KPI counts records that meet several
@@ -267,12 +267,12 @@ await test('13. the creator in person writes the organism manifest with objectiv
     const del = await json(`/v1/memory/${encodeURIComponent(orgKey())}`, { method: 'DELETE', headers: auth(creatorTok) });
     assert(del.status === 200, `remove the manifest of test 9: ${del.status} ${JSON.stringify(del.body?.error)}`);
     const w = await writeMem(orgKey(), { objectives: [objective('only-goals', 'Goals without a workspace envelope')] });
-    assert(w.status === 200 || w.status === 201, `organism manifest of objectives alone: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `organism manifest of objectives alone: ${w.status} ${JSON.stringify(w.body?.error)}`);
     assert((await orgObjectiveIds(creatorTok)).includes('only-goals'), 'the creator does not read the objective');
     kpiMember = `kpiman${Date.now()}`;
     kpiMemberTok = await mkOwner(kpiMember);
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(kpiMemberTok), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+    assert(j.status === 201, `join ${j.status}`);
     assert((await orgObjectiveIds(kpiMemberTok)).includes('only-goals'), 'a member does not read the organism objective');
 });
 
@@ -302,7 +302,7 @@ await test('16. a member who is not an admin, and another owner, are refused the
     assert(m.status === 403, `a member wrote the organism manifest: ${m.status} ${JSON.stringify(m.body?.error)}`);
     const otherTok = await mkOwner(`kpiother${Date.now()}`);
     const o = await json('/v1/memory', { method: 'POST', headers: auth(otherTok), body: JSON.stringify({ key: orgKey(), value: { objectives: [objective('by-other', 'Another owner tries')] }, visibility: 'private' }) });
-    assert(o.status === 403 || o.status === 404, `another owner wrote the organism manifest: ${o.status} ${JSON.stringify(o.body?.error)}`);
+    assert(o.status === 403, `another owner wrote the organism manifest: ${o.status} ${JSON.stringify(o.body?.error)}`);
     const after = await orgObjectiveIds(creatorTok);
     assert(sameJson(after, before), `the objectives changed: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
     assert(!after.includes('by-member') && !after.includes('by-other'), 'a refused objective landed');
@@ -334,7 +334,7 @@ await test('18. a KPI whose equals is a list counts only the records that meet e
         ] }],
     };
     const m = await writeMem(`${root2()}.meta.manifest`, manifest);
-    assert(m.status === 200 || m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body?.error)}`);
+    assert(m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body?.error)}`);
     await writeMem(`organism.${orgId}.meta.workspaces`, { workspaces: [
         { id: WS, name: 'Build my cabin', createdBy: creator, createdAt: new Date().toISOString() },
         { id: WS2, name: 'Findings', createdBy: creator, createdAt: new Date().toISOString() },
@@ -359,7 +359,7 @@ await test('19. on the organism manifest a KPI with a list of conditions is comp
     const w = await writeMem(orgKey(), { objectives: [{ id: 'org-safe', statement: 'No open high findings anywhere', status: 'active', kpis: [
         { name: 'org-open-high', kind: 'quality', unit: 'count', source: { from: 'records', ws: WS2, space: 'findings', agg: 'count', equals: [{ field: 'status', value: 'open' }, { field: 'severity', value: 'high' }] } },
     ] }] });
-    assert(w.status === 200 || w.status === 201, `organism manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 200, `organism manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
     const read = async (tok: string) => (await json(`/v1/organisms/${orgId}`, { headers: auth(tok) })).body.data.objectives?.[0]?.kpis?.[0];
     const mine = await read(creatorTok);
     assert(mine?.current === 2 && mine.computed === true, `the creator's KPI: ${JSON.stringify(mine)}`);
@@ -397,7 +397,7 @@ await test('G1. setup: an organism whose own manifest declares two spaces, as an
     assert(o.status === 201, `organism ${o.status}`);
     legacyId = o.body.data.organism.id;
     const w = await writeMem(legacyKey(), { manifestVersion: '1.0', id: legacyId, name: 'Legacy Org', kind: 'project', status: 'active', objectTypes: LEGACY_TYPES });
-    assert(w.status === 200 || w.status === 201, `legacy manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `legacy manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
     assert(JSON.stringify((await legacyStored()).spaces) === JSON.stringify(['shared.notes', 'shared.tasks']), 'the two spaces do not read back');
     const agent = await makeAgent(BASE, { name: creator, token: creatorTok }, ['memory:read', 'memory:write', 'memory:write-as-owner', 'organism:read', 'organism:write']);
     ownerScopeTok = agent.token;
@@ -443,9 +443,9 @@ await test('G3. the patch form adds objectives and keeps the spaces: in person, 
 
 await test('G4. the whole record with its objectTypes is written, and the node\'s own policy write keeps the spaces', async () => {
     const whole = await writeMem(legacyKey(), { manifestVersion: '1.0', id: legacyId, name: 'Legacy Org', kind: 'project', status: 'active', objectTypes: LEGACY_TYPES, objectives: [objective('whole', 'Sent whole')] });
-    assert(whole.status === 200 || whole.status === 201, `the whole record: ${whole.status} ${JSON.stringify(whole.body?.error)}`);
+    assert(whole.status === 200, `the whole record: ${whole.status} ${JSON.stringify(whole.body?.error)}`);
     const pol = await json(`/v1/organisms/${legacyId}`, { method: 'PUT', headers: auth(creatorTok), body: JSON.stringify({ agent_policy: { level: 'L2' } }) });
-    assert(pol.status === 200 || pol.status === 202, `the policy write: ${pol.status} ${JSON.stringify(pol.body?.error)}`);
+    assert(pol.status === 200, `the policy write: ${pol.status} ${JSON.stringify(pol.body?.error)}`);
     const s = await legacyStored();
     assert(JSON.stringify(s.spaces) === JSON.stringify(['shared.notes', 'shared.tasks']) && s.objectives.includes('whole'), `after the policy write: ${JSON.stringify(s)}`);
     assert(s.policy?.agentAutonomy === 'L2', `the policy did not land: ${JSON.stringify(s.policy)}`);

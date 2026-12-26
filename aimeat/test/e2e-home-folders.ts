@@ -32,7 +32,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
-import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
+import { assert, BASE as RUNNER_BASE, expectHiddenFromOther, expectRefusal, finish, test } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
 const O_ID = `aimeat-online-${stamp}`;
@@ -127,7 +127,7 @@ try {
     const look = await O.json(`/v1/reuse/material?${new URLSearchParams({ id: itemId, file: 'rents.csv' }).toString()}`, { headers: auth(bob.token) });
     assert(look.status === 200 && look.body.data.table.rows === 2, `look: ${show(look)}`);
     const got = await take(bob, 'film.mp4');
-    assert(got.status === 201 || got.status === 200, `take: ${show(got)}`);
+    assert(got.status === 201, `take: ${show(got)}`);
     url = got.body.data.read.files[0].url;
     assert(url.startsWith(`${O.baseUrl}/v1/reuse/files/`), `the address: ${url}`);
     const res = await fetch(url);
@@ -144,12 +144,12 @@ try {
     expectRefusal({ status: bad.status, body: await bad.json() }, 404, 'NOT_SHARED');
     for (const p of ['/v1/federation/shared-folders', `/v1/federation/shared-folders/${FID}/files`]) {
       const r = await H.json(p);
-      assert(r.status === 401 || r.status === 403, `${p}: ${show(r)}`);
+      assert(r.status === 401, `${p}: ${show(r)}`);
       const signedIn = await H.json(p, { headers: auth(H.operator.token) });
-      assert(signedIn.status === 401 || signedIn.status === 403, `${p} with a sign-in: ${show(signedIn)}`);
+      assert(signedIn.status === 401, `${p} with a sign-in: ${show(signedIn)}`);
     }
     const heard = await O.json('/v1/federation/shared-folders/changed', { method: 'POST', body: '{}' });
-    assert(heard.status === 401 || heard.status === 403, `changed: ${show(heard)}`);
+    assert(heard.status === 401, `changed: ${show(heard)}`);
     expectRefusal(await H.json('/v1/home-folders'), 401);
   });
 
@@ -199,7 +199,7 @@ try {
     assert(!!(await find(bob, 'lighthouse')), 'bob is a member and finds it');
     expectRefusal(await take(carol, 'rents.csv'), 404, 'NOT_FOUND');
     const late = await fetch(taken.body.data.read.files[0].url);
-    assert(late.status === 403 || late.status === 404, `the address she has gives nothing now: ${late.status}`);
+    expectHiddenFromOther(late, `the address she has gives nothing now: ${late.status}`);
   });
 
   await test('7. bob brings a table and a picture into his project, each with its source', async () => {

@@ -488,7 +488,7 @@ await test('another owner cannot PUT over this cortex, or this extension', async
     method: 'PUT', headers: strangerHdr,
     body: JSON.stringify({ manifest: cortexManifest('9.9.9', 'stranger'), libs: { 'demo.js': EVIL } }),
   });
-  assert(put.status === 403 || put.status === 404,
+  assert(put.status === 403,
     `a stranger replaced another owner's cortex: ${put.status} ${JSON.stringify(put.body?.error)}`);
 
   // The bytes are the point: they are served to every browser that loads the victim's app.

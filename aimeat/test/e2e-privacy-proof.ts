@@ -67,7 +67,7 @@ async function pointAtStub(owner: RegisteredOwner, provider: FakeAiProvider): Pr
   const r = await call('/v1/memory', owner.token, {
     body: { key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: provider.baseUrl, model: MODEL, daily_budget_usd: 50 } },
   });
-  assert(r.status === 201 || r.status === 200, `settings ${r.status}: ${short(r.body)}`);
+  assert(r.status === 201, `settings ${r.status}: ${short(r.body)}`);
 }
 
 /** One model call the node makes for the owner. */
@@ -100,7 +100,7 @@ try {
     await oneCall(alice, 'Write one line about the market.');
     await oneCall(bob, 'Write one line about the station.');
     const note = await call('/v1/memory', alice.token, { body: { key: 'notes.customers', value: { text: 'two new customers' }, visibility: 'private' } });
-    assert(note.status === 201 || note.status === 200, `a record: ${note.status}`);
+    assert(note.status === 201, `a record: ${note.status}`);
     reader = await makeAgent(BASE, alice, ['wallet:read', 'memory:read']);
     maker = await makeAgent(BASE, alice, ['wallet:read', 'memory:read', 'memory:write-reserved']);
     outsider = await makeAgent(BASE, alice, ['memory:read']);

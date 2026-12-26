@@ -102,7 +102,7 @@ await test('4. An owner who is not a party reads nothing of the item (403)', asy
     const r = await json(`/v1/work/${openTc}`, auth(outsider.token));
     assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED' && r.body.data === undefined, `outsider: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
     const deliver = await json(`/v1/work/${openTc}/deliver`, auth(outsider.token, { method: 'POST', body: JSON.stringify({ output: { result: 'x' }, metadata: { model: 'hijack' } }) }));
-    assert(deliver.status === 403 || deliver.status === 404, `outsider delivers: ${deliver.status}`);
+    assert(deliver.status === 403, `outsider delivers: ${deliver.status}`);
     const item = await json(`/v1/work/${openTc}`, auth(requester.token));
     assert(item.body.data.status === 'accepted' && item.body.data.metadata === undefined, 'the outsider changed the item');
 });

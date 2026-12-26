@@ -230,13 +230,13 @@ await test('POST without auth returns 401', async () => {
     assert(status === 401, `expected 401, got ${status}`);
 });
 
-await test('POST without key returns 400/422', async () => {
+await test('POST without key returns 400', async () => {
     const { status } = await json('/v1/memory', {
         method: 'POST',
         headers: auth1(),
         body: JSON.stringify({ value: 'no-key' }),
     });
-    assert(status === 400 || status === 422, `expected 400 or 422, got ${status}`);
+    assert(status === 400, `expected 400, got ${status}`);
 });
 
 // ═══════════════════════════════════════════════════════
@@ -327,7 +327,7 @@ await test('POST with a stale expected_version returns 409 VERSION_CONFLICT and 
     assert(after.body.data?.version === current, `nothing written: ${after.body.data?.version} vs ${current}`);
     assert(after.body.data?.value?.hello === 'v3', `the value of the PUT with the current version: ${JSON.stringify(after.body.data?.value)}`);
     const fresh = await json('/v1/memory', { method: 'POST', headers: auth1(), body: JSON.stringify({ key: 'test.create', value: { fresh: 'post' }, expected_version: current }) });
-    assert(fresh.status === 200 || fresh.status === 201, `current: ${fresh.status} ${JSON.stringify(fresh.body.error)}`);
+    assert(fresh.status === 200, `current: ${fresh.status} ${JSON.stringify(fresh.body.error)}`);
     // services/memory/write.ts names it currentVersion, as the node's MCP tool answers it.
     assert(stale.body.error?.details?.currentVersion === current, `the refusal names the current version: ${JSON.stringify(stale.body.error?.details)}`);
 });
@@ -569,7 +569,7 @@ await test('POST with visibility=public', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.public', value: 'visible', visibility: 'public' }),
     });
-    assert((status === 201 || status === 200) && body.data?.visibility === 'public', `status ${status}, visibility: ${body.data?.visibility}`);
+    assert((status === 201) && body.data?.visibility === 'public', `status ${status}, visibility: ${body.data?.visibility}`);
     assert((await json('/v1/memory/test.public', { headers: auth1() })).body.data?.visibility === 'public', 'stored as public');
 });
 
@@ -579,7 +579,7 @@ await test('POST with visibility=owner', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.owner', value: 'dmz', visibility: 'owner' }),
     });
-    assert((status === 201 || status === 200) && body.data?.visibility === 'owner', `status ${status}, visibility: ${body.data?.visibility}`);
+    assert((status === 201) && body.data?.visibility === 'owner', `status ${status}, visibility: ${body.data?.visibility}`);
     assert((await json('/v1/memory/test.owner', { headers: auth1() })).body.data?.visibility === 'owner', 'stored as owner');
 });
 
@@ -590,7 +590,7 @@ await test('POST with invalid visibility defaults or fails', async () => {
         body: JSON.stringify({ key: 'test.badvis', value: 'x', visibility: 'invalid_level' }),
     });
     // Should reject invalid visibility
-    assert(status === 400 || status === 422, `expected 400/422 for invalid visibility, got ${status}`);
+    assert(status === 400, `expected 400 for invalid visibility, got ${status}`);
 });
 
 // ═══════════════════════════════════════════════════════
@@ -604,7 +604,7 @@ await test('Value can be a string', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.val.string', value: 'hello', visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
     const { body } = await json('/v1/memory/test.val.string', { headers: auth1() });
     assert(body.data?.value === 'hello', `value: ${body.data?.value}`);
 });
@@ -615,7 +615,7 @@ await test('Value can be a number', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.val.number', value: 42, visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
     const { body } = await json('/v1/memory/test.val.number', { headers: auth1() });
     assert(body.data?.value === 42, `value: ${body.data?.value}`);
 });
@@ -627,7 +627,7 @@ await test('Value can be a nested object', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.val.nested', value: nested, visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
     const { body } = await json('/v1/memory/test.val.nested', { headers: auth1() });
     assert(body.data?.value?.a?.b?.c?.[2] === 3, `nested value: ${JSON.stringify(body.data?.value)}`);
 });
@@ -638,7 +638,7 @@ await test('Value can be an array', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.val.array', value: [1, 'two', { three: 3 }], visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
     const { body } = await json('/v1/memory/test.val.array', { headers: auth1() });
     assert(Array.isArray(body.data?.value), 'value is array');
     assert(body.data?.value?.[1] === 'two', `array[1]: ${body.data?.value?.[1]}`);
@@ -650,7 +650,7 @@ await test('Value can be null', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.val.null', value: null, visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
     const { body } = await json('/v1/memory/test.val.null', { headers: auth1() });
     assert(body.data?.value === null, `value should be null, got: ${body.data?.value}`);
 });
@@ -661,7 +661,7 @@ await test('Value can be boolean', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'test.val.bool', value: false, visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
     const { body } = await json('/v1/memory/test.val.bool', { headers: auth1() });
     assert(body.data?.value === false, `value should be false, got: ${body.data?.value}`);
 });
@@ -677,7 +677,7 @@ await test('Key with dots works (hierarchical)', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'app.config.theme.colors.primary', value: '#ff0000', visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
 });
 
 await test('Key with hyphens works', async () => {
@@ -686,7 +686,7 @@ await test('Key with hyphens works', async () => {
         headers: auth1(),
         body: JSON.stringify({ key: 'my-app-settings', value: 'ok', visibility: 'private' }),
     });
-    assert(status === 201 || status === 200, `status ${status}`);
+    assert(status === 201, `status ${status}`);
 });
 
 await test('Prefix query with deep nesting', async () => {
@@ -820,7 +820,7 @@ await test('a bounded listing with values answers the first N items of the unbou
     ];
     for (const [i, value] of values.entries()) {
         const r = await json('/v1/memory', { method: 'POST', headers: auth1(), body: JSON.stringify({ key: `pagecmp.${i}`, value, visibility: 'private', tags: i % 2 ? ['odd'] : ['even'] }) });
-        assert(r.status === 200 || r.status === 201, `seed pagecmp.${i}: ${r.status}`);
+        assert(r.status === 201, `seed pagecmp.${i}: ${r.status}`);
     }
     // The same key under the owner and an agent: the owner-scope listing keeps the owner's copy and names the agent in also_under.
     await json('/v1/memory', { method: 'POST', headers: ownerAuth(), body: JSON.stringify({ key: 'pagecmp.3', value: { owner: true }, visibility: 'private' }) });
@@ -1162,7 +1162,7 @@ await test('Bulk and import refuse a foreign agent target, the same way the sing
         method: 'POST', headers: ownerAuth(),
         body: JSON.stringify({ agent: agentGaii, entries: [{ key: 'bulk.own.probe', value: { x: 1 } }] }),
     });
-    assert(mineBulk.status === 200 || mineBulk.status === 201,
+    assert(mineBulk.status === 200,
         `the owner cannot bulk-write into their own agent: ${mineBulk.status} ${JSON.stringify(mineBulk.body?.error)}`);
     const ownRead = await json(`/v1/memory/bulk.own.probe?agent=${encodeURIComponent(agentGaii)}`, { headers: ownerAuth() });
     assert(ownRead.status === 200 && ownRead.body.data?.value?.x === 1, `bulk.own.probe reads back: ${ownRead.status} ${JSON.stringify(ownRead.body.data?.value)}`);
@@ -1283,7 +1283,7 @@ await test('PATCH does not over-refuse: an ordinary key, an ordinary agent', asy
         headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ patch: { ok: true } }),
     });
-    assert(status === 200 || status === 201, `expected success, got ${status}`);
+    assert(status === 201, `expected success, got ${status}`);
 });
 
 await test('PATCH refuses a reserved key to a role-APP token, and allows an ordinary one', async () => {
@@ -1334,7 +1334,7 @@ await test('PATCH refuses a reserved key to a role-APP token, and allows an ordi
         method: 'PATCH', headers: { Authorization: `Bearer ${appToken}` },
         body: JSON.stringify({ patch: { ok: true } }),
     });
-    assert(ok.status === 200 || ok.status === 201, `the app cannot write anything at all: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    assert(ok.status === 201, `the app cannot write anything at all: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
     const okRead = await json(`/v1/memory/${encodeURIComponent('patch.app.ordinary')}`, { headers: { Authorization: `Bearer ${appToken}` } });
     assert(okRead.body.data?.value?.ok === true, `the app's PATCH reads back: ${okRead.status} ${JSON.stringify(okRead.body.data?.value ?? okRead.body.error)}`);
     for (const reserved of ['openrouter.settings', 'ai-usage.today', 'commerce.psp']) {

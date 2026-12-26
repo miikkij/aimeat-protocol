@@ -183,7 +183,7 @@ await test('11. a new install after the removal makes a new place; a row of the 
   assert(r.status === 201 && r.body.data.continued === false, `install after removal ${show(r)}`);
   setId = r.body.data.set_id; placeId = r.body.data.places[0].id; wsId = r.body.data.places[0].workspaces[0].id;
   const add = await post(`/v1/organisms/${placeId}/workspace/rows/customer?ws=${wsId}`, alice.token, { body: { name: 'Dave Own', contact: 'dave@example.test' } });
-  assert(add.status === 200 || add.status === 201, `own row ${show(add)}`);
+  assert(add.status === 200, `own row ${show(add)}`);
   const own = (await rowsOf(placeId, wsId, 'customer', alice.token)).find(x => x.body?.name === 'Dave Own');
   assert(own, 'the own row is not there');
   ownRowId = own.rowId;
@@ -307,7 +307,7 @@ await test('17. a package that makes no place reads "makes no shared place", nev
   const bare = await post(`/v1/packages/${encodeURIComponent(`noexamples${stamp}::${alice.name}`)}/install`, alice.token, {});
   assert(bare.status === 201 && bare.body.data.places?.[0]?.id, `install ${show(bare)}`);
   const dropped = await del(`/v1/organisms/${bare.body.data.places[0].id}`, alice.token);
-  assert(dropped.status === 200 || dropped.status === 204, `delete place ${show(dropped)}`);
+  assert(dropped.status === 200, `delete place ${show(dropped)}`);
   const after = ((await get('/v1/instances', alice.token)).body.data.sets as Body[]).find(x => x.set_id === bare.body.data.set_id);
   assert(after?.places?.length === 1 && after.places[0].exists === false && /^The places this install made are gone/.test(after.next_step), `REST state ${JSON.stringify({ places: after?.places, next: after?.next_step })}`);
   const t2 = await callTool(readAgent, 'aimeat_package_instances', {});
@@ -437,7 +437,7 @@ await test('22. the operator\'s install set writes in the language of the owner 
 
 await test('Cleanup: alice deletes the place she kept', async () => {
   const r = await del(`/v1/organisms/${placeId}`, alice.token);
-  assert(r.status === 200 || r.status === 204, `delete place ${show(r)}`);
+  assert(r.status === 200, `delete place ${show(r)}`);
 });
 
 finish();

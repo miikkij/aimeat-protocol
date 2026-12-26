@@ -405,7 +405,7 @@ const NOUL = { type: 'noul', instructions: 'The sender needs an answer today.' }
         });
         await test('4g. aimeat_decide_rules lists the rule the owner wrote, reads it by id, and refuses an id it does not have', async () => {
             const put = await json('/v1/ai/decide/rules/send-reply', alice.token, { method: 'PUT', body: JSON.stringify(RULE) });
-            assert(put.status === 201 || put.status === 200, `PUT rule ${put.status}: ${JSON.stringify(put.body?.error)}`);
+            assert(put.status === 201, `PUT rule ${put.status}: ${JSON.stringify(put.body?.error)}`);
             const l = await callTool(sAi, 'aimeat_decide_rules', {});
             assert(!l.isError && (l.data.rules ?? []).some((x: any) => x.id === 'send-reply'), `rules: ${l.text.slice(0, 300)}`);
             const one = await callTool(sAi, 'aimeat_decide_rules', { rule_id: 'send-reply' });

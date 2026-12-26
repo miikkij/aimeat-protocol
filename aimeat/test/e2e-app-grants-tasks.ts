@@ -267,7 +267,7 @@ async function main() {
         assert(seenByOwner1.status === 200, `owner1 sees its task: ${seenByOwner1.status}`);
         if (owner2Token) {
             const seenByOther = await json(`/v1/agents/${AGENT}/tasks/${id}`, { headers: { Authorization: `Bearer ${owner2Token}` } });
-            assert(seenByOther.status === 403 || seenByOther.status === 404, `another owner cannot read it: ${seenByOther.status}`);
+            assert(seenByOther.status === 403, `another owner cannot read it: ${seenByOther.status}`);
         }
     });
 

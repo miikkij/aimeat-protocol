@@ -109,7 +109,7 @@ await test('1a A deletes a CSM only B\'s receiver uses; the answer names nobody,
     assert(del.body.data.other_accounts_told === 1, `one other account told: ${show(del)}`);
     assert((await call(`/v1/csm/${enc(name)}`, { token: A.token })).status === 404, 'the CSM is gone');
     const ok = await call(`/v1/receive/${B.name}/sh${stamp}`, { token: key, body: { temperature: 21.5 } });
-    assert(ok.status === 201 || ok.status === 200, `B's receiver takes a valid message: ${show(ok)}`);
+    assert(ok.status === 201, `B's receiver takes a valid message: ${show(ok)}`);
     const bad = await call(`/v1/receive/${B.name}/sh${stamp}`, { token: key, body: { temperature: 'warm' } });
     assert(bad.status === 422, `B's receiver still checks the shape: ${show(bad)}`);
     const told = await notices(B.token);
@@ -193,7 +193,7 @@ await test('3 After C is erased and the name taken again, the new account has no
         // Everyone else keeps it.
         assert((await call(`/v1/csm/${enc(shared)}`)).status === 200, 'a caller with no sign-in still reads it');
         const ok = await call(`/v1/receive/${B.name}/cs${stamp}`, { token: key, body: { temperature: 3 } });
-        assert(ok.status === 201 || ok.status === 200, `B's receiver on it still works: ${show(ok)}`);
+        assert(ok.status === 201, `B's receiver on it still works: ${show(ok)}`);
         const op = await call(`/v1/admin/csm/${enc(shared)}`, { token: OP.token, method: 'DELETE' });
         assert(op.status === 200, `the operator still removes it: ${show(op)}`);
     } finally {

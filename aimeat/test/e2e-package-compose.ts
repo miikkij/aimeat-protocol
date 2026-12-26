@@ -104,7 +104,7 @@ spec:
     const act = await json(`/v1/cortex/${encodeURIComponent(CORTEX)}/activate`, {
         method: 'POST', headers: authed(ownerToken), body: JSON.stringify({}),
     });
-    assert(act.status === 200 || act.status === 201, `activate: ${act.status} ${JSON.stringify(act.body)}`);
+    assert(act.status === 200, `activate: ${act.status} ${JSON.stringify(act.body)}`);
 
     const lib = await fetch(`${BASE}/v1/cortex/${encodeURIComponent(CORTEX)}/libs/kit.js`);
     assert(lib.status === 200, `the lib is served before any app claims to load it, got ${lib.status}`);
@@ -147,7 +147,7 @@ await test('The shop app has a priced tool list and a data map of its own', asyn
         { name: 'quote', description: 'Price a basket.', inputSchema: { type: 'object' }, tollMorsels: 7, priceMoney: { amount: 2_000_000, currency: 'EUR' }, exchange: true },
     ] };
     const w = await json('/v1/memory', { method: 'POST', headers: authed(ownerToken), body: JSON.stringify({ key: `apps.${APP_A}.tools`, value: tools, visibility: 'public' }) });
-    assert(w.status === 200 || w.status === 201, `tools ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `tools ${w.status}: ${JSON.stringify(w.body.error)}`);
     const m = await json(`/v1/datamap/apps/${ownerName}/${APP_A}`, { method: 'PUT', headers: authed(ownerToken), body: JSON.stringify({
         spec: 'aimeat.datamap/2', what: 'A small shop that keeps orders.', usedFor: 'Selling a few products.',
         form: 'one-person', arrangement: 'Nothing is stored yet.', machinery: [], leaves: [], held: [], elsewhere: [],

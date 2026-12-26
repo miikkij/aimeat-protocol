@@ -127,7 +127,7 @@ await test('Cleanup: delete the app', async () => {
     // The delete route is owner-implicit (DELETE /v1/apps/:filename): the owner comes from the token,
     // never the path, which is why there is no owner segment here.
     const del = await json(`/v1/apps/${APP}`, aAuthed({ method: 'DELETE' }));
-    assert(del.status === 200 || del.status === 204, `delete status ${del.status}: ${JSON.stringify(del.body?.error)}`);
+    assert(del.status === 200, `delete status ${del.status}: ${JSON.stringify(del.body?.error)}`);
 });
 
 finish();

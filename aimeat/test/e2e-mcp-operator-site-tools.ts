@@ -242,7 +242,7 @@ await test("aimeat_surface_layout_set: the operator's agent stores a layout, and
 
 await test('Cleanup: the home layout is deleted, and the page is the built-in one again', async () => {
     const del = await json('/v1/site/layout/home', { method: 'DELETE', headers: { Authorization: `Bearer ${op.token}` } });
-    assert(del.status === 200 || del.status === 204, `delete: ${del.status} ${short(del.body)}`);
+    assert(del.status === 200, `delete: ${del.status} ${short(del.body)}`);
     const home = await homeLayout();
     assert(home.source === 'default', `source after the delete: ${home.source}`);
 });

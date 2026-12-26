@@ -442,7 +442,7 @@ await test('Install cortex', async () => {
         headers: { 'Authorization': `Bearer ${ownerToken}` },
         body: JSON.stringify({ manifest: testCortexManifest, libs }),
     });
-    assert(status === 201 || status === 200, `install status ${status}: ${JSON.stringify(body).slice(0, 200)}`);
+    assert(status === 201, `install status ${status}: ${JSON.stringify(body).slice(0, 200)}`);
     assert(body.ok === true, `install ok: ${JSON.stringify(body.error)}`);
 });
 
@@ -495,7 +495,7 @@ await test('An app tool manifest is written', async () => {
             { name: 'lookup', description: 'Looks a thing up for the caller.', inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, outputSchema: { type: 'object' }, tollMorsels: 2 },
         ] } }),
     });
-    assert(status === 200 || status === 201, `manifest write ${status}: ${JSON.stringify(body).slice(0, 200)}`);
+    assert(status === 201, `manifest write ${status}: ${JSON.stringify(body).slice(0, 200)}`);
 });
 
 // Trigger aggregator manually by importing and running it
@@ -667,7 +667,7 @@ await test('Install server extension with script', async () => {
             scripts: { 'actions/echo.js': testExtScript },
         }),
     });
-    assert(status === 201 || status === 200, `install status ${status}: ${JSON.stringify(body).slice(0, 200)}`);
+    assert(status === 201, `install status ${status}: ${JSON.stringify(body).slice(0, 200)}`);
     assert(body.ok === true, `install ok: ${JSON.stringify(body.error)}`);
 });
 

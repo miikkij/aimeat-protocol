@@ -62,7 +62,7 @@ async function sellPlans(owner: Owner, app: string, ext: string): Promise<void> 
     limits: { timeout_ms: 5000, max_api_calls: 5 },
   };
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: JSON.stringify(manifest), scripts: { plans: PLANS_SCRIPT } }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${ext}: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${ext}: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${ext}/activate`, { method: 'POST', headers: auth(owner.token) });
   assert(act.status === 200, `activate ${ext}: ${act.status}`);
   const p = await json(`/v1/ext/${ext}/plans`, { method: 'POST', headers: auth(owner.token), body: '{}' });

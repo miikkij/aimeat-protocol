@@ -175,7 +175,7 @@ await test('1. Owner A publishes an app with a description', async () => {
             mime_type: 'text/html', name: 'Manage me', description: 'An app to manage', version: '1.0.0', category: 'tools', tags: [],
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
 });
 
 console.log('\nPhase 2 — the field list and the permission words');
@@ -494,7 +494,7 @@ await test('25. face_set writes the agent face an AI reads at the app\'s address
             mime_type: 'text/html', name: 'Face', description: 'An app with a face', version: '1.0.0', category: 'tools', tags: [],
         }),
     });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const r = await manage(s, { action: 'face_set', filename: FACE_APP, markdown: '# Face\n\nThe face zqxface says what the app does.' });
     assert(!r.isError && r.data.key === `apps.${FACE_APP}.html.agentface` && r.data.visibility === 'public', `face_set: ${r.text.slice(0, 300)}`);
     const md = await fetch(`${BASE}/v1/apps/${A.owner}/${FACE_APP}.html?format=md`);
@@ -515,7 +515,7 @@ await test('27. face_set by an agent replaces the owner\'s own copy, which the a
         method: 'POST', headers: authed(A.token),
         body: JSON.stringify({ key: `apps.${FACE_APP}.html.agentface`, value: '# Old\n\nThe face zqxold.', visibility: 'public' }),
     });
-    assert(own.status === 200 || own.status === 201, `owner copy ${own.status}: ${JSON.stringify(own.body?.error)}`);
+    assert(own.status === 200, `owner copy ${own.status}: ${JSON.stringify(own.body?.error)}`);
     const r = await manage(s, { action: 'face_set', filename: FACE_APP, markdown: '# New\n\nThe face zqxnew.' });
     assert(!r.isError && String(r.data.owner_gaii).startsWith(`${A.owner}@`), `written in the owner's record: ${r.text.slice(0, 400)}`);
     assert(r.data.served?.this_write === true && r.data.served.owner_gaii === r.data.owner_gaii, `the answer names the record served: ${r.text.slice(0, 400)}`);

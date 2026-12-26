@@ -169,7 +169,7 @@ await test('another owner\'s agent is refused the same private record on both su
     const key = `parity.private.${STAMP}`;
     const value = { note: `kept by A ${STAMP}` };
     const put = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${A.owner.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, visibility: 'private' }) });
-    assert(put.status === 200 || put.status === 201, `A writes its record: ${put.status} ${JSON.stringify(put.body?.error ?? {})}`);
+    assert(put.status === 201, `A writes its record: ${put.status} ${JSON.stringify(put.body?.error ?? {})}`);
     const ownerA = A.agent.gaii.slice(A.agent.gaii.indexOf('#') + 1);
     const readPublic = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_memory_read_public')!;
     const viaCli = await cliOk(B, readPublic, { gaii: ownerA, key });

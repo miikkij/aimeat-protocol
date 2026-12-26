@@ -59,7 +59,7 @@ await test('Setup: an operator, A with two organisms, B, and C', async () => {
   const c = await registerOwner(BASE, `amlc${stamp}`); C = { name: c.name, token: c.token };
   for (const n of [1, 2]) {
     const o = await call('/v1/organisms', A.token, { body: { name: `Aml Office ${n} ${stamp}`, type: 'cooperative', join_policy: 'approval_required', visibility: 'private' } });
-    assert(o.status === 201 || o.status === 200, `organism ${n}: ${show(o)}`);
+    assert(o.status === 201, `organism ${n}: ${show(o)}`);
     if (n === 1) org1 = o.body.data.organism.id; else org2 = o.body.data.organism.id;
   }
   assert((await setMode('report')).status === 200, 'mode report');

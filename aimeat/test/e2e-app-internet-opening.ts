@@ -216,7 +216,7 @@ async function main() {
             const desc = await call(`/v1/intake/${org}/${ws}/consent`);
             assert(desc.status === 200, `descriptor ${desc.status}`);
             const s = await strangerSubmit('consent');
-            assert(s.status === 200 || s.status === 201, `submit ${s.status} ${JSON.stringify(s.body.error)}`);
+            assert(s.status === 200, `submit ${s.status} ${JSON.stringify(s.body.error)}`);
         });
 
         await test('the opened origin serves the app\'s own documents and none of the node\'s (secaudit2026oct26)', async () => {
@@ -251,7 +251,7 @@ async function main() {
 
         await test('a new version keeps it open and tells the operators; a form it adds waits for the operator', async () => {
             const p = await call('/v1/apps', { token: A.token, body: { filename: file, content: b64(page(`${org}/${ws}/consent ${org}/${ws}/feedback`)), name: 'Campaign', description: 'd', category: 'utility', tags: [] } });
-            assert(p.status === 200 || p.status === 201, `republish ${p.status} ${JSON.stringify(p.body.error)}`);
+            assert(p.status === 201, `republish ${p.status} ${JSON.stringify(p.body.error)}`);
             await new Promise(r => setTimeout(r, 500));
             const r = await opening(A.token);
             const o = r.body.data.opening;
@@ -264,7 +264,7 @@ async function main() {
             const d = await call(`/v1/admin/internet-openings/${A.name}/${file}/decision`, { token: op.token, body: { decision: 'approve', which: 'forms' } });
             assert(d.status === 200 && d.body.data.decided === 'forms', `${d.status} ${JSON.stringify(d.body)}`);
             const s = await strangerSubmit('feedback');
-            assert(s.status === 200 || s.status === 201, `the approved form: ${s.status}`);
+            assert(s.status === 200, `the approved form: ${s.status}`);
         });
 
         await test('the operator closes it: the owner is told, and a stranger is refused again', async () => {
@@ -403,7 +403,7 @@ async function main() {
             const f = await call(`/v1/apps/${file}`, { token: A.token, method: 'PATCH', body: { forkable: true } });
             assert(f.status === 200, `forkable ${f.status} ${JSON.stringify(f.body.error)}`);
             const k = await call(`/v1/apps/${A.name}/${file}/fork`, { token: B.token, body: { new_filename: 'campaign-fork.html' } });
-            assert(k.status === 201 || k.status === 200, `fork ${k.status} ${JSON.stringify(k.body.error)}`);
+            assert(k.status === 201, `fork ${k.status} ${JSON.stringify(k.body.error)}`);
             const r = await opening(B.token, 'campaign-fork.html', B.name);
             assert(r.status === 200, `read ${r.status} ${JSON.stringify(r.body.error)}`);
             assert(r.body.data.declared_forms.length === 0, `the fork carries A's forms: ${JSON.stringify(r.body.data.declared_forms)}`);
@@ -420,7 +420,7 @@ async function main() {
         await test('A\'s own fork of the campaign keeps the forms the campaign declares', async () => {
             const src = await opening(A.token);
             const k = await call(`/v1/apps/${A.name}/${file}/fork`, { token: A.token, body: { new_filename: 'campaign-own-fork.html' } });
-            assert(k.status === 201 || k.status === 200, `fork ${k.status} ${JSON.stringify(k.body.error)}`);
+            assert(k.status === 201, `fork ${k.status} ${JSON.stringify(k.body.error)}`);
             const r = await opening(A.token, 'campaign-own-fork.html');
             const forms = (x: Body) => JSON.stringify(((x.data?.declared_forms ?? []) as Array<{ form_id: string }>).map(f => f.form_id).sort());
             assert(r.status === 200 && forms(src.body).includes('consent') && forms(r.body) === forms(src.body),

@@ -58,7 +58,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 // The receiver's port is the OS's choice (0), read back once it listens; E2E_SECRETS_PORT still fixes
 // one. The fixed default this had sat inside the range the claims board hands out, so a session
@@ -166,7 +166,7 @@ async function allowReceiver(token: string, hosts: string[] = [RECEIVER_HOST]) {
             visibility: 'public',
         }),
     });
-    assert(r.status === 201 || r.status === 200, `allowlist ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    expectStored(r, 'allowlist');
 }
 
 console.log('\n=== Secrets vault E2E ===\n');

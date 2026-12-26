@@ -305,12 +305,12 @@ await test('11. A decision-log row trimmed at the cap is still in the export, re
   await call('/v1/memory', alice.token, { body: { key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'WS', createdAt: new Date().toISOString(), createdBy: alice.name }] }, visibility: 'private' } });
   const manifest = { manifestVersion: '1.0', id: orgId, name: 'WS', kind: 'project', status: 'active', objectTypes: [{ name: 'note', schemaRef: 'schema:note@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records' }] };
   const mr = await call('/v1/memory', alice.token, { body: { key: `${root}.meta.manifest`, value: manifest, visibility: 'private' } });
-  assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status} ${short(mr.body)}`);
+  assert(mr.status === 201, `manifest ${mr.status} ${short(mr.body)}`);
   // One publish writes one decision row; more of them than the cap holds trims the oldest, the gate's row first.
   const publishes = LOG_CAP + 10;
   for (let i = 0; i < publishes; i++) {
     const w = await call('/v1/memory', alice.token, { body: { key: `${root}.${NS}.n${i}.draft`, value: { id: `n${i}`, title: `Note ${i}` }, visibility: 'private' } });
-    assert(w.status === 201 || w.status === 200, `draft ${i}: ${w.status}`);
+    assert(w.status === 201, `draft ${i}: ${w.status}`);
     const p = await call(`/v1/organisms/${orgId}/workspace/records/publish`, alice.token, { body: { ws: WS, namespace: NS, instances: [`n${i}`] } });
     assert(p.status === 200, `publish ${i}: ${p.status} ${short(p.body)}`);
   }

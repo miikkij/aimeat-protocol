@@ -29,7 +29,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -186,14 +186,14 @@ await test('5. a FOREIGN owner\'s agent cannot read the visibility:"owner" file'
     const r = await json(`/v1/pub/${encodeURIComponent(ownerGhii)}/${KEY_OWNER_VIS}`, {
         headers: { Authorization: `Bearer ${otherAgentToken}` },
     });
-    assert(r.status === 403 || r.status === 404, `expected 403/404, got ${r.status}`);
+    expectHiddenFromOther(r, `expected 404, got ${r.status}`);
 });
 
 await test('6. no bearer token → not readable, and no handle either', async () => {
     const bytes = await json(`/v1/pub/${encodeURIComponent(ownerGhii)}/${KEY_OWNER_VIS}`);
-    assert(bytes.status === 403 || bytes.status === 404, `bytes: expected 403/404, got ${bytes.status}`);
+    expectHiddenFromOther(bytes, `bytes: expected 404, got ${bytes.status}`);
     const handle = await json(`/v1/pub/${encodeURIComponent(ownerGhii)}/${KEY_OWNER_VIS}?mode=handle`);
-    assert(handle.status === 403 || handle.status === 404, `handle: expected 403/404, got ${handle.status}`);
+    expectHiddenFromOther(handle, `handle: expected 404, got ${handle.status}`);
 });
 
 // ─── Phase 3: a DM carries the reference ───
@@ -208,7 +208,7 @@ await test('7. owner DMs its own agent with the document attached', async () => 
             attachments: [{ storage_key: KEY_OWNER_VIS, mime: 'application/pdf', size: fileBytes.length, kind: 'file', name: 'invoice.pdf' }],
         }),
     });
-    assert(r.status === 201 || r.status === 200, `send: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `send: ${r.status} ${JSON.stringify(r.body)}`);
 });
 
 await test('8. the agent inbox exposes owner + key, and the bytes resolve from them', async () => {

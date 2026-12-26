@@ -420,7 +420,8 @@ async function run(): Promise<void> {
         await sleep(800);
         const both = await Promise.all([0, 1].map(() => call(`/v1/dataspace/negotiations/${encodeURIComponent(pid)}/approve`, { token: A.token, body: {} })));
         assert(both.some(a => a.status === 200), `one approval makes the agreement: ${both.map(show).join(' | ')}`);
-        assert(both.every(a => a.status === 200 || a.status === 409), `the other one is 200 or 409: ${both.map(show).join(' | ')}`);
+        // The other one repeats the approval (200) or loses the write to it (409), whichever reads first.
+        assert(both.filter(a => a.status !== 200).every(a => a.status === 409), `the other one repeats it or loses to it: ${both.map(show).join(' | ')}`);
         const agreement = await finalise(X, pid, consumer);
         const read = await pull(X, agreement, `urn:uuid:racet-${stamp}`);
         const rows = await call(`${read.endpoint}/items`, { token: read.token });

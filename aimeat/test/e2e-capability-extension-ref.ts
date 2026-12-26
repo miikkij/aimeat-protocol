@@ -134,7 +134,7 @@ await test('The registrant installs and activates an extension with an echo acti
         method: 'POST', headers: auth(registrant),
         body: JSON.stringify({ manifest, scripts: { 'actions/echo.js': script } }),
     });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
     const act = await json(`/v1/extensions/${extName}/activate`, { method: 'POST', headers: auth(registrant) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body.error)}`);
 });
@@ -164,7 +164,7 @@ await test('The caller installs and activates an extension of its own', async ()
         method: 'POST', headers: auth(caller),
         body: JSON.stringify({ manifest: ownManifest, scripts: { 'actions/echo.js': script } }),
     });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
     const act = await json(`/v1/extensions/${ownExt}/activate`, { method: 'POST', headers: auth(caller) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body.error)}`);
 });

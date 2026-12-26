@@ -297,7 +297,7 @@ await test('8. with the owner\'s AI pointed at a stand-in, the fixing agent writ
     method: 'POST', headers: authed(S.token),
     body: JSON.stringify({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: stubBase, model: 'stub/fixer', daily_budget_usd: 50 } }),
   });
-  assert(s.status === 200 || s.status === 201, `AI settings ${s.status} ${JSON.stringify(s.body?.error)}`);
+  assert(s.status === 201, `AI settings ${s.status} ${JSON.stringify(s.body?.error)}`);
   stubAnswer = `Here is the corrected file.\n\`\`\`html\n${FIXED}\n\`\`\``;
   const r = await json('/v1/visibility/behaviour/fix', { method: 'POST', headers: authed(S.token), body: JSON.stringify({ app: filename }) });
   assert(r.status === 200, `fix ${r.status} ${JSON.stringify(r.body)}`);
@@ -319,7 +319,7 @@ await test('9. the published app is unchanged until the owner publishes the draf
 await test('10. a draft the owner wrote is left alone, and the run says why', async () => {
   const own = '<!doctype html><html><body data-owner-draft>mine</body></html>';
   const put = await json(`/v1/apps/${S.owner}/${filename}/draft`, { method: 'PUT', headers: authed(S.token), body: JSON.stringify({ content: Buffer.from(own).toString('base64') }) });
-  assert(put.status === 200 || put.status === 201, `owner draft ${put.status} ${JSON.stringify(put.body?.error)}`);
+  assert(put.status === 200, `owner draft ${put.status} ${JSON.stringify(put.body?.error)}`);
   const before = stubCalls;
   const r = await callTool(writerAgent, 'aimeat_visibility_behaviour_fix', { app: filename });
   assert(!r.isError && r.data.draft === false && /unpublished draft/.test(r.data.note), `left alone: ${r.text.slice(0, 300)}`);

@@ -94,7 +94,7 @@ await test('More packages than a page holds, and the response says how many', as
     // Three packages, two per page: the count has to survive the slicing.
     for (let i = 0; i < 3; i++) {
         const r = await makeOne();
-        assert(r.status === 201 || r.status === 200, `create ${i}: ${r.status} ${JSON.stringify(r.body.error ?? '')}`);
+        assert(r.status === 201, `create ${i}: ${r.status} ${JSON.stringify(r.body.error ?? '')}`);
     }
     const r = await list('?limit=2&page=1');
     const d = r.body.data;
@@ -137,7 +137,7 @@ await test('A facet does not narrow its own counts, so the alternatives stay vis
     // Applied to everything, choosing one kind leaves one kind standing and the chip row loses the
     // others — a reader can go off a filter but never sideways to the next one.
     const r = await makeOne({ content_type: 'research' });
-    assert(r.status === 201 || r.status === 200, `create: ${r.status}`);
+    assert(r.status === 201, `create: ${r.status}`);
 
     const all = (await list()).body.data;
     const kindsBefore = all.facets.kinds.length;
@@ -156,7 +156,7 @@ await test('A facet does not narrow its own counts, so the alternatives stay vis
 await test('Search narrows the list and says what it narrowed from', async () => {
     const name = `findme-${Date.now()}`;
     const made = await makeOne({ name });
-    assert(made.status === 201 || made.status === 200, `create: ${made.status}`);
+    assert(made.status === 201, `create: ${made.status}`);
     const d = (await list(`?q=${encodeURIComponent(name)}`)).body.data;
     assert(d.paging.total === 1, `one match, got ${d.paging.total}`);
     assert(d.packages[0].name === name, 'and it is the right one');
@@ -208,7 +208,7 @@ await test('A review is recorded and the list says somebody looked', async () =>
         headers: { Authorization: `Bearer ${opToken}` },
         body: JSON.stringify({ reason: 'routine_review', action: 'approve' }),
     });
-    assert(r.status === 200 || r.status === 201, `review: ${r.status} ${JSON.stringify(r.body.error ?? '')}`);
+    assert(r.status === 200, `review: ${r.status} ${JSON.stringify(r.body.error ?? '')}`);
 
     const after = (await list(`?q=${encodeURIComponent(before.name)}`)).body.data.packages
         .find((p: any) => p.package_id === before.package_id);
@@ -308,7 +308,7 @@ await test('The door is operator-only', async () => {
     const other = await listAs(otherToken);
     assert(other.status === 403, `a non-operator: expected 403, got ${other.status}`);
     const anon = await json('/v1/admin/knowledge');
-    assert(anon.status === 401 || anon.status === 403, `unauthenticated: got ${anon.status}`);
+    assert(anon.status === 401, `unauthenticated: got ${anon.status}`);
 });
 
 finish();

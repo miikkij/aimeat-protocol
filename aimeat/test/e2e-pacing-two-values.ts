@@ -31,7 +31,7 @@
  *   v1.0.0 — 2026-10-11 — Initial (wish-tarjouksella-rahahinta-ja-tahdistus-morselhinnat-tahdistukse).
  */
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -219,7 +219,7 @@ await test('(c) 39 offers in the old stored form are refused at the write; with 
   const none = await json(`/v1/agents/${encodeURIComponent(legacyGaii)}/offers`, { headers: auth(buyer.token) });
   assert(none.status === 200 && (none.body.data.offers ?? []).length === 0, `nothing was written: ${JSON.stringify(none.body.data?.offers ?? none.body.error)}`);
   const seeded = await rawWrite(shop(m => ({ tollMorsels: m })));
-  assert(seeded.status === 200 || seeded.status === 201, `the write with tollMorsels ${seeded.status}: ${JSON.stringify(seeded.body.error)}`);
+  assert(seeded.status === 201, `the write with tollMorsels ${seeded.status}: ${JSON.stringify(seeded.body.error)}`);
   const read = await json(`/v1/agents/${encodeURIComponent(legacyGaii)}/offers`, { headers: auth(buyer.token) });
   assert(read.status === 200, `read ${read.status}: ${JSON.stringify(read.body.error)}`);
   const got = (read.body.data.offers ?? []) as any[];
@@ -305,9 +305,20 @@ await test('(e) a pack past the daily mint ceiling answers 429 PACING_PACK_CAP, 
   assert(back.body.data.session.status === 'open', 'the session stays open');
 });
 
+await test('(e) another owner cannot complete a person\'s pack purchase, and it stays open', async () => {
+  const open = await json('/v1/commerce/checkout-sessions', { method: 'POST', headers: auth(poor.token), body: JSON.stringify({ items: [{ kind: 'pacing-pack', quantity: 1 }] }) });
+  assert(open.status === 201, `open ${open.status}: ${JSON.stringify(open.body.error)}`);
+  const id = open.body.data.session.id;
+  const before = await balance(poor.token);
+  const taken = await json(`/v1/commerce/checkout-sessions/${id}/complete`, { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ payment: { handler: 'test.money', instrument: 'pm_test' } }) });
+  expectHiddenFromOther(taken, "another owner's completion");
+  const still = await json(`/v1/commerce/checkout-sessions/${id}`, { headers: auth(poor.token) });
+  assert(still.body.data.session.status === 'open' && await balance(poor.token) === before, `the purchase is untouched: ${still.body.data.session.status}`);
+});
+
 await test('(e) a signed-out caller cannot buy a pack (401)', async () => {
   const r = await json('/v1/commerce/checkout-sessions', { method: 'POST', body: JSON.stringify({ items: [{ kind: 'pacing-pack', quantity: 1 }] }) });
-  assert(r.status === 401 || r.status === 403, `signed-out pack purchase ${r.status}`);
+  assert(r.status === 401, `signed-out pack purchase ${r.status}`);
 });
 
 await test('(f) ACP, UCP and the feed show money only: no morsel currency, no morsel handler, no free item as a product', async () => {

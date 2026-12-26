@@ -586,7 +586,7 @@ async function main() {
 
         for (const asName of [dave, undefined]) {
             const r = await passkeyLogin(daveDevice, asName);
-            assert(r.status === 401 || r.status === 400, `the old device must not sign in (${asName ?? 'discoverable'}): ${r.status} ${JSON.stringify(r.body?.data?.owner)}`);
+            assert(r.status === 401, `the old device must not sign in (${asName ?? 'discoverable'}): ${r.status} ${JSON.stringify(r.body?.data?.owner)}`);
             assert(r.body?.data?.owner?.name !== dave, 'no session for the new holder');
         }
         const listed = await json('/v1/ghii/passkeys', { headers: auth(second) });

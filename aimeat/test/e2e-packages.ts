@@ -709,7 +709,7 @@ await test('Cannot install draft package', async () => {
     body: JSON.stringify({}),
   });
   // 404 is correct: getLatestPublished returns null for draft-only packages
-  assert(status === 404 || status === 400, `Expected 404 or 400 for draft install, got ${status}`);
+  assert(status === 404, `Expected 404 for draft install, got ${status}`);
 });
 
 await test('List instances (GET /v1/instances)', async () => {
@@ -1507,7 +1507,7 @@ await test('Propose package as template (POST /v1/packages/:groupId/propose)', a
     method: 'POST',
     headers: authed(ownerToken),
   });
-  assert(propStatus === 201 || propStatus === 200, `Expected 200/201, got ${propStatus}: ${JSON.stringify(propBody)}`);
+  assert(propStatus === 201, `Expected 201, got ${propStatus}: ${JSON.stringify(propBody)}`);
   modListingId = propBody.data?.listingId;
   assert(modListingId, 'Should return listingId');
   assert(propBody.data?.status === 'pending_review', `Expected pending_review, got ${propBody.data?.status}`);
@@ -1559,7 +1559,7 @@ await test('Reject without reason returns 400', async () => {
     method: 'POST',
     headers: authed(ownerToken),
   });
-  assert(propStatus === 200 || propStatus === 201, `Re-propose failed: ${propStatus}`);
+  assert(propStatus === 200, `Re-propose failed: ${propStatus}`);
 
   const { status } = await json(`/v1/templates/${modListingId}/reject`, {
     method: 'POST',

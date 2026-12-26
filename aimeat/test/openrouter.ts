@@ -187,7 +187,7 @@ await test('POST /v1/openrouter/complete without projectId → 400', async () =>
   });
   // If encryption not configured, expect 503; otherwise 400
   assert(
-    status === 400 || status === 503,
+    status === 400,
     `expected 400 or 503, got ${status}: ${JSON.stringify(body)}`
   );
   if (status === 400) {
@@ -203,7 +203,7 @@ await test('POST /v1/openrouter/complete without prompt → 400', async () => {
     body: JSON.stringify({ projectId: 'test-project-id' }),
   });
   assert(
-    status === 400 || status === 503,
+    status === 400,
     `expected 400 or 503, got ${status}: ${JSON.stringify(body)}`
   );
   if (status === 400) {
@@ -277,7 +277,7 @@ await test('Cascade delete owner', async () => {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${ownerToken}` },
   });
-  assert(status === 200 || status === 204, `status ${status}`);
+  assert(status === 200, `status ${status}`);
 });
 
 // ─── Summary ───

@@ -13,7 +13,7 @@ const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -84,7 +84,7 @@ await test('1. Agent publishes chat.commands as a PUBLIC memory key', async () =
         method: 'POST', headers: { Authorization: `Bearer ${bot.token}` },
         body: JSON.stringify({ key: 'chat.commands', value: COMMANDS, visibility: 'public' }),
     });
-    assert(status === 201 || status === 200, `write chat.commands: ${status} ${JSON.stringify(body)}`);
+    assert(status === 201, `write chat.commands: ${status} ${JSON.stringify(body)}`);
 });
 
 await test('2. Anyone (no auth) reads the agent chat.commands via GET /v1/memory/:gaii/:key', async () => {
@@ -102,9 +102,8 @@ await test('3. A NON-public memory key is NOT exposed by the public read (404)',
         body: JSON.stringify({ key: 'chat.secret', value: { x: 1 }, visibility: 'private' }),
     });
     const { status } = await json(`/v1/memory/${encodeURIComponent(bot.gaii)}/${encodeURIComponent('chat.secret')}`);
-    // The public read exposes only public keys; a non-public key is denied (403) or absent (404) — either
-    // way it never returns the value to an unauthenticated reader.
-    assert(status === 403 || status === 404, `private key must be hidden from the public read, got ${status}`);
+    // The public read exposes only public keys; a non-public key answers as one that does not exist.
+    expectHiddenFromOther({ status }, 'a private key on the public read');
 });
 
 console.log('\nPhase B — agent-scoped schedule (own agent)');

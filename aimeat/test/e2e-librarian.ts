@@ -51,9 +51,9 @@ async function makeOrgWithRecord(token: string, ownerName: string, orgName: stri
         { name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' },
     ] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `${root}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
     const r = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `${root}.shared.tasks.${recordId}.latest`, value, visibility: 'private' }) });
-    assert(r.status === 201 || r.status === 200, `record ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `record ${r.status}: ${JSON.stringify(r.body.error)}`);
     return { orgId, root };
 }
 
@@ -72,7 +72,7 @@ await test('Setup: A creates two organisms (each with a record carrying the shar
     ({ orgId: org2 } = await makeOrgWithRecord(A.token, A.name, 'Beta Org', 't2', { id: 't2', title: 'Beta plan', note: `Remember the ${MARKER} blueberry jam.` }));
     // Personal notebook inbox note (not in any organism) also carries the marker.
     const note = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: 'notebook.inbox.n1', value: { text: `A loose thought about ${MARKER} and quokkas.` }, visibility: 'private' }) });
-    assert(note.status === 201 || note.status === 200, `note ${note.status}: ${JSON.stringify(note.body.error)}`);
+    assert(note.status === 201, `note ${note.status}: ${JSON.stringify(note.body.error)}`);
 });
 
 await test('1. Missing q is rejected (400)', async () => {
@@ -104,7 +104,7 @@ await test('3. Hits carry a score, a snippet and organism annotation', async () 
 await test('4. Synchronous freshness: a just-written record is immediately findable', async () => {
     const term = `freshterm${Date.now()}`;
     const w = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: 'notebook.inbox.fresh', value: { text: `instant ${term} capture` }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `write ${w.status}`);
+    assert(w.status === 201, `write ${w.status}`);
     const r = await json(`/v1/librarian/search?q=${term}`, { headers: auth(A.token) });
     assert(r.status === 200, `search ${r.status}`);
     const hit = (r.body.data.hits || []).find((h: any) => h.key === 'notebook.inbox.fresh');
@@ -135,15 +135,15 @@ await test('8. Materialize flow (API path): a document filed into a new workspac
     const WS = 'ws-materialized';
     const root = `organism.${org1}.w.${WS}`;
     const reg = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${org1}.meta.workspaces`, value: { workspaces: [{ id: 'ws-lib1', name: 'Coordination' }, { id: WS, name: 'Notebook', createdAt: new Date().toISOString() }] }, visibility: 'private' }) });
-    assert(reg.status === 200 || reg.status === 201, `registry ${reg.status}`);
+    assert(reg.status === 200, `registry ${reg.status}`);
     const manifest = { manifestVersion: '1.0', id: org1, name: 'Notebook', kind: 'project', status: 'active', objectTypes: [
         { name: 'Pages', namespace: 'pages', schemaRef: 'schema:document@1', mode: 'document', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true },
     ] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 200 || mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
     const docTerm = 'qwopdocterm';
     const doc = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root}.pages.doc-1.latest`, value: { id: 'doc-1', title: `Filed ${docTerm} note`, markdown: `# Filed\n\nThis ${docTerm} document was materialized from a note.` }, visibility: 'private' }) });
-    assert(doc.status === 200 || doc.status === 201, `doc ${doc.status}: ${JSON.stringify(doc.body.error)}`);
+    assert(doc.status === 201, `doc ${doc.status}: ${JSON.stringify(doc.body.error)}`);
 
     const r = await json(`/v1/librarian/search?q=${docTerm}`, { headers: auth(A.token) });
     assert(r.status === 200, `search ${r.status}`);
@@ -169,7 +169,7 @@ await test('10. Public scope finds another user\'s public knowledge package — 
         synthesis: { level: 'original', description: 'A test digest.' },
     };
     const w = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: 'packages/zub-pkg/manifest', value, visibility: 'public', tags: ['knowledge-package', 'news'] }) });
-    assert(w.status === 201 || w.status === 200, `pkg ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `pkg ${w.status}: ${JSON.stringify(w.body.error)}`);
     const r = await json(`/v1/librarian/search?q=${term}&scope=public`, { headers: auth(B.token) });
     assert(r.status === 200, `search ${r.status}`);
     const hit = (r.body.data.hits || []).find((h: any) => h.packageId === 'zub-pkg');
@@ -191,7 +191,7 @@ await test('10b. Public scope does NOT find another user\'s PRIVATE record', asy
         method: 'POST', headers: auth(A.token),
         body: JSON.stringify({ key: 'notebook.inbox.secret', value: { text: `a ${secret} nobody else may find` }, visibility: 'private' }),
     });
-    assert(w.status === 201 || w.status === 200, `private note ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `private note ${w.status}: ${JSON.stringify(w.body.error)}`);
 
     // A finds their own, so the term is genuinely indexed and the absence below is a refusal rather
     // than a miss.
@@ -255,7 +255,7 @@ const GHOST = 'zorptagentmarker';
 await test('Setup: agent G (owned by A) authors a private and an owner-visibility record under its own GAII namespace', async () => {
     const G = await connectAgent(A.token, A.name, 'lib-writer', ['memory:read', 'memory:write']);
     const w = await json('/v1/memory', { method: 'POST', headers: auth(G.token), body: JSON.stringify({ key: 'notebook.gsecret.n1', value: { text: `agent-authored ${GHOST} note` }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `agent write ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `agent write ${w.status}: ${JSON.stringify(w.body.error)}`);
     // The same marker on a record the sibling keeps for the whole account: what a same-owner reader
     // IS admitted to, so the refusal below is a filter on visibility and not a blanket ban.
     const s = await json('/v1/memory', { method: 'POST', headers: auth(G.token), body: JSON.stringify({ key: 'notebook.gshared.n1', value: { text: `agent-authored ${GHOST} shared note` }, visibility: 'owner' }) });

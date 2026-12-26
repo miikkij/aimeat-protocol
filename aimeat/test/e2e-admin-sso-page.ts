@@ -122,7 +122,7 @@ await test('The door is operator-only', async () => {
     const other = await json('/v1/admin/sso/connections', { headers: { Authorization: `Bearer ${otherToken}` } });
     assert(other.status === 403, `a non-operator: expected 403, got ${other.status}`);
     const anon = await json('/v1/admin/sso/connections');
-    assert(anon.status === 401 || anon.status === 403, `unauthenticated: got ${anon.status}`);
+    assert(anon.status === 401, `unauthenticated: got ${anon.status}`);
 });
 
 await test('The public sign-in door really is refusing while the switch is off', async () => {

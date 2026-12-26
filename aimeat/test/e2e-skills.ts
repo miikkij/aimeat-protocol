@@ -82,7 +82,7 @@ async function rawFetch(path: string, opts: RequestInit = {}): Promise<Response>
 import { ZipArchive } from 'archiver';
 import yauzl from 'yauzl';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 function listZipEntries(buffer: Buffer): Promise<string[]> {
     return new Promise((resolvePromise, reject) => {
@@ -404,7 +404,7 @@ await test('7e. Level 3: path answers that one file; a path the skill does not h
 
 await test('7f. Owner B cannot read a file of A\'s owner-visibility skill by path', async () => {
     const { status } = await json(`/v1/skills/levels-skill?scope=user&owner=${ownerName}&path=references/forms.md`, { headers: { Authorization: `Bearer ${otherOwnerToken}` } });
-    assert(status === 403 || status === 404, `status ${status}`);
+    expectHiddenFromOther({ status }, `status ${status}`);
 });
 
 await test('7g. The ZIP download carries a base64-stored file as its bytes', async () => {
@@ -524,7 +524,7 @@ await test('11. Owner B cannot read A\'s owner-visibility skill', async () => {
     const { status } = await json(`/v1/skills/research-briefs?scope=user&owner=${ownerName}`, {
         headers: { Authorization: `Bearer ${otherOwnerToken}` },
     });
-    assert(status === 403 || status === 404, `status ${status}`);
+    expectHiddenFromOther({ status }, `status ${status}`);
 });
 
 await test('12. Public skill is readable cross-owner', async () => {
@@ -584,7 +584,7 @@ await test('12c. Owner B cannot change A\'s skill (404, the owner comes from the
     const still = await json(`/v1/skills/research-briefs?scope=user&owner=${ownerName}`, {
         headers: { Authorization: `Bearer ${otherOwnerToken}` },
     });
-    assert(still.status === 403 || still.status === 404, `A's skill is still private: ${still.status}`);
+    expectHiddenFromOther(still, `A's skill is still private: ${still.status}`);
     const ws = await json('/v1/skills/research-briefs?scope=workspace', {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${ownerToken}` },
@@ -1284,7 +1284,7 @@ await test('35. Setup: organism + workspace manifest', async () => {
         headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }),
     });
-    assert(m.status === 200 || m.status === 201, `manifest ${m.status}`);
+    assert(m.status === 201, `manifest ${m.status}`);
 });
 
 await test('36. Member publishes a workspace-scope skill', async () => {
@@ -1330,7 +1330,7 @@ await test('39. Non-member can neither read nor publish', async () => {
     const read = await json(`/v1/skills/team-style?scope=workspace&organism=${orgId}&ws=${WS}`, {
         headers: { Authorization: `Bearer ${otherOwnerToken}` },
     });
-    assert(read.status === 403 || read.status === 404, `read status ${read.status}`);
+    assert(read.status === 403, `read status ${read.status}`);
     const pub = await json('/v1/skills', {
         method: 'POST',
         headers: { Authorization: `Bearer ${otherOwnerToken}` },
@@ -1363,7 +1363,7 @@ await test('41. Workspace skills ride the workspace export/import round-trip', a
         headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ zip_base64: exp.body.data.zip_base64 }),
     });
-    assert(imp.status === 200 || imp.status === 201, `import ${imp.status}: ${JSON.stringify(imp.body)}`);
+    assert(imp.status === 201, `import ${imp.status}: ${JSON.stringify(imp.body)}`);
     const newWs = imp.body.data.ws ?? imp.body.data.workspace ?? imp.body.data.new_ws;
     assert(typeof newWs === 'string', `new ws id: ${JSON.stringify(imp.body.data)}`);
     const list = await json(`/v1/skills?scope=workspace&organism=${orgId}&ws=${newWs}`, {
@@ -1601,7 +1601,7 @@ await test('46e. A planted manifest bound to another account\'s app is not liste
             },
         }),
     });
-    assert(planted.status === 200 || planted.status === 201, `plant ${planted.status}: ${JSON.stringify(planted.body).slice(0, 200)}`);
+    assert(planted.status === 201, `plant ${planted.status}: ${JSON.stringify(planted.body).slice(0, 200)}`);
 
     for (const headers of [{}, { Authorization: `Bearer ${ownerToken}` }, { Authorization: `Bearer ${otherOwnerToken}` }]) {
         const { status, body } = await json(`/v1/apps/${ownerName}/demo.html/skills`, { headers });

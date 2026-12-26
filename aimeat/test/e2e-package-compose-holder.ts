@@ -101,7 +101,7 @@ console.log('\nPhase 1 — Fixtures');
 /** POST /v1/cortex/<address>/<step> (activate or deactivate) as `token`. */
 async function cortexStep(token: string, address: string, step: 'activate' | 'deactivate') {
     const r = await json(`/v1/cortex/${encodeURIComponent(address)}/${step}`, { method: 'POST', headers: authed(token), body: '{}' });
-    assert(r.status === 200 || r.status === 201, `${step} ${address}: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 200, `${step} ${address}: ${r.status} ${JSON.stringify(r.body)}`);
 }
 
 await test('Register the cortex holder and the composing owner', async () => {

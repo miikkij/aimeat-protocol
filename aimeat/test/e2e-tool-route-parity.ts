@@ -107,7 +107,7 @@ async function organism(token: string, name: string, extra: Record<string, unkno
 }
 async function join(token: string, orgId: string): Promise<void> {
     const j = await call('POST', `/v1/organisms/${orgId}/join`, token, {});
-    assert(j.status === 200 || j.status === 201, `join: ${show(j)}`);
+    assert(j.status === 201, `join: ${show(j)}`);
 }
 
 console.log('\n=== A tool and its route give one caller one answer (structure programme 2026-11, unit 7) ===\n');
@@ -191,7 +191,7 @@ const SECRET_KEY = `${N('disc')}.private`;
 let narrow!: McpAgent, narrowMcp!: McpSession, wide!: McpAgent, wideMcp!: McpSession;
 await test('Setup: alice\'s private record; an agent whose token carries less than its record now allows; an agent that holds the words', async () => {
     const w = await call('POST', '/v1/memory', alice.token, { key: SECRET_KEY, value: { note: `${WORD} private` }, visibility: 'private' });
-    assert(w.status === 201 || w.status === 200, `write: ${show(w)}`);
+    assert(w.status === 201, `write: ${show(w)}`);
     narrow = await makeAgent(BASE, alice, ['task:read'], N('narrow'));
     const widened = await call('PATCH', `/v1/agents/${narrow.name}/scopes`, alice.token, { scopes: ['task:read', 'memory:read', 'memory:read-as-owner'] });
     assert(widened.status === 200, `widen the record: ${show(widened)}`);
@@ -640,7 +640,7 @@ await test('Setup: classification on; alice\'s agent stores a Confidential and a
     botMcp = await openSession(BASE, bot.token, 'u7 bot');
     for (const key of [FILE, OPEN_FILE]) {
         const up = await call('POST', '/v1/storage', bot.token, { key, data: Buffer.from(`notes ${key}`).toString('base64'), mime_type: 'text/plain', visibility: 'private' });
-        assert(up.status === 201 || up.status === 200, `upload ${key}: ${show(up)}`);
+        assert(up.status === 201, `upload ${key}: ${show(up)}`);
     }
     const l = await call('PUT', '/v1/classification/label', alice.token, { kind: 'file', key: FILE, owner: bot.gaii, label: 'luottamuksellinen' });
     assert(l.status === 200 && l.body.data.applied === true, `label: ${show(l)}`);
@@ -815,7 +815,7 @@ const publicRead = (key: string, token: string) => call('GET', `/v1/memory/${enc
 await test('Setup (B16): alice in person writes a public, a members and a private record', async () => {
     for (const [key, visibility] of [[PB_PUBLIC, 'public'], [PB_MEMBERS, 'members'], [PB_PRIVATE, 'private']] as const) {
         const w = await call('POST', '/v1/memory', pbAlice.token, { key, value: { note: key }, visibility });
-        assert(w.status === 201 || w.status === 200, `write ${key}: ${show(w)}`);
+        assert(w.status === 201, `write ${key}: ${show(w)}`);
     }
 });
 
@@ -938,7 +938,7 @@ const ownApps = async (token: string): Promise<string[]> =>
 await test('Setup (B9): alice in person publishes two apps; the operator hides the second', async () => {
     for (const f of [PB_APP, PB_HIDDEN]) {
         const p = await call('POST', '/v1/apps', pbAlice.token, { filename: f, content: pbHtml(f), mime_type: 'text/html', description: 'phase B parity' });
-        assert(p.status === 201 || p.status === 200, `publish ${f}: ${show(p)}`);
+        assert(p.status === 201, `publish ${f}: ${show(p)}`);
     }
     const hide = await call('POST', `/v1/admin/apps/${pbAlice.name}/${encodeURIComponent(PB_HIDDEN)}/moderate`, op.token, { hidden: true, reason: 'phase B parity' });
     assert(hide.status === 200, `hide: ${show(hide)}`);
@@ -959,7 +959,7 @@ await test('B9 REFUSED: bob\'s agent may not fork alice\'s app on the route or t
 
 await test('B9 USE KEPT: alice\'s agent forks her own app on the route and the tool', async () => {
     const rest = await forkRoute(pbAlice.name, PB_APP, pbAliceAg.token, `${N('pbf5')}.html`);
-    assert(rest.status === 201 || rest.status === 200, `route: ${show(rest)}`);
+    assert(rest.status === 201, `route: ${show(rest)}`);
     const tool = await callTool(pbAliceMcp, 'aimeat_app_fork', { owner: pbAlice.name, filename: PB_APP, new_filename: `${N('pbf6')}.html` });
     assert(!tool.isError, `tool: ${tool.text.slice(0, 200)}`);
     const own = await ownApps(pbAliceAg.token);
@@ -968,7 +968,7 @@ await test('B9 USE KEPT: alice\'s agent forks her own app on the route and the t
 
 await test('B9 FIXED: alice\'s agent forks her own app the operator hid on the route and the tool alike', async () => {
     const rest = await forkRoute(pbAlice.name, PB_HIDDEN, pbAliceAg.token, `${N('pbf7')}.html`);
-    assert(rest.status === 201 || rest.status === 200, `route: ${show(rest)}`);
+    assert(rest.status === 201, `route: ${show(rest)}`);
     const tool = await callTool(pbAliceMcp, 'aimeat_app_fork', { owner: pbAlice.name, filename: PB_HIDDEN, new_filename: `${N('pbf8')}.html` });
     assert(!tool.isError, `tool: ${tool.text.slice(0, 200)}`);
     const own = await ownApps(pbAliceAg.token);
@@ -977,7 +977,7 @@ await test('B9 FIXED: alice\'s agent forks her own app the operator hid on the r
 
 await test('B9 FIXED: the operator\'s agent forks alice\'s app that is not open for forking on the route and the tool alike', async () => {
     const rest = await forkRoute(pbAlice.name, PB_APP, pbOpWide.token, `${N('pbf9')}.html`);
-    assert(rest.status === 201 || rest.status === 200, `route: ${show(rest)}`);
+    assert(rest.status === 201, `route: ${show(rest)}`);
     const tool = await callTool(pbOpWideMcp, 'aimeat_app_fork', { owner: pbAlice.name, filename: PB_APP, new_filename: `${N('pbfa')}.html` });
     assert(!tool.isError, `tool: ${tool.text.slice(0, 200)}`);
     const own = await ownApps(pbOpWide.token);
@@ -989,7 +989,7 @@ await test('B9 FIXED: the operator\'s agent forks alice\'s app that is not open 
 let pbAnonToken = '', pbAnonMcp: McpSession | null = null;
 await test('Setup (B7): the anonymous credential (POST /v1/auth/anonymous) and an MCP session with it', async () => {
     const a = await call('POST', '/v1/auth/anonymous', undefined, {});
-    assert(a.status === 200 || a.status === 201, `anonymous token: ${show(a)}`);
+    assert(a.status === 200, `anonymous token: ${show(a)}`);
     pbAnonToken = a.body.data.token;
     pbAnonMcp = await openSession(BASE, pbAnonToken, 'u2b2 phase B anonymous');
 });
@@ -1060,7 +1060,7 @@ await test('B12 USE KEPT: alice\'s agent and the operator\'s agent still read th
 const PB_BROKEN = `${N('pbbroken')}.html`;
 await test('Setup (B14): alice in person writes a public tool manifest that does not parse', async () => {
     const w = await call('POST', '/v1/memory', pbAlice.token, { key: `apps.${PB_BROKEN}.tools`, value: { tools: 'not a list' }, visibility: 'public' });
-    assert(w.status === 201 || w.status === 200, `write: ${show(w)}`);
+    assert(w.status === 201, `write: ${show(w)}`);
 });
 
 await test('B14 DECIDED (developer approval 2026-11-14): a manifest that does not parse is INVALID_TOOL_MANIFEST on the route (422) and the tool alike', async () => {
@@ -1077,7 +1077,7 @@ const pkgLinks = (id: string, token: string) => call('GET', `/v1/knowledge/${id}
 await test('Setup (B15): alice in person writes a public and a private package manifest; her agent holding memory:read and memory:read-as-owner', async () => {
     for (const [id, visibility] of [[PB_PKG_PUBLIC, 'public'], [PB_PKG_PRIVATE, 'private']] as const) {
         const w = await call('POST', '/v1/memory', pbAlice.token, { key: `packages/${id}/manifest`, value: { type: 'knowledge-package', name: id, version: '1.0.0', author: pbAlice.name, content_type: 'document', tags: [], entries: [{ key: `packages/${id}/intro`, title: 'Introduction', visibility }], sharing: { catalog_listed: visibility === 'public', allow_clone: false, toll_morsels: 0 }, synthesis: { level: 'original', description: 'A test package.' } }, visibility, tags: ['knowledge-package'] });
-        assert(w.status === 201 || w.status === 200, `manifest ${id}: ${show(w)}`);
+        assert(w.status === 201, `manifest ${id}: ${show(w)}`);
     }
     pbReaderAg = await makeAgent(BASE, pbAlice, ['memory:read', 'memory:read-as-owner'], N('pbreader'));
     pbReaderMcp = await openSession(BASE, pbReaderAg.token, 'u2b2 phase B reader');
@@ -1225,7 +1225,7 @@ await test('B4 USE KEPT: an agent that does not exist is not found on both', asy
 await test('B5 USE KEPT: the worker agent\'s own records are listed alike on the resource and the route', async () => {
     for (const k of ['a', 'b', 'c']) {
         const w = await call('POST', '/v1/memory', pbWorker.token, { key: `${N('pbown')}.${k}`, value: { k }, visibility: 'private' });
-        assert(w.status === 201 || w.status === 200, `write ${k}: ${show(w)}`);
+        assert(w.status === 201, `write ${k}: ${show(w)}`);
     }
     const list = await mcpRpc(pbWorkerMcp, 'resources/list', {});
     const fromResource = ((list?.result?.resources ?? []) as Body[]).map(r => r.name as string).filter(n => n.startsWith(N('pbown'))).sort();
@@ -1242,7 +1242,7 @@ const appRoute = (filename: string, token: string, code?: string) =>
     call('GET', `/v1/apps/${pbAlice.name}/${encodeURIComponent(filename)}${code ? `?code=${encodeURIComponent(code)}` : ''}`, token);
 await test('Setup (B8): alice in person publishes an app behind an access code', async () => {
     const p = await call('POST', '/v1/apps', pbAlice.token, { filename: PB_CODED, content: pbHtml(PB_CODED), mime_type: 'text/html', description: 'phase B parity', access_code: PB_CODE });
-    assert(p.status === 201 || p.status === 200, `publish: ${show(p)}`);
+    assert(p.status === 201, `publish: ${show(p)}`);
 });
 
 await test('B8 USE KEPT: bob\'s agent opens alice\'s listed app on the route and reads its detail on the tool', async () => {

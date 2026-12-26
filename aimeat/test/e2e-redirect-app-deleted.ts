@@ -73,7 +73,7 @@ const TARGET = `http://${LABEL}.${APP_HOST}:${PORT}/`;
 const publish = async (who: Who, text: string) => {
     const content = Buffer.from(`<!DOCTYPE html><html><head><title>${text}</title></head><body>${text}</body></html>`).toString('base64');
     const p = await call('/v1/apps', { token: who.token, body: { filename: FILE, content, name: 'Calendar', description: 'd', category: 'utility', tags: [] } });
-    assert([200, 201].includes(p.status), `publish: ${show(p)}`);
+    assert(p.status === 201, `publish: ${show(p)}`);
     await call(`/v1/apps/${who.name}/${FILE}?mode=inline`, { token: who.token });   // gives the app its address
 };
 const siteOf = async (label: string): Promise<Body | undefined> =>

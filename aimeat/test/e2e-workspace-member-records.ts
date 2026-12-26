@@ -65,7 +65,7 @@ await test('Seed organism + NON-shared workspace + published records + a draft',
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 
     const pub = async (ns: string, id: string, value: unknown) =>
         json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.${ns}.${id}.latest`, value, visibility: 'private' }) });

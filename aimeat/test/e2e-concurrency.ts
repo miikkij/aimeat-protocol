@@ -608,7 +608,7 @@ await test('Cascade-delete owner 1', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
-    assert(status === 200 || status === 204, `delete owner1: ${status}`);
+    assert(status === 200, `delete owner1: ${status}`);
 });
 
 await test('Cascade-delete owner 2', async () => {
@@ -616,7 +616,7 @@ await test('Cascade-delete owner 2', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${owner2Token}` },
     });
-    assert(status === 200 || status === 204, `delete owner2: ${status}`);
+    assert(status === 200, `delete owner2: ${status}`);
 });
 
 // ─── Results ───

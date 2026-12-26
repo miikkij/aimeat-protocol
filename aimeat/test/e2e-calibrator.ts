@@ -103,7 +103,7 @@ await test('Register test user', async () => {
     body: JSON.stringify({ username, display_name: 'Cal Test', password }),
   });
   assert(body.ok === true, `Registration failed: ${JSON.stringify(body.error)}`);
-  assert(status === 201 || status === 200, `expected 2xx, got ${status}`);
+  assert(status === 201, `expected 2xx, got ${status}`);
 });
 
 // ── 2. Login ──
@@ -552,7 +552,7 @@ await test('POST /v1/openrouter/complete on a calibration is billed as calibrato
     method: 'POST', headers: auth(),
     body: JSON.stringify({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: `http://127.0.0.1:${STUB_PORT}/v1`, model: STUB_MODEL, daily_budget_usd: 5 } }),
   });
-  assert(settings.status === 200 || settings.status === 201, `settings ${settings.status}: ${JSON.stringify(settings.body?.error)}`);
+  assert(settings.status === 201, `settings ${settings.status}: ${JSON.stringify(settings.body?.error)}`);
 
   const r = await json('/v1/openrouter/complete', {
     method: 'POST', headers: auth(),

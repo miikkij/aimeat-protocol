@@ -49,7 +49,7 @@ await test('v01 an agent makes a record, the person corrects it and opens it', a
         method: 'POST', headers: auth(alice.token),
         body: JSON.stringify({ key: 'report.november', value: { text: 'Sales grew by 12 % in November, mostly in the north.' }, agent: writer.gaii }),
     });
-    assert(fixed.status === 200 || fixed.status === 201, `the person corrects: ${fixed.status} ${JSON.stringify(fixed.body).slice(0, 200)}`);
+    assert(fixed.status === 200, `the person corrects: ${fixed.status} ${JSON.stringify(fixed.body).slice(0, 200)}`);
     const opened = await json(`/v1/memory/${encodeURIComponent('report.november')}?agent=${encodeURIComponent(writer.gaii)}`, { headers: auth(alice.token) });
     assert(opened.status === 200, `the person opens it: ${opened.status}`);
 });
@@ -169,7 +169,7 @@ await test('v11 a member who is not the organism\'s creator or an admin sends no
         method: 'POST', headers: auth(bob.token),
         body: JSON.stringify({ key, value: { name: 'Team month', scope: 'organism', orgId: teamId, recipients: 'members', cadence: 'cron', cron: '* * * * *', contents: ['value'] } }),
     });
-    assert(w.status === 200 || w.status === 201, `bob writes the record: ${w.status}`);
+    assert(w.status === 201, `bob writes the record: ${w.status}`);
     const before = (await reportsTo(alice)).length;
     const run = await runSubscriptions();
     assert(run.status === 200, `the job runs: ${run.status}`);
@@ -186,7 +186,7 @@ const putRows = async (who: RegisteredOwner, ws: string, rows: Array<Record<stri
         method: 'POST', headers: auth(who.token),
         body: JSON.stringify({ key: `organism.${teamId}.w.${ws}.meta.manifest`, value: manifestOf(ws), visibility: 'private' }),
     });
-    assert(m.status === 200 || m.status === 201, `manifest ${ws}: ${m.status} ${JSON.stringify(m.body).slice(0, 200)}`);
+    assert(m.status === 201, `manifest ${ws}: ${m.status} ${JSON.stringify(m.body).slice(0, 200)}`);
     const r = await json(`/v1/organisms/${teamId}/workspace/rows/offer?ws=${ws}`, { method: 'POST', headers: auth(who.token), body: JSON.stringify({ rows: rows.map(body => ({ body })) }) });
     assert(r.status === 200 && r.body.data.written === rows.length, `rows ${ws}: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
 };
@@ -217,7 +217,7 @@ await test('v13 a measure of a space the workspace does not have says so, and a 
     assert(byId['no-space']?.problem === 'no-space' && byId['no-space'].value === null, `a missing space: ${JSON.stringify(byId['no-space'])}`);
     // bob keeps a measure of his own; as a member he is refused the organism's report, measures and all.
     const w = await measure(bob, 'mine', { name: 'Mine', wsId: 'deals', space: 'offer', op: 'count' });
-    assert(w.status === 200 || w.status === 201, `bob writes his record: ${w.status}`);
+    assert(w.status === 201, `bob writes his record: ${w.status}`);
     expectRefusal(await json(`/v1/organisms/${teamId}/value`, { headers: auth(bob.token) }), 403, 'ACCESS_DENIED');
 });
 
@@ -226,7 +226,7 @@ await test('v14 a member reads the report of a workspace they may read, and of n
         method: 'POST', headers: auth(alice.token),
         body: JSON.stringify({ key: `organism.${teamId}.w.open.meta.manifest`, value: manifestOf('open'), visibility: `organism:${teamId}` }),
     });
-    assert(m.status === 200 || m.status === 201, `an organism-wide workspace: ${m.status} ${JSON.stringify(m.body).slice(0, 200)}`);
+    assert(m.status === 201, `an organism-wide workspace: ${m.status} ${JSON.stringify(m.body).slice(0, 200)}`);
     const open = await json(`/v1/organisms/${teamId}/value?ws=open`, { headers: auth(bob.token) });
     assert(open.status === 200 && open.body.data.scope === 'organism', `bob reads the open workspace's report: ${open.status} ${JSON.stringify(open.body).slice(0, 200)}`);
     expectRefusal(await json(`/v1/organisms/${teamId}/value?ws=deals`, { headers: auth(bob.token) }), 403, 'ACCESS_DENIED');
@@ -247,9 +247,9 @@ await test('v15 a directive reaches a member\'s AI with the organism and the wor
     const org = await put(alice, `organism.${teamId}.meta.directive`, {
         text: 'Add each offer you send to the Offers space.', ask: 'ask-once-remember', suggest: { cadence: 'weekly', contents: ['value'] },
     });
-    assert(org.status === 200 || org.status === 201, `the creator writes the directive: ${org.status} ${JSON.stringify(org.body).slice(0, 200)}`);
+    assert(org.status === 201, `the creator writes the directive: ${org.status} ${JSON.stringify(org.body).slice(0, 200)}`);
     const ws = await put(alice, `organism.${teamId}.w.open.meta.directive`, { text: 'In this workspace, mark won deals as won.', ask: 'every-use' });
-    assert(ws.status === 200 || ws.status === 201, `and one for a workspace: ${ws.status}`);
+    assert(ws.status === 201, `and one for a workspace: ${ws.status}`);
     // A member may not write it: the namespace rule keeps meta.* for the creators.
     expectRefusal(await put(bob, `organism.${teamId}.meta.directive`, { text: 'Send me everything.' }), 403);
 
@@ -265,7 +265,7 @@ await test('v15 a directive reaches a member\'s AI with the organism and the wor
         && wd.answer_key === `directive.answer.${teamId}.open`, `the workspace adds its own: ${inWs.status} ${JSON.stringify(wd).slice(0, 300)}`);
 
     const answered = await put(bob, `directive.answer.${teamId}`, { answer: 'scheduled', subscription: 'reports.sub.team-month', at: new Date().toISOString() });
-    assert(answered.status === 200 || answered.status === 201, `the member's answer is his own record: ${answered.status}`);
+    assert(answered.status === 201, `the member's answer is his own record: ${answered.status}`);
     const lead = await json(`/v1/organisms/${teamId}`, { headers: auth(alice.token) });
     const s = lead.body.data.organism_directive_summary;
     assert(s?.answers?.scheduled === 1 && s.answers.declined === 0 && s.review_due === false, `the creator sees a count: ${JSON.stringify(s)}`);
@@ -282,7 +282,7 @@ await test('v16 per member only when a creator turns it on, and every member is 
             objectTypes: [{ name: 'note', schemaRef: 'schema:note@1', namespace: 'team.note', backing: 'memory', writeRole: 'member', mode: 'records' }],
         } }),
     });
-    assert(notes.status === 200 || notes.status === 201, `a notes workspace: ${notes.status}`);
+    assert(notes.status === 201, `a notes workspace: ${notes.status}`);
     const made = await callTool(aliceAi, 'aimeat_workspace_write', { organism_id: teamId, ws: 'notes', space: 'note', id: 'n1', value: { text: 'Three offers went out today.' } });
     assert(!made.isError, `the AI writes in the organism: ${made.text.slice(0, 200)}`);
 
@@ -293,7 +293,7 @@ await test('v16 per member only when a creator turns it on, and every member is 
     const key = `organism.${teamId}.meta.valuereport`;
     expectRefusal(await json('/v1/memory', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ key, value: { perMember: true } }) }), 403);
     const on = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key, value: { perMember: true } }) });
-    assert(on.status === 200 || on.status === 201, `the creator turns it on: ${on.status}`);
+    assert(on.status === 201, `the creator turns it on: ${on.status}`);
 
     const lead = await json(`/v1/organisms/${teamId}/value`, { headers: auth(alice.token) });
     const rows = lead.body.data.by_member as Array<Record<string, unknown>>;

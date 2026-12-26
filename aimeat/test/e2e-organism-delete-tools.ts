@@ -64,7 +64,7 @@ async function makeOrganism(label: string): Promise<string> {
     assert(o.status === 201, `organism ${label}: ${o.status} ${JSON.stringify(o.body?.error)}`);
     const id = o.body.data.organism.id as string;
     const j = await json(`/v1/organisms/${id}/join`, carol.token, { method: 'POST', body: '{}' });
-    assert(j.status === 200 || j.status === 201, `carol joins ${label}: ${j.status} ${JSON.stringify(j.body?.error)}`);
+    assert(j.status === 201, `carol joins ${label}: ${j.status} ${JSON.stringify(j.body?.error)}`);
     return id;
 }
 
@@ -78,7 +78,7 @@ async function makeWorkspace(orgId: string, name: string): Promise<{ ws: string;
     const ws = w.body.data.ws as string;
     const key = `organism.${orgId}.w.${ws}.shared.notes.n1`;
     const r = await json('/v1/memory', alice.token, { method: 'POST', body: JSON.stringify({ key, value: { id: 'n1', title: `note in ${name}` }, visibility: 'private' }) });
-    assert(r.status === 200 || r.status === 201, `record in ${name}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `record in ${name}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     return { ws, key };
 }
 

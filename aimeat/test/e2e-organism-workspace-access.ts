@@ -70,12 +70,12 @@ await test('A creates a workspace (registry w/ createdBy + manifest + schema)', 
     await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Coordination', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'Coordination', kind: 'project', status: 'active', objectTypes: [{ name: 'task', schemaRef: 'schema:task@1', namespace: 'shared.tasks', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
 });
 
 await test('B joins the organism', async () => {
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(B.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
+    assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
 });
 
 await test('1. B can DISCOVER the workspace (list) but access is "none"', async () => {
@@ -170,7 +170,7 @@ await test('10a. Plain member B (revoked in test 8) still cannot read WS — bas
 await test('10b. D joins as a plain member — cannot read WS yet', async () => {
     D = await setupOwner('d');
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(D.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
+    assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
     const r = await json(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { headers: auth(D.token) });
     assert(r.body.data.manifest === null, 'plain member D must NOT read WS before promotion');
 });
@@ -195,7 +195,7 @@ await test('10e. Admin D discovery list shows WS access "granted"', async () => 
 await test('10f. Admin D auto-WRITES a record into WS (no contributor grant)', async () => {
     const key = `${root()}.shared.tasks.admin-${Date.now()}.draft`;
     const w = await json('/v1/memory', { method: 'POST', headers: auth(D!.token), body: JSON.stringify({ key, value: { title: 'admin-authored task' }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `admin write ${w.status}: ${JSON.stringify(w.body.error)}`);
+    assert(w.status === 201, `admin write ${w.status}: ${JSON.stringify(w.body.error)}`);
     const back = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(D!.token) });
     assert(back.body.data?.value?.title === 'admin-authored task', `the admin's record does not read back: ${back.status} ${JSON.stringify(back.body.data?.value)}`);
 });
@@ -341,7 +341,7 @@ await test('17c. A plain member who creates a workspace still writes that worksp
     // The organism holds the provisioned readme since 2026-12-05, so the creator's write is a new copy
     // under B's own name (201), which the workspace shows as the newer copy (services/workspace/meta-read.ts).
     const r = await json('/v1/memory', { method: 'POST', headers: auth(B.token), body: JSON.stringify({ key: `organism.${orgId}.w.${own}.meta.readme`, value: '# B own\n\nWritten by the workspace\'s creator.', visibility: 'private' }) });
-    assert(r.status === 200 || r.status === 201, `the creator's own meta write ${r.status}: ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 200, `the creator's own meta write ${r.status}: ${JSON.stringify(r.body.error)}`);
     const read = await json(`/v1/organisms/${orgId}/workspace?ws=${own}`, { headers: auth(B.token) });
     assert(String(read.body.data?.readme ?? '').includes('Written by the workspace\'s creator.'), `the workspace shows the creator's readme: ${JSON.stringify(read.body.data?.readme ?? read.body.error)}`);
 });
@@ -456,7 +456,7 @@ await test('19 fixture: E creates a workspace in A\'s organism, publishes a reco
     E = await setupOwner('e'); F = await setupOwner('f'); G = await setupOwner('g');
     for (const m of [E, F]) {
         const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(m.token), body: '{}' });
-        assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
+        assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
     }
     const w = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: auth(E.token), body: JSON.stringify({ name: 'Leaving', manifest: {
         manifestVersion: '1', name: 'Leaving', kind: 'project', objectTypes: [

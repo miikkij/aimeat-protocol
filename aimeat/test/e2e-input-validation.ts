@@ -16,7 +16,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -88,7 +88,7 @@ async function run() {
 
   await test('A valid organism is created, as before', async () => {
     const r = await call('/v1/organisms', { method: 'POST', headers: asAlice(), body: { name: `Valid org ${stamp}`, description: 'Line one\nLine two\twith a tab', visibility: 'private' } });
-    assert(r.status === 201 || r.status === 202, `create should succeed, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(r.status === 201, `create should succeed, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
     orgId = r.body.data?.organism?.id;
     assert(!!orgId, 'the answer should carry the organism id');
     const read = await call(`/v1/organisms/${orgId}`, { headers: asAlice() });
@@ -105,7 +105,7 @@ async function run() {
 
   await test('Another owner is still refused on the organism with a valid body', async () => {
     const r = await call(`/v1/organisms/${orgId}`, { method: 'PUT', headers: asBob(), body: { description: 'Not mine to change.' } });
-    assert(r.status === 403, `another owner should get 403, got ${r.status}`);
+    expectHiddenFromOther(r, `another owner should get 404, got ${r.status}`);
     const read = await call(`/v1/organisms/${orgId}`, { headers: asAlice() });
     assert(read.body.data?.organism?.description === 'A short description.', `the refused update changed it: ${read.body.data?.organism?.description}`);
   });

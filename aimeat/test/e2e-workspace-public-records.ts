@@ -48,7 +48,7 @@ await test('Seed organism + workspace (records space) + two published records + 
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 
     // Two PUBLISHED items (.latest) + one DRAFT-only item (must never be served) + one published note (other space).
     const pub = async (ns: string, id: string, value: unknown) =>

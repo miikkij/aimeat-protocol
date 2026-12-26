@@ -447,7 +447,7 @@ await test('9d. Cross-owner notify DELIVERS once the target consents (extension_
     method: 'POST', headers: { Authorization: `Bearer ${targetToken}` },
     body: JSON.stringify({ data_pattern: `ext:${extName}`, recipient: '*', purpose: 'extension_notify' }),
   });
-  assert(grant.status === 201 || grant.status === 200, `consent grant: ${grant.status} ${JSON.stringify(grant.body).slice(0, 200)}`);
+  assert(grant.status === 201, `consent grant: ${grant.status} ${JSON.stringify(grant.body).slice(0, 200)}`);
 
   const { body } = await mcpRpc('tools/call', {
     name: 'aimeat_extension_invoke',
@@ -515,7 +515,7 @@ await test('9f. A redeploy keeps the consent; a reinstall under the same name af
     method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ manifest: testManifest, scripts: testScripts }),
   });
-  assert(put.status === 200 || put.status === 201, `redeploy: ${put.status} ${JSON.stringify(put.body?.error)}`);
+  assert(put.status === 200, `redeploy: ${put.status} ${JSON.stringify(put.body?.error)}`);
   assert(await notifyTarget('after the redeploy', 113) === true, 'a redeploy of the same extension dropped the consent');
 
   const del = await json(`/v1/extensions/${extName}`, { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` } });
@@ -534,7 +534,7 @@ await test('9f. A redeploy keeps the consent; a reinstall under the same name af
     method: 'POST', headers: { Authorization: `Bearer ${targetToken}` },
     body: JSON.stringify({ data_pattern: `ext:${extName}`, recipient: '*', purpose: 'extension_notify' }),
   });
-  assert(grant.status === 201 || grant.status === 200, `consent again: ${grant.status}`);
+  assert(grant.status === 201, `consent again: ${grant.status}`);
   assert(await notifyTarget('after consenting again', 115) === true, 'a consent to the new install does not deliver');
 });
 

@@ -107,7 +107,7 @@ const GATE_SCRIPTS = {
 };
 async function install(token: string, name: string, appId: string | null): Promise<void> {
     const inst = await call('/v1/extensions', { token, body: { manifest: gateManifest(name, appId), scripts: GATE_SCRIPTS } });
-    assert(inst.status === 200 || inst.status === 201, `install ${name}: ${show(inst)}`);
+    assert(inst.status === 201, `install ${name}: ${show(inst)}`);
     const act = await call(`/v1/extensions/${name}/activate`, { token, body: {} });
     assert(act.status === 200, `activate ${name}: ${show(act)}`);
 }
@@ -153,8 +153,8 @@ async function run(): Promise<void> {
         nodeId = op.ghii.split('@')[1]!;
         const a = await registerOwner(BASE, `ipa${stamp}`); A = { name: a.name, token: a.token };
         const c = await registerOwner(BASE, `ipc${stamp}`); C = { name: c.name, token: c.token };
-        for (const f of [APP, OTHER]) assert([200, 201].includes((await publish(A.token, f)).status), `publish ${f}`);
-        assert([200, 201].includes((await publish(C.token, APP)).status), 'C publishes an app');
+        for (const f of [APP, OTHER]) assert((await publish(A.token, f)).status === 201, `publish ${f}`);
+        assert((await publish(C.token, APP)).status === 201, 'C publishes an app');
         for (const f of [APP, OTHER]) {
             const open = await call(P('/parties/registration', f), { token: A.token, method: 'PUT', body: { open: true, role: 'member' } });
             assert(open.status === 200 && open.body.data.registration.open === true, `open ${f}: ${show(open)}`);

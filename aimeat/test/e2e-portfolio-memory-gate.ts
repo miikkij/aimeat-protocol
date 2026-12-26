@@ -100,13 +100,13 @@ await test('Usage, gate off (the default): the agent without publish:public writ
   const g = await setGate('off');
   assert(g.status === 200, `gate off: ${g.status}`);
   const w = await writeSwitch(asker.token, { enabled: true });
-  assert((w.status === 200 || w.status === 201) && !w.body.data.publish_request, `write: ${w.status} ${JSON.stringify(w.body.error ?? w.body.data?.publish_request)}`);
+  assert((w.status === 200) && !w.body.data.publish_request, `write: ${w.status} ${JSON.stringify(w.body.error ?? w.body.data?.publish_request)}`);
 });
 
 await test('Another account\'s agent cannot reach A\'s switch through the memory door', async () => {
   const B = await registerOwner(BASE, `pmgb${stamp}`);
   const r = await call(`/v1/memory/portfolio.config?agent=${encodeURIComponent(asker.gaii)}`, { token: B.token });
-  assert(r.status === 403 || r.status === 404, `B reads A's agent's switch: ${r.status}`);
+  assert(r.status === 403, `B reads A's agent's switch: ${r.status}`);
 });
 
 finish();

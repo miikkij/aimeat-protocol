@@ -128,7 +128,7 @@ async function main() {
     const w1 = await api('/v1/memory', { bearer: via.agent.token, body: { key: agentNote, value: { by: 'agent' }, visibility: 'private' } });
     const w2 = await api('/v1/memory', { bearer: via.app.token, body: { key: appNote, value: { by: 'app' }, visibility: 'private' } });
     const w3 = await api('/v1/memory', { bearer: via.eco.token, body: { key: ecoNote, value: { by: 'eco' }, visibility: 'private' } });
-    assert([w1, w2, w3].every(w => w.status === 200 || w.status === 201), `writes: ${w1.status} ${w2.status} ${w3.status}`);
+    assert([w1, w2, w3].every(w => w.status === 201), `writes: ${w1.status} ${w2.status} ${w3.status}`);
   });
 
   await test('use kept: the person approves an agent, an app grant and an ecosystem app with their own sign-in', async () => {

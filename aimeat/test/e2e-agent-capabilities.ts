@@ -42,7 +42,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { QUESTIONS, SITUATIONS } from '../src/services/onboarding/capability-test.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish as finishSuite, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish as finishSuite, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -476,7 +476,7 @@ await test('16. No run open: finish answers 409; the owner may not take the test
     const owner = await hello({ action: 'start' }, { Authorization: `Bearer ${ownerToken}` });
     assert(owner.status === 403 && owner.body.error?.code === 'ACCESS_DENIED', `owner start: ${owner.status} ${JSON.stringify(owner.body.error)}`);
     const other = await hello({ action: 'start' }, { Authorization: `Bearer ${otherOwnerToken}` });
-    assert(other.status === 403 || other.status === 404, `second owner start: ${other.status}`);
+    assert(other.status === 403, `second owner start: ${other.status}`);
     const map = await json(`/v1/agents/${agentName}/capability-map`, { headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(map.status === 200 && map.body.data.map === null, `no map yet: ${JSON.stringify(map.body)}`);
 });
@@ -498,11 +498,11 @@ await test('17. An able agent does every step: each item but the open test task 
     const early = await hello({ action: 'memory' });
     assert(early.status === 404 && early.body.error?.code === 'NOT_FOUND', `memory before the write: ${early.status}`);
     const write = await json('/v1/memory', { method: 'POST', headers: asAgent(), body: JSON.stringify({ key: probe[1], value: { nonce: probe[2] } }) });
-    assert(write.status === 200 || write.status === 201, `probe write ${write.status}: ${JSON.stringify(write.body)}`);
+    assert(write.status === 201, `probe write ${write.status}: ${JSON.stringify(write.body)}`);
     const seen = await hello({ action: 'memory' });
     assert(seen.status === 200, `memory ${seen.status}: ${JSON.stringify(seen.body)}`);
     const del = await json(`/v1/memory/${encodeURIComponent(probe[1]!)}`, { method: 'DELETE', headers: asAgent() });
-    assert(del.status === 200 || del.status === 204, `probe delete ${del.status}: ${JSON.stringify(del.body)}`);
+    assert(del.status === 200, `probe delete ${del.status}: ${JSON.stringify(del.body)}`);
 
     // The instructions say "value"; the field is `code`. The refusal says so, and the agent corrects it.
     const wrong = await hello({ action: 'check', value: checkValue });
@@ -567,7 +567,7 @@ await test('19. Only the owner in person asks for a new test; the agent and a se
     const byAgent = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: asAgent() });
     assert(byAgent.status === 403, `agent request: ${byAgent.status} ${JSON.stringify(byAgent.body.error)}`);
     const byOther = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: { Authorization: `Bearer ${otherOwnerToken}` } });
-    assert(byOther.status === 403 || byOther.status === 404, `second owner request: ${byOther.status}`);
+    expectHiddenFromOther(byOther, `second owner request: ${byOther.status}`);
     const byOwner = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(byOwner.status === 201 && typeof byOwner.body.data.task_id === 'string', `owner request: ${byOwner.status} ${JSON.stringify(byOwner.body)}`);
 });

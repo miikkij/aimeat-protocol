@@ -38,7 +38,7 @@ await test('setup: the provider installs an echo action and sells it as two mone
     });
     const scripts = { echo: 'export default async function(ctx, input){ return { echo: input, caller: ctx.caller.owner }; }' };
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ manifest, scripts }) });
-    assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(provider.token) });
     assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
 
@@ -54,7 +54,7 @@ await test('setup: the provider installs an echo action and sells it as two mone
     ];
     const put = await json('/v1/memory', { method: 'POST', headers: auth(provider.token),
         body: JSON.stringify({ key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools } }) });
-    assert(put.status === 201 || put.status === 200, `manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 201, `manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
 });
 
 /** Take a contract on one tier, for `buyer`. */

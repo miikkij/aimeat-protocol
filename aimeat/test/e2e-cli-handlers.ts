@@ -168,7 +168,7 @@ await test('6. memory_read_public: another owner\'s agent reads the public recor
     const pub = `clh.pub.${STAMP}`, mem = `clh.members.${STAMP}`;
     for (const [key, visibility] of [[pub, 'public'], [mem, 'members']] as const) {
         const w = await json('/v1/memory', auth(op.token, { method: 'POST', body: JSON.stringify({ key, value: { note: key }, visibility }) }));
-        assert(w.status === 201 || w.status === 200, `write ${key}: ${w.status} ${short(w.body.error)}`);
+        assert(w.status === 201, `write ${key}: ${w.status} ${short(w.body.error)}`);
     }
     const reader = await connectAgentByDevice(BASE, { owner: other.name, ownerToken: other.token, name: `clhpr${STAMP}`, scopes: ['memory:read'] });
     const open = await cli('aimeat_memory_read_public', reader.token, { gaii: op.ghii, key: pub });

@@ -13,7 +13,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-signage-agent-faced
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 async function setupOwner(label: string) {
     const ownerName = `sig${label}${Date.now()}`;
@@ -57,7 +57,7 @@ await test('Seed PRIVATE signage organism + workspace (manifest: document space 
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 });
 
 const V1 = { config: { rotationEnabled: true, rotationIntervalSec: 8, theme: 'dark' }, views: [{ name: 'Welcome', type: 'html', content: '<h1>Welcome</h1>', weight: 1 }], announcement: { body: 'Lift service Thu', priority: 'normal' } };
@@ -65,19 +65,19 @@ const V1 = { config: { rotationEnabled: true, rotationIntervalSec: 8, theme: 'da
 await test('Owner (the app/agent face) writes screen document "aula" (.latest) + a draft-only "sauna"', async () => {
     const aula = screenDoc('Aula', V1);
     const w = await json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.shared.screen.aula.latest`, value: { ...aula, id: 'aula' }, visibility: 'private' }) });
-    assert(w.status === 201 || w.status === 200, `write ${w.status}`);
+    assert(w.status === 201, `write ${w.status}`);
     // A draft-only screen must never be served publicly.
     await json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.shared.screen.sauna.draft`, value: { id: 'sauna', title: 'Sauna', markdown: '```json\n{}\n```' }, visibility: 'private' }) });
 });
 
-await test('Isolation: outsider B cannot read the PRIVATE workspace (403)', async () => {
+await test('Isolation: outsider B cannot read the PRIVATE workspace (404)', async () => {
     const r = await json(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { headers: BH() });
-    assert(r.status === 403 || r.status === 404, `expected 403/404, got ${r.status}`);
+    expectHiddenFromOther(r, `expected 404, got ${r.status}`);
 });
 
-await test('Isolation: outsider B cannot flip sharing (403)', async () => {
+await test('Isolation: outsider B cannot flip sharing (404)', async () => {
     const r = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: BH(), body: JSON.stringify({ spaces: { screen: true } }) });
-    assert(r.status === 403, `expected 403, got ${r.status}`);
+    expectHiddenFromOther(r, `expected 404, got ${r.status}`);
 });
 
 await test('Before sharing: anon public read 404 (no disclosure)', async () => {
@@ -106,7 +106,7 @@ await test('Draft-only screen "sauna" is never served publicly (404)', async () 
 await test('Agent update propagates: rewrite "aula" .latest → anon read shows the new content', async () => {
     const updated = { ...V1, announcement: { body: 'AGENT UPDATE: sauna heated Fri', priority: 'urgent' } };
     const w = await json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.shared.screen.aula.latest`, value: { id: 'aula', title: 'Aula', markdown: '```json\n' + JSON.stringify(updated) + '\n```' }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `update ${w.status}`);
+    assert(w.status === 200, `update ${w.status}`);
     const r = await json(`/v1/organisms/${orgId}/workspace/public/document?ws=${WS}&type=screen&id=aula`);
     const payload = parsePayload(r.body.data.document.markdown);
     assert(payload.announcement.body === 'AGENT UPDATE: sauna heated Fri', `expected updated announcement, got: ${payload.announcement.body}`);

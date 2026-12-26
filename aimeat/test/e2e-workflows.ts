@@ -109,7 +109,7 @@ async function getToken(ownerOrGaii: string, privKey: string, isAgent: boolean):
 import { startFakeAiProvider, chatJson } from './helpers/fake-ai-provider.js';
 import { plantMemoryRecord } from './helpers/plant-memory.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, json, test } from './helpers/harness.js';
 
 function parseSSE(text: string): any[] {
   const out: any[] = [];
@@ -187,7 +187,7 @@ const plantWorkflowRecord = (key: string, value: unknown) => plantMemoryRecord(`
 
 async function writeMem(key: string, value: string) {
   const { status, body } = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key, value, visibility: 'private' }) });
-  assert(status === 200 || status === 201, `writeMem ${key}: ${status} ${JSON.stringify(body)}`);
+  expectStored({ status, body }, `writeMem ${key}`);
 }
 
 // A 2-step workflow: fetch → write. fetch produces news.raw; write consumes it, produces news.article.
@@ -827,10 +827,10 @@ async function run() {
     const phdr = { Authorization: `Bearer ${prodToken}` };
     for (let i = 1; i <= 12; i++) {
       const w = await json('/v1/memory', { method: 'POST', headers: phdr, body: JSON.stringify({ key: `t.crossread.out.${i}`, value: `v${i}`, visibility: 'owner' }) });
-      assert(w.status === 200 || w.status === 201, `producer owner-write ${i}: ${w.status}`);
+      assert(w.status === 201, `producer owner-write ${i}: ${w.status}`);
     }
     const wp = await json('/v1/memory', { method: 'POST', headers: phdr, body: JSON.stringify({ key: 't.crossread.pub', value: 'pub', visibility: 'public' }) });
-    assert(wp.status === 200 || wp.status === 201, `producer public-write: ${wp.status}`);
+    assert(wp.status === 201, `producer public-write: ${wp.status}`);
 
     const put = await json('/v1/workflows/crossread-wf', { method: 'PUT', headers: auth, body: JSON.stringify({
       title: { en_US: 'Crossread' }, description: { en_US: 'reads another agent\'s keys' },
@@ -1393,7 +1393,7 @@ async function run() {
 
     // An owner record the agent cannot read through the memory door.
     const w = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: 'wfsig.private', value: { secret: 'owner-only-value' }, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `write the owner record: ${w.status}`);
+    assert(w.status === 201, `write the owner record: ${w.status}`);
     const direct = await json('/v1/memory/wfsig.private?owner_scope=true', { headers: noRead });
     assert(direct.status === 403, `the memory door refuses the agent: ${direct.status}`);
     // The same door refuses the agent that HAS memory:read, because reading the owner's private

@@ -49,7 +49,8 @@ const sizeOf = async (who: Who, key: string): Promise<number> => {
 };
 const putFile = (who: Who, key: string, kb: number) =>
     call('/v1/storage', { token: who.token, body: { key, data: Buffer.alloc(kb * KB, 7).toString('base64'), mime_type: 'image/png', visibility: 'private' } });
-const stored = (r: Answer, what: string) => assert([200, 201].includes(r.status), `${what}: ${show(r)}`);
+/** 201 for a new record or a file, 200 for a write over a record that stands. */
+const stored = (r: Answer, what: string, status = 201) => assert(r.status === status, `${what}: ${show(r)}`);
 /** The refusal says how full it is and what to do, and names no morsels. */
 function saysItIsFull(what: string, message: string, used: string): void {
     assert(message.includes(`${used} of 1 MB is used`), `${what} does not say how full it is: ${message}`);
@@ -112,15 +113,15 @@ await test('memory: a value that adds is refused over REST, MCP, as a copy, as a
 });
 
 await test('USE: over the quota a person reads, writes the same size again, shrinks and deletes, and a delete makes room at once', async () => {
-    stored(await remember(alice, 'a', 600), 'the same size again');
-    stored(await remember(alice, 'a', 100), 'a smaller value');
+    stored(await remember(alice, 'a', 600), 'the same size again', 200);
+    stored(await remember(alice, 'a', 100), 'a smaller value', 200);
     refusedAsFull(await remember(alice, 'new', 10), 'still over the quota', '1.27 MB');
     const del = await call('/v1/memory/b', { token: alice.token, method: 'DELETE' });
     assert(del.status === 200, `delete: ${show(del)}`);
     stored(await remember(alice, 'new', 10), 'a new value after the delete');
     const fits = await call('/v1/memory/import', { token: alice.token, body: { entries: [{ key: 'imported', value: text(5) }] } });
     assert(fits.body.data.created === 1 && fits.body.data.quota === undefined, `an import that fits names no quota: ${show(fits)}`);
-    stored(await call('/v1/memory/notes', { token: alice.token, method: 'PATCH', body: { patch: { more: text(5) } } }), 'the patch');
+    stored(await call('/v1/memory/notes', { token: alice.token, method: 'PATCH', body: { patch: { more: text(5) } } }), 'the patch', 200);
     const mcp = await callTool(aliceAgent, 'aimeat_memory_write', { key: 'new2', value: text(10), owner_scope: true });
     assert(!mcp.isError, `over MCP: ${mcp.text.slice(0, 300)}`);
     assert(await sizeOf(alice, 'new2') === 10 * KB && await sizeOf(alice, 'c') === 600 * KB, 'what is there reads whole');

@@ -38,7 +38,7 @@ const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
   const name = `dps${label}${Date.now()}`;
   let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'Slice1', password: 'DataPkgSlice1234' }) });
@@ -124,7 +124,7 @@ let csvUrl = '';
 await test('1. Setup: an owner and a producing extension', async () => {
   owner = await setupOwner('a');
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: manifest(EXT), scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(owner.token) });
   assert(act.status === 200, `activate ${act.status}`);
 });
@@ -138,7 +138,7 @@ await test('2. The producer is put on a clock — nobody will be present when it
       input: { name: PKG, rows: 3 },
     }),
   });
-  assert(r.status === 201 || r.status === 200, `schedule ${r.status}: ${JSON.stringify(r.body?.error)}`);
+  assert(r.status === 201, `schedule ${r.status}: ${JSON.stringify(r.body?.error)}`);
   scheduleId = r.body.data.schedule?.id ?? r.body.data.id;
 });
 
@@ -256,7 +256,7 @@ await test('9. ACCEPTANCE: a DIFFERENT producer lands on the SAME version and th
     }],
   };
   const put = await json('/v1/workflows/slice1-wf', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(def) });
-  assert(put.status === 200 || put.status === 201, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors)}`);
+  assert(put.status === 200, `save ${put.status}: ${JSON.stringify(put.body?.data?.errors)}`);
   const r = await json('/v1/workflows/slice1-wf/run', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ mode: 'full' }) });
   const runId = r.body.data.run?.runId ?? r.body.data.runId;
   let run: any;
@@ -502,8 +502,7 @@ await test('14. ACCEPTANCE: the photograph stays as private as it was, and the l
   // This is the ownership half. Publishing a table made FROM the pictures must not publish the
   // pictures: a spending summary is not thirty photographs of somebody's life.
   const stranger = await fetch(url);
-  assert(stranger.status === 403 || stranger.status === 404,
-    `a stranger following the link gets nothing, got ${stranger.status}`);
+  expectHiddenFromOther(stranger, `a stranger following the link gets nothing, got ${stranger.status}`);
 
   const mine = await fetch(url, { headers: auth(owner.token) });
   assert(mine.status === 200, `and the owner gets the picture, got ${mine.status}`);
@@ -568,12 +567,12 @@ await test('17. ACCEPTANCE: the owner can put their own private photograph on a 
 
   // While the row's own address still refuses a stranger, which is the point of the whole design.
   const raw = await fetch(address);
-  assert(raw.status === 403 || raw.status === 404, `the address in the row stays shut, got ${raw.status}`);
+  expectHiddenFromOther(raw, `the address in the row stays shut, got ${raw.status}`);
 
   // And a stranger cannot mint a handle of their own for it either.
   const outsider = await setupOwner('d');
   const theirTry = await json(`/v1/pub/${encodeURIComponent(owner.gaii)}/${PHOTO}?mode=handle`, { headers: auth(outsider.token) });
-  assert(theirTry.status === 403 || theirTry.status === 404, `no handle for somebody else, got ${theirTry.status}`);
+  expectHiddenFromOther(theirTry, `no handle for somebody else, got ${theirTry.status}`);
 });
 
 await test('12. Publishing needs a token, and the write scopes', async () => {

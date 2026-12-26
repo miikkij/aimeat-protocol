@@ -144,7 +144,7 @@ function resultsFor(start: StartData) {
 
     await test('a new version of the skill is scored against the version before, with the change', async () => {
       const s = await post('/v1/skills', { skill_md: skillMd('Sort however you like.') });
-      assert(s.status === 201 || s.status === 200, `skill v2: ${s.status} ${JSON.stringify(s.body?.error)}`);
+      assert(s.status === 201, `skill v2: ${s.status} ${JSON.stringify(s.body?.error)}`);
       const r = await post(`${at}/run`, {});
       assert(r.status === 201 && !r.body.data.text.includes('SKILLMARK-ORANGE'), `the new text is handed out: ${r.status}`);
       const done = await post(`${at}/run`, { run_id: r.body.data.run_id, results: resultsFor(r.body.data) });
@@ -194,7 +194,7 @@ function resultsFor(start: StartData) {
         tasks: [{ id: 'research', description: 'Do this: {{ctx.prompt}}', expected_output: 'A brief', agent: 'r', context: [], async: false }],
       };
       const pub = await post('/v1/agents/evalbot/crew/publish', { doc });
-      assert(pub.status === 200 || pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+      assert(pub.status === 200, `publish: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
       const cat = '/v1/evals/crew/evalbot';
       const w = await put(cat, { repeats: 1, cases: [{ id: 'echo', prompt: 'kissoista', expect: [{ kind: 'contains', value: 'kissoista' }, { kind: 'judge', value: 'It talks about cats.' }] }] });
       assert(w.status === 200, `crew set: ${w.status} ${JSON.stringify(w.body?.error)}`);

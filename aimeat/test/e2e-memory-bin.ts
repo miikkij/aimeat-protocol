@@ -73,7 +73,7 @@ await test('Two owners, and two records under the first', async () => {
   // about ONE record: a filter written slightly wrong takes the neighbour with it.
   for (const [key, value] of [[KEY, { note: 'zibbleflux marker' }], [KEEP, { note: 'zibbleflux marker' }]] as const) {
     const w = await json('/v1/memory', { method: 'POST', headers: auth(tokA), body: JSON.stringify({ key, value, visibility: 'private' }) });
-    assert(w.status === 200 || w.status === 201, `write ${key}: ${JSON.stringify(w.body)}`);
+    assert(w.status === 201, `write ${key}: ${JSON.stringify(w.body)}`);
   }
 });
 
@@ -183,7 +183,7 @@ await test('12. Without memory:delete the door is shut, and says so', async () =
     method: 'POST', headers: auth(agentTok),
     body: JSON.stringify({ key: 'bin.agentowned', value: { n: 1 }, visibility: 'private' }),
   });
-  assert(own.status === 200 || own.status === 201, `the agent can write: ${JSON.stringify(own.body)}`);
+  assert(own.status === 201, `the agent can write: ${JSON.stringify(own.body)}`);
 
   // Its OWN record, so nothing but the scope can be what refuses this.
   const d = await json('/v1/memory/bin.agentowned', { method: 'DELETE', headers: auth(agentTok) });

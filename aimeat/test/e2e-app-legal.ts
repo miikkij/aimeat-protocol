@@ -284,7 +284,7 @@ await test('A republish carries the pages forward, and a MORSEL pacing amount ma
         method: 'POST',
         body: JSON.stringify({ filename: FILE, content: b64(HTML_V2), name: 'Legal Shop', description: 'a shop, v2', category: 'utility', tags: ['demo'], toll_morsels: 100 }),
     }));
-    assert(status === 201 || status === 200, `republish status ${status}`);
+    assert(status === 201, `republish status ${status}`);
     assert(pub.data?.manifest?.tollMorsels === 100, `the app carries the morsel amount: ${JSON.stringify(pub.data?.manifest?.tollMorsels)}`);
     const { body } = await json(`${appPath}/legal`, aAuthed());
     assert(body.data.legal.terms?.format === 'markdown' && body.data.legal.privacy?.format === 'html', 'pages survived the republish');

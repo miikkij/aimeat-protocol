@@ -466,7 +466,7 @@ await test('aimeat_app_fork copies the source screenshot into the fork', async (
     const shot = await json(`/v1/apps/${ownerAName}/${SRC_FILE}/screenshot`, aAuthed({
         method: 'POST', body: JSON.stringify({ screenshot: PIXEL_PNG_B64, screenshot_mime_type: 'image/png' }),
     }));
-    assert(shot.status === 200 || shot.status === 201, `setting the source screenshot: ${shot.status}`);
+    assert(shot.status === 200, `setting the source screenshot: ${shot.status}`);
 
     const out = await mcpCall('aimeat_app_fork', {
         owner: ownerAName, filename: SRC_FILE, new_filename: 'mcp-fork.html',
@@ -560,7 +560,7 @@ await test('aimeat_app_delete removes the app\'s screenshot with it', async () =
     const shot = await json(`/v1/apps/${ownerAName}/${DEL_FILE}/screenshot`, aAuthed({
         method: 'POST', body: JSON.stringify({ screenshot: PIXEL_PNG_B64, screenshot_mime_type: 'image/png' }),
     }));
-    assert(shot.status === 200 || shot.status === 201, `setting the screenshot: ${shot.status}`);
+    assert(shot.status === 200, `setting the screenshot: ${shot.status}`);
 
     const out = await mcpCall('aimeat_app_delete', { filename: DEL_FILE });
     assert(!out.isError, `delete over MCP failed: ${out.text.slice(0, 200)}`);

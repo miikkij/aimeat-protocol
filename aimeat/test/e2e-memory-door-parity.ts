@@ -79,7 +79,7 @@ const providerHasKey = async (): Promise<boolean | undefined> => {
 };
 const write = async (tok: string, key: string, value: unknown, visibility = 'private') => {
   const w = await json('/v1/memory', { method: 'POST', headers: auth(tok), body: JSON.stringify({ key, value, visibility }) });
-  assert(w.status === 200 || w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body)}`);
+  assert(w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body)}`);
 };
 
 console.log('\n=== AIMEAT: the memory doors beside the main ones ===\n');

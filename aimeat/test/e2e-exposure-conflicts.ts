@@ -121,7 +121,7 @@ await test('Setup: the organism is labelled Confidential, the owner excepts one 
     const l = await call('PUT', '/v1/classification/label', alice.token, { kind: 'organism', organism_id: orgId, label: CONF });
     assert(l.status === 200 && l.body.data.applied === true, `organism label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
     const e = await call('POST', '/v1/classification/exceptions', alice.token, { kind: 'memory', key: exceptKey, action: 'audience', reason: 'This note is meant for everyone.' });
-    assert(e.status === 201 || e.status === 200, `exception: ${e.status} ${JSON.stringify(e.body?.error)}`);
+    assert(e.status === 201, `exception: ${e.status} ${JSON.stringify(e.body?.error)}`);
     const mine = await call('PUT', '/v1/classification/policy', alice.token, { level: 'owner', policy: { enabled: true, labels: [{ id: INTERNAL, maxAudience: 'organism' }] } });
     assert(mine.status === 200 && mine.body.data.applied === true, `owner cap: ${mine.status} ${JSON.stringify(mine.body?.error ?? mine.body?.data)}`);
     const org = await call('PUT', '/v1/classification/policy', alice.token, { level: 'organism', organism_id: orgId, policy: { labels: [{ id: CONF, maxAudience: 'signed-in' }] } });

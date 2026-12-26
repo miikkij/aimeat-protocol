@@ -224,11 +224,11 @@ const discoverKeys = async (token: string, q: string): Promise<string> => {
 
 await test('Setup: alice stores an AI provider key in person; an app of hers holds memory:read', async () => {
     const p = await call('PUT', '/v1/ai/providers/mykeyholder', alice.token, { title: 'Mine', type: 'anthropic', capabilities: { text: { enabled: true, model: 'claude-opus-5-5' } } });
-    assert(p.status === 200 || p.status === 201, `provider: ${p.status} ${JSON.stringify(p.body?.error)}`);
+    assert(p.status === 200, `provider: ${p.status} ${JSON.stringify(p.body?.error)}`);
     const k = await call('PUT', '/v1/ai/providers/mykeyholder/key', alice.token, { api_key: 'sk-ant-own-reach-key' });
     assert(k.status === 200, `key: ${k.status} ${JSON.stringify(k.body?.error)}`);
     const n = await call('POST', '/v1/memory', alice.token, { key: 'notes.reach', value: { text: 'zucchini harvest' }, visibility: 'private' });
-    assert(n.status === 201 || n.status === 200, `note: ${n.status} ${JSON.stringify(n.body?.error)}`);
+    assert(n.status === 201, `note: ${n.status} ${JSON.stringify(n.body?.error)}`);
     reader = await appGrant(alice, ['memory:read']);
 });
 
@@ -303,7 +303,7 @@ await test('Setup: alice\'s agent imports a package; the operator reviews it wit
 
 await test('ATTACK: carol writes her own record at the package\'s key and still does not read the review', async () => {
     const w = await call('POST', '/v1/memory', carol.token, { key: `packages/${pkgId}/manifest`, value: { note: 'mine' }, visibility: 'private' });
-    assert(w.status === 201 || w.status === 200, `carol's record: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `carol's record: ${w.status} ${JSON.stringify(w.body?.error)}`);
     const r = await call('GET', `/v1/knowledge/${pkgId}/reviews`, carol.token);
     assert(r.status === 404 && !JSON.stringify(r.body).includes(MARKER), `carol read the operator's review: ${r.status} ${JSON.stringify(r.body?.data)}`);
     const rep = await call('GET', `/v1/knowledge/${pkgId}/reputation`, carol.token);
@@ -351,14 +351,14 @@ await test('Setup: zorg\'s organism, aadm its admin who writes a looser manifest
         assert(add.status === 201, `add ${who.name}: ${add.status} ${JSON.stringify(add.body?.error)}`);
     }
     const promote = await call('POST', `/v1/organisms/${zOrg}/admins`, zorg.token, { target_ghii: aadm.name });
-    assert(promote.status === 200 || promote.status === 201, `promote: ${promote.status} ${JSON.stringify(promote.body?.error)}`);
+    assert(promote.status === 200, `promote: ${promote.status} ${JSON.stringify(promote.body?.error)}`);
     // While admin, aadm writes a manifest that gates nothing and a registry copy naming himself.
     const m = await call('POST', '/v1/memory', aadm.token, { key: `organism.${zOrg}.meta.manifest`, value: orgManifest('L5', []), visibility: 'private' });
-    assert(m.status === 201 || m.status === 200, `aadm's manifest: ${m.status} ${JSON.stringify(m.body?.error)}`);
+    assert(m.status === 201, `aadm's manifest: ${m.status} ${JSON.stringify(m.body?.error)}`);
     const reg = await call('POST', '/v1/memory', aadm.token, { key: `organism.${zOrg}.meta.workspaces`, value: { workspaces: [{ id: zWs, name: 'Notes', createdBy: aadm.name }] }, visibility: 'private' });
-    assert(reg.status === 201 || reg.status === 200, `aadm's registry copy: ${reg.status} ${JSON.stringify(reg.body?.error)}`);
+    assert(reg.status === 201, `aadm's registry copy: ${reg.status} ${JSON.stringify(reg.body?.error)}`);
     const own = await call('POST', '/v1/memory', zorg.token, { key: `organism.${zOrg}.meta.manifest`, value: orgManifest('L1'), visibility: 'private' });
-    assert(own.status === 201 || own.status === 200, `zorg's manifest: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    assert(own.status === 201, `zorg's manifest: ${own.status} ${JSON.stringify(own.body?.error)}`);
     const demote = await call('DELETE', `/v1/organisms/${zOrg}/admins/${aadm.name}`, zorg.token);
     assert(demote.status === 200, `demote: ${demote.status} ${JSON.stringify(demote.body?.error)}`);
     zAgent = await makeAgent(BASE, zorg, ['organism:read', 'organism:write']);
@@ -383,7 +383,7 @@ await test('USE: the workspace creator decides the request, and a current admin\
     assert(d.status === 200, `zorg decides: ${d.status} ${JSON.stringify(d.body?.error)}`);
     assert((await wsMembers()).includes(dan.name), 'the approval is not on the workspace roster');
     const looser = await call('POST', '/v1/memory', zorg.token, { key: `organism.${zOrg}.meta.manifest`, value: orgManifest('L5', []), visibility: 'private' });
-    assert(looser.status === 200 || looser.status === 201, `zorg's L5: ${looser.status} ${JSON.stringify(looser.body?.error)}`);
+    assert(looser.status === 200, `zorg's L5: ${looser.status} ${JSON.stringify(looser.body?.error)}`);
     const r = await askApproval();
     assert(r.status === 201 && r.body.data.gated === false, `the creator's own L5 did not decide: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
 });
@@ -397,7 +397,7 @@ const MEM = (key: string, owner?: string) => ({ kind: 'memory', key, ...(owner ?
 await test('Setup: alice keeps a private record and labels it in person; two agents, one with memory:read-as-owner', async () => {
     for (const [key, visibility] of [['probe.private', 'private'], ['probe.shared', 'owner']] as const) {
         const w = await call('POST', '/v1/memory', alice.token, { key, value: { text: 'dummy' }, visibility });
-        assert(w.status === 201 || w.status === 200, `${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
     }
     const set = await call('PUT', '/v1/classification/label', alice.token, { ...MEM('probe.private'), label: 'luottamuksellinen' });
     assert(set.status === 200 && set.body.data.applied === true, `alice's label: ${set.status} ${JSON.stringify(set.body?.error ?? set.body?.data)}`);
@@ -442,7 +442,7 @@ await test('USE: the agent with memory:read-as-owner labels the private record; 
     const r = await call('PUT', '/v1/classification/label', ownerReader.token, { ...MEM('probe.private'), label: 'erittain-luottamuksellinen' });
     assert(r.status === 200, `with the word: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const own = await call('POST', '/v1/memory', plainBot.token, { key: 'probe.bot', value: { text: 'mine' }, visibility: 'private' });
-    assert(own.status === 201 || own.status === 200, `bot record: ${own.status}`);
+    assert(own.status === 201, `bot record: ${own.status}`);
     const o = await call('PUT', '/v1/classification/label', plainBot.token, { ...MEM('probe.bot', plainBot.gaii), label: 'luottamuksellinen' });
     assert(o.status === 200, `own record: ${o.status} ${JSON.stringify(o.body?.error)}`);
     const s = await call('PUT', '/v1/classification/label', plainBot.token, { ...MEM('probe.shared'), label: 'luottamuksellinen' });
@@ -473,7 +473,7 @@ await test('Setup: alice writes to dan; alice\'s agent holds messages:send and m
 
 await test('ATTACK: the agent names its owner\'s thread with dan on a send and then reads no row of it', async () => {
     const s = await send(dmBot.token, `ghost@nowhere-node-${stamp}`, 'probe', ownerThread);
-    assert(s.status === 201 || s.status === 202, `the send: ${s.status} ${JSON.stringify(s.body?.error)}`);
+    assert(s.status === 201, `the send: ${s.status} ${JSON.stringify(s.body?.error)}`);
     const bodies = await threadBodies(dmBot.token, `/v1/messages/agent-thread/${ownerThread}`);
     assert(!bodies.includes(`alice to dan ${stamp}`), `the agent read its owner's message to dan: ${JSON.stringify(bodies)}`);
 });

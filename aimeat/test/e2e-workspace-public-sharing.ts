@@ -86,7 +86,7 @@ await test('Seed organism + workspace (registry + manifest with a document space
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: AH(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 
     // Two PUBLISHED pages (.latest) and one DRAFT-only page (.draft, must never be served publicly).
     const pub = async (id: string, title: string, markdown: string) =>
@@ -121,7 +121,7 @@ await test('3. share write is gated: owner B (not a member/creator) gets 403', a
 // anonymous internet, which is the one act this gate exists to reserve.
 await test('3b. A plain MEMBER (not creator/admin) cannot publish the workspace → 403', async () => {
     const join = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: { Authorization: `Bearer ${B.ownerToken}` }, body: JSON.stringify({}) });
-    assert(join.status === 200 || join.status === 201, `B joins the open organism: ${join.status} ${JSON.stringify(join.body?.error)}`);
+    assert(join.status === 201, `B joins the open organism: ${join.status} ${JSON.stringify(join.body?.error)}`);
 
     const r = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, {
         method: 'PUT', headers: { Authorization: `Bearer ${B.ownerToken}` }, body: JSON.stringify({ spaces: { page: true } }),

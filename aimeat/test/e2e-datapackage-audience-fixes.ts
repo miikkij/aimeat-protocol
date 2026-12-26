@@ -30,7 +30,7 @@
 import { parse as parseYaml } from 'yaml';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -81,7 +81,7 @@ await test('Setup: A makes an organism, B joins it, C stays outside; A publishes
     assert(org.status === 201, `organism: ${show(org)}`);
     orgId = org.body.data.organism.id;
     const j = await call(`/v1/organisms/${orgId}/join`, { token: B.token, body: {} });
-    assert(j.status === 200 || j.status === 201, `join: ${show(j)}`);
+    assert(j.status === 201, `join: ${show(j)}`);
     for (const [name, visibility] of [
         [P.pub, 'public'], [P.members, 'members'], [P.org, `organism:${orgId}`], [P.priv, 'private'],
         [P.gone, 'public'], [P.purge, 'members'], [P.mcp, `organism:${orgId}`],
@@ -168,7 +168,7 @@ await test('D0.4b C (outside the organism) and the anonymous caller are refused 
     const csvPath = dPath.replace(/datapackage\.json$/, 'data/items.csv');
     for (const p of [dPath, csvPath]) {
         const c = await call(p, { token: C.token });
-        assert(c.status === 403 || c.status === 404, `C reads ${p}: ${show(c)}`);
+        expectHiddenFromOther(c, `C reads ${p}: ${show(c)}`);
         assert(!c.text.includes('"label"') && !c.text.includes(',one'), `C got bytes of ${p}`);
         const anon = await call(p);
         assert(anon.status === 404, `anonymous reads ${p}: ${show(anon)}`);

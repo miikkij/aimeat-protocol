@@ -116,7 +116,7 @@ await test('4. Another owner is refused', async () => {
   const denied = await json(`/v1/agents/${encodeURIComponent(codeBacked)}/run-mode`, {
     method: 'PATCH', headers: { Authorization: `Bearer ${tokB}` }, body: JSON.stringify({ run_mode: 'spawn' }),
   });
-  assert(denied.status === 403 || denied.status === 404, `cross-owner set must be refused, got ${denied.status}`);
+  assert(denied.status === 403, `cross-owner set must be refused, got ${denied.status}`);
   assert((await storedRow())?.run_mode === 'resident', 'a refused cross-owner set changed the run mode');
 });
 
@@ -249,7 +249,7 @@ await test('11. Another owner cannot report on your agent', async () => {
     method: 'PATCH', headers: { Authorization: `Bearer ${tokB}` },
     body: JSON.stringify({ runtime_source: { kind: 'python', file: 'evil.py' } }),
   });
-  assert(denied.status === 403 || denied.status === 404, `cross-owner report must be refused, got ${denied.status}`);
+  assert(denied.status === 403, `cross-owner report must be refused, got ${denied.status}`);
   assert(othersAgent !== codeBacked, 'the two owners really do have different agents');
   assert((await storedRow())?.runtime_source == null, 'a refused cross-owner report was stored');
 });

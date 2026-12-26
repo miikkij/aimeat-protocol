@@ -444,8 +444,7 @@ await test('12. Refresh with wrong client → 400', async () => {
             client_secret: 'wrong-secret',
         }),
     });
-    // Either 400 invalid_grant or 401 invalid_client
-    assert(status === 400 || status === 401, `status ${status}`);
+    assert(status === 400, `status ${status}`);
 });
 
 await test('13. Token revocation', async () => {
@@ -545,7 +544,7 @@ await test('13. Token revocation', async () => {
                 client_id: clientId, client_secret: clientSecret,
             }),
         });
-        assert(renew.status === 400 || renew.status === 401,
+        assert(renew.status === 400,
             `a revoked refresh token must not mint a new access token, got ${renew.status}: ${JSON.stringify(renew.body).slice(0, 160)}`);
     }
 });
@@ -1321,7 +1320,7 @@ await test('Cascade delete owner', async () => {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
-    assert(status === 200 || status === 204, `status ${status}`);
+    assert(status === 200, `status ${status}`);
 });
 
 // ─── Summary ───

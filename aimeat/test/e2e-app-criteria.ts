@@ -105,7 +105,7 @@ const LINES = [
 
     await test('a builder of another account may evidence a line but not waive one', async () => {
         const grant = await json(`${app}/dev-grants/${encodeURIComponent(bob.name)}`, { method: 'PUT', headers: auth, body: JSON.stringify({ level: 'publisher' }) });
-        assert(grant.status === 200 || grant.status === 201, `grant: ${grant.status} ${JSON.stringify(grant.body?.error)}`);
+        assert(grant.status === 200, `grant: ${grant.status} ${JSON.stringify(grant.body?.error)}`);
         const waive = await setCriteria([LINES[0], { ...LINES[1], status: 'waived', waived_reason: 'Phones later.' }], asBob);
         assert(waive.status === 403, `a builder's waiver is refused: ${waive.status} ${JSON.stringify(waive.body?.error)}`);
         const ev = await setCriteria([{ ...LINES[0], status: 'evidenced', evidence: 'screenshot of the empty list at /v1/apps/x/screenshot' }, LINES[1]], asBob);

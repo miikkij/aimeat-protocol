@@ -73,7 +73,7 @@ await test('Two agents\' streams receive the owner\'s memory domain', async () =
     keptStream = await openStream(kept.token);
     await sleep(300);
     const w = await write(1);
-    assert(w.status === 201 || w.status === 200, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
     await waitUntil(() => memoryFrames(doomedStream.text()) >= 1 && memoryFrames(keptStream.text()) >= 1, 5000, 'a memory frame on both streams');
 });
 
@@ -90,7 +90,7 @@ await test('FAILURE: after the agent is deleted, its stream gets a revoked frame
     // The stream asks again at most every few seconds; the change below comes after that interval.
     await sleep(6000);
     const w = await write(2);
-    assert(w.status === 201 || w.status === 200, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
     await waitUntil(() => doomedStream.ended() || doomedStream.text().includes('event: revoked'), 5000, 'the revoked frame');
     await sleep(1500);
     assert(doomedStream.text().includes('event: revoked'), 'no revoked frame');

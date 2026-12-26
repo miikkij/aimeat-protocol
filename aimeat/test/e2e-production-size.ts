@@ -97,7 +97,7 @@ await test('Setup: the operator (first account), an organism and a workspace', a
         objectTypes: [{ name: 'alert', schemaRef: 'schema:alert@1', namespace: 'alerts', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: false }],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     storage = await createStorage({ provider, sqlitePath, dbUrl });
 });
 

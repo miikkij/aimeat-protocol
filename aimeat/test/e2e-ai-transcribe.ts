@@ -69,7 +69,7 @@ await test('Setup — alice stores an audio file', async () => {
       data: Buffer.from('not-really-audio').toString('base64'),
     }),
   });
-  assert(status === 200 || status === 201, `store: ${status} ${JSON.stringify(body)}`);
+  assert(status === 201, `store: ${status} ${JSON.stringify(body)}`);
 });
 
 console.log('\nPhase 1 — Gate');
@@ -251,7 +251,7 @@ for (const owner of [alice, mallory]) {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${owner.token}` },
     });
-    assert(status === 200 || status === 204, `status ${status}`);
+    assert(status === 200, `status ${status}`);
   });
 }
 

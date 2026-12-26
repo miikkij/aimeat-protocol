@@ -45,7 +45,7 @@ import { randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
     const name = `x4${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'X402', password: 'X402test1234' }) });
@@ -264,15 +264,14 @@ await test('5c. A checkout session belongs to its buyer, and the seller is not t
     const theirs = open.body.data.session.id as string;
 
     const read = await json(`/v1/commerce/checkout-sessions/${theirs}`, { headers: auth(seller.token) });
-    assert(read.status === 404 || read.status === 403, `the seller read the buyer's session: ${read.status}`);
+    expectHiddenFromOther(read, `the seller read the buyer's session: ${read.status}`);
 
     const settle = await json(`/v1/commerce/checkout-sessions/${theirs}/complete`, {
         method: 'POST',
         headers: { ...auth(seller.token), 'X-PAYMENT': buildXPayment(requirements, BUYER_WALLET, freshNonce()) },
         body: JSON.stringify({}),
     });
-    assert(settle.status === 404 || settle.status === 403,
-        `the seller completed the buyer's session: ${settle.status} ${JSON.stringify(settle.body.error)}`);
+    expectHiddenFromOther(settle, `the seller completed the buyer's session: ${settle.status} ${JSON.stringify(settle.body.error)}`);
 
     // And the session is untouched: still the buyer's to pay.
     const mine = await json(`/v1/commerce/checkout-sessions/${theirs}`, { headers: auth(buyer.token) });

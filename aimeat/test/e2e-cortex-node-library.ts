@@ -243,7 +243,7 @@ await test('a ZIP upload takes the module as it is, and an operator\'s address t
         { name: 'libs/core.wasm', data: WASM_V1 },
     ]);
     const put = await fetch(mine.upload_url, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: zip });
-    assert(put.status === 200 || put.status === 201, `the ZIP installs as version 1.2.0: ${put.status} ${(await put.text()).slice(0, 300)}`);
+    assert(put.status === 200, `the ZIP installs as version 1.2.0: ${put.status} ${(await put.text()).slice(0, 300)}`);
     const wasm = await fetchFile(LIB, 'core.wasm');
     assert(wasm.type === 'application/wasm' && wasm.bytes.equals(WASM_V1), `the module from the ZIP serves as its bytes: ${wasm.bytes.toString('hex')}`);
     assert((await packOf(LIB)).version === '1.2.0', 'and the index names version 1.2.0');
@@ -252,7 +252,7 @@ await test('a ZIP upload takes the module as it is, and an operator\'s address t
 await test('an app that loads the library is counted as its user', async () => {
     const src = `<!DOCTYPE html><html><head><link rel="stylesheet" href="/v1/cortex/${LIB}/libs/shelfdemo.css"><script src="/v1/cortex/${LIB}/libs/shelfdemo.js"></script></head><body></body></html>`;
     const pub = await json('/v1/apps', { method: 'POST', headers: auth(makerToken), body: JSON.stringify({ filename: APP, content: b64(src), name: 'Shelf reader', description: 'loads the operator\'s library', category: 'utility' }) });
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
     const pack = await packOf(LIB);
     assert(pack.used_by.apps === 1 && pack.used_by.app_names.includes(`${makerName}/${APP}`), `the index counts the app: ${JSON.stringify(pack.used_by)}`);
     const del = await json(`/v1/apps/${APP}`, { method: 'DELETE', headers: auth(makerToken) });

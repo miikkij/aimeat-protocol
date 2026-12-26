@@ -76,7 +76,7 @@ async function peerReads(peer: FakeGenesisPeer, q: { gaii?: string; key?: string
 }
 async function write(key: string, value: unknown, visibility = 'public'): Promise<void> {
     const r = await post('/v1/memory', { key, value, visibility }, pat.token);
-    assert(r.status === 201 || r.status === 200, `write ${key}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `write ${key}: ${r.status} ${JSON.stringify(r.body?.error)}`);
 }
 async function consent(pattern: string, recipient: string, expires?: string): Promise<void> {
     const r = await post('/v1/consent', { data_pattern: pattern, recipient, purpose: 'genesis intake e2e', scope: 'federation', ...(expires ? { expires } : {}) }, pat.token);

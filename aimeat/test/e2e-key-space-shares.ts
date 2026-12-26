@@ -30,7 +30,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 let NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -335,7 +335,7 @@ async function main() {
         });
         const id = r.body.data.share.id;
         const d = await json(`/v1/shares/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
-        assert(d.status === 403 || d.status === 404, `stranger revoke must fail, got ${d.status}`);
+        expectHiddenFromOther(d, `stranger revoke must fail, got ${d.status}`);
         assert((await sharesOf(A.ownerToken)).some(s => s.id === id), 'the share survives the stranger\'s revoke');
     });
 
@@ -367,7 +367,7 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${B.ownerToken}` },
             body: JSON.stringify({ key_pattern: `hijack${stamp}.*` }),
         });
-        assert(r.status === 403 || r.status === 404, `sharing into A's group must fail, got ${r.status}`);
+        expectHiddenFromOther(r, `sharing into A's group must fail, got ${r.status}`);
         for (const t of [A.ownerToken, B.ownerToken]) assert(!(await sharesOf(t)).some(s => s.key_pattern === `hijack${stamp}.*`), 'the refused share was not made');
     });
 
@@ -387,7 +387,7 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` },
             body: JSON.stringify({ key_pattern: '*' }),
         });
-        assert(r.status === 400 || r.status === 403, `"*" must be refused, got ${r.status}`);
+        assert(r.status === 400, `"*" must be refused, got ${r.status}`);
     });
 
     // ── 5b. A hosted app, which is the principal a subscription button actually runs as ──
@@ -481,7 +481,7 @@ async function main() {
     for (const p of [A, B, C]) {
         await test(`cascade-delete ${p.name}`, async () => {
             const d = await json(`/v1/owners/${p.name}`, { method: 'DELETE', headers: { Authorization: `Bearer ${p.ownerToken}` } });
-            assert(d.status === 200 || d.status === 204, `delete ${p.name}: ${d.status}`);
+            assert(d.status === 200, `delete ${p.name}: ${d.status}`);
         });
     }
 

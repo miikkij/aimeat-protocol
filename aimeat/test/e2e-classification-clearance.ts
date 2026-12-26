@@ -113,12 +113,12 @@ await test('Setup: classification on for everyone; alice\'s agent keeps a Confid
 
     for (const [key, label] of [[SECRET, 'luottamuksellinen'], [INTERNAL, 'sisainen']] as const) {
         const w = await call('POST', '/v1/memory', bot.token, { key, value: { note: `${WORD} ${label}` }, visibility: 'private' });
-        assert(w.status === 201 || w.status === 200, `write ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
         const l = await setLabelAs(alice.token, { kind: 'memory', key, owner: bot.gaii }, label);
         assert(l.status === 200 && l.body.data.applied === true, `label ${key}: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
     }
     const up = await call('POST', '/v1/storage', bot.token, { key: FILE, data: Buffer.from('confidential notes').toString('base64'), mime_type: 'text/plain', visibility: 'private' });
-    assert(up.status === 201 || up.status === 200, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    assert(up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
     const fl = await setLabelAs(alice.token, { kind: 'file', key: FILE, owner: bot.gaii }, 'luottamuksellinen');
     assert(fl.status === 200 && fl.body.data.applied === true, `file label: ${fl.status} ${JSON.stringify(fl.body?.error ?? fl.body?.data)}`);
 

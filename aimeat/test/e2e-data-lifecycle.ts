@@ -97,7 +97,7 @@ await test('Setup: owners A and B, an operator, a memory source and a daily data
     A = { name: a.name, token: a.token }; B = { name: b.name, token: b.token }; OP = { name: op.name, token: op.token };
     node = a.ghii.split('@')[1]!;
     const mem = await call('/v1/memory', { token: A.token, body: { key: 'dlc.rows', value: { items: [{ k: 1, v: 'one' }, { k: 2, v: 'two' }] } } });
-    assert(mem.status === 201 || mem.status === 200, `memory: ${show(mem)}`);
+    assert(mem.status === 201, `memory: ${show(mem)}`);
     const d = await call(`/v1/dataproducts/${PROD}`, { token: A.token, method: 'PUT', body: { sources: [{ kind: 'memory', key: 'dlc.rows', rows_at: 'items' }], schedule: { cron: '0 6 * * *', timezone: 'UTC' } } });
     assert(d.status === 201, `define: ${show(d)}`);
     const r = await call(`/v1/dataproducts/${PROD}/run`, { token: A.token, body: {} });

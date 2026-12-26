@@ -48,10 +48,10 @@ await test('Setup owner + org + workspace (manifest, schema, record, document w/
     await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }) });
     await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.readme`, value: '# Backup Me\nimportant', visibility: 'private' }) });
     const sr = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${WS}.shared.items`)}/schema`, { method: 'PUT', headers: auth(token), body: JSON.stringify({ schema: { type: 'object', required: ['id', 'title'], properties: { id: { type: 'string' }, title: { type: 'string' } } }, apply_to: 'prefix', schema_mode: 'strict' }) });
-    assert(sr.status === 200 || sr.status === 201, `schema ${sr.status}`);
+    assert(sr.status === 200, `schema ${sr.status}`);
     // image
     const up = await json('/v1/storage', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: imgKey(), data: PNG_B64, content_type: 'image/png', visibility: 'private' }) });
-    assert(up.status === 200 || up.status === 201, `upload ${up.status}: ${JSON.stringify(up.body.error)}`);
+    assert(up.status === 201, `upload ${up.status}: ${JSON.stringify(up.body.error)}`);
     // a published record + a published document embedding the image
     await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.shared.items.i1.latest`, value: { id: 'i1', title: 'First item' }, visibility: 'private' }) });
     await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.shared.docs.doc1.latest`, value: { id: 'doc1', title: 'Spec', markdown: `# Spec\n![pic](/v1/storage/${encodeURIComponent(imgKey())})` }, visibility: 'private' }) });
@@ -101,9 +101,9 @@ await test('4. the re-created image is readable under the new key', async () => 
 
 await test('5. the re-locked schema still validates writes in the new ws', async () => {
     const ok = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `organism.${orgId}.w.${newWs}.shared.items.i2.draft`, value: { id: 'i2', title: 'Valid' }, visibility: 'private' }) });
-    assert(ok.status === 201 || ok.status === 200, `valid write ${ok.status}`);
+    assert(ok.status === 201, `valid write ${ok.status}`);
     const bad = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `organism.${orgId}.w.${newWs}.shared.items.bad.draft`, value: { nope: 1 }, visibility: 'private' }) });
-    assert(bad.status === 422 || bad.status === 400, `invalid write rejected (got ${bad.status})`);
+    assert(bad.status === 422, `invalid write rejected (got ${bad.status})`);
 });
 
 await test('6. base64 export + JSON import round-trip (the MCP/connector path)', async () => {
@@ -155,7 +155,7 @@ await test('Setup: the creator adds a second workspace whose manifest is readabl
             visibility: 'members',
         }),
     });
-    assert(man.status === 200 || man.status === 201, `shared manifest ${man.status}: ${JSON.stringify(man.body.error)}`);
+    assert(man.status === 201, `shared manifest ${man.status}: ${JSON.stringify(man.body.error)}`);
     await json('/v1/memory', {
         method: 'POST', headers: auth(token),
         body: JSON.stringify({

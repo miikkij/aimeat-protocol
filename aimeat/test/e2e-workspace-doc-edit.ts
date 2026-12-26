@@ -23,7 +23,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-doc-edit
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 /** An owner with a token. Two of them, because part of what this proves is the boundary. */
 async function setupOwner(label: string) {
@@ -55,7 +55,7 @@ async function putDoc(docId: string, title: string, markdown: string, auth = aut
         method: 'POST', headers: auth,
         body: JSON.stringify({ key: draftKey(docId), value: { id: docId, title, markdown }, visibility: 'private' }),
     });
-    assert(r.status === 200 || r.status === 201, `seed ${docId}: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `seed ${docId}: ${r.status} ${JSON.stringify(r.body)}`);
 }
 
 /** The document as it is stored right now. */
@@ -103,7 +103,7 @@ await test('Setup: two owners, an organism, a workspace with a document space, a
         method: 'POST', headers: authA(),
         body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }),
     });
-    assert(m.status === 200 || m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body)}`);
+    assert(m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body)}`);
     await putDoc('doc-1', 'Agent v2', DOC);
 });
 
@@ -132,7 +132,7 @@ await test('a published document whose draft is in the bin takes an append, seed
         method: 'POST', headers: authA(),
         body: JSON.stringify({ key: latestKey, value: { id: 'doc-pub', title: 'Published', markdown: DOC }, visibility: 'private' }),
     });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body)}`);
     const gone = await json(`/v1/memory/${encodeURIComponent(draftKey('doc-pub'))}`, { headers: authA() });
     assert(gone.status === 404, `the binned draft must be out of every read, got ${gone.status}`);
 
@@ -236,7 +236,7 @@ await test('a document that does not exist is refused, not created', async () =>
 
 await test('another owner cannot append to this document', async () => {
     const r = await json(appendUrl('doc-1'), { method: 'POST', headers: authB(), body: JSON.stringify({ markdown: 'mine now' }) });
-    assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}: ${JSON.stringify(r.body)}`);
+    expectHiddenFromOther(r, `expected a refusal, got ${r.status}: ${JSON.stringify(r.body)}`);
     const after = await readDoc('doc-1');
     assert(!after.includes('mine now'), 'the other owner\'s text landed anyway');
 });

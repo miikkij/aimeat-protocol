@@ -56,7 +56,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
     await test('a negative value is refused, and another owner may not change the setting; it stays 50', async () => {
         expectRefusal(await setKeep(-1), 400);
         const asBob = await setKeep(2, bob.token);
-        assert(asBob.status === 403 || asBob.status === 401, `another owner is refused: ${asBob.status} ${JSON.stringify(asBob.body?.error)}`);
+        assert(asBob.status === 403, `another owner is refused: ${asBob.status} ${JSON.stringify(asBob.body?.error)}`);
         assert(await keepNow() === 50, `the setting is unchanged: ${await keepNow()}`);
     });
 
@@ -76,7 +76,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
     await test('a rollback to a removed version says it is not kept; one to a kept version works', async () => {
         expectRefusal(await json(`${app}/rollback`, { method: 'POST', headers: auth, body: JSON.stringify({ version: 3, note: 'gone' }) }), 404, 'VERSION_NOT_FOUND');
         const back = await json(`${app}/rollback`, { method: 'POST', headers: auth, body: JSON.stringify({ version: 1, note: 'the first one' }) });
-        assert(back.status === 201 || back.status === 200, `rollback to version 1: ${back.status} ${JSON.stringify(back.body?.error)}`);
+        assert(back.status === 201, `rollback to version 1: ${back.status} ${JSON.stringify(back.body?.error)}`);
         const v = await versions();
         assert(JSON.stringify(v) === JSON.stringify([1, 6, 7]), `the rollback is version 7, and the first stays: ${JSON.stringify(v)}`);
     });

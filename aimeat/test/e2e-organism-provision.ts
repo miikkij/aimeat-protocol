@@ -32,7 +32,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const owner = `prov${Date.now() % 100000}`;
@@ -116,7 +116,7 @@ async function main() {
     await test('schema lock enforced: a VALID contact writes → ok', async () => {
         const key = `organism.${orgId}.w.${ws}.crm.contacts.c1.latest`;
         const r = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ key, value: { id: 'c1', etunimi: 'Aino', omistaja: `${owner}@${NODE_ID}`, tila: 'uusi' }, visibility: 'owner' }) });
-        assert(r.status === 200 || r.status === 201, `valid write: ${r.status} ${JSON.stringify(r.body.error)}`);
+        assert(r.status === 201, `valid write: ${r.status} ${JSON.stringify(r.body.error)}`);
         // Positive control for the UNDECLARED_SPACE cases below: a declared space writes, unrefused.
         assert(r.body.data?.warnings === undefined, `a declared space carries no warning, got ${JSON.stringify(r.body.data?.warnings)}`);
         const back = await json(`/v1/memory/${encodeURIComponent(key)}?owner_scope=true`, { headers: { Authorization: `Bearer ${ownerToken}` } });
@@ -210,12 +210,12 @@ async function main() {
         }
     });
 
-    await test('a non-member writing into the undeclared space is refused for access (403), so the declared spaces are not shown', async () => {
+    await test('a non-member writing into the undeclared space is refused as for a missing organism (404), so the declared spaces are not shown', async () => {
         const r = await json('/v1/memory', { method: 'POST', headers: auth(owner2Token), body: JSON.stringify({ key: memKey('crm.campaigns', 'x0', 'draft'), value: { id: 'x0' }, visibility: 'private' }) });
-        assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body.error)}`);
+        expectHiddenFromOther(r, `expected 404, got ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(!JSON.stringify(r.body).includes('crm.contacts'), 'the refusal must not list the manifest');
         const b = await json(`/v1/organisms/${orgId}/workspace/records/publish`, { method: 'POST', headers: auth(owner2Token), body: JSON.stringify({ ws, namespace: 'crm.other', records: [{ id: 'x1', value: { id: 'x1' } }] }) });
-        assert(b.status === 403, `batch: expected 403, got ${b.status}`);
+        expectHiddenFromOther(b, `batch: expected 404, got ${b.status}`);
     });
 
     // Records stored BEFORE a space stopped being declared: the production case the lead heals. The
@@ -357,11 +357,11 @@ async function main() {
         assert((await readKey(key)).status === 404, 'nothing stored');
     });
 
-    await test('a non-member publishing by space name is refused for access (403), and nothing is published', async () => {
+    await test('a non-member publishing by space name is refused as for a missing organism (404), and nothing is published', async () => {
         const w = await json('/v1/memory', { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ key: memKey('crm.campaigns', 'n4', 'draft'), value: { id: 'n4' }, visibility: 'private' }) });
         assert(w.status === 201, `draft: ${w.status}`);
         const r = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(owner2Token), body: JSON.stringify({ ws, namespace: 'campaign', id: 'n4' }) });
-        assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body.error)}`);
+        assert(r.status === 404, `expected 404, got ${r.status} ${JSON.stringify(r.body.error)}`);
         assert((await readKey(memKey('crm.campaigns', 'n4', 'latest'))).status === 404, 'nothing published');
     });
 
@@ -386,9 +386,9 @@ async function main() {
         assert(names.includes('CRM') && !names.includes('X'), `the refused create left a workspace: ${names.join(',')}`);
     });
 
-    await test('a non-member CANNOT create a workspace in someone else\'s org → 403', async () => {
+    await test('a non-member CANNOT create a workspace in someone else\'s org → 404', async () => {
         const r = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: { Authorization: `Bearer ${owner2Token}` }, body: JSON.stringify({ name: 'X', manifest: CRM_MANIFEST, schemas: CRM_SCHEMAS }) });
-        assert(r.status === 403, `expected 403, got ${r.status}`);
+        expectHiddenFromOther(r, `expected 404, got ${r.status}`);
         assert(!(await wsNames()).includes('X'), 'the non-member left a workspace');
     });
 

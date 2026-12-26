@@ -373,7 +373,7 @@ async function run(): Promise<void> {
             method: 'POST', headers: authA,
             body: JSON.stringify({ title: 'A dashboard task', description: 'The kind with a title and todos.' }),
         });
-        assert(made.status === 200 || made.status === 201, `dashboard create ${made.status}: ${JSON.stringify(made.body?.error)}`);
+        assert(made.status === 201, `dashboard create ${made.status}: ${JSON.stringify(made.body?.error)}`);
 
         const list = await json(`/v1/agents/${worker.name}/tasks`, { headers: authA });
         assert(list.status === 200, `dashboard list ${list.status}`);

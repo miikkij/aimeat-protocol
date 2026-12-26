@@ -451,7 +451,7 @@ async function run(): Promise<void> {
             method: 'PUT', headers: authStranger,
             body: JSON.stringify({ url: hook.url, principal: worker.gaii }),
         });
-        assert(crossOwner.status === 403 || crossOwner.status === 404, `across accounts: expected a refusal, got ${crossOwner.status}`);
+        assert(crossOwner.status === 403, `across accounts: expected a refusal, got ${crossOwner.status}`);
     });
 
     await test('an agent cannot take over the owner\'s target by naming its id', async () => {
@@ -563,7 +563,7 @@ async function run(): Promise<void> {
             method: 'POST', headers: authEditor,
             body: JSON.stringify({ content: 'A dashboard message.', direction: 'outbound' }),
         });
-        assert(send.status === 200 || send.status === 201, `dashboard send ${send.status}: ${JSON.stringify(send.body?.error)}`);
+        assert(send.status === 201, `dashboard send ${send.status}: ${JSON.stringify(send.body?.error)}`);
         const inbox = await json(`/v1/agents/${editor.name}/messages`, { headers: authA });
         assert(inbox.status === 200, `dashboard read ${inbox.status}`);
         const items = (inbox.body.data.messages ?? inbox.body.data) as any[];
@@ -579,7 +579,7 @@ async function run(): Promise<void> {
             method: 'POST', headers: authEditor,
             body: JSON.stringify({ to: a.ghii, body: 'A direct message.' }),
         });
-        assert(dm.status === 200 || dm.status === 201, `dm ${dm.status}: ${JSON.stringify(dm.body?.error)}`);
+        assert(dm.status === 201, `dm ${dm.status}: ${JSON.stringify(dm.body?.error)}`);
         const inbox = await json('/v1/messages/inbox', { headers: authA });
         assert(inbox.status === 200, `dm inbox ${inbox.status}`);
         const flat = JSON.stringify(inbox.body);
@@ -592,7 +592,7 @@ async function run(): Promise<void> {
             method: 'POST', headers: authEditor,
             body: JSON.stringify({ title: 'A notification.', body: 'Still the same channel.' }),
         });
-        assert(n.status === 200 || n.status === 201, `notify ${n.status}: ${JSON.stringify(n.body?.error)}`);
+        assert(n.status === 201, `notify ${n.status}: ${JSON.stringify(n.body?.error)}`);
         const bell = await json('/v1/notifications', { headers: authA });
         assert(bell.status === 200, `bell ${bell.status}`);
         const flat = JSON.stringify(bell.body);

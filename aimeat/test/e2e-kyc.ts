@@ -79,7 +79,7 @@ await test('Setup: operator, A (admin and officer), B (staff), C (plain member),
     if (k === 'A') A = v; else if (k === 'B') B = v; else if (k === 'C') C = v; else D = v;
   }
   const o = await call('/v1/organisms', A.token, { body: { name: `Kyc Office ${stamp}`, type: 'cooperative', join_policy: 'approval_required', visibility: 'private' } });
-  assert(o.status === 201 || o.status === 200, `organism: ${show(o)}`);
+  assert(o.status === 201, `organism: ${show(o)}`);
   org = o.body.data.organism.id;
   for (const who of [B, C]) {
     const m = await call(`/v1/organisms/${org}/members`, A.token, { body: { ghii: who.name, role: 'member' } });

@@ -130,7 +130,7 @@ await test('PATCH { protection: { noRawDownload: true } } blocks the raw downloa
     assert(anon.status === 403 && anonBody?.error?.code === 'FORBIDDEN', `anonymous raw download must be 403 FORBIDDEN, got ${anon.status} ${JSON.stringify(anonBody?.error)}`);
     // Inline (runnable) delivery still works.
     const runnable = await fetch(`${BASE}/v1/apps/${ownerAName}/${FILE}?mode=inline`, { redirect: 'manual' });
-    assert(runnable.status === 200 || runnable.status === 301, `inline delivery still available, got ${runnable.status}`);
+    assert(runnable.status === 200, `inline delivery still available, got ${runnable.status}`);
 });
 
 await test('The owner can still raw-download their own protected app', async () => {

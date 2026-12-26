@@ -1198,12 +1198,12 @@ await test('23. Setup: the agent writes one public and one private key under the
         method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: `${GEN_PREFIX}.open`, value: { note: 'meant to be shared' }, visibility: 'public' }),
     });
-    assert(pub.status === 200 || pub.status === 201, `public write: ${pub.status} ${JSON.stringify(pub.body)}`);
+    assert(pub.status === 201, `public write: ${pub.status} ${JSON.stringify(pub.body)}`);
     const priv = await json('/v1/memory', {
         method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: `${GEN_PREFIX}.closed`, value: { note: 'never' }, visibility: 'private' }),
     });
-    assert(priv.status === 200 || priv.status === 201, `private write: ${priv.status} ${JSON.stringify(priv.body)}`);
+    assert(priv.status === 201, `private write: ${priv.status} ${JSON.stringify(priv.body)}`);
 });
 
 await test('24. WITHOUT a federation consent the door returns nothing — the consent is the gate', async () => {
@@ -1219,7 +1219,7 @@ await test('25. WITH the consent the public key is served to the approved genesi
             data_pattern: `${GEN_PREFIX}.*`, recipient: '*', purpose: 'federation read probe', scope: 'federation',
         }),
     });
-    assert(consent.status === 200 || consent.status === 201, `consent: ${consent.status} ${JSON.stringify(consent.body)}`);
+    assert(consent.status === 201, `consent: ${consent.status} ${JSON.stringify(consent.body)}`);
 
     // Until 2026-10-15 a caller with no credential at all was answered here (feature-list audit 166).
     const unsigned = await json(`/v1/federation/genesis-memory-read?prefix=${GEN_PREFIX}`);
@@ -1243,12 +1243,12 @@ await test('27. replica:, genesis: and expiring: keys are excluded even when pub
             method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
             body: JSON.stringify({ key: `${reserved}:${GEN_PREFIX}.leak`, value: { note: 'reserved' }, visibility: 'public' }),
         });
-        assert(w.status === 200 || w.status === 201, `${reserved} write: ${w.status}`);
+        assert(w.status === 201, `${reserved} write: ${w.status}`);
         const c = await json('/v1/consent', {
             method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
             body: JSON.stringify({ data_pattern: `${reserved}:*`, recipient: '*', purpose: 'reserved probe', scope: 'federation' }),
         });
-        assert(c.status === 200 || c.status === 201, `${reserved} consent: ${c.status}`);
+        assert(c.status === 201, `${reserved} consent: ${c.status}`);
         const r = await genesisRead({ prefix: `${reserved}:` });
         const keys = (r.body.data.results as any[]).map(x => x.key);
         assert(!keys.some(k => k.startsWith(`${reserved}:`)), `${reserved}: keys must be excluded: ${JSON.stringify(keys)}`);

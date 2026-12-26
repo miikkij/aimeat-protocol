@@ -62,7 +62,7 @@ await test('t02 an admin\'s copy of the team record decides nothing (item 5)', a
         workspaces: { shared: 'ws-x', decisions: 'ws-y', waiting: 'ws-z' }, leadsPending: [], approvalGate: false,
         createdBy: admin.name, createdAt: now, updatedAt: now,
     });
-    assert(forged.status === 201 || forged.status === 200, `the admin may write the meta namespace: ${forged.status} ${JSON.stringify(forged.body.error ?? '')}`);
+    assert(forged.status === 201, `the admin may write the meta namespace: ${forged.status} ${JSON.stringify(forged.body.error ?? '')}`);
     const st = await teamStatus(lead);
     assert(st?.approval_gate === true, `the gate is the owner's: ${JSON.stringify(st?.approval_gate)}`);
     assert(!JSON.stringify(st).includes('Väärennös'), 'the forged name is not the team\'s');
@@ -81,7 +81,7 @@ await test('t02b in an organism that is not a team, an admin\'s team record make
         type: 'aimeat.team/v1', names: { fi: 'x' }, language: 'fi', kind: 'team', workspaces: { shared: 'a', decisions: 'b', waiting: 'c' },
         leadsPending: [{ invitation: `name:${membershipId}`, who: dave.name }], createdBy: admin.name, createdAt: now, updatedAt: now,
     });
-    assert(forged.status === 201 || forged.status === 200, `forged ${forged.status}`);
+    assert(forged.status === 201, `forged ${forged.status}`);
     const acc = await json(`/v1/organisms/${plain}/invitations/accept`, { method: 'POST', headers: auth(dave.token), body: '{}' });
     assert(acc.status === 200, `accept ${acc.status}`);
     const org = await json(`/v1/organisms/${plain}`, { headers: auth(lead.token) });
@@ -91,7 +91,7 @@ await test('t02b in an organism that is not a team, an admin\'s team record make
 
 await test('t03 an admin\'s copy of the onboarding record proves nobody\'s onboarding (item 6)', async () => {
     const forged = await memoryWrite(admin, `organism.${teamId}.meta.ai-literacy`, { entries: [{ account: lead.name, at: new Date().toISOString(), skill: null, skill_version: null }] });
-    assert(forged.status === 201 || forged.status === 200, `write ${forged.status}`);
+    assert(forged.status === 201, `write ${forged.status}`);
     const st = await teamStatus(lead);
     assert(st?.ai_onboarding?.you === null && st.ai_onboarding.done === 0, `onboarding from the forged copy: ${JSON.stringify(st?.ai_onboarding)}`);
 });
@@ -111,7 +111,7 @@ await test('t04 the lead\'s agent asks to turn the gate off: it waits for a lead
         type: 'aimeat.team/v1', names: { fi: 'x' }, language: 'fi', kind: 'team', workspaces: { shared: 'a', decisions: 'b', waiting: 'c' },
         leadsPending: [], approvalGate: false, createdBy: lead.name, createdAt: now, updatedAt: now,
     });
-    assert(own.status === 201 || own.status === 200, `the agent's copy: ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
+    assert(own.status === 201, `the agent's copy: ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
     assert((await teamStatus(lead))?.approval_gate === true, 'the agent\'s own copy turned the gate off');
     const byAdmin = await json(`/v1/organisms/${teamId}/approvals/${gateApproval}`, { method: 'POST', headers: auth(admin.token), body: JSON.stringify({ decision: 'approve' }) });
     assert(byAdmin.status === 403, `an admin who is not a lead approves the gate off: ${byAdmin.status}`);
@@ -135,7 +135,7 @@ await test('t06 an owner change keeps the team: the previous owner\'s copy goes 
     const second = made.body.data.teams[0].organism_id as string;
     await bringIn(second, lead, carol, 'member');
     const add = await json(`/v1/organisms/${second}/owners`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ ghii: carol.name }) });
-    assert(add.status === 200 || add.status === 201, `add owner ${add.status} ${JSON.stringify(add.body.error ?? '')}`);
+    assert(add.status === 200, `add owner ${add.status} ${JSON.stringify(add.body.error ?? '')}`);
     const drop = await json(`/v1/organisms/${second}/owners/${lead.name}`, { method: 'DELETE', headers: auth(carol.token) });
     assert(drop.status === 200, `remove owner ${drop.status} ${JSON.stringify(drop.body.error ?? '')}`);
     const st = await teamStatus(carol, second);
@@ -149,7 +149,7 @@ await test('t07 setup: an organism by Z, A0 its admin, C and D members, a worksp
     orgId = o.body.data.organism?.id ?? o.body.data.id;
     for (const who of [admin, carol, dave]) {
         const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(who.token), body: '{}' });
-        assert(j.status === 200 || j.status === 201, `join ${who.name}: ${j.status}`);
+        assert(j.status === 201, `join ${who.name}: ${j.status}`);
     }
     const ad = await json(`/v1/organisms/${orgId}/admins`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ target_ghii: admin.name }) });
     assert(ad.status === 200, `admin ${ad.status}`);
@@ -158,16 +158,16 @@ await test('t07 setup: an organism by Z, A0 its admin, C and D members, a worksp
     assert(w.status === 201, `workspace ${w.status} ${JSON.stringify(w.body.error ?? '')}`);
     wsId = w.body.data.ws ?? w.body.data.workspace?.id ?? w.body.data.id;
     const doc = await memoryWrite(lead, `organism.${orgId}.w.${wsId}.shared.notes.n1`, { title: 'n1', markdown: `neula${stamp} text` });
-    assert(doc.status === 201 || doc.status === 200, `doc ${doc.status}`);
+    assert(doc.status === 201, `doc ${doc.status}`);
     const g = await json(`/v1/organisms/${orgId}/workspace-access/grant`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ ws: wsId, grantee: dave.name, role: 'contributor' }) });
-    assert(g.status === 200 || g.status === 201, `grant ${g.status} ${JSON.stringify(g.body.error ?? '')}`);
+    assert(g.status === 200, `grant ${g.status} ${JSON.stringify(g.body.error ?? '')}`);
     const asCarol = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { headers: auth(carol.token) });
     assert(asCarol.body.data?.manifest == null, 'C may not read the workspace');
 });
 
 await test('t08 the admin stores a registry copy naming them the creator, then is demoted', async () => {
     const reg = await memoryWrite(admin, `organism.${orgId}.meta.workspaces`, { workspaces: [{ id: wsId, name: `Hallitus ${stamp}`, createdBy: admin.name }] });
-    assert(reg.status === 201 || reg.status === 200, `registry copy ${reg.status}`);
+    assert(reg.status === 201, `registry copy ${reg.status}`);
     const dem = await json(`/v1/organisms/${orgId}/admins/${admin.name}`, { method: 'DELETE', headers: auth(lead.token) });
     assert(dem.status === 200, `demote ${dem.status}`);
 });
@@ -177,8 +177,8 @@ await test('t09 the README stays through an owner change, a demotion and a remov
     const org3 = (o.body.data.organism?.id ?? o.body.data.id) as string;
     const rd = await json(`/v1/organisms/${org3}`, { method: 'PUT', headers: auth(lead.token), body: JSON.stringify({ readme: `Perustajan ohje ${stamp}` }) });
     assert(rd.status === 200, `readme ${rd.status} ${JSON.stringify(rd.body.error ?? '')}`);
-    for (const who of [dave, carol]) assert([200, 201].includes((await json(`/v1/organisms/${org3}/join`, { method: 'POST', headers: auth(who.token), body: '{}' })).status), `join ${who.name}`);
-    assert([200, 201].includes((await json(`/v1/organisms/${org3}/owners`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ ghii: dave.name }) })).status), 'dave an owner');
+    for (const who of [dave, carol]) assert((await json(`/v1/organisms/${org3}/join`, { method: 'POST', headers: auth(who.token), body: '{}' })).status === 201, `join ${who.name}`);
+    assert((await json(`/v1/organisms/${org3}/owners`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ ghii: dave.name }) })).status === 200, 'dave an owner');
     assert((await json(`/v1/organisms/${org3}/owners/${lead.name}`, { method: 'DELETE', headers: auth(dave.token) })).status === 200, 'the founder hands ownership on');
     assert((await json(`/v1/organisms/${org3}/admins/${lead.name}`, { method: 'DELETE', headers: auth(dave.token) })).status === 200, 'the founder demoted');
     const shown = await json(`/v1/organisms/${org3}`, { headers: auth(carol.token) });

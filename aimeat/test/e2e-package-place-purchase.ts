@@ -207,7 +207,7 @@ await test('R names S a seller; S prices and reviews both; R lists them with S a
         `entry: ${JSON.stringify(e)}`);
     // The listing only: the content is still served to a granted node alone.
     const exp = await R.json(`/v1/packages/${encodeURIComponent(kit)}/export`);
-    assert(exp.status === 404 || exp.status === 401 || exp.status === 403, `the content of a private package is not served to anyone: ${exp.status}`);
+    assert(exp.status === 404, `the content of a private package is not served to anyone: ${exp.status}`);
 });
 
 console.log('\nPhase 2 — P shows S\'s price; no sale before the seller\'s details');
@@ -276,10 +276,10 @@ console.log('\nPhase 4 — Install');
 let instanceId = '';
 await test('Bob pulls the bought package from R and installs it', async () => {
     const pull = await P.json('/v1/federation/packages/pull', { method: 'POST', headers: auth(bobToken), body: JSON.stringify({ group_id: kit, repository: true }) });
-    assert(pull.status === 201 || pull.status === 200, `pull: ${pull.status} ${JSON.stringify(pull.body)}`);
+    assert(pull.status === 201, `pull: ${pull.status} ${JSON.stringify(pull.body)}`);
     const local = `${kit.split('::')[0]}::${bob}`;
     const inst = await P.json(`/v1/packages/${encodeURIComponent(local)}/install`, { method: 'POST', headers: auth(bobToken), body: JSON.stringify({}) });
-    assert(inst.status === 201 || inst.status === 200, `install: ${inst.status} ${JSON.stringify(inst.body)}`);
+    assert(inst.status === 201, `install: ${inst.status} ${JSON.stringify(inst.body)}`);
     instanceId = inst.body.data.instance?.id ?? inst.body.data.id;
     const e = (await getApps()).find(p => p.group_id === kit);
     assert(e.state.instance_id === instanceId && e.state.update_available === false, `state: ${JSON.stringify(e.state)}`);

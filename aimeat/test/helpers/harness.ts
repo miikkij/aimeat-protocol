@@ -169,6 +169,20 @@ export function expectRefusal(res: { status: number; body: any }, status: number
 }
 
 /**
+ * Hold a memory write to the answer of what it did: 201 for a new record and 200 for a write over a record
+ * that stands. A new record is created and updated at the same moment; its version is 1, or a later one
+ * when a deleted record held the key. A helper that writes both ways cannot name one status, and a pair
+ * of statuses hides a change from one to the other.
+ */
+export function expectStored(res: { status: number; body: any }, what: string): void {
+    const d = res.body?.data;
+    const isNew = d?.version === 1 || (d?.version > 1 && d.created_at === d.updated_at);
+    if (typeof d?.version !== 'number' || res.status !== (isNew ? 201 : 200)) {
+        throw new Error(`${what}: expected 201 for a new record or 200 for a write over one, got ${res.status}: ${JSON.stringify(res.body?.error ?? d)?.slice(0, 300)}`);
+    }
+}
+
+/**
  * Hold a SECOND principal's refused read to the answer of a missing record: 404, so the refusal tells
  * it nothing of whether the record exists (memory reads since 2026-12-11, GET /v1/pub, file references).
  * Use it only for a refusal of another principal; a plain 404 also means "not there", so

@@ -80,7 +80,7 @@ await test('Non-operator is refused (403)', async () => {
 
 await test('Unauthenticated is refused', async () => {
     const res = await fetch(`${BASE}/v1/metrics`);
-    assert(res.status === 401 || res.status === 403, `expected 401/403, got ${res.status}`);
+    assert(res.status === 403, `expected 403, got ${res.status}`);
 });
 
 finish();

@@ -76,7 +76,7 @@ const MAIL_OK = 'Hi Alice, the November invoice is attached. Best regards, Bob';
         const S = String(Date.now()).slice(-6);
         // Alice's text goes to her own provider of type openai, which the node places in the US.
         const p = await put(alice.token, '/v1/ai/providers/my-openai', { title: 'My OpenAI', type: 'openai', capabilities: { text: { enabled: true, model: 'gpt-stub' } } });
-        assert(p.status === 200 || p.status === 201, `provider ${err(p)}`);
+        assert(p.status === 200, `provider ${err(p)}`);
         assert((await put(alice.token, '/v1/ai/providers/my-openai/key', { api_key: 'sk-openai-test-key' })).status === 200, 'provider key');
         // The owner's rules use only tested providers: the test is one call to the stub.
         const tested = await post(alice.token, '/v1/ai/providers/my-openai/test', {});

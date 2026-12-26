@@ -19,7 +19,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-member-visibility
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 async function mkOwner(label: string) {
     const name = `mvis${label}${Date.now()}`;
@@ -40,7 +40,7 @@ await test('Setup: creator + a joined member + an unrelated outsider on an open 
     const org = await json('/v1/organisms', { method: 'POST', headers: auth(creatorTok), body: JSON.stringify({ name: 'Vis Org', type: 'project', join_policy: 'open', visibility: 'public' }) });
     orgId = org.body.data.organism.id;
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(memberTok), body: JSON.stringify({}) });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+    assert(j.status === 201, `join ${j.status}`);
 });
 
 await test('1. DEFAULT tier (authenticated): ANON gets NO roster, but member_count + accountability survive', async () => {
@@ -167,7 +167,7 @@ await test('9. A PRIVATE organism is never listed to someone who is not in it (a
     assert((mine.body.data.organisms || []).some((o: any) => o.id === privateOrgId), 'the creator lists their own private organism');
 });
 
-await test('10. A signed-in outsider cannot change who sees the roster or the organism (403)', async () => {
+await test('10. A signed-in outsider cannot change who sees the roster (403) or a private organism (404)', async () => {
     // The tier is the creator's and the admins' to set. An outsider who could set it to 'public'
     // would undo every redaction above in one call.
     const r = await json(`/v1/organisms/${orgId}`, { method: 'PUT', headers: auth(outsiderTok), body: JSON.stringify({ member_visibility: 'public' }) });
@@ -178,7 +178,7 @@ await test('10. A signed-in outsider cannot change who sees the roster or the or
     const anonRoster = await json(`/v1/organisms/${orgId}/members`);
     assert(anonRoster.body.data.members_hidden === true, `the roster is world-readable after the refused PUTs: ${JSON.stringify(anonRoster.body.data)}`);
     const v = await json(`/v1/organisms/${privateOrgId}`, { method: 'PUT', headers: auth(outsiderTok), body: JSON.stringify({ visibility: 'public' }) });
-    assert(v.status === 403 || v.status === 404, `an outsider made the private organism public: ${v.status}`);
+    expectHiddenFromOther(v, `an outsider made the private organism public: ${v.status}`);
     const still = await json(`/v1/organisms/${privateOrgId}`);
     assert(still.status === 404, `the private organism became readable anonymously: ${still.status}`);
 });

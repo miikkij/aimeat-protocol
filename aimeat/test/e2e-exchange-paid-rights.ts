@@ -141,7 +141,7 @@ await test('t05 bob withdraws a table carol has a paid month of: she is told wha
     assert((await publish(SNOW, 'first')).status === 201, 'publish');
     const contract = await buyMonth(SNOW, await sell(SNOW, 3_000_000));
     // The buyer cannot take the seller's table down, nor can an agent of the seller without storage:write.
-    assert([403, 404].includes((await call(`/v1/datapackages/${bob.name}/${SNOW}`, carol.token, undefined, 'DELETE')).status), 'carol withdraws nothing');
+    assert((await call(`/v1/datapackages/${bob.name}/${SNOW}`, carol.token, undefined, 'DELETE')).status === 403, 'carol withdraws nothing');
     expectRefusal(await call(`/v1/datapackages/${bob.name}/${SNOW}`, writer.token, undefined, 'DELETE'), 403);
     assert((await call(`/v1/datapackages/${bob.name}/${SNOW}/rows/days`, carol.token)).status === 200, 'she still reads it');
     const gone = await call(`/v1/datapackages/${bob.name}/${SNOW}`, bob.token, undefined, 'DELETE');

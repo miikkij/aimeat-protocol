@@ -154,7 +154,7 @@ async function run(): Promise<void> {
         const grant = await approve(started, b.token);
         // The frame's own request carries no origin.
         const wrote = await call('/v1/memory', { token: grant.access_token, origin: 'null', body: { key: 'quiet.note', value: 'from the frame', visibility: 'private' } });
-        assert([200, 201].includes(wrote.status), `the app writes: ${show(wrote)}`);
+        assert(wrote.status === 201, `the app writes: ${show(wrote)}`);
         const read = await call('/v1/memory/quiet.note', { token: b.token });
         assert(read.status === 200 && JSON.stringify(read.body.data).includes('from the frame'), `B reads it: ${show(read)}`);
         const renewed = await renew(grant.refresh_token);
@@ -167,7 +167,7 @@ async function run(): Promise<void> {
     await test('its draft link opens the draft, never the published app, and the draft\'s token works on the draft side', async () => {
         const app = `${a.name}/${FILE}`;
         const save = await call(`/v1/apps/${app}/draft`, { method: 'PUT', token: a.token, body: { content: Buffer.from('<!doctype html><p>QUIET-DRAFT', 'utf8').toString('base64') } });
-        assert([200, 201].includes(save.status), `draft save: ${show(save)}`);
+        assert(save.status === 200, `draft save: ${show(save)}`);
         const link = new URL((await call(`/v1/apps/${app}/draft/preview-token`, { token: a.token, body: {} })).body.data.preview_url);
         assert(link.origin === SHARED, `the link is on the shared host: ${link.href}`);
         const draft = await onShared(link.pathname + link.search);
@@ -196,7 +196,7 @@ async function run(): Promise<void> {
         };
         const draftOf = async (name: string): Promise<string> => {
             const save = await call(`/v1/apps/${name}/draft`, { method: 'PUT', token: a.token, body: { name: 'Draft', content: Buffer.from('<!doctype html><p>A-DRAFT', 'utf8').toString('base64') } });
-            assert([200, 201].includes(save.status), `draft save ${name}: ${show(save)}`);
+            assert(save.status === 200, `draft save ${name}: ${show(save)}`);
             return new URL((await call(`/v1/apps/${name}/draft/preview-token`, { token: a.token, body: {} })).body.data.preview_url).origin;
         };
         assert((await asks(app, own, { bytes: 'unpublished' })).unpublished === true, 'a draft in the frame of the shared host');
@@ -226,13 +226,13 @@ async function run(): Promise<void> {
         const html = `<!doctype html><title>x</title><script>window.x="${MARK}"</script>`;
         const enc = (s: string) => Buffer.from(s, 'utf8').toString('base64');
         const mine = (path: string, body: unknown, method = 'POST') => call(path, { token: b.token, method, body });
-        const done = (r: Answer, what: string) => assert([200, 201].includes(r.status), `${what}: ${show(r)}`);
+        const done = (r: Answer, what: string, status = 201) => assert(r.status === status, `${what}: ${show(r)}`);
         for (const v of ['1', '2']) done(await mine('/v1/apps', { filename: 'theirs.html', name: 'Theirs', description: 'd', content: enc(html + v) }), `version ${v}`);
-        done(await mine('/v1/apps/theirs.html', { forkable: true, legal: { terms: { format: 'html', content: html } } }, 'PATCH'), 'terms');
+        done(await mine('/v1/apps/theirs.html', { forkable: true, legal: { terms: { format: 'html', content: html } } }, 'PATCH'), 'terms', 200);
         done(await call(`/v1/apps/${b.name}/theirs.html/fork`, { token: b.token, body: { new_filename: 'copy.html' } }), 'fork');
         const links: string[] = [];
         for (const f of ['theirs.html', 'only-draft.html']) {
-            done(await mine(`/v1/apps/${b.name}/${f}/draft`, { content: enc(html) }, 'PUT'), `draft of ${f}`);
+            done(await mine(`/v1/apps/${b.name}/${f}/draft`, { content: enc(html) }, 'PUT'), `draft of ${f}`, 200);
             const token = (await call(`/v1/apps/${b.name}/${f}/draft/preview-token`, { token: b.token, body: {} })).body.data.token as string;
             for (const at of [`/v1/apps/${b.name}/${f}`, `/${b.name}/${f}`]) links.push(...['', '&mode=inline', '&mode=frame'].map(m => `${at}?preview=${encodeURIComponent(token)}${m}`));
         }
@@ -245,7 +245,7 @@ async function run(): Promise<void> {
             pub.push(new URL(up.body.data.embed_url as string, BASE).pathname);
             assert((await hostRequest(BASE, pub.at(-1)!, `${APP_HOST}:${PORT}`)).body.includes(MARK), `${pub.at(-1)} is served, so the walk reads it`);
         }
-        done(await mine('/v1/portfolio/upload', { html }, 'PUT'), 'welcome page');
+        done(await mine('/v1/portfolio/upload', { html }, 'PUT'), 'welcome page', 200);
         const app = `/v1/apps/${b.name}`;
         const paths = [
             ...links, ...['theirs.html', 'copy.html'].flatMap(f => ['', '?mode=inline', '?mode=frame', '?version=1', '?version=1&mode=inline', '?download=1', '?mode=other'].map(q => `${app}/${f}${q}`)),

@@ -108,7 +108,7 @@ await test('R1. B reads none of A\'s link rows through a record of its own at A\
     const anon = await links(pa);
     assert(anon.status === 404, `control, anonymous: ${show(anon)}`);
     const c = await collide(B.token, pa);
-    assert(c.status === 201 || c.status === 200, `B's record: ${show(c)}`);
+    assert(c.status === 201, `B's record: ${show(c)}`);
     const r = await links(pa, B.token);
     assert(!descriptions(r).includes('A-private'), `B read A's row: ${show(r)}`);
 });
@@ -147,7 +147,7 @@ await test('R5. A links the target B used: 201, and A\'s own text is listed', as
 
 await test('R6. B\'s agent reads none of A\'s rows over MCP through a record of its own at the key', async () => {
     const c = await collide(agentB.token, pa);
-    assert(c.status === 201 || c.status === 200, `agent B's record: ${show(c)}`);
+    assert(c.status === 201, `agent B's record: ${show(c)}`);
     const s = await openSession(BASE, agentB.token, 'klo-b');
     const a = await callTool(s, 'aimeat_knowledge_links', { package_id: pa });
     assert(!a.isError, `the tool answered: ${a.text.slice(0, 300)}`);
@@ -156,7 +156,7 @@ await test('R6. B\'s agent reads none of A\'s rows over MCP through a record of 
 
 await test('R7. A public record of B\'s at the key does not stand in for A\'s own package', async () => {
     const c = await collide(B.token, pa, 'public');
-    assert(c.status === 201 || c.status === 200, `B's public record: ${show(c)}`);
+    assert(c.status === 200, `B's public record: ${show(c)}`);
     const own = await links(pa, A.token);
     assert(own.status === 200 && descriptions(own).includes('A-private'), `A's own rows: ${show(own)}`);
     assert(!descriptions(own).includes('B-text') && !descriptions(own).includes('B-inject'), `A's listing shows B's rows: ${show(own)}`);
@@ -260,7 +260,7 @@ await test('E3. Owner erasure removes the person\'s link rows, and a new account
 
     const D2 = await register(D.name);
     const c = await collide(D2.token, pd);
-    assert(c.status === 201 || c.status === 200, `the new account's record: ${show(c)}`);
+    assert(c.status === 201, `the new account's record: ${show(c)}`);
     const inherited = await links(pd, D2.token);
     assert(inherited.status === 200 && inherited.body.data.count === 0, `the new account inherited: ${show(inherited)}`);
 });
@@ -276,7 +276,7 @@ await test('D1. A later public record of another account at a public package\'s 
         body: JSON.stringify({ key: `packages/${pp}/manifest`, visibility: 'public', tags: ['knowledge-package'],
             value: { ...before.body.data.manifest, name: 'Decoy package', author_ghii: `${C.name}@${node}` } }),
     });
-    assert(decoy.status === 201 || decoy.status === 200, `C's public record: ${show(decoy)}`);
+    assert(decoy.status === 201, `C's public record: ${show(decoy)}`);
     for (const token of [undefined, A.token, B.token]) {
         const r = await json(`/v1/knowledge/${pp}`, { headers: token ? auth(token) : {} });
         assert(r.status === 200 && r.body.data?.manifest?.name === 'Public package', `the package answers as imported: ${show(r)}`);

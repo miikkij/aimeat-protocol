@@ -37,7 +37,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectStored, finish, test } from './helpers/harness.js';
 
 async function setupOwner(label: string) {
     const name = `pg${label}${Date.now()}`;
@@ -86,7 +86,7 @@ await test('Create organism + workspace with a versioned `note` space and a vers
         ],
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 });
 
 // ── Happy path: a real edit still versions ──
@@ -233,7 +233,7 @@ const publishAs = (m: Member, id: string) => json(`/v1/organisms/${orgId}/publis
 });
 const draftBy = async (m: Member, id: string, title: string) => {
     const r = await json('/v1/memory', { method: 'POST', headers: as(m), body: JSON.stringify({ key: `${root()}.shared.notes.${id}.draft`, value: { id, title }, visibility: 'private' }) });
-    assert(r.status === 201 || r.status === 200, `draft ${id} by ${m.name}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    expectStored(r, `draft ${id} by ${m.name}`);
 };
 const draftOwnedBy = async (m: Member, id: string): Promise<boolean> => {
     const r = await json(`/v1/memory?prefix=${encodeURIComponent(`${root()}.shared.notes.${id}.`)}`, { headers: as(m) });
@@ -244,11 +244,11 @@ await test('fixture: C (contributor), V (viewer), N (no grant) and D (admin) joi
     C = await setupOwner('c'); V = await setupOwner('v'); N = await setupOwner('n'); D = await setupOwner('d');
     for (const m of [C, V, N, D]) {
         const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: as(m), body: '{}' });
-        assert(j.status === 200 || j.status === 201, `join ${m.name}: ${j.status} ${JSON.stringify(j.body.error)}`);
+        assert(j.status === 201, `join ${m.name}: ${j.status} ${JSON.stringify(j.body.error)}`);
     }
     for (const [m, role] of [[C, 'contributor'], [V, 'viewer']] as const) {
         const g = await json(`/v1/organisms/${orgId}/workspace-access/grant`, { method: 'POST', headers: auth(), body: JSON.stringify({ ws: WS, grantee: m.name, role }) });
-        assert(g.status === 200 || g.status === 201, `grant ${role}: ${g.status} ${JSON.stringify(g.body.error)}`);
+        assert(g.status === 200, `grant ${role}: ${g.status} ${JSON.stringify(g.body.error)}`);
     }
     const p = await json(`/v1/organisms/${orgId}/admins`, { method: 'POST', headers: auth(), body: JSON.stringify({ target_ghii: D.name }) });
     assert(p.status === 200, `promote D: ${p.status} ${JSON.stringify(p.body.error)}`);

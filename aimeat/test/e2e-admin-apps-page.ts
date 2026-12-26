@@ -35,7 +35,7 @@ async function publish(token: string, filename: string, name: string, body: stri
             manifest: { name },
         }),
     });
-    assert(res.status === 200 || res.status === 201, `publish ${filename}: ${res.status}: ${JSON.stringify(res.body.error)}`);
+    assert(res.status === 201, `publish ${filename}: ${res.status}: ${JSON.stringify(res.body.error)}`);
     return res.body.data;
 }
 

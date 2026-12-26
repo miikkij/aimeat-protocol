@@ -111,7 +111,7 @@ await test('Publish a test app', async () => {
             description: 'E2E fixture app for subdomain mapping tests.',
         }),
     }));
-    assert(status === 201 || status === 200, `publish status ${status}: ${JSON.stringify(body)}`);
+    assert(status === 201, `publish status ${status}: ${JSON.stringify(body)}`);
 });
 
 // ─── Auth guards ───

@@ -84,10 +84,10 @@ await test('Setup: A with an agent, B a member with access, C outside, one recor
         { name: 'page', schemaRef: 'schema:page@1', namespace: 'shared.pages', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'document' },
     ] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
+    assert(mr.status === 201, `manifest ${mr.status}: ${JSON.stringify(mr.body.error)}`);
 
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(B.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+    assert(j.status === 201, `join ${j.status}`);
     const rq = await json(`/v1/organisms/${orgId}/workspace-access`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ ws: WS, message: 'files' }) });
     assert(rq.status === 201, `request ${rq.status}`);
     const ap = await json(`/v1/organisms/${orgId}/workspace-access/decision`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS, requester: B.name, decision: 'approve' }) });
@@ -126,7 +126,7 @@ await test('3. the agent links its OWNER\'s private file: it stays private', asy
 
 await test('4. the owner publishes that record: the owner\'s own file opens to the members', async () => {
     const p = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS, namespace: NS, id: `rec-${stamp}-2` }) });
-    assert(p.status === 200 || p.status === 201, `publish ${p.status}: ${JSON.stringify(p.body.error)}`);
+    assert(p.status === 200, `publish ${p.status}: ${JSON.stringify(p.body.error)}`);
     assert(await visibilityOf(A.token, OWNER_KEY) === 'workspace', `bound by the person's publish, got ${await visibilityOf(A.token, OWNER_KEY)}`);
     assert(await readAs(B.token, A.ghii, OWNER_KEY) === 200, 'the member reads it');
     assert(await readAs(C.token, A.ghii, OWNER_KEY) === 404, 'C is still refused');

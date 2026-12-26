@@ -118,13 +118,13 @@ await test('Setup: an organism with two labels, two products, and a signing requ
     assert(o.status === 201, `organism: ${show(o)}`);
     orgId = o.body.data.organism.id;
     const j = await call('POST', `/v1/organisms/${orgId}/join`, C.token, {});
-    assert(j.status === 200 || j.status === 201, `join: ${show(j)}`);
+    assert(j.status === 201, `join: ${show(j)}`);
     const space = (name: string, namespace: string) => ({ name, namespace, mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: `schema:${name}@1` });
     const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, A.token, { name: 'Labels', manifest: {
         manifestVersion: '1', name: 'Labels', kind: 'project',
         objectTypes: [space('signal', 'shared.signals'), space('open', 'shared.open')],
     } });
-    assert(w.status === 201 || w.status === 200, `workspace: ${show(w)}`);
+    assert(w.status === 201, `workspace: ${show(w)}`);
     ws = w.body.data.ws;
     const put = async (spaceName: string, ns: string, id: string, note: string) => {
         const d = await call('POST', `/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws, space: spaceName, id, value: { note } });
@@ -137,7 +137,7 @@ await test('Setup: an organism with two labels, two products, and a signing requ
     await put('signal', 'shared.signals', 's3', FIN);
     await put('open', 'shared.open', 'o1', OPEN);
     const priv = await call('POST', '/v1/memory', A.token, { key: PRIVATE_NOTE, value: { note: HR }, visibility: 'private' });
-    assert(priv.status === 200 || priv.status === 201, `A's private record: ${show(priv)}`);
+    assert(priv.status === 201, `A's private record: ${show(priv)}`);
 
     const on = await setMode('owner');
     assert(on.status === 200, `classification on: ${show(on)}`);

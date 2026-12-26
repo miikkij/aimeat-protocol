@@ -37,9 +37,9 @@ for (const [path, title] of [['/v1/changelog', 'Changelog: every change'], ['/v1
 // made-up token both get a refusal, never the template. (The pages above are public on purpose.)
 await test('GET /v1/site/template — refused without an operator session', async () => {
     const anon = await fetch(`${BASE}/v1/site/template`);
-    assert(anon.status === 401 || anon.status === 403, `anonymous: status ${anon.status}`);
+    assert(anon.status === 401, `anonymous: status ${anon.status}`);
     const bogus = await fetch(`${BASE}/v1/site/template`, { headers: { Authorization: 'Bearer not-a-token' } });
-    assert(bogus.status === 401 || bogus.status === 403, `bogus token: status ${bogus.status}`);
+    assert(bogus.status === 401, `bogus token: status ${bogus.status}`);
 });
 
 // The operator's template at `/` (2026-11-12). It was sent as stored, so a node whose front page is a

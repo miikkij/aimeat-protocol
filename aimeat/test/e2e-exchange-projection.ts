@@ -183,7 +183,7 @@ let offeringId = '';
 
 await test('Flagging a tool `exchange: true` in the manifest lists it — with NO listing call', async () => {
   const w = await writeManifest(provider.token, [tool()]);
-  assert(w.status === 200 || w.status === 201, `write manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  assert(w.status === 201, `write manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
   const mine = forTool(await myOfferings(provider.token), 'brief');
   assert(mine.length === 1, `exactly one listing appeared, got ${mine.length}`);
   const o = mine[0];
@@ -195,7 +195,7 @@ await test('Flagging a tool `exchange: true` in the manifest lists it — with N
 
 await test('Repricing in the manifest updates the SAME listing — no rival card', async () => {
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 11 })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const mine = forTool(await myOfferings(provider.token), 'brief');
   assert(mine.length === 1, `still exactly one listing, got ${mine.length}`);
   assert(mine[0].offeringId === offeringId, `same offeringId (${offeringId}), got ${mine[0].offeringId}`);
@@ -204,7 +204,7 @@ await test('Repricing in the manifest updates the SAME listing — no rival card
 
 await test('Editing the description/title flows to the listing (labels never go stale)', async () => {
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 11, description: 'Full Finnish company brief' })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const mine = forTool(await myOfferings(provider.token), 'brief');
   assert(mine[0].description === 'Full Finnish company brief', `description followed: ${mine[0].description}`);
 });
@@ -221,7 +221,7 @@ await test('COMBINED PRICE: money + morsels declared together = ONE listing, mor
   // product. This used to project TWO purchasable listings, so a buyer could take the morsel side
   // and pay the provider nothing at all — for a second product nobody ever declared.
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 11 }), paidTool()]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  assert(w.status === 200, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
   const mine = forTool(await myOfferings(provider.token), 'paid');
   assert(mine.length === 1, `one listing, not one per unit, got ${mine.length}: ${JSON.stringify(mine.map(o => `${o.unit}/${o.currency}`))}`);
   assert(mine[0].unit === 'money' && mine[0].currency === 'EUR' && mine[0].basePrice === 20_000,
@@ -254,7 +254,7 @@ await test('EUR + USD on one tool → one listing per currency, all sharing the 
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 11 }), paidTool({
     pricesMoney: [{ amount: 20_000, currency: 'EUR' }, { amount: 25_000, currency: 'USD' }],
   })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const mine = forTool(await myOfferings(provider.token), 'paid');
   assert(mine.length === 2, `EUR + USD = 2 listings and NO morsel rival, got ${mine.length}: ${JSON.stringify(mine.map(o => `${o.unit}/${o.currency}`))}`);
   const eur = mine.find(o => o.currency === 'EUR'), usd = mine.find(o => o.currency === 'USD');
@@ -470,7 +470,7 @@ await test('NO DOUBLE CHARGE: the app-tool endpoint charges once, not once per d
 
 await test('INVARIANT: repricing the source does NOT change an existing contract', async () => {
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 99 })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const listed = forTool(await myOfferings(provider.token), 'brief').find(onPacingRail);
   assertPacingRail(listed, 99, 'basePrice', 'the market shows the new pacing');
   const mine = await json('/v1/exchange/entitlements', { headers: auth(consumer.token) });
@@ -486,7 +486,7 @@ await test('INVARIANT: a schema change mints a new interface version but keeps t
     tollMorsels: 99,
     outputSchema: { type: 'object', properties: { echo: {}, caller: { type: 'string' }, extra: { type: 'string' } } },
   })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const listed = forTool(await myOfferings(provider.token), 'brief').filter(onPacingRail);
   assert(listed.length === 1, `still one morsel listing after a schema change, got ${listed.length}`);
   assert(listed[0].offeringId === offeringId, 'the listing is re-pointed, not replaced');
@@ -504,7 +504,7 @@ await test('A projected listing cannot be hand-delisted → 409 SOURCE_MANAGED (
 
 await test('Turning `exchange` off in the manifest removes every listing for that tool', async () => {
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 99, exchange: false })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const mine = forTool(await myOfferings(provider.token), 'brief');
   assert(mine.length === 0, `no listings remain, got ${mine.length}`);
 });
@@ -518,7 +518,7 @@ await test('…and the consumer\'s contract SURVIVES the delisting (a listing is
 
 await test('Re-flagging revives the SAME listing id rather than minting a duplicate', async () => {
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 99 })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const mine = forTool(await myOfferings(provider.token), 'brief').filter(onPacingRail);
   assert(mine.length === 1 && mine[0].offeringId === offeringId, `revived ${offeringId}, got ${JSON.stringify(mine.map(o => o.offeringId))}`);
 });
@@ -530,7 +530,7 @@ await test('Migration: a hand-authored listing is adopted (flag set at the sourc
     tool({ tollMorsels: 99 }),
     { name: 'legacy', description: 'listed by hand', action_id: capId, inputSchema: IN_SCHEMA, outputSchema: OUT_SCHEMA, tollMorsels: 5 },
   ]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const listed = await json('/v1/exchange/offerings', {
     method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ kind: 'app-tool', app_id: APP_ID, tool: 'legacy', usage_terms: TERMS }),
@@ -564,7 +564,7 @@ await test('A tool flagged but missing its schemas is skipped with a reason, nev
     tool({ tollMorsels: 99 }),
     { name: 'noschema', action_id: capId, tollMorsels: 4, exchange: true },
   ]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const r = await json('/v1/exchange/reconcile', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ dry_run: true }) });
   const skipped = (r.body.data.changes as any[]).filter(c => c.action === 'skipped' && c.label.endsWith('/noschema'));
   assert(skipped.length === 1 && skipped[0].reason === 'SCHEMA_REQUIRED', `skipped with a reason: ${JSON.stringify(r.body.data.changes)}`);
@@ -581,7 +581,7 @@ await test('App-level ODPS defaults are inherited by every tool of that app', as
     },
     provenance: { source: 'PRH open register', legalBasis: 'Public register' },
   });
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const listing = forTool(await myOfferings(provider.token), 'brief')[0];
   assert(listing, 'the tool is listed');
   assert(listing.odps?.dataHolder?.legalName === 'Overscale Solutions Oy', `app defaults inherited: ${JSON.stringify(listing.odps)}`);
@@ -602,7 +602,7 @@ await test('A tool overrides the app default field by field, keeping the rest', 
     odps: { dataHolder: { legalName: 'Overscale Solutions Oy' }, brandSlogan: 'Know your counterparty' },
     provenance: { source: 'PRH open register', legalBasis: 'Public register' },
   });
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const listing = forTool(await myOfferings(provider.token), 'brief')[0];
   assert(listing.odps?.valueProposition?.startsWith('Verified'), `tool field applied: ${JSON.stringify(listing.odps)}`);
   assert(listing.odps?.dataHolder?.legalName === 'Overscale Solutions Oy', 'app default still inherited');
@@ -618,7 +618,7 @@ await test('Editing the ODPS descriptor changes the listing without touching the
     name: 'brief',
     odps: { valueProposition: 'Company identity, verified against the register.', productType: 'derived data' },
   })], { odps: { dataHolder: { legalName: 'Overscale Solutions Oy' } } });
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const after = forTool(await myOfferings(provider.token), 'brief')[0];
   assert(after.offeringId === before.offeringId, 'the same listing is updated, not a rival one');
   assert(after.toll_morsels === before.toll_morsels && after.toll_morsels > 0 && after.basePrice === before.basePrice,
@@ -647,7 +647,7 @@ await test('An EXTENSION ACTION carries its own ODPS descriptor from the manifes
     method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ manifest: m, scripts: { echo: 'export default async function(ctx, input){ return { echo: input }; }' } }),
   });
-  assert(ins.status === 201 || ins.status === 200, `install ${ins.status}: ${JSON.stringify(ins.body?.error)}`);
+  assert(ins.status === 201, `install ${ins.status}: ${JSON.stringify(ins.body?.error)}`);
   await json(`/v1/extensions/${EXT2}/activate`, { method: 'POST', headers: auth(provider.token) });
   const listing = (await myOfferings(provider.token)).find((o: any) => o.ext === EXT2 && o.action === 'search');
   assert(listing, 'the flagged action is listed');
@@ -865,7 +865,7 @@ await test('Adopting a hand-authored listing never erases an attestation its sou
     method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ manifest: m3, scripts: { echo: 'export default async function(ctx, input){ return { echo: input }; }' } }),
   });
-  assert(i3.status === 201 || i3.status === 200, `install ${i3.status}: ${JSON.stringify(i3.body?.error)}`);
+  assert(i3.status === 201, `install ${i3.status}: ${JSON.stringify(i3.body?.error)}`);
   await json(`/v1/extensions/${EXT3}/activate`, { method: 'POST', headers: auth(provider.token) });
   const acted = await json('/v1/exchange/offerings', {
     method: 'POST', headers: auth(provider.token),
@@ -968,7 +968,7 @@ await test('PUT offers refuses ODPS_FIELD_TOO_LONG before the write, and another
 
 await test('An unbound tool with a named agent lists as AGENT-WORK carrying its taskSpec', async () => {
   const w = await writeTaskManifest(provider.token, [unbound()]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  assert(w.status === 201, `write ${w.status}: ${JSON.stringify(w.body?.error)}`);
   const mine = await taskListings(provider.token, 'digest');
   assert(mine.length === 1, `exactly one agent-work listing, got ${mine.length}`);
   const o = mine[0];
@@ -991,14 +991,14 @@ await test('The listing is RUNNABLE: a consumer contracts and starts work on the
     method: 'POST', headers: auth(consumer.token),
     body: JSON.stringify({ offering_id: o.offeringId, input: { businessId: '3323553-5' } }),
   });
-  assert(started.status === 200 || started.status === 201, `start work ${started.status}: ${JSON.stringify(started.body?.error)}`);
+  assert(started.status === 201, `start work ${started.status}: ${JSON.stringify(started.body?.error)}`);
   const w = JSON.stringify(started.body.data);
   assert(w.includes(AGENT), `the work went to the manifest agent: ${w.slice(0, 240)}`);
 });
 
 await test('An unbound tool with NO agent is skipped, not listed, because nobody could deliver it', async () => {
   const w = await writeTaskManifest(provider.token, [unbound({ name: 'orphan', agent: undefined })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const mine = (await myOfferings(provider.token)).filter(o => o.action === 'orphan' && o.state === 'listed');
   assert(mine.length === 0, `no listing for an unassigned task tool, got ${mine.length}`);
   const dry = await json('/v1/exchange/reconcile', {
@@ -1012,7 +1012,7 @@ await test('An unbound tool with NO agent is skipped, not listed, because nobody
 
 await test('An unbound tool naming an agent that does not exist is skipped, a listing must not lie', async () => {
   const w = await writeTaskManifest(provider.token, [unbound({ name: 'ghost', agent: 'nobody-here-at-all' })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const mine = (await myOfferings(provider.token)).filter(o => o.action === 'ghost' && o.state === 'listed');
   assert(mine.length === 0, `no listing for a phantom assignee, got ${mine.length}`);
 });
@@ -1039,7 +1039,7 @@ await test('The task-shape listing is retirable BY ITS OWN APP: a scoped reconci
 
 await test('Delisting still works from the source: dropping the flag removes the agent-work card', async () => {
   const w = await writeTaskManifest(provider.token, [unbound({ exchange: false })]);
-  assert(w.status === 200 || w.status === 201, `write ${w.status}`);
+  assert(w.status === 200, `write ${w.status}`);
   const live = (await taskListings(provider.token, 'digest')).filter(o => o.state === 'listed');
   assert(live.length === 0, `the card came off the market, still listed: ${live.length}`);
 });

@@ -190,7 +190,7 @@ try {
     assert(unsigned.status === 401 && unsigned.body?.error?.code === 'INVALID_SIGNATURE', `a download with a credential the hub did not sign: ${unsigned.status} ${JSON.stringify(unsigned.body?.error)}`);
 
     const block = await B.json(`/v1/messages/contacts/${encodeURIComponent(ghii(A))}/block`, { method: 'POST', headers: auth(B.operator.token), body: '{}' });
-    assert(block.status === 200 || block.status === 201, `B blocks A: ${block.status} ${JSON.stringify(block.body).slice(0, 200)}`);
+    assert(block.status === 200, `B blocks A: ${block.status} ${JSON.stringify(block.body).slice(0, 200)}`);
     const third = await send(A, B, 'after the block');
     await until(() => sentCopy(A, third), x => x?.status === 'undeliverable', 'A\'s copy after the block is undeliverable');
   });

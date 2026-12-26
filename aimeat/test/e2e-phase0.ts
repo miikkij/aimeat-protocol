@@ -145,7 +145,7 @@ await test('GET /v1/memory/:key/schema \u2192 read back the schema', async () =>
     assert(body.data.schema.required.includes('name'), 'required contains name');
 });
 
-await test('POST /v1/memory \u2192 write valid data matching schema \u2192 200', async () => {
+await test('POST /v1/memory \u2192 write valid data matching schema \u2192 201', async () => {
     const { status, body } = await json('/v1/memory', agentAuthed({
         method: 'POST',
         body: JSON.stringify({
@@ -155,11 +155,11 @@ await test('POST /v1/memory \u2192 write valid data matching schema \u2192 200',
             ttl_hours: 1,
         }),
     }));
-    assert(status === 200 || status === 201, `status ${status}: ${JSON.stringify(body)}`);
+    assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.ok === true, 'ok');
 });
 
-await test('POST /v1/memory \u2192 write invalid data violating schema \u2192 400', async () => {
+await test('POST /v1/memory \u2192 write invalid data violating schema \u2192 422', async () => {
     const { status, body } = await json('/v1/memory', agentAuthed({
         method: 'POST',
         body: JSON.stringify({
@@ -169,7 +169,7 @@ await test('POST /v1/memory \u2192 write invalid data violating schema \u2192 40
             ttl_hours: 1,
         }),
     }));
-    assert(status === 400 || status === 422, `expected 400 or 422, got ${status}: ${JSON.stringify(body)}`);
+    assert(status === 422, `expected 422, got ${status}: ${JSON.stringify(body)}`);
     assert(body.ok === false, 'ok is false');
 });
 

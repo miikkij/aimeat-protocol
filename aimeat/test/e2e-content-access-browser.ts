@@ -127,9 +127,9 @@ async function main() {
             assert(t.status === 401, `a stranger's ticket: ${t.status}`);
             const v = await fetch(`${BASE}/v1/events/visitor-ticket`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
             assert(v.status === 401, `a stranger's visitor ticket: ${v.status}`);
-            for (const path of ['/v1/events?ticket=forged', '/v1/events']) {
+            for (const [path, status] of [['/v1/events?ticket=forged', 401], ['/v1/events', 400]] as const) {
                 const r = await browser(path, 'text/event-stream');
-                assert(!r.ct.includes('event-stream') && (r.status === 401 || r.status === 400), `${path}: ${r.status} ${r.ct}`);
+                assert(!r.ct.includes('event-stream') && r.status === status, `${path}: ${r.status} ${r.ct}`);
             }
         });
 
@@ -327,7 +327,7 @@ async function main() {
             const other = (await registerOwner(BASE, `brwfile${Date.now() % 100000}`)).token;
             const read = await fetch(`${BASE}${fileAddress}?mode=handle`, { headers: { Authorization: `Bearer ${other}` } });
             const body = await read.text();
-            assert((read.status === 403 || read.status === 404) && !body.includes('download_url'), `another account got a handle: ${read.status}`);
+            assert((read.status === 404) && !body.includes('download_url'), `another account got a handle: ${read.status}`);
         });
     } finally {
         server.kill('SIGTERM');

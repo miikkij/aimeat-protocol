@@ -69,7 +69,7 @@ const invited = await json(`/v1/organisms/${orgId}/members`, {
   method: 'POST', headers: authed(heidi.token),
   body: JSON.stringify({ ghii: anne.owner, role: 'member' }),
 });
-assert(invited.status === 200 || invited.status === 201,
+assert(invited.status === 201,
   `adding the colleague failed: ${invited.status} ${JSON.stringify(invited.body)}`);
 
 const slug = `firma${Date.now().toString(36).slice(-6)}`;
@@ -278,7 +278,7 @@ await test('11. a member removed from the organism stops being able to send', as
   const removed = await json(`/v1/organisms/${orgId}/members/${encodeURIComponent(anne.owner)}`, {
     method: 'DELETE', headers: authed(heidi.token),
   });
-  assert(removed.status === 200 || removed.status === 204,
+  assert(removed.status === 200,
     `removing the member failed: ${removed.status} ${JSON.stringify(removed.body)}`);
 
   const list = await json('/v1/companies/sendable', { headers: authed(anne.token) });

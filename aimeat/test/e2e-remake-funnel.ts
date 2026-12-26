@@ -133,7 +133,7 @@ await test('An account can be marked legacy (what an existing account looks like
             visibility: 'private',
         }),
     }));
-    assert(w.status === 201 || w.status === 200, `write legacy marker: ${w.status} ${JSON.stringify(w.body)}`);
+    assert(w.status === 200, `write legacy marker: ${w.status} ${JSON.stringify(w.body)}`);
     const v = await readTrack(tokenLegacy);
     assert(v?.track === 'legacy', `expected legacy, got ${JSON.stringify(v)}`);
 });

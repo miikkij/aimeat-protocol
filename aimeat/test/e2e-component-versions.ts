@@ -139,7 +139,7 @@ await test('a cortex keeps 1.0.0 and 1.1.0; the bare lib is the latest (no-cache
 await test('an app that pins a version shows the pin in the dependency map', async () => {
     const html = `<!DOCTYPE html><html><head><script src="/v1/cortex/${CORTEX}@1.0.0/libs/v.js"></script></head><body><script>fetch('/v1/ext/${EXT}@1.0.0/hello',{method:'POST'})</script></body></html>`;
     const pub = await json('/v1/apps', auth(token, { method: 'POST', body: JSON.stringify({ filename: APP, content: b64(html), name: 'Ver app', description: 'pins', category: 'utility' }) }));
-    assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
     const { body } = await json(`/v1/dependencies?app=${owner}/${APP}`, auth(token));
     const cx = body.data.requires.cortex.find((c: any) => c.name === CORTEX);
     const ex = body.data.requires.extensions.find((e: any) => e.name === EXT);

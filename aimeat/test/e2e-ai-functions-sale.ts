@@ -244,7 +244,7 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
 
         await test('4b. Bob cannot change the price of alice\'s function', async () => {
             const r = await put(bob.token, `/v1/capabilities/${q(ref)}`, { function: fnOf(NAME, { ...SOLD, version: '1.0.1', sale: { price: 0.000001 } }) });
-            assert(r.status === 403 || r.status === 404, `another owner changed the sale: ${err(r)}`);
+            assert(r.status === 403, `another owner changed the sale: ${err(r)}`);
             const o = await offeringOf(bob.token);
             assert(Number(o.basePrice ?? o.base_price) === PRICE_MICRO, 'the price moved');
         });
@@ -267,7 +267,7 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
             assert(o && Number(o.basePrice ?? o.base_price) === 50_000, `the new listing ${JSON.stringify(o).slice(0, 300)}`);
             const spentBefore = Number((await contractOf(bob)).budget.spent_units);
             const old = await invoke(bob.token, ref, { input: { text: 'old contract' } });
-            assert(old.status === 402 || old.status === 403, `the old contract bought a run of the new function: ${err(old)}`);
+            assert(old.status === 402, `the old contract bought a run of the new function: ${err(old)}`);
             assert(Number((await contractOf(bob)).budget.spent_units) === spentBefore, 'the old contract was drawn');
             const acc = await post(bob.token, '/v1/exchange/entitlements', { offering_id: o.offeringId ?? o.offering_id, cap_units: 1_000_000 });
             assert(acc.status === 201, `accept again ${err(acc)}`);

@@ -121,7 +121,7 @@ await test('?agent= is authorized: another owner cannot read this agent\'s priva
     // and this file already holds tokenB and agentGaii, so it was one call from catching it.
     const { status, body } = await json(
         `/v1/memory/${encodeURIComponent(HELLO_KEY)}?agent=${encodeURIComponent(agentGaii)}`, auth(tokenB));
-    assert(status === 403 || status === 404,
+    assert(status === 403,
         `another owner read the agent's private key: ${status} ${JSON.stringify(body?.data ?? body?.error)}`);
     assert(body?.data?.value === undefined, `and the value came back with it: ${JSON.stringify(body?.data?.value)}`);
 });
@@ -131,7 +131,7 @@ await test('?agent= naming an agent that does not exist is refused, not resolved
     // gate above is protecting, one step earlier.
     const { status, body } = await json(
         `/v1/memory/${encodeURIComponent(HELLO_KEY)}?agent=${encodeURIComponent('nosuch#nobody@' + NODE_ID)}`, auth(tokenA));
-    assert(status === 403 || status === 404, `an unknown agent id resolved to something: ${status}`);
+    assert(status === 403, `an unknown agent id resolved to something: ${status}`);
     assert(body?.data?.value === undefined, `and returned a value: ${JSON.stringify(body?.data?.value)}`);
 });
 

@@ -43,7 +43,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { onSurface, ON_CLI } from './helpers/surface.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const authed = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64');
@@ -266,7 +266,7 @@ await test('13b. aimeat_package_compose_set without dry_run stores the set; REST
     const rest = await json(`/v1/packages/${encodeURIComponent(setId)}`, { headers: authed(author.token) });
     assert(rest.status === 200 && JSON.stringify(rest.body.data).includes(APP_FILE), `the author's REST read of the set: ${rest.status} ${JSON.stringify(rest.body?.data ?? rest.body?.error).slice(0, 300)}`);
     const peek = await json(`/v1/packages/${encodeURIComponent(setId)}`, { headers: authed(stranger.token) });
-    assert(peek.status === 404 || peek.status === 403, `a stranger reads the private set: ${peek.status}`);
+    expectHiddenFromOther(peek, `a stranger reads the private set: ${peek.status}`);
 });
 
 await test('14. aimeat_package_check_updates and aimeat_package_repository answer a node that exchanges no packages', async () => {

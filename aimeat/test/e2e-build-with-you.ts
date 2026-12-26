@@ -224,7 +224,7 @@ try {
 
     await test('a memory write names its key as the target, so the home can tell its bookkeeping from what the person saved', async () => {
         const write = await json('/v1/memory', bearer(customerToken, { method: 'POST', body: JSON.stringify({ key: 'home.visits', value: { count: 1 }, visibility: 'private' }) }));
-        assert(write.status === 200 || write.status === 201, `write ${write.status} ${write.text}`);
+        assert(write.status === 201, `write ${write.status} ${write.text}`);
         const trail = await json('/v1/build-with-you/trail?limit=20', bearer(customerToken));
         const entry = (trail.body.data.entries as any[]).find((e) => e.code === 'POST /v1/memory');
         assert(entry?.target === 'home.visits', `entry ${JSON.stringify(entry)}`);
@@ -260,7 +260,7 @@ try {
     await test('the owner routes refuse a caller with no account, and an agent without the permission', async () => {
         for (const [method, path] of [['GET', '/v1/build-with-you/request'], ['POST', '/v1/build-with-you/request'], ['GET', '/v1/build-with-you/trail']] as const) {
             const r = await json(path, { method, ...(method === 'POST' ? { body: JSON.stringify(spec) } : {}) });
-            assert(r.status === 401 || r.status === 403, `${method} ${path} with no account: ${r.status}`);
+            assert(r.status === 401, `${method} ${path} with no account: ${r.status}`);
         }
         const reader = await makeAgent(BASE, { name: customerName, token: customerToken }, ['memory:read'], `bwyreader${stamp}`);
         const post = await json('/v1/build-with-you/request', bearer(reader.token, { method: 'POST', body: JSON.stringify(spec) }));

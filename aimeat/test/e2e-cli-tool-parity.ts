@@ -32,7 +32,7 @@
  *   2026-12-14 — Claims 9 to 11, from the differences the CLI/MCP parity suite listed.
  *   2026-12-14 — Initial, with the fixes of the seven tools.
  */
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
@@ -205,7 +205,7 @@ await test('9. app_publish without content: the CLI gets the upload address, the
     assert(r.ok === true && typeof r.data?.upload_url === 'string', `the upload address: ${JSON.stringify(r).slice(0, 300)}`);
     const html = `<!DOCTYPE html><html><head><title>${marker}</title></head><body><p>${marker}</p></body></html>`;
     const put = await fetch(r.data.upload_url, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: html });
-    assert(put.status === 200 || put.status === 201, `the PUT publishes: ${put.status} ${(await put.text()).slice(0, 300)}`);
+    assert(put.status === 200, `the PUT publishes: ${put.status} ${(await put.text()).slice(0, 300)}`);
     const back = await fetch(`${BASE}/v1/apps/${encodeURIComponent(op.name)}/${filename}`, { headers: { Authorization: `Bearer ${op.token}` } });
     assert(back.status === 200 && (await back.text()).includes(marker), `the app is live with the uploaded file: ${back.status}`);
 });
@@ -260,7 +260,7 @@ await test('10b. a skill uploaded through an app grant\'s address waits for the 
         const upBody = await up.json() as any;
         assert(up.status === 202 && upBody.publish_request && upBody.skill?.visibility !== 'public', `the upload files a request and keeps the skill from public: ${up.status} ${JSON.stringify(upBody).slice(0, 300)}`);
         const anon = await json(`/v1/skills/${byApp}?scope=user&owner=${encodeURIComponent(buyer.name)}`);
-        assert(anon.status === 403 || anon.status === 404, `nobody else reads it before the owner approves: ${anon.status}`);
+        expectHiddenFromOther(anon, `nobody else reads it before the owner approves: ${anon.status}`);
         // The owner in person is not asked, by upload as inline.
         const mine = `owner-zip-${STAMP}`;
         const own = await json('/v1/skills', auth(buyer.token, { method: 'POST', body: JSON.stringify({ mode: 'presigned', visibility: 'public' }) }));

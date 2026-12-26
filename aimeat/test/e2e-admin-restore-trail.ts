@@ -71,7 +71,7 @@ await test('Setup: classification on; alice\'s agent keeps a record; the operato
     await takeOffAudienceCaps(BASE, op.token);
     bot = await makeAgent(BASE, alice, ['*'], `rstbot${stamp % 100000}`);
     const w = await call('POST', '/v1/memory', bot.token, { key: KEY, value: { note: 'before the restore' }, visibility: 'private' });
-    assert(w.status === 201 || w.status === 200, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
     opAgent = await makeAgent(BASE, op, ['*', 'operator:admin'], `rstop${stamp % 100000}`);
     const c = await call('PATCH', `/v1/agents/${opAgent.name}/clearance`, op.token, { clearance: 'sisainen' });
     assert(c.status === 200, `clearance: ${c.status} ${JSON.stringify(c.body?.error)}`);

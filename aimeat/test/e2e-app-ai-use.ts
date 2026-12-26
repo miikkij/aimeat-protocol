@@ -23,7 +23,7 @@
  *   v1.0.0 -- 2026-10-09 -- Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const ownerAName = `aiusea${Date.now() % 100000}`;
 const ownerBName = `aiuseb${Date.now() % 100000}`;
@@ -50,7 +50,7 @@ async function publish(file: string, extra: Record<string, unknown> = {}) {
         method: 'POST',
         body: JSON.stringify({ filename: file, content: b64(HTML), name: 'AI Use App', description: 'an app with tools', category: 'utility', ...extra }),
     }));
-    assert(r.status === 201 || r.status === 200, `publish ${file} ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `publish ${file} ${r.status}: ${JSON.stringify(r.body)}`);
     return r;
 }
 
@@ -61,7 +61,7 @@ async function saveTools(file: string, visibility: string) {
     const r = await json('/v1/memory', auth(aToken, {
         method: 'POST', body: JSON.stringify({ key: `apps.${file}.tools`, visibility, value: { version: 1, tools: [TOOL] } }),
     }));
-    assert(r.status === 200 || r.status === 201, `tool manifest ${file} ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 201, `tool manifest ${file} ${r.status}: ${JSON.stringify(r.body)}`);
 }
 
 const skillMd = (name: string, binding: string) => `---
@@ -144,7 +144,7 @@ await test('A manifest another account planted with a binding to this app does n
                 publishedBy: ownerBName, createdAt: now, updatedAt: now, binding: `app:${ownerAName}/${FILE}` },
         }),
     }));
-    assert(planted.status === 200 || planted.status === 201, `plant ${planted.status}`);
+    assert(planted.status === 201, `plant ${planted.status}`);
     assert((await served(FILE)).includes('Skills: 1'), 'the planted skill counted');
 });
 
@@ -203,10 +203,10 @@ await test('A public skill\'s text reads without sign-in; an owner-only skill\'s
     }));
     assert(priv.status === 201, `private publish ${priv.status}`);
     const hidden = await json(`/v1/skills/ai-use-private?scope=user&owner=${ownerAName}`);
-    assert(hidden.status === 403 || hidden.status === 404, `owner-only skill answered ${hidden.status}`);
+    expectHiddenFromOther(hidden, `owner-only skill answered ${hidden.status}`);
     assert(!JSON.stringify(hidden.body).includes('press Look up'), 'owner-only text leaked');
     const zip = await fetch(`${BASE}/v1/skills/ai-use-private/zip?scope=user&owner=${ownerAName}`);
-    assert(zip.status === 403 || zip.status === 404, `owner-only ZIP answered ${zip.status}`);
+    expectHiddenFromOther(zip, `owner-only ZIP answered ${zip.status}`);
 });
 
 await test('The guide page address serves the page shell', async () => {

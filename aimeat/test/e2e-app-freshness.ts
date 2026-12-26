@@ -111,7 +111,7 @@ const page = (filename: string, word: string) => [
         assert(s.status === 201 && (s.body.data.skill.toolFieldIssues ?? []).length === 0, `the skill matches at publish: ${s.status} ${JSON.stringify(s.body?.data?.skill?.toolFieldIssues ?? s.body?.error)}`);
         assert(!items(await freshness()).some(b => b.item === 'bound_skill'), 'a matching skill is not behind');
         const changed = await tools('name');
-        assert(changed.status === 200 || changed.status === 201, `tools change: ${changed.status} ${JSON.stringify(changed.body?.error)}`);
+        assert(changed.status === 201, `tools change: ${changed.status} ${JSON.stringify(changed.body?.error)}`);
         const r = await freshness();
         const skill = (r.body.data.bound_skills ?? [])[0];
         assert(skill && skill.tool_field_issues.length === 1 && skill.tool_field_issues[0].field === 'title', `the broken call is named: ${JSON.stringify(r.body.data.bound_skills)}`);

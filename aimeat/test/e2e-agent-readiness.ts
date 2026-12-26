@@ -27,16 +27,8 @@
 import { readFileSync } from 'node:fs';
 import { PUBLIC_PAGES, sitemapPages, mirroredPages } from '../src/data/public-pages.js';
 import { assert, BASE, finish, test } from './helpers/harness.js';
-
-async function text(path: string, headers: Record<string, string> = {}) {
-    const res = await fetch(`${BASE}${path}`, { headers });
-    return { status: res.status, ct: res.headers.get('content-type') ?? '', body: await res.text() };
-}
-
-/** Every <loc> in a sitemap, in document order. */
-function locs(xml: string): string[] {
-    return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-}
+import { registerOwner, setupOperator } from './helpers/owner-login.js';
+import { locs, text } from './helpers/page-text.js';
 
 (async () => {
     console.log('\n🔎 Agent readiness — discovery documents\n');
@@ -79,8 +71,8 @@ function locs(xml: string): string[] {
     await test('every sitemap URL is served as HTML', async () => {
         for (const u of locs(map.body)) {
             const r = await text(new URL(u).pathname, { Accept: 'text/html' });
-            assert(r.status === 200 || r.status === 302, `${u} → ${r.status}`);
-            if (r.status === 200) assert(r.ct.includes('text/html'), `${u} → content-type ${r.ct}`);
+            assert(r.status === 200, `${u} → ${r.status}`);
+            assert(r.ct.includes('text/html'), `${u} → content-type ${r.ct}`);
         }
     });
 
@@ -760,8 +752,18 @@ function locs(xml: string): string[] {
     await test('the surfaces the node does not advertise refuse an anonymous reader', async () => {
         for (const p of ['/v1/admin/config', '/v1/admin/stats', '/v1/memory', '/v1/agents']) {
             const r = await text(p);
-            assert(r.status === 401 || r.status === 403,
-                `${p} → ${r.status}, expected 401 or 403 for an unauthenticated reader`);
+            assert(r.status === 401,
+                `${p} → ${r.status}, expected 401 for an unauthenticated reader`);
+        }
+    });
+
+    await test('the admin surfaces refuse a signed-in person who is not the operator', async () => {
+        const stamp = Date.now();
+        await setupOperator(BASE, process.env.AIMEAT_ADMIN_PASSWORD ?? '', `readyop${stamp}`);
+        const plain = await registerOwner(BASE, `readyplain${stamp}`);
+        for (const p of ['/v1/admin/config', '/v1/admin/stats']) {
+            const r = await text(p, { Authorization: `Bearer ${plain.token}` });
+            assert(r.status === 403, `${p} → ${r.status}, expected 403 for a person who is not the operator`);
         }
     });
 

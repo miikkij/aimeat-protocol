@@ -129,7 +129,7 @@ await test('2. Saving yourself → 400; saving an unknown local owner → 404', 
 
 await test('3. B DMs C → C lists B (gate row, origin message); B lists C (conversation peer)', async () => {
     const dm = await json('/v1/messages', { method: 'POST', headers: auth(B.token), body: JSON.stringify({ to: C.ghii, body: 'hello from B' }) });
-    assert(dm.status === 200 || dm.status === 201, `dm ${dm.status}: ${JSON.stringify(dm.body.error)}`);
+    assert(dm.status === 201, `dm ${dm.status}: ${JSON.stringify(dm.body.error)}`);
     const cList = await contactsOf(C.token);
     const bRow = cList.find(c => c.contact_id === B.ghii);
     assert(!!bRow && bRow.origin === 'message' && bRow.has_messages === true, `C sees B via the gate: ${JSON.stringify(bRow)}`);

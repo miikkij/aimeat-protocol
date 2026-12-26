@@ -60,7 +60,7 @@ const enc = encodeURIComponent;
   ].join('\n');
   const publish = async (html: string) => {
     const r = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: FILE, mime_type: 'text/html', content: b64(html), name: 'Demo', description: 'An app built the old way.' }) });
-    assert(r.status === 201 || r.status === 200, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 201, `publish: ${r.status} ${JSON.stringify(r.body?.error)}`);
   };
   const adopt = (token: string, method = 'GET', path = '', body?: unknown) =>
     json(`/v1/apps/${appId}/space/adopt${path}`, { method, headers: auth(token), ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
@@ -68,17 +68,17 @@ const enc = encodeURIComponent;
   await test('setup: an app that loads data from an agent\'s storage and art from the owner\'s, with a manifest', async () => {
     for (const [k, v] of [['galaxy.json', '{"stars":3}'], ['crew/captain.json', '{"name":"Ada"}']]) {
       const up = await store(agent.token, `${SLUG}/data/${k}`, v);
-      assert(up.status === 201 || up.status === 200, `agent upload ${k}: ${up.status} ${JSON.stringify(up.body?.error)}`);
+      assert(up.status === 201, `agent upload ${k}: ${up.status} ${JSON.stringify(up.body?.error)}`);
     }
     const art = await store(owner.token, `${SLUG}/art/ship.svg`, '<svg xmlns="http://www.w3.org/2000/svg"/>', 'image/svg+xml');
-    assert(art.status === 201 || art.status === 200, `owner upload: ${art.status} ${JSON.stringify(art.body?.error)}`);
+    assert(art.status === 201, `owner upload: ${art.status} ${JSON.stringify(art.body?.error)}`);
     const foreign = await store(stranger.token, 'shared/logo.png', 'png', 'image/png');
-    assert(foreign.status === 201 || foreign.status === 200, `stranger upload: ${foreign.status}`);
+    assert(foreign.status === 201, `stranger upload: ${foreign.status}`);
     const manifest = await json('/v1/memory', {
       method: 'POST', headers: auth(owner.token),
       body: JSON.stringify({ key: `${SLUG}.assets`, value: { base: ART_BASE, images: { ship: `${ART_BASE}ship.svg` } }, visibility: 'public' }),
     });
-    assert(manifest.status === 200 || manifest.status === 201, `manifest: ${manifest.status} ${JSON.stringify(manifest.body?.error)}`);
+    assert(manifest.status === 201, `manifest: ${manifest.status} ${JSON.stringify(manifest.body?.error)}`);
     await publish(page(DATA_BASE, ART_BASE));
     const html = await (await fetch(`${BASE}/v1/apps/${enc(owner.name)}/${enc(FILE)}?mode=inline`)).text();
     const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(html);
@@ -145,7 +145,7 @@ const enc = encodeURIComponent;
     expectRefusal(early, 409);
     assert(early.body?.error?.code === 'STILL_NAMED', `code: ${JSON.stringify(early.body?.error)}`);
     const draft = await json(`/v1/apps/${enc(owner.name)}/${enc(FILE)}/publish-draft`, { method: 'POST', headers: auth(owner.token), body: '{}' });
-    assert(draft.status === 200 || draft.status === 201, `publish the draft the copy wrote: ${draft.status} ${JSON.stringify(draft.body?.error)}`);
+    assert(draft.status === 201, `publish the draft the copy wrote: ${draft.status} ${JSON.stringify(draft.body?.error)}`);
     const r = await adopt(owner.token, 'POST', '/release', {});
     assert(r.status === 200, `release: ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert(r.body.data.deleted === 3 && r.body.data.kept.length === 0 && r.body.data.manifest_removed === `${SLUG}.assets`, `released: ${JSON.stringify(r.body.data)}`);
@@ -172,11 +172,11 @@ const enc = encodeURIComponent;
     const file = `${slug}.html`;
     const dataBase = `/v1/pub/${enc(agent.gaii)}/${slug}/data/`;
     const up = await store(agent.token, `${slug}/data/moon.json`, '{"phase":"full"}');
-    assert(up.status === 201 || up.status === 200, `agent upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    assert(up.status === 201, `agent upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
     const html = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">', `<meta name="aimeat-app" content="${file}">`,
       `<meta name="demo-data-base" content="${dataBase}">`, '<title>Moon</title></head><body><p>moon</p></body></html>'].join('\n');
     const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: file, mime_type: 'text/html', content: b64(html), name: 'Moon', description: 'A second app built the old way.' }) });
-    assert(pub.status === 201 || pub.status === 200, `publish: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
     const served = await (await fetch(`${BASE}/v1/apps/${enc(owner.name)}/${enc(file)}?mode=inline`)).text();
     const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(served);
     const id = m ? (JSON.parse(m[1]!) as { stable_id?: string }).stable_id ?? '' : '';
@@ -198,7 +198,7 @@ const enc = encodeURIComponent;
     assert(early.isError && early.text.includes('STILL_NAMED'), `the release waits for the published page: ${early.text.slice(0, 200)}`);
     assert((await fetch(`${BASE}${dataBase}moon.json`)).status === 200, 'the refused release deleted nothing');
     const draft = await json(`/v1/apps/${enc(owner.name)}/${enc(file)}/publish-draft`, { method: 'POST', headers: auth(owner.token), body: '{}' });
-    assert(draft.status === 200 || draft.status === 201, `publish the draft the copy wrote: ${draft.status} ${JSON.stringify(draft.body?.error)}`);
+    assert(draft.status === 201, `publish the draft the copy wrote: ${draft.status} ${JSON.stringify(draft.body?.error)}`);
     const rel = await callTool(s, 'aimeat_app_space_adopt', { app_id: id, action: 'release' });
     assert(!rel.isError && JSON.parse(rel.text).deleted === 1, `release: ${rel.text.slice(0, 300)}`);
     assert((await fetch(`${BASE}${dataBase}moon.json`)).status === 404, 'the original is gone');

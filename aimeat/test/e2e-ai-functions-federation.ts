@@ -93,7 +93,7 @@ const fnOf = (name: string) => ({ name, version: '1.0.0', title: 'Huuda kaukaa',
             // A node's MCP address takes an agent of a person, so bob signs in on B as his own agent there.
             const onB = await makeAgent(B.baseUrl, bobB, ['work:request', 'ai:use'], `fnfbobb${S}`);
             const att = await A.json('/v1/mcp-servers', { method: 'POST', headers: auth(bobA.token), body: JSON.stringify({ name: `nodeb${S}`, peer: B_ID, token: onB.token }) });
-            assert(att.status === 201 || att.status === 200, `attach B on A ${err(att)}`);
+            assert(att.status === 201, `attach B on A ${err(att)}`);
         });
 
         await test('2. bob runs the function on B by its full id from A; it runs there as bob on B, on his AI there', async () => {

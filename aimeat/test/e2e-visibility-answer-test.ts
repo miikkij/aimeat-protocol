@@ -149,7 +149,7 @@ await test('3. facts that are written and not public are a blocker of their own;
 
 await test('4. a daily AI budget below the estimate is refused 402 before anything is spent', async () => {
     const low = await rest('/v1/memory', alice.token, { body: { key: 'openrouter.settings', visibility: 'private', value: { daily_budget_usd: 0.001 } } });
-    assert(low.status === 201 || low.status === 200, `budget ${low.status} ${JSON.stringify(low.body).slice(0, 200)}`);
+    assert(low.status === 201, `budget ${low.status} ${JSON.stringify(low.body).slice(0, 200)}`);
     const r = await run(alice.token);
     await rest(`/v1/memory/${encodeURIComponent('openrouter.settings')}`, alice.token, { method: 'DELETE' });
     assert(r.status === 402 && r.body.error?.code === 'AI_BALANCE_TOO_LOW' && /nothing was spent/.test(r.body.error.message), `run ${r.status} ${JSON.stringify(r.body.error)}`);
@@ -217,7 +217,7 @@ await test('8. another owner sees none of it and runs nothing on alice\'s compan
     assert(v.latest === null && v.months.length === 0 && v.company === null && v.enabled === false, `bob's own view: ${JSON.stringify({ l: v.latest, c: v.company, e: v.enabled })}`);
     assert(!JSON.stringify(v).includes(ANSWER_TEST_SAMPLE.company.name), 'no word of alice\'s company');
     const peek = await rest(`/v1/memory/${encodeURIComponent(`signals.visibility.test.${month}`)}?agent=${encodeURIComponent(alice.ghii)}`, bob.token);
-    assert(peek.status === 403 || peek.status === 404, `bob reads alice's record: ${peek.status}`);
+    assert(peek.status === 403, `bob reads alice's record: ${peek.status}`);
     const named = await rest('/v1/visibility/settings', bob.token, { method: 'PUT', body: { answer_test: true, answer_test_company: ANSWER_TEST_SAMPLE.company.slug } });
     assert(named.status === 200, `bob's own settings ${named.status}`);
     const r = await run(bob.token);

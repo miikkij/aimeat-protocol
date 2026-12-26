@@ -90,7 +90,7 @@ await test('Setup: the operator installs an extension that writes its memory and
   op = await registerOwner(BASE, `oplim${stamp}`);
   assert(op.roles.includes('operator'), `the suite's first account is the operator: ${JSON.stringify(op.roles)}`);
   const inst = await call('POST', '/v1/extensions', op.token, { manifest: MANIFEST, scripts: SCRIPTS });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await call('POST', `/v1/extensions/${EXT}/activate`, op.token);
   assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
 });

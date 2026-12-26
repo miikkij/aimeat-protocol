@@ -171,7 +171,7 @@ try {
         member = await register(first, 'bob');
         assert((await put(first, op, 'ops.probe', 'before')).status === 201, 'the record');
         const f = await call(first, 'POST', '/v1/storage', op, { key: 'ops/probe.bin', data: BYTES.toString('base64'), content_type: 'application/octet-stream', visibility: 'private' });
-        assert(f.status === 200 || f.status === 201, `the file: ${f.status}`);
+        assert(f.status === 201, `the file: ${f.status}`);
         const s = await call(first, 'PUT', '/v1/commerce/payout/stripe', op, { secret_key: STRIPE_KEY });
         assert(s.status === 200, `the sealed secret: ${s.status} ${JSON.stringify(s.body?.error)}`);
     });

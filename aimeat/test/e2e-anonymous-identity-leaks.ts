@@ -37,7 +37,7 @@ await test('Setup: two owners, each with an agent', async () => {
     A = await mkOwner('a'); B = await mkOwner('b');
     for (const O of [A, B]) {
         const r = await json('/v1/agents', { method: 'POST', headers: auth(O.token), body: JSON.stringify({ name: `bot`, owner: O.name, display_name: 'Bot' }) });
-        assert(r.status === 200 || r.status === 201, `agent ${r.status}: ${JSON.stringify(r.body)}`);
+        assert(r.status === 201, `agent ${r.status}: ${JSON.stringify(r.body)}`);
     }
 });
 
@@ -113,7 +113,7 @@ await test('6. GET /v1/capabilities — a PRIVATE capability is invisible to ano
     }) });
     // Creating the private capability is a PRECONDITION of this test, not a branch: gating the
     // leak guard on it meant a refused creation rendered as a green tick in the summary.
-    assert(create.status === 200 || create.status === 201,
+    assert(create.status === 201,
         `private-capability creation is a precondition of this leak guard, got ${create.status}: ${JSON.stringify(create.body.error ?? create.body)}`);
     const capId = create.body.data?.id;
     assert(typeof capId === 'string' && capId.length > 0, `creation must return an id: ${JSON.stringify(create.body.data)}`);

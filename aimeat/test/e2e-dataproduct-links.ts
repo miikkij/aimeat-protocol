@@ -90,7 +90,7 @@ await test('Setup: two apps on one workspace, one on a public record, one that r
         manifestVersion: '1', name: 'Findings', kind: 'project',
         objectTypes: [{ name: 'finding', namespace: 'shared.findings', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:finding@1' }],
     }, schemas: { 'shared.findings': { type: 'object', additionalProperties: true, properties: { id: { type: 'string' }, severity: { type: 'integer' } } } } });
-    assert(w.status === 201 || w.status === 200, `workspace: ${show(w)}`);
+    assert(w.status === 201, `workspace: ${show(w)}`);
     ws = w.body.data.ws as string;
     const d = await call('POST', `/v1/organisms/${orgId}/workspace/drafts`, A.token, { ws, space: 'finding', id: 'f1', value: { severity: 3 } });
     assert(d.status === 200, `draft: ${show(d)}`);

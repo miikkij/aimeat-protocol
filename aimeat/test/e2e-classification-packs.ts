@@ -52,7 +52,7 @@ const packOf = async (id: string) => (await packs()).find(p => p.id === id)!;
 /** An agent writes a record of its own; the label is read by its owner, polled while the rule runs. */
 async function writeAndLabel(agent: McpAgent, key: string, text: string, want: string): Promise<Body> {
     const w = await call('POST', '/v1/memory', agent.token, { key, value: { text }, visibility: 'private' });
-    assert(w.status === 200 || w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `write ${key}: ${w.status} ${JSON.stringify(w.body?.error)}`);
     let view: Body = {};
     for (let i = 0; i < 24; i++) {
         view = (await call('GET', `/v1/classification/label?${q({ kind: 'memory', key, owner: agent.gaii })}`, alice.token)).body;
@@ -115,7 +115,7 @@ await test('OUTSIDE MODEL: a TL record is absent for an agent whose model runs e
 
 await test('LOCAL MODEL: an agent whose runtime report says llm "local" reads a TL record of its own', async () => {
     const w = await call('POST', '/v1/memory', near.token, { key: `pk.near.${stamp}`, value: { text: 'TL IV\nKäyttö rajoitettu' }, visibility: 'private' });
-    assert(w.status === 200 || w.status === 201, `write: ${w.status}`);
+    assert(w.status === 201, `write: ${w.status}`);
     for (let i = 0; i < 24; i++) {
         const v = (await call('GET', `/v1/classification/label?${q({ kind: 'memory', key: `pk.near.${stamp}`, owner: near.gaii })}`, alice.token)).body;
         if (v?.data?.label === 'tl-iv') break;

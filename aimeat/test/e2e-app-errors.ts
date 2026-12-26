@@ -76,7 +76,7 @@ const owner = await makeOwner('errown');
 const stranger = await makeOwner('errstr');
 const page = Buffer.from('<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>e</title></head><body><h1>Errors demo</h1></body></html>').toString('base64');
 const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: APP, name: 'Errors demo', description: 'errors e2e', content: page }) });
-assert(pub.status === 201 || pub.status === 200, `publish ${pub.status} ${JSON.stringify(pub.body).slice(0, 300)}`);
+assert(pub.status === 201, `publish ${pub.status} ${JSON.stringify(pub.body).slice(0, 300)}`);
 
 await test('1. a served app page carries the error reporter, addressed to this node', async () => {
   const res = await fetch(`${BASE}/v1/apps/${owner.name}/${APP}?mode=inline`);

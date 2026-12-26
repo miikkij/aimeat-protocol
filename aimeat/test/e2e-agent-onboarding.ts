@@ -353,7 +353,7 @@ await test('7b. Offers ladder auto-passes after the agent publishes an offer', a
         headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ key: `agents.${agentName}.offers`, value: offersDoc }),
     });
-    assert(write.status === 200 || write.status === 201, `offer write status ${write.status}: ${JSON.stringify(write.body)}`);
+    assert(write.status === 201, `offer write status ${write.status}: ${JSON.stringify(write.body)}`);
 
     // A GET runs checkAutoSteps; the three optional offers-ladder steps should now be passed.
     const { status, body } = await json(`/v1/agents/${agentName}/onboarding`, {
@@ -532,7 +532,7 @@ await test('14c. A NORMAL task still completes with no todos', async () => {
         headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ title: 'Plain task, no plan', description: 'One shot, no todos' }),
     });
-    assert(createStatus === 201 || createStatus === 200, `create status ${createStatus}: ${JSON.stringify(created)}`);
+    assert(createStatus === 201, `create status ${createStatus}: ${JSON.stringify(created)}`);
     const plainId = created.data.task.id;
 
     if (created.data.task.status === 'queued') {
@@ -752,7 +752,7 @@ await test('25. Step 10: complete_test_task -- triggers auto-complete with all s
             visibility: 'owner',
         }),
     });
-    assert(cmdStatus === 201 || cmdStatus === 200, `POST commands memory status ${cmdStatus}`);
+    assert(cmdStatus === 201, `POST commands memory status ${cmdStatus}`);
     const { status: cfgStatus } = await json('/v1/memory', {
         method: 'POST',
         headers: { Authorization: `Bearer ${agentToken}` },
@@ -762,7 +762,7 @@ await test('25. Step 10: complete_test_task -- triggers auto-complete with all s
             visibility: 'owner',
         }),
     });
-    assert(cfgStatus === 201 || cfgStatus === 200, `POST config memory status ${cfgStatus}`);
+    assert(cfgStatus === 201, `POST config memory status ${cfgStatus}`);
 
     // Now POST the step -- this is the last required step, should trigger auto-complete
     const { status, body } = await json(`/v1/agents/${agentName}/onboarding/step/complete_test_task`, {
@@ -1299,7 +1299,7 @@ await test('41. Task-runner non-test-task steps pass; test-task pair stays pendi
             visibility: 'owner',
         }),
     });
-    assert(memStatus === 200 || memStatus === 201, `POST publish_config memory failed: ${memStatus}: ${JSON.stringify(memBody)}`);
+    assert(memStatus === 201, `POST publish_config memory failed: ${memStatus}: ${JSON.stringify(memBody)}`);
 
     // GET triggers auto-check. The 5 non-test-task steps should be passed; the
     // test-task pair stays pending because no subprocess is wired in this E2E.

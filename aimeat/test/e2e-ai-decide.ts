@@ -1255,7 +1255,7 @@ const QUESTIONS = {
     try {
       await takeOffAudienceCaps(BASE, A.token);
       const w = await putRecord(LABELLED, { plan: LABELLED_TEXT, topic: 'merger' }, 'owner');
-      assert(w.status === 201 || w.status === 200, `record: ${w.status} ${JSON.stringify(w.body.error)}`);
+      assert(w.status === 201, `record: ${w.status} ${JSON.stringify(w.body.error)}`);
       const l = await json('/v1/classification/label', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ kind: 'memory', key: LABELLED, label: 'luottamuksellinen' }) });
       assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body.error ?? l.body.data)}`);
       const c = await json('/v1/agents/trustedbot/clearance', { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ clearance: 'sisainen' }) });

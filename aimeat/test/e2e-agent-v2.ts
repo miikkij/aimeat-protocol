@@ -50,7 +50,7 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomUUID } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -1648,7 +1648,7 @@ async function run() {
 
         // Sign that one agent out. The others must be untouched: revoked by session, not by owner.
         const out = await json('/v1/auth/revoke', { method: 'POST', headers: { Authorization: `Bearer ${victim.token}` } });
-        assert(out.status === 200 || out.status === 204, `revoke ${out.status}: ${JSON.stringify(out.body?.error)}`);
+        assert(out.status === 200, `revoke ${out.status}: ${JSON.stringify(out.body?.error)}`);
 
         const after = await json('/v1/agents?include=credentials', { headers: authA });
         const dead = (after.body.data.agents as any[]).find(x => x.name === victim.name);
@@ -1718,7 +1718,7 @@ async function run() {
         const r = await json(`/v1/agents/${encodeURIComponent(gaii)}/run-mode`, {
             method: 'PATCH', headers: authB, body: JSON.stringify({ run_mode: 'resident' }),
         });
-        assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}`);
+        assert(r.status === 403, `expected a refusal, got ${r.status}`);
     });
 
     // ── 10. Pressing twice is safe ────────────────────────────────────────────
@@ -1763,7 +1763,7 @@ async function run() {
             const alsoStuck = await addV1Agent(mig.owner, mig.ownerToken, 'stuck-two', ['memory:read', 'memory:write']);
             for (const victim of [stuck, alsoStuck]) {
                 const out = await json('/v1/auth/revoke', { method: 'POST', headers: { Authorization: `Bearer ${victim.token}` } });
-                assert(out.status === 200 || out.status === 204, `revoke ${out.status}`);
+                assert(out.status === 200, `revoke ${out.status}`);
             }
 
             // Give one of them a tag, so "it keeps everything else" is measured rather than hoped.
@@ -1996,7 +1996,7 @@ async function run() {
                 // the identity in the address, so this is the test that a shared NAME shares nothing.
                 const theirs = `concierge#${two.owner}@${NODE_ID}`;
                 const r = await json(`/v1/memory/${encodeURIComponent(theirs)}/crews.registry.concierge`, { headers: auth1 });
-                assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}`);
+                expectHiddenFromOther(r, `expected a refusal, got ${r.status}`);
             });
 
             await test('naming the other owner on a listing is ignored, not honoured', async () => {
@@ -2030,16 +2030,16 @@ async function run() {
 
             await test('an agent of one owner is refused at every door that changes it', async () => {
                 const theirs = `concierge#${two.owner}@${NODE_ID}`;
-                const doors: Array<[string, string, RequestInit]> = [
-                    ['change its run mode', `/v1/agents/${encodeURIComponent(theirs)}/run-mode`,
+                const routes: Array<[number, string, string, RequestInit]> = [
+                    [403, 'change its run mode', `/v1/agents/${encodeURIComponent(theirs)}/run-mode`,
                         { method: 'PATCH', headers: auth1, body: JSON.stringify({ run_mode: 'resident' }) }],
-                    ['change its console url', `/v1/agents/${encodeURIComponent(theirs)}/console-url`,
+                    [403, 'change its console url', `/v1/agents/${encodeURIComponent(theirs)}/console-url`,
                         { method: 'PATCH', headers: auth1, body: JSON.stringify({ console_url: 'http://x' }) }],
-                    ['end it', `/v1/agents/${encodeURIComponent(theirs)}`, { method: 'DELETE', headers: auth1 }],
+                    [404, 'end it', `/v1/agents/${encodeURIComponent(theirs)}`, { method: 'DELETE', headers: auth1 }],
                 ];
-                for (const [what, path, opts] of doors) {
+                for (const [status, what, path, opts] of routes) {
                     const r = await json(path, opts);
-                    assert(r.status === 403 || r.status === 404, `${what}: expected a refusal, got ${r.status}`);
+                    assert(r.status === status, `${what}: expected ${status}, got ${r.status}`);
                 }
                 // And it is still there afterwards, which is what makes the DELETE refusal mean
                 // something rather than merely answering with an error code.

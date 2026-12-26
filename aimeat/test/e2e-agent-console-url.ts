@@ -20,7 +20,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, message: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -132,7 +132,7 @@ async function run() {
             body: JSON.stringify({ console_url: 'https://evil.example.com/' }),
         });
         // The GAII is built under the CALLER's owner, so owner B names an agent that does not exist.
-        assert(status === 404 || status === 403, `expected 404/403, got ${status}`);
+        expectHiddenFromOther({ status }, `expected 404, got ${status}`);
         const list = await json('/v1/agents', { headers: authA });
         const rec = (list.body.data.agents ?? []).find((x: any) => x.name === newsbot.name);
         assert(rec.console_url === CONSOLE, 'cross-owner write must change nothing');

@@ -99,7 +99,7 @@ async function addOperator(node: NodeState, name: string): Promise<{ ghii: strin
     const grant = await node.json('/v1/admin/roles/grant', {
         method: 'POST', headers: auth(node.ownerToken), body: JSON.stringify({ owner: name, role: 'operator' }),
     });
-    assert(grant.status === 200 || grant.status === 201, `grant operator to ${name}: ${grant.status} ${JSON.stringify(grant.body)}`);
+    assert(grant.status === 200, `grant operator to ${name}: ${grant.status} ${JSON.stringify(grant.body)}`);
     const tok = await ownerSignIn(node.baseUrl, name);
     assert(tok.body.ok === true, `token ${name}: ${JSON.stringify(tok.body.error)}`);
     return { ghii: `${name}@${node.nodeId}`, token: tok.body.data.token };

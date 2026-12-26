@@ -420,7 +420,7 @@ await test('community pack: active+public user cortex appears with ai_doc', asyn
   });
   assert(inst === 201, `install expected 201, got ${inst}: ${JSON.stringify(instBody.error || instBody).slice(0, 150)}`);
   const { status: act, body: actBody } = await json(`/v1/cortex/${extName}/activate`, { method: 'POST', headers: auth });
-  assert(act === 200 || act === 201, `activate expected 200, got ${act}: ${JSON.stringify(actBody.error || actBody).slice(0, 150)}`);
+  assert(act === 200, `activate expected 200, got ${act}: ${JSON.stringify(actBody.error || actBody).slice(0, 150)}`);
 
   // Appears in the index with scope community
   const { body: idx } = await json('/v1/library-packs?scope=community');
@@ -517,7 +517,7 @@ await test('community pack: a stranger cannot publish proofs onto another owner\
       visibility: 'public',
     }),
   });
-  assert(wrote === 200 || wrote === 201, `B memory write expected 2xx, got ${wrote}`);
+  assert(wrote === 201, `B memory write expected 2xx, got ${wrote}`);
 
   const { body: idx } = await json('/v1/library-packs?scope=community');
   const entry = (idx.data?.packs || []).find((p: any) => p.id === extName);
@@ -530,6 +530,12 @@ await test('community pack: a stranger cannot publish proofs onto another owner\
   const { body: det } = await json(`/v1/library-packs/${extName}`);
   assert(!((det.data?.pack?.proven_models) || []).includes('forged-model-x'),
     'the detail endpoint served the stranger\'s proof');
+
+  // Nor does B take A's pack out of the index.
+  const taken = await json(`/v1/cortex/${extName}`, { method: 'DELETE', headers: bAuth });
+  assert(taken.status === 403, `a stranger's delete of A's public pack: ${taken.status} ${JSON.stringify(taken.body?.error)}`);
+  const { body: kept } = await json(`/v1/library-packs/${extName}`);
+  assert(kept.data?.pack?.id === extName, 'the pack is gone after the refused delete');
 
   await json(`/v1/memory/libpack.proofs.${extName}`, { method: 'DELETE', headers: bAuth });
   await json(`/v1/cortex/${extName}`, { method: 'DELETE', headers: aAuth });
@@ -559,7 +565,7 @@ await test('installing a community pack refuses an anonymous caller', async () =
     method: 'POST',
     body: JSON.stringify({ manifest: 'apiVersion: cortex.aimeat.org/v1\nkind: Extension\n', libs: {} }),
   });
-  assert(status === 401 || status === 403, `anonymous cortex install answered ${status}`);
+  assert(status === 401, `anonymous cortex install answered ${status}`);
 });
 
 console.log('\n' + '─'.repeat(40));

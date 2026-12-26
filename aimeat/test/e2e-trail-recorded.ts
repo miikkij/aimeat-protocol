@@ -26,7 +26,7 @@ import { connectAgentByDevice } from './helpers/agent-device.js';
     await test('setup: the agent writes two records and makes one write the node refuses', async () => {
         for (const k of ['a', 'b']) {
             const w = await json('/v1/memory', { method: 'POST', headers: asBot, body: JSON.stringify({ key: `trail.${k}`, value: { n: k } }) });
-            assert(w.status === 201 || w.status === 200, `write ${k}: ${w.status} ${JSON.stringify(w.body?.error)}`);
+            assert(w.status === 201, `write ${k}: ${w.status} ${JSON.stringify(w.body?.error)}`);
         }
         const bad = await json('/v1/memory', { method: 'POST', headers: asBot, body: JSON.stringify({ value: { no: 'key' } }) });
         expectRefusal(bad, 400);

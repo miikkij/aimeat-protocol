@@ -270,7 +270,7 @@ async function main() {
         refused(await post('/v1/memory/copy', A.agentToken, { source_gaii: B.ghii, key, visibility: 'group' }));
         assert((await own(key, A.agentToken)).status === 404, 'the refused copy exists');
         const control = await post('/v1/memory/copy', A.agentToken, { source_gaii: B.ghii, key });
-        assert(control.status === 200 || control.status === 201, `the copy itself works: ${shown(control)}`);
+        assert(control.status === 200, `the copy itself works: ${shown(control)}`);
     });
 
     console.log('\nPOST /v1/agents/import');
@@ -352,7 +352,7 @@ async function main() {
     for (const p of [A, B, C]) {
         await test(`cascade-delete ${p?.name}`, async () => {
             const d = await json(`/v1/owners/${p.name}`, { method: 'DELETE', headers: as(p.token) });
-            assert(d.status === 200 || d.status === 204, `delete ${p.name}: ${d.status}`);
+            assert(d.status === 200, `delete ${p.name}: ${d.status}`);
         });
     }
 

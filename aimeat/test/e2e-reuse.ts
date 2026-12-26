@@ -151,8 +151,7 @@ await test('R2 the agent takes the weather and the prices for one newsletter, an
 await test('R2 the same use twice is one receipt, and ten at once are one', async () => {
     const body = { id: `pkg:${alice.name}/${WEATHER}`, purpose: 'Ten at once', work: 'Race', uses: [] };
     const all = await Promise.all(Array.from({ length: 10 }, () => take(bob.token, body)));
-    assert(all.every(x => x.status === 200 || x.status === 201), `answers: ${all.map(show).join(' | ').slice(0, 600)}`);
-    assert(all.filter(x => x.status === 201).length === 1, `first ones: ${all.map(x => x.status).join()}`);
+    assert(all.map(x => x.status).sort().join() === `${Array(9).fill(200).join()},201`, `one is the first and nine are repeats: ${all.map(show).join(' | ').slice(0, 600)}`);
     const u = await call('/v1/reuse/uses?work=race', { token: bob.token });
     assert(u.body.data.total === 1, `receipts: ${show(u)}`);
     const mine = await call(`/v1/reuse/users?material=${encodeURIComponent(`pkg:${alice.name}/${WEATHER}`)}`, { token: alice.token });

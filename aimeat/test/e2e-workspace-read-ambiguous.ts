@@ -13,7 +13,7 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-read-ambiguous
 
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 
 const short = (b: any) => (b === undefined ? '' : String(JSON.stringify(b)).slice(0, 400));
@@ -76,7 +76,7 @@ await test('An id one space holds carries no ambiguous field', async () => {
 
 await test('An owner who is no member of the organism is refused, and learns nothing about the ids', async () => {
     const r = await read(bob, 'ids=twin');
-    assert(r.status === 403 || r.status === 404, `bob: ${r.status} ${short(r.body)}`);
+    expectHiddenFromOther(r, `bob: ${r.status} ${short(r.body)}`);
     assert(!JSON.stringify(r.body).includes('ambiguous'), `bob saw: ${short(r.body)}`);
 });
 

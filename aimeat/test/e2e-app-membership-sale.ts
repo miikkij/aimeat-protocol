@@ -122,11 +122,11 @@ try {
     const pub = await json('/v1/apps', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({
       filename: APP, name: 'Club', description: 'membership sale e2e',
       content: Buffer.from('<!doctype html><title>club</title><p>club', 'utf8').toString('base64') }) });
-    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const pubB = await json('/v1/apps', { method: 'POST', headers: auth(sellerB.token), body: JSON.stringify({
       filename: APP, name: 'Club B', description: 'membership sale e2e',
       content: Buffer.from('<!doctype html><title>club b</title><p>b', 'utf8').toString('base64') }) });
-    assert(pubB.status === 200 || pubB.status === 201, `publish B ${pubB.status}`);
+    assert(pubB.status === 201, `publish B ${pubB.status}`);
     ext = `memext${stamp}`;
     const manifest = [
       'metadata:', `  name: ${ext}`, '  version: 1.0.0', '  description: membership sale fixture', '  author: t',
@@ -136,7 +136,7 @@ try {
     ].join('\n');
     const inst = await json('/v1/extensions', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({
       manifest, scripts: { [`${TOOL}.js`]: 'export default async function () { return { ok: true, answer: "Start with ten minutes a day." }; }' } }) });
-    assert(inst.status === 200 || inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+    assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     assert((await json(`/v1/extensions/${ext}/activate`, { method: 'POST', headers: auth(seller.token), body: '{}' })).status === 200, 'activate');
     // The operator's capability aggregation registers ext:<name>:<action>.
     const agg = await json('/v1/admin/capabilities/aggregate', { method: 'POST', headers: auth(operator.token) });
@@ -145,7 +145,7 @@ try {
     const put = await json('/v1/memory', { method: 'POST', headers: auth(seller.token), body: JSON.stringify({
       key: `apps.${APP}.tools`, visibility: 'public',
       value: { version: 1, tools: [{ name: TOOL, description: 'ask the coach', action_id: `ext:${ext}:${TOOL}`, inputSchema: schema, outputSchema: schema, tollMorsels: 1, exchange: true }] } }) });
-    assert(put.status === 200 || put.status === 201, `tool manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    assert(put.status === 201, `tool manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
     const listed = await json('/v1/exchange/offerings', { headers: auth(seller.token) });
     offering = ((listed.body.data.offerings as any[]).find(o => o.providerOwner === seller.name && o.action === TOOL)?.offeringId) ?? '';
     assert(!!offering, 'the tool is listed');

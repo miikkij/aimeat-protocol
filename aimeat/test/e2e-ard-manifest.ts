@@ -138,7 +138,7 @@ const URN = /^urn:air:[a-zA-Z0-9.-]+(:[a-zA-Z0-9._-]+)+$/;
     await test('FAILURE: a write to the manifest is not accepted', async () => {
         const before = await doc('/.well-known/ard.json');
         const r = await fetch(`${BASE}/.well-known/ard.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"entries":[]}' });
-        assert(r.status === 404 || r.status === 405, `POST → ${r.status}`);
+        assert(r.status === 404, `POST → ${r.status}`);
         const after = await doc('/.well-known/ard.json');
         assert(sameJson(after.json, before.json), 'the manifest changed after a POST');
     });

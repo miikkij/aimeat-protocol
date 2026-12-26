@@ -93,9 +93,9 @@ const central = createServer((req, res) => {
       assert(m.status === 201, `member ${who.name}: ${m.status} ${JSON.stringify(m.body?.error)}`);
     }
     const g = await json(`/v1/organisms/${org}/groups/auditors`, { method: 'PUT', headers: auth(boss.token), body: JSON.stringify({ name: 'Auditors', members: [carol.name] }) });
-    assert(g.status === 200 || g.status === 201, `group: ${g.status} ${JSON.stringify(g.body?.error)}`);
+    assert(g.status === 201, `group: ${g.status} ${JSON.stringify(g.body?.error)}`);
     const p = await json('/v1/apps', { method: 'POST', headers: auth(boss.token), body: JSON.stringify({ filename: FILE, mime_type: 'text/html', content: b64(page(FILE)), name: 'Books', description: 'The books of a team.' }) });
-    assert(p.status === 201 || p.status === 200, `publish: ${p.status} ${JSON.stringify(p.body?.error)}`);
+    assert(p.status === 201, `publish: ${p.status} ${JSON.stringify(p.body?.error)}`);
     const html = await (await fetch(`${BASE}/v1/apps/${encodeURIComponent(boss.name)}/${encodeURIComponent(FILE)}?mode=inline`)).text();
     const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(html);
     appId = m ? (JSON.parse(m[1]!) as { stable_id?: string }).stable_id ?? '' : '';

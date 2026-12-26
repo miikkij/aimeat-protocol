@@ -97,7 +97,7 @@ await test('a file that is no workbook is refused as one, and another owner reac
     // The sources are read when the product is defined, so the person hears it there.
     expectRefusal(await send(`/v1/dataproducts/${P}x`, A.token, 'PUT', { sources: [{ kind: 'file', key: 'tables/page.xlsx' }] }), 400, 'NOT_ROWS');
     const def = await send(`/v1/dataproducts/${P}b`, B.token, 'PUT', { sources: [{ kind: 'file', key: `${A.name}@${process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev'}/tables/areas.csv` }] });
-    assert(def.status === 403 || def.status === 404, `B's definition: ${def.status} ${JSON.stringify(def.body).slice(0, 200)}`);
+    assert(def.status === 403, `B's definition: ${def.status} ${JSON.stringify(def.body).slice(0, 200)}`);
     const stored = await json('/v1/dataproducts', { headers: auth(B.token) });
     assert(stored.status === 200 && !JSON.stringify(stored.body.data).includes(P), `B's refused definition was stored: ${JSON.stringify(stored.body).slice(0, 200)}`);
     assert((await lastRow(B.token, A.name, P, 1)).status === 404, 'B reads no rows');

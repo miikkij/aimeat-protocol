@@ -178,7 +178,7 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
             method: 'POST', headers: { Authorization: `Bearer ${o.token}` },
             body: JSON.stringify({ key: ownerKey, value: 'A person typed this.', visibility: 'private' }),
         });
-        assert(w.status === 200 || w.status === 201, `owner write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `owner write ${w.status}: ${JSON.stringify(w.body?.error)}`);
         const r = await json(`/v1/memory/${encodeURIComponent(ownerKey)}`, { headers: { Authorization: `Bearer ${o.token}` } });
         assert(r.status === 200, `owner read ${r.status}`);
         assert(!r.body.data.ai_provenance_id,

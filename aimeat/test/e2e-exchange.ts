@@ -71,7 +71,7 @@ import { readFileSync } from 'node:fs';
 const odpsSchema = JSON.parse(readFileSync(new URL('./fixtures/odps-v4.2.schema.json', import.meta.url), 'utf8'));
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
   return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -136,7 +136,7 @@ await test('Setup: provider installs a paced extension (tollMorsels); consumer r
   consumer = await setupOwner('cons');
   appId = `${consumer.name}/exchangeapp`;
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ manifest: manifest(EXT), scripts: SCRIPTS }) });
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
   const act = await json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(provider.token) });
   assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
 });
@@ -347,7 +347,7 @@ await test('One capability, one listing: the same call offered as BOTH kinds -> 
   const dupApp = `${provider.name}/dup-app`;
   const w = await json('/v1/memory', { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ key: `apps.${dupApp}.tools`, value: manifest, visibility: 'private' }) });
-  assert(w.status === 201 || w.status === 200, `manifest write ${w.status}`);
+  assert(w.status === 201, `manifest write ${w.status}`);
   const r = await json('/v1/exchange/offerings', { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ kind: 'app-tool', app_id: dupApp, tool: 'dup-tool',
       title: 'the same call, listed twice', usage_terms: validTerms }) });
@@ -576,7 +576,7 @@ await test('Setup: aggregate the backing capability + provider publishes an app-
     { name: 'noout', description: 'missing output schema', action_id: capId, inputSchema: IN_SCHEMA, tollMorsels: 3 },
     { name: 'unbound', description: 'no binding', inputSchema: IN_SCHEMA, outputSchema: OUT_SCHEMA, tollMorsels: 3 },
   ]);
-  assert(w.status === 200 || w.status === 201, `write manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  assert(w.status === 201, `write manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
 });
 
 await test('List an app-tool offering → kind=app-tool, pinned interface v1, authoritative price 8', async () => {
@@ -711,7 +711,7 @@ await test('FREEZE: a schema change mints interface v2; the consumer’s contrac
       outputSchema: { type: 'object', properties: { echo: {}, caller: { type: 'string' }, score: { type: 'number' } } },
       tollMorsels: 8, plans: [{ id: 'pack5', model: 'bundle', blockSize: 5, blockPrice: 30 }] },
   ]);
-  assert(w.status === 200 || w.status === 201, `rewrite manifest ${w.status}`);
+  assert(w.status === 200, `rewrite manifest ${w.status}`);
   const r = await listAppTool(provider.token, { tool: 'getbrief', usage_terms: validTerms });
   assert(r.status === 201 && r.body.data.offering.surface.ifaceVersion === 2, `schema change should mint v2, got ${r.body.data.offering.surface?.ifaceVersion}`);
   // The consumer's existing contract is still pinned to v1 (the freeze) — a NEW contract would get v2.
@@ -726,10 +726,10 @@ const propose = (token: string, body: Record<string, unknown>) =>
   json('/v1/exchange/proposals', { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
 let propId = '';
 
-await test('A non-party cannot propose a change to a contract → 403/404', async () => {
+await test('A non-party cannot propose a change to a contract → 404', async () => {
   // `buyer` is party to its OWN bid contract, but NOT to the consumer's 'cheap' contract → must be refused.
   const r = await propose(buyer.token, { consumer_gaii: consumerGaii, ext: EXT, action: 'cheap', new_price_per_call: 9 });
-  assert(r.status === 403 || r.status === 404, `a non-party must not propose, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+  expectHiddenFromOther(r, `a non-party must not propose, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
 });
 
 await test('Provider proposes a price change on the consumer’s contract → pending + a message is delivered', async () => {
@@ -973,7 +973,7 @@ await test('REST deliver: a malformed ai_provenance → 400 INVALID_PROVENANCE, 
   // here: no stamp), the rule every write route applies (resolveAttachableProvenanceId).
   const mint = await json('/v1/provenance', { method: 'POST', headers: auth(buyer.token),
     body: JSON.stringify({ level: 'original', humanInvolvement: 'full-human', content: 'the buyer\'s own words' }) });
-  assert(mint.status === 201 || mint.status === 200, `buyer mints a record: ${mint.status} ${JSON.stringify(mint.body?.error)}`);
+  assert(mint.status === 201, `buyer mints a record: ${mint.status} ${JSON.stringify(mint.body?.error)}`);
   const foreign = mint.body.data.id as string;
   const d = await json(`/v1/exchange/work/${id}/deliver`, { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ output: { summary: 'x' }, ai_provenance_id: foreign }) });
@@ -1206,7 +1206,7 @@ const memWrite = (token: string, key: string, value: unknown) =>
 await test('A work item someone wrote into their own memory naming another owner is not in that owner\'s work list', async () => {
   const id = `xw-forged-${Date.now()}`;
   const w = await memWrite(buyer.token, `xwork.${id}`, { workId: id, consumerOwner: consumer.name, providerOwner: buyer.name, state: 'delivered', createdAt: new Date().toISOString() });
-  assert(w.status === 201 || w.status === 200, `the memory write itself: ${w.status}`);
+  assert(w.status === 201, `the memory write itself: ${w.status}`);
   const list = await json('/v1/exchange/work', { headers: auth(consumer.token) });
   assert(list.status === 200 && !list.body.data.work.some((x: any) => x.work_id === id || x.workId === id), `not listed: ${JSON.stringify(list.body.data.work.map((x: any) => x.work_id ?? x.workId))}`);
 });
@@ -1219,9 +1219,9 @@ await test('An ext-action offering written past the listing route mints no contr
     title: 'Not mine', description: 'x', unit: 'morsels', basePrice: 1, currency: null, plans: [], provenance: null, state: 'listed',
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   });
-  assert(w.status === 201 || w.status === 200, `the memory write itself: ${w.status}`);
+  assert(w.status === 201, `the memory write itself: ${w.status}`);
   const r = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(consumer.token), body: JSON.stringify({ offering_id: id }) });
-  assert(r.status === 404 || r.status === 409, `no contract to a provider that does not own ${EXT}: ${r.status} ${JSON.stringify(r.body?.data?.entitlement?.provider_ghii ?? r.body?.error)}`);
+  assert(r.status === 409, `no contract to a provider that does not own ${EXT}: ${r.status} ${JSON.stringify(r.body?.data?.entitlement?.provider_ghii ?? r.body?.error)}`);
   assert(!(await contracts(consumer.token)).some((e: any) => e.provider_ghii === buyerGhii), 'no contract stored naming the forging owner as provider');
   // A record in one namespace that names another owner as the provider is not an offering at all.
   const id2 = `off-forged2${Date.now() % 1_000_000}`;

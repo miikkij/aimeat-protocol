@@ -61,7 +61,7 @@ async function refresh(tok: string): Promise<string> {
 async function mcpOAuthToken(agent: Agent): Promise<string> {
     const nodeId = agent.gaii.slice(agent.gaii.lastIndexOf('@') + 1);
     const client = await json('/v1/mcp/register', { method: 'POST', body: JSON.stringify({ client_name: 'place default e2e', redirect_uris: [] }) });
-    assert(client.status === 201 || client.status === 200, `mcp register ${client.status}`);
+    assert(client.status === 201, `mcp register ${client.status}`);
     const ts = new Date().toISOString();
     const pkce = mcpPkce(BASE);
     const params = new URLSearchParams({

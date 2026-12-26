@@ -370,7 +370,7 @@ console.log('\nA contributor\'s version of another member\'s page (secaudit2026o
 
 await test('a contributor\'s new version serves the owner\'s mapped picture it kept, never another private file of the owner it added', async () => {
   const add = await call(`/v1/organisms/${orgId}/members`, { token: A.token, body: { ghii: B.name } });
-  assert(add.status === 201 || add.status === 200, `add B: ${add.status} ${JSON.stringify(add.body.error)}`);
+  assert(add.status === 201, `add B: ${add.status} ${JSON.stringify(add.body.error)}`);
   const g = await call(`/v1/organisms/${orgId}/workspace-access/grant`, { token: A.token, body: { ws, grantee: B.name, role: 'contributor' } });
   assert(g.status === 200, `contributor grant: ${g.status} ${JSON.stringify(g.body.error)}`);
   const secret = await call('/v1/storage', { token: A.token, body: { key: `private-${stamp}/secret.png`, data: PNG, mime_type: 'image/png', visibility: 'private' } });

@@ -157,7 +157,7 @@ await test('3a. A sibling with agent:write asks another agent to take the test; 
   // A new agent has a task of its own from the introduction, so the count before is not zero.
   const [payerBefore, helperBefore] = [await testTasks(payer), await testTasks(helper)];
   const rest = await call('POST', `/v1/agents/${payer.name}/hello-test/request`, lead.token, {});
-  assert([200, 201].includes(rest.status), `ask on REST: ${rest.status} ${short(rest.body?.error)}`);
+  assert(rest.status === 201, `ask on REST: ${rest.status} ${short(rest.body?.error)}`);
   assert(await testTasks(payer) === payerBefore + 1, `the agent has the task: ${payerBefore} to ${await testTasks(payer)}`);
   await onFeed(alice, lead, 'hello_test_asked', { name: payer.name });
   await tool(leadMcp, 'aimeat_hello_test', { action: 'request', target_agent_name: helper.name });

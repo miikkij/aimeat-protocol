@@ -282,7 +282,7 @@ async function run() {
         const dead = await json('/v1/memory?limit=1', { headers: bearer(userAccessToken) });
         assert(dead.status === 401, `the session must be dead, got ${dead.status}`);
         const refresh = await json('/v1/auth/refresh', { method: 'POST', headers: { Cookie: refreshCookie, 'X-AIMEAT-Refresh': '1' } });
-        assert(refresh.status === 401 || refresh.status === 403, `refresh must refuse, got ${refresh.status}`);
+        assert(refresh.status === 401, `refresh must refuse, got ${refresh.status}`);
     });
 
     await test('active=true reactivates the ACCOUNT, not the old credentials', async () => {

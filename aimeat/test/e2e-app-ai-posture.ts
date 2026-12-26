@@ -29,7 +29,7 @@
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 5.
  */
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -212,7 +212,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
             method: 'POST', headers: auth(agent.token),
             body: JSON.stringify({ filename: f, mode: 'presigned', mime_type: 'text/html', name: 'Door 2', description: 'Presigned.' }),
         });
-        assert(pre.status === 200 || pre.status === 201, `presigned ${pre.status}: ${JSON.stringify(pre.body?.error)}`);
+        assert(pre.status === 200, `presigned ${pre.status}: ${JSON.stringify(pre.body?.error)}`);
         const url = pre.body.data.upload_url as string;
         const put = await fetch(url.startsWith('http') ? url : `${BASE}${url}`, {
             method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: DECLARED_APP,
@@ -234,7 +234,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
             method: 'PUT', headers: auth(agent.token),
             body: JSON.stringify({ content: b64(SILENT_APP), mime_type: 'text/html', name: 'Door 3', description: 'Staged.' }),
         });
-        assert(put.status === 200 || put.status === 201, `draft save ${put.status}: ${JSON.stringify(put.body?.error)}`);
+        assert(put.status === 200, `draft save ${put.status}: ${JSON.stringify(put.body?.error)}`);
         const pub = await json(`/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(draftName)}/publish-draft`, {
             method: 'POST', headers: auth(agent.token), body: '{}',
         });
@@ -260,7 +260,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
         const f = await json(`/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(declaredName)}/fork`, {
             method: 'POST', headers: auth(other.token), body: JSON.stringify({ new_filename: forkName }),
         });
-        assert(f.status === 200 || f.status === 201, `fork ${f.status}: ${JSON.stringify(f.body?.error)}`);
+        assert(f.status === 201, `fork ${f.status}: ${JSON.stringify(f.body?.error)}`);
 
         const { posture } = await postureOf(other.name, forkName, other.token);
         assert(posture?.source === 'declared',
@@ -302,7 +302,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
                 visibility: 'public', tags: ['commerce', 'app-tools'],
             }),
         });
-        assert(put.status === 200 || put.status === 201, `manifest write ${put.status}: ${JSON.stringify(put.body?.error)}`);
+        assert(put.status === 201, `manifest write ${put.status}: ${JSON.stringify(put.body?.error)}`);
 
         const listed = await json(`/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(declaredName)}/webmcp`);
         assert(listed.status === 200, `webmcp ${listed.status}`);
@@ -332,7 +332,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
         const r = await json(`/v1/apps/${encodeURIComponent(declaredName)}`, {
             method: 'PATCH', headers: auth(other.token), body: JSON.stringify({ parked: true }),
         });
-        assert(r.status === 404 || r.status === 403, `expected 404/403, got ${r.status}`);
+        expectHiddenFromOther(r, `expected 404, got ${r.status}`);
         const { row } = await postureOf(o.name, declaredName, o.token);
         assert(row && row.parked === false, 'another owner parked my app');
     });
@@ -342,7 +342,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
             method: 'PUT', headers: auth(o.token),
             body: JSON.stringify({ content: b64(SILENT_APP), mime_type: 'text/html' }),
         });
-        assert(put.status === 200 || put.status === 201, `draft save ${put.status}`);
+        assert(put.status === 200, `draft save ${put.status}`);
         const theirs = await json(`/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(silentName)}/draft`, { headers: auth(other.token) });
         assert(theirs.status === 403 && theirs.body.error?.code === 'FORBIDDEN', `development rights required, got ${theirs.status}`);
         assert(theirs.body.data === undefined, 'the refusal must not include draft data');

@@ -135,7 +135,7 @@ await test('setup: a seller with packages, a paced extension action and a paced 
         config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 },
     });
     const inst = await call('/v1/extensions', { token: seller.token, body: { manifest, scripts: { work: 'export default async function(ctx, input){ return { echo: input }; }' } } });
-    assert([200, 201].includes(inst.status), `install: ${show(inst)}`);
+    assert(inst.status === 201, `install: ${show(inst)}`);
     assert((await call(`/v1/extensions/${EXT}/activate`, { token: seller.token, method: 'POST' })).status === 200, 'activate');
     assert((await call('/v1/admin/capabilities/aggregate', { token: OP.token, method: 'POST' })).status === 200, 'aggregate');
     const tool = (name: string, action: string) => ({
@@ -144,7 +144,7 @@ await test('setup: a seller with packages, a paced extension action and a paced 
         usageTerms: { derivatives: true, resale: false, attribution: true },
     });
     const put = await call('/v1/memory', { token: seller.token, body: { key: `apps.${APP}.tools`, visibility: 'public', value: { version: 1, tools: [tool('raw', 'raw'), tool('brief', 'tooled')] } } });
-    assert([200, 201].includes(put.status), `tool manifest: ${show(put)}`);
+    assert(put.status === 201, `tool manifest: ${show(put)}`);
 
     const offers = ((await call('/v1/exchange/offerings', { token: buyer.token })).body.data.offerings as Body[]).filter(o => o.providerOwner === seller.name);
     const offeringOf = (ext: string, action: string) => offers.find(o => o.ext === ext && o.action === action)?.offeringId as string;

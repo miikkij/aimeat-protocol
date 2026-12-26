@@ -84,7 +84,7 @@ await test('A refused access token at the exchange is in the refusal log, with a
 
 await test('An ownership refusal written in a route handler is in the refusal log with the refused principal', async () => {
     const org = await json('/v1/organisms', { method: 'POST', headers: auth(op.token), body: JSON.stringify({ name: `Rec Org ${stamp}`, type: 'project', join_policy: 'open', visibility: 'public' }) });
-    assert(org.status === 201 || org.status === 200, `organism create ${org.status}`);
+    assert(org.status === 201, `organism create ${org.status}`);
     const id = org.body.data?.organism?.id ?? org.body.data?.id;
     assert(typeof id === 'string', `no organism id in ${JSON.stringify(org.body.data).slice(0, 200)}`);
     const put = await json(`/v1/organisms/${id}`, { method: 'PUT', headers: auth(bee.token), body: JSON.stringify({ description: 'not mine' }) });

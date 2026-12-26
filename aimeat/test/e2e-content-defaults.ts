@@ -227,17 +227,17 @@ await test('V5.6 data packages: public unset; private when set; a named level wi
     const anon = (name: string) => call(`/v1/datapackages/${A.name}/${name}`);
     const d0 = `cdpkg0${tag}`;
     const p0 = await publish(d0);
-    assert(p0.status === 201 || p0.status === 200, `unset publish: ${show(p0)}`);
+    assert(p0.status === 201, `unset publish: ${show(p0)}`);
     assert((await anon(d0)).status === 200, 'unset: anonymous reads it');
     await setConfig('visibility.datapackage_default', 'private');
     const d1 = `cdpkg1${tag}`;
     const p1 = await publish(d1);
-    assert(p1.status === 201 || p1.status === 200, `set publish: ${show(p1)}`);
+    assert(p1.status === 201, `set publish: ${show(p1)}`);
     assert((await anon(d1)).status === 404, 'set: anonymous does not read it');
     assert((await call(`/v1/datapackages/${A.name}/${d1}`, { token: A.token })).status === 200, 'set: the owner reads it');
     const d2 = `cdpkg2${tag}`;
     const p2 = await publish(d2, 'public');
-    assert(p2.status === 201 || p2.status === 200, `named publish: ${show(p2)}`);
+    assert(p2.status === 201, `named publish: ${show(p2)}`);
     assert((await anon(d2)).status === 200, 'named: anonymous reads it');
 });
 

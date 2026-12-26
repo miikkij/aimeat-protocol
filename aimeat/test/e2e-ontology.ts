@@ -36,7 +36,7 @@ const stamp = Date.now();
 await test('Setup owner', async () => {
     ownerName = `onto${stamp}`;
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: ownerName, display_name: 'Onto', password: 'Onto12345' }) });
-    assert(reg.status === 200 || reg.status === 201, `register ${reg.status}: ${JSON.stringify(reg.body).slice(0, 200)}`);
+    assert(reg.status === 201, `register ${reg.status}: ${JSON.stringify(reg.body).slice(0, 200)}`);
     const tk = await ownerSignIn(BASE, ownerName, 'Onto12345');
     token = tk.body.data.token;
     assert(!!token, 'no token');
@@ -177,7 +177,7 @@ await test('9b. three records, two of them people, one written as a full IRI', a
     const a = await write(`onto-p1-${stamp}`, { '@type': 'schema:Person', name: 'Anna', city: 'Helsinki' });
     const b = await write(`onto-p2-${stamp}`, { '@type': 'https://schema.org/Person', name: 'Bertta', city: 'Helsinki' });
     const c = await write(`onto-e1-${stamp}`, { '@type': 'schema:Event', name: 'Concert', city: 'Helsinki' });
-    for (const r of [a, b, c]) assert(r.status === 200 || r.status === 201, `write ${r.status}`);
+    for (const r of [a, b, c]) assert(r.status === 201, `write ${r.status}`);
 });
 
 await test('10. ?type= narrows a text search, and matches BOTH spellings of the same type', async () => {
@@ -213,7 +213,7 @@ let otherToken = '';
 await test('13. Setup a second owner', async () => {
     const other = `onto2${stamp}`;
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: other, display_name: 'Onto2', password: 'Onto12345' }) });
-    assert(reg.status === 200 || reg.status === 201, `register ${reg.status}`);
+    assert(reg.status === 201, `register ${reg.status}`);
     const tk = await ownerSignIn(BASE, other, 'Onto12345');
     otherToken = tk.body.data.token;
     assert(!!otherToken, 'no token for the second owner');
@@ -317,20 +317,20 @@ await test('19. the same manifest with the prefix declared registers', async () 
       schema: "https://schema.org/"
     "@type": "shop:Directory"
     "schema:about": "groceries"`));
-    assert(r.status === 200 || r.status === 201, `expected 200/201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
     assert((await csmListed()).includes(`onto-ok-${stamp}`), 'the registered manifest is listed');
 });
 
 await test('20. a manifest using a default prefix needs no @context of its own', async () => {
     const r = await postCsm(csmYaml(`onto-def-${stamp}`, `  semantic:
     "@type": "schema:DataCatalog"`));
-    assert(r.status === 200 || r.status === 201, `expected 200/201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
     assert((await csmListed()).includes(`onto-def-${stamp}`), 'the registered manifest is listed');
 });
 
 await test('21. a manifest with no semantic block at all is untouched', async () => {
     const r = await postCsm(csmYaml(`onto-none-${stamp}`, ''));
-    assert(r.status === 200 || r.status === 201, `expected 200/201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
     assert((await csmListed()).includes(`onto-none-${stamp}`), 'the registered manifest is listed');
 });
 

@@ -162,7 +162,7 @@ await test('Both doors are operator-only', async () => {
         const other = await json(path, { headers: { Authorization: `Bearer ${otherToken}` } });
         assert(other.status === 403, `${path} as a non-operator: expected 403, got ${other.status}`);
         const anon = await json(path);
-        assert(anon.status === 401 || anon.status === 403, `${path} unauthenticated: got ${anon.status}`);
+        assert(anon.status === 401, `${path} unauthenticated: got ${anon.status}`);
     }
 });
 

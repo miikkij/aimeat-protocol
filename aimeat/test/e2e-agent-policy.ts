@@ -143,7 +143,7 @@ await test('t08 an agent\'s change that lets AIs do more waits for a person, on 
 
 await test('t09 the person in person is not held', async () => {
     const own = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `organism.${orgId}.w.${wsId}.shared.notes.mine-${stamp}.draft`, value: { title: 'mine', markdown: 'x' } }) });
-    assert(own.status === 201 || own.status === 200, `alice's own write ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
+    assert(own.status === 201, `alice's own write ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
     const read = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${wsId}.shared.notes.mine-${stamp}.draft`)}`, { headers: auth(alice.token) });
     assert(read.status === 200 && read.body.data?.value?.title === 'mine', `alice reads her own write: ${read.status} ${JSON.stringify(read.body.data?.value ?? read.body.error)}`);
 });
@@ -212,7 +212,7 @@ await test('t12 at L1 an act that cannot happen is answered and files no approva
     // Alice, in person and not held, publishes one record (no draft left) and leaves one draft open.
     for (const id of [done, live]) {
         const d = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `${root}.${id}.draft`, value: { title: id, markdown: 'x' } }) });
-        assert(d.status === 201 || d.status === 200, `alice drafts ${id}: ${d.status} ${JSON.stringify(d.body.error ?? '')}`);
+        assert(d.status === 201, `alice drafts ${id}: ${d.status} ${JSON.stringify(d.body.error ?? '')}`);
     }
     const pubDone = await json(`/v1/organisms/${heldOrg}/publish`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', id: done }) });
     assert(pubDone.status === 200, `alice publishes ${pubDone.status} ${JSON.stringify(pubDone.body.error ?? '')}`);
@@ -230,7 +230,7 @@ await test('t12 at L1 an act that cannot happen is answered and files no approva
     const reNone = await callTool(ai, 'aimeat_workspace_revert_to_draft', { ...where, namespace: 'shared.notes', id: missing });
     assert(reNone.isError && /No published record/.test(reNone.text), `reopen of nothing: ${reNone.text.slice(0, 200)}`);
     const reOpen = await json(`/v1/organisms/${heldOrg}/revert`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', id: live }) });
-    assert(reOpen.status === 404 || reOpen.status === 409, `reopen over an open draft: ${reOpen.status} ${JSON.stringify(reOpen.body.error ?? '')}`);
+    assert(reOpen.status === 409, `reopen over an open draft: ${reOpen.status} ${JSON.stringify(reOpen.body.error ?? '')}`);
     // Delete of nothing: the object, a batch, a memory key, a row, and rows by age in an empty space.
     const objDel = await callTool(ai, 'aimeat_workspace_object_delete', { ...where, namespace: 'shared.notes', id: missing });
     assert(objDel.isError && /Nothing to delete/.test(objDel.text), `object delete: ${objDel.text.slice(0, 200)}`);

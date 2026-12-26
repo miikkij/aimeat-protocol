@@ -79,7 +79,7 @@ async function promised(when: string): Promise<{ versions: number }> {
 
 await test('Setup: a scheduled workflow publishes the owner\'s rows as a package', async () => {
   const rows = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: 'zone.rows', value: { rows: [{ a: 1 }, { a: 2 }] }, visibility: 'owner' }) });
-  assert(rows.status === 200 || rows.status === 201, `rows: ${rows.status} ${JSON.stringify(rows.body?.error)}`);
+  assert(rows.status === 201, `rows: ${rows.status} ${JSON.stringify(rows.body?.error)}`);
   await save({ kind: 'schedule', cron: CRON, timezone: ZONE });
   const back = await json('/v1/workflows/zone-wf', { headers: auth });
   assert(back.status === 200 && JSON.stringify(back.body.data).includes(ZONE), `the saved workflow names its zone: ${back.status}`);

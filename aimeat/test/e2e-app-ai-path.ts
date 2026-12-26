@@ -65,7 +65,7 @@ await test('an app with no bound skill and no tools is told no AI can work in it
 await test('a tool manifest is counted on the next publish', async () => {
     const tool = { name: 'note_add', description: 'Adds one note', inputSchema: { type: 'object', properties: { text: { type: 'string' } } }, outputSchema: { type: 'object' } };
     const w = await json('/v1/memory', owner, { method: 'POST', body: JSON.stringify({ key: `apps.${file}.tools`, visibility: 'public', value: { version: 1, tools: [tool] } }) });
-    assert(w.status === 200 || w.status === 201, `tool manifest ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `tool manifest ${w.status} ${JSON.stringify(w.body?.error)}`);
     const s = await publish(page(file));
     assert(s.ai_path_tools_count === 1 && /1 app tool\(s\)/.test(String(s.ai_path)), `the tool is counted: ${JSON.stringify(s.ai_path)}`);
 });
@@ -109,7 +109,7 @@ await test('an update of an app that owes items is refused, naming each, and goe
         assert(/aimeat_datamap_set/.test(bare.body.error.message) && /spec_set/.test(bare.body.error.message), `the refusal says how: ${bare.body.error.message.slice(0, 300)}`);
 
         const spec = await json(`/v1/apps/${ownerName}/${f}/design-spec`, owner, { method: 'PUT', body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nNotes the person keeps.\n' }) });
-        assert(spec.status === 201 || spec.status === 200, `design spec: ${spec.status} ${JSON.stringify(spec.body?.error)}`);
+        assert(spec.status === 201, `design spec: ${spec.status} ${JSON.stringify(spec.body?.error)}`);
         const map = await json(`/v1/datamap/apps/${ownerName}/${f}`, owner, { method: 'PUT', body: JSON.stringify({
             spec: 'aimeat.datamap/2', what: 'Notes.', usedFor: 'Proving the gate.', form: 'one-person', arrangement: 'One record in the owner\'s memory.', machinery: [], leaves: [], elsewhere: [],
             held: [{ what: 'notes.seen', holds: 'one flag', kind: 'user-written', usedFor: 'user-returns-to-read', where: 'owner-memory-private', owner: 'person', readers: 'owner-only', writers: ['person-in-the-ui'], shape: 'one-record', keptFor: 'until-deleted', lossRisk: 'user-can-rewrite', personalData: 'no', why: 'The person\'s own flag.' }],

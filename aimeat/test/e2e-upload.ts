@@ -373,7 +373,7 @@ await test('POST /v1/apps with valid base64 content -> success, size matches raw
             content: content_b64,
         }),
     }));
-    assert(status === 200 || status === 201, `Expected 2xx success, got ${status}: ${JSON.stringify(body)}`);
+    assert(status === 201, `Expected 2xx success, got ${status}: ${JSON.stringify(body)}`);
     assert(body.data?.size === html.length, `Expected size ${html.length} (round-trip from base64), got ${body.data?.size}`);
     const served = await (await fetch(`${BASE}/v1/apps/${ownerName}/valid-b64-test.html`)).text();
     assert(served.includes('Inline base64 upload smoke test.'), `the decoded app is served: ${served.slice(0, 160)}`);
@@ -469,7 +469,7 @@ await test('Delete test owner (cascade)', async () => {
     const before = [(await fetch(appUrl)).status, (await fetch(fileUrl)).status];
     assert(before[0] === 200 && before[1] === 200, `app and public file are served before the delete, got ${before}`);
     const { status } = await json(`/v1/owners/${ownerName}`, authed({ method: 'DELETE' }));
-    assert(status === 200 || status === 204, `Expected 2xx, got ${status}`);
+    assert(status === 200, `Expected 2xx, got ${status}`);
     // The cascade: the uploaded app and the agent's public file go with the account.
     const after = [(await fetch(appUrl)).status, (await fetch(fileUrl)).status];
     assert(after[0] === 404 && after[1] === 404, `app and file are gone after the delete, got ${after}`);

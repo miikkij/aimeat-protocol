@@ -155,7 +155,7 @@ await test('MEMORY by the agent: aimeat_memory_write and POST /v1/memory are ref
 await test('FILE: PATCH /v1/storage/{key}/visibility refuses a Highly confidential file public (409)', async () => {
     const key = `cacfile${stamp}.txt`;
     const up = await call('POST', '/v1/storage', alice.token, { key, data: b64('secret'), mime_type: 'text/plain', visibility: 'private' });
-    assert(up.status === 201 || up.status === 200, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    assert(up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
     const l = await setLabel(alice.token, { kind: 'file', key }, HIGH);
     assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
     capped(await call('PATCH', `/v1/storage/${encodeURIComponent(key)}/visibility`, alice.token, { visibility: 'public' }), 'file public');
@@ -316,7 +316,7 @@ await test('BOARD: a Highly confidential board cannot be made public (409); it s
 await test('APP: a Highly confidential app cannot be listed (409); narrowing it is allowed', async () => {
     const filename = `cacapp${stamp}.html`;
     const p = await call('POST', '/v1/apps', alice.token, { filename, content: b64(html('cap')), mime_type: 'text/html', description: 'Audience cap fixture' });
-    assert(p.status === 201 || p.status === 200, `publish: ${p.status} ${JSON.stringify(p.body?.error)}`);
+    assert(p.status === 201, `publish: ${p.status} ${JSON.stringify(p.body?.error)}`);
     const unlisted = await call('PATCH', `/v1/apps/${encodeURIComponent(filename)}`, alice.token, { listing: 'unlisted', access_code: `code${stamp}` });
     assert(unlisted.status === 200, `narrow first: ${unlisted.status} ${JSON.stringify(unlisted.body?.error)}`);
     const l = await setLabel(alice.token, { kind: 'app', app: filename }, HIGH);
@@ -354,7 +354,7 @@ await test('OVERRIDE: the owner makes an audience exception with a reason; it is
     const list = await call('GET', `/v1/classification/exceptions?${q({ level: 'owner', action: 'audience' })}`, alice.token);
     assert(list.status === 200 && (list.body.data.exceptions as Body[]).some(e => e.reason === reason), `listed: ${JSON.stringify(list.body?.data ?? list.body?.error)}`);
     const w = await write(alice.token, k1, 'public');
-    assert((w.status === 200 || w.status === 201) && w.body.data.visibility === 'public', `public with the exception: ${w.status} ${JSON.stringify(w.body?.error ?? w.body?.data?.visibility)}`);
+    assert((w.status === 200) && w.body.data.visibility === 'public', `public with the exception: ${w.status} ${JSON.stringify(w.body?.error ?? w.body?.data?.visibility)}`);
     const audit = await call('GET', `/v1/classification/audit?${q({ level: 'owner', action: 'exception' })}`, alice.token);
     const rows = (audit.body?.data?.rows as Body[] | undefined) ?? [];
     assert(rows.some(r => String(r.purpose).includes('audience') && String(r.purpose).includes(reason)), `audit rows: ${JSON.stringify(rows.map(r => r.purpose))}`);
@@ -447,7 +447,7 @@ await test('RISE on an app: the public files the app keeps in its own namespace 
     assert(tok.status === 200 && typeof tok.body.access_token === 'string', `token: ${tok.status} ${JSON.stringify(tok.body)}`);
     const key = `cacappfile${stamp}.txt`;
     const up = await call('POST', '/v1/storage', tok.body.access_token, { key, data: b64('app file'), mime_type: 'text/plain', visibility: 'public' });
-    assert(up.status === 201 || up.status === 200, `the app uploads: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    assert(up.status === 201, `the app uploads: ${up.status} ${JSON.stringify(up.body?.error)}`);
     const pub = `/v1/pub/${encodeURIComponent(geai)}/${encodeURIComponent(key)}`;
     const before = await call('GET', pub);
     assert(before.status === 200, `POSITIVE CONTROL: a stranger reads the app's public file before: ${before.status}`);

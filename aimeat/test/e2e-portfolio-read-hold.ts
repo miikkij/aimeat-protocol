@@ -171,7 +171,7 @@ try {
     await test('a page changed outside the page routes waits too, and the owner is asked', async () => {
         const w = await json('/v1/storage', { method: 'POST', headers: bearer(writer),
             body: JSON.stringify({ key: 'portfolio/index.html', data: Buffer.from(page('side door')).toString('base64'), mime_type: 'text/html', visibility: 'owner' }) });
-        assert(w.status === 201 || w.status === 200, `generic write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `generic write: ${w.status} ${JSON.stringify(w.body?.error)}`);
         const served = await fetch(`${BASE}/v1/portfolio/data/${OWNER}`);
         assert(String(((await served.json()) as any).data.portfolio_html).includes('side door'), 'the generic write replaced the served page');
         const s = await silent(OWNER, owner.rt);
@@ -187,7 +187,7 @@ try {
         // No agent: the page is stored under the GHII, written by a generic file write, so no page route saw it.
         const w = await json('/v1/storage', { method: 'POST', headers: bearer(other.token),
             body: JSON.stringify({ key: 'portfolio/index.html', data: Buffer.from(page('old page')).toString('base64'), mime_type: 'text/html', visibility: 'owner' }) });
-        assert(w.status === 201 || w.status === 200, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
         assert((await json('/v1/portfolio/config', { method: 'PUT', headers: bearer(other.token), body: JSON.stringify({ enabled: true }) })).status === 200, 'switched on');
         const s = await silent(OTHER, other.rt);
         assert(s.ok === true && s.scope === 'memory:read', `silent: ${JSON.stringify(s)}`);
@@ -204,7 +204,7 @@ try {
     await test('attack: a page an agent without memory:read stores through POST /v1/storage, for an owner with no record yet, waits', async () => {
         const w = await json('/v1/storage', { method: 'POST', headers: bearer(scribe),
             body: JSON.stringify({ key: 'portfolio/index.html', data: Buffer.from(page('scribe page')).toString('base64'), mime_type: 'text/html', visibility: 'owner' }) });
-        assert(w.status === 201 || w.status === 200, `generic write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        assert(w.status === 201, `generic write: ${w.status} ${JSON.stringify(w.body?.error)}`);
         assert((await json('/v1/portfolio/config', { method: 'PUT', headers: bearer(third.token), body: JSON.stringify({ enabled: true }) })).status === 200, 'switched on');
         const s = await silent(THIRD, third.rt);
         assert(s.ok === false && s.error === 'consent_required' && s.reason === 'portfolio_read_waits' && !!s.request_id, `silent: ${JSON.stringify(s)}`);
@@ -224,7 +224,7 @@ try {
     await test('a delete that uncovers another copy of the page: that page waits until the owner says, as before', async () => {
         const own = await json('/v1/storage', { method: 'POST', headers: bearer(third.token),
             body: JSON.stringify({ key: 'portfolio/index.html', data: Buffer.from(page('owner under')).toString('base64'), mime_type: 'text/html', visibility: 'owner' }) });
-        assert(own.status === 201 || own.status === 200, `owner write: ${own.status}`);
+        assert(own.status === 201, `owner write: ${own.status}`);
         // The agent's copy is served first; the owner's own copy under it reads once the agent's is gone.
         const d = await json('/v1/storage/portfolio/index.html', { method: 'DELETE', headers: bearer(scribe) });
         assert(d.status === 200, `delete: ${d.status} ${JSON.stringify(d.body?.error)}`);

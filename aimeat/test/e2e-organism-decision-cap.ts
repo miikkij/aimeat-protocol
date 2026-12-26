@@ -57,7 +57,7 @@ await test('Setup: owner + org + workspace + records namespace', async () => {
     await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'WS', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'WS', kind: 'project', status: 'active', objectTypes: [{ name: 'note', schemaRef: 'schema:note@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
 });
 
 await test(`Publishing ${CAP + 15} distinct records writes ${CAP + 15} gate decisions (each publish = 1)`, async () => {
@@ -65,7 +65,7 @@ await test(`Publishing ${CAP + 15} distinct records writes ${CAP + 15} gate deci
     for (let i = 0; i < CAP + 15; i++) {
         const inst = `n${i}`;
         const w = await writeDraft(inst, { id: inst, title: `Note ${i}` });
-        assert(w.status === 201 || w.status === 200, `draft ${i}: ${w.status}`);
+        assert(w.status === 201, `draft ${i}: ${w.status}`);
         const p = await publishOne(inst);
         assert(p.status === 200, `publish ${i}: ${p.status} ${JSON.stringify(p.body.error)}`);
     }

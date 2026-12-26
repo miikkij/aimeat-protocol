@@ -19,7 +19,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const stamp = Date.now() % 1_000_000;
 const FILENAME = 'refinery-probe.html';
@@ -137,9 +137,9 @@ await test('Usage: the app takes in less mail at once: a later start date and on
 await test('Another account neither reads nor decides the owner\'s request', async () => {
   const other = await registerOwner(BASE, `rdb${stamp}`);
   const r = await json(`/v1/publish-requests/${firstRequest}`, { headers: auth(other.token) });
-  assert(r.status === 404 || r.status === 403, `read: ${r.status}`);
+  expectHiddenFromOther(r, `read: ${r.status}`);
   const d = await json(`/v1/publish-requests/${firstRequest}/decision`, { method: 'POST', headers: auth(other.token), body: JSON.stringify({ decision: 'decline' }) });
-  assert(d.status === 404 || d.status === 403, `decide: ${d.status}`);
+  expectHiddenFromOther(d, `decide: ${d.status}`);
   const still = await json(`/v1/publish-requests/${firstRequest}`, { headers: auth(narrow.token) });
   assert(still.status === 200 && !JSON.stringify(still.body.data).includes(`rdb${stamp}`), `another account's decision is on the request: ${still.status} ${JSON.stringify(still.body.data ?? still.body.error)}`);
 });

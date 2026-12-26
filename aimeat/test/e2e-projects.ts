@@ -187,14 +187,14 @@ await test('Invalid manifest write → 422', async () => {
   assert(body.error?.code === 'SCHEMA_VALIDATION_FAILED', `code ${body.error?.code}`);
 });
 
-await test('Valid manifest write → 200/201', async () => {
+await test('Valid manifest write → 201', async () => {
   const { status, body } = await writeMemory(u1.ownerToken, `organism.${orgId}.meta.manifest`, projectManifest(orgId));
-  assert(status === 200 || status === 201, `expected 2xx, got ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `expected 2xx, got ${status}: ${JSON.stringify(body)}`);
 });
 
 await test('Readme write (markdown, no schema) → 2xx', async () => {
   const { status } = await writeMemory(u1.ownerToken, `organism.${orgId}.meta.readme`, '# Project Brain\nHello.');
-  assert(status === 200 || status === 201, `readme ${status}`);
+  assert(status === 201, `readme ${status}`);
 });
 
 // ─── Apply template object schemas ───
@@ -220,7 +220,7 @@ console.log('\nObject writes via POST /v1/memory (schema-gated)');
 await test('Valid goal → 2xx', async () => {
   const { status, body } = await writeMemory(u1.ownerToken, `organism.${orgId}.meta.goals.g1`,
     { id: 'g1', title: 'Combat MVP', status: 'open', definitionOfDone: ['playable demo'] });
-  assert(status === 200 || status === 201, `goal ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `goal ${status}: ${JSON.stringify(body)}`);
 });
 
 await test('Schema-violating goal → 422', async () => {
@@ -275,7 +275,7 @@ await test('Member (non-admin) meta write → 403', async () => {
 await test('Member shared deliverable write → 2xx', async () => {
   const { status, body } = await writeMemory(u2.ownerToken, `organism.${orgId}.shared.deliverables.d1`,
     { id: 'd1', title: 'Sprite pack', status: 'delivered', acceptanceCriteria: ['16 frames'] });
-  assert(status === 200 || status === 201, `deliverable ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `deliverable ${status}: ${JSON.stringify(body)}`);
 });
 
 await test('Member reads workspace → 200 (sees manifest via org consent + own deliverable)', async () => {
@@ -314,13 +314,13 @@ await test('Create a second organism + research-study manifest', async () => {
     ],
     flow: { stages: [{ id: 'h', type: 'hypothesis' }], gates: [], branches: [] },
   });
-  assert(m.status === 200 || m.status === 201, `research manifest ${m.status}: ${JSON.stringify(m.body)}`);
+  assert(m.status === 201, `research manifest ${m.status}: ${JSON.stringify(m.body)}`);
 });
 
 await test('Write a hypothesis instance → 2xx', async () => {
   const { status, body } = await writeMemory(u1.ownerToken, `organism.${rsOrgId}.shared.hypotheses.h1`,
     { id: 'h1', statement: 'Warming accelerates in the north', status: 'testing' });
-  assert(status === 200 || status === 201, `hypothesis ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `hypothesis ${status}: ${JSON.stringify(body)}`);
 });
 
 await test('Workspace reads the research-study identically (objects.hypothesis)', async () => {
@@ -341,7 +341,7 @@ const publish = (token: string, ns: string, instance: string) =>
 
 await test('Draft write shows under drafts, not objects', async () => {
   const w = await writeMemory(u1.ownerToken, `organism.${orgId}.meta.goals.gv1.draft`, { id: 'gv1', title: 'Versioned goal', status: 'open' });
-  assert(w.status === 200 || w.status === 201, `draft ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 201, `draft ${w.status}: ${JSON.stringify(w.body)}`);
   const { body } = await json(`/v1/organisms/${orgId}/workspace`, { headers: bearer(u1.ownerToken) });
   assert(Array.isArray(body.data.drafts?.goal) && body.data.drafts.goal.some((x: any) => x.id === 'gv1'), 'draft surfaced in drafts.goal');
   assert(!(body.data.objects?.goal ?? []).some((x: any) => x.id === 'gv1'), 'unpublished draft NOT in objects.goal');
@@ -386,7 +386,7 @@ console.log('\nPublish gate (opt-in via meta.config)');
 
 await test('Turn on the publish gate in meta.config', async () => {
   const w = await writeMemory(u1.ownerToken, `organism.${orgId}.meta.config`, { gates: { publish: { enabled: true, approverRole: 'owner' } } });
-  assert(w.status === 200 || w.status === 201, `config ${w.status}: ${JSON.stringify(w.body)}`);
+  assert(w.status === 201, `config ${w.status}: ${JSON.stringify(w.body)}`);
 });
 
 let gatedApprovalId = '';
@@ -429,9 +429,9 @@ await test('The publish gate follows the newest copy of a current creator or adm
   assert(promote.status === 200, `promote ${promote.status}: ${JSON.stringify(promote.body?.error)}`);
   const cfgKey = `organism.${orgId}.meta.config`;
   const off = await writeMemory(gateAdmin.ownerToken, cfgKey, { gates: { publish: { enabled: false } } });
-  assert(off.status === 200 || off.status === 201, `admin config ${off.status}: ${JSON.stringify(off.body?.error)}`);
+  assert(off.status === 201, `admin config ${off.status}: ${JSON.stringify(off.body?.error)}`);
   const on = await writeMemory(u1.ownerToken, cfgKey, { gates: { publish: { enabled: true, approverRole: 'owner' } } });
-  assert(on.status === 200 || on.status === 201, `creator config ${on.status}: ${JSON.stringify(on.body?.error)}`);
+  assert(on.status === 200, `creator config ${on.status}: ${JSON.stringify(on.body?.error)}`);
   await writeMemory(u1.ownerToken, `organism.${orgId}.meta.goals.gv3.draft`, { id: 'gv3', title: 'Gate copy goal', status: 'open' });
   const p1 = await publish(u1.ownerToken, 'meta.goals', 'gv3');
   assert(p1.status === 202, `the creator's newer copy did not decide the gate: ${p1.status} ${JSON.stringify(p1.body?.data ?? p1.body?.error)}`);
@@ -440,7 +440,7 @@ await test('The publish gate follows the newest copy of a current creator or adm
 
   // The admin turns it off again, and is then removed: a removed admin's copy decides nothing.
   const off2 = await writeMemory(gateAdmin.ownerToken, cfgKey, { gates: { publish: { enabled: false } } });
-  assert(off2.status === 200 || off2.status === 201, `admin config again ${off2.status}`);
+  assert(off2.status === 200, `admin config again ${off2.status}`);
   const rm = await json(`/v1/organisms/${orgId}/members/${encodeURIComponent(gateAdmin.ownerName)}`, { method: 'DELETE', headers: bearer(u1.ownerToken) });
   assert(rm.status === 200, `remove admin ${rm.status}: ${JSON.stringify(rm.body?.error)}`);
   await writeMemory(u1.ownerToken, `organism.${orgId}.meta.goals.gv4.draft`, { id: 'gv4', title: 'Gate copy goal 2', status: 'open' });

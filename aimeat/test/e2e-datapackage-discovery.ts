@@ -110,7 +110,7 @@ await test('Setup: an operator; A makes an organism, B joins, C stays out; A pub
     assert(org.status === 201, `organism: ${show(org)}`);
     orgId = org.body.data.organism.id;
     const j = await call(`/v1/organisms/${orgId}/join`, { token: B.token, body: {} });
-    assert(j.status === 200 || j.status === 201, `join: ${show(j)}`);
+    assert(j.status === 201, `join: ${show(j)}`);
     for (const [name, visibility, extra] of [
         [P.pub, 'public', { title: 'Shortage list', description: 'Medicine shortages reported this week.', provenance: { license: 'CC-BY-4.0' } }],
         [P.pub2, 'public', {}], [P.mem, 'members', {}], [P.org, `organism:${orgId}`, {}], [P.priv, 'private', {}], [P.gone, 'public', {}],
@@ -415,7 +415,7 @@ const G = { one: `dscgone1${stamp}`, two: `dscgtwo${stamp}` };
 
 await test('D1.7 setup: A publishes an app whose data map marks its customers personal, and grants it storage:write', async () => {
     const pub = await call('/v1/apps', { token: A.token, body: { filename: APP, name: 'Guard', description: 'guard e2e', content: Buffer.from('<!doctype html><title>g</title><p>g', 'utf8').toString('base64') } });
-    assert(pub.status === 200 || pub.status === 201, `app: ${show(pub)}`);
+    assert(pub.status === 201, `app: ${show(pub)}`);
     const m = await putMap([mapRow('customers.*', 'yes', { domains: ['health'] })]);
     assert(m.status === 200, `map: ${show(m)}`);
     appToken = await appTokenFor(A, `${A.name}/${APP}`, 'storage:write memory:write storage:read');
@@ -453,7 +453,7 @@ await test('D1.7c A map row naming the package\'s own datapkg/ family decides al
     const m = await putMap([mapRow('customers.*', 'yes'), mapRow(`datapkg/${G.two}/*`, 'no', { where: 'file-storage' })]);
     assert(m.status === 200, `map: ${show(m)}`);
     const r = await publish(appToken, G.two, 'public');
-    assert(r.status === 200 || r.status === 201, `public with an own "no" row: ${show(r)}`);
+    assert(r.status === 200, `public with an own "no" row: ${show(r)}`);
     const owner = await publish(A.token, `dscgown${stamp}`, 'public');
     assert(owner.status === 201, `the owner in person was asked: ${show(owner)}`);
 });

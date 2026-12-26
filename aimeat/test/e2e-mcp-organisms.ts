@@ -496,7 +496,7 @@ await test('13a. Before leaving: user 2\'s agent is listed on the organism and u
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ key: `organism.${organismId}.meta.workspaces`, value: { workspaces: [{ id: LEAVE_WS, name: 'Leave', createdAt: new Date().toISOString(), createdBy: ownerName }] }, visibility: 'private' }),
     });
-    assert(reg.status === 201 || reg.status === 200, `workspace registry: ${reg.status}`);
+    assert(reg.status === 201, `workspace registry: ${reg.status}`);
     const grant = await json(`/v1/organisms/${organismId}/workspace-access/grant`, {
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ ws: LEAVE_WS, grantee: owner2Name, role: 'viewer' }),
     });

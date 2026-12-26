@@ -51,7 +51,7 @@ await test('Setup owner + organism + workspace + a record carrying a unique toke
     await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'WS', createdAt: new Date().toISOString(), createdBy: A.name }] }, visibility: 'private' }) });
     const manifest = { manifestVersion: '1.0', id: orgId, name: 'WS', kind: 'project', status: 'active', objectTypes: [{ name: 'note', schemaRef: 'schema:note@1', namespace: 'shared.notes', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records' }] };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.meta.manifest`, value: manifest, visibility: 'private' }) });
-    assert(mr.status === 201 || mr.status === 200, `manifest ${mr.status}`);
+    assert(mr.status === 201, `manifest ${mr.status}`);
     await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: `${root()}.shared.notes.n1`, value: { id: 'n1', title: 'Secret note', body: `contains ${TOKEN} inside` }, visibility: 'private' }) });
 });
 
@@ -75,7 +75,7 @@ await test('A CO-MEMBER writes into the workspace, under their own identity', as
     // passes both after-delete assertions while a co-member's records survive and stay findable.
     B = await setupOwner('b');
     const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: authB(), body: JSON.stringify({}) });
-    assert(j.status === 200 || j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
+    assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body?.error)}`);
     // Writing workspace content needs the contributor role, in person as through an agent, so A
     // grants it first (Core 2026-11 COL-09, ruled 2026-10-20). Membership alone used to be enough.
     const g = await json(`/v1/organisms/${orgId}/workspace-access/grant`, { method: 'POST', headers: auth(), body: JSON.stringify({ ws: WS, grantee: B.name, role: 'contributor' }) });
@@ -85,7 +85,7 @@ await test('A CO-MEMBER writes into the workspace, under their own identity', as
         method: 'POST', headers: authB(),
         body: JSON.stringify({ key: `${root()}.shared.notes.n2`, value: { id: 'n2', title: 'Member note', body: `also contains ${MEMBER_TOKEN} inside` }, visibility: 'private' }),
     });
-    assert(w.status === 201 || w.status === 200, `member write ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(w.status === 201, `member write ${w.status}: ${JSON.stringify(w.body?.error)}`);
 
     const r = await json(`/v1/librarian/search?q=${MEMBER_TOKEN}&scope=own`, { headers: authB() });
     assert((r.body.data.hits || []).some((h: any) => h.organismId === orgId),
@@ -98,7 +98,7 @@ await test('Deleting an organism is the CREATOR\'s act — a member cannot do it
     // while any authenticated principal destroys any organism on the node, together with everything
     // keyed under it. A joined member is the sharpest case: they are inside, and still not the owner.
     const r = await json(`/v1/organisms/${orgId}`, { method: 'DELETE', headers: authB() });
-    assert(r.status === 403 || r.status === 404, `a member deleted the organism: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 403, `a member deleted the organism: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const still = await json(`/v1/organisms/${orgId}`, { headers: auth() });
     assert(still.status === 200, `the refused delete removed it anyway: ${still.status}`);
 });
@@ -162,7 +162,7 @@ await test('A workspace delete removes the rows of its row spaces, and a workspa
         { row_id: 'm1', body: { from: 'carol@example.com', subject: 'one' } },
         { row_id: 'm2', body: { from: 'carol@example.com', subject: 'two' } },
     ] }) });
-    assert(add.status === 200 || add.status === 201, `append ${add.status}: ${JSON.stringify(add.body.error ?? add.body)}`);
+    assert(add.status === 200, `append ${add.status}: ${JSON.stringify(add.body.error ?? add.body)}`);
     const before = await json(rowsUrl('/stats'), { headers: auth() });
     assert(before.status === 200 && before.body.data.stats.rows === 2, `two rows before: ${JSON.stringify(before.body)}`);
 
@@ -172,7 +172,7 @@ await test('A workspace delete removes the rows of its row spaces, and a workspa
 
     // The same workspace id again: before the fix the two rows came back with it.
     const again = await json('/v1/memory', { method: 'POST', headers: auth(), body: JSON.stringify({ key: manifestKey, value: manifest, visibility: 'private' }) });
-    assert(again.status === 201 || again.status === 200, `manifest again ${again.status}`);
+    assert(again.status === 201, `manifest again ${again.status}`);
     const after = await json(rowsUrl('/stats'), { headers: auth() });
     assert(after.status === 200, `stats after ${after.status}: ${JSON.stringify(after.body.error ?? after.body)}`);
     assert(after.body.data.stats.rows === 0, `the deleted rows came back: ${JSON.stringify(after.body.data.stats)}`);

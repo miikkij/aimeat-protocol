@@ -45,7 +45,7 @@ import type { AddressInfo } from 'node:net';
 import { registerOwner } from './helpers/owner-login.js';
 import { homeSignIn } from './helpers/home-sign-in.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -190,7 +190,7 @@ async function run(): Promise<void> {
             filename: APP_FILE, content: Buffer.from('<!DOCTYPE html><html><body>docsign refusals</body></html>').toString('base64'),
             name: 'Docsign refusals', description: 'a docsign refusal fixture', category: 'utility',
         });
-        assert(pub.status === 200 || pub.status === 201, `publish the app: ${pub.status} ${JSON.stringify(pub.body)}`);
+        assert(pub.status === 201, `publish the app: ${pub.status} ${JSON.stringify(pub.body)}`);
         const app = await appGrantToken(alice, 'memory:read memory:write');
         assert(app.roles.includes('app'), `the token is an app grant: ${JSON.stringify(app.roles)}`);
         // The grant passes requireScope and reads the request as alice's: the refusal is the method rule.
@@ -328,7 +328,7 @@ async function run(): Promise<void> {
             assert(read.status === 404, `the next holder reads ${id}: ${read.status}`);
         }
         const sign = await call('POST', `/v1/docsign/requests/${openForCarol}/sign`, next.token, { method: 'session' });
-        assert(sign.status === 404 || sign.status === 403, `the next holder signs the earlier carol's request: ${sign.status}`);
+        expectHiddenFromOther(sign, `the next holder signs the earlier carol's request: ${sign.status}`);
         const agent = await makeAgent(BASE, next, ['memory:read', 'memory:write'], carolAgentName);
         const agentRead = await call('GET', `/v1/docsign/requests/${forCarolsAgent}`, agent.token);
         assert(agentRead.status === 404, `an agent of the same name under the next holder reads the earlier agent's request: ${agentRead.status}`);

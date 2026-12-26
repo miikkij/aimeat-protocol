@@ -617,7 +617,7 @@ await test("Badge injection survives '</body>' inside app JavaScript (last-match
         method: 'POST',
         body: JSON.stringify({ filename: TRAP_FILE, content: b64(TRAP_HTML), name: 'Body Trap Demo', description: 'JS contains </body>', category: 'utility', tags: [] }),
     }));
-    assert(pub.status === 201 || pub.status === 200, `publish status ${pub.status}: ${JSON.stringify(pub.body)}`);
+    assert(pub.status === 201, `publish status ${pub.status}: ${JSON.stringify(pub.body)}`);
     const res = await fetch(`${BASE}/v1/apps/${ownerName}/${TRAP_FILE}?mode=inline`, { redirect: 'manual' });
     assert(res.status === 200, `inline status ${res.status}`);
     const text = await res.text();
@@ -677,7 +677,7 @@ await test('A PUBLIC agentface record replaces the converted body (footer still 
         method: 'POST',
         body: JSON.stringify({ key: FACE_KEY, value: FACE_MD, visibility: 'public' }),
     }));
-    assert(write.status === 200 || write.status === 201, `face write status ${write.status}: ${JSON.stringify(write.body)}`);
+    assert(write.status === 201, `face write status ${write.status}: ${JSON.stringify(write.body)}`);
     const res = await fetch(`${BASE}/v1/apps/${ownerName}/${FILENAME}`, { headers: mdHeaders });
     assert(res.status === 200, `status ${res.status}`);
     const text = await res.text();
@@ -691,7 +691,7 @@ await test("A non-public face ('owner' visibility) behaves exactly like no face"
         method: 'POST',
         body: JSON.stringify({ key: FACE_KEY, value: FACE_MD, visibility: 'owner' }),
     }));
-    assert(write.status === 200 || write.status === 201, `face rewrite status ${write.status}: ${JSON.stringify(write.body)}`);
+    assert(write.status === 200, `face rewrite status ${write.status}: ${JSON.stringify(write.body)}`);
     const res = await fetch(`${BASE}/v1/apps/${ownerName}/${FILENAME}`, { headers: mdHeaders });
     assert(res.status === 200, `status ${res.status}`);
     const text = await res.text();
@@ -710,7 +710,7 @@ await test("An owner's AGENT can publish the face under its OWN GAII — resolve
         method: 'POST',
         body: JSON.stringify({ key: FACE_KEY, value: AGENT_FACE_MD, visibility: 'public' }),
     }));
-    assert(write.status === 200 || write.status === 201, `agent face write status ${write.status}: ${JSON.stringify(write.body)}`);
+    assert(write.status === 201, `agent face write status ${write.status}: ${JSON.stringify(write.body)}`);
     const res = await fetch(`${BASE}/v1/apps/${ownerName}/${FILENAME}`, { headers: mdHeaders });
     assert(res.status === 200, `status ${res.status}`);
     const text = await res.text();
@@ -727,7 +727,7 @@ await test("A NON-public agent face behaves like no face (owner + agent copies b
         method: 'POST',
         body: JSON.stringify({ key: FACE_KEY, value: FACE_MD, visibility: 'owner' }),
     }));
-    assert(write.status === 200 || write.status === 201, `agent face downgrade status ${write.status}: ${JSON.stringify(write.body)}`);
+    assert(write.status === 200, `agent face downgrade status ${write.status}: ${JSON.stringify(write.body)}`);
     const res = await fetch(`${BASE}/v1/apps/${ownerName}/${FILENAME}`, { headers: mdHeaders });
     assert(res.status === 200, `status ${res.status}`);
     const text = await res.text();
@@ -802,7 +802,7 @@ await test('a re-publish that omits the name keeps the name, inline and presigne
             version: '2.3.0', tags: ['alpha'], icon: '\u2728', content: b64('<html>one</html>'),
         }),
     }));
-    assert(first.status === 200 || first.status === 201, `published: ${first.status} ${JSON.stringify(first.body?.error)}`);
+    assert(first.status === 201, `published: ${first.status} ${JSON.stringify(first.body?.error)}`);
 
     // The catalogue listing is where a person SEES the name, so read it from there rather than from
     // a shape only this test would know about.
@@ -818,7 +818,7 @@ await test('a re-publish that omits the name keeps the name, inline and presigne
         method: 'POST',
         body: JSON.stringify({ filename: file, description: 'second publish', content: b64('<html>two</html>') }),
     }));
-    assert(second.status === 200 || second.status === 201, `updated: ${second.status}`);
+    assert(second.status === 201, `updated: ${second.status}`);
     const afterInline = await read();
     assert(afterInline.name === 'PROPER NAME',
         `an update that omits the name leaves it alone: ${JSON.stringify(afterInline.name)}`);
