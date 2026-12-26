@@ -37,9 +37,13 @@
  *   NOT HERE: rows in the bin (storage.deleteMemory). entitlement-merge deletes caller-keyed sources
  *   that it folded into an owner-keyed survivor; such a row is keyed on a hash nothing computes any
  *   more, so it authorises nothing even if restored.
- * @structure revokeEntitlementsOfAccount(storage, account, nodeId?) → EntitlementErasure
+ * @structure revokeEntitlementsOfAccount(storage, account, nodeId?) → EntitlementErasure ·
+ *   tellOtherParties(storage, erased, account, nodeId), after the commit
  * @usage const { asConsumer, asProvider } = await revokeEntitlementsOfAccount(storage, 'bob', config.nodeId);
  * @version-history
+ *   2026-12-27 — The other party's event is recorded after the erasure is committed (tellOtherParties). It holds
+ *     that party's account, so two parties erased at once on two processes each waited for the other, and a
+ *     step of one was lost.
  *   2026-12-25 — A record another writer removes while the pages are read leaves no contract out
  *     (security review portion 59, F-bc9dc1a667).
  *   2026-12-22 — The other party of a contract that ends with the account gets the event (coherence C5).
@@ -66,6 +70,8 @@ export interface EntitlementErasure {
   asConsumer: number;
   /** Contracts customers held with the account, and grants it issued, as the provider. */
   asProvider: number;
+  /** The contracts this erasure ended, whose other party is still to be told. */
+  ended: MeteredEntitlement[];
 }
 
 /** The two live key spaces: bought contracts and provider-carried grants. History is left out on purpose. */
@@ -127,7 +133,7 @@ export async function entitlementsOfAccount(storage: Storage, account: string, n
 }
 
 async function revokeAll(storage: Storage, account: string): Promise<EntitlementErasure> {
-  const result: EntitlementErasure = { asConsumer: 0, asProvider: 0 };
+  const result: EntitlementErasure = { asConsumer: 0, asProvider: 0, ended: [] };
   const who = accountOfPrincipal(account);
   if (!who) return result;
 
@@ -150,8 +156,8 @@ async function revokeAll(storage: Storage, account: string): Promise<Entitlement
           updatedAt: live.state === 'revoked' ? live.updatedAt : new Date(nowMs).toISOString(),
         }), { tag: 'metered-entitlement' });
       if (ent.state === 'revoked') continue;
-      // The other party of a contract hears that it ended. A grant is a gift and began without an event.
-      if (ns === NS_ENTITLEMENT) await noteContractEnded(storage, ent, who);
+      // The other party of a contract hears that it ended, after the commit. A grant is a gift and began without an event.
+      if (ns === NS_ENTITLEMENT) result.ended.push(ent);
       if (asConsumer) result.asConsumer++;
       else result.asProvider++;
     }
@@ -173,4 +179,16 @@ export async function revokeEntitlementsOfAccount(
   storage: Storage, account: string, nodeId?: string,
 ): Promise<EntitlementErasure> {
   return nodeId ? runAsNode(nodeId, () => revokeAll(storage, account)) : revokeAll(storage, account);
+}
+
+/**
+ * Tell the other party of each contract the erasure ended. Called after the erasure is committed: the
+ * event holds the other party's account (services/account/late-write.ts), and inside the erasure's
+ * transaction two parties that are erased at once would each hold their own and wait for the other's.
+ */
+export async function tellOtherParties(storage: Storage, ended: readonly MeteredEntitlement[], account: string, nodeId: string): Promise<void> {
+  await runAsNode(nodeId, async () => {
+    const who = accountOfPrincipal(account);
+    if (who) for (const ent of ended) await noteContractEnded(storage, ent, who);
+  });
 }

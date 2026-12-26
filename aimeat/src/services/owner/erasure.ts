@@ -30,6 +30,7 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-27 — The other parties of the ended contracts are told after the commit (entitlement/erasure.ts).
  *   2026-12-26 — Step name_bound_grants also removes the right to open apps to the internet without an
  *     operator (security review portion 72, F-f94ca0f520).
  *   2026-12-26 — The name of a deleted account is kept from the next one when the node protects account
@@ -380,8 +381,8 @@ import { eraseCommerceNames, tellSplitProviders, type SplitLeft } from '../../co
 import { eraseAppBuilderRecordsOf, eraseAppSpacesOf, eraseWholeAppsOf } from './internal/erasure-app-records.js';
 import { eraseCultivarOf } from '../cultivar/erasure.js';
 import { eraseFeedbackGivenBy } from '../app/feedback.js';
-import { revokeEntitlementsOfAccount } from '../entitlement/erasure.js';
-import { listEntitlementsByProvider } from '../metered/entitlements.js';
+import { revokeEntitlementsOfAccount, tellOtherParties } from '../entitlement/erasure.js';
+import { listEntitlementsByProvider, type MeteredEntitlement } from '../metered/entitlements.js';
 import { owedByErasedSeller, tellErasedSellersBuyers } from '../exchange/product-ended.js';
 import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
@@ -487,6 +488,8 @@ export async function eraseOwner(
   const owedToBuyers = await owedByErasedSeller(storage, ghii, await listEntitlementsByProvider(storage, ghii));
   // The sellers whose revenue split the person leaves, told after the commit.
   let splitsLeft: SplitLeft[] = [];
+  // The contracts the erasure ended: the other party of each is told after the commit.
+  let contractsEnded: MeteredEntitlement[] = [];
   await readyToRetireNames(storage, config);
   const cascade = (): Promise<void> => storage.transaction(async () => {
     // A second run after a lost deadlock starts from nothing: the first was rolled back whole.
@@ -939,6 +942,7 @@ export async function eraseOwner(
     // the other party's spend and earnings history stays readable.
     await step('entitlements', async () => {
       const c = await revokeEntitlementsOfAccount(storage, name, nodeId);
+      contractsEnded = c.ended;
       const n = c.asConsumer + c.asProvider;
       return n ? `entitlements:${n}` : null;
     }, deletionLog, storage, failed);
@@ -1096,7 +1100,10 @@ export async function eraseOwner(
   await tellAcrossCancelled({ storage, config }, acrossOpen, 'The account was erased.');
   for (const person of new Set(matterPeople)) emitChange('matters', person);
   //    The buyers of what the account sold, once their contracts have ended (a retry does it otherwise).
-  if (!failed.includes('entitlements')) await tellErasedSellersBuyers({ storage, config }, logPseudonym, owedToBuyers);
+  if (!failed.includes('entitlements')) {
+    await tellOtherParties(storage, contractsEnded, name, nodeId);
+    await tellErasedSellersBuyers({ storage, config }, logPseudonym, owedToBuyers);
+  }
   await tellSplitProviders(storage, splitsLeft);
 
   // 4. The person's home computers: their peers go, with the record that names the account beside each.
