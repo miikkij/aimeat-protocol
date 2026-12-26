@@ -196,13 +196,15 @@ describe('names live in the owner\'s namespace, on every provider', () => {
         }
     });
 
-    it('a namespaced uninstall writes nothing, and a later release of a bare name replaces the row', async () => {
+    it('a namespaced uninstall keeps no date for a name that had none, and a later release of a bare name replaces the row', async () => {
         for (const { name, storage } of provs) {
             const s = stamp();
             const owner = `own${s}`, short = `ns${s}`;
             await storage.createExtension(extRecord(`${owner}/${short}`, owner));
             await uninstallExtension({ storage, scheduler: undefined }, `${owner}/${short}`);
-            expect(await storage.getReleasedComponentName('extension', `${owner}/${short}`), `${name}: nothing to write`).toBeNull();
+            const kept = await storage.getReleasedComponentName('extension', `${owner}/${short}`);
+            expect(kept?.holder, `${name}: its owner's own row`).toBe(owner);
+            expect(kept?.nameSince ?? null, `${name}: a record from before the dates has none to keep`).toBeNull();
 
             await storage.recordReleasedComponentName({ kind: 'cortex', name: short, holder: 'first', releasedAt: new Date().toISOString() });
             await storage.recordReleasedComponentName({ kind: 'cortex', name: short, holder: owner, releasedAt: new Date().toISOString() });

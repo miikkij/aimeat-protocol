@@ -35,6 +35,7 @@ const BOB = `bob@${N}`;
 const CAROL = `carol@${N}`;
 const AGENT = `claude#alice@${N}`;
 const BOB_AGENT = `claw#bob@${N}`;
+const CAROL_AGENT = `cleo#carol@${N}`;
 const RW = ['memory:read', 'memory:write'];
 const AUTHS: Record<string, unknown> = {
   alice: { sub: 'alice', owner: 'alice', roles: ['owner', 'operator'] },
@@ -43,6 +44,7 @@ const AUTHS: Record<string, unknown> = {
   dave: { sub: 'dave', owner: 'dave', roles: ['owner'] },
   agent: { sub: AGENT, owner: 'alice', roles: ['agent'], scopes: RW },
   bobagent: { sub: BOB_AGENT, owner: 'bob', roles: ['agent'], scopes: RW },
+  carolagent: { sub: CAROL_AGENT, owner: 'carol', roles: ['agent'], scopes: RW },
 };
 
 function rec(ownerGaii: string, key: string, value: unknown, visibility: MemoryRecord['visibility'], tags: string[] = [], createdAt?: string): MemoryRecord {
@@ -72,7 +74,7 @@ describe('knowledge package writes and reads (secaudit2026nov26)', () => {
     for (const name of ['alice', 'bob', 'carol', 'dave']) {
       await storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: name === 'alice' ? ['owner', 'operator'] : ['owner'], createdAt: now });
     }
-    for (const [name, owner, gaii] of [['claude', 'alice', AGENT], ['claw', 'bob', BOB_AGENT]]) {
+    for (const [name, owner, gaii] of [['claude', 'alice', AGENT], ['claw', 'bob', BOB_AGENT], ['cleo', 'carol', CAROL_AGENT]]) {
       await storage.createAgent({ name, owner, gaii, capabilities: [], publicKey: 'pk', trustScore: 50, morselBalance: 0, createdAt: now, lastSeen: now } as never);
     }
     // bob and dave are active members of ORG; alice and carol are not.
@@ -158,11 +160,19 @@ describe('knowledge package writes and reads (secaudit2026nov26)', () => {
 
   describe('F2: overrides.organism_share', () => {
     it('answers a private organism the caller is not in as a missing one, before anything is written', async () => {
-      const out = await call('POST', '/v1/knowledge/import', 'agent', { package: pkg(), overrides: { organism_share: ORG } });
-      const missing = await call('POST', '/v1/knowledge/import', 'agent', { package: pkg(), overrides: { organism_share: 'no-such-org' } });
+      const out = await call('POST', '/v1/knowledge/import', 'carolagent', { package: pkg(), overrides: { organism_share: ORG } });
+      const missing = await call('POST', '/v1/knowledge/import', 'carolagent', { package: pkg(), overrides: { organism_share: 'no-such-org' } });
       expect(out.status).toBe(404);
       expect(out.body.error.code).toBe(missing.body.error.code);
       expect(out.body.error.message.replace(ORG, 'x')).toBe(missing.body.error.message.replace('no-such-org', 'x'));
+      expect(await keysOf(CAROL_AGENT)).toEqual([]);
+      expect((await storage.listConsents(CAROL_AGENT)).length).toBe(0);
+    });
+
+    it('gives the operator\'s agent the private organism\'s own refusal, because the operator may know of it', async () => {
+      const out = await call('POST', '/v1/knowledge/import', 'agent', { package: pkg(), overrides: { organism_share: ORG } });
+      expect(out.status).toBe(403);
+      expect(out.body.error.code).toBe('NOT_MEMBER');
       expect(await keysOf(AGENT)).toEqual([]);
       expect((await storage.listConsents(AGENT)).length).toBe(0);
     });

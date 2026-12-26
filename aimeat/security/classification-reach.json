@@ -2793,6 +2793,12 @@
       },
       "why": "Written 2026-12-18 (security review portion 27, decision on agent-started unattended runs). The node's own read: the once-only keep record that names when the change took effect, read to decide whether a schedule, workflow or data product saved before it keeps the owner's reach. No content is shown to anyone."
     },
+    "src/services/extension/caller-scope-keep.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-26 (consumer accounts phase 1), the node's own read: the once-only step's own progress record under system@<node>, which lists what an unfinished run already changed. Ids and scope words, no content, nothing shown to anyone."
+    },
     "src/services/extension/ctx.ts": {
       "reads": {
         "getMemory": 5,

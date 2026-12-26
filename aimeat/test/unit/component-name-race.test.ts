@@ -66,7 +66,7 @@ describe('two accounts install one free name at the same moment', () => {
     };
     const cortexPut = async (storage: Storage, owner: string, name: string): Promise<string> => {
         const out = await upsertCortex({ storage, config }, who(owner), { name, manifest: MANIFEST(name), libs: {} } as never);
-        return out.ok ? where(out.value.record.name, out.value.warnings, owner, name) : JSON.stringify(out);
+        return out.ok ? where(out.value.record.name, 'warnings' in out.value ? out.value.warnings : undefined, owner, name) : JSON.stringify(out);
     };
 
     for (const [what, install] of [['an extension', extension], ['a cortex', cortex], ['a cortex by PUT', cortexPut]] as const) {
