@@ -14,6 +14,8 @@
  *   import { BOOTSTRAP_ENDPOINT_CATALOGUE } from '../data/bootstrap-endpoints.js';
  *   res.json(success(nodeId, { ...rest, ...BOOTSTRAP_ENDPOINT_CATALOGUE }));
  * @version-history
+ *   v1.3.1 — 2026-12-26 — The people directory and the portfolio's content list are tier 1, as their
+ *     routes ask a sign-in; both said tier 0.
  *   v1.3.0 — 2026-11-01 — knowledge_and_ai names the data packages, their OData feeds and the DCAT data
  *     catalogue (plan doc-mvwxcas3dom3, D1.5).
  *   v1.2.0 — 2026-10-14 — connect_agent and connectivity_key are gone with their routes (feature-list
@@ -41,7 +43,7 @@ export const BOOTSTRAP_ENDPOINT_CATALOGUE = {
     endpoints: {
       ghii: { method: 'POST', url: '/v1/ghii', description: 'Register a human identity (GHII) — creates owner + profile in one step', tier: 0 },
       ghii_login: { method: 'POST', url: '/v1/ghii/login', description: 'Human login with password + optional TOTP 2FA', tier: 0 },
-      ghii_directory: { method: 'GET', url: '/v1/ghii/list', description: 'Search the human identity directory by username, city, or interests', tier: 0 },
+      ghii_directory: { method: 'GET', url: '/v1/ghii/list', description: 'Search the human identity directory by username, city, or interests', tier: 1 },
       totp: { method: 'GET/POST', url: '/v1/ghii/totp/*', description: 'TOTP two-factor authentication setup and verification', tier: 1 },
       verification: { method: 'POST', url: '/v1/ghii/verify/*', description: 'EU Digital Identity (EUDIW) and FTN verification for Level 3 identity', tier: 1 },
       register_owner: { method: 'POST', url: '/v1/owners', description: 'Register owner identity programmatically (returns Ed25519 keypair)', tier: 0 },
@@ -125,7 +127,7 @@ export const BOOTSTRAP_ENDPOINT_CATALOGUE = {
       apps: { method: 'GET', url: '/v1/apps', description: 'Browse downloadable apps directory', tier: 0 },
       libs: { method: 'GET', url: '/v1/libs', description: 'JavaScript helper libraries for app development', tier: 0 },
       site: { method: 'GET', url: '/v1/site', description: 'Site metadata, templates, and portal customization', tier: 0 },
-      portfolio: { method: 'GET', url: '/v1/portfolio/catalog', description: 'User portfolio — published content catalog', tier: 0 },
+      portfolio: { method: 'GET', url: '/v1/portfolio/catalog', description: 'What the signed-in person can put in their portfolio: their own images, apps, boards, cortexes and records', tier: 1 },
       profile: { method: 'GET', url: '/v1/profile', description: 'User profile with data wallet, agents, and consent management', tier: 0 },
       validate: { method: 'POST', url: '/v1/validate', description: 'Validate a request body against endpoint schemas', tier: 1 },
       help_prompt: { method: 'GET', url: '/v1/help/prompt', description: 'AI help prompt — paste to your AI assistant if it needs guidance working with this node', tier: 0 },

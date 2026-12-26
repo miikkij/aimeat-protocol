@@ -10,6 +10,7 @@
  *   account the server attests, not the nick a client chose. Beside each, the use that stays.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-templates-attested-names.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The realtime-social room after a sign-out and for the next person (security review portion 84).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 69: F-c3bbf57e89, F-695fb1e0db, F-8c5905cc5e).
  */
 import { describe, it, expect } from 'vitest';
@@ -76,7 +77,9 @@ describe('usecase-realtime-social', () => {
   async function room() {
     const posts: Array<Record<string, unknown>> = [];
     const seen: { crew?: { data: { people: Array<{ label: string }> } }; thread?: { data: { messages: Shown[] } } } = {};
-    const sockets: Array<{ onmessage?: (e: { data: string }) => void; readyState: number; send(): void }> = [];
+    const sockets: Array<{ onmessage?: (e: { data: string }) => void; onclose?: () => void; closed: boolean; readyState: number; send(): void }> = [];
+    const mounted = new Set<{ data: unknown }>();   // what stands on the page: a destroyed part leaves it
+    const app = {} as { onReady: (s: unknown) => void; onLogout: () => void; session: Record<string, unknown> };
     let ready: () => void = () => {};
     const started = new Promise<void>(resolve => { ready = resolve; });
     const session = {
@@ -88,19 +91,20 @@ describe('usecase-realtime-social', () => {
     };
     const K = {
       i18n: { t: (k: string) => k, use() {}, onChange() {} },
-      app: (o: { onReady: (s: unknown) => void }) => { setTimeout(() => o.onReady(session), 0); return { main: {}, status() {}, set() {} }; },
-      crew: (o: { data: never }) => { seen.crew = o; return { destroy() {}, set: (x: { data: never }) => { seen.crew!.data = x.data; } }; },
-      thread: (o: { data: never }) => { seen.thread = o; return { destroy() {}, set: (x: { data: never }) => { seen.thread!.data = x.data; } }; },
+      app: (o: { onReady: (s: unknown) => void; onLogout: () => void }) => { Object.assign(app, o, { session }); setTimeout(() => o.onReady(session), 0); return { main: {}, status() {}, set() {} }; },
+      crew: (o: { data: never }) => { seen.crew = o; mounted.add(o); return { destroy() { mounted.delete(o); }, set: (x: { data: never }) => { o.data = x.data; } }; },
+      thread: (o: { data: never }) => { seen.thread = o; mounted.add(o); return { destroy() { mounted.delete(o); }, set: (x: { data: never }) => { o.data = x.data; } }; },
       toast() {},
     };
-    class WebSocket { onmessage?: (e: { data: string }) => void; readyState = 1; constructor() { sockets.push(this); ready(); } send() {} }
+    class WebSocket { onmessage?: (e: { data: string }) => void; closed = false; readyState = 1; constructor() { sockets.push(this); ready(); } send() {} close() { this.closed = true; } }
     const AIMEAT = { atelier: K, data: { search: async () => [], set: async () => undefined } };
     const html = USECASE_REALTIME_SOCIAL.replace(/\{\{[^}]+\}\}/g, 'myapp');
     const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
     new Function('AIMEAT', 'location', 'WebSocket', script)(AIMEAT, { origin: 'https://node.test' }, WebSocket);
     await started;
     const frame = (d: unknown) => sockets[0]!.onmessage!({ data: JSON.stringify(d) });
-    return { posts, seen, frame };
+    const until = async (ok: () => boolean) => { while (!ok()) await new Promise(resolve => setTimeout(resolve, 0)); };
+    return { posts, seen, frame, sockets, mounted, app, until };
   }
 
   it('makes the room with show_accounts and shows lines and people under the account the server names', async () => {
@@ -124,5 +128,30 @@ describe('usecase-realtime-social', () => {
     expect(seen.crew!.data.people.map(p => p.label).sort()).toEqual(['bob', 'dave']);
     frame({ type: 'peer-left', peerId: 'p3' });
     expect(seen.crew!.data.people.map(p => p.label)).toEqual(['bob']);
+  });
+
+  it('takes the conversation and the people away when the person signs out, and the next person starts clean', async () => {
+    const { frame, sockets, mounted, app, until } = await room();
+    frame({ type: 'joined', peerId: 'p1', account: 'bob@node', showAccounts: true, peers: [] });
+    frame({ type: 'chat', peerId: 'p1', sender: 'bob', account: 'bob@node', payload: 'only for bob' });
+    expect(JSON.stringify([...mounted])).toContain('only for bob');
+
+    app.onLogout();
+    expect([...mounted]).toEqual([]);
+    expect(sockets[0]!.closed).toBe(true);
+
+    app.onReady({ ...app.session, owner: 'alice' });
+    await until(() => sockets.length === 2);
+    const next = (d: unknown) => sockets[1]!.onmessage!({ data: JSON.stringify(d) });
+    next({ type: 'joined', peerId: 'p9', account: 'alice@node', showAccounts: true, peers: [] });
+    next({ type: 'chat', peerId: 'p9', sender: 'alice', account: 'alice@node', payload: 'hello from alice' });
+    // Bob's socket reports its end only now, and a last line arrives on it: neither reaches alice's room.
+    frame({ type: 'chat', peerId: 'p1', sender: 'bob', account: 'bob@node', payload: 'late line' });
+    sockets[0]!.onclose!();
+    const shown = JSON.stringify([...mounted]);
+    expect(shown).toContain('hello from alice');
+    expect(shown).toContain('"label":"alice"');
+    expect(shown).not.toContain('only for bob');
+    expect(shown).not.toContain('late line');
   });
 });

@@ -5,6 +5,8 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_handbook_get is `named`: part `book` of the Atelier specification lists the parts
+ *     people published; every other part is the node's own text.
  *   2026-12-26 — aimeat_onboarding_declare_services takes at most 100 services (security review portion 80).
  *   2026-12-25 — aimeat_agents_list and aimeat_agent_basics_get drop scopeEnforcedFrom: agent:read applies.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
@@ -140,7 +142,7 @@ export const agentMessagingTools = [
     {
         name: 'aimeat_handbook_get',
         description: 'This node\'s operating guide. Call it with no arguments, first: it returns the handbook for the interface you are connected to, which names the tools that matter for the job and the order to use them in, followed by this node\'s skills, one line each, saying which situation each one covers. When a line matches what the person asked for, load that skill with aimeat_skill_get before you start. Pass `surface` only to read another interface\'s handbook. Before building a new app, pass `tier: "build-app-atelier"`: it returns the first part of the Atelier build specification, the one guide every app is built and changed with, and lists the other parts, each read with "build-app-atelier/<id>"; "build-app-atelier/platform" lists the sections only some apps need.An agent working over HTTP can ask for a tier handbook by id ("tier1", "tier2") or a managed prompt by its id; that answer contains the prompt name, description, content and variables.',
-        caller: 'agent', othersText: 'none',
+        caller: 'agent', othersText: 'named', // the asked part decides: mcp/others-text-writers.ts writersByInput
         visibility: agentEverywhere,
         annotations: { title: 'Read Agent Handbook', readOnlyHint: true },
         // On `chat`: Where to start, what exists, and the door to everything else.

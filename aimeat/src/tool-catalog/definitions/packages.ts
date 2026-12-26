@@ -14,6 +14,8 @@
  * @version-history
  *   2026-12-26 — aimeat_package_status_set and aimeat_package_withdraw say who puts a withdrawn version back
  *     (security review portion 63, decision U4-3).
+ *   2026-12-26 — aimeat_package_config_needs and aimeat_package_pull are `always`: the questions are the
+ *     package author's, and a pulled package's author is an account of the other node.
  *   2026-12-25 — aimeat_package_instances drops scopeEnforcedFrom: packages:read applies.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-17 — aimeat_package_install names an AI function among the parts that are code (security review portion 28, F-4e2821abe0).
@@ -291,7 +293,7 @@ export const packagesTools = [
         // newer answers applied:false rather than an error.
         name: 'aimeat_package_pull',
         description: 'Bring a package published on another node onto this one, verifying that node\'s signature and every component digest before anything is written.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent', othersText: 'none',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // openWorld: it reaches another node over the network, which is the one package tool that does.
         // Idempotent: a source with nothing newer answers applied:false rather than writing again.
@@ -479,7 +481,7 @@ export const packagesTools = [
         // What a shop asks before payment, before the customer's node exists.
         name: 'aimeat_package_config_needs',
         description: 'The settings a package of yours, or every package of an install bundle of yours, needs the customer to give before it works: the questions to ask before a sale. Each question names its package, component and field, whether it is required, whether it is secret, and for an app field its JSON Schema (type, title, description, enum). A field the bundle already fills is not asked; its value is in `defaults`. Put the answers in the install set: `config.<package>.<component>.<field>`, and a secret in the secrets file with the same path, never in the set. A listed package this node does not hold is named in `problems`. For the author or an operator, and for anyone on this node when the package is public, so an installer answers the questions before installing. The same as GET /v1/packages/:groupId/config-needs.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent', othersText: 'none',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Package Config Needs', readOnlyHint: true, openWorldHint: false },
         scope: 'packages:write',

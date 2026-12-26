@@ -6,9 +6,11 @@
  *   others' text notice (mcp/others-text-notice.ts). For a tool whose answer does not name the writers: the
  *   answer stays as it was, and the caller's own text is not marked. The statement is under a symbol, which
  *   JSON leaves out and an object spread keeps.
- * @structure WRITERS · withWriters(result, writers) · writersOf(result) · taskWriter(task)
+ * @structure WRITERS · withWriters(result, writers) · writersOf(result) · writersByInput(tool, input) · taskWriter(task)
  * @usage return withWriters({ content: [...] }, tasks.map(taskWriter));
  * @version-history
+ *   v1.1.0 — 2026-12-26 — writersByInput: only part `book` of the handbook lists what people published. The
+ *     writer of a workspace workflow step's task is not known; it counted as the reading member.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AgentTaskRecord } from '../storage/interface.js';
@@ -24,15 +26,32 @@ export function writersOf(result: object): ReadonlyArray<string | null> | undefi
   return (result as { [WRITERS]?: ReadonlyArray<string | null> })[WRITERS];
 }
 
+/** The handbook parts that list what people published: part `book` of the Atelier specification carries the
+ *  Design Book's map, also at the address of the retired Classic one (services/builder/classic-retired.ts). */
+const HANDBOOK_PARTS_OF_OTHERS = new Set(['build-app-atelier/book', 'build-app/book']);
+
+/**
+ * The writers of an answer that its input decides, or undefined. For a tool whose answer is one text and
+ * whose handler runs in two places (the node MCP, and the connector over REST): both read it here.
+ */
+export function writersByInput(tool: string, input: unknown): ReadonlyArray<string | null> | undefined {
+  if (tool !== 'aimeat_handbook_get') return undefined;
+  const tier = (input as { tier?: unknown } | null | undefined)?.tier;
+  return typeof tier === 'string' && HANDBOOK_PARTS_OF_OTHERS.has(tier) ? [null] : ['node'];
+}
+
 /**
  * Who a task's words come from: the one who ordered it. A task the node made has no `createdBy`: one for
- * a purchase carries the buyer's note, one for a work request the requester's input, and the rest
- * (a workflow step, a schedule, the onboarding test) are the account's own.
+ * a purchase carries the buyer's note, one for a work request the requester's input, and one for a step of
+ * a workspace workflow (the entry `workflow-holder`, services/workflow/internal/engine-steps.ts) the
+ * publisher's words and the values another member may have started the run with, so its writer is not
+ * known. The rest (a step of a person's own workflow, a schedule, the onboarding test) are the account's own.
  */
 export function taskWriter(task: Pick<AgentTaskRecord, 'createdBy' | 'ownerGaii' | 'scope' | 'workTrackingCode'>): string | null {
   if (task.createdBy) return task.createdBy;
   if (task.workTrackingCode) return null;
   const buyer = task.scope?.find(s => s.name === 'buyer')?.value;
   if (buyer !== undefined) return typeof buyer === 'string' ? buyer : null;
+  if (task.scope?.some(s => s.name === 'workflow-holder')) return null;
   return task.ownerGaii;
 }

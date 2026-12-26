@@ -13,6 +13,7 @@
  *   Money is 6-decimal micro-units; morsels are whole units of pacing, never a price. The two never mix.
  * @usage import { exchangeTools } from './definitions/exchange.js';
  * @version-history
+ *   2026-12-26 — aimeat_exchange_need_post is `named`: its matches are other accounts' offerings.
  *   2026-12-25 — aimeat_app_tool_invoke drops scopeEnforcedFrom: both its words apply.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_exchange_need_post: app_id is optional (content reuse).
@@ -192,7 +193,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_need_post',
         description: 'Post a NEED to the marketplace — an open call for a data-service capability. Describe what you want; optionally pin a target `ext`+`action`, a minimum-output `spec` (the shape a fulfilment MUST return, so a provider/AI can judge fit), a `budget_cap` in `budget_unit`, and `autonomy` (supervised = you approve a bid; auto = an agent may close it). Providers browse open needs and BID; the response also lists offerings that already satisfy it (accept directly, no bid needed).',
-        caller: 'agent', othersText: 'none',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Post Exchange Need', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'exchange:write',

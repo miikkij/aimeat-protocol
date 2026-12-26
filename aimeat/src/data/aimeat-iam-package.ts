@@ -20,6 +20,10 @@
  *   default role · no relationship to app-grant scopes · server-side enforcement.
  *   See docs/internal/aimeat-iam-design.md.
  * @version-history
+ *   v1.9.0 - 2026-12-26 - Only the owner's account changes ownerGhii and subject; an admin role keeps every
+ *     other operation. The settings and the assignments are written on the version that was read, and
+ *     tried again when another request was first. Extension manifest 1.7.0, app manifest 1.4.0; an
+ *     installed copy gets it through the package update.
  *   v1.8.1 - 2026-12-26 - The dashboard asks for ext:invoke, which every call to the extension needs since
  *     node 4.0. App manifest 1.3.1.
  *   v1.8.0 - 2026-12-23 - A refusal carries a fixed `code` beside its English `error`, and the dashboard
@@ -176,18 +180,30 @@ ${RESOLVE_FN}
   return { allowed: has(permission), role: role, permission: permission, level: level, subject: subject, via: hit.via };
 }`;
 
-const SCRIPT_ADMIN = `export default async function (ctx, input) {
+const SCRIPT_ADMIN = `// One pass: read the role list, decide who the caller is, do the operation. The settings and the
+// assignments are written on the version that was read. When another request changed them first, the
+// answer is null and the whole pass runs again, the check of the caller's role included, so a role
+// that was taken away meanwhile neither comes back nor is used.
+const adminOnce = async function (ctx, input) {
   const caller = ctx.caller && ctx.caller.gaii;
   const owner = (ctx.caller && ctx.caller.owner) ? String(ctx.caller.owner).toLowerCase() : null;
   const op = input && input.op;
-  let config = (await ctx.memory.get('iam.config')) || {};
+  const configRead = await ctx.memory.getVersioned('iam.config');
+  let config = (configRead && configRead.value) || {};
   let roles = await ctx.memory.get('iam.roles');
-  let assignments = (await ctx.memory.get('iam.assignments')) || {};
+  const assignmentsRead = await ctx.memory.getVersioned('iam.assignments');
+  let assignments = (assignmentsRead && assignmentsRead.value) || {};
   // Who is a member is personal data about other people, and an extension namespace is
   // world-readable BY DEFAULT: a roster written the plain way is served to anyone who asks for the
   // key. The roster and the config carry PRIV; roles, levels and commands stay public because a
   // capability vocabulary is product configuration, not personal data.
   const PRIV = { visibility: 'private' };
+  const saveConfig = async function (value) {
+    return (await ctx.memory.set('iam.config', value, Object.assign({ ifVersion: configRead ? configRead.version : 0 }, PRIV))).ok;
+  };
+  const saveAssignments = async function (value) {
+    return (await ctx.memory.set('iam.assignments', value, Object.assign({ ifVersion: assignmentsRead ? assignmentsRead.version : 0 }, PRIV))).ok;
+  };
   if (!roles) {
     roles = { admin: ['*'], editor: ['read', 'create', 'edit'], viewer: ['read'] };
     await ctx.memory.set('iam.roles', roles);
@@ -231,6 +247,12 @@ ${RESOLVE_FN}
   // with no gaii (undefined === undefined) cannot pass it.
   const canAdmin = (!config.ownerGhii && isInstaller) || (!!config.ownerGhii && config.ownerGhii === caller)
     || isHumanOwner || myPerms.indexOf('*') !== -1;
+  // Whose list it is (ownerGhii) and who a role is keyed to (subject) are the owner's to change, not
+  // an admin role's: with them a person who was given a role could take the list from its owner. The
+  // owner's own agents are the owner's account, and one gets this far only when it may administer.
+  const isOwnerAccount = (!config.ownerGhii && isInstaller) || (!!config.ownerGhii && config.ownerGhii === caller)
+    || !!(ownerBare && owner && ownerBare === owner);
+  const ownersOnly = function () { return { ok: false, code: 'NOT_OWNER', error: 'forbidden: only the owner of this role list changes ownerGhii and subject' }; };
   if (op === 'claim') {
     if (!config.ownerGhii) {
       if (!isInstaller) {
@@ -239,7 +261,7 @@ ${RESOLVE_FN}
       config.ownerGhii = caller;
       if (config.defaultRole === undefined) config.defaultRole = 'viewer';
       if (config.subject === undefined) config.subject = 'owner';
-      await ctx.memory.set('iam.config', config, PRIV);
+      if (!(await saveConfig(config))) return null;
       return { ok: true, ownerGhii: config.ownerGhii, isOwner: true, subject: config.subject };
     }
     return { ok: true, ownerGhii: config.ownerGhii, isOwner: canAdmin, subject: config.subject || 'owner' };
@@ -274,18 +296,24 @@ ${RESOLVE_FN}
       takes: takes, ignored: ignored,
     };
   };
+  const isSubject = function (v) { return v === 'owner' || v === 'gaii' || v === 'both'; };
   if (op === 'setSubject') {
-    if (!(input.subject === 'owner' || input.subject === 'gaii' || input.subject === 'both')) {
+    if (!isSubject(input.subject)) {
       return refuse('needs subject set to owner, gaii or both, got ' + JSON.stringify(input.subject === undefined ? null : input.subject));
     }
+    if (input.subject !== subject && !isOwnerAccount) return ownersOnly();
     config = Object.assign({}, config, { subject: input.subject });
-    await ctx.memory.set('iam.config', config, PRIV);
+    if (!(await saveConfig(config))) return null;
     return { ok: true, subject: config.subject };
   }
   if (op === 'setConfig') {
     if (!isMap(input.config)) return refuse('needs config as a map of settings, e.g. { config: { defaultRole: "viewer" } }');
+    // The same value sent back changes nothing, so settings that were read whole can be sent whole.
+    const changes = function (field, now) { return Object.prototype.hasOwnProperty.call(input.config, field) && input.config[field] !== now; };
+    if (changes('subject', subject) && !isSubject(input.config.subject)) return refuse('needs config.subject to be owner, gaii or both');
+    if ((changes('ownerGhii', config.ownerGhii) || changes('subject', subject)) && !isOwnerAccount) return ownersOnly();
     config = Object.assign({}, config, input.config);
-    await ctx.memory.set('iam.config', config, PRIV);
+    if (!(await saveConfig(config))) return null;
     return { ok: true, config: config };
   }
   if (op === 'setRoles') {
@@ -315,7 +343,8 @@ ${RESOLVE_FN}
   if (op === 'assign') {
     const missing = ['ghii', 'role'].filter(function (f) { return !isText(input[f]); });
     if (missing.length) return refuse('needs ' + missing.join(' and ') + ' as a non-empty string');
-    assignments[input.ghii] = input.role; await ctx.memory.set('iam.assignments', assignments, PRIV);
+    assignments[input.ghii] = input.role;
+    if (!(await saveAssignments(assignments))) return null;
     return { ok: true, assignments: assignments };
   }
   if (op === 'revoke') {
@@ -323,18 +352,28 @@ ${RESOLVE_FN}
     // removed says whether that key held a role. A revoke of a key spelled differently from the
     // assignment (a bare name against an owner@node row) removes nothing, and ok alone hid that.
     const removed = Object.prototype.hasOwnProperty.call(assignments, input.ghii);
-    if (removed) { delete assignments[input.ghii]; await ctx.memory.set('iam.assignments', assignments, PRIV); }
+    if (removed) {
+      delete assignments[input.ghii];
+      if (!(await saveAssignments(assignments))) return null;
+    }
     return { ok: true, removed: removed, assignments: assignments };
   }
   return { ok: false, code: 'UNKNOWN_OP', error: 'unknown op ' + JSON.stringify(op === undefined ? null : op)
     + '. Ops: claim, getState, setSubject, setConfig, setRoles, setLevels, setCommands, assign, revoke.' };
+};
+export default async function (ctx, input) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const done = await adminOnce(ctx, input);
+    if (done) return done;
+  }
+  return { ok: false, code: 'ROLES_BUSY', error: 'too many changes to this role list at once, try again' };
 }`;
 
 const EXTENSION_IAM = JSON.stringify({
   manifest: [
     'metadata:',
     '  name: iam',
-    '  version: 1.6.0',
+    '  version: 1.7.0',
     '  description: In-app role & permission management with server-side enforcement. A role is keyed to the caller OWNER by default, so a member who works through an agent is covered by one entry and one revoke removes it from all of their agents; subject gaii or both change that. BBS levels + command manifest.',
     '  author: operator',
     'required_apis:',
@@ -350,7 +389,7 @@ const EXTENSION_IAM = JSON.stringify({
     '  - id: admin',
     '    method: POST',
     '    path: /admin',
-    '    description: "Role, assignment and config management, multiplexed by op (claim, getState, setConfig, setSubject, setRoles, setLevels, setCommands, assign, revoke). Gated by capability: the human owner always qualifies, and so does any caller whose resolved role holds *, which is what lets the owner manage members through their own agent. Before the first claim, only the account that installed the extension may claim or administer it."',
+    '    description: "Role, assignment and config management, multiplexed by op (claim, getState, setConfig, setSubject, setRoles, setLevels, setCommands, assign, revoke). Gated by capability: the human owner always qualifies, and so does any caller whose resolved role holds *, which is what lets the owner manage members through their own agent. Only the account of the owner changes ownerGhii and subject. Before the first claim, only the account that installed the extension may claim or administer it."',
     '    input: { type: object, properties: { op: { type: string }, ghii: { type: string }, role: { type: string }, subject: { type: string }, roles: { type: object }, levels: { type: object }, config: { type: object }, commands: { type: array } }, required: [op] }',
     '    output: { type: object, properties: { ok: { type: boolean }, isOwner: { type: boolean }, ownerGhii: { type: string }, subject: { type: string }, assignments: { type: object }, roles: { type: object }, levels: { type: object }, commands: { type: array }, config: { type: object }, removed: { type: boolean }, takes: { type: array }, ignored: { type: array }, code: { type: string }, error: { type: string } } }',
     '    script: admin.js',
@@ -366,7 +405,7 @@ const EXTENSION_IAM = JSON.stringify({
 const APP_DASHBOARD = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: iam-dashboard
-version: 1.3.1
+version: 1.4.0
 description: Manage roles, permissions, and user assignments for your app (aimeat-iam).
 entry: index.html
 -->
@@ -478,7 +517,8 @@ entry: index.html
         allowed: 'ALLOWED', denied: 'DENIED', role: 'role: {role}', noRole: '(none)',
         refused: 'The change was not saved. Try again in a moment.', refusedWhy: 'The change was not saved: {why}',
         err_NOT_OWNER: 'The change was not saved: you do not have the right to manage these roles. Ask the owner for it.',
-        err_INPUT_INVALID: 'The change was not saved: something is missing or in the wrong form. Check the names and permissions and try again.'
+        err_INPUT_INVALID: 'The change was not saved: something is missing or in the wrong form. Check the names and permissions and try again.',
+        err_ROLES_BUSY: 'The change was not saved: somebody else changed the roles at the same time. Try again in a moment.'
       },
       fi: {
         title: 'IAM: roolit ja oikeudet', how: 'Näin tämä toimii',
@@ -503,7 +543,8 @@ entry: index.html
         allowed: 'SAA TEHDÄ', denied: 'EI SAA TEHDÄ', role: 'rooli: {role}', noRole: '(ei roolia)',
         refused: 'Muutosta ei tallennettu. Yritä hetken päästä uudelleen.', refusedWhy: 'Muutosta ei tallennettu: {why}',
         err_NOT_OWNER: 'Muutosta ei tallennettu: sinulla ei ole oikeutta hallita näitä rooleja. Pyydä oikeutta omistajalta.',
-        err_INPUT_INVALID: 'Muutosta ei tallennettu: jokin tieto puuttuu tai on väärässä muodossa. Tarkista nimet ja oikeudet ja yritä uudelleen.'
+        err_INPUT_INVALID: 'Muutosta ei tallennettu: jokin tieto puuttuu tai on väärässä muodossa. Tarkista nimet ja oikeudet ja yritä uudelleen.',
+        err_ROLES_BUSY: 'Muutosta ei tallennettu: joku muu muutti rooleja samaan aikaan. Yritä hetken päästä uudelleen.'
       },
       es: {
         title: 'IAM: roles y permisos', how: 'Cómo funciona',
@@ -528,7 +569,8 @@ entry: index.html
         allowed: 'PERMITIDO', denied: 'NO PERMITIDO', role: 'rol: {role}', noRole: '(ninguno)',
         refused: 'El cambio no se guardó. Inténtalo de nuevo en un momento.', refusedWhy: 'El cambio no se guardó: {why}',
         err_NOT_OWNER: 'El cambio no se guardó: no tienes permiso para administrar estos roles. Pídeselo al propietario.',
-        err_INPUT_INVALID: 'El cambio no se guardó: falta un dato o no tiene el formato correcto. Revisa los nombres y permisos e inténtalo de nuevo.'
+        err_INPUT_INVALID: 'El cambio no se guardó: falta un dato o no tiene el formato correcto. Revisa los nombres y permisos e inténtalo de nuevo.',
+        err_ROLES_BUSY: 'El cambio no se guardó: otra persona cambió los roles al mismo tiempo. Inténtalo de nuevo en un momento.'
       }
     };
     var LANGS = ['en', 'fi', 'es'];

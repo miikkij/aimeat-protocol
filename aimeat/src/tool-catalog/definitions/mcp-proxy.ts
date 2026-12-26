@@ -12,6 +12,7 @@
  *   problem. Flattening a chosen server into the list with its real schemas is a later phase, opted
  *   into per server.
  * @version-history
+ *   2026-12-26 — aimeat_mcp_list is `always`: a group's server has the title and text its manager wrote.
  *   2026-12-26 — aimeat_mcp_grant_set says what a call_cap must hold (security review portion 66, F-22ca962f85).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_mcp_attach `node`: an operator's agent adds a server also while the node takes
@@ -41,7 +42,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_list',
         description: "The other MCP servers this person has attached to their node, by the short name every other tool here takes. This is how you reach tools that are not on this node at all: their issue tracker, their wiki, whatever they connected. A server that has stopped working says so, and says what would repair it. registry_only true means this node takes only the servers its operator offers: a server the person or a group attached is listed and not called, and none can be attached. Read this before telling anyone you cannot do something — the ability may already be attached.",
-        caller: 'agent', othersText: 'none',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // Remote MCP servers. `openWorldHint` is true on all but the list, because everything else here
         // reaches a server this node does not run.

@@ -11,6 +11,8 @@
  * @structure USECASE_REALTIME_SOCIAL · USECASE_MARKETPLACE · USECASE_HOMEPAGE (re-exported from
  *   use-cases-homepage.ts) · USECASE_APP_IAM
  * @version-history
+ *   v2.0.3 — 2026-12-27 — USECASE_REALTIME_SOCIAL takes the conversation, the people and the socket away when the
+ *     person signs out, so the next person on the page starts clean (security review portion 84).
  *   v2.0.2 — 2026-12-26 — USECASE_REALTIME_SOCIAL makes its room with show_accounts and shows each line and each
  *     person under the account the server names, by peer id, not the nick a client chose (security review
  *     portion 69, F-8c5905cc5e).
@@ -117,9 +119,20 @@ entry: index.html
       title: t('title'),
       tagline: t('tagline'),
       look: 'vivid',
-      onReady: function (s) { session = s; me = s.owner; render(); joinLive(); },
-      onLogout: function () { if (ws) ws.close(); session = null; }
+      onReady: function (s) { leave(); session = s; me = s.owner; render(); joinLive(); },
+      onLogout: leave
     });
+
+    // The person signed out, or another one signs in on the same page: their conversation, the people
+    // and the socket go with them. What still arrives for them compares \`session\` or \`ws\` and stops.
+    function leave() {
+      var old = ws;
+      ws = null; session = null; me = null; messages = []; online = {};
+      if (people) people.destroy();
+      if (talk) talk.destroy();
+      people = null; talk = null;
+      if (old) old.close();
+    }
 
     function crewData() {
       // One row per person, also when they have the room open in two tabs.
@@ -152,8 +165,10 @@ entry: index.html
     function renderPresence() { if (people) people.set({ data: crewData() }); }
 
     async function loadHistory() {
+      var mine = session;
       try {
         var hits = await AIMEAT.data.search(FEED_KEY);   // search needs auth -> history loads after sign-in
+        if (session !== mine) return;
         hits.sort(function (x, y) { return (x.at || '').localeCompare(y.at || ''); });
         var earlier = hits.map(function (m, i) {
           return { id: 'h' + i, who: m.by, label: m.by, text: m.text, at: m.at, mine: m.by === me };
@@ -165,25 +180,30 @@ entry: index.html
 
     async function joinLive() {
       loadHistory();   // durable history (needs auth)
+      var mine = session, sock;
       try {
-        var room = (await session.fetch('/v1/realtime/rooms', { method: 'POST', body: JSON.stringify({ name: ROOM, show_accounts: true }) })).data;
+        var room = (await mine.fetch('/v1/realtime/rooms', { method: 'POST', body: JSON.stringify({ name: ROOM, show_accounts: true }) })).data;
         // ws_url already has ?room=ID. A browser WebSocket can't set headers, and a JWT in the URL ends up
         // in proxy logs, so trade it for a single-use 60-second ticket and pass that + nick as query.
-        var ticket = (await session.fetch('/v1/ws/ticket', { method: 'POST', body: JSON.stringify({ socket: 'realtime' }) })).data.ticket;
+        var ticket = (await mine.fetch('/v1/ws/ticket', { method: 'POST', body: JSON.stringify({ socket: 'realtime' }) })).data.ticket;
+        if (session !== mine) return;
         var wsUrl = location.origin.replace(/^http/, 'ws') + room.ws_url + '&ticket=' + encodeURIComponent(ticket) + '&nick=' + encodeURIComponent(me);
-        ws = new WebSocket(wsUrl);
+        ws = sock = new WebSocket(wsUrl);
       } catch (e) {
+        if (session !== mine) return;
         a.status('error', { title: t('failed'), hint: String((e && e.message) || e), onRetry: function () { a.status('none'); joinLive(); } });
         return;
       }
-      ws.onmessage = function (e) {
+      sock.onmessage = function (e) {
+        if (ws !== sock) return;
         var d = JSON.parse(e.data);
         if (d.type === 'joined') { (d.peers || []).forEach(function (p) { online[p.peerId] = whoOf(p); }); online[d.peerId] = me; renderPresence(); }
         else if (d.type === 'peer-joined') { online[d.peerId] = whoOf(d); renderPresence(); }
         else if (d.type === 'peer-left') { delete online[d.peerId]; renderPresence(); }
         else if (d.type === 'chat') { addMessage(whoOf(d), d.payload); }   // server echoes to all incl. sender
       };
-      ws.onclose = function () {
+      sock.onclose = function () {
+        if (ws !== sock) return;
         online = {}; renderPresence();
         if (session) K.toast({ title: t('closed'), tone: 'warn' });
       };

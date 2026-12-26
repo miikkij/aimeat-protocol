@@ -24,6 +24,7 @@
  * @structure OTHERS_TEXT_URI · OTHERS_TEXT_FIELD · othersTextBlock · withOthersTextNotice(register, deps)
  * @usage const register = withOthersTextNotice(originalRegisterTool, { owner: () => ownerGhiiOf(gaii), alone });
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Asks writersByInput when the answer states no writer (part `book` of the handbook).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { z } from 'zod';
@@ -31,7 +32,7 @@ import { INPUT_LIMITS } from '../models/input-limits.js';
 import { getAimeatToolDefinition } from '../tool-catalog/definitions.js';
 import { marksAnswer, OTHERS_TEXT_NOTICE } from '../tool-catalog/others-text.js';
 import { accountNamed, organismNamed } from '../tool-catalog/organism-arguments.js';
-import { writersOf } from './others-text-writers.js';
+import { writersByInput, writersOf } from './others-text-writers.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
 interface Block { type?: string; text?: string; resource?: { uri?: string } }
@@ -99,7 +100,7 @@ export function withOthersTextNotice(register: AnyFn, deps: OthersTextDeps): Any
       const owner = deps.owner(name, input);
       const organism = organismNamed(input);
       if (!(await marksAnswer(cls, {
-        payload: payloadOf(result), own: owner, writers: writersOf(result), organism, account: accountNamed(input),
+        payload: payloadOf(result), own: owner, writers: writersOf(result) ?? writersByInput(name, input), organism, account: accountNamed(input),
         alone: async () => (organism && deps.alone ? deps.alone(organism, owner) : false),
       }))) return result;
       return {

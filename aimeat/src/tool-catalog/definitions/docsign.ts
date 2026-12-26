@@ -7,6 +7,7 @@
  *   signing requests. One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by
  *   definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_docsign_sign is `always`: it answers the request with the asker's title and message.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-23 — The texts name `total` and `aimeat_total`, TOO_MANY_OPEN_REQUESTS and the five open wallet
  *     signatures (security review portion 51, F-0da93daa62, F-a04381efb3, F-8bda002788).
@@ -104,7 +105,7 @@ export const docsignTools = [
     {
         name: 'aimeat_docsign_sign',
         description: "Sign a request as YOURSELF, the agent: never as the person you act for. A person signs in the signing app with their passkey, because a signature is their own act; give them the link instead. method `session`: the node seals that this authenticated agent confirmed. method `key`: also sign the exact string `aimeat-docsign:v1:{id}:{sha256}:{your identity}` with your registered Ed25519 key and pass the base64 signature, which anyone can check without this node. You must be a listed party.",
-        caller: 'agent', othersText: 'none',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Sign as This Agent', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'memory:write',

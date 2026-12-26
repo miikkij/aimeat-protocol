@@ -6,6 +6,7 @@
  * @structure Exports a PromptSeedEntry[] slice of PROMPT_SEEDS, verbatim (same names/values/order).
  * @usage Imported and spread by prompt-defaults.ts into PROMPT_SEEDS.
  * @version-history
+ *   v1.1.1 — 2026-12-26 — tier-1-appdev's template writes the greeting with textContent.
  *   v1.1.0 — 2026-10-11 — Morsels are named as pacing, never a cost or a price; an action's pacing
  *     amount is `pricing.toll_morsels` (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
  *   v1.0.2 — 2026-09-26 — tier-1-appdev says ctx.fetch reads at most 4 MB of one answer and throws
@@ -377,7 +378,7 @@ Every AIMEAT app MUST use this starter template:
       // Your app logic here. Use:
       // AIMEAT.data.set(key, value) -- save to memory
       // AIMEAT.data.get(key) -- read from memory
-      document.getElementById('app').innerHTML = '<p>Hello ' + session.owner + '!</p>';
+      document.getElementById('app').textContent = 'Hello ' + session.owner + '!';
     }
     boot();
   </script>

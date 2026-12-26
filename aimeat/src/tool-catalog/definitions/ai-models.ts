@@ -7,6 +7,7 @@
  *   and the shell dispatch (src/tool-dispatch/tool-call-defs-ai-models.ts) all read their name,
  *   description and input from here.
  * @version-history
+ *   2026-12-26 — aimeat_ai_transcribe is `always`: the recording can be one another person sent.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-23 — aimeat_ai_models says that a DeepSeek row has no ref (security review portion 38, C5).
  *   2026-12-22 — aimeat_ai_provider_key_allow: the keys saved for a provider's older address are allowed at
@@ -278,7 +279,9 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_transcribe',
-    caller: 'agent', othersText: 'none',
+    // A voice message another person sent is copied into the receiver's storage when it arrives
+    // (services/attachment-duplication.ts), and the answer does not say whose recording it was.
+    caller: 'agent', othersText: 'always',
     visibility: agentEverywhere,
         annotations: { title: 'Transcribe Audio', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',

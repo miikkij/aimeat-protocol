@@ -15,6 +15,8 @@
  *   import { registerManagedPrompts } from './prompts-managed.js';
  *   await registerManagedPrompts(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-26 — The text of {{cortex_extensions}} is services/prompt-defaults/cortex-list.ts, as in the
+ *     REST prompt package: one short line per cortex, with its installer.
  *   2026-11-13 — The pickable-prompt list moved to services/prompts/prompt-read.ts and the cortex list
  *     to services/cortex/cortex-list.ts, unchanged (structure programme unit 2).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
@@ -37,6 +39,7 @@ import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
 import { listVisibleCortexes } from '../services/cortex/cortex-list.js';
+import { cortexListForPrompt } from '../services/prompt-defaults/cortex-list.js';
 import { listPickablePrompts } from '../services/prompts/prompt-read.js';
 
 /**
@@ -113,7 +116,7 @@ export async function registerManagedPrompts(
                         const extensions = await listVisibleCortexes(
                             storage, { ownerName, isOperator: false }, config.nodeId, { status: 'active' },
                         );
-                        known.cortex_extensions = (extensions ?? []).map(e => `- ${e.name}: ${e.description}`).join('\n');
+                        known.cortex_extensions = cortexListForPrompt(extensions, ownerName);
                     } catch (err) {
                         logger.warn('registerManagedPrompts: cortex list unavailable', { error: String(err) });
                         known.cortex_extensions = '';

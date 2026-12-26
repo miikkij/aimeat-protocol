@@ -6,6 +6,8 @@
  * @structure Exports a PromptSeedEntry[] slice of PROMPT_SEEDS, verbatim (same names/values/order).
  * @usage Imported and spread by prompt-defaults.ts into PROMPT_SEEDS.
  * @version-history
+ *   (2026-12-26) The Package Builder's page pattern escapes with AIMEAT.escapeHtml, which is safe inside a
+ *     quoted attribute too.
  *   (2026-11-19) Application Builder Full: an AI that cannot connect fetches the Atelier specification
  *     with ?delivery=paste, no longer the Classic one.
  *   (2026-11-07) The Package Builder's description of AIMEAT follows the story (docs/AIMEAT-Story.md).
@@ -347,7 +349,7 @@ function memSet(key,val,ver){
   });
 }
 
-function esc(s){var d=document.createElement('div');d.textContent=String(s||'');return d.innerHTML}
+function esc(s){return AIMEAT.escapeHtml(s)}
 
 function loadData(){ /* Your data loading + rendering logic */ }
 

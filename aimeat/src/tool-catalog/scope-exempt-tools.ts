@@ -7,6 +7,7 @@
  *   reading it from there.
  * @structure SCOPE_EXEMPT_TOOLS
  * @version-history
+ *   2026-12-26 — The reason of the task tools names the check that decides now.
  *   2026-12-23 — aimeat_work_dispute: a word per action, checked in the handler as its routes check it.
  *   2026-12-13 — aimeat_agent_identities: the agent's own identities in other systems, from the session closure.
  *   2026-12-05 — aimeat_compliance_report: its reports are reads, and its approvals export asks the operator
@@ -96,10 +97,12 @@ export const SCOPE_EXEMPT_TOOLS = new Set<string>([
     'aimeat_onboarding_confirm_skill_installed',     // Same identity path as the rest of the onboarding set — agentGaii from the session closure (agent-onboarding
     'aimeat_onboarding_declare_services',            // agentGaii from the session closure (agent-onboarding
     'aimeat_onboarding_identify_platform',           // Every onboarding tool passes the session closure `agentGaii` (agent-onboarding
-    'aimeat_task_complete',                          // isOwnTask() at agent-tasks
-    'aimeat_task_event',                             // isOwnTask() at agent-tasks
-    'aimeat_task_fail',                              // isOwnTask() at agent-tasks
-    'aimeat_task_decline',                           // isOwnTask() at agent-tasks
-    'aimeat_task_propose_todos',                     // Authorization is isOwnTask(), defined at agent-tasks
-    'aimeat_task_todo',                              // isOwnTask() at agent-tasks
+    // The task tools: the handler asks taskToWorkOn() (mcp/agent-tasks.ts), which is taskToActOn()
+    // (services/agent/task-access.ts), so an agent works on its own task and nobody else's.
+    'aimeat_task_complete',
+    'aimeat_task_event',
+    'aimeat_task_fail',
+    'aimeat_task_decline',
+    'aimeat_task_propose_todos',
+    'aimeat_task_todo',
 ]);

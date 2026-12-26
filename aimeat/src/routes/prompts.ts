@@ -6,6 +6,8 @@
  *   openclaw, package-builder) and prompt packages. Each tier provides progressively
  *   more context to AI agents based on their authentication level.
  * @version-history
+ *   2026-12-26 -- GET /v1/portal/prompts/:promptId lists the cortexes with services/prompt-defaults/cortex-list.ts,
+ *     as the MCP prompt does: one short line per cortex, with its installer.
  *   2026-12-14 -- GET /v1/agents/me/handbook/:module reads the module from services/prompts/handbook-module.ts,
  *     which aimeat_handbook_get { module } reads too.
  *   (2026-11-19) GET /v1/prompts/build-app answers with the Atelier specification in its paste
@@ -58,6 +60,7 @@ import { requireAuth, optionalAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { listVisibleCortexes } from '../services/cortex/cortex-list.js';
+import { cortexListForPrompt } from '../services/prompt-defaults/cortex-list.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { sendPlainText } from '../middleware/plain-text.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
@@ -688,18 +691,16 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
     // Auto-detect active cortex extensions, only those this caller may see (secaudit2026oct22): the
     // MCP prompt twin and the cortex list routes apply the same fence. The signed-in owner counts,
     // never the ?owner= query, and an anonymous caller sees public and node-installed ones only.
-    let cortexExtDescriptions: string[] = [];
+    let cortexList = '';
+    let cortexCount = 0;
     try {
       const caller = {
         ownerName: req.auth && !isAnonymousPrincipal(req.auth) ? String(req.auth.owner ?? '') : '',
         isOperator: await isOperatorCaller(storage, req.auth),
       };
       const extensions = await listVisibleCortexes(storage, caller, config.nodeId, { status: 'active' });
-      if (extensions && extensions.length > 0) {
-        cortexExtDescriptions = extensions.map((ext) =>
-          `- ${ext.name}: ${ext.description}`
-        );
-      }
+      cortexList = cortexListForPrompt(extensions, caller.ownerName);
+      cortexCount = extensions.length;
     } catch (err) { logger.warn('GET /v1/portal/prompts/:promptId: cortex not available', { error: String(err) }); }
 
     const record = await storage.getSystemPrompt(promptId);
@@ -712,7 +713,7 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
     const prompt = substituteVariables(promptContent, {
       node_url: baseUrl,
       owner_name: ownerName,
-      cortex_extensions: cortexExtDescriptions.join('\n'),
+      cortex_extensions: cortexList,
     });
 
     res.json(success(config.nodeId, {
@@ -723,7 +724,7 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
       prompt,
       node_url: baseUrl,
       owner: ownerName,
-      cortex_extensions_available: cortexExtDescriptions.length,
+      cortex_extensions_available: cortexCount,
     }));
   });
 

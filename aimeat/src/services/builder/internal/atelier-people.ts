@@ -24,6 +24,8 @@
  * @structure ATELIER_PROPOSAL_SECTION · ATELIER_FORK_PEOPLE_SECTION
  * @usage import { ATELIER_PROPOSAL_SECTION, ATELIER_FORK_PEOPLE_SECTION } from './atelier-people.js';
  * @version-history
+ *   v1.12.0 — 2026-12-26 — The sign-in pattern empties the account's place on the page at a sign-out and
+ *     then paints; it only painted, so the content stayed for the next person at the screen.
  *   v1.10.0 — 2026-11-20 — The level is the finest unless the owner chose a lower one in their own
  *     words; it is not asked (wish-atelier-leve-n-ytt-suunnitellaan-ja-taso-on-fine-ellei-k-ytt).
  *   v1.11.0 — 2026-12-20 — ADDITIVE: the proposal asks once whether the owner will give the app to
@@ -152,11 +154,13 @@ export const ATELIER_FORK_PEOPLE_SECTION = '## A fork people sign in to, in two 
   + '<meta name="aimeat-scopes" content="memory:read memory:write" />\n\n'
   + '<!-- body: a place for the bar inside the genre\'s own top line, and text by key -->\n'
   + '<div id="pill"></div>\n'
-  + '<h1 data-t="title"></h1>\n\n'
+  + '<h1 data-t="title"></h1>\n'
+  + '<section id="mine"></section>   <!-- what the signed-in person\'s account holds; the rest is for every visitor -->\n\n'
   + '<script src="/v1/libs/aimeat-auth.js"></script>\n'
   + '<script src="/v1/libs/aimeat-atelier.js"></script>\n'
   + '<script>\n'
   + '  var i18n = AIMEAT.atelier.i18n;\n'
+  + '  var mine = null;   // start(session) reads the account\'s data into this and shows it in #mine\n'
   + '  i18n.use({\n'
   + '    en: { title: \'Tip calculator\' },\n'
   + '    fi: { title: \'Tippilaskuri\' },   // written in Finnish, not translated word for word\n'
@@ -168,7 +172,9 @@ export const ATELIER_FORK_PEOPLE_SECTION = '## A fork people sign in to, in two 
   + '  }\n'
   + '  i18n.onChange(paint);   // the bar\'s switch fires this; never build a switch of your own\n'
   + '  paint();\n'
-  + '  AIMEAT.auth.mountLoginButton(\'#pill\', { onSession: start, onLogout: paint });   // never onLogin: it misses a reload\n'
+  + '  AIMEAT.auth.mountLoginButton(\'#pill\', { onSession: start,   // never onLogin: it misses a reload\n'
+  + '    // The page stays open for the next person: empty every place start() filled and forget its data, then paint.\n'
+  + '    onLogout: function () { mine = null; document.getElementById(\'mine\').replaceChildren(); paint(); } });\n'
   + '</script>\n'
   + '```\n\n'
   + 'The switch must keep what the person was doing: a conversation, a half-filled form and the settings survive it, because `paint()` changes words and nothing else. Numbers, dates and money follow the language too (`toLocaleString(i18n.lang())`). Languages of speech recognition or of an AI answer are separate settings; do not tie them to this switch unless the owner asks.\n\n'
