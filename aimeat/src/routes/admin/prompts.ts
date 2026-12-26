@@ -13,6 +13,7 @@
  *   - versions + restore: append version records, prune to 50
  *
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.3.0 — 2026-12-23 — A change, a reset and a restore store the principal that did it (an agent's own
  *     address when an agent did it) and write the operator's usage line; reset-all, which deletes every
  *     stored version, writes that line too (security review portion 45, F-ce81faa3cd).
@@ -28,6 +29,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { PROMPT_SEEDS } from '../../services/prompt-defaults.js';
 import { seedSystemPrompts } from '../../services/prompts/seeder.js';
@@ -105,7 +107,7 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
   });
 
   // GET /v1/admin/prompts — list all prompts
-  router.get('/v1/admin/prompts', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.get('/v1/admin/prompts', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'group'), async (req, res) => {
     const group = req.query.group as string | undefined;
     const prompts = await storage.listSystemPrompts(group ? { group } : undefined);
     res.json(success(config.nodeId, { prompts: prompts.map(withOwnership) }));

@@ -23,6 +23,10 @@
  * @version-history
  *   2026-12-26 — The edit and the removal of a listing that is not in the gallery, and POST /v1/templates for a
  *     package the caller may not know of, answer another account as what does not exist (consumer accounts phase 3).
+ *   2026-12-26 — A publisher's edit of an approved listing waits for an operator, and the gallery shows the
+ *     approved text until then (services/packages/catalogue/gallery-edit.ts); approve and reject take the
+ *     waiting edit. PATCH and DELETE take packages:publish as well (security review portion 63, decisions
+ *     U4-5 and U4-15).
  *   2026-12-26 — A listing that is not in the gallery answers its publisher and an operator only, with its
  *     reviews and discussions, and the operator's review is shown to those two only
  *     (services/packages/catalogue/gallery-view.ts). The create and the edit check the type and length of
@@ -60,13 +64,14 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, TemplateListingRecord, TemplateReview, TemplateDiscussion } from '../storage/interface.js';
-import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
+import { requireAnyScope, requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { emitChange } from '../services/event-bus.js';
 import { accountsNow, AccountGoneError } from '../services/account/late-write.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
+import { approveListing, editListing, rejectListing, waitingEdit, type ListingChanges } from '../services/packages/catalogue/gallery-edit.js';
 import { listingFor, listingOpenTo, type ListingReader } from '../services/packages/catalogue/gallery-view.js';
 import { knowsPackage } from '../services/packages/compose/package-read.js';
 import { INPUT_LIMITS, boundedText, documentText, requiredText } from '../models/input-limits.js';
@@ -93,6 +98,8 @@ function firstProblem(parsed: z.ZodSafeParseResult<unknown>): string | null {
 /** A listing's life: pending_review, then listed or rejected, and a listed one can be suspended. */
 const VALID_STATUSES = ['listed', 'pending_review', 'rejected', 'suspended'] as const;
 type ListingStatus = typeof VALID_STATUSES[number];
+
+const LISTING_CHANGED = 'The listing changed after it was read. Read it again before you decide.';
 
 export function templatesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -308,22 +315,20 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
         return;
       }
-      if (listing.status !== 'pending_review') {
+      if (listing.status !== 'pending_review' && !waitingEdit(listing)) {
         res.status(400).json(error(config.nodeId, 'INVALID_STATUS', `Cannot approve a listing with status "${listing.status}". Only pending_review listings can be approved.`));
         return;
       }
 
       const reviewedBy = await resolveGhii(storage, req.auth!.owner, config);
-      const now = new Date().toISOString();
-      const { comment } = req.body ?? {};
-
-      const updated = await storage.updateTemplateListing(id, {
-        status: 'listed',
-        reviewedBy,
-        reviewedAt: now,
-        reviewComment: comment ?? undefined,
-        updatedAt: now,
-      });
+      // `seen_at`: the `updatedAt` of the listing the operator read, so only that text is approved.
+      const { comment, seen_at: seenAt } = req.body ?? {};
+      const updated = seenAt !== undefined && seenAt !== listing.updatedAt ? null
+        : await approveListing(storage, listing, reviewedBy, comment ?? undefined);
+      if (!updated) {
+        res.status(409).json(error(config.nodeId, 'LISTING_CHANGED', LISTING_CHANGED));
+        return;
+      }
 
       emitChange('templates');
       res.json(success(config.nodeId, { listing: updated }));
@@ -348,21 +353,16 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
         return;
       }
-      if (listing.status !== 'pending_review') {
+      if (listing.status !== 'pending_review' && !waitingEdit(listing)) {
         res.status(400).json(error(config.nodeId, 'INVALID_STATUS', `Cannot reject a listing with status "${listing.status}". Only pending_review listings can be rejected.`));
         return;
       }
 
-      const reviewedBy = await resolveGhii(storage, req.auth!.owner, config);
-      const now = new Date().toISOString();
-
-      const updated = await storage.updateTemplateListing(id, {
-        status: 'rejected',
-        rejectionReason: reason,
-        reviewedBy,
-        reviewedAt: now,
-        updatedAt: now,
-      });
+      const updated = await rejectListing(storage, listing, await resolveGhii(storage, req.auth!.owner, config), reason);
+      if (!updated) {
+        res.status(409).json(error(config.nodeId, 'LISTING_CHANGED', LISTING_CHANGED));
+        return;
+      }
 
       emitChange('templates');
       res.json(success(config.nodeId, { listing: updated }));
@@ -474,7 +474,8 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
   });
 
   // ── PATCH /v1/templates/:id — Update listing ───────────────────────
-  router.patch('/v1/templates/:id', requireAuth(), requireScope('app:write'), async (req, res) => {
+  // packages:publish, the word that publishes a listing; app:write is the one this route asked before.
+  router.patch('/v1/templates/:id', requireAuth(), requireAnyScope('packages:publish', 'app:write'), async (req, res) => {
     const id = req.params.id as string;
     const owner = req.auth!.owner;
 
@@ -498,24 +499,28 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
         return;
       }
       const { title, description, screenshots, category, tags } = req.body ?? {};
-      const updates: Partial<TemplateListingRecord> = {};
-      if (title !== undefined) updates.title = title;
-      if (description !== undefined) updates.description = description;
-      if (screenshots !== undefined) updates.screenshots = screenshots;
-      if (category !== undefined) updates.category = category;
-      if (tags !== undefined) updates.tags = tags;
-      updates.updatedAt = new Date().toISOString();
+      const changes: ListingChanges = {};
+      if (title !== undefined) changes.title = title;
+      if (description !== undefined) changes.description = description;
+      if (screenshots !== undefined) changes.screenshots = screenshots;
+      if (category !== undefined) changes.category = category;
+      if (tags !== undefined) changes.tags = tags;
 
-      const updated = await storage.updateTemplateListing(id, updates);
+      // The text an operator approved stays in the gallery until an operator approves the new one.
+      const edited = await editListing(storage, id, changes, await isOperatorCaller(storage, req.auth));
+      if (!edited.listing) {
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
+        return;
+      }
       emitChange('templates');
-      res.json(success(config.nodeId, { listing: updated }));
+      res.json(success(config.nodeId, { listing: edited.listing, ...(edited.waits ? { waiting_for_review: true } : {}) }));
     } catch (err) {
       res.status(500).json(error(config.nodeId, 'INTERNAL', (err as Error).message));
     }
   });
 
   // ── DELETE /v1/templates/:id — Remove listing ──────────────────────
-  router.delete('/v1/templates/:id', requireAuth(), requireScope('app:manage'), async (req, res) => {
+  router.delete('/v1/templates/:id', requireAuth(), requireAnyScope('packages:publish', 'app:manage'), async (req, res) => {
     const id = req.params.id as string;
     const owner = req.auth!.owner;
 

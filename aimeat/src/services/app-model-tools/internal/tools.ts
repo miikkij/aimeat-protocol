@@ -15,6 +15,7 @@
  * @usage const tools = toolsFromModel('deals.html', modelBlock(html)!, parsed.model);
  * @version-history
  *   v1.2.2 — 2026-12-26 — The answer's record says what `content_risk` on it means (security review portion 72).
+ *   v1.3.0 — 2026-12-26 — `shared_id` of a public kind, in its list and its save (security review portion 82).
  *   v1.2.1 — 2026-12-26 — A kind's reason loses its own last full stop only; dots inside it stay.
  *   v1.2.0 — 2026-12-26 — The field types with parts (lines, objects, texts in several languages, several choices) and
  *     the times; the workspace a new record of a place with many goes to; tools bound to the app's own extension.
@@ -182,6 +183,12 @@ const INTO: Json = { type: 'string', maxLength: 200, description: 'The id of the
 /** Whether the kind's records are in every workspace of a place. */
 export const inMany = (kind: ModelKind, model: AppModel): boolean => !!kind.place && !!model.places?.[kind.place]?.many;
 
+/** The longest id an app gives to everybody. */
+export const SHARED_ID_MAX = 200;
+
+/** Whether the kind's tools take `shared_id`: a public kind does, unless a field of the app has that name. */
+export const takesSharedId = (kind: ModelKind): boolean => kind.store === 'public' && !Object.hasOwn(kind.fields, 'shared_id');
+
 const input = (kind: ModelKind, properties: Record<string, unknown>, required: string[] = []): Json => ({
   type: 'object', properties: { ...properties, ...(kind.store === 'team' ? { workspace: kind.place ? MAIN_INPUT : WORKSPACE_INPUT } : {}) },
   ...(required.length ? { required } : {}), additionalProperties: false,
@@ -219,6 +226,7 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
         inputSchema: input(kind, {
           id: { ...id, description: 'Read this one record, whole.' },
           ...(many ? { in_workspace: { type: 'string', maxLength: 200, description: 'Only the records of this workspace: its id, as `workspace` of the records names it.' } } : {}),
+          ...(takesSharedId(kind) ? { shared_id: { type: 'string', maxLength: SHARED_ID_MAX, description: 'Only everybody\'s records under this id, as `shared_id` of the records names it: all answers of one poll.' } } : {}),
           q: { type: 'string', maxLength: 200, description: 'Words that the record holds in any of its fields.' },
           where: {
             type: 'object',
@@ -246,8 +254,13 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
     }
     case 'save': return {
       description: `Add a record, or change one that is there. ${about} With \`id\`, only the fields you give are changed; null empties a field.${find}${mustFill}`
-        + `${stepped.length && has('move') ? ` ${stepped.join(' and ')} of a record that is there is changed with ${name}_move.` : ''}`,
-      inputSchema: input(kind, { id: { ...id, description: 'The id of the record to change. Leave it out to add a new one.' }, ...into, ...fields }),
+        + `${stepped.length && has('move') ? ` ${stepped.join(' and ')} of a record that is there is changed with ${name}_move.` : ''}`
+        + `${takesSharedId(kind) ? ' With `shared_id`, the person answers under an id the app gives to everybody, such as a poll: one answer for each person, and a second call changes it.' : ''}`,
+      inputSchema: input(kind, {
+        id: { ...id, description: 'The id of the record to change. Leave it out to add a new one.' },
+        ...(takesSharedId(kind) ? { shared_id: { type: 'string', minLength: 1, maxLength: SHARED_ID_MAX, description: 'In place of `id`: the id of a poll or a question that everybody answers, as `shared_id` of the records names it.' } } : {}),
+        ...into, ...fields,
+      }),
       outputSchema: { type: 'object', properties: { record: RECORD, added: { type: 'boolean' } } },
     };
     case 'move': {

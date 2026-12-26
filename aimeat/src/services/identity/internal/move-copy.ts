@@ -19,6 +19,7 @@
  * @structure agentsMovedHere(log, ghii) · startCopy(deps, move, pairs) · resumeCopies(deps)
  * @usage void startCopy(deps, move, agentsMovedHere(log, move.ghii));
  * @version-history
+ *   2026-12-26 — The room of a moved record is asked with its key (services/quota/room.ts).
  *   2026-12-25 — A file held here already is named as such, and the record says what the old home keeps
  *     (security review, decisions of portions 53 and 54).
  *   2026-12-25 — The person's membership map is merged by node: a node that sent its list during the copy
@@ -205,7 +206,7 @@ async function takeRecord(deps: MoveDeps, move: MoveIn, owner: string, r: Record
   const record: MemoryRecord = { ownerGaii: owner, key: r.key, value: r.value, ...movedRecordFields(config, r), version: 1, updatedAt: new Date().toISOString() };
   // No writer is named: the copy runs by itself, and a record that does not fit is kept back and
   // reported rather than given the room of what the person deleted here.
-  const stored = await writeInRoom(deps, memoryRoom(deps, owner, fits.measured.addedBytes), () => storage.createMemoryIfAbsent(record));
+  const stored = await writeInRoom(deps, memoryRoom(deps, owner, fits.measured.addedBytes, null, undefined, [r.key]), () => storage.createMemoryIfAbsent(record));
   if (!stored.ok) return 'refused';
   if (!stored.value) return 'held';
   await assertMoving(storage, move, () => storage.bulkDeleteMemory([{ ownerGaii: owner, key: r.key }]));

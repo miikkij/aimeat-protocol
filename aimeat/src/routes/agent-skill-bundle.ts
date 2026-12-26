@@ -10,6 +10,7 @@
  *   - GET /v1/agents/:name/skill-bundle/version   -- Version check (lightweight)
  *   - POST /v1/agents/:name/skill-bundle/update   -- Tell the agent to install the current bundle
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-16 -- The two GETs read the agent with agentFromPath and the update resolves `:name` with
  *     pathAgentGaii (routes/agents/agent-path.ts), the preamble every agent route shares; the answers are
  *     unchanged (security review portion 20, coherence remark 1).
@@ -35,6 +36,7 @@ import { ZipArchive } from 'archiver';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
@@ -73,7 +75,7 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
   }
 
   /* -- GET /v1/agents/:name/skill-bundle -- Download ZIP bundle (owner + own agent) -- */
-  router.get('/v1/agents/:name/skill-bundle', requireAuth(), async (req, res) => {
+  router.get('/v1/agents/:name/skill-bundle', requireAuth(), singleQuery(config.nodeId, 'runtime'), async (req, res) => {
     // The agent itself or its own owner in person, then the agent exists (routes/agents/agent-path.ts).
     const target = await agentFromPath(req, res, { config, storage });
     if (!target) return;
@@ -109,7 +111,7 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
   });
 
   /* -- GET /v1/agents/:name/skill-bundle/version -- Version check (owner + own agent) -- */
-  router.get('/v1/agents/:name/skill-bundle/version', requireAuth(), async (req, res) => {
+  router.get('/v1/agents/:name/skill-bundle/version', requireAuth(), singleQuery(config.nodeId, 'runtime'), async (req, res) => {
     const target = await agentFromPath(req, res, { config, storage });
     if (!target) return;
     const { agentGaii } = target;

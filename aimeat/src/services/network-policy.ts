@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Federation network-policy document (Phase B governance). A declarative,
  *   versioned, genesis-signed doc with a FIXED set of measurable criteria (no DSL):
- *   auto-admit conditions for visiting peers, hard permission caps for the visiting tier,
- *   and the criteria a visiting peer must MEET to become eligible for promotion to member.
+ *   auto-admit conditions for visiting peers, and the criteria a visiting peer must MEET to become
+ *   eligible for promotion to member.
  *   The genesis/anchor operator authors it; peers fetch + signature-verify + version-gate +
  *   cache it, then measure joining/visiting peers against it. Promotion itself stays a
  *   deliberate LOCAL operator action (vouch) — this only decides eligibility.
@@ -18,6 +18,9 @@
  *   - evaluatePromotion(metrics, policy) — { eligible, failing[] } for visiting→member
  * @usage import { getActivePolicy, evaluatePromotion } from './network-policy.js';
  * @version-history
+ *   2026-12-26 — The permission caps for visiting peers are gone from the policy: they were stored and signed,
+ *     and nothing applied them. The signed text stays the one an earlier version writes and verifies, and a
+ *     policy signed with values of its own still loads (security review, decision U4-14).
  *   2026-12-26 — A domain rule names a host at any port and with or without a final dot (F-db88f50ee9). A
  *     policy that could not be read is no longer answered as the default: getActivePolicy throws, and
  *     readPolicyOrNull gives null, for which nobody is admitted or found eligible (F-b3dace63b9;
@@ -35,6 +38,28 @@ import { DEFAULT_PROTOCOL_VERSION, isBelowProtocolVersion } from '../utils/proto
 export const NETWORK_POLICY_GAII = '__network_policy__';
 export const NETWORK_POLICY_KEY = 'network-policy.active';
 
+interface SignedVisitingCaps {
+  share_catalogue: boolean;
+  replicate_memory: boolean;
+  allow_routing: boolean;
+  allow_federated_auth: boolean;
+}
+
+/**
+ * The visiting limits were a setting of this policy until 2026-12-26. Nothing applied them, so the setting is
+ * gone: what a visiting peer may do is decided by its tier (services/federation/tiers.ts) alone. The four
+ * fields are still part of the text the policy is signed over, because a node of an earlier version signs and
+ * verifies the text with them, and fills in these values where a policy has none. So policySignString() puts
+ * these values in for a policy without the fields, and a policy that was signed with other values keeps them,
+ * or its signature would no longer hold.
+ */
+const SIGNED_VISITING_CAPS: SignedVisitingCaps = {
+  share_catalogue: true,
+  replicate_memory: false,
+  allow_routing: false,
+  allow_federated_auth: false,
+};
+
 export interface NetworkPolicyDoc {
   policy_version: number;
   issued_by: string;
@@ -47,12 +72,8 @@ export interface NetworkPolicyDoc {
     domain_allow: string[];
     domain_block: string[];
   };
-  visiting_permission_caps: {
-    share_catalogue: boolean;
-    replicate_memory: boolean;
-    allow_routing: boolean;
-    allow_federated_auth: boolean;
-  };
+  /** Only on a policy that was signed with it before the setting was removed: signed bytes, not a rule. See SIGNED_VISITING_CAPS. */
+  visiting_permission_caps?: SignedVisitingCaps;
   promotion_criteria: {
     require_signed_introduce: boolean;
     min_protocol_version: string;
@@ -76,12 +97,6 @@ export const DEFAULT_NETWORK_POLICY: NetworkPolicyDoc = {
     domain_allow: [],
     domain_block: [],
   },
-  visiting_permission_caps: {
-    share_catalogue: true,
-    replicate_memory: false,
-    allow_routing: false,
-    allow_federated_auth: false,
-  },
   promotion_criteria: {
     require_signed_introduce: true,
     min_protocol_version: 'v1',
@@ -99,11 +114,26 @@ const asNum = (v: unknown, d: number) => typeof v === 'number' && Number.isFinit
 const asStr = (v: unknown, d: string) => typeof v === 'string' ? v : d;
 const asArr = (v: unknown) => Array.isArray(v) ? v.filter(x => typeof x === 'string') as string[] : [];
 
+/**
+ * The signed visiting limits of a stored or received policy when they are not SIGNED_VISITING_CAPS, else
+ * undefined: the document then has no such field, and policySignString() gives the same text.
+ */
+function signedCapsOf(value: unknown): SignedVisitingCaps | undefined {
+  const c = (value ?? {}) as Record<string, unknown>, D = SIGNED_VISITING_CAPS;
+  const caps: SignedVisitingCaps = {
+    share_catalogue: asBool(c.share_catalogue, D.share_catalogue),
+    replicate_memory: asBool(c.replicate_memory, D.replicate_memory),
+    allow_routing: asBool(c.allow_routing, D.allow_routing),
+    allow_federated_auth: asBool(c.allow_federated_auth, D.allow_federated_auth),
+  };
+  return JSON.stringify(caps) === JSON.stringify(D) ? undefined : caps;
+}
+
 /** Coerce an arbitrary stored/received value into a valid policy doc (per-field fallback to defaults). */
 export function coercePolicy(value: unknown): NetworkPolicyDoc {
   const v: Record<string, unknown> = (value && typeof value === 'object') ? value as Record<string, unknown> : {};
+  const caps = signedCapsOf(v.visiting_permission_caps);
   const aa = (v.auto_admit ?? {}) as Record<string, unknown>,
-    caps = (v.visiting_permission_caps ?? {}) as Record<string, unknown>,
     pc = (v.promotion_criteria ?? {}) as Record<string, unknown>;
   const D = DEFAULT_NETWORK_POLICY;
   return {
@@ -118,12 +148,7 @@ export function coercePolicy(value: unknown): NetworkPolicyDoc {
       domain_allow: asArr(aa.domain_allow),
       domain_block: asArr(aa.domain_block),
     },
-    visiting_permission_caps: {
-      share_catalogue: asBool(caps.share_catalogue, D.visiting_permission_caps.share_catalogue),
-      replicate_memory: asBool(caps.replicate_memory, D.visiting_permission_caps.replicate_memory),
-      allow_routing: asBool(caps.allow_routing, D.visiting_permission_caps.allow_routing),
-      allow_federated_auth: asBool(caps.allow_federated_auth, D.visiting_permission_caps.allow_federated_auth),
-    },
+    ...(caps ? { visiting_permission_caps: caps } : {}),
     promotion_criteria: {
       require_signed_introduce: asBool(pc.require_signed_introduce, D.promotion_criteria.require_signed_introduce),
       min_protocol_version: asStr(pc.min_protocol_version, D.promotion_criteria.min_protocol_version),
@@ -137,10 +162,17 @@ export function coercePolicy(value: unknown): NetworkPolicyDoc {
   };
 }
 
-/** Canonical string a genesis node signs (and a peer verifies) for a policy doc — excludes `signature`. */
+/**
+ * Canonical string a genesis node signs (and a peer verifies) for a policy doc — excludes `signature`. The
+ * order and the visiting limits are the text every version signs (SIGNED_VISITING_CAPS).
+ */
 export function policySignString(doc: NetworkPolicyDoc): string {
-  const rest = Object.fromEntries(Object.entries(doc).filter(([k]) => k !== 'signature'));
-  return JSON.stringify(rest);
+  const { policy_version, issued_by, issued_at, auto_admit, promotion_criteria } = doc;
+  return JSON.stringify({
+    policy_version, issued_by, issued_at, auto_admit,
+    visiting_permission_caps: doc.visiting_permission_caps ?? SIGNED_VISITING_CAPS,
+    promotion_criteria,
+  });
 }
 
 /**

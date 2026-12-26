@@ -18,6 +18,8 @@
  *   agent-removal-unfinished.test.ts and agent-grants-races.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-removal-entry.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-26 — A restored JSON backup brings a removed agent back without its key (security
+ *     review, decision U3-5).
  *   v1.0.1 — 2026-12-26 — The delete that fails is mocked for a delete on a version too; no assertion changed.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 11).
  */
@@ -326,7 +328,9 @@ describe('a name whose removed agent has a step still open', () => {
     expect(await movedNamesHeld(deps, 'alice', moved)).toBeNull();
     expect(await given()).toEqual(NOTHING);
     await bring();
-    expect((await storage.getAgent(SCOUT))?.publicKey).toBe(old!.publicKey);
+    // The agent is back, and its old key is not: its owner connects it again.
+    expect((await storage.getAgent(SCOUT))?.publicKey).toBeTruthy();
+    expect((await storage.getAgent(SCOUT))?.publicKey).not.toBe(old!.publicKey);
     expect(await given()).toEqual(NOTHING);
   });
 

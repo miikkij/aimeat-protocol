@@ -10,6 +10,7 @@
  *   - appealsRouter(config, storage): POST /v1/flags/:flagId/appeal, GET /v1/appeals, POST /v1/appeals/:id/review
  *
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-11-19 — The three routes run services/moderation/review.ts (appealFlag, listAppealsFor,
  *     reviewAppeal, getContentOwner), which the MCP tools aimeat_flag_appeal, aimeat_appeals and
  *     aimeat_appeal_review run too; the rules moved there unchanged (feature audit 2026-11-19, 4.4 item 3).
@@ -36,6 +37,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { emitChange } from '../services/event-bus.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { appealFlag, listAppealsFor, reviewAppeal, pageOf } from '../services/moderation/review.js';
@@ -64,7 +66,7 @@ export function appealsRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
     // ── GET /v1/appeals — List appeals (operator sees all; organism admin sees their organism's) ──
-    router.get('/v1/appeals', requireAuth(), requireRestScope('social:read'), async (req, res) => {
+    router.get('/v1/appeals', requireAuth(), requireRestScope('social:read'), singleQuery(config.nodeId, 'status'), async (req, res) => {
         const status = req.query.status as string | undefined;
         const { page, perPage } = pageOf(req.query.page, req.query.per_page);
         // The operator sees every appeal; the creator or an admin of an organism, in person or through

@@ -6,6 +6,8 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-26 -- aimeat_app_delete sends an empty `version` on, which the route refuses; it was dropped and
+ *     the whole app was deleted (security review, decision U3-9).
  *   2026-12-24 -- aimeat_appdev_overview names similar_apps in its answer.
  *   2026-12-20 -- aimeat_cortex_delete sends `force` as ?force=true.
  *   2026-12-19 -- aimeat_appdev_overview sends `needs`.
@@ -305,14 +307,17 @@ export const appTools: ConnectCliToolDefinition[] = [
         handler: async ({ client }, input) => {
             const filename = requiredString(input, 'filename');
             const owner = optionalString(input, 'owner');
+            // An empty version is sent on as it is, for the route to refuse: dropped, the call would
+            // delete the whole app.
+            const version = typeof input.version === 'string' && !input.version.trim() ? '' : optionalNumber(input, 'version');
             // Another account's app: the operator's delete route, which refuses everyone else.
             if (owner) {
-                if (optionalNumber(input, 'version') !== undefined) {
+                if (version !== undefined) {
                     return refuse('INVALID_INPUT', 'The operator deletes another account\'s app whole; leave version out.');
                 }
                 return client.delete(`/v1/admin/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}`);
             }
-            return client.delete(`/v1/apps/${encodeURIComponent(filename)}${query({ version: optionalNumber(input, 'version') })}`);
+            return client.delete(`/v1/apps/${encodeURIComponent(filename)}${query({ version })}`);
         },
     },
     // The eight extension entries moved to tool-call-defs-extensions.ts on 2026-10-20 (pure

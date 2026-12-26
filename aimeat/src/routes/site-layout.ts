@@ -28,6 +28,7 @@
  * @version-history
  *   v1.5.0 — 2026-12-26 — The layout reads leave a hidden block, its heading and its passage out for
  *     everyone but the operator (resolveFor; security review portion 80).
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.4.0 — 2026-12-25 — PUT /v1/site/layout/:surface answers `replaced_version`.
  *   v1.3.0 — 2026-11-14 — The import keeps the home's stored `contentsMenu` when the paste leaves it
  *     out (SurfaceLayoutService.keepContentsMenu), as a save does.
@@ -45,6 +46,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperatorPrincipal } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { SiteError } from '../services/site.js';
 import { SurfaceLayoutService, type LayoutSubmission, type PassageProvenance } from '../services/surface-layout/service.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
@@ -300,7 +302,7 @@ export function siteLayoutRouter(config: AimeatConfig, storage: Storage, require
     // The catalogue and the current layout are rendered in HERE rather than written into the prompt,
     // so what an AI is handed is what the validator will accept. A hand-written block list drifts
     // the first time a block is added, and the operator reads the refusal as "the AI is broken".
-    router.get('/v1/site/layout-prompt', ...operator, async (req, res) => {
+    router.get('/v1/site/layout-prompt', ...operator, singleQuery(config.nodeId, 'lang'), async (req, res) => {
         const raw = String(req.query.surface ?? '');
         if (!SurfaceLayoutService.isSurface(raw)) {
             res.status(422).json(error(config.nodeId, 'SURFACE_NOT_FOUND',

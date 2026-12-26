@@ -19,7 +19,7 @@
  *     agents set, when it holds memory:write-as-owner. memory:write alone is not enough: every agent
  *     holds that word from its start, and a lock governs what every agent and app of the owner may write,
  *     a node-wide one what every account may. A key in an organism's space needs organism:write too, and a CSM's own key csm:write;
- *   - whoever manages the place, for a lock the organism holds on a workspace's keys: the workspace's
+ *   - whoever manages the place, for a lock the organism holds on its own or a workspace's keys: the workspace's
  *     creator or a creator or admin of the organism in person, or their agent holding organism:write.
  *     The same people hold a lock on the organism's or a workspace's keys whose setter, an account of
  *     this node or its agent, manages the place no more; the setter then holds it no more
@@ -44,6 +44,8 @@
  *   v1.3.0 — 2026-12-26 — A lock has a largest size, and an account's and an organism's locks together
  *     (services/place/lock-room.ts); listSchemaLocks reads no schema (security review portion 72,
  *     F-7e4aeccbbb and F-8b85baf2ef).
+ *   v1.2.2 — 2026-12-26 — The organism's managers hold a lock the organism holds on its own keys too, which
+ *     an erased setter left to it (Jouni; security review U4-18).
  *   v1.2.1 — 2026-12-26 — A lock on an organism's keys whose setter left, was removed or lost the admin
  *     role is held by the place's managers and not by the setter (security review portion 65, F-d321cad7d1).
  *   v1.1.2 — 2026-12-25 — The limit is the account's own number where it held more before (accountLockMax).
@@ -134,12 +136,12 @@ async function lockHold(deps: Deps, caller: CallerContext, lockedBy: string, key
   if (setter && !(await keepsPlaceLock(deps.storage, key, setter))) return lapsedHold(deps, caller, setter, place!, code);
   if (lockedBy === caller.auth.sub || lockedBy === caller.principal) return { holds: true, keep: false };
 
-  const ofPlace = !!place?.[2] && isOrganismNamespace(lockedBy, place[1]!);
+  const ofPlace = !!place && isOrganismNamespace(lockedBy, place[1]!);
   const holder = parseGAII(lockedBy);
   const siblings = !!holder && holder.node === deps.config.nodeId && holder.owner === caller.owner;
   if (caller.inPerson) {
     if (siblings) return { holds: true, keep: false };
-    return ofPlace && await managesPlaceHeld(deps.storage, place[1]!, place[2]!, caller.owner)
+    return ofPlace && await managesPlaceHeld(deps.storage, place[1]!, place[2], caller.owner)
       ? { holds: true, keep: true } : { holds: false };
   }
   if (caller.kind !== 'agent') return { holds: false };
@@ -147,7 +149,7 @@ async function lockHold(deps: Deps, caller: CallerContext, lockedBy: string, key
   const owners = lockedBy === caller.owner || lockedBy === caller.ownerGhii;
   const words: string[] = [];
   if (owners || siblings) words.push('memory:write-as-owner');
-  else if (!ofPlace || !(await managesPlaceHeld(deps.storage, place[1]!, place[2]!, caller.owner))) return { holds: false };
+  else if (!ofPlace || !(await managesPlaceHeld(deps.storage, place[1]!, place[2], caller.owner))) return { holds: false };
   if (place) words.push('organism:write');
   if (key.startsWith('csm.')) words.push('csm:write');
   return agentHold(deps, caller, words, code);

@@ -19,6 +19,8 @@
  * @structure decideRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   2026-12-25 — GET /v1/ai/decisions takes `before_id` beside `before`, so a page boundary inside one
  *     millisecond skips no decision (security review portion 61a, F-3ab503a057).
  *   2026-12-24 — An app's caller carries its scopes (appActor), so a run over stored records asks memory:read
@@ -71,6 +73,7 @@ import { requireOwnerPrincipal, isOwnerPrincipal } from '../auth/account-securit
 import { aiCallLimit } from '../middleware/ai-call-limit.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { success, error } from '../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../middleware/single-query.js';
 import { validateBody } from '../models/schemas.js';
 import { DecideProviderKeyBody } from '../models/write-body-schemas.js';
 import { resolveIdentity, isForeignPrincipal, callerPrincipal } from '../utils/gaii.js';
@@ -208,14 +211,14 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // ── GET /v1/ai/decisions ── what an AI decided, newest first
-  router.get('/v1/ai/decisions', requireAuth(), async (req: Request, res: Response) => {
+  router.get('/v1/ai/decisions', requireAuth(), singleQuery(config.nodeId, 'subject', 'app_id', 'rule', 'principal', 'provider', 'before', 'before_id'), numberQuery(config.nodeId, 'limit'), async (req: Request, res: Response) => {
     if (!assertAiUseAllowed(req, res, config.nodeId)) return;
     const q = req.query as Record<string, string | undefined>;
     try {
       const caller = runCallerOf(req);
       const r = await listDecisions(storage, caller.gaii, {
         subject: q.subject, appId: q.app_id, askedBy: verifiedAppOf(caller), rule: q.rule, principal: q.principal, provider: q.provider, before: q.before,
-        beforeId: q.before_id, limit: q.limit ? parseInt(q.limit, 10) : undefined,
+        beforeId: q.before_id, limit: q.limit ? wholeQuery(q.limit, 0) : undefined,
       }, runViewerOf(caller));
       res.json(success(config.nodeId, { decisions: r.items, total: r.total, ...(r.omitted > 0 ? { omitted: r.omitted, note: READ_AS_OWNER_NOTE } : {}) }));
     } catch (e) { fail(res, e); }

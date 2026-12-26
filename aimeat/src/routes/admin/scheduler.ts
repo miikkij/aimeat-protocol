@@ -14,6 +14,8 @@
  *   - GET execution-log: scheduled-job execution history
  *
  * @version-history
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   v1.4.0 — 2026-12-24 — PATCH of the cron and DELETE answer 409 WORKFLOW_TIMER for the timer of a workflow, as the
  *     schedule routes do: the workflow's next save undid both. Pause, resume and trigger are as before.
  *   v1.3.0 — 2026-12-23 — PATCH refuses a cron the scheduler cannot read and an `enabled` that is no boolean, and
@@ -38,6 +40,7 @@ import { forgetSchedule } from '../../services/schedule/forget.js';
 import { workflowTimerRefusal } from '../../services/schedule/workflow-timer.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 
@@ -68,7 +71,7 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
   };
 
   // ── GET /v1/admin/scheduler/jobs — List all scheduled jobs ────────
-  router.get('/v1/admin/scheduler/jobs', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.get('/v1/admin/scheduler/jobs', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'type', 'extensionName'), async (req, res) => {
     try {
       const filter: { type?: string; extensionName?: string; enabled?: boolean } = {};
       if (req.query.type) filter.type = req.query.type as string;
@@ -198,7 +201,7 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
   });
 
   // ── GET /v1/admin/scheduler/execution-log — List execution history ──
-  router.get('/v1/admin/scheduler/execution-log', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.get('/v1/admin/scheduler/execution-log', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'jobId', 'extensionName', 'trigger', 'result'), numberQuery(config.nodeId, 'limit', 'offset'), async (req, res) => {
     try {
       const filter: {
         jobId?: string; extensionName?: string; trigger?: string; result?: string;
@@ -208,8 +211,8 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
       if (req.query.extensionName) filter.extensionName = req.query.extensionName as string;
       if (req.query.trigger) filter.trigger = req.query.trigger as string;
       if (req.query.result) filter.result = req.query.result as string;
-      filter.limit = Math.min(parseInt(req.query.limit as string || '50', 10), 200);
-      filter.offset = parseInt(req.query.offset as string || '0', 10);
+      filter.limit = Math.min(wholeQuery(req.query.limit, 50), 200);
+      filter.offset = Math.max(0, wholeQuery(req.query.offset, 0));
 
       const [entries, total] = await Promise.all([
         storage.listExecutionLogs(filter),
@@ -229,9 +232,9 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
   });
 
   // ── DELETE /v1/admin/scheduler/execution-log — Prune old entries ────
-  router.delete('/v1/admin/scheduler/execution-log', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.delete('/v1/admin/scheduler/execution-log', requireAuth(), requireOperator(storage), numberQuery(config.nodeId, 'olderThanDays'), async (req, res) => {
     try {
-      const days = parseInt(req.query.olderThanDays as string || '30', 10);
+      const days = wholeQuery(req.query.olderThanDays, 30);
       const cutoff = new Date(Date.now() - days * 86400000).toISOString();
       const pruned = await storage.pruneExecutionLogs(cutoff);
       res.json(success(config.nodeId, { pruned, cutoffDate: cutoff }));

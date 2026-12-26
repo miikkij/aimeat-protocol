@@ -28,6 +28,8 @@
  *   import { recordUsageCall } from '../services/usage/usage-buffer.js';
  *   recordUsageCall({ ownerGhii, surface: 'mcp', coordinate: toolName, outcome: 'ok', durationMs });
  * @version-history
+ *   2026-12-26 — A call recorded while its seller's erasure runs names the pseudonym in its product and app
+ *     too (Jouni; security review U3-4).
  *   2026-12-23 — readWithWaitingCalls(): a read beside a write in progress missed the calls being
  *     written, which were in neither the buffer nor the database (security review portion 49).
  *   2026-12-23 — The final flush waits for a write in progress; an erasure stores the waiting calls of
@@ -50,6 +52,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage, UsageCallRecord, UsageCallInput, UsageCallFilter } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
+import { usageWithoutSeller, type SellerSide } from '../../storage/erased-seller-names.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
 /**
@@ -102,6 +105,13 @@ export function recordUsageCall(input: UsageCallInput): void {
     // Somebody else's call that names that account stays theirs; the cascade may have passed already.
     const unnamed = (identity: string): string => (erasing.covers(identity) ? erasedPartyPseudonym() : identity);
     const inspected = input.meta?.inspected;
+    const side: SellerSide = {
+      surface: input.surface, coordinate: input.coordinate, appId: input.appId ?? '', counterpartyGhii: input.counterpartyGhii ?? '',
+    };
+    // The product and the app name the seller too (`apptool:<name>/shop.html/quote`), by the same pseudonym.
+    const seller = erasing.accountOf(side.counterpartyGhii) ?? erasing.accountOf(side.appId.split('/', 1)[0]);
+    const pseudonym = seller ? erasedPartyPseudonym() : '';
+    const named = seller ? usageWithoutSeller(side, seller.name, [seller.ghii], pseudonym) ?? side : side;
     const record: UsageCallRecord = {
       id: randomUUID(),
       ts: input.ts ?? new Date().toISOString(),
@@ -109,9 +119,9 @@ export function recordUsageCall(input: UsageCallInput): void {
       actorGaii: input.actorGaii ?? '',
       actorKind: input.actorKind ?? 'owner',
       surface: input.surface,
-      coordinate: input.coordinate,
-      appId: input.appId ?? '',
-      counterpartyGhii: unnamed(input.counterpartyGhii ?? ''),
+      coordinate: named.coordinate,
+      appId: named.appId,
+      counterpartyGhii: erasing.covers(side.counterpartyGhii) ? pseudonym : side.counterpartyGhii,
       outcome: input.outcome ?? 'ok',
       reason: input.reason ?? '',
       durationMs: Math.max(0, Math.round(input.durationMs ?? 0)),

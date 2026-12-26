@@ -24,6 +24,7 @@
  * @structure decideRulesRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.4.0 — 2026-12-23 — The quality numbers count the decisions the caller may see, with `omitted` and
  *     the note for one that does not read as the owner (security review portion 42, F-0124176a08).
  *   v1.3.0 — 2026-10-05 — The AI call limit is counted per account in the service, so the MCP tools share it (secaudit 2026-10, C5).
@@ -40,6 +41,7 @@ import { requireAuth } from '../auth/middleware.js';
 import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { requireOwnerPrincipal, isOwnerPrincipal } from '../auth/account-security.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { AiCompletionError } from '../services/ai/completion.js';
@@ -80,7 +82,7 @@ export function decideRulesRouter(config: AimeatConfig, storage: Storage): Route
   };
 
   // ── GET /v1/ai/decisions/stats ── the quality numbers, per rule, per principal or per provider
-  router.get('/v1/ai/decisions/stats', requireAuth(), async (req: Request, res: Response) => {
+  router.get('/v1/ai/decisions/stats', requireAuth(), singleQuery(config.nodeId, 'rule', 'principal', 'provider'), async (req: Request, res: Response) => {
     if (!assertAiUseAllowed(req, res, config.nodeId)) return;
     const q = req.query as Record<string, string | undefined>;
     if (q.group_by !== 'rule' && q.group_by !== 'principal' && q.group_by !== 'provider') {

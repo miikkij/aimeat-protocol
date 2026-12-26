@@ -13,6 +13,7 @@
  *   - genesis-memory-read (POST/GET): forwards reads to peers or answers peer reads under federation consent
  *   - subscriptions + network-stats + /v1/organisms/:id/reputation
  * @version-history
+ *   2026-12-26 — GET /v1/federation/genesis-peers: a status given twice answers 400 (security review, decision U3-9).
  *   2026-12-24 — A parameter given twice to GET /v1/federation/cross-catalogue answers 400 INVALID_INPUT and
  *     names it; it answered 500. GET /v1/federation/network-stats counts the servers and the public organisms
  *     for everybody, and all of it for the operator (Jouni, 2026-12-24).
@@ -140,7 +141,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
     });
 
     // GET /v1/federation/genesis-peers — List genesis peers (operator only)
-    router.get('/v1/federation/genesis-peers', requireAuth(), requireOperator(storage), async (req, res) => {
+    router.get('/v1/federation/genesis-peers', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'status'), async (req, res) => {
         try {
             const status = req.query.status as string | undefined;
             const genesisPeers = await storage.listGenesisPeers(status ? { status } : undefined);

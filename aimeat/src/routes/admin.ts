@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-25 -- POST /v1/admin/setup/token holds only its 410 answer: the account-key sign-in behind it,
  *     which no setting reached since node 4.0.0, is deleted.
  *   2026-12-25 -- The economy answer's code for the 3.x `sales_volume_*` mirrors of the pacing volume is gone.
@@ -108,6 +109,7 @@ import { DIVIDING_TYPES } from '../services/wallet-stats.js';
 import { nodeActivity } from '../services/node-admin/activity.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { randomBytes } from 'node:crypto';
 import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../services/node-admin/password.js';
 import { resolveIdentity } from '../utils/gaii.js';
@@ -636,7 +638,7 @@ export function adminRouter(
     });
 
     // GET /v1/admin/translations — serve locale JSON for admin dashboard
-    router.get('/v1/admin/translations', requireAuth(), requireOperator(storage), (req, res) => {
+    router.get('/v1/admin/translations', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'lang'), (req, res) => {
         const lang = (req.query.lang as string) ?? 'en';
         const safeLang = lang.replace(/[^a-z]/gi, '').slice(0, 5) || 'en';
         try {

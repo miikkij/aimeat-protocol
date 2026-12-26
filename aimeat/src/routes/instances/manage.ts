@@ -10,6 +10,7 @@
  *     (consumer accounts phase 3).
  *   2026-12-26 — GET /:id/status stores every changed flag in one write, and only while the component
  *     list is the one it read (security review portion 73, F-985e55582c).
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.12.0 — 2026-12-25 — POST /v1/instances/check-updates says `no_source` on a node that exchanges no packages;
  *     it answered checked: 0 alone.
  *   v1.11.0 — 2026-12-05 — GET /v1/instances carries `sets`: the caller's set installs with what each
@@ -45,6 +46,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import {
   fetchComponentContent,
   computeHash,
@@ -74,7 +76,7 @@ export function registerManageRoutes(
   peers: Map<string, PeerInfo> = new Map(),
 ): void {
   // GET /v1/instances — List my instances
-  router.get('/v1/instances', requireAuth(), requireRestScope('packages:read'), requireLocalSession(), async (req, res) => {
+  router.get('/v1/instances', requireAuth(), requireRestScope('packages:read'), requireLocalSession(), singleQuery(config.nodeId, 'status', 'packageGroupId'), async (req, res) => {
     const owner = req.auth!.owner;
     const status = req.query.status as string | undefined;
     const packageGroupId = req.query.packageGroupId as string | undefined;

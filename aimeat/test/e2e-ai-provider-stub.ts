@@ -39,6 +39,7 @@
  *   - phase 9: the living-document pulse's derive loop, its gate, its stop and its guards
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-provider-stub.ts
  * @version-history
+ *   2026-12-26 -- 7a2: the notebook calls of an agent without organism:read hold no organism names (security review U4-4).
  *   2026-12-25 -- 3b, 3b2 and 3c assert that the old model listing is gone; the 3.x branches are gone.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-21 -- The node it starts is test/helpers/ai-provider-stub-node.ts (pure extraction, 800-line limit).
@@ -84,6 +85,7 @@
  *   v1.0.0 — 2026-09-08 — Initial.
  */
 import { createHash } from 'node:crypto';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
 import {
     startFakeAiProvider, chatJson, chatErrorBody, sseChat, modelsJson, transcriptionJson,
@@ -141,23 +143,8 @@ async function setupOwner(label: string): Promise<Owner> {
 }
 
 /** Device-authorise an agent with an explicit scope set (RFC 8628), and return its token. */
-async function connectAgent(owner: Owner, agentName: string, scopes: string[]): Promise<string> {
-    const da = await json('/v1/agents/device-authorize', {
-        method: 'POST', body: JSON.stringify({ agent_name: agentName, owner: owner.name }),
-    });
-    assert(da.status === 200, `device-authorize ${da.status}: ${JSON.stringify(da.body)}`);
-    const v = await json('/v1/agents/verify', {
-        method: 'POST',
-        body: JSON.stringify({ user_code: da.body.data.user_code, action: 'approve', scopes, owner_token: owner.token }),
-    });
-    assert(v.status === 200, `verify ${v.status}: ${JSON.stringify(v.body?.error ?? v.body)}`);
-    const t = await json('/v1/agents/device-token', {
-        method: 'POST',
-        body: JSON.stringify({ device_code: da.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
-    });
-    assert(t.status === 200, `device-token ${t.status}: ${JSON.stringify(t.body)}`);
-    return t.body.token as string;
-}
+const connectAgent = async (owner: Owner, name: string, scopes: string[]): Promise<string> =>
+    (await connectAgentByDevice(BASE, { owner: owner.name, ownerToken: owner.token, name, scopes })).token;
 
 /** The whole of the aiming: one memory record, written the way a person writes it. */
 async function pointAtStub(owner: Owner, provider: FakeAiProvider): Promise<void> {
@@ -925,6 +912,20 @@ const carries = (marker: string) => (r: RecordedRequest) => r.body.includes(mark
         assert(d.createNew?.organismName === 'Harbour', `createNew survived: ${JSON.stringify(d.createNew)}`);
         const prompt = provider.lastRequest('chat')!.json as any;
         assert(String(prompt.messages[1].content).includes(ORG), 'the organism id was actually in the prompt');
+    });
+
+    await test('7a2. An agent with ai:use alone gets the draft and no organism names; with organism:read it gets both', async () => {
+        const ask = async (token: string, mark: string) => {
+            provider.queue('chat', chatJson(JSON.stringify({ suggestion: { organismId: ORG, workspaceId: WS, space: NS, title: 'Harbour', markdown: 'x' } })), carries(mark));
+            const r = await json('/v1/librarian/classify', { method: 'POST', headers: auth(token), body: JSON.stringify({ text: `${mark} the harbour note` }) });
+            assert(r.status === 200, `${mark}: expected 200, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+            return { data: r.body.data, prompt: String((provider.lastRequest('chat')!.json as any).messages[1].content) };
+        };
+        const without = await ask(aiAgent, 'MARK-PLACES-NO');
+        assert(without.data.context.organisms.length === 0 && !without.prompt.includes(ORG), `no organism in the answer or the prompt: ${JSON.stringify(without.data.context)}`);
+        assert(without.data.required_scope === 'organism:read' && without.data.suggestion.title === 'Harbour' && without.data.suggestion.organismId === null, `the missing permission is named, and the draft has no place: ${JSON.stringify(without.data)}`);
+        const withWord = await ask(await connectAgent(a, `placereader${Date.now()}`, ['ai:use', 'organism:read']), 'MARK-PLACES-YES');
+        assert(withWord.data.context.organisms.some((o: any) => o.id === ORG) && withWord.data.required_scope === undefined && withWord.data.suggestion.organismId === ORG, `the reader sees the organism, misses nothing, and the suggestion names it: ${JSON.stringify(withWord.data)}`);
     });
 
     await test('7b. A suggestion missing a field falls back rather than inventing one', async () => {

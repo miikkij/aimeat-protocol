@@ -40,6 +40,7 @@
  *   noteGrantsEnded · endUnfinished · clearUnfinished · endOwnShare
  * @usage const m = await materialiseAgreement(deps, negotiation); if (!m.ok) terminate(m.message);
  * @version-history
+ *   2026-12-26 — bookAgreementSale takes the accounts of the sale (security review portion U3).
  *   2026-12-24 — endGrants answers what the agreement had left of its paid month or block (Jouni, 2026-12-24).
  *   2026-12-23 — endAgreement is endGrants, the writes for the caller's transaction, and noteGrantsEnded after
  *     the commit; clearUnfinished ends what a stopped call left, by the marks (security review portion 48,
@@ -81,6 +82,7 @@ import { PER_MONTH_SECONDS } from '../../exchange/datapackage.js';
 import { getPaymentHandler } from '../../../commerce/payment-handlers.js';
 import { INVOICE_HANDLER_ID } from '../../../commerce/invoice-handler.js';
 import { bookSessionlessSale } from '../../../commerce/session-service.js';
+import type { PaymentAccounts } from '../../../commerce/payment-accounts.js';
 import { emitChange } from '../../event-bus.js';
 import { agreementIdOf, agreementStands, locatePid, type AgreementSale, type NegotiationRecord } from '../contract.js';
 import { pricedTermsOf } from '../catalog.js';
@@ -253,8 +255,9 @@ export async function materialiseAgreement(deps: Deps, n: NegotiationRecord): Pr
 /**
  * Book the sale of a priced agreement on the manual-invoice rail: the participant pays the provider out
  * of band. Only ./steps.ts bookSaleOnce calls it, which claims the booking on the negotiation first.
+ * `accounts`: those read before that claim, so nothing is booked under a provider erased meanwhile.
  */
-export async function bookAgreementSale(deps: Deps, n: NegotiationRecord, sale: AgreementSale): Promise<void> {
+export async function bookAgreementSale(deps: Deps, n: NegotiationRecord, sale: AgreementSale, accounts?: PaymentAccounts): Promise<void> {
     const handler = getPaymentHandler(INVOICE_HANDLER_ID);
     if (!handler || !n.agreementId) return;
     const { config, storage } = deps;
@@ -265,7 +268,7 @@ export async function bookAgreementSale(deps: Deps, n: NegotiationRecord, sale: 
     await bookSessionlessSale(storage, config, {
         gross: sale.gross, currency: sale.currency, sellerGhii: sale.sellerGhii, buyerRef: sale.buyerRef, ext: sale.ext, action: sale.action,
         trackingCode, handler: INVOICE_HANDLER_ID, reference: n.agreementId,
-    });
+    }, accounts);
 }
 
 /**

@@ -6,6 +6,8 @@
  *   states and dispute verdicts it counts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/trust.test.ts
  * @version-history
+ *   2026-12-26 — The different requesters are counted by person; the two older tests that need a score over 40
+ *     name requesters of different people (security review, decision U4-13).
  *   2026-10-15 — Header added. The score counts the states the routes write (cancelled, expired, the
  *     dispute states of delivered work) and the verdicts they store (requester_wins, timeout), and
  *     refreshTrustScore stores it (feature-list audit #144).
@@ -54,7 +56,7 @@ describe('calculateTrustScore', () => {
         const work = Array.from({ length: 10 }, (_, i) => ({
             status: 'delivered',
             rating: { score: 5 },
-            requesterGaii: `requester-${i % 5}#owner@node`,
+            requesterGaii: `requester#owner-${i % 5}@node`,
             createdAt: new Date(Date.now() - i * 86_400_000).toISOString(),
             updatedAt: new Date(Date.now() - i * 86_400_000 + 60_000).toISOString(),
         }));
@@ -97,7 +99,7 @@ describe('calculateTrustScore', () => {
         const work = Array.from({ length: 5 }, (_, i) => ({
             status: 'delivered',
             rating: { score: 5 },
-            requesterGaii: `requester-${i % 4}#owner@node`,
+            requesterGaii: `requester#owner-${i % 4}@node`,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         }));
@@ -192,6 +194,39 @@ describe('calculateTrustScore counts the states the routes write', () => {
             ]),
         });
         expect((await calculateTrustScore(agent.gaii, storage)).disputesLost).toBe(2);
+    });
+});
+
+// Security review, decision U4-13: one person can make as many agents as they like.
+describe('the different requesters are counted by person', () => {
+    const scoreFor = async (requesters: string[]) => {
+        const storage = mockStorage({
+            getAgent: vi.fn().mockResolvedValue({
+                gaii: 'test#owner@node', createdAt: new Date(Date.now() - 90 * 86_400_000).toISOString(), lastSeen: new Date().toISOString(),
+            }),
+            listWorkByProvider: vi.fn().mockResolvedValue(requesters.map(requesterGaii => ({
+                status: 'rated', rating: { score: 5 }, requesterGaii, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+            }))),
+        });
+        return calculateTrustScore('test#owner@node', storage);
+    };
+
+    it('three agents, an app and the person themselves are one requester: the score stays at 40', async () => {
+        const r = await scoreFor(['one#alice@node', 'two#alice@node', 'three#alice@node', 'eco:drum#alice@node', 'alice@node']);
+        expect(r.score).toBe(40);
+        // The work itself still counts.
+        expect(r.totalDeliveries).toBe(5);
+        expect(r.positiveRatings).toBe(5);
+    });
+
+    it('agents of three people lift the 40, whatever the agents are called', async () => {
+        expect((await scoreFor(['helper#alice@node', 'helper#bob@node', 'helper#carol@node'])).score).toBeGreaterThan(40);
+        expect((await scoreFor(['alice@node', 'bob@node', 'helper#carol@node'])).score).toBeGreaterThan(40);
+    });
+
+    it('two people are too few, and the same name on another node is another person', async () => {
+        expect((await scoreFor(['one#alice@node', 'two#alice@node', 'one#bob@node'])).score).toBe(40);
+        expect((await scoreFor(['one#alice@node', 'one#alice@node-two', 'one#bob@node'])).score).toBeGreaterThan(40);
     });
 });
 

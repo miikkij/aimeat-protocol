@@ -14,6 +14,10 @@
  * @usage app.use(librarianRouter(config, storage))
  * @version-history
  *   2026-12-26 — The search passes the session, so a closed app's records are no hit for an outsider.
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
+ *   2026-12-26 — classify, plan and distribute use the names of the person's organisms and workspaces for a
+ *     caller made from now on only with organism:read; without it the call runs on the note alone and says so
+ *     (services/notebook/place-names-scope.ts; security review U4-4).
  *   2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl), as /v1/ai/* does.
  *   v1.4.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-10-20 — The `own` search passes the caller to the organism read rule (organismReadableRecords
@@ -63,6 +67,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { callerOf } from '../middleware/caller.js';
@@ -74,6 +79,7 @@ import { aiCallerFromCredential, type AiCallerContext } from '../services/ai/cal
 import { classifyNote, distributeNote } from '../services/notebook/classify.js';
 import { NotebookAiError } from '../services/notebook/ai.js';
 import { planNote } from '../services/notebook/plan.js';
+import { placeNamesView } from '../services/notebook/place-names-scope.js';
 
 const MAX_LIMIT = 100;
 
@@ -114,7 +120,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
   }
 
   // GET /v1/librarian/search — ranked full-text search across all of the caller's content.
-  router.get('/v1/librarian/search', requireAuth(), async (req, res) => {
+  router.get('/v1/librarian/search', requireAuth(), singleQuery(config.nodeId, 'q', 'prefix'), async (req, res) => {
     const q = req.query.q as string | undefined;
     if (!q || !q.trim()) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'q query parameter is required'));
@@ -198,14 +204,16 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
     res.setTimeout(600_000);
     try {
       const viewerGaii = resolveIdentity(req.auth!, config.nodeId);
+      const places = await placeNamesView({ storage, config }, req.auth!);
       const result = await classifyNote(storage, config, {
         ...notebookPayer(req),
         ownerName: req.auth!.owner as string,
         viewerGaii,
         text,
         reader: readerFor({ storage, config }, req.auth),
+        withoutPlaces: places.withoutPlaces,
       });
-      res.json(success(config.nodeId, result));
+      res.json(success(config.nodeId, { ...result, ...places.answer }));
     } catch (e) {
       if (e instanceof NotebookAiError) {
         res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
@@ -230,6 +238,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
     res.setTimeout(600_000);
     try {
       const viewerGaii = resolveIdentity(req.auth!, config.nodeId);
+      const places = await placeNamesView({ storage, config }, req.auth!);
       const result = await planNote(storage, config, {
         ...notebookPayer(req),
         ownerName: req.auth!.owner as string,
@@ -237,8 +246,9 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
         text,
         catalogue,
         reader: readerFor({ storage, config }, req.auth),
+        withoutPlaces: places.withoutPlaces,
       });
-      res.json(success(config.nodeId, result));
+      res.json(success(config.nodeId, { ...result, ...places.answer }));
     } catch (e) {
       if (e instanceof NotebookAiError) {
         res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
@@ -262,14 +272,16 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
     res.setTimeout(600_000);
     try {
       const viewerGaii = resolveIdentity(req.auth!, config.nodeId);
+      const places = await placeNamesView({ storage, config }, req.auth!);
       const result = await distributeNote(storage, config, {
         ...notebookPayer(req),
         ownerName: req.auth!.owner as string,
         viewerGaii,
         text,
         reader: readerFor({ storage, config }, req.auth),
+        withoutPlaces: places.withoutPlaces,
       });
-      res.json(success(config.nodeId, result));
+      res.json(success(config.nodeId, { ...result, ...places.answer }));
     } catch (e) {
       if (e instanceof NotebookAiError) {
         res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));

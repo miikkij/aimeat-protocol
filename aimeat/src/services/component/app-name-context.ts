@@ -20,11 +20,14 @@
  *
  *   A NAME A LIBRARY WRITES is its installer's, and a call from the page does not say which file it came
  *   from. The installers of the cortexes the page loads are asked last, where nothing else answers.
- * @structure appOfGrant · appNameContext · nameReaderOfRequest · appOfNamingRequest · appNamesSince
+ * @structure appOfGrant · appNameContext · nameReaderOfRequest · appOfNamingRequest · appNamesSince ·
+ *   forgetForkSources
  * @usage
  *   const who = await nameReaderOfRequest({ storage, config }, req, req.params.name);
  *   const ext = await findExtension(storage, req.params.name, who);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — What an app was copied from is kept for five minutes and dropped when an account is
+ *     erased: the erasure renames the source's owner in the copy, and the name may get a new holder.
  *   v1.1.0 — 2026-12-26 — A transferred app states its author and the date the author's names are judged by.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -136,20 +139,29 @@ type ForkSource = NonNullable<AppManifest['forkedFrom']>;
 
 /** How many apps' fork sources are kept in memory. */
 const FORK_SOURCES_KEPT = 1000;
+/** How long one is kept: an erasure in another process changes it, and this process is not told. */
+const FORK_SOURCE_MS = 5 * 60_000;
 // Kept because reading it reads the app's whole page.
-// process-local: nothing breaks; what an app was forked from never changes for its stable id.
-const forkSources = new Map<string, ForkSource | null>();
+// process-local: another process keeps the source's old owner name for at most FORK_SOURCE_MS after an
+// erasure; the process that erases drops its own at once (forgetForkSources).
+const forkSources = new Map<string, { source: ForkSource | null; until: number }>();
 
 async function forkSourceOf(storage: Storage, id: AppIdentityRow): Promise<ForkSource | null> {
   const kept = forkSources.get(id.appId);
-  if (kept !== undefined) return kept;
+  if (kept && kept.until > Date.now()) return kept.source;
   const app = await storage.getAppByOwnerName(id.ownerName, id.filename);
   if (!app) return null;
   const source = app.manifest.forkedFrom ?? null;
+  forkSources.delete(id.appId);
   const oldest = forkSources.size >= FORK_SOURCES_KEPT ? forkSources.keys().next().value : undefined;
   if (oldest !== undefined) forkSources.delete(oldest);
-  forkSources.set(id.appId, source);
+  forkSources.set(id.appId, { source, until: Date.now() + FORK_SOURCE_MS });
   return source;
+}
+
+/** Drops the kept sources: an erasure renames the owner of the source in every copy (services/owner/erasure.ts). */
+export function forgetForkSources(): void {
+  forkSources.clear();
 }
 
 /** What nameReaderOfRequest reads of a request; an Express request fits. */

@@ -27,6 +27,8 @@
  *   DELETE /v1/app-grants/:grantId
  * @usage app.use(appGrantsManageRouter(config, storage));
  * @version-history
+ *   2026-12-26 — DELETE marks the grant as ended by its owner, so the owner's own app asks once at the
+ *     next sign-in (services/own-app-consent.ts; Jouni, 2026-12-26).
  *   v1.5.0 — 2026-12-24 — Narrowing, and adding or taking read-through, write only over the words they
  *     read, so a sign-in or a refresh at the same moment does not bring a removed word back
  *     (security review portion 53, F-008447ee23).
@@ -250,7 +252,7 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
     if (!grant || grant.owner !== owner) {
       return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Grant not found'));
     }
-    await endAppGrant(storage, grant);
+    await endAppGrant(storage, grant, 'owner');
     res.json(success(config.nodeId, { revoked: true, grant_id: grant.grantId }));
   });
 

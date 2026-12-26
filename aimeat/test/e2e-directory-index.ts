@@ -35,6 +35,7 @@
  *   cd aimeat && AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-dir.db \
  *     pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-directory-index
  * @version-history
+ *   2026-12-26 — Every listed organism is found, not only the 20 newest (security review U4-16).
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-25 -- It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -405,6 +406,31 @@ await test('a consent that has run out takes the person out of the directory, sw
     // And out of the index itself, so the operator's stats say the same.
     const stats = await json('/v1/admin/directory/stats', { headers: bearer(listed.token) });
     assert(stats.body?.data?.totalPeople === 0, `the index still counts them: ${short(stats.body?.data)}`);
+});
+
+// The rebuild had read the 20 newest organisms, so the older ones could not be found by anything.
+await test('every listed organism is in the directory, the oldest of 24 too, and a private one is not', async () => {
+    const made = async (name: string, visibility: string, city: string): Promise<string> => {
+        const r = await json('/v1/organisms', {
+            method: 'POST', headers: bearer(bare.token),
+            body: JSON.stringify({ name, type: 'community', visibility, join_policy: 'open', interests: [`org-${STAMP}`], location: { city } }),
+        });
+        assert(r.status === 201, `create ${name}: ${r.status} ${short(r.body)}`);
+        return r.body.data.organism.id as string;
+    };
+    const oldest = await made(`Oldest club ${STAMP}`, 'public', `Vanhin-${STAMP}`);
+    const hidden = await made(`Private club ${STAMP}`, 'private', `Vanhin-${STAMP}`);
+    for (let i = 0; i < 23; i++) await made(`Club ${i} ${STAMP}`, 'public', `Uusi-${STAMP}`);
+    const rebuild = await json('/v1/admin/directory/rebuild', { method: 'POST', headers: bearer(listed.token), body: '{}' });
+    assert(rebuild.status === 200, `rebuild ${rebuild.status}: ${short(rebuild.body)}`);
+
+    const all = await json(`/v1/catalogue/directory?type=organisms&interest=org-${STAMP}&per_page=50`, { headers: bearer(listed.token) });
+    assert(all.status === 200, `search ${all.status}: ${short(all.body)}`);
+    assert(all.body.data.total === 24, `24 listed organisms, the answer counts ${all.body.data.total}`);
+    const byCity = await json(`/v1/catalogue/directory?city=Vanhin-${STAMP}`, { headers: bearer(listed.token) });
+    const ids = (byCity.body.data.entries as any[]).map(e => e.organismId);
+    assert(ids.length === 1 && ids[0] === oldest, `the oldest organism alone is found by its city: ${short(ids)}`);
+    assert(!ids.includes(hidden), 'a private organism is in the directory');
 });
 
 console.log('\nPhase 6 — the refusals');

@@ -18,6 +18,8 @@
  *   fileBelongsToPart
  * @usage const sizes = await measureExport(storage, principals);
  * @version-history
+ *   2026-12-26 — The size of the memories counts the kept versions of published skills, which the memory
+ *     total leaves out since then (Jouni, 2026-12-26).
  *   2026-12-25 — The drafts waiting to be published count in `app_code` (security review portion 60).
  *   2026-12-25 — The outside apps' records and files are in the parts and their sizes (security review,
  *     decisions of portions 53 and 54).
@@ -89,7 +91,8 @@ export async function measureExport(storage: Storage, p: ExportPrincipals): Prom
   for (const ns of [...all, ...apps, ...(isValidGHII(p.ghii) ? [serviceNamespaceOf(p.ghii)] : [])]) {
     const t = await storage.getMemoryTotals(ns);
     sizes.memories.count += t.keys;
-    sizes.memories.bytes += t.bytes;
+    // The total leaves the kept versions of published skills out, and the export holds them.
+    sizes.memories.bytes += t.bytes + await storage.skillVersionBytes(ns);
   }
 
   const sample = await storage.listAiProvenance({ ownerGhii: p.ghii, limit: 50 });

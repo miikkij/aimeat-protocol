@@ -23,6 +23,8 @@
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   v2.6.0 — 2026-12-08 — A read of a key of an app's own space (`app:<appId>`), one by key or a search
  *     hit, writes `space.operator_read` in that app's audit log, which its owner sees.
  *   v2.5.1 — 2026-12-06 — The refusal of another person's handover topic says "until they give it to a
@@ -57,6 +59,7 @@ import type { Storage, ArchiveFilter } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory/bin.js';
 import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
@@ -148,7 +151,7 @@ export function adminMemoryRouter(
     // collide today (one segment against two): the next person to add a route here should see the
     // ordering rule stated rather than rediscover it. `storage.searchText` takes an optional owner
     // list and the docs say to omit it to search everyone — this is the caller that does.
-    router.get('/v1/admin/memory/search', ...operator, async (req, res) => {
+    router.get('/v1/admin/memory/search', ...operator, singleQuery(config.nodeId, 'q', 'owner', 'prefix', 'visibility'), numberQuery(config.nodeId, 'max_flags'), async (req, res) => {
         const q = (req.query.q as string | undefined)?.trim();
         if (!q) {
             res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'A search needs something to search for: pass ?q='));
@@ -156,13 +159,13 @@ export function adminMemoryRouter(
         }
         const owner = req.query.owner as string | undefined;
         const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
-        const maxFlagsRaw = req.query.max_flags as string | undefined;
+        const maxFlagsRaw = req.query.max_flags;
 
         const found = await storage.searchText(q, {
             ownerGaiis: owner ? [owner] : undefined,
             keyPrefix: (req.query.prefix as string) || undefined,
             visibility: (req.query.visibility as string) || undefined,
-            maxFlags: maxFlagsRaw === undefined ? undefined : parseInt(maxFlagsRaw, 10),
+            maxFlags: maxFlagsRaw ? wholeQuery(maxFlagsRaw, 0) : undefined,
             archived: archiveFilter(req.query.archived),
             limit,
         });
@@ -220,7 +223,7 @@ export function adminMemoryRouter(
     // GET /v1/admin/memory — the listing, for when the question is "what is under this owner / prefix
     // / audience" rather than "where does this word appear". Value-free: it used to send every value
     // on the page, and a value may be a megabyte.
-    router.get('/v1/admin/memory', ...operator, async (req, res) => {
+    router.get('/v1/admin/memory', ...operator, singleQuery(config.nodeId, 'owner', 'prefix', 'visibility'), async (req, res) => {
         const owner = req.query.owner as string | undefined;
         const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
         const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);

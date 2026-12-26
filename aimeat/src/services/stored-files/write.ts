@@ -39,6 +39,8 @@
  * @version-history
  *   2026-12-26 — groupBindingRefusal takes the writer: a file is not bound to a group of others. A file that
  *     has the group already keeps it when it is written again, also after its writer left the group.
+ *   2026-12-26 — directFileMaxBytes moved to services/file-store/file-limits.ts, so a move of a person's
+ *     files asks the same limit (security review, decision U3-14).
  *   v1.24.1 — 2026-12-26 — The delete of the welcome page key says it is a delete (page-keys.ts; security review U9).
  *   v1.24.0 — 2026-12-23 — A general write to a key of exactly the content pipeline's own shape is refused
  *     (content/own-files.ts): the pipeline read it back as the words of another file (security review
@@ -186,6 +188,7 @@ import { holdFileUpdate } from '../publish-requests/public-update.js';
 import type { ClosedNodeWarning } from '../closed-node-level.js';
 import { uploadVisibilityOf } from '../content-defaults.js';
 import { resolveChoice } from '../file-store/file-store-resolver.js';
+import { directFileMaxBytes } from '../file-store/file-limits.js';
 import { adoptStorageObject, directUploadTarget } from '../../storage/blob/file-store-wrap.js';
 import { fileStored, fileRemoved } from './hooks.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';
@@ -213,12 +216,6 @@ export { setStorageFileHooks, addStorageFileListener, type StorageFileHook } fro
 /** How long a presigned storage upload URL is good for. The number the caller is told and the number
  *  the token is signed with are the same value, so they cannot drift apart. */
 export const STORAGE_UPLOAD_URL_TTL_SECONDS = 3600;
-
-/** The largest file a client may put straight in an object store: the large-file setting
- *  (quota.storage_max_chunked_file_size_gb), since the bytes never pass through the node. */
-export function directFileMaxBytes(config: AimeatConfig): number {
-    return config.storageMaxChunkedFileSizeGb * 1024 * 1024 * 1024;
-}
 
 /** What a caller supplies so the write can reach the rest of the node. */
 export interface StorageWriteDeps {

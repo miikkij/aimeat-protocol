@@ -2,10 +2,12 @@
  * @file test/unit/prover-fk4-stopped-booking-income.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The process stops during the booking of a guest checkout, after the fee is written and before the seller's
- *   income is. The upkeep ends the booking, and the income is in the seller's books once.
+ * @description The process stops during the booking of a guest checkout, when the transaction that writes the fee
+ *   is committed. The upkeep ends the booking, and the income is in the seller's books once.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fk4-stopped-booking-income.test.ts
  * @version-history
+ *   2026-12-26 — The stop comes after the outermost transaction: the income is written in the fee's own one now,
+ *     and a stop inside it held the storage open. The assertions are unchanged (security review portion U3).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -55,11 +57,13 @@ describe('a guest booking that a stop of the process cut off', () => {
     let stopped: () => void = () => {};
     const there = new Promise<void>(r => { stopped = r; });
     const real = shop.storage.transaction.bind(shop.storage);
-    let armed = stops;
-    // The transaction that wrote the fee is committed, and the request never goes on after it.
+    let armed = stops, depth = 0;
+    // The transaction that wrote the fee is committed, and the request never goes on after it. A call inside
+    // another one joins it and commits nothing, so only the outermost one stops.
     const spy = vi.spyOn(shop.storage, 'transaction').mockImplementation((async (work: () => Promise<unknown>) => {
-      const out = await real(work);
-      if (armed && (await fees()).length) { armed = false; stopped(); await new Promise<never>(() => {}); }
+      depth++;
+      const out = await real(work).finally(() => { depth--; });
+      if (armed && depth === 0 && (await fees()).length) { armed = false; stopped(); await new Promise<never>(() => {}); }
       return out;
     }) as never);
     const s = await g.createGuestCheckout(shop.storage, shop.config, {

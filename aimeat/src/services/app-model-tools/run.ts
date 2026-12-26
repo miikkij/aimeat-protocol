@@ -24,6 +24,8 @@
  * @structure runModelTool(deps, call) → the tool's answer, or a thrown ToolCallError
  * @usage result = await runModelTool({ storage, config }, { capability, input, caller, jwt, person: false });
  * @version-history
+ *   v1.3.0 — 2026-12-26 — `shared_id` of a public kind: an AI gives its person's one answer under an id the app gives
+ *     to everybody, such as a poll (security review portion 82; Jouni, 2026-12-26).
  *   v1.2.0 — 2026-12-26 — A record's content risk mark is on the record (F-48be549d0d). The reads of one call
  *     have one total, and an account runs two calls at a time (F-bb6d90d2f6). The picture of a changed record is
  *     deleted for another account's app only when its grant covers storage:write (F-1fc3be10d8). Security
@@ -45,7 +47,7 @@ import { modelLib, type ModelBy, type ModelCollection, type ModelRecord } from '
 import { shortMark } from './internal/marks.js';
 import { inTurn } from './internal/turns.js';
 import { parseBinding } from './binding.js';
-import { LIST_DEFAULT, LIST_MAX, inMany } from './internal/tools.js';
+import { LIST_DEFAULT, LIST_MAX, SHARED_ID_MAX, inMany, takesSharedId } from './internal/tools.js';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -162,6 +164,7 @@ function given(r: Run, values: Json, allowed: (field: string) => boolean): Json 
   const out: Json = {};
   for (const [name, v] of Object.entries(values)) {
     if (name === 'id' || name === 'workspace') continue;
+    if (name === 'shared_id' && takesSharedId(r.kind)) continue;
     if (name === 'into' && inMany(r.kind, r.app)) { out.workspace = v; continue; }
     const field = Object.hasOwn(r.kind.fields, name) ? r.kind.fields[name] : undefined;
     if (!field || !allowed(name)) throw refuse(422, 'INVALID_RECORD', `"${name}" is not a field you can give here.`, { field: name });
@@ -182,6 +185,8 @@ function shortened(v: unknown, cut: () => void): unknown {
 /** A record as the caller reads it: the model's fields, who wrote it, the names behind the ids, and its risk mark. */
 function shown(r: Run, rec: ModelRecord, cut: boolean): Json {
   const out: Json = { id: rec.id };
+  // Every person's record under one id of the app names that id, however it is listed.
+  if (takesSharedId(r.kind) && typeof rec._givenId === 'string') out.shared_id = rec._givenId;
   const names: Json = {};
   const cuts: string[] = [];
   for (const [name, field] of Object.entries(r.kind.fields)) {
@@ -219,6 +224,7 @@ async function list(r: Run): Promise<Json> {
   const where: unknown[] = [];
   if (typeof input.condition === 'string') where.push(input.condition);
   if (typeof input.in_workspace === 'string') where.push({ workspace: input.in_workspace });
+  if (typeof input.shared_id === 'string' && takesSharedId(r.kind)) where.push({ _givenId: input.shared_id });
   if (isObject(input.where)) {
     where.push(Object.fromEntries(Object.entries(input.where).map(([name, v]) => {
       const field = Object.hasOwn(r.kind.fields, name) ? r.kind.fields[name] : undefined;
@@ -245,11 +251,27 @@ async function list(r: Run): Promise<Json> {
   };
 }
 
+/**
+ * The id the app gives to everybody, when the call names one: the person has one record of their own under
+ * it, so the call makes theirs, or changes it. `mine` is the record listed under the id, which may be the
+ * only one there and somebody else's; the caller asks owns().
+ */
+function sharedIdOf(r: Run): { id: string; mine: ModelRecord | null } | null {
+  if (!takesSharedId(r.kind) || r.input.shared_id === undefined) return null;
+  if (r.input.id !== undefined) throw refuse(422, 'INVALID_RECORD', 'Give either `id`, for a record that is there, or `shared_id`, for the person\'s own answer under an id the app gives to everybody.');
+  const id = typeof r.input.shared_id === 'string' ? r.input.shared_id.trim() : '';
+  if (!id || id.length > SHARED_ID_MAX) throw refuse(422, 'INVALID_RECORD', `shared_id is a text of 1 to ${SHARED_ID_MAX} characters, such as poll1.`);
+  return { id, mine: r.col.get(id) };
+}
+
 async function save(r: Run): Promise<Json> {
   await Promise.all([ready(r.col), readRefs(r)]);
   const values = given(r, r.input, settable(r.kind));
-  if (r.input.id === undefined) return { record: shown(r, await r.col.save(values, r.by), false), added: true };
-  const old = recordOf(r, r.input.id);
+  const at = sharedIdOf(r);
+  // The library decides whose record the id is (sdk-libs/data/model-claim.js), as for the app's own page.
+  if (at && !(at.mine && r.col.owns(at.mine))) return { record: shown(r, await r.col.save({ ...values, id: at.id }, r.by), false), added: true };
+  if (!at && r.input.id === undefined) return { record: shown(r, await r.col.save(values, r.by), false), added: true };
+  const old = recordOf(r, at ? at.mine!.id : r.input.id);
   if (!r.col.owns(old)) throw refuse(403, 'NOT_YOUR_RECORD', 'Somebody else wrote this record, so only they change it.');
   if (r.kind.tools?.includes('move')) {
     const stepped = Object.keys(values).find((f) => r.kind.fields[f]!.moves && values[f] !== old[f]);
@@ -323,7 +345,7 @@ async function deletePictures(r: Run, fetchIn: InProcessFetch, call: ModelToolCa
 }
 
 /** The library's own refusals carry a code and no status. */
-const STATUS_OF: Record<string, number> = { INVALID_RECORD: 422, RECORD_GONE: 404, RECORD_CHANGED: 409, VERSION_CONFLICT: 409, PLACE_NOT_READY: 409, READ_FAILED: 502 };
+const STATUS_OF: Record<string, number> = { NOT_YOURS: 403, INVALID_RECORD: 422, RECORD_GONE: 404, RECORD_CHANGED: 409, VERSION_CONFLICT: 409, PLACE_NOT_READY: 409, READ_FAILED: 502 };
 
 function asRefusal(err: unknown): Error {
   if (err instanceof ToolCallError) return err;

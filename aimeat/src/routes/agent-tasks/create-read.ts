@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task create + read routes (POST create, GET list, GET detail). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   2026-12-16 — GET /v1/agents/:name/tasks with a bucket, search or time filter reads at most
  *     TASK_LIST_SCAN_CAP tasks, the newest first, and says `scan_capped` when it stopped there
  *     (F-ca09224cdb). A deduplicated create answers the whole existing task only to a caller that may
@@ -59,6 +61,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { success, error } from '../../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { refuseNotYours, refuseNeedsPermission } from '../../middleware/refusals.js';
 import { requireAuth, agentNotFoundResponse } from '../../auth/middleware.js';
 import { isOwnerInPerson, mayActOnAgent, ownerCoordinate, resolveIdentity } from '../../utils/gaii.js';
@@ -204,7 +207,7 @@ export function registerTaskCreateReadRoutes(
    * that pass no bucket get every task (backward-compatible). `counts` are the
    * bucket totals (NOT narrowed by status/q) for the tab badges.
    */
-  router.get('/v1/agents/:name/tasks', requireAuth(), async (req, res) => {
+  router.get('/v1/agents/:name/tasks', requireAuth(), singleQuery(config.nodeId, 'status', 'q'), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const agentName = req.params.name as string;
     const isOwnerSession = isOwnerInPerson(req.auth);
     // An H-2 app grant with task:read reads its OWN owner's tasks, so it takes the owner-scoped
@@ -225,8 +228,8 @@ export function registerTaskCreateReadRoutes(
     const q = (req.query.q as string | undefined)?.trim().toLowerCase();
     const updatedAfter = req.query.updated_after as string | undefined;
     const updatedBefore = req.query.updated_before as string | undefined;
-    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
-    const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(100, Math.max(1, wholeQuery(req.query.per_page, 20)));
 
     // An app principal without task:read cannot list tasks (owner bypass never applies to it).
     if (req.auth!.roles.includes('app') && !isAppReading) {

@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-26 — The withdrawal line: only an operator puts back a version an operator withdrew (security
+ *     review portion 63, U4-3).
  *   2026-12-25 — The research paragraph names the search for ready parts (needs with sections parts).
  *   2026-12-24 — The visitors action without a filename: the statistics of all the owner's apps.
  *   2026-12-24 — The research paragraph names similar_apps.
@@ -343,7 +345,7 @@ approved one request at a time, or granted at once; the days of updates included
 licence, tax and support (a paid offer names a security contact). A new price is new terms, and a buyer
 keeps the terms they accepted. A version that turns out bad is taken back with \`aimeat_package_withdraw\`
 and a reason: nothing serves it again, and every copy's extensions are switched off and its owner told.
-Publish a fixed version after it. A shop sells a new version that can do more only after its operator
+Publish a fixed version after it. A version an operator withdrew goes back only by an operator. A shop sells a new version that can do more only after its operator
 reviews it again.
 
 **Selling your own package to people on this node.** \`aimeat_package_price_set\` puts a price on a

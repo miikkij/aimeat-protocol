@@ -9,10 +9,13 @@
  * @structure
  *   - PublishedMember         — one member as the showcase shows them
  *   - listPublishedMembers()  — every owner whose portfolio is enabled, cached for a minute
+ *   - listMembersFor()        — the subset whose page the caller may open; what the showcase answers
  *   - listSearchableMembers() — the subset who also asked to be found in a search engine
  * @usage
- *   const members = await listPublishedMembers(storage);
+ *   const members = await listMembersFor(storage, config, req.auth);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — listMembersFor: a member who keeps their page to signed-in people or to one organism
+ *     is listed to those people only (security review U4-6; Jouni, 2026-12-26).
  *   v1.1.0 — 2026-12-26 — A member is listed by the settings in force (config.ts configInForce), the ones
  *     the page is served by (security review U9).
  *   v1.0.0 — 2026-09-24 — Extracted from routes/portfolio.ts (the /v1/members page body reads it too).
@@ -21,6 +24,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { portfolioSeoIndexable, type PortfolioSeoConfig } from './seo.js';
 import { configInForce, PORTFOLIO_CONFIG_KEY } from './config.js';
+import { isNodeAccount, type AudienceAuth } from '../audience.js';
+import { mayOpenPage, pageNeedsSignIn } from '../page/access.js';
 
 export interface PublishedMember {
   username: string;
@@ -41,6 +46,28 @@ const MEMBERS_TTL_MS = 60_000;
  */
 export async function listPublishedMembers(storage: Storage): Promise<PublishedMember[]> {
   return (await memberRows(storage)).map(r => r.member);
+}
+
+/**
+ * The published members whose page this caller may open: the page's own rule (services/page/access.ts),
+ * asked as GET /v1/portfolio/data/:username asks it, with the owner's own row always there. A page kept
+ * to signed-in people or to one organism names its owner to nobody else.
+ */
+export async function listMembersFor(
+  storage: Storage, config: Pick<AimeatConfig, 'contentAccess'>, auth: AudienceAuth | null | undefined,
+): Promise<PublishedMember[]> {
+  const own = isNodeAccount(auth) ? auth!.owner : undefined;
+  // One answer per setting: the pages of one organism's members share it.
+  const opens = new Map<unknown, boolean>();
+  const out: PublishedMember[] = [];
+  for (const { member, portfolioConfig: { access } } of await memberRows(storage)) {
+    if (member.username !== own) {
+      if (!opens.has(access)) opens.set(access, !pageNeedsSignIn(config, access) || await mayOpenPage(storage, config, access, auth));
+      if (!opens.get(access)) continue;
+    }
+    out.push(member);
+  }
+  return out;
 }
 
 /**

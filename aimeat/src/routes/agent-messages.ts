@@ -10,6 +10,8 @@
  *   - GET    /v1/agents/:name/messages         -- List message history
  *   - PATCH  /v1/agents/:name/messages/:id     -- Update message status
  * @version-history
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   2026-12-20 — POST /v1/agents/:name/messages answers, for an inbound message, `agent_reads_messages`
  *     (true, false, or null when this node cannot tell), `agent_listen_for` when known, and `notice`
  *     when the agent reads no messages, so the sender learns the message waits unread
@@ -74,6 +76,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentMessageRecord } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../middleware/single-query.js';
 import { validateBody } from '../models/schemas.js';
 import { refuseNeedsPermission, refuseNotYours } from '../middleware/refusals.js';
 import { messageHistoryFor, agentMessagesForReader } from '../services/agent/message-history.js';
@@ -297,10 +300,10 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
   });
 
   /* ── GET /v1/agents/:name/messages -- List message history ── */
-  router.get('/v1/agents/:name/messages', requireAuth(), async (req, res) => {
+  router.get('/v1/agents/:name/messages', requireAuth(), singleQuery(config.nodeId, 'direction', 'thread_id'), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const agentGaii = pathAgentGaii(req, config.nodeId);
-    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
-    const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(100, Math.max(1, wholeQuery(req.query.per_page, 20)));
     const direction = req.query.direction as 'inbound' | 'outbound' | undefined;
     const threadId = req.query.thread_id as string | undefined;
 

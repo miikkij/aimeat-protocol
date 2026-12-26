@@ -13,6 +13,8 @@
  *   Each refusal is paired with the use that stays.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=publish-approval-binding
  * @version-history
+ *   2026-12-26 -- A publish that names an older version is refused in a space that demands none, directly and
+ *     by an approval (security review, decision U4-12).
  *   2026-12-12 -- An agent that writes the asked value back after the approval waits again (found by
  *     change-prover: the held publish bound the digest alone).
  *   2026-12-12 -- Initial (unit review 2026-12-10, F-9d2fa4f7f9, F-2af498464b, F-4c5000ef59).
@@ -45,7 +47,7 @@ let bot!: Awaited<ReturnType<typeof makeAgent>>;
 let orgId = '';
 const root = () => `organism.${orgId}.w.${WS}`;
 const draft = (token: string, inst: string, value: unknown, ns = NS) => call('POST', '/v1/memory', token, { key: `${root()}.${ns}.${inst}.draft`, value, visibility: 'private' });
-const publish = (token: string, inst: string, ns = NS) => call('POST', `/v1/organisms/${orgId}/publish`, token, { ws: WS, namespace: ns, id: inst });
+const publish = (token: string, inst: string, ns = NS, expected?: number) => call('POST', `/v1/organisms/${orgId}/publish`, token, { ws: WS, namespace: ns, id: inst, ...(expected === undefined ? {} : { expected_version: expected }) });
 const batch = (token: string, instances: string[], ns = NS) => call('POST', `/v1/organisms/${orgId}/workspace/records/publish`, token, { ws: WS, namespace: ns, instances });
 const decide = (token: string, aid: string, decision: string) => call('POST', `/v1/organisms/${orgId}/approvals/${aid}`, token, { decision });
 const latest = (token: string, inst: string, ns = NS) => call('GET', `/v1/memory/${encodeURIComponent(`${root()}.${ns}.${inst}.latest`)}`, token);
@@ -114,6 +116,37 @@ await test('Carol, a member who is not the approver, is refused 403 on the appro
   const byCarol = await decide(carol.token, ask.body.data.approval.id, 'approve');
   expectRefusal(byCarol, 403, 'ACCESS_DENIED');
   assert((await latest(alice.token, 'p2')).status === 404, 'nothing published');
+  assert((await setGate(false)).status === 200, 'gate off');
+});
+
+console.log('\nA publish that names the version it was made on (U4-12)');
+
+await test('Bob names version 1 of a record that is at version 2: 409 WRITE_CONFLICT, nothing changes, and the version he reads publishes his draft', async () => {
+  for (const price of [1, 2]) {
+    assert((await draft(bob.token, 'v1', { id: 'v1', price })).status === 201, `draft ${price}`);
+    const p = await publish(bob.token, 'v1');
+    assert(p.status === 200, `publish ${price}: ${show(p)}`);
+  }
+  assert((await draft(bob.token, 'v1', { id: 'v1', price: 3 })).status === 201, 'draft 3');
+  expectRefusal(await publish(bob.token, 'v1', NS, 1), 409, 'WRITE_CONFLICT');
+  const now = await latest(bob.token, 'v1');
+  assert(now.status === 200 && now.body.data.value.price === 2, `the published price stays: ${show(now)}`);
+  const ok = await publish(bob.token, 'v1', NS, now.body.data.version);
+  assert(ok.status === 200, `the version he reads: ${show(ok)}`);
+  assert((await latest(alice.token, 'v1')).body.data.value.price === 3, 'his draft is published');
+});
+
+await test('An approval of a publish that names an older version answers the same refusal, publishes nothing and stays pending', async () => {
+  assert((await setGate(true)).status === 200, 'gate on');
+  assert((await draft(bob.token, 'v1', { id: 'v1', price: 4 })).status === 201, 'draft 4');
+  const ask = await publish(bob.token, 'v1', NS, 1);
+  assert(ask.status === 202, `ask: ${show(ask)}`);
+  const aid = ask.body.data.approval.id;
+  expectRefusal(await decide(alice.token, aid, 'approve'), 409, 'WRITE_CONFLICT');
+  assert((await latest(alice.token, 'v1')).body.data.value.price === 3, 'the published price stays');
+  const list = await call('GET', `/v1/organisms/${orgId}/approvals?status=pending`, alice.token);
+  assert((list.body.data?.approvals ?? []).some((a: Body) => a.id === aid), `the approval stays pending: ${show(list)}`);
+  assert((await decide(alice.token, aid, 'reject')).status === 200, 'reject it');
   assert((await setGate(false)).status === 200, 'gate off');
 });
 

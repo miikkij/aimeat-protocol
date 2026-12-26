@@ -10,6 +10,7 @@
  *   - flagsRouter(config, storage): POST /v1/flags plus flag listing/review routes
  *
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-11-19 — GET /v1/flags and PUT /v1/flags/:id run services/moderation/review.ts
  *     (listFlagsForReview, reviewFlag), which the MCP tools aimeat_admin_flags and
  *     aimeat_admin_flag_review run too; the review rules and VALID_REVIEW_STATUSES moved there
@@ -33,6 +34,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
 import { listFlagsForReview, reviewFlag, pageOf } from '../services/moderation/review.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { emitChange } from '../services/event-bus.js';
 import { FlagCreateSchema, validateBody } from '../models/schemas.js';
 import {
@@ -109,7 +111,7 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
     // ── GET /v1/flags — List flags (operator only) ──
-    router.get('/v1/flags', requireAuth(), requireOperator(storage), async (req, res) => {
+    router.get('/v1/flags', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'status', 'targetType'), async (req, res) => {
         const status = req.query.status as string | undefined;
         const targetType = req.query.targetType as string | undefined;
         const { page, perPage } = pageOf(req.query.page, req.query.per_page);

@@ -6783,7 +6783,11 @@ components:
             members of that organism) or public.
         status:
           type: string
-          enum: [draft, published, beta, archived]
+          enum: [draft, published, beta, archived, withdrawn]
+        archivedFrom:
+          type: string
+          enum: [draft, published, beta, archived, withdrawn]
+          description: The status an archived version had when it was archived. An archived draft or withdrawn version is still read by its author only.
         components:
           type: array
           items:
@@ -7013,6 +7017,25 @@ components:
         proposedBy:
           type: string
           description: GHII of the user who proposed the template
+        proposedEdit:
+          type: object
+          description: >
+            The publisher's edit of an approved listing, which the gallery does not show: it waits for an
+            operator, or an operator rejected it with `reason`. Only the publisher and an operator read it.
+          properties:
+            state: { type: string, enum: [waiting, rejected] }
+            changes:
+              type: object
+              description: The fields that change, with their new values.
+              properties:
+                title: { type: string }
+                description: { type: string }
+                screenshots: { type: array, items: { type: string } }
+                category: { type: string }
+                tags: { type: array, items: { type: string } }
+            proposedAt: { type: string, format: date-time }
+            reason: { type: string }
+            reviewedAt: { type: string, format: date-time }
         createdAt:
           type: string
           format: date-time
@@ -11754,7 +11777,8 @@ components:
     RepeatedParameter:
       description: >-
         INVALID_INPUT, a parameter this list reads as one text is given more than once
-        (`?q=a&q=b`); the message names it. Give it once, and make one request for each value.
+        (`?q=a&q=b`), or a parameter it reads as a number (a page, a page size, a limit, a version)
+        holds no number; the message names it. Give the text once, and make one request for each value.
       content:
         application/json:
           schema:
@@ -12873,6 +12897,8 @@ paths:
           schema: { type: string, enum: [private, owner, group, members, public] }
           description: Optional visibility filter.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: The entries the app wrote.
           content:
@@ -13251,6 +13277,8 @@ paths:
           schema: { type: string }
           description: Filter to one app's subscriptions.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: The owner's subscriptions.
         '403':
@@ -13319,7 +13347,7 @@ paths:
         '200':
           description: Number removed.
         '400':
-          description: app query parameter is required.
+          description: app query parameter is required, or app or event is given more than once.
         '403':
           description: Owner role required.
         '404':
@@ -14086,7 +14114,8 @@ paths:
         the publisher or full right), or the app (`<author>/<filename>`) of another author whose grant
         published it, else null: the consent page then shows the screen to the owner
         for any scope the owner's grant lacks, as it does when the owner narrowed the grant by hand
-        (`scopes_fixed_at` on GET /v1/app-grants). `prompt` is `create` when the app asked for the
+        (`scopes_fixed_at` on GET /v1/app-grants) or ended the whole grant (`ended_by_owner` there).
+        `prompt` is `create` when the app asked for the
         create-account form, `key` when it asked for the invitation-code step, else null. `unpublished` is
         true when the code that asks is not the app's published version: a draft on the app's draft
         origin or in a frame, or the App Catalog's preview (`bytes=unpublished` on authorize). The consent
@@ -14145,7 +14174,10 @@ paths:
         Auto-approves only the owner's **own** app (or one the owner already granted); anyone else →
         `consent_required`. Returns the same scoped, revocable grant token as the code flow — never
         the session. Response `data.error` ∈ {login_required, consent_required, bad_origin,
-        unknown_app, invalid_scope, app_origin_disabled}.
+        unknown_app, invalid_scope, app_origin_disabled, bad_caller}. `bad_caller`: the browser says
+        another origin made the request (`Sec-Fetch-Site`, `Origin`), or that it is not a page's own
+        fetch but a picture, a frame or a navigation (`Sec-Fetch-Dest` other than `empty`); a client
+        that sends none of these headers is answered.
         `invalid_scope` is answered before the session is read (one scope outside GET
         /v1/app-grants/scopes refuses the whole list, whoever is signed in) and includes `app`
         (owner/filename), `app_name` and `unknown` (the ungrantable scopes, space-separated).
@@ -14162,6 +14194,10 @@ paths:
         and, for a version another account published, `published_by`. A version another author's app
         published through the owner's grant asks the same way, with `published_by` and
         `published_by_app` naming that app; the owner is told of such a version when it is published.
+        After the owner ended the whole grant (DELETE /v1/app-grants/{grantId}), the app asks once at
+        its next sign-in: `consent_required` with `why: owner_revoked` and `added`, and no `reason`,
+        because the app was not updated. The grant the owner then gives signs in silently again. A
+        grant that ended in another way asks nothing.
         A version the owner or the owner's agent published, and one the owner's own app published
         through its own grant, keeps signing in silently, new scopes included.
 
@@ -14238,6 +14274,8 @@ paths:
         `owner_added_scopes` names the scopes the owner added to a grant by hand
         (POST /v1/app-grants/{grantId}/read-through); a refresh or a sign-in that follows the app's
         own declaration keeps them until the owner takes them away.
+        `ended_by_owner` lists the owner's own apps (`app`, `ended_at`) whose whole grant the owner
+        ended and that hold no grant since: such an app asks once at its next sign-in.
         Who may call: the owner, or an agent (or other principal) holding the `consent:manage`
         scope. The list is always the grants of the account the session acts for. A federated
         session is refused. Narrowing, the spend cap, read-through and revoking a grant stay
@@ -14289,7 +14327,7 @@ paths:
     delete:
       operationId: revokeAppGrant
       summary: Revoke an app's grant
-      description: Marks the grant revoked and drops its refresh token — the app can no longer refresh (its short access token expires shortly after).
+      description: Marks the grant revoked and drops its refresh token — the app can no longer refresh (its short access token expires shortly after). The owner's own app asks the owner once at its next sign-in, instead of signing in silently.
       tags: [Auth]
       security:
         - BearerAuth: []
@@ -17718,6 +17756,8 @@ paths:
           in: query
           schema: { type: integer, default: 50, maximum: 200 }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: The turns
           content:
@@ -17897,6 +17937,8 @@ paths:
           schema: { type: string }
           description: Account holder only — whose targets to list.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: The registered targets
           content:
@@ -18057,7 +18099,7 @@ paths:
                             items: { $ref: '#/components/schemas/AgentV2Task' }
                           count: { type: integer }
         '400':
-          description: A status filter naming something that is not a status
+          description: A status filter naming something that is not a status, or another filter given more than once
 
   /v1/agents/v2/tasks/{taskId}:
     get:
@@ -26327,6 +26369,8 @@ paths:
             type: string
           description: 'With include=meta and limit: one page in key order after this key ("" for the first page), read in SQL batches through the same filters as the whole listing. The answer is { items, next_cursor, limit }, with no total or quota; next_cursor is null when the listing ended.'
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: |
             Memory listing with quota info. With `count=true`, `data` holds `count` alone. With
@@ -27465,6 +27509,8 @@ paths:
             Read from one of the same owner's agents (its GAII). The same rule as
             owner_scope applies to its private records.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Memory entry
           content:
@@ -27853,6 +27899,8 @@ paths:
         - $ref: '#/components/parameters/Pagination'
         - $ref: '#/components/parameters/PerPage'
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
 
@@ -27878,6 +27926,8 @@ paths:
             type: string
           description: Restrict the export to keys beginning with this prefix
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: >-
             JSON backup: { exported_at, node_id, count, entries[], left_out[]? }. Each entry includes its
@@ -30063,6 +30113,8 @@ paths:
         - { name: before, in: query, schema: { type: string }, description: 'Paging cursor: only decisions created before this ISO time.' }
         - { name: before_id, in: query, schema: { type: string }, description: 'With `before`, the id of the last decision you have: the page also holds the decisions of that same millisecond that come after it (newest first, then by id). Without it `before` pages by time alone.' }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: >
             `data` is `{ decisions, total }`, and `omitted` (how many decisions of the filter were
@@ -37719,6 +37771,8 @@ paths:
             memory), each hit with its producer. A Design Book part is never a hit: it is found
             and read through the Design Book (GET /v1/designbook, GET /v1/designbook/{id}).
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
 
@@ -37906,7 +37960,11 @@ paths:
         alternatives, an optional create-new hint, and the structure context (for override UI). The
         materialize step runs client-side over the generic memory/organism APIs. When the only key is
         saved but held (the provider's address changed after it was saved), the 400 NO_OPENROUTER_KEY has
-        `reason: KEY_HELD`, `fix`, `agentFix` and `settingsUrl` in `error.details`.
+        `reason: KEY_HELD`, `fix`, `agentFix` and `settingsUrl` in `error.details`. The structure is the
+        names of the person's organisms, workspaces and document spaces: an agent, an app, an ecosystem
+        app or an access token made after this rule came needs `organism:read` for it. Without the word the
+        call runs on the note alone: `context.organisms` is empty, `required_scope` names the permission and
+        `note` says how to ask for it.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -37939,7 +37997,8 @@ paths:
         librarian), and `delegate` (pass the work to one of the owner's AI-agent offers, grounded by the
         optional `catalogue`). Returns the plan plus the structure context. The steps are executed
         client-side over the generic AI (/v1/ai/complete), librarian (/v1/librarian/search) and agent
-        task/offer APIs; nothing is written here. A held key is refused as on `/v1/librarian/classify`.
+        task/offer APIs; nothing is written here. A held key is refused as on `/v1/librarian/classify`, and
+        the structure needs `organism:read` as it does there.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -37984,7 +38043,7 @@ paths:
         suggests a home (organism → workspace → document space) for each, drafting a clean title +
         markdown per chunk. Returns the chunks plus the structure context. The per-chunk materialize
         runs client-side over the generic memory/organism APIs; nothing is written here. A held key is
-        refused as on `/v1/librarian/classify`.
+        refused as on `/v1/librarian/classify`, and the structure needs `organism:read` as it does there.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -38356,6 +38415,8 @@ paths:
             minimum: 0
             default: 0
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '429':
@@ -46993,6 +47054,17 @@ paths:
                       expected_currency: { type: string, minLength: 3, maxLength: 3, description: "The currency the buyer read it in. With no `currency` on the session, an item sold in two is priced in this one first." }
                 note: { type: string, maxLength: 2000 }
                 currency: { type: string, description: "A money code with a registered handler (EUR or USD; amounts in 6-decimal micro-units). Omitted, or 'morsel' from a 3.x client: the first money currency every item is priced in, and EUR for a cart of free items. A pacing pack is sold in the pack's own currency." }
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  description: >
+                    The buyer's own name for this purchase. The same items, note and currency under the
+                    same key answer 201 with the checkout the key opened, as it is now, and open no second
+                    one. Another content under it is refused with 409 IDEMPOTENCY_CONFLICT. The key belongs
+                    to the buyer's account and stands for 30 days, and only while its checkout is stored.
+                    Without a key every request opens its own checkout. Distinct from the platform's
+                    `Idempotency-Key` header, which replays the whole answer of a POST for 24 hours.
                 attribution:
                   type: object
                   additionalProperties: false
@@ -47012,7 +47084,7 @@ paths:
         '404':
           description: Agent or offer not found / PACING_PACK_UNAVAILABLE
         '409':
-          description: "PRICE_CHANGED: a line stated `expected_price` or `expected_currency` and the price is another one now. `error.details` is `{ expected: { price, currency }, current: { price, currency } }`; nothing is stored or charged."
+          description: "PRICE_CHANGED: a line stated `expected_price` or `expected_currency` and the price is another one now. `error.details` is `{ expected: { price, currency }, current: { price, currency } }`; nothing is stored or charged. IDEMPOTENCY_CONFLICT: this `idempotency_key` opened a checkout with another content. PURCHASE_BUSY: another request with this key is opening the checkout now; send it again."
         '422':
           description: Offer not for sale / multi-seller cart / CURRENCY_NOT_SUPPORTED / SELF_PURCHASE
         '413':
@@ -47844,6 +47916,16 @@ paths:
                   type: object
                   properties:
                     handler: { type: string, description: 'Payment handler id. Required only when the session total is above 0; ignored on a free session. com.coinbase.x402 for USDC/x402. There is no morsel handler.' }
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  description: >
+                    The buyer's own name for this completion. When the session was completed with this key
+                    and this payment, the answer is the completed session with its receipt, and nothing is
+                    charged. Another payment under the key is refused with 409 IDEMPOTENCY_CONFLICT. A
+                    completion that was refused keeps no key, so the same request runs again. While the first
+                    completion runs, a second one answers 409 SESSION_NOT_OPEN as without a key.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -47861,7 +47943,7 @@ paths:
                   - $ref: '#/components/schemas/AimeatEnvelope'
                   - $ref: '#/components/schemas/PaymentChallenge'
         '409':
-          description: Session not open or expired / SESSION_CHANGED (read the session again, then complete it) / PRICE_CHANGED / PAYMENT_MISMATCH / SESSION_REPRICED (an open session stored in currency 'morsel' before 2026-10-11)
+          description: Session not open or expired / SESSION_CHANGED (read the session again, then complete it) / PRICE_CHANGED / PAYMENT_MISMATCH / IDEMPOTENCY_CONFLICT (this idempotency_key was used on this session with another payment) / SESSION_REPRICED (an open session stored in currency 'morsel' before 2026-10-11)
         '422':
           description: PAYMENT_HANDLER_REQUIRED (a money session without payment.handler, or with io.aimeat.morsels; the message lists the handlers that settle its currency) / UNKNOWN_PAYMENT_HANDLER / CURRENCY_MISMATCH / seller has no x402 payout address
         '429':
@@ -48671,8 +48753,11 @@ paths:
       operationId: setNetworkPolicy
       summary: Author the federation network policy (genesis/operator)
       description: |
-        Author the network-policy doc (auto-admit conditions, visiting permission caps, and promotion
-        criteria — a fixed set of measurable fields, no DSL). Signed with the node key; version auto-incremented.
+        Author the network-policy doc (auto-admit conditions and promotion criteria — a fixed set of
+        measurable fields, no DSL). Signed with the node key; version auto-incremented.
+        `visiting_permission_caps` is no longer a setting and is left out of the stored doc: what a visiting
+        peer may do is decided by its tier. A policy that was signed with it before keeps it, unused,
+        until it is saved again.
         An entry of `domain_allow` and `domain_block` names a domain and every name under it, at any port;
         an entry written with a port (`peer.example:8443`) is for that port alone.
       tags: [Federation]
@@ -51910,7 +51995,12 @@ paths:
         error are in `failures` (the first 20). `restored` is `true` only when nothing failed, so a
         200 with `restored: false` is a partial import that needs attention.
 
-        The operator in person restores a file as it is. For the operator's agent the import is
+        An agent of an account that is on this node, when the agent itself is not there any more, was
+        removed since the backup. The agent and what it wrote come back, and its old key and tokens do
+        not work until its owner connects it again (`reconnect` names them). An agent whose account the
+        same import brings back, as on a new machine, keeps its key.
+
+        Everything else the operator in person restores as it is. For the operator's agent the import is
         bounded by what that agent holds: an owner row comes back without the operator role and an
         agent row without the permission words the caller does not hold (`left_out` names them), a
         restored agent gets no looser a clearance than the caller's, and a memory record is written
@@ -51949,7 +52039,7 @@ paths:
                   ok: { type: boolean }
                   data:
                     type: object
-                    required: [restored, imported, skipped_duplicates, failed, failures, left_out]
+                    required: [restored, imported, skipped_duplicates, failed, failures, left_out, reconnect]
                     properties:
                       restored:
                         type: boolean
@@ -51975,6 +52065,10 @@ paths:
                             kind: { type: string, enum: [owners, agents] }
                             key: { type: string, description: The account name or the GAII }
                             words: { type: array, items: { type: string } }
+                      reconnect:
+                        type: array
+                        description: The agents that came back without their credentials, because their account was on this node and they were not. The owner of each connects it again.
+                        items: { type: string, description: The agent's GAII }
         '400':
           description: INVALID_INPUT. owners, agents, actions or boards is not a list, or agent_data is not an object.
         '401':
@@ -52282,6 +52376,8 @@ paths:
             type: string
           description: Filter prompts by group
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: List of system prompts
           content:
@@ -53902,7 +53998,10 @@ paths:
     delete:
       operationId: deleteApp
       summary: Delete an app you own
-      description: Removes an app you own. Supply `?version=N` to delete a single version; otherwise all versions are removed.
+      description: >-
+        Removes an app you own. Supply `?version=N` to delete a single version; without the parameter all
+        versions are removed. A `version` that names none (no number, below 1 or empty) answers 400
+        INVALID_INPUT and removes nothing.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -53910,6 +54009,8 @@ paths:
         - { in: path, name: filename, required: true, schema: { type: string } }
         - { in: query, name: version, required: false, schema: { type: integer } }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: App (or version) deleted
           content:
@@ -55451,7 +55552,10 @@ paths:
         keeps files. `from` narrows to one place (`own:<name>`, `node:<name>`, `database`); without it,
         home moves every file in their own stores and a store every file not yet in it. `direction` own
         or home is the older form of `to`. Up to `limit` (1 to 200, default 50) per call; call again
-        while `remaining` is above 0. Needs `storage:write`.
+        while `remaining` is above 0. The node takes from a person's own store what an upload could
+        bring it: into its database a file up to quota.storage_max_file_size_mb, into a store of its own
+        one up to quota.storage_max_chunked_file_size_gb. A larger file stays where it is, `too_large`
+        names it, and `remaining` leaves it out. Needs `storage:write`.
       tags: [Storage]
       security:
         - BearerAuth: []
@@ -55467,7 +55571,7 @@ paths:
                 direction: { type: string, enum: [own, home] }
                 limit: { type: integer, minimum: 1, maximum: 200 }
       responses:
-        '200': { description: 'to, moved, skipped, failed, remaining' }
+        '200': { description: 'to, moved, skipped, failed, remaining, and too_large: { count, files: [{ key, size, store, max_bytes }] } with the first 200 files that stay because the destination takes no file that large' }
         '400': { description: "No target, or a malformed one" }
         '403': { description: A node store not open to everyone }
         '404': { description: No such store }
@@ -56143,6 +56247,8 @@ paths:
             isolated origin, preserving the token. The token names one owner and one filename; on a
             URL whose owner or filename differs it answers 403 TOKEN_INVALID.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200': { description: "App HTML (inline or attachment; the draft when a valid preview token is supplied), or text/markdown when the request prefers markdown (Agent Face)" }
         '301': { description: "Redirect to the isolated app origin (H-2, when enabled)" }
         '302':
@@ -63192,6 +63298,8 @@ paths:
             enum: [local, federation, auth]
           description: Filter by reach. A consent stored as `private` or `dmz` is answered as `local`.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: List of consent grants
           content:
@@ -63351,6 +63459,8 @@ paths:
             enum: ['true']
           description: Return the matching entries grouped (as GET /v1/data-wallet groups them, grant and revoke rows left out) in `groups`, with `entries` empty; limit and offset then page the groups
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Consent audit log
           content:
@@ -67874,6 +67984,8 @@ paths:
         - $ref: '#/components/parameters/Pagination'
         - $ref: '#/components/parameters/PerPage'
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Paginated list of flags
           content:
@@ -71756,6 +71868,8 @@ paths:
       parameters:
         - { name: ids, in: query, required: true, schema: { type: string }, description: "Comma-separated GHIIs (owner@node) or GAIIs (name#owner@node)" }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200': { description: Map of ghii → status }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -72131,7 +72245,7 @@ paths:
                 namespace: { type: string, description: "Relative namespace, e.g. meta.goals or shared.deliverables. With `ws`, the space's name as the workspace manifest declares it (deliverables) is taken too." }
                 id: { type: string, description: The instance id whose .draft to publish }
                 ws: { type: string, description: "Workspace id — publishes the draft under organism.{id}.w.{ws}.* (omit for the legacy organism-level root)" }
-                expected_version: { type: number, description: "The optimistic lock: the version the publisher read. Required by a namespace whose manifest sets requires_expected_version." }
+                expected_version: { type: number, description: "The optimistic lock: the version of the published record the publisher read; 0 = not published yet. Held in every space: a publish over another version is refused. Required by a namespace whose manifest sets requires_expected_version." }
                 note: { type: string, maxLength: 500, description: "The requester's note to the person who approves, when the publish waits for one (the publish review gate, or the place's AI rules for an agent). Stored on the approval as `arguments.note`; a longer note is refused with 400 INVALID_INPUT." }
       responses:
         '200': { description: 'Published (version returned).' }
@@ -72139,7 +72253,7 @@ paths:
         '202': { description: "Publish requires approval — a pending approval was created. Only for a draft that exists: with no draft the answer is 404, and no approval is filed (neither the publish review gate's nor the agent policy's)." }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: "Nothing is published and the draft is kept. ARCHIVED: the target organism, workspace or record is archived (read-only), and no approval is filed. WRITE_CONFLICT: the record moved on from `expected_version` in a space that requires it, the space is append-only and the record is published, or another person published the same new id at the same moment; `details.violations` names the current version." }
+        '409': { description: "Nothing is published and the draft is kept. ARCHIVED: the target organism, workspace or record is archived (read-only), and no approval is filed. WRITE_CONFLICT: the published record is not at `expected_version`, a space that requires a version got none, the space is append-only and the record is published, or another person published the same new id at the same moment; `details.violations` names the current version." }
         '422':
           description: >
             Nothing was published and the draft is kept. SCHEMA_VALIDATION_FAILED: the draft does not
@@ -72344,6 +72458,8 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string }, description: Organism ID }
         - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, edited] } }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200': { description: List of approvals }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -72387,7 +72503,9 @@ paths:
             approval stays pending; reject it and the writer asks again for the draft as it is now. An
             approval asked before 2026-12-12 names no draft and publishes the draft as it is. ARCHIVED: the
             record was archived after the approval was asked for; nothing is published and the approval
-            stays pending until the record is unarchived.
+            stays pending until the record is unarchived. WRITE_CONFLICT: the published record is not at the
+            version the publish named, or the space is append-only and the record is published; nothing is
+            published and the approval stays pending.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -72757,6 +72875,8 @@ paths:
         - $ref: '#/components/parameters/Pagination'
         - $ref: '#/components/parameters/PerPage'
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Paginated list of appeals
           content:
@@ -72967,6 +73087,11 @@ paths:
         cryptographic signature. A buyer who cannot cover the pacing is refused with 402
         INSUFFICIENT_MORSELS.
 
+        A single licence covers the version it was taken for. Taken again for the same version, it
+        answers 200 with the receipt the buyer already has and `already_licensed: true`, and nothing is
+        taken. The licence of a newer version is a new purchase. A lifetime licence taken again is 409.
+        A buyer's purchases run one at a time.
+
         The app's own gates come first, before any morsel moves, as the apex read applies them: an
         app the operator hid answers 404 as a missing one, an app only its owner opens answers 404 to
         everybody else, and an app open to chosen people only (`open_to`) answers 403 ACCESS_DENIED to
@@ -73006,6 +73131,28 @@ paths:
                   type: string
                   description: The app's access code, when it has one (also read as `access_code`).
       responses:
+        '200':
+          description: The buyer already has a single licence for this version. The receipt of that purchase; nothing was taken now.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          transaction_id: { type: string }
+                          app_filename: { type: string }
+                          app_name: { type: string }
+                          app_version_number: { type: integer }
+                          license_type: { type: string, enum: [single] }
+                          toll_morsels: { $ref: '#/components/schemas/TollMorsels' }
+                          purchased_at: { type: string, format: date-time }
+                          buyer_balance: { type: integer }
+                          already_licensed: { type: boolean, enum: [true] }
+                          note: { type: string }
         '201':
           description: App purchased successfully
           content:
@@ -73047,7 +73194,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Already licensed (lifetime)
+          description: Already licensed with a lifetime licence (ALREADY_LICENSED), or another purchase of the buyer is still at work (PURCHASE_BUSY)
         '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/app-store/purchases:
@@ -74195,6 +74342,8 @@ paths:
             enum: [pending, approved, active, suspended, revoked]
           description: Filter by peering status
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: List of genesis peers
           content:
@@ -76142,6 +76291,8 @@ paths:
           schema:
             type: string
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: The prompt
           content:
@@ -78057,6 +78208,8 @@ paths:
           schema:
             type: string
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '404':
@@ -78263,6 +78416,8 @@ paths:
           schema:
             type: string
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '404':
@@ -78707,6 +78862,8 @@ paths:
       security:
         - BearerAuth: []
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '503':
@@ -85482,6 +85639,8 @@ paths:
         package, at the version an install takes; GET /v1/packages/{groupId}/versions lists every
         version. A row's components carry no `content`: GET /v1/packages/{groupId} has it. A row cuts a
         description or changelog at 10,000 characters and leaves out a very large manifest or tag list.
+        Drafts and withdrawn versions are listed to their author only: `status=draft` and
+        `status=withdrawn` answer the caller's own, and nobody else's.
         With `for_sale=true`, only the packages their authors sell to accounts of this node, as listings:
         name, description, category, tags, author, version, the parts without content (a part the
         author names as preview has its content), `sale` { state, price, buyable } and `buy`, the
@@ -85503,7 +85662,7 @@ paths:
           schema: { type: string }
         - name: status
           in: query
-          schema: { type: string, enum: [draft, published, beta, archived], default: published }
+          schema: { type: string, enum: [draft, published, beta, archived, withdrawn], default: published }
         - name: limit
           in: query
           schema: { type: integer, default: 50 }
@@ -85627,8 +85786,11 @@ paths:
         `withdrawn` and nothing serves it again: no install, no pull, no repository customer. Each
         installed copy of it on this node has its extensions switched off and its owner told once, with
         the reason; a customer node does the same at its daily check, which reads `withdrawn` on the
-        repository's listing. Apps and records stay as they are. It cannot be undone: publish a fixed
-        version. 409 ALREADY_WITHDRAWN for a version withdrawn before.
+        repository's listing. Apps and records stay as they are. What it did to the installed copies
+        cannot be undone: publish a fixed version. After it only the author, an operator and an account
+        that has the version installed or bought the package read the version. A version an operator
+        withdrew is put back only by an operator (PATCH /v1/packages/{groupId}/versions/{version}), to the
+        status it had. 409 ALREADY_WITHDRAWN for a version withdrawn before.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -87236,7 +87398,9 @@ paths:
       description: >-
         Move one version between draft, published and archived, naming the version or taking the
         newest. Only a published version can be installed, and a package is created private, so this
-        is the act that makes one reachable. Only the package author may. Requires packages:publish
+        is the act that makes one reachable. Only the package author may. A version an operator withdrew
+        is put back only by an operator, to the status it had; its author may archive it, and any other
+        status answers the author 403 WITHDRAWN_BY_OPERATOR with the reason. Requires packages:publish
         or app:write.
       tags: [Packages]
       security:
@@ -87598,7 +87762,8 @@ paths:
       description: >-
         List all versions of a package group. As in the package list, a row's components carry no
         `content`: GET /v1/packages/{groupId}/versions/{version} has it. A package the caller may not read
-        answers as one that does not exist: no versions, `total` 0.
+        answers as one that does not exist: no versions, `total` 0. A draft is listed to its author; a
+        withdrawn version to its author, an operator and an account that has it installed or bought it.
       tags: [Packages]
       parameters:
         - name: groupId
@@ -87629,6 +87794,9 @@ paths:
         carries in its manifest (the Apps view's texts, screenshots, requirements), or null, so a
         publisher reads back what it wrote. A package its author sells to accounts of this node
         answers 402 PURCHASE_REQUIRED to a reader holding no paid purchase while it is listed for sale.
+        A draft is read by its author, and a withdrawn version by its author, an operator and an account
+        that has it installed or bought the package; to everybody else both are 404, as a version that
+        does not exist.
       tags: [Packages]
       parameters:
         - name: groupId
@@ -87662,7 +87830,11 @@ paths:
     patch:
       operationId: updatePackageVersionStatus
       summary: Update version status
-      description: Update the status of a specific package version (e.g., publish, archive). Requires packages:publish or app:write.
+      description: >-
+        Update the status of a specific package version (e.g., publish, archive). Only the package author
+        may. A version an operator withdrew is put back only by an operator, to the status it had; its
+        author may archive it, and any other status answers the author 403 WITHDRAWN_BY_OPERATOR with the
+        reason. Requires packages:publish or app:write.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -88608,6 +88780,8 @@ paths:
           in: query
           schema: { type: integer, default: 0 }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '401':
@@ -89417,7 +89591,8 @@ paths:
         One listing with its newest reviews and discussions. A listing that is not in the gallery
         (`pending_review`, `rejected` or `suspended`) answers its publisher, the publisher's agents and
         an operator, and is 404 for everyone else. The operator's review (`rejectionReason`,
-        `reviewComment`, `reviewedBy`, `reviewedAt`) is in the answer to those readers only.
+        `reviewComment`, `reviewedBy`, `reviewedAt`) and an edit that waits for an operator
+        (`proposedEdit`) are in the answer to those readers only.
       tags: [Templates]
       parameters:
         - name: id
@@ -89443,7 +89618,12 @@ paths:
     patch:
       operationId: updateTemplateListing
       summary: Update listing
-      description: Update a template listing's metadata.
+      description: >-
+        Update a listing's title, description, screenshots, category and tags. The publisher or an
+        operator; requires packages:publish or app:write. The gallery shows the text an operator approved
+        until an operator approves the new one: the publisher's edit of an approved listing is kept as
+        `proposedEdit` and the answer has `waiting_for_review: true`. An operator's own edit shows at once,
+        and a listing nobody approved yet is edited in place.
       tags: [Templates]
       security:
         - BearerAuth: []
@@ -89478,7 +89658,7 @@ paths:
     delete:
       operationId: deleteTemplateListing
       summary: Delete listing
-      description: Delete a template listing from the gallery.
+      description: Delete a template listing from the gallery. The publisher or an operator; requires packages:publish or app:manage.
       tags: [Templates]
       security:
         - BearerAuth: []
@@ -89699,7 +89879,9 @@ paths:
     get:
       operationId: listPendingTemplates
       summary: List pending templates
-      description: List templates awaiting operator review. Operator only.
+      description: >-
+        The listings that wait for an operator: a new one (`pending_review`), and an approved one whose
+        publisher changed it (`listed`, with the new text in `proposedEdit`). Operator only.
       tags: [Templates]
       security:
         - BearerAuth: []
@@ -89717,7 +89899,10 @@ paths:
     post:
       operationId: approveTemplate
       summary: Approve template
-      description: Approve a pending template for gallery listing. Operator only.
+      description: >-
+        Approve a listing that waits, or the waiting edit of an approved one, which then shows in the
+        gallery. Operator only. 400 INVALID_STATUS when nothing waits; 409 LISTING_CHANGED when the listing
+        changed after `seen_at`, or while it was approved.
       tags: [Templates]
       security:
         - BearerAuth: []
@@ -89733,15 +89918,20 @@ paths:
               type: object
               properties:
                 comment: { type: string, description: Optional approval comment }
+                seen_at: { type: string, description: 'The `updatedAt` of the listing as you read it, so only that text is approved.' }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Template not found
+        '409':
+          $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -89749,7 +89939,10 @@ paths:
     post:
       operationId: rejectTemplate
       summary: Reject template
-      description: Reject a pending template with a reason. Operator only.
+      description: >-
+        Reject a listing that waits, or only the waiting edit of an approved one: the approved text then
+        stays, and the publisher reads the reason in `proposedEdit`. Operator only. 400 INVALID_STATUS when
+        nothing waits; 409 LISTING_CHANGED when the listing changed while it was rejected.
       tags: [Templates]
       security:
         - BearerAuth: []
@@ -89770,12 +89963,16 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Template not found
+        '409':
+          $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -89882,6 +90079,8 @@ paths:
           schema: { type: string }
           description: The sending node's signature over "aimeat-audience:" + audience + a newline + the signed string.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           $ref: '#/components/responses/AimeatSuccess'
 
@@ -90842,6 +91041,8 @@ paths:
       security:
         - BearerAuth: []
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: All capabilities
           content:
@@ -90899,6 +91100,8 @@ paths:
           in: query
           schema: { type: string, enum: [success, error] }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Logs and stats
           content:
@@ -93156,6 +93359,8 @@ paths:
         - $ref: '#/components/parameters/Pagination'
         - $ref: '#/components/parameters/PerPage'
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: List of tasks (filtered) with per-bucket counts
           content:
@@ -94147,6 +94352,8 @@ paths:
           required: true
           schema: { type: string, format: uuid }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Task events
           content:
@@ -94207,6 +94414,8 @@ paths:
             maximum: 200
           description: Maximum number of items to return
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Agent inbox contents
           content:
@@ -94511,6 +94720,8 @@ paths:
             type: string
             format: uuid
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Message list
           content:
@@ -95276,6 +95487,8 @@ paths:
           in: query
           schema: { type: integer, default: 20 }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: DMs addressed to the agent
           content:
@@ -95321,6 +95534,8 @@ paths:
           in: query
           schema: { type: integer, default: 50 }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Thread page
           content:
@@ -95382,6 +95597,8 @@ paths:
           in: query
           schema: { type: integer, default: 20 }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Inbox page
           content:
@@ -95589,6 +95806,8 @@ paths:
             owner in person (else 403).
           schema: { type: string }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Thread messages
           content:
@@ -96167,6 +96386,8 @@ paths:
           in: query
           schema: { type: string, enum: [pending, accepted, blocked] }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Contacts
           content:
@@ -98843,6 +99064,8 @@ paths:
             default: generic
           description: Target runtime platform
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Skill bundle ZIP file
           headers:
@@ -98894,6 +99117,8 @@ paths:
             default: generic
           description: Target runtime platform
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Bundle version info
           content:
@@ -104112,6 +104337,8 @@ paths:
         - $ref: '#/components/parameters/Pagination'
         - $ref: '#/components/parameters/PerPage'
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: All agent tasks
           content:
@@ -105450,6 +105677,8 @@ paths:
           description: '"true" or "false" — filters by enabled state.'
           schema: { type: string, enum: ['true', 'false'] }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Scheduled jobs
           content:
@@ -105661,6 +105890,8 @@ paths:
           required: false
           schema: { type: integer, default: 0 }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Execution-log entries
           content:
@@ -105697,6 +105928,8 @@ paths:
           description: Age threshold in days (default 30).
           schema: { type: integer, default: 30 }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Entries pruned
           content:
@@ -106181,6 +106414,13 @@ paths:
         was registered, because an account erased before 2026-12-25 stayed in them; the entry id is
         `names/<account>`: `pseudonymise` settles the records older than the account as an erasure
         does, `keep` leaves them. The
+        start step of type `erased_account_rows` removes the rows that account erasures of earlier
+        versions left under the account's name (messages, invoices, app drafts, usage rows, the seller
+        in a buyer's events, the source of a copied app) when this node logged the erasure and no
+        account holds the name, and names the other cases without changing them: an account whose name
+        has rows older than the account, and a name no account holds whose end nothing shows. The
+        entry id is `rows/<account>`: `delete` settles those rows as an erasure does and changes
+        nothing the current account wrote, `keep` leaves them. The
         start step of type `workspace_write_role` names the memory-backed workspace record spaces that
         declare writeRole `owner` or `admin` and that members who do not meet it already wrote into;
         these keep taking those members' writes until decided, and the entry id is
@@ -106200,7 +106440,8 @@ paths:
         `{ name: <entry id>, resolution }` this endpoint decides one
         entry: its `action`, `clear` (the shared agent's webhook, tags or capabilities are set back to
         none), `delete` (the skill or the data package is deleted with its files, the schedule is
-        removed from the scheduler and from storage), `app_only` (the address is served only at its
+        removed from the scheduler and from storage; for an `erased_account_rows` entry the rows are
+        removed, and the ones the law asks to keep take a pseudonym), `app_only` (the address is served only at its
         app address, origin `publisher`), `uncount` (the fee record is marked `notCounted` and left
         out of the dashboard's money fees; nothing is deleted) or `pseudonymise` (the lock stays in
         force and names the erasure pseudonym, so no account holds it; for an `erased_account_names`
@@ -108158,6 +108399,8 @@ paths:
           schema: { type: string }
           description: Filter by node status.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Anchored personal nodes
           content:
@@ -109261,6 +109504,8 @@ paths:
           schema: { type: string }
           description: Locale code (default 'en')
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Dashboard translations
           content:
@@ -110314,8 +110559,9 @@ paths:
       summary: List node members with a published portfolio
       description: |
         Public showcase — every owner on this node who has published a portfolio
-        (portfolio.config.enabled). Doubles as the node's "discover people here" list.
-        Cached for 60 seconds. Auth is optional.
+        (portfolio.config.enabled) that the caller may open. Doubles as the node's "discover people here"
+        list. An owner who keeps the page to signed-in people or to one organism is listed to those people
+        only, and always to themselves. Cached for 60 seconds. Auth is optional.
       responses:
         '200':
           description: Members with published portfolios

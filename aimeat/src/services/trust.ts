@@ -23,12 +23,15 @@
  *   - TrustData: the computed score plus its component breakdown
  *
  * @version-history
+ *   2026-12-26 — The three different requesters are counted by person: three agents of one account lifted the
+ *     40 (security review, decision U4-13).
  *   2026-12-26 — Work between two servers that the requester's server ended does not count as declined by
  *     the provider (cancelledAs; security review portion 66, F-4cc3ed8cf7).
  *   2026-10-15 — Counts the work states and dispute verdicts the routes write; refreshTrustScore() stores the score when a work item is delivered, rated, rejected or expires and when a dispute resolves (feature-list audit #144).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { Storage, WorkRecord } from '../storage/interface.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -116,7 +119,8 @@ export async function calculateTrustScore(gaii: string, storage: Storage): Promi
   let positiveRatings = 0, negativeRatings = 0;
   let totalDeliveryTime = 0;
 
-  // Track unique counterparties for diversity check (anti-manipulation)
+  // Track unique counterparties for diversity check (anti-manipulation). By person: every agent and app of
+  // one account is one counterparty, because one person can make as many of them as they like.
   const uniqueCounterparties = new Set<string>();
 
   // Track disputes lost from actual dispute data
@@ -131,7 +135,7 @@ export async function calculateTrustScore(gaii: string, storage: Storage): Promi
 
     if (DELIVERED_WORK_STATES.has(w.status)) {
       delivered++;
-      uniqueCounterparties.add(w.requesterGaii);
+      if (w.requesterGaii) uniqueCounterparties.add(ownerGhiiOf(w.requesterGaii));
       if (w.rating) {
         if (w.rating.score >= 4) positiveRatings++;
         else negativeRatings++;

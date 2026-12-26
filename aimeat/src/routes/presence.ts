@@ -16,6 +16,7 @@
  *   - GET  /v1/presence/:ghii     — single viewer-scoped status
  * @usage app.use(presenceRouter(config, storage));
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.0.0 — 2026-06-19 — Initial presence API (own config + viewer-scoped reads).
  */
 import { Router } from 'express';
@@ -23,6 +24,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import {
   presence,
@@ -84,7 +86,7 @@ export function presenceRouter(config: AimeatConfig, _storage: Storage): Router 
   });
 
   // GET /v1/presence?ids=a,b,c — batch viewer-scoped status
-  router.get('/v1/presence', requireAuth(), requireScope('social:read'), async (req, res) => {
+  router.get('/v1/presence', requireAuth(), requireScope('social:read'), singleQuery(config.nodeId, 'ids'), async (req, res) => {
     const viewer = resolveIdentity(req.auth!, config.nodeId);
     const raw = (req.query.ids as string | undefined) ?? '';
     const ids = raw.split(',').map(s => s.trim()).filter(Boolean).slice(0, MAX_BATCH);

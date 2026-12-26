@@ -12,11 +12,14 @@
  *        score at 65 (the blend would be 73);
  *     3. a declined request and a dispute the provider lost bring the blend under 65 (62), so the
  *        failures are counted, not only the successes;
- *     4. the agent's export, which computes the score afresh, gives the score the listings store.
+ *     4. the agent's export, which computes the score afresh, gives the score the listings store;
+ *     5. a requester is a person: all the agents of one account count as one.
  *   The inactivity decay (one point per 30 days without activity) needs an agent last seen a month
  *   ago, which no route can make; it is held nowhere yet, and this suite does not claim it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=trust-score
  * @version-history
+ *   v1.2.0 — 2026-12-26 — 5: the different requesters are counted by person. The three requesters of the older
+ *     tests are agents of three people, not of one (security review, decision U4-13).
  *   v1.1.0 — 2026-11-19 — 1a+: the provider and another requester are refused rating a work item
  *     they did not request (403 ACCESS_DENIED), so nobody but the requester moves the score.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, item 4.5).
@@ -30,29 +33,43 @@ const ACTION = 'trust-test-action';
 const stamp = Date.now().toString(36);
 
 let provOwner!: { name: string; token: string };
-let reqOwner!: { name: string; token: string };
+/** The three people whose agents are `requesters`, in the same order. */
+const reqOwners: Array<{ name: string; token: string }> = [];
 let provider!: McpAgent;
 const requesters: McpAgent[] = [];
 
 /** The provider's score as the owner's agent list stores it (no recomputation on this read). */
-async function storedScore(): Promise<number> {
+async function storedScore(of: McpAgent = provider): Promise<number> {
   const r = await json(`/v1/owners/${provOwner.name}`, { headers: auth(provOwner.token) });
   assert(r.status === 200, `owner read: ${r.status}`);
-  const row = (r.body.data.agents as any[]).find((a) => a.gaii === provider.gaii);
+  const row = (r.body.data.agents as any[]).find((a) => a.gaii === of.gaii);
   return Number(row?.trust_score);
 }
 
+async function publishAction(by: McpAgent, id: string): Promise<void> {
+  const act = await json('/v1/actions', {
+    method: 'POST', headers: auth(by.token),
+    body: JSON.stringify({
+      id, display_name: 'Trust Test Action', description: 'For the trust score rules',
+      input_schema: { type: 'object', properties: { text: { type: 'string' } } },
+      output_schema: { type: 'object', properties: { result: { type: 'string' } } },
+      pricing: { toll_morsels: 1 },
+    }),
+  });
+  assert(act.status === 201, `action: ${act.status} ${JSON.stringify(act.body?.error)}`);
+}
+
 /** One request from `requester` to the provider, accepted and delivered. Returns the tracking code. */
-async function deliveredWork(requester: McpAgent): Promise<string> {
+async function deliveredWork(requester: McpAgent, by: McpAgent = provider, action = ACTION): Promise<string> {
   const sub = await json('/v1/work', {
     method: 'POST', headers: auth(requester.token),
-    body: JSON.stringify({ action_id: ACTION, provider_gaii: provider.gaii, input: { text: 'x' } }),
+    body: JSON.stringify({ action_id: action, provider_gaii: by.gaii, input: { text: 'x' } }),
   });
   assert(sub.body?.ok === true, `submit: ${sub.status} ${JSON.stringify(sub.body?.error)}`);
   const tc = sub.body.data.tracking_code as string;
-  const acc = await json(`/v1/work/${tc}/accept`, { method: 'POST', headers: auth(provider.token) });
+  const acc = await json(`/v1/work/${tc}/accept`, { method: 'POST', headers: auth(by.token) });
   assert(acc.body?.ok === true, `accept: ${acc.status} ${JSON.stringify(acc.body?.error)}`);
-  const del = await json(`/v1/work/${tc}/deliver`, { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ output: { result: 'done' } }) });
+  const del = await json(`/v1/work/${tc}/deliver`, { method: 'POST', headers: auth(by.token), body: JSON.stringify({ output: { result: 'done' } }) });
   assert(del.body?.ok === true, `deliver: ${del.status} ${JSON.stringify(del.body?.error)}`);
   return tc;
 }
@@ -65,23 +82,16 @@ console.log('\n=== The trust score rules on a real node ===\n');
 const codes: string[] = [];
 
 console.log('Setup');
-await test('A provider agent with a priced action, and three agents of another owner that request it', async () => {
+await test('A provider agent with a priced action, and an agent of each of three other people that requests it', async () => {
   const p = await registerOwner(BASE, `trustprov${stamp}`);
   provOwner = { name: p.name, token: p.token };
-  const q = await registerOwner(BASE, `trustreq${stamp}`);
-  reqOwner = { name: q.name, token: q.token };
   provider = await makeAgent(BASE, provOwner, ['*'], 'provider');
-  for (const n of ['req1', 'req2', 'req3']) requesters.push(await makeAgent(BASE, reqOwner, ['*'], n));
-  const act = await json('/v1/actions', {
-    method: 'POST', headers: auth(provider.token),
-    body: JSON.stringify({
-      id: ACTION, display_name: 'Trust Test Action', description: 'For the trust score rules',
-      input_schema: { type: 'object', properties: { text: { type: 'string' } } },
-      output_schema: { type: 'object', properties: { result: { type: 'string' } } },
-      pricing: { toll_morsels: 1 },
-    }),
-  });
-  assert(act.status === 201, `action: ${act.status} ${JSON.stringify(act.body?.error)}`);
+  for (const n of ['req1', 'req2', 'req3']) {
+    const q = await registerOwner(BASE, `trust${n}${stamp}`);
+    reqOwners.push({ name: q.name, token: q.token });
+    requesters.push(await makeAgent(BASE, reqOwners[reqOwners.length - 1], ['*'], n));
+  }
+  await publishAction(provider, ACTION);
   assert(await storedScore() === 50, `a new agent starts at 50: ${await storedScore()}`);
 });
 
@@ -153,6 +163,19 @@ await test('4. The agent\'s export computes the same score the listing stores', 
   assert(r.status === 200, `export: ${r.status} ${JSON.stringify(r.body?.error)}`);
   const computed = Number(r.body.data?.agent?.trust_score);
   assert(computed === await storedScore(), `computed ${computed}, stored ${await storedScore()}`);
+});
+
+console.log('\n5. The different requesters are people, not agents');
+await test('5. Three agents of one person leave another provider at 40, and two more people lift it', async () => {
+  const second = await makeAgent(BASE, provOwner, ['*'], 'provider2');
+  const action = `${ACTION}-2`;
+  await publishAction(second, action);
+  const sameOwner = [requesters[0]];
+  for (const n of ['req1b', 'req1c']) sameOwner.push(await makeAgent(BASE, reqOwners[0], ['*'], n));
+  for (const r of sameOwner) await ratePositive(r, await deliveredWork(r, second, action));
+  assert(await storedScore(second) === 40, `three agents of one person: ${await storedScore(second)}`);
+  for (const r of [requesters[1], requesters[2]]) await ratePositive(r, await deliveredWork(r, second, action));
+  assert(await storedScore(second) === 65, `three people in the first week: ${await storedScore(second)}`);
 });
 
 finish();

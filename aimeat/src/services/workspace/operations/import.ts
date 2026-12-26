@@ -19,6 +19,8 @@
  * @version-history
  *   2026-12-26 -- The restored schema locks answer to the room of the organism (services/place/lock-room.ts;
  *     security review portion 72, F-7e4aeccbbb).
+ *   2026-12-26 -- The room of a restore is asked with its keys: an archive can hold skill versions
+ *     (services/quota/room.ts; change-prover).
  *   2026-12-26 -- The rows, the locks and the registry entry are written only while the importer's account
  *     stands (accountsNow): a lock written after its erasure named the next account of the released name.
  *     An erasure meanwhile answers ACCOUNT_GONE and leaves nothing (security review portion 59).
@@ -299,7 +301,7 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
     const said = fits.refusal.message.trim();
     throw new RestoreRefused(fits.refusal.status, fits.refusal.code, `${at}${said}${said.endsWith('.') ? '' : '.'} Nothing was restored.`);
   }
-  const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, importerGaii, fits.measured.addedBytes, caller));
+  const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, importerGaii, fits.measured.addedBytes, caller, undefined, [...plannedWrites.keys()]));
   if (!room.ok) throw new RestoreRefused(413, 'QUOTA_EXCEEDED', `${room.reason} Nothing was restored.`);
   taken.push(room.release);
 

@@ -5,7 +5,8 @@
  * @description Quota enforcement — RFC §8.2, §8.4, §5.7.4
  *
  * Memory:        default 10 MB for each owner and for each agent (quota.memory_mb); archived memory does
- *                not count and has a limit of its own, none by default (quota.memory_archived_mb)
+ *                not count and has a limit of its own, none by default (quota.memory_archived_mb), and the
+ *                versions the node keeps of a published skill do not count (services/skills.ts bounds them)
  * Storage:       default 100 MB for each owner and for each agent (quota.storage_mb)
  *
  * A write that would grow what is stored past its quota is refused with QUOTA_EXCEEDED, and the refusal
@@ -19,6 +20,8 @@
  * the same moment do not both take the last room, and the bin of deleted records has a bound.
  *
  * @version-history
+ *   2026-12-26 — The kept versions of published skills are outside the memory quota; heldBytesFor counts
+ *     them for a write to such a key (Jouni, 2026-12-26; security review portion 81).
  *   2026-12-26 — Archived memory is outside the memory quota on both providers (Jouni, 2026-12-26).
  *   2026-12-22 — The checks answer `addedBytes`, what the write's own step is asked with (./quota/room.ts;
  *     security review portion 34).
@@ -53,6 +56,7 @@
 
 import type { AimeatConfig } from '../config.js';
 import type { Storage, StorageFileRecord } from '../storage/interface.js';
+import { isSkillVersionKey } from '../storage/memory-totals.js';
 import { checkMemoryQuotaAlarm } from './quota-alarm.js';
 import { writesToOwnStore } from './file-store/file-store-resolver.js';
 import { parseAppSpaceOwner } from '../utils/app-id.js';
@@ -68,6 +72,17 @@ const MB = 1024 * 1024;
  *  ~12k memories that was ~1s per write). Now a stored per-row byteSize is summed in the database. */
 export async function getMemoryTotalBytes(storage: Storage, gaii: string): Promise<number> {
     return storage.sumMemoryBytes(gaii);
+}
+
+/**
+ * The bytes the memory quota measures a write of `keys` against: the principal's kept total, and the
+ * kept versions of its skills when one of the keys has the shape of such a version. The total leaves
+ * those versions out (storage/memory-totals.ts SKILL_VERSION_KEYS), and a skill publish has a bound of
+ * its own (services/skills.ts); any other write to such a key stays within the memory quota this way.
+ */
+export async function heldBytesFor(storage: Storage, gaii: string, keys: readonly string[], keptTotal?: number): Promise<number> {
+    const bytes = keptTotal ?? await getMemoryTotalBytes(storage, gaii);
+    return keys.some(isSkillVersionKey) ? bytes + await storage.skillVersionBytes(gaii) : bytes;
 }
 
 /** Calculate total storage file size for an agent (sum of file.size). A file kept in the storage its
@@ -122,7 +137,8 @@ export async function enforceExtensionMemoryLimits(
         // what it holds (secaudit2026oct22, lead 750).
         const maxMb = config.extensionNamespaceMaxMb ?? 0;
         if (maxMb > 0) {
-            const held = await storage.sumMemoryBytes(ownerGaii);
+            // An extension publishes no skill, so a key shaped like a skill version counts here like any other.
+            const held = await storage.sumMemoryBytes(ownerGaii) + await storage.skillVersionBytes(ownerGaii);
             if (held + valueSize > maxMb * 1024 * 1024) {
                 throw new Error(`QUOTA_EXCEEDED: this extension's memory holds ${(held / (1024 * 1024)).toFixed(1)} MB, and a new key would take it past the ${maxMb} MB this server allows one extension (the operator setting extensions.namespace_max_mb). Existing keys can still be updated: fold the new data into one of them, delete keys the extension no longer needs, or ask the operator to raise the setting.`);
             }

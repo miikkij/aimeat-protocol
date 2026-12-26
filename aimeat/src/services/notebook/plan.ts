@@ -15,6 +15,7 @@
  *   - planNote() — resolve model → build context → prompt → chokepoint → parse → validated plan
  * @usage const result = await planNote(storage, config, { gaii, ownerName, viewerGaii, text });
  * @version-history
+ *   2026-12-26 — `withoutPlaces`, as classifyNote takes it (place-names-scope.ts; security review U4-4).
  *   v1.4.0 — 2026-12-26 — A delegate step asks the person first whatever the model answered: the
  *     automatic run read the model's word, and the model reads names and titles that other people
  *     wrote (security review, F-cfedb8458c).
@@ -160,13 +161,13 @@ export function resolveSteps(raw: unknown, catalogue: CatalogueOffer[]): PlanSte
 export async function planNote(
   storage: Storage,
   config: AimeatConfig,
-  opts: { gaii: string; ownerName: string; viewerGaii: string; text: string; catalogue?: unknown; reader: ContentReader; who?: AiCallerContext },
+  opts: { gaii: string; ownerName: string; viewerGaii: string; text: string; catalogue?: unknown; reader: ContentReader; who?: AiCallerContext; withoutPlaces?: boolean },
 ): Promise<PlanResult> {
   const text = opts.text.trim();
   if (!text) throw new NotebookAiError('INVALID_INPUT', 'text is required');
 
   const owner = await resolveOwnerModel(storage, config, opts.gaii, 'notebook:plan', opts.who);
-  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader });
+  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
   const catalogue = normaliseCatalogue(opts.catalogue);
   const prompt = fillPrompt(await loadPlanTemplate(storage), context, catalogue, text);
 

@@ -12,6 +12,8 @@
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
  *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
+ *   2026-12-26 — aimeat_app_delete with a version that names none answers INVALID_INPUT and deletes nothing;
+ *     0 deleted the whole app (security review, decision U3-9).
  *   2026-12-25 — aimeat_app_get's step that added the 3.x `priceMorsels` mirror is gone; the answer is unchanged.
  *   2026-12-25 — aimeat_app_list takes its page bounds from cataloguePageBounds, which GET /v1/apps takes too.
  *   2026-12-16 — aimeat_app_list lists an app opened to signed-in people or to one organism only to the
@@ -832,6 +834,7 @@ export function registerAppsTools(
                     config,
                 });
                 if ('refusal' in out) {
+                    if (out.refusal.code === 'INVALID_INPUT') return toolError(out.refusal.code, out.refusal.message);
                     return { content: [{ type: 'text' as const, text: out.refusal.message }], isError: true };
                 }
 

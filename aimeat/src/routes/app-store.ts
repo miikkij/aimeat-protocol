@@ -23,6 +23,9 @@
  *     exist (consumer accounts phase 3).
  *   2026-12-26 — POST /purchase and GET /license-check do not say that a closed app exists: a refusal names
  *     the app as sent, and an unlisted app behind a code is a missing one to a stranger without the code.
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
+ *   2026-12-26 — A single licence taken again for the version the buyer holds answers that receipt with 200
+ *     and takes nothing; a buyer's purchases run one at a time (security review portion U3).
  *   2026-12-26 — The pacing's tracking code no longer carries the seller's name, which stayed in the buyer's
  *     ledger after the seller's account was erased; the row names the seller as counterparty
  *     (security review portion 60).
@@ -72,12 +75,13 @@
  *   v1.1.0 — 2026-07-13 — Fee leg routed via settleMarketplaceFee (operator|burn), TARGET-033 phase 2
  *   v1.0.0 — 2026-03-13 — Renamed from marketplace.ts to app-store.ts; routes /v1/marketplace/* → /v1/app-store/*
  */
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AppManifest, AppPurchaseRecord } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { limitCallerOf } from '../middleware/rate-limit.js';
 import { ownerCoordinate, localAccountName } from '../utils/gaii.js';
 import { resolveAppFilename } from '../services/app/app-ref.js';
@@ -97,7 +101,17 @@ import { accountAppReader } from '../services/app/read-gate.js';
 import { keptFromStranger } from '../services/app/stranger-gate.js';
 import { appNameShown } from '../services/app/name-shown.js';
 import { purchaseReceiptsOf } from '../services/app/purchase-receipts.js';
-import { hasLicenseUnderAnyName } from '../services/app/transfer/former-names.js';
+import { hasLicenseUnderAnyName, singleReceiptUnderAnyName } from '../services/app/transfer/former-names.js';
+import { takeLock } from '../services/ephemeral-claims.js';
+
+/** How long one purchase may hold the buyer's turn, and how long the next one waits for it. */
+const PURCHASE_TURN = { standMs: 30_000, waitMs: 15_000 };
+
+/** What a purchase's answer points at next. */
+const nextFor = (txId: string) => [
+    { description: 'View purchase details', method: 'GET', url: `/v1/app-store/purchases/${txId}` },
+    { description: 'List all purchases', method: 'GET', url: '/v1/app-store/purchases' },
+];
 
 export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -109,8 +123,8 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
     const coordinateOf = (req: { auth?: { sub: string; owner: string; roles: string[] } }): string =>
         ownerCoordinate(req.auth!, config.nodeId);
 
-    // POST /v1/app-store/purchase — Purchase an app
-    router.post('/v1/app-store/purchase', requireAuth(), requireRestScope('commerce:buy', { orScope: 'contract:spend' }), async (req, res) => {
+    // The purchase itself. The route below calls it one at a time for a buyer.
+    const purchaseApp = async (req: Request, res: Response): Promise<void> => {
         if (!config.marketplaceEnabled) {
             res.status(403).json(error(config.nodeId, 'APP_STORE_DISABLED', 'App store payments are not enabled on this node'));
             return;
@@ -193,6 +207,27 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         // buyer who already holds a lifetime licence leaves at ALREADY_LICENSED, neither of them
         // needing permission to spend nothing.
         const spendRefusal = await appSpendRefusal(storage, req.auth ?? null);
+
+        // A single licence the buyer holds for the version served is answered again and nothing is taken
+        // (Jouni, 2026-12-26). It spends nothing, so the app's spend ceiling below does not refuse it.
+        const held = licenseType === 'single' && spendRefusal?.kind !== 'scope_required'
+            ? await singleReceiptUnderAnyName(storage, buyerGaii, app.ownerGaii, app_filename, app.versionNumber) : null;
+        if (held) {
+            res.json(success(config.nodeId, {
+                transaction_id: held.transactionId,
+                app_filename: held.appFilename,
+                app_name: held.appName,
+                app_version_number: held.appVersionNumber,
+                license_type: held.licenseType,
+                toll_morsels: held.tollMorsels,
+                purchased_at: held.purchasedAt,
+                buyer_balance: (await storage.getGHIIByOwner(buyerOwner))?.morselBalance ?? 0,
+                already_licensed: true,
+                note: `You already have a single license for this version of "${held.appName}". This is the receipt of that purchase, and nothing was taken now.`,
+            }, nextFor(held.transactionId)));
+            return;
+        }
+
         if (spendRefusal) {
             if (spendRefusal.kind === 'scope_required') {
                 res.status(403).json(error(config.nodeId, 'SCOPE_DENIED',
@@ -295,11 +330,23 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
                 + (gate.withholdContent
                     ? 'The app has an access code that this request did not carry, so the receipt holds no copy of it. Open it with the code (?code= or the X-Access-Code header): the licence gives you access.'
                     : 'The full app content is included in this receipt.'),
-        }, [
-            { description: 'View purchase details', method: 'GET', url: `/v1/app-store/purchases/${txId}` },
-            { description: 'List all purchases', method: 'GET', url: '/v1/app-store/purchases' },
-        ]));
+        }, nextFor(txId)));
         emitChange('app-store');
+    };
+
+    // POST /v1/app-store/purchase — Purchase an app. A buyer's purchases run one after the other, so a
+    // second request for a single licence finds the first one's receipt (services/ephemeral-claims.ts).
+    router.post('/v1/app-store/purchase', requireAuth(), requireRestScope('commerce:buy', { orScope: 'contract:spend' }), async (req, res) => {
+        const turn = await takeLock('app-purchase', coordinateOf(req), PURCHASE_TURN);
+        if (!turn) {
+            res.status(409).json(error(config.nodeId, 'PURCHASE_BUSY', 'Another purchase of yours is still at work. Nothing was taken; try again in a moment.'));
+            return;
+        }
+        try {
+            await purchaseApp(req, res);
+        } finally {
+            await turn.release();
+        }
     });
 
     // GET /v1/app-store/purchases — List buyer's purchases
@@ -382,7 +429,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
     // GET /v1/app-store/license-check — Check if user has valid license for an app
-    router.get('/v1/app-store/license-check', requireAuth(), requireScope('wallet:read'), async (req, res) => {
+    router.get('/v1/app-store/license-check', requireAuth(), requireScope('wallet:read'), singleQuery(config.nodeId, 'app_filename', 'app_owner'), async (req, res) => {
         const gaii = coordinateOf(req);
         const namedApp = req.query.app_filename as string;
         const appOwner = req.query.app_owner as string;

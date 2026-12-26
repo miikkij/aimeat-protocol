@@ -9,6 +9,8 @@
  *   The edit of a listing takes the field types the create takes.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/gallery-listing-readers.test.ts
  * @version-history
+ *   2026-12-26 — The accepted edit is read as the text that waits for an operator (security review portion
+ *     63, decision U4-5).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 63, F-914a3432f6). Red on the code before: every
  *     listing answered 200 to everybody, with the operator's words.
  */
@@ -136,6 +138,10 @@ describe('the edit of a listing', () => {
     expect(await storage.getTemplateListing('listed')).toEqual(before);
     const ok = await ask('alicesAgent', 'PATCH', '/listed', { title: 'New title', tags: ['a', 'b'], screenshots: ['data:image/png;base64,AAAA'], category: '' });
     expect(ok.status).toBe(200);
-    expect(await storage.getTemplateListing('listed')).toMatchObject({ title: 'New title', tags: ['a', 'b'], category: '', description: 'd', status: 'listed' });
+    // A listing in the gallery keeps its approved text: the new one waits for an operator (decision U4-5).
+    expect(await storage.getTemplateListing('listed')).toMatchObject({
+      title: 'The listed one', description: 'd', status: 'listed',
+      proposedEdit: { changes: { title: 'New title', tags: ['a', 'b'], screenshots: ['data:image/png;base64,AAAA'], category: '' } },
+    });
   });
 });

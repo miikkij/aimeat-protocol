@@ -31,13 +31,15 @@
  *   const out = await writeInRoom(deps, memoryRoom(deps, holder, measured.addedBytes), () => storage.setMemory(record));
  *   if (!out.ok) refuse(413, 'QUOTA_EXCEEDED', out.reason);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — memoryRoom takes the written keys: writes to kept skill version keys at the same
+ *     moment each passed on a total that leaves those versions out (security review portion 81, change-prover).
  *   v1.1.0 — 2026-12-22 — The oldest of the bin go after the write and only when it stored something, in a
  *     batch too (change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { checkMemoryQuota, type QuotaCheckResult } from '../quota.js';
+import { checkMemoryQuota, heldBytesFor, type QuotaCheckResult } from '../quota.js';
 import { sizeWords } from './full-words.js';
 import { BIN_QUOTAS, afterBinnedDropped, dropOldestBinned } from '../memory/bin-room.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
@@ -91,13 +93,20 @@ export interface RoomWriter { roles?: readonly string[]; scopes?: readonly strin
 export const mayEndBinned = (writer: RoomWriter | null): boolean => !!writer
   && (isOwnerInPerson({ roles: writer.roles, federated: writer.federated }) || scopeIsCovered(writer.scopes ?? [], 'memory:purge'));
 
-/** The room of a memory write that adds `adds` bytes. With no `writer`, no deleted record is given up for it. */
-export function memoryRoom({ storage, config }: Deps, holder: string, adds: number, writer: RoomWriter | null = null, measured?: Measured): RoomAsk {
+/**
+ * The room of a memory write that adds `adds` bytes. With no `writer`, no deleted record is given up for it.
+ * `keys` are the keys it writes, for a writer whose caller names them: a key shaped like a kept skill
+ * version is asked with those versions counted, as the caller's own check does (services/quota.ts heldBytesFor).
+ */
+export function memoryRoom(
+  { storage, config }: Deps, holder: string, adds: number, writer: RoomWriter | null = null, measured?: Measured, keys: readonly string[] = [],
+): RoomAsk {
+  const held = async (): Promise<number> => heldBytesFor(storage, holder, keys, (await storage.getMemoryTotals(holder)).bytes);
   return {
     ...(measured ? { measured } : {}),
     holder, store: 'memory', adds, quotaBytes: config.memoryQuotaMb * MB, largest: config.memoryMaxValueSizeKb * 1024, endsBinned: mayEndBinned(writer),
-    held: async () => (await storage.getMemoryTotals(holder)).bytes,
-    fits: async others => checkMemoryQuota(config, storage, holder, adds, 0, (await storage.getMemoryTotals(holder)).bytes + others),
+    held,
+    fits: async others => checkMemoryQuota(config, storage, holder, adds, 0, await held() + others),
   };
 }
 
@@ -181,7 +190,8 @@ async function underLock<T>(deps: Deps, ask: RoomAsk, now: UnderWay, then: () =>
     const room = await ask.fits(now.unlocked);
     if (!room.allowed) return { ok: false, reason: room.reason! };
     if (ask.store !== 'memory') return { ok: true, value: await then(), before: 0 };
-    const before = await ask.held();
+    // The kept total, which pushOut reads again after the write; `held` can count skill versions beside it.
+    const before = (await storage.getMemoryTotals(ask.holder)).bytes;
     if (!ask.endsBinned && before + now.unlocked + ask.adds > BIN_QUOTAS * ask.quotaBytes) {
       return { ok: false, reason: binFullWords(await storage.binnedMemoryBytes(ask.holder), deps.config) };
     }

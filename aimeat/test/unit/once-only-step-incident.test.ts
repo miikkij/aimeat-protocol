@@ -12,6 +12,7 @@
  *   write the incident, and the second run writes exactly one.
  * @usage cd aimeat && pnpm exec vitest run test/unit/once-only-step-incident.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-26 -- The step for the rows older account erasures left.
  *   v1.0.0 -- 2026-12-26 -- Initial (security review portion 59).
  */
 import { describe, it, expect } from 'vitest';
@@ -21,6 +22,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import { listSecurityIncidents, SECURITY_INCIDENT_PREFIX } from '../../src/services/security-incident.js';
 import { settleNamesLeftOnce, NAMES_LEFT_KEY } from '../../src/services/owner/names-left-once.js';
+import { settleRowsLeftOnce, ROWS_LEFT_KEY } from '../../src/services/owner/rows-left-once.js';
 import { moveErasedLockHoldersOnce, ERASED_LOCK_HOLDERS_KEY } from '../../src/services/csm/erased-lock-holders.js';
 import { clearErasedGroupMembersOnce, ERASED_GROUP_MEMBERS_KEY } from '../../src/services/conversation/erased-members.js';
 import { reportAnonymousPrincipalRecordsOnce, ANONYMOUS_PRINCIPAL_RECORDS_KEY } from '../../src/services/anonymous-principal-records.js';
@@ -82,6 +84,13 @@ const STEPS: Step[] = [
       await record(s, 'notes.old', { text: 'x' });
       await s.archiveMemoryByKey('notes.old', { archivedRoot: 'rec:notes.old', archivedBy: `bob@${NODE}`, archivedAt: EARLY, match: 'exact' });
     },
+  },
+  {
+    name: 'the rows older erasures left', key: ROWS_LEFT_KEY, type: 'erased_account_rows', run: s => settleRowsLeftOnce(s, config),
+    stored: s => s.createDirectMessage({
+      id: 'm1', ownerGhii: `bob@${NODE}`, conversationId: 'c1', senderGhii: alice, recipientGhii: `bob@${NODE}`, body: 'To the first bob.',
+      status: 'delivered', direction: 'inbound', origin: 'local', originNodeId: NODE, createdAt: EARLY, deliveredAt: EARLY,
+    } as never),
   },
   {
     name: 'the schema locks of erased accounts', key: ERASED_LOCK_HOLDERS_KEY, type: 'erased_lock_holders', run: s => moveErasedLockHoldersOnce(s, config),

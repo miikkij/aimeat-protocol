@@ -781,6 +781,21 @@ def rule_tools_data(
     return [by_id[r] for r in only]
 
 
+#: Rows on one page of ``GET /v1/ai/decisions`` when no limit is asked for, and the most it answers.
+_DECISIONS_PAGE_DEFAULT = 50
+_DECISIONS_PAGE_MAX = 200
+
+
+def _next_decisions_page(rows: Any, limit: int | None) -> dict[str, str] | None:
+    """Where the page after ``rows`` starts, as arguments of ``decisions()``; None after the last one."""
+    asked = _DECISIONS_PAGE_DEFAULT if limit is None else int(limit)
+    size = min(_DECISIONS_PAGE_MAX, max(1, asked))
+    if not isinstance(rows, list) or len(rows) < size or not isinstance(rows[-1], dict):
+        return None
+    before, before_id = rows[-1].get("createdAt"), rows[-1].get("id")
+    return {"before": before, "before_id": before_id} if before and before_id else None
+
+
 def decisions(
     *,
     subject: str | None = None,
@@ -796,10 +811,12 @@ def decisions(
     agent_token: str | None = None,
     session: Any = None,
 ) -> dict[str, Any]:
-    """The owner's recorded decisions, newest first: ``{decisions: [...], total: n}``. Each row
-    names the ``provider`` that answered and its ``providerKind``. To page, pass the last row's
-    ``createdAt`` as ``before`` and its ``id`` as ``before_id``, so decisions of the same
-    millisecond are not skipped."""
+    """The owner's recorded decisions, newest first: ``{decisions: [...], total: n, next_cursor:
+    {before, before_id} | None}``. Each row names the ``provider`` that answered and its
+    ``providerKind``. ``next_cursor`` says where the next page starts: pass it on with the same
+    filters, ``decisions(limit=50, **page["next_cursor"])``, until it is None. When the last page is
+    exactly full, one empty page follows it. ``before_id`` keeps decisions of the same millisecond
+    from being skipped."""
     params = {
         k: v
         for k, v in (
@@ -815,7 +832,9 @@ def decisions(
         if v is not None
     }
     node = _node(agent_name=agent_name, node_url=node_url, agent_token=agent_token, session=session)
-    return dict(_call(node, "get", "/v1/ai/decisions", params=params) or {})
+    page = dict(_call(node, "get", "/v1/ai/decisions", params=params) or {})
+    page["next_cursor"] = _next_decisions_page(page.get("decisions"), limit)
+    return page
 
 
 #: How a quality count may be grouped. The node requires one; there is no "everything" grouping,

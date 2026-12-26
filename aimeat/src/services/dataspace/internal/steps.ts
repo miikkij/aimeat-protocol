@@ -19,6 +19,7 @@
  * @structure cbUrl · to · move · moveBack · agreeingNow · sendTermination · bookSaleOnce · providerFinalize
  * @usage later(() => providerFinalize(deps, n));
  * @version-history
+ *   2026-12-26 — A sale is booked only while the provider's account stands (security review portion U3).
  *   2026-12-24 — A sale booked while the consumer ended the agreement is taken back here (Jouni, 2026-12-24).
  *   2026-12-23 — Initial: move, moveBack and providerFinalize from ./negotiation.ts, and bookSaleOnce
  *     (security review portion 48, F-79a37e81c9).
@@ -30,6 +31,7 @@ import { emitChange } from '../../event-bus.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { BOOKING_HOLD_MS, agreementStands, callbackUrl, dspBody, locatePid, withHistory, type AgreementSale, type NegotiationRecord, type NegotiationState } from '../contract.js';
 import { bookAgreementSale } from './agreement.js';
+import { paymentAccounts } from '../../../commerce/payment-accounts.js';
 import { sendCallback } from './callbacks.js';
 import { finishSaleCancel } from './sale-cancel.js';
 import { changeNegotiation, readNegotiation } from './store.js';
@@ -90,6 +92,8 @@ export async function sendTermination(deps: Deps, n: NegotiationRecord, code: st
  */
 export async function bookSaleOnce(deps: Deps, n: NegotiationRecord): Promise<boolean> {
     const claim = randomUUID();
+    // Before the claim, which an erased provider's negotiation does not pass.
+    const accounts = await paymentAccounts(deps.storage, [n.ownerGhii]);
     let settled = false;
     let sale: AgreementSale | undefined;
     const cur = await changeNegotiation(deps.storage, n.ownerGhii, hexOf(n), r => {
@@ -101,7 +105,7 @@ export async function bookSaleOnce(deps: Deps, n: NegotiationRecord): Promise<bo
         return { ...r, saleBooking: { claim, at: new Date().toISOString() } };
     });
     if (!cur || !sale) return settled;
-    await bookAgreementSale(deps, cur, sale);
+    await bookAgreementSale(deps, cur, sale, accounts);
     const booked = await changeNegotiation(deps.storage, n.ownerGhii, hexOf(n), r => ({ ...r, saleBooking: undefined, saleBookedAt: new Date().toISOString() }));
     // The consumer ended the agreement while this call booked it, and left the sale to it (./sale-cancel.ts).
     if (booked?.saleCancel?.state === 'due') await finishSaleCancel(deps, booked);

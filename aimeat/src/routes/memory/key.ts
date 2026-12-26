@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-26 — A record's origin list has at most 300 origins of 300 characters (utils/origin-list.ts;
  *     security review portion 76).
  *   2026-12-26 — PUT with `ttl_hours: null` keeps the record with no end; it kept the old lifetime (U8, C4).
@@ -111,6 +112,7 @@ import type { Request, Response, Router } from 'express';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory/bin.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { MemoryUpdateSchema, validateBody } from '../../models/schemas.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
@@ -199,7 +201,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }));
   });
 
-  router.get('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), workspaceAccess, async (req, res) => {
+  router.get('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), workspaceAccess, singleQuery(config.nodeId, 'agent'), async (req, res) => {
     let gaii = resolve(req);
     const key = decodeURIComponent(req.params.key as string);
 

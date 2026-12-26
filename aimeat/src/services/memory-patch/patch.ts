@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-26 — The room of a patch is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — `ttl_hours: null` keeps the record with no end, and a lifetime that would delete the record
  *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4). So is a new signal of an
  *     agent's offers over SIGNAL_LIMITS (utils/signal-limits.ts).
@@ -30,6 +31,8 @@
  *     and ttl_hours (400 INVALID_INPUT), the refusal of a held item written back without its words (409
  *     CONTENT_HELD), and a crew definition only under the agent it names (security review portion 72,
  *     F-504bcd2840, F-92a5d6a502).
+ *   2026-12-26 — A patch of a key of a kept skill version is measured with those versions counted
+ *     (services/quota.ts heldBytesFor; Jouni, 2026-12-26).
  *   2026-12-25 — A patch over a deleted record goes on from its version and keeps its history, as POST
  *     does (security review portion 59, F-a49a7a1ec5).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -98,7 +101,7 @@ import { continueOrCreate } from '../memory/first-write.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { tallyWriterOf } from '../data-map/tally-writer.js';
-import { checkMemoryQuota } from '../quota.js';
+import { checkMemoryQuota, heldBytesFor } from '../quota.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
 import { validateMemoryWrite } from '../schema-validator.js';
@@ -410,7 +413,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         }
         const existingSize = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
         const measuredAt = performance.now();
-        const quotaCheck = await checkMemoryQuota(config, storage, gaii, mergedSize, existingSize);
+        const quotaCheck = await checkMemoryQuota(config, storage, gaii, mergedSize, existingSize, await heldBytesFor(storage, gaii, [key]));
         if (!quotaCheck.allowed) return fail(413, 'QUOTA_EXCEEDED', quotaCheck.reason!);
         bytesForAlarm = quotaCheck.currentBytes - existingSize + mergedSize;
 
@@ -508,7 +511,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         }
         // Asked once more as it is written when the namespace is nearly full (services/quota/room.ts).
         const landed = await writeInRoom({ storage, config },
-            memoryRoom({ storage, config }, gaii, mergedSize - existingSize, { ...auth, federated: isForeignPrincipal(auth) }, { bytes: quotaCheck.currentBytes, at: measuredAt }),
+            memoryRoom({ storage, config }, gaii, mergedSize - existingSize, { ...auth, federated: isForeignPrincipal(auth) }, { bytes: quotaCheck.currentBytes, at: measuredAt }, [key]),
             // A patch that named version 0 asked for a new record; without a version, a key in the bin
             // goes on at its next version and keeps its history, as POST gives it (memory/first-write.ts).
             () => existing ? storage.setMemoryIfVersion(candidate, existing.version)

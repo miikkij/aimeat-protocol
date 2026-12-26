@@ -9,6 +9,8 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-26 — GET /v1/apps/:owner/:filename with a version that is no number answers 400 with the
+ *     parameter's name (security review, decision U3-9).
  *   2026-12-26 — An app only its owner opens answers another account as a missing app (services/app/read-gate.ts).
  *   2026-12-26 — Copy protection is awaited: an app's scripts are obfuscated outside this thread.
  *   2026-12-25 — The JSON answer for an unlisted app behind a code is the missing app's 404 for a caller
@@ -167,6 +169,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, optionalAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { numberQuery, wholeQuery } from '../../middleware/single-query.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { captureAppScreenshot } from '../../services/screenshot-capture.js';
 import { storeAppScreenshot, clearAppScreenshot, type AppScreenshotGate } from '../../services/app/screenshot-store.js';
@@ -429,12 +432,12 @@ export function registerReadRoutes(
     });
 
     // GET /v1/apps/:owner/:filename — Download app (supports ?version=N)
-    router.get('/v1/apps/:owner/:filename', optionalAuth(), async (req, res) => {
+    router.get('/v1/apps/:owner/:filename', optionalAuth(), numberQuery(config.nodeId, 'version'), async (req, res) => {
         const owner = req.params.owner as string;
         const filename = req.params.filename as string;
         const code = (req.query.code as string) || req.headers['x-access-code'] as string | undefined;
         const versionParam = req.query.version as string | undefined;
-        const version = versionParam ? parseInt(versionParam, 10) : undefined;
+        const version = versionParam ? wholeQuery(versionParam, 0) : undefined;
 
         // SECURITY: Defense-in-depth path traversal protection
         if (unsafeAppFilename(filename)) {

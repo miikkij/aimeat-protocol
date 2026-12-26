@@ -23,6 +23,7 @@
  * @structure registerAgentV2MessagingRoutes(router, config, storage)
  * @usage registerAgentV2MessagingRoutes(router, config, storage);
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-16 — The turn reads answer the caller's own turns and those turnReadScope admits, and say
  *     agent_stopped on a stopped agent's own list (services/agent/v2-messaging-ops.ts; security review
  *     portion 19, F-9acf308bd5 and coherence C5).
@@ -33,6 +34,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { MESSAGE_SPEC } from '../../models/agent-v2-message.js';
 import {
   sendTurn, listTurns, getTurn, setPushTarget, listPushTargets, deletePushTarget,
@@ -56,7 +58,7 @@ export function registerAgentV2MessagingRoutes(router: Router, config: AimeatCon
     ]));
   });
 
-  router.get('/v1/agents/v2/messages', requireAuth(), requireScope('messages:read'), async (req, res) => {
+  router.get('/v1/agents/v2/messages', requireAuth(), requireScope('messages:read'), singleQuery(config.nodeId, 'context_id', 'task_id', 'to', 'from', 'since'), async (req, res) => {
     const out = await listTurns(storage, config, req.auth!, {
       context_id: req.query.context_id as string | undefined,
       task_id: req.query.task_id as string | undefined,
@@ -88,7 +90,7 @@ export function registerAgentV2MessagingRoutes(router: Router, config: AimeatCon
     ]));
   });
 
-  router.get('/v1/agents/v2/push-config', requireAuth(), requireScope('messages:read'), async (req, res) => {
+  router.get('/v1/agents/v2/push-config', requireAuth(), requireScope('messages:read'), singleQuery(config.nodeId, 'principal'), async (req, res) => {
     const out = await listPushTargets(storage, config, req.auth!, req.query.principal as string | undefined);
     if (!out.ok) { refuse(res, config.nodeId, out); return; }
     res.json(success(config.nodeId, { push_configs: out.value, count: out.value.length }));

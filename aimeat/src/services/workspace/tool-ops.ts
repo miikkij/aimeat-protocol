@@ -30,6 +30,7 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-26 — The room of a write is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-25 — A draft write and a publish of an archived record answer 409 ARCHIVED whoever holds the
  *     archived copy (security review portion 59, coherence C1).
  *   2026-12-24 — A read that the place's permission to use AI refuses answers AI_NOT_ALLOWED with the reason, not "no manifest".
@@ -742,7 +743,7 @@ export async function writeWorkspaceDraftsOp(
         // The batch was measured above; each write takes its room once more, so writes at the same moment
         // do not each take the last of it (services/quota/room.ts).
         const adds = valueBytesOf(v) - (prev?.ownerGaii === caller.ownerGhii ? valueBytesOf(prev.value) : 0);
-        const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, caller.ownerGhii, adds, caller));
+        const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, caller.ownerGhii, adds, caller, undefined, [key]));
         if (!room.ok) return refuse(413, 'LIMIT_EXCEEDED', `${batch ? `items[${written.length}]: ` : ''}${room.reason}${written.length ? ` The ${written.length} before it were written.` : ''}`);
         const outcome = await writeWorkspaceRecord({ storage, config }, {
             key, value: v, owner: caller.ownerGhii, prev, aiProvenanceId: provenanceId, principal: caller.principal,

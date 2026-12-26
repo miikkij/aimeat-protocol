@@ -14,6 +14,7 @@
  *   - DELETE /v1/ecosystem/subscriptions   — owner removes a subscription (?app=&event=)
  * @usage app.use(ecosystemEventsRouter(config, storage));
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-11-04 — The running workflow engine and connector tunnel manager are read from nodeContext() (services/node-context.ts) in place of
  *     getActiveWorkflowEngine, getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   v1.3.0 — 2026-11-01 — POST /subscriptions refuses a match of more than 16 fields (400, an event
@@ -33,6 +34,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { parseGEAI, buildGEAI } from '../utils/gaii.js';
 import { nodeContext } from '../services/node/context.js';
 import { getOwnerScopeMemory } from '../services/owner/memory.js';
@@ -100,7 +102,7 @@ export function ecosystemEventsRouter(config: AimeatConfig, storage: Storage): R
   });
 
   // ── GET /v1/ecosystem/subscriptions — owner lists outbound subscriptions ──
-  router.get('/v1/ecosystem/subscriptions', requireAuth(), requireRole('owner'), async (req, res) => {
+  router.get('/v1/ecosystem/subscriptions', requireAuth(), requireRole('owner'), singleQuery(config.nodeId, 'app'), async (req, res) => {
     const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
     const appFilter = req.query.app as string | undefined;
     let geai: string | undefined;
@@ -200,7 +202,7 @@ export function ecosystemEventsRouter(config: AimeatConfig, storage: Storage): R
   });
 
   // ── DELETE /v1/ecosystem/subscriptions?app=&event= — owner removes subscription(s) ──
-  router.delete('/v1/ecosystem/subscriptions', requireAuth(), requireRole('owner'), async (req, res) => {
+  router.delete('/v1/ecosystem/subscriptions', requireAuth(), requireRole('owner'), singleQuery(config.nodeId, 'app', 'event'), async (req, res) => {
     const app = req.query.app as string | undefined;
     const event = req.query.event as string | undefined;
     if (!app) {

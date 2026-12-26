@@ -43,6 +43,8 @@
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
  *   2026-12-26 — The schema locks are handed over without reading their schemas (security review portion 72).
+ *   2026-12-26 — keepOrganismLocks: at an erasure the locks the person set on any key of an organism become
+ *     the organism's; a lock their active cortex set was deleted with it (Jouni; security review U4-18).
  *   2026-12-26 — A registry record, a manifest or a value of any other shape stops no erasure and no departure:
  *     a part the node did not build stays as it is (security review portion 59, change-prover).
  *   2026-12-25 — scrubPlaceWriter: who archived a workspace, in every registry record, takes the pseudonym too
@@ -245,7 +247,24 @@ export async function movePlaceContent(
     total.grants += moved.grants;
     total.files += moved.files;
   }
+  if (opts.pseudonym !== undefined) await keepOrganismLocks(storage, who);
   return total;
+}
+
+/**
+ * The structure locks the erased account, its agents and its apps hold on an organism's keys become the
+ * organism's, as its documents do. Before the account's cortexes go: that step deletes the locks a cortex
+ * of the person set and still holds. The lock on the person's own area of the organism stays theirs.
+ */
+async function keepOrganismLocks(storage: Storage, who: Departing): Promise<void> {
+  const exists = new Map<string, boolean>();
+  for (const s of await storage.listSchemas('organism.')) {
+    const orgId = /^organism\.([^.*]+)(?:\.|$)/.exec(s.keyPattern)?.[1];
+    if (!orgId || !isPartyIdentity(s.lockedBy, who.name, [who.ghii])) continue;
+    if (`${s.keyPattern}.`.startsWith(`organism.${orgId}.member.${who.name}.`)) continue;
+    if (!exists.has(orgId)) exists.set(orgId, !!(await storage.getOrganism(orgId)));
+    if (exists.get(orgId)) await storage.setSchema({ ...s, lockedBy: organismNamespace(orgId) });
+  }
 }
 
 /**

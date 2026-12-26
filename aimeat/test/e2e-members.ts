@@ -8,6 +8,7 @@
  *   never published (must not be listed).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=members
  * @version-history
+ *   v1.3.0 — 2026-12-26 — A member who limits their page is listed to those who may open it (security review U4-6).
  *   v1.2.0 — 2026-11-15 — Audit M143, L083: an owner who set enabled:false is not listed (2b), and
  *     every listed member must resolve as published (5) in place of a total the route derives itself.
  *   v1.1.0 — 2026-08-08 — Agentless and published-before-agent owners. The listing used to read
@@ -45,6 +46,10 @@ const quietName = `mbrquiet${stamp}`;     // never publishes
 const noAgentName = `mbrnoag${stamp}`;    // publishes with NO agent (config under the GHII)
 const lateAgentName = `mbrlate${stamp}`;  // publishes first, connects an agent after
 const offName = `mbroff${stamp}`;         // publishes, then sets enabled:false
+const signedName = `mbrsign${stamp}`;     // publishes for signed-in people only
+const clubName = `mbrclub${stamp}`;       // publishes for the members of one organism only
+const insideName = `mbrin${stamp}`;       // a member of that organism, with no page
+const tokens = { sign: '', club: '', inside: '', outside: '' };
 
 console.log('\n=== AIMEAT Node Members (published portfolio) E2E ===\n');
 
@@ -71,6 +76,49 @@ await test('Setup: five owners across every publish/agent ordering', async () =>
     await publishPortfolio(offName, off.token);
     const cfg = await json('/v1/portfolio/config', { method: 'PUT', headers: { Authorization: `Bearer ${off.token}` }, body: JSON.stringify({ enabled: false }) });
     assert(cfg.status === 200, `disable portfolio for ${offName}: ${cfg.status} ${JSON.stringify(cfg.body)}`);
+
+    // Published for signed-in people, and published for the members of one organism.
+    const sign = await registerOwner(signedName);
+    const club = await registerOwner(clubName);
+    const inside = await registerOwner(insideName);
+    Object.assign(tokens, { sign: sign.token, club: club.token, inside: inside.token, outside: solo.token });
+    const org = await json('/v1/organisms', { method: 'POST', headers: { Authorization: `Bearer ${club.token}` }, body: JSON.stringify({ name: `Club ${stamp}`, type: 'community', visibility: 'public', join_policy: 'open' }) });
+    assert(org.status === 201, `create the club: ${org.status} ${JSON.stringify(org.body)}`);
+    const orgId = org.body.data.organism.id;
+    const joined = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: { Authorization: `Bearer ${inside.token}` }, body: '{}' });
+    assert(joined.status === 201, `join the club: ${joined.status} ${JSON.stringify(joined.body)}`);
+    for (const [who, access] of [[sign, 'signed-in'], [club, `organism:${orgId}`]] as const) {
+        const r = await json('/v1/portfolio/config', { method: 'PUT', headers: { Authorization: `Bearer ${who.token}` }, body: JSON.stringify({ enabled: true, access }) });
+        assert(r.status === 200, `limit ${who.name} to ${access}: ${r.status} ${JSON.stringify(r.body)}`);
+    }
+});
+
+/** Which of the two limited members this caller's list names, and whether each page opens for the caller. */
+async function limitedSeenBy(token?: string): Promise<string> {
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+    const { status, body } = await json('/v1/portfolio/members', { headers });
+    assert(status === 200, `members ${status}`);
+    const names = (body.data.members as any[]).map(m => m.username);
+    const seen: string[] = [];
+    for (const name of [signedName, clubName]) {
+        const page = await json(`/v1/portfolio/data/${name}`, { headers });
+        assert((page.status === 200) === names.includes(name), `${name}: listed ${names.includes(name)}, page answers ${page.status}`);
+        if (names.includes(name)) seen.push(name === signedName ? 'signed-in' : 'club');
+    }
+    return seen.join(' ');
+}
+
+await test('A member who limits their page is listed to those who may open it, and to nobody else', async () => {
+    const nobody = await limitedSeenBy();
+    assert(nobody === '', `a visitor with no account is shown: ${nobody}`);
+    const outside = await limitedSeenBy(tokens.outside);
+    assert(outside === 'signed-in', `a signed-in person outside the club is shown: ${outside}`);
+    const refused = await json(`/v1/portfolio/data/${clubName}`, { headers: { Authorization: `Bearer ${tokens.outside}` } });
+    assert(refused.status === 403, `the club page answers a person outside the club: ${refused.status}`);
+    const inside = await limitedSeenBy(tokens.inside);
+    assert(inside === 'signed-in club', `a member of the club is shown: ${inside}`);
+    const own = await limitedSeenBy(tokens.club);
+    assert(own === 'signed-in club', `the owner of the club page is shown: ${own}`);
 });
 
 await test('2b. An owner who published and then switched it off is NOT listed and does not resolve', async () => {

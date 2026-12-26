@@ -20,6 +20,10 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The silent bridge asks the owner of an app once after they ended its whole grant
+ *     (`why: owner_revoked`, services/own-app-consent.ts; Jouni, 2026-12-26).
+ *   2026-12-26 — The silent bridge answers only a page's own fetch: a picture address in a text another
+ *     person wrote no longer changes the reader's grant (security review portions 81 and 82).
  *   2026-12-26 — An app only its owner opens is named by its file alone, with no icon and no description,
  *     in the request's display answer and in what the silent bridge answers before the person is known.
  *   2026-12-25 — A draft's refresh token stays the draft's for everybody, a drafter included, also from the
@@ -657,6 +661,11 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     // so absence stays allowed (curl, the E2E suites, an agent's HTTP client).
     const fetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
     if (fetchSite && fetchSite !== 'same-origin') return reply({ ok: false, error: 'bad_caller' });
+    // The route writes the grant, and a page of this origin draws pictures whose address another person
+    // wrote (a document, a message). The bridge pages call it with fetch, which a browser marks `empty`;
+    // a picture, a frame or a navigation carries its own word and gets no answer.
+    const fetchDest = String(req.headers['sec-fetch-dest'] ?? '').toLowerCase();
+    if (fetchDest && fetchDest !== 'empty') return reply({ ok: false, error: 'bad_caller' });
     const callerOrigin = String(req.headers.origin ?? '').toLowerCase();
     if (callerOrigin && callerOrigin !== apexOrigin(config)) return reply({ ok: false, error: 'bad_caller' });
 
@@ -764,7 +773,9 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // published the live version or the owner narrowed the grant by hand (services/own-app-consent.ts).
       const ownNeed = isOwnApp ? await ownAppConsentNeed(storage, owner, grantTarget, existing, wanted) : null;
       if (ownNeed) {
-        return ask({ reason: 'app_updated', why: ownNeed.reason, added: ownNeed.added.join(' '),
+        // An ended grant carries no `reason`, as another person's app without a grant: the app then reads
+        // as signed out, and not as an updated app that asks for more.
+        return ask({ ...(ownNeed.reason === 'owner_revoked' ? {} : { reason: 'app_updated' }), why: ownNeed.reason, added: ownNeed.added.join(' '),
           ...(ownNeed.publisher ? { published_by: ownNeed.publisher } : {}), ...(ownNeed.publisherApp ? { published_by_app: ownNeed.publisherApp } : {}) });
       }
       if (!isOwnApp && !existing) return ask({});

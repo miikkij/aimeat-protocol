@@ -6,6 +6,8 @@
  * @version-history
  *   2026-12-26 — GET /verify/info says no existing agent when that agent is unlisted and hidden from the
  *     caller (visibility.hide_unlisted_agents; consumer accounts phase 3).
+ *   2026-12-26 — device-token opens the sealed credentials of an approved agent; when they do not open here
+ *     it answers expired_token and says to connect the agent again (security review, decision U3-6).
  *   2026-12-25 — A request is stored only while the account it names stands (security review portion 58, C1).
  *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — POST /v1/agents/verify asks whose request it is right after finding it: another account
@@ -183,6 +185,7 @@ import { DEVICE_AUTH_EXPIRY_MS, DEVICE_AUTH_EXPIRY_SECONDS } from './constants.j
 import { VALID_MODES } from '../../models/agent-onboarding-schemas.js';
 import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
+import { openDeviceCredentials } from '../../services/agent/outbound-secrets.js';
 import { proofVerifies, spendReturnProof, markReturnProven, returnProven } from '../../services/device-return-proof.js';
 import { recordTrailEvent } from '../../services/place-trail.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -601,7 +604,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     }
 
     // Check expiry. An expired row is removed here rather than left for the next sweep: an approved
-    // one still holds the agent's private key and JWT in plain text. The credentials are cleared by
+    // one still holds the agent's private key and JWT (sealed when the node has a data key). The credentials are cleared by
     // device_code first, then the sweep deletes this row and every other expired one. A later poll
     // with the same device_code gets invalid_grant (unknown device code).
     if (new Date(request.expiresAt) <= new Date()) {
@@ -658,7 +661,11 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
         // nobody polls goes the same way at its original expiry (DEVICE_AUTH_EXPIRY_MS). Only the
         // device_code holder, who could have polled first anyway, can re-read within the window.
         const RETRIEVAL_GRACE_MS = 120_000;
-        const creds = request.agentCredentials;
+        const creds = openDeviceCredentials(config, device_code, request.agentCredentials);
+        if (!creds) {
+          res.status(400).json({ error: 'expired_token', error_description: 'This node cannot open the credentials of this approval any more. Connect the agent again.' });
+          return;
+        }
         const remainingMs = new Date(request.expiresAt).getTime() - Date.now();
         if (remainingMs > RETRIEVAL_GRACE_MS) {
           await storage.updateDeviceAuth(device_code, {

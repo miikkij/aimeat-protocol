@@ -26,15 +26,24 @@
  *   A SEALED VALUE THAT DOES NOT OPEN (the key was lost, or a backup came from another node) reads as null.
  *   The caller sends nothing then and counts no failure against the receiver. The log names the row,
  *   never the value.
+ *
+ *   THE CREDENTIALS AN APPROVED AGENT COLLECTS (DeviceAuth.agentCredentials) are sealed the same way from
+ *   the approval to the poll: the private key and the token, each to its own device code. The row lives at
+ *   most two hours (DEVICE_AUTH_EXPIRY_MS), so neither the start step nor the re-encrypt job reads it.
+ *   The token of an approved ecosystem app (EcoAuth.appCredentials) waits the same way, at most 30 minutes.
  * @structure SecretKeyConfig · webhookSecretContext · pushSecretContext · sealWebhookSecret · openWebhookSecret ·
- *   WEBHOOK_SECRET_UNREADABLE · sealPushSecret · openPushSecret · withOpenToken · sealStoredAgentSecrets
+ *   WEBHOOK_SECRET_UNREADABLE · sealPushSecret · openPushSecret · withOpenToken · sealDeviceCredentials ·
+ *   openDeviceCredentials · sealAppCredentials · openAppCredentials · sealStoredAgentSecrets
  * @usage
  *   await storage.updateAgent(gaii, { webhookSecret: sealWebhookSecret(config, gaii, secret) });
  *   const secret = openWebhookSecret(config, gaii, agent.webhookSecret);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — sealDeviceCredentials and openDeviceCredentials: the private key and the token
+ *     that wait for an approved agent are sealed (security review, decision U3-6). sealAppCredentials and
+ *     openAppCredentials: so is the token that waits for an approved ecosystem app.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 61b, F-7edfe092d0).
  */
-import type { Storage, AgentV2PushConfigRecord } from '../../storage/interface.js';
+import type { Storage, AgentV2PushConfigRecord, DeviceAuthorizationRecord, EcoAuthorizationRecord } from '../../storage/interface.js';
 import type { SealedColumn, SealedColumnRow } from '../../storage/repositories/sealed-column.repository.js';
 import { encryptBound, decryptBound, getEncryptionKey, type DataKeyConfig } from '../encryption.js';
 import { logger } from '../../utils/logger.js';
@@ -56,7 +65,8 @@ function seal(config: SecretKeyConfig, plain: string, context: string): string {
   return key ? encryptBound(plain, key, context) : plain;
 }
 
-function open(config: SecretKeyConfig, stored: string, context: string): string | null {
+/** `at` is the name the log gives the row; a context that holds a credential of its own is not logged. */
+function open(config: SecretKeyConfig, stored: string, context: string, at = context): string | null {
   if (!SEALED_RE.test(stored)) return stored;
   const key = getEncryptionKey(config);
   try {
@@ -64,7 +74,7 @@ function open(config: SecretKeyConfig, stored: string, context: string): string 
     return decryptBound(stored, key, context);
   } catch {
     // The fact is logged, not the error, whose text could carry part of the sealed value.
-    logger.warn('agent secrets: a sealed value could not be opened with this node\'s data key, so nothing is sent with it', { at: context });
+    logger.warn('agent secrets: a sealed value could not be opened with this node\'s data key, so nothing is sent with it', { at });
     return null;
   }
 }
@@ -97,6 +107,41 @@ export function openPushSecret(config: SecretKeyConfig, id: string, field: PushS
 /** The target as a read answers it: the token opened. The credentials stay sealed; no read answers them. */
 export const withOpenToken = (config: SecretKeyConfig, c: AgentV2PushConfigRecord): AgentV2PushConfigRecord =>
   ({ ...c, token: openPushSecret(config, c.id, 'token', c.token).value });
+
+// ── The credentials an approved agent collects ──
+
+type DeviceCredentials = NonNullable<DeviceAuthorizationRecord['agentCredentials']>;
+const deviceContext = (deviceCode: string, field: 'privateKey' | 'token'): string => `agent-sign-in:${deviceCode}:${field}`;
+
+/** The credentials as the device-auth row stores them. */
+export const sealDeviceCredentials = (config: SecretKeyConfig, deviceCode: string, c: DeviceCredentials): DeviceCredentials => ({
+  ...c,
+  privateKey: seal(config, c.privateKey, deviceContext(deviceCode, 'privateKey')),
+  ...(c.token ? { token: seal(config, c.token, deviceContext(deviceCode, 'token')) } : {}),
+});
+
+/** The credentials as the poll answers them, or null when one of the two is sealed and does not open here.
+ *  The log names the agent and not the device code, which is what collects the credentials. */
+export function openDeviceCredentials(config: SecretKeyConfig, deviceCode: string, stored: DeviceCredentials): DeviceCredentials | null {
+  const at = `agent-sign-in:${stored.gaii}`;
+  const privateKey = open(config, stored.privateKey, deviceContext(deviceCode, 'privateKey'), at);
+  const token = stored.token ? open(config, stored.token, deviceContext(deviceCode, 'token'), at) : undefined;
+  return privateKey === null || token === null ? null : { ...stored, privateKey, token };
+}
+
+type AppCredentials = NonNullable<EcoAuthorizationRecord['appCredentials']>;
+const appContext = (deviceCode: string): string => `app-sign-in:${deviceCode}:token`;
+
+/** The same for an approved ecosystem app, whose private key the node never has: the token alone. */
+export const sealAppCredentials = (config: SecretKeyConfig, deviceCode: string, c: AppCredentials): AppCredentials =>
+  (c.token ? { ...c, token: seal(config, c.token, appContext(deviceCode)) } : c);
+
+/** The app's credentials as the poll answers them, or null when the token is sealed and does not open here. */
+export function openAppCredentials(config: SecretKeyConfig, deviceCode: string, stored: AppCredentials): AppCredentials | null {
+  if (!stored.token) return stored;
+  const token = open(config, stored.token, appContext(deviceCode), `app-sign-in:${stored.geai}`);
+  return token === null ? null : { ...stored, token };
+}
 
 // ── The start step ──
 

@@ -29,6 +29,7 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — The room of a write is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — A record is not bound to a sharing group the writer neither owns nor is in.
  *   2026-12-26 — Storage keeps the flag count and the CORS origins; a flag raised while this write ran was lost (portion 72, C2).
  *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
@@ -731,7 +732,7 @@ async function writeOnVersionRead(
         ...(keepsHistory(input.key) ? { trackable: true } : {}),
     };
     // Asked once more as it is written when the namespace is nearly full (services/quota/room.ts).
-    const room = memoryRoom({ storage, config }, caller.targetGaii, ceiling.measured.addedBytes, caller, heldWhenMeasured(ceiling.measured, measuredAt));
+    const room = memoryRoom({ storage, config }, caller.targetGaii, ceiling.measured.addedBytes, caller, heldWhenMeasured(ceiling.measured, measuredAt), [input.key]);
     const stored = await writeInRoom({ storage, config }, room, () => storage.transaction(async () => {
         let landed: MemoryRecord | null;
         if (onVersion === undefined) {

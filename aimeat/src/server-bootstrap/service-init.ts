@@ -11,6 +11,8 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-26 — The daily package job clears the names of erased accounts from the withdrawn versions.
+ *   2026-12-26 — settleRowsLeftOnce(), after the node listens: the rows older account erasures left (Jouni, 2026-12-26).
  *   2026-12-26 — removeLeftVersionsOnce: the earlier versions whose record is gone (security review portion 59).
  *   2026-12-26 — The federation book and the network round moved to ./federation-rounds.ts, where the network
  *     round no longer waits for AIMEAT_CROSS_FEDERATION_ENABLED (security review portion 77, F-9f8e7a3a69).
@@ -256,6 +258,7 @@ import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { returnFiles, waitingFiles } from '../services/node-backup/files.js';
 import { queueAfterListen } from './after-listen.js';
 import { settleNamesLeftOnce } from '../services/owner/names-left-once.js';
+import { settleRowsLeftOnce } from '../services/owner/rows-left-once.js';
 import { removeLeftVersionsOnce } from '../services/memory-versions/left-versions-once.js';
 import { closeEndedExternals } from '../services/account/external-round.js';
 import { moveRound } from '../services/identity/move-home.js';
@@ -511,6 +514,8 @@ export async function initializeServices(
   // The names that account erasures before 2026-12-25 left in other people's contacts, marks, labels,
   // approvals and help questions (services/owner/names-left-once.ts). In pages, after the node listens.
   queueAfterListen('names of erased accounts', () => settleNamesLeftOnce(storage, config));
+  // The rows that erasures of earlier versions left under the account's name (services/owner/rows-left-once.ts).
+  queueAfterListen('rows of erased accounts', () => settleRowsLeftOnce(storage, config));
   // The earlier versions of records that are gone, once (services/memory-versions/left-versions-once.ts).
   queueAfterListen('versions of deleted records', () => removeLeftVersionsOnce(storage, config));
 
@@ -633,9 +638,11 @@ export async function initializeServices(
     const revoked = await retryPendingRevokes({ storage, config, peers });
     if (revoked > 0) logger.info(`Package refunds: ${revoked} pending revokes taken by the repository`);
     // An offer an earlier erasure left under the released name takes the pseudonym (package-erasure.ts).
-    const { scrubOffersOfErasedAuthors } = await import('../services/packages/sale/package-erasure.js');
+    const { scrubOffersOfErasedAuthors, scrubWithdrawalsOfErasedAccounts } = await import('../services/packages/sale/package-erasure.js');
     const scrubbed = await scrubOffersOfErasedAuthors(storage).catch(err => { logger.warn('Package offers: erased authors\' offers were not cleared', { error: String(err) }); return 0; });
     if (scrubbed > 0) logger.info(`Package offers: ${scrubbed} offers of erased authors took the pseudonym`);
+    const unnamed = await scrubWithdrawalsOfErasedAccounts(storage).catch(err => { logger.warn('Package withdrawals: names of erased accounts were not cleared', { error: String(err) }); return 0; });
+    if (unnamed > 0) logger.info(`Package withdrawals: ${unnamed} withdrawn versions no longer name an erased account`);
   });
 
   // Subscriptions to an extension's plans renewed on the kept card (commerce/subscriptions.ts).

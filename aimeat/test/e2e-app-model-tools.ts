@@ -10,6 +10,7 @@
  * @structure model and page; publish; own records; row table; workspace records; another account; republish, fork
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-model-tools
  * @version-history
+ *   v1.1.0 — 2026-12-26 — One answer of each person under an id the app gives to everybody (security review portion 82).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { randomBytes } from 'node:crypto';
@@ -277,6 +278,21 @@ try {
     const changed = await his('praise_save', { id: mine.data.record.id, name: 'Changed by another' });
     assert(!changed.ok, changed.text);
     assert((await person('praise_list')).data.records[0].name === 'Thank you', 'unchanged');
+  });
+
+  await test('an id the app gives to everybody holds one answer of each person', async () => {
+    const his = rest(alice, bobs.token), under = { shared_id: 'poll1' };
+    const first = await person('praise_save', { ...under, name: 'Alice answers' });
+    const second = await his('praise_save', { ...under, name: 'Bob answers' });
+    assert(first.ok && first.data.added && second.ok && second.data.added, `${first.text} ${second.text}`);
+    const changed = await his('praise_save', { ...under, name: 'Bob answers again' });
+    assert(changed.ok && changed.data.added === false, changed.text);
+    const names = (await person('praise_list', under)).data.records.map((r: any) => r.name).sort();
+    assert(names.join() === 'Alice answers,Bob answers again', names.join());
+    const hers = (await his('praise_list', under)).data.records.find((r: any) => r.name === 'Alice answers').id;
+    const planted = await his('praise_save', { shared_id: hers, name: 'Planted' });
+    assert(!planted.ok && planted.text.startsWith('403'), planted.text);
+    assert((await person('praise_list', under)).data.records.some((r: any) => r.name === 'Alice answers'), 'unchanged');
   });
 
   await test('the owner\'s own tools stay beside the model\'s, and the model\'s take no price', async () => {

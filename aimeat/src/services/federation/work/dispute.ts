@@ -25,6 +25,7 @@
  *   have been lost. One with other shares is refused, and the refusal says what was made.
  * @structure receiveDisputeStep() · re-exports of dispute-refund.ts
  * @version-history
+ *   v1.4.1 — 2026-12-26 — An opened dispute runs again after a lost deadlock (security review portion U3).
  *   v1.4.0 — 2026-12-23 — A repeated step is answered and stores nothing: no step on the row, no second entry in the log
  *     (security review portion 47, F-bd31e3eb57).
  *   v1.3.0 — 2026-12-23 — The steps write through the services of a dispute on one server (statements.ts, resolveDisputeOnce
@@ -100,7 +101,7 @@ export async function receiveDisputeStep(deps: Deps, fromNode: string, step: Wor
       const dispute = await storage.createDispute({ id, trackingCode: work.trackingCode, status: 'open', openedBy: work.requesterGaii, reason, createdAt: now, updatedAt: now });
       await appendAuditEntry(storage, id, 'dispute_opened', actor, { reason, across: fromNode });
       return dispute;
-    });
+    }, { againOnDeadlock: true });
     if (!made) return refuse(409, 'CONFLICT', `Cannot dispute work in status "${(await storage.getWork(work.trackingCode))?.status ?? 'unknown'}"`);
     watchSignal({ name: 'dispute_opened', actor, target: id, entry: 'work', code: 'dispute_opened' });
     await tellProvider(deps, work, made, 'dispute_opened', actor);

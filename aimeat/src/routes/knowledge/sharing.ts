@@ -7,6 +7,7 @@
  *   satisfy max-file-lines.
  * @version-history
  *   2026-12-26 — An entry is not bound to a sharing group the package's owner neither owns nor is in.
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-23 — The clone's manifest and entries carry what their sources say about AI
  *     (services/ai/provenance-copy.ts; security review portion 38, coherence C3).
  *   2026-12-14 — PATCH /v1/knowledge/:id/sharing and PATCH /v1/knowledge/:id/entries/:entryKey/visibility
@@ -84,6 +85,7 @@ import type { Storage, KnowledgeManifest, MemoryRecord } from '../../storage/int
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { refuseAnonymousPrincipal, isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -495,7 +497,7 @@ export function registerSharingRoutes(
   });
 
   /* ── GET /v1/knowledge/:id/export — Export package as portable JSON ── */
-  router.get('/v1/knowledge/:id/export', async (req, res) => {
+  router.get('/v1/knowledge/:id/export', singleQuery(config.nodeId, 'entries'), async (req, res) => {
     const packageId = req.params.id as string;
     const manifestKey = `packages/${packageId}/manifest`;
     const requestedEntries = req.query.entries

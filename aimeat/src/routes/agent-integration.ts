@@ -16,6 +16,7 @@
  *   - GET /v1/agents/:name/inbox            -- Consolidated inbox
  *   - GET /v1/agents/:name/integration-kit  -- Full integration kit JSON
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-16 — Both routes read the agent named in the path with agentFromPath (routes/agents/agent-path.ts)
  *     instead of a local resolver; the answers are unchanged (security review portion 20, coherence
  *     remark 1).
@@ -39,6 +40,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { requireAuth } from '../auth/middleware.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { agentFromPath } from './agents/agent-path.js';
@@ -99,7 +101,7 @@ export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): 
   const deps = { config, storage };
 
   /* ── GET /v1/agents/:name/inbox -- Consolidated inbox ── */
-  router.get('/v1/agents/:name/inbox', requireAuth(), async (req, res) => {
+  router.get('/v1/agents/:name/inbox', requireAuth(), singleQuery(config.nodeId, 'since'), async (req, res) => {
     const agentName = req.params.name as string;
     const target = await agentFromPath(req, res, deps);
     if (!target) return;

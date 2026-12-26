@@ -238,7 +238,7 @@ describe('an SQLite database whose totals counted archived records', () => {
     let s = await open();
     // The triggers as they were before 2026-12-26: a row's bytes counted whether it is archived or not.
     for (const t of triggers(s.db)) {
-      const old = t.sql.replace(/\(CASE WHEN (new|old)\.archived = 0 THEN \1\.byteSize ELSE 0 END\)/g, '$1.byteSize');
+      const old = t.sql.replace(/\(CASE WHEN (new|old)\.archived = 0(?: AND NOT .*?)? THEN \1\.byteSize ELSE 0 END\)/g, '$1.byteSize');
       s.db.exec(`DROP TRIGGER ${t.name}; ${old}`);
     }
     await s.setMemory(row(alice, 'notes.a', { a: 1 }));

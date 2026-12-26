@@ -29,16 +29,18 @@
  *   row made and last changed before that time counts as the gate's, as it did.
  * @structure ArchivedDecision · archivePrefix · decisionLogPrefix · gateDecisionId · gateWroteDecision ·
  *   DECISION_ROWS_STEP_KEY · markDecisionRowsOnce · decisionRowsMarkedSince · archiveTrimmedDecisions ·
- *   readDecisionArchive · dropExpiredArchive
+ *   readDecisionArchive · dropExpiredArchive · pruneDecisionLog
  * @usage await archiveTrimmedDecisions(storage, organismId, rowsAboutToBeDeleted);
  * @version-history
+ *   2026-12-26 — pruneDecisionLog moved here unchanged from gate.ts, which passed the 800-line limit.
  *   v1.1.0 — 2026-12-26 — The gate's rows have a key only the node writes, and a row is archived with its
  *     whole id and the times its record has, not the time its value states (security review portion 72,
  *     F-b74534863d).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
-import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
+import type { Storage, MemoryRecord } from '../../../storage/interface.js';
+import { logger } from '../../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { claimOnceOnlyStep, firstTriedAt } from '../../once-only-step.js';
 
@@ -201,4 +203,29 @@ export async function dropExpiredArchive(storage: Storage, organismId: string, k
     return MONTH.test(month) && month < cut;
   });
   return old.length ? storage.bulkDeleteMemory(old) : 0;
+}
+
+// Keep the organism's gate-audit log at or below the configured cap. Cheap common case: one value-free
+// key scan (the log is bounded, so ~cap rows). Only when over cap do we load the tiny values to order by
+// recency and bulk-delete the oldest — pruning back below the cap by a margin so this runs about once per
+// (cap/10) writes, not on every write once the cap is reached.
+// A row is copied to its month's archive before it is deleted, so the approvals export still finds it;
+// rows that could not be archived stay in the log. The archive's own old months go in the same pass.
+export async function pruneDecisionLog(storage: Storage, config: AimeatConfig, organismId: string, prefix: string): Promise<void> {
+  const cap = config.organismDecisionLogCap;
+  if (cap <= 0) return;
+  try {
+    const keys = await storage.listMemoryKeysByPrefix(prefix);
+    if (keys.length <= cap) return;
+    const margin = Math.max(1, Math.floor(cap / 10));
+    const target = cap - margin;                         // prune down to here
+    const { items } = await storage.listAllMemory({ prefix, limit: keys.length });
+    items.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+    const removed = items.slice(0, Math.max(0, items.length - target));
+    if (removed.length) {
+      await archiveTrimmedDecisions(storage, organismId, removed);
+      await storage.bulkDeleteMemory(removed.map(r => ({ ownerGaii: r.ownerGaii, key: r.key })));
+      await dropExpiredArchive(storage, organismId, config.organismDecisionArchiveMonths);
+    }
+  } catch (err) { logger.warn('pruneDecisionLog: best-effort: the audit write already succeeded; a prune failure must not fail the gate', { error: String(err) }); }
 }

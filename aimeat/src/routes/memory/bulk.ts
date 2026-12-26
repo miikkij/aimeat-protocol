@@ -10,6 +10,7 @@
  *   2026-12-26 — An entry whose ttl_hours is not a number fails by itself on /bulk and /import, as on the
  *     single write; it was stored with no end. An import restores a record over a limit made after it was
  *     stored: its lifetime, its ODPS addresses, its offers' signals (security review U8).
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — The visibility words an import restores are services/memory/key-refusal.ts
  *     restoredVisibility, which a home move asks too (security review portion 53).
@@ -160,6 +161,7 @@ import { ZipArchive } from 'archiver';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireExternalPrincipal, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
 import { tallyWriterOf } from '../../services/data-map/tally-writer.js';
@@ -437,7 +439,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // GET /v1/memory/export — download all of the caller's memory entries (full values) as a JSON
   // backup. Owner sessions export across their GHII + agents + ecosystem apps (owner-scope); agent
   // sessions export their own keyspace. Optional ?prefix= scopes the export to one namespace.
-  router.get('/v1/memory/export', requireAuth(), requireLocalSession(), requireExternalPrincipal(), requireScope('memory:read'), async (req, res) => {
+  router.get('/v1/memory/export', requireAuth(), requireLocalSession(), requireExternalPrincipal(), requireScope('memory:read'), singleQuery(config.nodeId, 'agent', 'prefix'), async (req, res) => {
     const isOwnerSession = isOwnerInPerson(req.auth);
     // Resolved like bulk, import and bulk-delete: an owner session's sub is the bare account name.
     let gaii = resolve(req);
@@ -898,7 +900,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // reads every live public row of the node before it pages (a full table read, 0.1 s on production
   // on 2026-12-12), so one caller has a limit of its own: 60 a minute. Production saw no call in the
   // week before (review in portions, unit M1).
-  router.get('/v1/memory/discover', requireAuth(), requireRestScope('memory:read'), rateLimit({ windowMs: 60_000, max: DISCOVER_PER_MINUTE }), async (req, res) => {
+  router.get('/v1/memory/discover', requireAuth(), requireRestScope('memory:read'), rateLimit({ windowMs: 60_000, max: DISCOVER_PER_MINUTE }), singleQuery(config.nodeId, 'prefix', 'owner', 'q'), async (req, res) => {
     const prefix = req.query.prefix as string | undefined;
     const owner = req.query.owner as string | undefined;
     const q = req.query.q as string | undefined;

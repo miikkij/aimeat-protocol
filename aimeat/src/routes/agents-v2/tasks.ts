@@ -21,6 +21,7 @@
  * @structure registerAgentV2TaskRoutes(router, config, storage)
  * @usage registerAgentV2TaskRoutes(router, config, storage);
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-16 — GET /v1/agents/v2/tasks and GET .../:taskId read under the classic task rule
  *     (readV2Task, listReadableV2Tasks): an agent reads the tasks it created or works on, another
  *     agent's with task:read and agent:write, as the A2A reads (decision of 2026-12-16; security review
@@ -33,6 +34,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { publicTask } from '../../models/agent-v2-task.js';
 import { createTask, listReadableV2Tasks, readV2Task, setTaskStatus, cancelTask } from '../../services/agent/v2-tasks-ops.js';
 import type { OpResult } from '../../services/agent/v2-messaging-ops.js';
@@ -53,7 +55,7 @@ export function registerAgentV2TaskRoutes(router: Router, config: AimeatConfig, 
     ]));
   });
 
-  router.get('/v1/agents/v2/tasks', requireAuth(), requireRestScope('task:read'), async (req, res) => {
+  router.get('/v1/agents/v2/tasks', requireAuth(), requireRestScope('task:read'), singleQuery(config.nodeId, 'context_id', 'assigned_to', 'created_by'), async (req, res) => {
     // The tasks this caller may read (mayReadV2Task), as the A2A and MCP reads (portion 20, F-93b62d6a59).
     const out = await listReadableV2Tasks(storage, config.nodeId, req.auth!, {
       context_id: req.query.context_id as string | undefined,

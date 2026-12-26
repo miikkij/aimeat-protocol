@@ -11,6 +11,8 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-26 — The private key and the token that wait for the poll are sealed with the node's data key
+ *     (services/agent/outbound-secrets.ts sealDeviceCredentials; security review, decision U3-6).
  *   2026-12-25 — A new agent is stored while the account it was approved for stands (services/account/
  *     late-write.ts; security review portion 58, F-041e263869).
  *   2026-12-22 — A new agent is made when what a removed agent of the name had is cleared; until then the
@@ -81,6 +83,7 @@ import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance, clearanceBoundByApprover } from '../../services/agent/clearance.js';
 import { logger } from '../../utils/logger.js';
 import { endAgentCredentials, newAgentKey } from '../../services/agent/credential-cut.js';
+import { sealDeviceCredentials } from '../../services/agent/outbound-secrets.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
@@ -362,18 +365,18 @@ export async function approveDeviceAuth(
     expiresAt,
   });
 
-  // Store credentials + JWT for agent to poll
+  // Store credentials + JWT for agent to poll, the key and the token sealed with the node's data key
   await storage.updateDeviceAuth(request.deviceCode, {
     status: 'approved',
     scopes: grantedScopes,
     approvedBy,
-    agentCredentials: {
+    agentCredentials: sealDeviceCredentials(config, request.deviceCode, {
       gaii,
       privateKey: keyPair.privateKey,
       publicKey: keyPair.publicKey,
       token: agentJwt,
       expires_at: expiresAt,
-    },
+    }),
   });
   // What was asked for beside what was granted, kept after the device-auth row goes, for the card.
   await recordAgentScopeRequest(storage, { gaii, requested: request.requestedScopes, granted: grantedScopes, approvedBy });

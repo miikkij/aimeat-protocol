@@ -7,6 +7,8 @@
  *   Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
+ *   2026-12-26 — DELETE /v1/apps/:filename with a version that names none (no number, below 1, empty) answers
+ *     400 and deletes nothing; it deleted every version (security review, decision U3-9).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The fork's access code is counted against the request's address; past ten wrong codes
  *     in fifteen minutes the answer is 429 TOO_MANY_TRIES (security review portion 22, F-b23b94a075).
@@ -89,6 +91,7 @@ import type { Storage } from '../../storage/interface.js';
 import { validateCortexAgents } from '../../models/crew-def-schemas.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { numberQuery, wholeQuery } from '../../middleware/single-query.js';
 import { emitChange } from '../../services/event-bus.js';
 import { forkApp, deleteOwnedApp } from '../../services/app/lifecycle.js';
 import { openToAnswer } from '../../services/app/access.js';
@@ -577,12 +580,12 @@ export function registerForkManageRoutes(
     // no-version case sweeps ALL buckets that match the owner name. A
     // single-version delete still targets one bucket (you might want to keep
     // versions in one bucket while removing a stray version from another).
-    router.delete('/v1/apps/:filename', requireAuth(), requireScope('app:manage'), async (req, res) => {
+    router.delete('/v1/apps/:filename', requireAuth(), requireScope('app:manage'), numberQuery(config.nodeId, 'version'), async (req, res) => {
         const callerGaii = resolveIdentity(req.auth!, config.nodeId);
         const { owner, ownerGhii } = await canonicalOwner(req);
         const filename = await resolveAppFilename(storage, { ownerName: owner }, req.params.filename as string);
-        const versionParam = req.query.version as string | undefined;
-        const version = versionParam ? parseInt(versionParam, 10) : undefined;
+        // Without the parameter the whole app goes. An empty one is 0, which deleteOwnedApp refuses.
+        const version = req.query.version === undefined ? undefined : wholeQuery(req.query.version, 0);
 
         // The bucket sweep, the screenshot removal and the change-log line are
         // services/app/lifecycle.ts — the same function aimeat_app_delete calls. That tool used to

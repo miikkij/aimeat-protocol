@@ -29,6 +29,8 @@
  *   const kept = await flipWithinCeilings({ storage, config }, [owner], () => storage.restoreMemory(owner, key), words);
  * @version-history
  *   2026-12-26 — newKeyRefusal, and the key limit's words in one place (security review portion 72, C4).
+ *   2026-12-26 — A set that writes a key of a kept skill version is measured with those versions counted
+ *     (services/quota.ts heldBytesFor; Jouni, 2026-12-26).
  *   2026-12-26 — An operator can limit the bytes of one principal's archive (memoryArchivedQuotaMb), asked
  *     where the archived keys are; archived bytes are outside the memory quota on both providers (Jouni, 2026-12-26).
  *   2026-12-22 — memoryCeilings answers `addedBytes`, and a restore holds the principal's write lock
@@ -57,7 +59,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { checkMemoryQuota } from '../quota.js';
+import { checkMemoryQuota, heldBytesFor } from '../quota.js';
 import { archiveFullWords, quotaFullWords } from '../quota/full-words.js';
 import { lockMemoryRoom } from '../quota/room.js';
 import { PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
@@ -164,7 +166,8 @@ export async function memoryCeilings(
         if (keyCount + newKeys > config.memoryMaxKeysPerAgent) return { ok: false, refusal: keyLimitRefusal(config) };
     }
 
-    const quota = await checkMemoryQuota(config, storage, targetGaii, additional, replacing, totals.bytes);
+    const held = await heldBytesFor(storage, targetGaii, planned.map(p => p.key), totals.bytes);
+    const quota = await checkMemoryQuota(config, storage, targetGaii, additional, replacing, held);
     if (!quota.allowed) {
         return { ok: false, refusal: { status: 413, code: 'QUOTA_EXCEEDED', message: quota.reason ?? 'Storage quota exceeded' } };
     }

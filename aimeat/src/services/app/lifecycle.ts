@@ -42,6 +42,8 @@
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
  *   2026-12-26 — A fork's result carries `openTo`: who may open it.
+ *   2026-12-26 — deleteOwnedApp refuses a version that names none (0, below 1, no number) with 400 and
+ *     deletes nothing; it removed the whole app (security review, decision U3-9).
  *   2026-12-25 — A fork of the owner's own app keeps the date its plain extension and cortex names are
  *     judged by (forkedFrom.namesSince).
  *   2026-12-26 — A fork of an app only its owner opens names no public source in its provenance.
@@ -831,11 +833,19 @@ export async function deleteOwnedApp(
   storage: Storage, input: DeleteOwnedAppInput,
 ): Promise<DeletedApp | PublishAppRefusal> {
   const { ownerName, ownerGhii, callerGaii, filename, version } = input;
+  // Only a call without a version removes the whole app. One that carries 0, NaN or a value below 1 asked
+  // for one version and named none.
+  if (version !== undefined && !(Number.isInteger(version) && version >= 1)) {
+    return { refusal: {
+      status: 400, code: 'INVALID_INPUT',
+      message: 'version names no version of the app: give its number, 1 or more, or leave version out to delete the whole app. Nothing was deleted.',
+    } };
+  }
   // An organism's app is deleted by the organism's owners and admins (spec §19, rule 2).
   const organismNo = await organismAppRefusal(storage, { ownerGhii, filename, principal: callerGaii, act: 'delete it' });
   if (organismNo) return { refusal: organismNo };
 
-  if (!version) {
+  if (version === undefined) {
     if (!(await removeWholeApp(storage, input.config, { ownerName, ownerGhii, filename }))) {
       return {
         refusal: {

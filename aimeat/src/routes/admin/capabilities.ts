@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Admin endpoints for capability management: list all, override, logs.
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.3.0 - 2026-12-23 - The override and the call log write the operator trail: the capability's owner
  *     reads that it was changed, and each person whose call inputs were shown reads how many (security
  *     review portion 45, F-17a1c8c3a9, F-af41715cee).
@@ -15,6 +16,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityFilter } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { operatorTrail } from './operator-trail.js';
@@ -24,7 +26,7 @@ export function adminCapabilitiesRouter(config: AimeatConfig, storage: Storage):
   const auth = [requireAuth(), requireOperator(storage)];
   const trail = operatorTrail(config, storage);
 
-  router.get('/v1/admin/capabilities', ...auth, async (req, res) => {
+  router.get('/v1/admin/capabilities', ...auth, singleQuery(config.nodeId, 'owner', 'source_type', 'status', 'visibility', 'search'), async (req, res) => {
     const filters: CapabilityFilter = {};
     if (req.query.owner) filters.ownerGhii = req.query.owner as string;
     if (req.query.source_type) filters.sourceType = req.query.source_type as string;
@@ -47,7 +49,7 @@ export function adminCapabilitiesRouter(config: AimeatConfig, storage: Storage):
     res.json(success(config.nodeId, updated));
   });
 
-  router.get('/v1/admin/capabilities/:id/logs', ...auth, async (req, res) => {
+  router.get('/v1/admin/capabilities/:id/logs', ...auth, singleQuery(config.nodeId, 'status'), async (req, res) => {
     const page = parseInt(req.query.page as string) || 1;
     const perPage = parseInt(req.query.per_page as string) || 50;
     const status = req.query.status as 'success' | 'error' | undefined;

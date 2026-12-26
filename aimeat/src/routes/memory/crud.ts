@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   2026-12-24 — A list or a search an operator service's agent makes as the owner is one line on the
  *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — GET /v1/memory with values gives each item's content_risk to an AI reader, as the search
@@ -105,6 +107,7 @@ import type { MemoryRecord } from '../../storage/interface.js';
 import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { MemoryWriteSchema, validateBody } from '../../models/schemas.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { cached, TTL } from '../../services/cache.js';
@@ -332,7 +335,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // Optional ?agent=GAII — owner can view any of their own agents' memory
   // Optional ?owner_scope=true — list keys across the owner's GHII and agents
   // Owner sessions automatically use owner_scope (see all agents' memory)
-  router.get('/v1/memory', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), async (req, res) => {
+  router.get('/v1/memory', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), singleQuery(config.nodeId, 'agent', 'prefix', 'visibility', 'tags'), numberQuery(config.nodeId, 'max_flags'), async (req, res) => {
     // resolveIdentity, not raw `sub`. For an agent or an ecosystem principal the two are the same
     // string, so nothing changes there; for an OWNER session `sub` is the bare account name and this
     // is `alice@node`. The owner-scope branch below never reaches this value, which is why the raw
@@ -395,8 +398,8 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const visibility = req.query.visibility as string | undefined;
     const tagsParam = req.query.tags as string | undefined;
     const tags = tagsParam ? tagsParam.split(',') : undefined;
-    const maxFlagsParam = req.query.max_flags as string | undefined;
-    const maxFlags = maxFlagsParam !== undefined ? parseInt(maxFlagsParam, 10) : undefined;
+    const maxFlagsParam = req.query.max_flags;
+    const maxFlags = maxFlagsParam ? wholeQuery(maxFlagsParam, 0) : undefined;
     // ?limit — DECLARED ON TWO DOORS AND READ BY NEITHER UNTIL NOW. `aimeat_memory_list` publishes
     // `limit` on the connector MCP surface and the CLI dispatch forwards it here, where nothing
     // looked at it: `limit=1` and no limit at all produced byte-identical responses. A caller whose
@@ -644,7 +647,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
   // GET /v1/memory/search — search memory entries (MUST be before :key to avoid capture)
   // Owner sessions search across all their agents' memory
-  router.get('/v1/memory/search', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), async (req, res) => {
+  router.get('/v1/memory/search', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), singleQuery(config.nodeId, 'agent', 'type', 'q', 'visibility', 'prefix'), numberQuery(config.nodeId, 'max_flags'), async (req, res) => {
     const isOwnerSession = isOwnerInPerson(req.auth);
     // Same as the listing above: resolved, so `?agent=` cannot compare equal to a bare owner name and
     // search a coordinate nothing is filed under. Semgrep did not flag this one — searchText takes its
@@ -681,8 +684,8 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const visibility = req.query.visibility as string | undefined;
-    const maxFlagsParam = req.query.max_flags as string | undefined;
-    const maxFlags = maxFlagsParam !== undefined ? parseInt(maxFlagsParam, 10) : undefined;
+    const maxFlagsParam = req.query.max_flags;
+    const maxFlags = maxFlagsParam ? wholeQuery(maxFlagsParam, 0) : undefined;
     // Optional prefix — scopes the content search to one namespace/group (e.g. "organism.{id}.")
     // so the profile Memory tab can search within an expanded group.
     const prefix = req.query.prefix as string | undefined;

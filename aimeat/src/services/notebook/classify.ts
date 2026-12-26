@@ -14,6 +14,8 @@
  *   - classifyNote() — resolve model → build context → prompt → chokepoint → parse → suggestion
  * @usage const result = await classifyNote(storage, config, { gaii, ownerName, text });
  * @version-history
+ *   2026-12-26 — `withoutPlaces`: the call works on the note alone, for a caller that may not list the person's
+ *     organisms (place-names-scope.ts; security review U4-4).
  *   2026-12-26 — The placement context leaves out the organisms that do not admit the asking agent, as the
  *     organism lists do (organismsAdmitting; security review portion 63, F-6bc6564273).
  *   2026-12-23 — An overview entry held from the reader has no title and is no example (structure/overview.ts).
@@ -81,8 +83,10 @@ const MAX_WS_PER_ORG = 25;
 export async function buildPlacementContext(
   storage: Storage,
   config: AimeatConfig,
-  opts: { ownerName: string; viewerGaii: string; reader: ContentReader },
+  opts: { ownerName: string; viewerGaii: string; reader: ContentReader; withoutPlaces?: boolean },
 ): Promise<PlacementOrganism[]> {
+  // The caller may use the AI and not list the person's organisms (place-names-scope.ts): the note alone.
+  if (opts.withoutPlaces) return [];
   // An organism that does not admit the asking agent is not one it files into, and its name is its own.
   const orgItems = organismsAdmitting(await storage.listOrganisms({ member: opts.ownerName }), opts.viewerGaii).slice(0, MAX_ORGS);
   const organisms: PlacementOrganism[] = [];
@@ -156,7 +160,7 @@ function resolveTarget(context: PlacementOrganism[], raw: RawSuggestion): Placem
 export async function classifyNote(
   storage: Storage,
   config: AimeatConfig,
-  opts: { gaii: string; ownerName: string; viewerGaii: string; text: string; reader: ContentReader; who?: AiCallerContext },
+  opts: { gaii: string; ownerName: string; viewerGaii: string; text: string; reader: ContentReader; who?: AiCallerContext; withoutPlaces?: boolean },
 ): Promise<ClassifyResult> {
   const text = opts.text.trim();
   if (!text) throw new ClassifyError('INVALID_INPUT', 'text is required');
@@ -164,7 +168,7 @@ export async function classifyNote(
   // Owner's own model (shared resolution; throws NO_OPENROUTER_KEY when no key is configured).
   const owner = await resolveOwnerModel(storage, config, opts.gaii, 'notebook:classify', opts.who);
 
-  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader });
+  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
   const prompt = fillPrompt(await loadClassifyTemplate(storage), context, text);
 
   const result = await completeOwner(owner, prompt, NOTEBOOK_CLASSIFY_SYSTEM, { temperature: 0.2 });
@@ -232,13 +236,13 @@ interface RawChunk extends RawSuggestion { createNew?: { suggest?: unknown; orga
 export async function distributeNote(
   storage: Storage,
   config: AimeatConfig,
-  opts: { gaii: string; ownerName: string; viewerGaii: string; text: string; reader: ContentReader; who?: AiCallerContext },
+  opts: { gaii: string; ownerName: string; viewerGaii: string; text: string; reader: ContentReader; who?: AiCallerContext; withoutPlaces?: boolean },
 ): Promise<DistributeResult> {
   const text = opts.text.trim();
   if (!text) throw new ClassifyError('INVALID_INPUT', 'text is required');
 
   const owner = await resolveOwnerModel(storage, config, opts.gaii, 'notebook:distribute', opts.who);
-  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader });
+  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
   const prompt = (await loadDistributeTemplate(storage))
     .split('{{structure}}').join(JSON.stringify({ organisms: context }, null, 2))
     .split('{{note}}').join(text);

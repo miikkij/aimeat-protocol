@@ -8,6 +8,7 @@
  *   whose `whereExactly` is `<central>/s/<service>`). The section shows only when one of them is there,
  *   so a map with neither must give two empty lists.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The link's text names the site it opens (security review portion 81).
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
@@ -36,6 +37,30 @@ describe('mscOf', () => {
     expect(out.shown[0].address).toBe('https://game.msc.example/');
     const plain = mscOf({ held: [row({ what: 'embed.game.msc.example', whereExactly: 'http://game.msc.example/' })] });
     expect(plain.shown[0].address).toBe('https://game.msc.example/');
+  });
+
+  it('shows the site the link opens, whatever the map says beside it', () => {
+    const one = (what: string, whereExactly?: string) => {
+      const { host, address } = mscOf({ held: [row({ what, whereExactly })] }).shown[0];
+      return [host, address];
+    };
+    // The stated host decides; an address on another site is not used.
+    expect(one('embed.bank.example', 'https://other.example/')).toEqual(['bank.example', 'https://bank.example/']);
+    expect(one('embed.bank.example', 'https://bank.example@other.example/')).toEqual(['bank.example', 'https://bank.example/']);
+    expect(one('embed.bank.example', 'https://bank.example.other.example/')).toEqual(['bank.example', 'https://bank.example/']);
+    // A stated host that is itself an address of another site is shown as that site.
+    expect(one('embed.bank.example@other.example')).toEqual(['other.example', 'https://other.example/']);
+    expect(one('embed.other.example/bank.example')).toEqual(['other.example', 'https://other.example/']);
+    // A host no address can be made of has its text and no link.
+    expect(one('embed.not a host')).toEqual(['not a host', '']);
+  });
+
+  it('keeps a page, a port and capital letters of the stated host', () => {
+    const address = (what: string, whereExactly: string) => mscOf({ held: [row({ what, whereExactly })] }).shown[0].address;
+    expect(address('embed.game.msc.example', 'https://game.msc.example/start?x=1')).toBe('https://game.msc.example/start?x=1');
+    expect(address('embed.game.msc.example', 'https://game.msc.example:8443/')).toBe('https://game.msc.example:8443/');
+    expect(address('embed.game.msc.example:8443', 'https://game.msc.example:8443/')).toBe('https://game.msc.example:8443/');
+    expect(address('embed.Game.msc.example', 'https://game.msc.example/')).toBe('https://game.msc.example/');
   });
 
   it('lists a backend service on a Central and leaves out any other outside service', () => {

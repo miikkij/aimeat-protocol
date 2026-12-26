@@ -5,6 +5,7 @@
  * @description Network-policy (genesis-defined federation rules) + federation-book (operator phone-book)
  *   routes — policy get/put/pull with signature verification, node-card, book get/rebuild/pull. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The policy PUT stores no visiting permission caps: nothing applied them (security review, decision U4-14).
  *   v1.2.0 — 2026-12-23 — The policy pull takes a document only from a peer whose link stands, compares versions within one issuer and refuses a version that jumps too far (409 VERSION_JUMP); both pulls take `replace: true`; the PUT refuses a policy_version that is no whole number (services/federation/primary-doc.ts; security review portion 46, F-5e601c1af5, F-1b589842f7).
  *   v1.1.2 — 2026-10-07 — The policy pull takes source_url only as a string and strips its trailing slashes in one pass (stripTrailingSlashes), not with a regex that runs in quadratic time (code scanning alert 1703).
  *   v1.1.1 — 2026-10-05 — The policy pull goes through safeFetch and reads under a ceiling (secaudit 2026-10, C6).
@@ -52,6 +53,9 @@ export function registerPolicyBookRoutes(router: Router, config: AimeatConfig, s
         const current = await getActivePolicy(storage);
         const doc: NetworkPolicyDoc = {
             ...incoming,
+            // No longer a setting (network-policy.ts SIGNED_VISITING_CAPS): a body that still sends it saves
+            // the rest, and a policy saved again here loses it.
+            visiting_permission_caps: undefined,
             policy_version: Math.max(incoming.policy_version || 0, nextVersion(current.policy_version)),
             issued_by: config.nodeId,
             issued_at: new Date().toISOString(),

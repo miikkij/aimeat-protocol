@@ -25,6 +25,7 @@
  *   QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-26 -- 'delete' is offered for the rows an earlier account of a name left (Jouni, 2026-12-26).
  *   2026-12-26 -- recordRequiredIncident: throws when the incident could not be written, for the once-only
  *     start steps, which recorded themselves as run with the question lost (security review portion 59).
  *   2026-12-25 -- 'pseudonymise' is offered for names in other people's records too (security review portion 59).
@@ -208,7 +209,8 @@ export interface IncidentEntry {
   what: string;
   /** The values the Security page puts into its own sentence for `kind`, in the reader's language. */
   params?: Record<string, string | number>;
-  /** The action offered besides 'keep'. 'app_only' serves a subdomain address only at its app address;
+  /** The action offered besides 'keep'. 'delete' also settles the rows an earlier account of a name left, as
+   *  an erasure does (services/owner/rows-left-once.ts); 'app_only' serves a subdomain address only at its app address;
    *  'uncount' leaves a platform-fee record out of the dashboard's money fees (commerce/platform-fee-writers.ts);
    *  'pseudonymise' gives a schema lock the erasure pseudonym, so no account holds it (services/csm/erased-lock-holders.ts),
    *  and takes an earlier account's name out of other people's records (services/owner/names-left-once.ts);

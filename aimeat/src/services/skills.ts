@@ -32,6 +32,8 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2026-12-26 — The versions the node keeps are outside the memory quota, and SKILL_STORE_BYTES counts
+ *     them beside the memory, so the bound is the same (Jouni, 2026-12-26; security review portion 81).
  *   2026-12-26 — Security review portion 62. A change of who may read a skill reaches its version
  *     snapshots, on setSkillVisibility and on publishSkill, and a pinned version opens only to a reader
  *     its own level admits too (skill/version-levels.ts; F-07a9bb4b80, F-d4572fb810). setSkillVisibility
@@ -155,10 +157,11 @@ import { SkillAccessError, skillFeatureOff, type SkillVersionSnapshot, type Skil
 export { SkillAccessError, type SkillPackageTag, type SkillManifestValue, type SkillSummary, type ResolvedSkill, type SkillAccessor } from './skill/types.js';
 
 /**
- * What one account's memory may hold beside its memory quota before a publish is refused. A skill's
- * files are not counted against the quota when they are published, because the retained versions make
- * one skill eleven copies of itself; this bound only stops an account from filling the node's disk. The
- * largest skill a ZIP can carry (20 MB) fits with all its versions four times over.
+ * What one account's memory may hold beside its memory quota before a publish is refused. A publish is
+ * not asked the quota, and the versions the node keeps never count in it (storage/memory-totals.ts
+ * SKILL_VERSION_KEYS): they make one skill eleven copies of itself. This bound counts both the memory
+ * and the versions, and only stops an account from filling the node's disk. The largest skill a ZIP can
+ * carry (20 MB) fits with all its versions four times over.
  */
 export const SKILL_STORE_BYTES = 1024 * 1024 * 1024;
 
@@ -167,7 +170,7 @@ async function assertSkillRoom(storage: Storage, config: AimeatConfig, holder: s
   let adds = 0;
   for (const f of files) adds += 2 * (typeof f === 'string' ? Buffer.byteLength(f, 'utf8') : f.length);   // the file and its version copy
   const limit = SKILL_STORE_BYTES + (config.memoryQuotaMb || 0) * 1024 * 1024;
-  const { bytes } = await storage.getMemoryTotals(holder);
+  const bytes = (await storage.getMemoryTotals(holder)).bytes + await storage.skillVersionBytes(holder);
   if (bytes + adds > limit) {
     throw new SkillValidationError('STORE_FULL',
       `This account's skills and memory hold ${Math.round(bytes / 1048576)} MB, and at most ${Math.round(limit / 1048576)} MB fit. Nothing was published. Delete skills that are not used, then publish again.`);

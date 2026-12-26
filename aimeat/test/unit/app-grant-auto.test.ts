@@ -7,12 +7,13 @@
  *   request with a covering grant, and the owner's own bound app, still approve with no screen.
  * @usage pnpm exec vitest run test/unit/app-grant-auto.test.ts
  * @version-history
+ *   2026-12-26 — The owner's own app asks once after the owner ended its whole grant (security review portion 81).
  *   2026-12-22 — A sign-in whose grant covers the request asks for one press (onlyContinues).
  *   2026-10-25 — The owner's own app asks for words its grant lacks after a delegate's publish or a hand narrowing.
  *   2026-10-24 — Initial (secaudit2026oct22).
  */
 import { describe, expect, it } from 'vitest';
-import { isOwnApp, autoApproves, onlyContinues } from '../../public/views/app-grant-auto.js';
+import { isOwnApp, autoApproves, endedByOwner, onlyContinues } from '../../public/views/app-grant-auto.js';
 
 const scopes = (...names: string[]) => names.map((scope) => ({ scope }));
 const grant = { scopes: ['memory:read', 'memory:write'] };
@@ -74,6 +75,19 @@ describe('the consent page approves with no screen', () => {
     // What the grant holds still approves with no screen, and so does the owner's own version.
     expect(autoApproves({ ...own, scopes: scopes('memory:read'), published_by_other: 'bob@n' }, 'alice', grant)).toBe(true);
     expect(autoApproves(own, 'alice', grant)).toBe(true);
+  });
+
+  it('the owner\'s own app shows the screen once after the owner ended its whole grant', () => {
+    const own = { app: 'alice/x.html', app_owner: 'alice', origin_bound: true, manage: false, scopes: scopes('memory:read') };
+    const list = { ended_by_owner: [{ app: 'alice/x.html', ended_at: '2026-12-26T10:00:00Z' }] };
+    expect(endedByOwner(list, 'alice/x.html')).toBe(true);
+    expect(autoApproves(own, 'alice', null, endedByOwner(list, 'alice/x.html'))).toBe(false);
+    // Another app, a list from a server that does not send the field, and a grant given since: no screen.
+    expect(endedByOwner(list, 'alice/y.html')).toBe(false);
+    expect(endedByOwner({}, 'alice/x.html')).toBe(false);
+    expect(endedByOwner(undefined, 'alice/x.html')).toBe(false);
+    expect(autoApproves(own, 'alice', grant, true)).toBe(true);
+    expect(autoApproves(own, 'alice', null, false)).toBe(true);
   });
 
   it('manage mode always shows the screen', () => {

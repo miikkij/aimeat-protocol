@@ -11,6 +11,8 @@
  * @version-history
  *   2026-12-26 — GET /v1/portfolio/data/:username says the same for a page switched off and for an account
  *     that does not exist.
+ *   2026-12-26 — GET /v1/portfolio/members lists the members whose page the caller may open (security review
+ *     U4-6; Jouni, 2026-12-26).
  *   2026-12-26 — Security review portion 64. GET /v1/portfolio/catalog gives an ecosystem app and a visitor
  *     from another node an empty list. PUT /v1/portfolio/upload counts a raw body while it is read.
  *   2026-12-26 — A page that does not fit in the account's file quota answers 413 QUOTA_EXCEEDED.
@@ -102,7 +104,7 @@ import { requireAuth, optionalAuth, requireScope, requireRole } from '../auth/mi
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal, refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { emitChange } from '../services/event-bus.js';
-import { listPublishedMembers } from '../services/portfolio/members.js';
+import { listMembersFor } from '../services/portfolio/members.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemories } from '../services/classification/present-memory.js';
 import { fileTarget } from '../services/classification/labels.js';
@@ -275,12 +277,13 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
 
   /**
    * GET /v1/portfolio/members
-   * Public showcase: node members (owners) who have PUBLISHED a portfolio (portfolio.config.enabled).
+   * Public showcase: node members (owners) who have PUBLISHED a portfolio (portfolio.config.enabled) that
+   * the caller may open: a page kept to signed-in people or to one organism is listed to them only.
    * Cached briefly — listing all owners + reading each portfolio.config is O(owners). Doubles as the
    * node's "discover people here" list. The listing lives in services/portfolio/members.ts.
    */
-  router.get('/v1/portfolio/members', optionalAuth(), async (_req, res) => {
-    const members = await listPublishedMembers(storage);
+  router.get('/v1/portfolio/members', optionalAuth(), async (req, res) => {
+    const members = await listMembersFor(storage, config, req.auth);
     res.json(success(config.nodeId, { members, total: members.length }));
   });
 

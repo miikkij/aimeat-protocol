@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-26 — The room of a copy is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — The picture of an agent the node hides is not copied (services/known/agent-records.ts).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
  *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
@@ -16,6 +17,8 @@
  *     archived workspace (409 ARCHIVED), not into a space the workspace does not declare (422), a new key
  *     counts against the key limit (413), and a crew definition only under its agent (403; security
  *     review portion 72, coherence C4).
+ *   2026-12-26 — A copy onto a key of a kept skill version is measured with those versions counted
+ *     (services/quota.ts heldBytesFor; Jouni, 2026-12-26).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
@@ -79,7 +82,7 @@ import { provenanceForCopy } from '../../services/ai/provenance-copy.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
-import { checkMemoryQuota } from '../../services/quota.js';
+import { checkMemoryQuota, heldBytesFor } from '../../services/quota.js';
 import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
@@ -242,7 +245,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     if (misdirected) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', misdirected)); return; }
     const replacedBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
     const measuredAt = performance.now();
-    const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes, replacedBytes);
+    const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes, replacedBytes, await heldBytesFor(storage, callerGaii, [key]));
     if (!quotaCheck.allowed) {
       // 413, the status every other memory write answers for the same condition (DATA-26): 429 is a
       // rate limit, which a client retries after a wait, and a full quota does not empty with time.
@@ -355,7 +358,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     // Asked once more as it is written when the namespace is nearly full (services/quota/room.ts).
-    const room = memoryRoom({ storage, config }, callerGaii, sourceBytes - replacedBytes, req.auth!, { bytes: quotaCheck.currentBytes, at: measuredAt });
+    const room = memoryRoom({ storage, config }, callerGaii, sourceBytes - replacedBytes, req.auth!, { bytes: quotaCheck.currentBytes, at: measuredAt }, [key]);
     const landed = await writeInRoom({ storage, config }, room, () => storage.setMemory({
       key,
       ownerGaii: callerGaii,

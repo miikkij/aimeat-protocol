@@ -13,6 +13,8 @@
  *   - nodeDirectory(): the service this node runs, for a surface that is built without it
  *
  * @version-history
+ *   2026-12-26 — rebuildIndex() reads every organism, in pages; it had read the 20 newest. search() reads
+ *     the matched organisms again many at a time (security review U4-16; Jouni, 2026-12-26).
  *   2026-12-26 — A profile record is used only at a level its reader may read: a public one for anyone, one
  *     kept to signed-in accounts for them (accountReader), and no other. search() reads the matched
  *     people's profile records and the matched organisms again, so a record or an organism made private
@@ -209,6 +211,8 @@ const forReader = (row: IndexedEntry, reader: DirectoryReader): DirectoryEntry =
 
 /** How many keys one read asks for (the bind limit of a query is far above it). */
 const PROFILE_KEYS_PER_READ = 1000;
+/** How many organisms one read asks for, in the rebuild and in a search. */
+const ORGANISMS_PER_READ = 500;
 
 const textOf = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const numberOf = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
@@ -425,13 +429,18 @@ export class DirectoryService {
     // Index organisms (Phase 2.2 — directory unification). Archived organisms are read-only/retired —
     // never indexed into the public directory/catalogue/discover surfaces.
     tracePhase('profileLoop');
-    const organisms = await this.storage.listOrganisms({ archived: 'exclude' });
-    tracePhase('listOrganisms');
-    for (const org of organisms) {
-      // Only index public and listed organisms
-      const entry = organismEntry(org);
-      if (entry) newIndex.set(entry.ghii, { forAccounts: entry, forAnyone: entry });
+    // Read in pages until one is not full. A list without a size answers its first page alone, and the
+    // directory then held only the newest organisms.
+    for (let page = 1; ; page++) {
+      const organisms = await this.storage.listOrganisms({ archived: 'exclude', page, perPage: ORGANISMS_PER_READ });
+      for (const org of organisms) {
+        // Only index public and listed organisms
+        const entry = organismEntry(org);
+        if (entry) newIndex.set(entry.ghii, { forAccounts: entry, forAnyone: entry });
+      }
+      if (organisms.length < ORGANISMS_PER_READ) break;
     }
+    tracePhase('listOrganisms');
 
     this.index = newIndex;
     this.lastUpdated = new Date().toISOString();
@@ -507,17 +516,22 @@ export class DirectoryService {
 
   /**
    * `rows` with each person's profile records and each organism read again, and the index brought to
-   * the same state. An organism that is private, archived or gone is left out. The organisms are the
-   * ones the index holds, which is at most one page of listOrganisms.
+   * the same state. An organism that is private, archived or gone is left out. The index holds every
+   * listed organism of the node, so the matched ones are read many at a time.
    */
   private async asStoredNow(rows: IndexedEntry[]): Promise<IndexedEntry[]> {
     const records = await this.profileRecordsOf(rows.flatMap(r => (r.person ? [r.person] : [])));
-    const now = await Promise.all(rows.map(async (row): Promise<IndexedEntry | null> => {
+    const organismIds = rows.flatMap(r => (r.person ? [] : [r.forAnyone.organismId!]));
+    const organisms = new Map<string, OrganismRecord>();
+    for (let i = 0; i < organismIds.length; i += ORGANISMS_PER_READ) {
+      for (const org of await this.storage.getOrganismsByIds(organismIds.slice(i, i + ORGANISMS_PER_READ))) organisms.set(org.id, org);
+    }
+    const now = rows.map((row): IndexedEntry | null => {
       if (row.person) return personRow(row.person, records.get(row.person.ghii.ghii) ?? {}, row.consentHolder!);
-      const org = await this.storage.getOrganism(row.forAnyone.organismId!);
+      const org = organisms.get(row.forAnyone.organismId!);
       const entry = org && organismEntry(org);
       return entry ? { forAccounts: entry, forAnyone: entry } : null;
-    }));
+    });
     now.forEach((row, i) => {
       const key = rows[i].forAnyone.ghii;
       // Only a row the index still holds is replaced: a rebuild may have finished during the reads.

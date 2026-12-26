@@ -7,6 +7,8 @@
  * @version-history
  *   2026-12-26 A row that waits for the owner frees no room for the rows after it: the batch measures with the
  *     same question (`waitsForOwner`) the rows are held by (security review portion 73, F-9eb24b659e).
+ *   1.8.0 2026-12-26 A batch that writes a key of a kept skill version is measured with those versions
+ *     counted, since the kept total leaves them out (Jouni, 2026-12-26; security review portion 81).
  *   1.7.0 2026-12-22 The batch holds the namespace's write lock, and past two quotas the oldest of the bin
  *     goes (services/quota/room.ts; security review portion 34).
  *   1.6.0 2026-12-22 What is in the bin takes no room from the memory quota (Jouni, 2026-12-22).
@@ -33,6 +35,7 @@
 import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryDbService, BulkWriteItem, BulkWriteOptions } from '../db/memory-db-service.js';
+import { heldBytesFor } from '../quota.js';
 import { batchInMemoryRoom, type RoomWriter } from '../quota/room.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-content.js';
@@ -90,11 +93,14 @@ export async function writeMemoryBatch(
   // The whole batch is measured and stored under the namespace's write lock (services/quota/room.ts).
   const atMost = items.reduce((sum, item) => sum + Buffer.byteLength(JSON.stringify(item.value ?? null), 'utf8'), 0);
   const result = await batchInMemoryRoom({ storage, config }, caller.targetGaii, atMost, caller.session ?? null, async (totalAtMost) => {
+    // The kept total leaves the versions of published skills out, so a batch that writes such a key
+    // answers for them here (services/quota.ts heldBytesFor): an account's own backup may hold some.
+    const versions = await heldBytesFor(storage, caller.targetGaii, items.map(item => item.key), 0);
     const result = await memoryDb.writeMany(caller.targetGaii, items, {
       ...opts,
       // The batch measures against the kept total, which counts the bin; a deleted record makes room at
       // once, as for a single write (services/quota.ts). What other writes are adding now takes room.
-      quota: { ...opts.quota, totalQuotaBytes: totalAtMost },
+      quota: { ...opts.quota, totalQuotaBytes: totalAtMost - versions },
       // Asked with the level and the tags writeMany gives the row when the item names none.
       waits: (item, before) => waitsForOwner(before, { value: item.value, visibility: item.visibility ?? 'private', tags: Array.isArray(item.tags) ? item.tags : [] }),
       prepare: async (records, existing) => {

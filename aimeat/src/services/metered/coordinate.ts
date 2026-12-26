@@ -11,25 +11,18 @@
  *   The metered decision (./access.ts), the offering reads (services/exchange/market.ts) and the check
  *   at start (services/exchange/offering-source-check.ts) all ask here, so a contract, a listing and a
  *   call cannot disagree about who the seller is.
- * @structure COORDINATE_KINDS · coordinateOf(ext) · providerOwnerOfCoordinate(ext) ·
+ * @structure coordinateOf(ext) · providerOwnerOfCoordinate(ext) ·
  *   sameSeller(a, b) · sellerIsProvider(providerGhii, ext, providerOwner?)
  * @usage providerOwnerOfCoordinate('apptool:bob/shop.html')   // 'bob'; null for an extension name
  * @version-history
+ *   v1.0.1 — 2026-12-26 — COORDINATE_KINDS moved unchanged to utils/coordinate-kinds.ts, which the storage
+ *     reads too.
  *   v1.0.0 — 2026-12-22 — Moved out of ./access.ts, with `datapkg:` added, which that list lacked: an
  *     owner's own package read was not free by the coordinate, and a contract of another seller on a
  *     package was not seen (security review portion 36, F-7e38adabc2, F-f25a68e802).
  */
+import { COORDINATE_KINDS, type CoordinateKind } from '../../utils/coordinate-kinds.js';
 import { localAccountName } from '../../utils/gaii.js';
-
-/** The coordinate prefix of each sellable surface that names its seller. */
-export const COORDINATE_KINDS = {
-  'app-tool': 'apptool:',
-  'agent-work': 'agentwork:',
-  'ai-function': 'aifn:',
-  datapackage: 'datapkg:',
-} as const;
-
-export type CoordinateKind = keyof typeof COORDINATE_KINDS;
 
 /** The surface kind and the seller an `ext` names, or null when it is an extension's stored name. */
 export function coordinateOf(coordExt: string): { kind: CoordinateKind; owner: string } | null {

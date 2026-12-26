@@ -27,6 +27,8 @@
  * @version-history
  *   2026-12-26 -- markDecisionRowsOnce, last: from when the approval gate's decision rows have their own key
  *     (services/workspace/operations/decision-archive.ts; security review portion 72, F-b74534863d).
+ *   2026-12-26 -- keepPlaceNameReadersOnce, after keepBoardReadersOnce: the callers from before the notebook AI
+ *     calls asked organism:read (services/notebook/place-names-scope.ts; security review U4-4).
  *   2026-12-26 -- The two steps of the 4.0.0 gate words get scopeStepsBegan, as the third one does (security
  *     review portion 66, F-72d073e6fb).
  *   2026-12-26 -- closeVersionsOfNarrowedSkillsOnce, last: the older versions of a skill that was made
@@ -249,6 +251,7 @@ import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-gran
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
 import { keepBoardReadersOnce } from '../services/boards/read-scope.js';
+import { keepPlaceNameReadersOnce } from '../services/notebook/place-names-scope.js';
 import { clearAppsOfErasedAccountsOnce } from '../services/ecosystem/erased-account-apps-once.js';
 import { queueAfterListen } from './after-listen.js';
 import { closingSteps } from './closing-step.js';
@@ -397,6 +400,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // kept reader meets the new rule first.
   await keepBoardReadersOnce(storage, config, { existedBefore: scopeStepsBegan })
     .catch(err => logger.error('Failed to keep the board reads of the earlier apps and agents; the next boot tries again', { error: String(err) }));
+  // The agents, app grants, ecosystem apps and access tokens from before the notebook AI calls asked
+  // organism:read for the names of the person's organisms and workspaces keep getting them
+  // (services/notebook/place-names-scope.ts). Awaited, so no kept caller meets the new rule first.
+  await keepPlaceNameReadersOnce(storage, config, { existedBefore: scopeStepsBegan })
+    .catch(err => logger.error('Failed to keep the place names of the earlier notebook AI callers; the next boot tries again', { error: String(err) }));
   // A stored extension capability whose ref names no extension action gets the operator's disable
   // switch with a note, and nothing is deleted (services/capabilities/extension-ref.ts). Awaited, so no
   // invoke meets such a ref first.

@@ -5,6 +5,7 @@
  * @description Agent-task completion + review routes (event, complete, fail, rate, triage, todos, events, deliverables). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
+ *   2026-12-26 — A page number or size that is no number answers 400 with its name (security review, decision U3-9).
  *   2026-12-16 — POST …/rate asks services/agent/task-access.ts mayRateTask: an app grant or an
  *     ecosystem app of the owner is refused 403, as the agent-tasks.ts header said; the owner in person
  *     and the owner's other agents rate as before (security review portion 20, F-97c8086f67).
@@ -53,6 +54,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskRating, RaterType } from '../../storage/interface.js';
 import { RATING_CONTEXTS_REQUIRING_GROUNDING } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
+import { numberQuery, wholeQuery } from '../../middleware/single-query.js';
 import { refuseNotYours } from '../../middleware/refusals.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
@@ -397,7 +399,7 @@ export function registerTaskCompletionRoutes(
   });
 
   /* ── GET /v1/agents/:name/tasks/:id/events -- List task events ── */
-  router.get('/v1/agents/:name/tasks/:id/events', requireAuth(), async (req, res) => {
+  router.get('/v1/agents/:name/tasks/:id/events', requireAuth(), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const id = req.params.id as string;
 
     // The read the task detail asks (services/agent/task-access.ts taskToRead).
@@ -409,8 +411,8 @@ export function registerTaskCompletionRoutes(
       return;
     }
 
-    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
-    const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(100, Math.max(1, wholeQuery(req.query.per_page, 20)));
 
     const result = await storage.listTaskEvents(id, { page, perPage });
 

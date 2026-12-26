@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-26 -- The incident of the rows an earlier account of a name left (Jouni, 2026-12-26).
  *   2026-12-25 -- The incident of account names in other people's older records (security review portion 59).
  *   2026-12-25 -- A change of an approved incoming webhook waits for the operator (security review, decisions
  *     of portions 53 and 54).
@@ -713,7 +714,11 @@ stand in other people's records written before the account was registered, becau
 2026-12-25 stayed in help questions, marks on messages, classification labels and approvals (type
 \`erased_account_names\`, the entry id is \`names/<account>\`: "pseudonymise" settles the rows older than the account
 as an erasure does, "keep" leaves them; the rows whose account no longer exists were settled at start without a
-question). Read them with
+question), and the account names with records of their own (messages, invoices, app drafts, usage rows) that may be
+an earlier account's of the same name (type \`erased_account_rows\`, the entry id is \`rows/<account>\`: either an account
+holds the name now and the records are older than it, or no account holds the name and nothing shows how it ended.
+"delete" removes those records as an account erasure does, keeps invoices and other records the law asks for under a
+pseudonym, and changes nothing the current account wrote; "keep" leaves them). Read them with
 \`aimeat_admin_security_overview\`, tell the operator what each one is, and decide each with
 \`aimeat_admin_incident_resolve\` (\`name\`: the entry id, \`resolution\`: its action or "keep") only as
 the operator says. The incident is resolved with the last entry.

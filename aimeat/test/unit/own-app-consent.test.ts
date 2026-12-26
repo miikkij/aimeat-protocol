@@ -10,6 +10,7 @@
  *   storage rather than trusting the reply.
  * @usage cd aimeat && pnpm exec vitest run test/unit/own-app-consent.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The owner's end of the whole grant asks once (security review portion 81, U4-11).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -17,10 +18,12 @@ import express from 'express';
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { appGrantsRouter } from '../../src/routes/app-grants.js';
+import { appGrantsManageRouter } from '../../src/routes/app-grants-manage.js';
+import { endAppGrant } from '../../src/services/app/grant-end.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { initNodeKeys } from '../../src/auth/jwt.js';
+import { initNodeKeys, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import type { Storage } from '../../src/storage/interface.js';
 
@@ -37,6 +40,7 @@ describe('the owner\'s own app asks its owner for new words a delegate or a hand
   let base: string;
   let config: AimeatConfig;
   let cookie = '';
+  let token = '';
   let version = 0;
 
   /** A new live version of `file`, published by `by`. */
@@ -60,6 +64,12 @@ describe('the owner\'s own app asks its owner for new words a delegate or a hand
     return (await res.json() as { data: SilentReply }).data;
   }
 
+  /** GET /v1/app-grants, as the owner's consent page reads it. */
+  async function listed(): Promise<{ ended_by_owner: Array<{ app: string; ended_at: string }> }> {
+    const res = await fetch(`${base}/v1/app-grants`, { headers: { Authorization: `Bearer ${token}` } });
+    return (await res.json() as { data: { ended_by_owner: Array<{ app: string; ended_at: string }> } }).data;
+  }
+
   const grantOf = async (file: string) => (await storage.getAppGrantByOwnerAndApp(OWNER, `${OWNER}/${file}`))?.scopes.slice().sort();
 
   beforeAll(async () => {
@@ -71,6 +81,7 @@ describe('the owner\'s own app asks its owner for new words a delegate or a hand
     const app = express();
     app.use(express.json());
     app.use(appGrantsRouter(config, storage));
+    app.use(appGrantsManageRouter(config, storage));
     server = http.createServer(app);
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     const addr = server.address();
@@ -82,6 +93,7 @@ describe('the owner\'s own app asks its owner for new words a delegate or a hand
     await storage.createOwner({ name: OWNER, displayName: OWNER, publicKey: okp.publicKey, roles: ['owner'], createdAt: now });
     await storage.createGHII({ username: OWNER, nodeId: NODE_ID, ghii: `${OWNER}@${NODE_ID}`, displayName: OWNER, ownerName: OWNER, totpEnabled: false, verificationLevel: 0, createdAt: now, updatedAt: now });
     cookie = randomBytes(32).toString('hex');
+    token = await issueJWT({ sub: OWNER, owner: OWNER, node: NODE_ID, roles: ['owner'] } as never, 3600);
     const far = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
     await storage.createOwnerSession({ sessionId: `sess-${randomBytes(8).toString('hex')}`, gaii: `${OWNER}@${NODE_ID}`, owner: OWNER, issuedAt: now, refreshTokenHash: sha256(cookie), idleExpiresAt: far, absoluteExpiresAt: far, lastUsedAt: now });
   });
@@ -124,6 +136,47 @@ describe('the owner\'s own app asks its owner for new words a delegate or a hand
     // Back to every file, or to another package, is more than the grant holds.
     expect(await silent('oacpkg', 'memory:read storage:read')).toMatchObject({ ok: false, why: 'publisher_version', added: 'storage:read' });
     expect(await silent('oacpkg', 'memory:read datapackage:read:other-one')).toMatchObject({ ok: false, added: 'datapackage:read:other-one' });
+  });
+
+  it('after the owner ended the whole grant the app asks once, and a new yes makes the sign-in silent again', async () => {
+    await site('oacended', 'ended.html');
+    await publish('ended.html', `${OWNER}@${NODE_ID}`);
+    expect((await silent('oacended', 'memory:read')).ok).toBe(true);
+    const g = (await storage.getAppGrantByOwnerAndApp(OWNER, `${OWNER}/ended.html`))!;
+    const revoked = await fetch(`${base}/v1/app-grants/${g.grantId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    expect(revoked.status).toBe(200);
+
+    const r = await silent('oacended', 'memory:read');
+    expect(r).toMatchObject({ ok: false, error: 'consent_required', why: 'owner_revoked', added: 'memory:read' });
+    // No `reason`: the app was not updated, and the sign-in library reads `app_updated` as that.
+    expect(r.reason).toBeUndefined();
+    expect(await grantOf('ended.html')).toBeUndefined();
+    expect((await listed()).ended_by_owner).toEqual([{ app: `${OWNER}/ended.html`, ended_at: expect.any(String) }]);
+
+    // The owner's yes on the consent page makes a new grant.
+    const now = new Date(Date.now() + 5).toISOString();
+    await storage.createAppGrant({
+      grantId: 'oac-new-yes', owner: OWNER, gaii: g.gaii, app: g.app, appName: g.appName, appOrigin: g.appOrigin,
+      scopes: ['memory:read'], refreshTokenHash: null, createdAt: now, lastUsedAt: null, revoked: false,
+    });
+    expect((await silent('oacended', 'memory:read')).ok).toBe(true);
+    expect((await listed()).ended_by_owner).toEqual([]);
+  });
+
+  it('a grant that ended in another way, and another app of the same owner, sign in silently as before', async () => {
+    await site('oacother', 'other.html');
+    await publish('other.html', `${OWNER}@${NODE_ID}`);
+    expect((await silent('oacother', 'memory:read')).ok).toBe(true);
+    const g = (await storage.getAppGrantByOwnerAndApp(OWNER, `${OWNER}/other.html`))!;
+    await endAppGrant(storage, g);
+    expect((await listed()).ended_by_owner).toEqual([]);
+    expect((await silent('oacother', 'memory:read')).ok).toBe(true);
+
+    await site('oacpair', 'pair.html');
+    await publish('pair.html', `${OWNER}@${NODE_ID}`);
+    await endAppGrant(storage, (await storage.getAppGrantByOwnerAndApp(OWNER, `${OWNER}/other.html`))!, 'owner');
+    expect((await silent('oacpair', 'memory:read')).ok).toBe(true);
+    expect((await silent('oacother', 'memory:read')).why).toBe('owner_revoked');
   });
 
   it('designed use: a version the owner, the owner\'s agent, or a publish before the stamp made, adds a word silently', async () => {

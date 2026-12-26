@@ -26,6 +26,9 @@
  *     one that does not exist.
  *   2026-12-26 — GET /:app/automation answers its organisms through organismsSeenBy, the member-list rule of
  *     GET /v1/organisms (security review portion 73, F-924d222497).
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
+ *   2026-12-26 — The token that waits for an approved app is sealed with the node's data key; when it does
+ *     not open here, POST /token answers expired_token and says to connect the app again (security review, decision U3-6).
  *   2026-12-25 — A hello is stored only while the account it names stands (security review portion 58, C1).
  *   2026-12-25 — GET /pending and the approval say what a removed app of the same name left
  *     (`earlier_data`), and the approval deletes it when the owner asks (services/ecosystem/earlier-data.ts).
@@ -115,6 +118,7 @@ import { requireAuth, requireRole, requireRoleOrScope } from '../auth/middleware
 import { callerOf } from '../middleware/caller.js';
 import { listOwnerEcosystemApps, revokeOwnerEcosystemApp } from '../services/ecosystem/owner-apps.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { validateAppName, validateOwnerName, buildGEAI, generateUserCode } from '../utils/gaii.js';
 import { exceedsCeiling, ACCOUNT_SECURITY_SCOPE } from '../utils/scope-coverage.js';
 import { issueJWT, generateSessionId } from '../auth/jwt.js';
@@ -133,6 +137,7 @@ import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-sco
 import { approvableDataAreas } from '../services/ecosystem/access.js';
 import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/owner/pat-approvals.js';
 import { endEcosystemAppCredentials } from '../services/agent/credential-cut.js';
+import { sealAppCredentials, openAppCredentials } from '../services/agent/outbound-secrets.js';
 import { helloMayWait, helloRefusal } from '../services/ecosystem/hello-request.js';
 import { clearRemovalNote, earlierDataChoice, earlierDataOf, EARLIER_DATA_CHOICES, REMOVED_NOTE_KEY } from '../services/ecosystem/earlier-data.js';
 import { limitCallerKey } from '../middleware/rate-limit.js';
@@ -355,7 +360,12 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
           res.status(400).json({ error: 'expired_token', error_description: 'Credentials have already been retrieved.' });
           return;
         }
-        const creds = request.appCredentials;
+        // Sealed when the node has a data key. Opened before the row is cleared, so a refusal takes nothing away.
+        const creds = openAppCredentials(config, device_code, request.appCredentials);
+        if (!creds) {
+          res.status(400).json({ error: 'expired_token', error_description: 'This node cannot open the credentials of this approval any more. Connect the app again.' });
+          return;
+        }
         await storage.updateEcoAuth(device_code, { appCredentials: null as unknown as undefined });
         res.json({
           access_token: creds.token,
@@ -586,12 +596,12 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       scopes: finalScopes,
       dataAreas: finalAreas,
       approvedBy: req.auth!.owner,
-      appCredentials: {
+      appCredentials: sealAppCredentials(config, request.deviceCode, {
         geai,
         publicKey: appPublicKey,
         token: geaiJwt,
         expires_at: expiresAt,
-      },
+      }),
     });
     // The token revoked while this approval was written: the revoke may have read the outside apps
     // before this one was marked, so this request stops what it gave.
@@ -631,7 +641,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
   // An ecosystem app deposits under its OWN eco: namespace (resolveIdentity returns the GEAI sub
   // verbatim). This owner-scoped endpoint reads that namespace so the owner can see exactly what a
   // connected app has written for them. Generic: any connected app uses the same route.
-  router.get('/v1/ecosystem-apps/:app/data', requireAuth(), requireRole('owner'), async (req, res) => {
+  router.get('/v1/ecosystem-apps/:app/data', requireAuth(), requireRole('owner'), singleQuery(config.nodeId, 'prefix', 'visibility'), async (req, res) => {
     const app = req.params.app as string;
     const owner = req.auth!.owner;
 

@@ -11,6 +11,7 @@
  * @usage
  *   const r = await publishRecordsBatchOp(deps, caller, { organismId, ws, namespace, instances });
  * @version-history
+ *   2026-12-26 — The room of a publish is asked with its keys (services/quota/room.ts; change-prover).
  *   2026-12-23 — `fromOutside`, for the values an incoming webhook sends (security review portion 41).
  *   2026-12-23 — A direct value that is a held item sent back without its words fails alone with
  *     CONTENT_HELD, and the read's `_contentRisk` is not stored (security review portion 41).
@@ -441,7 +442,7 @@ async function directValueCeilings(
             return refuse(out.refusal.status, out.refusal.code, `${at2}${out.refusal.message} Nothing was written.`);
         }
         if (!taken) continue;
-        const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, target, out.measured.addedBytes, ownerGhiiOf(target) === caller.ownerGhii ? caller : null));
+        const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, target, out.measured.addedBytes, ownerGhiiOf(target) === caller.ownerGhii ? caller : null, undefined, set.planned.map(p => p.key)));
         if (!room.ok) return refuse(413, 'QUOTA_EXCEEDED', `${room.reason} Nothing was written.`);
         taken.push(room.release);
     }

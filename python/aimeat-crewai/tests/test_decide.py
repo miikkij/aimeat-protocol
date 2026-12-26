@@ -38,6 +38,7 @@ from aimeat_crewai.decide import (
     Decision,
     decide,
     decision_stats,
+    decisions,
     direct_enabled,
     evaluate_rule,
     fields_outside,
@@ -604,6 +605,46 @@ def test_review_posts_the_persons_verdict() -> None:
     review("d1", "overridden", note="Sent it by hand instead.", **_node_kwargs(s))
     assert s.calls[0]["url"].endswith("/v1/ai/decisions/d1/review")
     assert s.calls[0]["json"] == {"outcome": "overridden", "note": "Sent it by hand instead."}
+
+
+# ── the decision list says where the next page starts ─────────────────────────────────────────
+
+
+def _decision_rows(first: int, count: int) -> list[dict[str, Any]]:
+    """Rows as the node answers them, newest first. Two and two share a millisecond."""
+    return [
+        {"id": f"d{n:04d}", "createdAt": f"2026-12-26T10:00:00.{n // 2:03d}Z"}
+        for n in range(first, first - count, -1)
+    ]
+
+
+def test_a_full_page_names_the_start_of_the_next_one_and_the_call_takes_it() -> None:
+    rows = _decision_rows(9, 3)
+    first = _StubSession(_ok({"decisions": rows, "total": 5}))
+    page = decisions(limit=3, **_node_kwargs(first))
+    assert page["decisions"] == rows
+    assert page["total"] == 5
+    assert page["next_cursor"] == {"before": rows[-1]["createdAt"], "before_id": rows[-1]["id"]}
+
+    second = _StubSession(_ok({"decisions": _decision_rows(6, 2), "total": 5}))
+    last = decisions(limit=3, **page["next_cursor"], **_node_kwargs(second))
+    assert second.calls[0]["params"] == {
+        "limit": 3, "before": rows[-1]["createdAt"], "before_id": rows[-1]["id"],
+    }
+    assert last["next_cursor"] is None
+
+
+def test_a_page_that_is_not_full_is_the_last_one() -> None:
+    for rows in ([], _decision_rows(9, 49)):
+        s = _StubSession(_ok({"decisions": rows, "total": len(rows)}))
+        assert decisions(**_node_kwargs(s))["next_cursor"] is None
+
+
+def test_the_page_size_is_the_nodes_default_and_its_bounds() -> None:
+    # Without a limit the node answers 50 rows, and it holds an asked limit to 1..200.
+    for limit, rows in ((None, 50), (0, 1), (500, 200)):
+        s = _StubSession(_ok({"decisions": _decision_rows(900, rows), "total": 900}))
+        assert decisions(limit=limit, **_node_kwargs(s))["next_cursor"] is not None
 
 
 def test_settings_reports_what_the_owner_set_for_this_agent() -> None:

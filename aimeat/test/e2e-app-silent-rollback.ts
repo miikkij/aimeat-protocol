@@ -12,6 +12,7 @@
  *   e2e-app-silent.ts does, on the run's backend.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-silent-rollback
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The own app asks once after its owner ended the whole grant (security review portion 81).
  *   v1.0.0 — 2026-11-28 — Initial: the rollback step moved from e2e-app-silent.ts, which stays under
  *     its line baseline, with an app grant's scope refusal on the rollback route (secaudit2026nov26).
  */
@@ -159,6 +160,37 @@ try {
         assert(narrow.ok === true && typeof narrow.access_token === 'string', `the owner's own app token: ${shownSilent(narrow)}`);
         const r = await api(`/v1/apps/${bn}/rbnarrow.html/rollback`, { method: 'POST', headers: bearer(narrow.access_token), body: JSON.stringify({ version: 1, note: 'no app:write' }) });
         expectRefusal(r, 403, 'SCOPE_DENIED');
+    });
+
+    await test('the owner ends the whole grant of the own app: it asks once, the yes signs in, and then it is silent again', async () => {
+        const target = `${bn}/ended.html`;
+        await publish(B.token, 'ended.html', 'memory:read');
+        await assignSub(A.token, 'pbended', target);
+        await publish(B.token, 'beside.html', 'memory:read');
+        await assignSub(A.token, 'pbbeside', `${bn}/beside.html`);
+        const origin = `https://pbended.${APP_HOST}`;
+        const first = await silent(origin, 'memory:read', B.rt);
+        assert(first.ok === true, `the own app signs in silently: ${shownSilent(first)}`);
+        const list = async () => (await api('/v1/app-grants', { headers: bearer(B.token) })).body.data;
+        const grantId = (await list()).grants.find((g: any) => g.app === target)?.grant_id;
+        const end = await api(`/v1/app-grants/${grantId}`, { method: 'DELETE', headers: bearer(B.token) });
+        assert(end.status === 200, `revoke: ${end.status}`);
+
+        const asked = await silent(origin, 'memory:read', B.rt);
+        assert(asked.ok === false && asked.error === 'consent_required' && asked.why === 'owner_revoked', `after the end: ${shownSilent(asked)}`);
+        assert(asked.reason === undefined, `the app is not reported as updated: ${asked.reason}`);
+        const waiting = await list();
+        assert(!waiting.grants.some((g: any) => g.app === target), 'the question made no grant');
+        assert(waiting.ended_by_owner.some((e: any) => e.app === target), `the list names the end: ${JSON.stringify(waiting.ended_by_owner)}`);
+        const beside = await silent(`https://pbbeside.${APP_HOST}`, 'memory:read', B.rt);
+        assert(beside.ok === true, `another app of the same owner: ${shownSilent(beside)}`);
+
+        const yes = await grantThroughConsent(target, 'memory:read', `${origin}/callback`, B.token);
+        const read = await api('/v1/memory?limit=1', { headers: bearer(yes.access_token) });
+        assert(read.status === 200, `the new grant reads: ${read.status}`);
+        const again = await silent(origin, 'memory:read', B.rt);
+        assert(again.ok === true, `silent again after the yes: ${shownSilent(again)}`);
+        assert(!(await list()).ended_by_owner.some((e: any) => e.app === target), 'the list names no end after the yes');
     });
 } finally {
     server.kill('SIGTERM');

@@ -24,6 +24,7 @@
  * @usage const out = await counterDispute({ storage, config, me, isParty }, tc, reason);
  *        if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.1.2 — 2026-12-26 — openDispute runs again after a lost deadlock (security review portion U3).
  *   v1.1.1 — 2026-12-26 — Every move on somebody else's work answers as for a code that names nothing (work/known-to.ts).
  *   v1.1.0 — 2026-12-24 — openDispute refuses a delivery older than the operator's days (window.ts; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Moved from routes/disputes.ts, where each route held its own copy; the parties' own person and
@@ -108,7 +109,8 @@ export async function openDispute(ctx: MoveContext, tc: string, reason: string):
     const made = await storage.createDispute({ id, trackingCode: tc, status: 'open', openedBy: me, reason, createdAt: now, updatedAt: now });
     await appendAuditEntry(storage, id, 'dispute_opened', me, { reason });
     return made;
-  });
+    // A lost deadlock changed nothing, so the opening runs again and the person never sees it.
+  }, { againOnDeadlock: true });
   if (!dispute) return no(409, 'CONFLICT', 'A dispute is already open for this work item');
 
   // A dispute opened is an act the usage watch counts per person (kind 9): no reason text goes to it.

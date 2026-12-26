@@ -23,6 +23,8 @@
  * @version-history
  *   2026-12-26 — An answer to a question asked in a group is checked as in a one-to-one thread
  *     (services/interactive-answers.ts answersRefusal; security review portion 83).
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   2026-12-25 — A transcript is stored on the message as it is then (coherence review portion 59, C5).
  *   2026-12-25 — The accept of a contact is services/contact/accept.ts: a name whose account is gone is
  *     not accepted (security review, item E2).
@@ -155,6 +157,7 @@ import { callerOf } from '../middleware/caller.js';
 import { MandateError } from '../services/mandate/types.js';
 import { mandateForMessage } from '../services/mandate/present.js';
 import { success, error } from '../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../middleware/single-query.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { conversationIdFor, deliveryTargetFor, isAddressableRecipient } from '../utils/messaging.js';
 import { emitChange } from '../services/event-bus.js';
@@ -551,10 +554,10 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   const readerOf = (req: Express.Request) => mailboxReaderOf(req.auth!, config.nodeId)!;
 
   /* ── GET /v1/messages/inbox — inbound from accepted contacts ── */
-  router.get('/v1/messages/inbox', requireAuth(), requireLocalSession(), requireOwnerMailboxRead(config.nodeId), async (req, res) => {
+  router.get('/v1/messages/inbox', requireAuth(), requireLocalSession(), requireOwnerMailboxRead(config.nodeId), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const unreadOnly = req.query.unread === 'true';
-    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
-    const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(100, Math.max(1, wholeQuery(req.query.per_page, 20)));
     // Each message says which model wrote it, when an agent wrote it and said so. A person reading
     // AI-written text addressed to them has been able to see THAT since TARGET-058 and not WHICH.
     // An app or an agent reading in the owner's name gets the content risk marks of an outside
@@ -623,10 +626,10 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   /* ── GET /v1/messages/conversations/:conversationId — full thread ──
    * `?agent=<gaii>` reads one of the owner's OWN agents' threads (the read-only "via <agent>" rows),
    * for the owner in person only; ownership is verified before anything is read under that identity. */
-  router.get('/v1/messages/conversations/:conversationId', requireAuth(), requireLocalSession(), requireOwnerMailboxRead(config.nodeId), async (req, res) => {
+  router.get('/v1/messages/conversations/:conversationId', requireAuth(), requireLocalSession(), requireOwnerMailboxRead(config.nodeId), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const conversationId = req.params.conversationId as string;
-    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
-    const perPage = Math.min(200, Math.max(1, parseInt(req.query.per_page as string || '50', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(200, Math.max(1, wholeQuery(req.query.per_page, 50)));
     const asAgent = String(req.query.agent || '').trim();
     const result = await readOwnerThread({ storage, config }, readerOf(req), conversationId, {
       page, perPage, records: true, ...(asAgent ? { agentGaii: asAgent } : {}),
@@ -647,10 +650,10 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   /* ── GET /v1/messages/agent-inbox — federated DMs ADDRESSED TO the calling agent ──
      A reply to an agent is delivered to its owner's mailbox (recipientGhii = the agent), so the agent
      can't see it via the owner-only inbox routes. This exposes those messages to the agent itself. */
-  router.get('/v1/messages/agent-inbox', requireAuth(), requireLocalSession(), requireExternalPrincipal(), requireScope('messages:read'), async (req, res) => {
+  router.get('/v1/messages/agent-inbox', requireAuth(), requireLocalSession(), requireExternalPrincipal(), requireScope('messages:read'), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const agentGhii = resolve(req);
-    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
-    const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(100, Math.max(1, wholeQuery(req.query.per_page, 20)));
     // A stopped agent's own inbox ends at its stop, and says `agent_stopped` (services/agent/dm-reads.ts).
     // With its content risk marks, read as aimeat_dm_inbox reads them (services/agent/dm-risk.ts).
     const { messages, total, agentStopped, risk: rr } = await readAgentDmInboxForReader({ storage, config }, callerOf(req, config.nodeId, storage), agentGhii, { page, perPage });
@@ -662,11 +665,11 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   });
 
   /* ── GET /v1/messages/agent-thread/:conversationId — full DM thread as the calling agent sees it ── */
-  router.get('/v1/messages/agent-thread/:conversationId', requireAuth(), requireLocalSession(), requireExternalPrincipal(), requireScope('messages:read'), async (req, res) => {
+  router.get('/v1/messages/agent-thread/:conversationId', requireAuth(), requireLocalSession(), requireExternalPrincipal(), requireScope('messages:read'), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const agentGhii = resolve(req);
     const conversationId = req.params.conversationId as string;
-    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
-    const perPage = Math.min(200, Math.max(1, parseInt(req.query.per_page as string || '50', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(200, Math.max(1, wholeQuery(req.query.per_page, 50)));
     // The owner's rows that do not involve this agent need messages:read-as-owner (secaudit2026oct26).
     // A stopped agent's own read ends at its stop, as /agent-inbox does.
     const { messages, total, ownerMessagesWithheld, agentStopped } = await readAgentDmThread(storage, agentGhii, conversationId, { page, perPage, ownRead: true }, mailboxReaderOf(req.auth!, config.nodeId)?.kind === 'delegate');
@@ -891,7 +894,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   });
 
   /* ── GET /v1/messages/contacts — list contacts + states ── */
-  router.get('/v1/messages/contacts', requireAuth(), requireLocalSession(), requireRole('owner'), async (req, res) => {
+  router.get('/v1/messages/contacts', requireAuth(), requireLocalSession(), requireRole('owner'), singleQuery(config.nodeId, 'state'), async (req, res) => {
     const ghii = resolve(req);
     const state = req.query.state as 'pending' | 'accepted' | 'blocked' | undefined;
     const contacts = await storage.listContacts(ghii, state ? { state } : undefined);

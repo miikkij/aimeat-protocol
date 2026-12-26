@@ -13,6 +13,7 @@
  *   - GET /v1/consent/audit: pending consent-audit buffer entries
  *
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-13 — POST /v1/consent answers a PUBLISH_REQUESTED refusal with publish_request beside the
  *     error, as aimeat_consent_grant does; the status and the code stay (coherence review C6).
  *   2026-11-19 — GET /v1/data-wallet and GET /v1/consent/audit read the consents and the trail of the
@@ -42,6 +43,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import type { StatsCollector } from '../services/stats.js';
 import { emitChange } from '../services/event-bus.js';
 import { ConsentCreateSchema, validateBody } from '../models/schemas.js';
@@ -147,7 +149,7 @@ export function consentRouter(config: AimeatConfig, storage: Storage, stats?: St
         res.json(success(config.nodeId, data));
     });
 
-    router.get('/v1/consent', requireAuth(), requireScope('consent:manage'), async (req, res) => {
+    router.get('/v1/consent', requireAuth(), requireScope('consent:manage'), singleQuery(config.nodeId, 'status', 'recipient'), async (req, res) => {
         const opts: { status?: 'active' | 'revoked' | 'expired'; recipient?: string } = {};
 
         if (req.query.status) {
@@ -180,7 +182,7 @@ export function consentRouter(config: AimeatConfig, storage: Storage, stats?: St
     });
 
     // GET /v1/consent/audit — Audit report (MUST be before /:id)
-    router.get('/v1/consent/audit', requireAuth(), requireScope('consent:manage'), async (req, res) => {
+    router.get('/v1/consent/audit', requireAuth(), requireScope('consent:manage'), singleQuery(config.nodeId, 'accessor_gaii', 'consent_id'), async (req, res) => {
         // The trail of the consents GET /v1/consent lists for this caller: the account's and its
         // agents' for the person in person (consentHolderOf, accountConsentHolders).
         const holders = await accountConsentHolders(storage, consentHolderOf(callerOf(req, config.nodeId, storage)));

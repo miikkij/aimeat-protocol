@@ -13,6 +13,7 @@
  *     POST /v1/admin/ai/catalog/refresh   the operator refreshes now, whatever the cadence says.
  * @structure aiModelsRouter(config, storage)
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.2.1 — 2026-11-04 — The payer is the request's caller's (`callerOf(req).payer`), the answer
  *     aiPayerOf gave (codebase analysis 2026-11-03, item B1).
  *   v1.2.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
@@ -26,6 +27,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
 import { assertAiUseAllowed } from '../auth/ai-gate.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { callerOf } from '../middleware/caller.js';
 import { AiCompletionError } from '../services/ai/errors.js';
 import { catalogMeta, catalogModels } from '../services/ai/catalog/store.js';
@@ -38,7 +40,7 @@ export function aiModelsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
 
   // ── GET /v1/ai/models ──
-  router.get('/v1/ai/models', requireAuth(), requireScope('ai:use'), async (req: Request, res: Response) => {
+  router.get('/v1/ai/models', requireAuth(), requireScope('ai:use'), singleQuery(config.nodeId, 'status'), async (req: Request, res: Response) => {
     if (!assertAiUseAllowed(req, res, config.nodeId)) return;
     const q = req.query as Record<string, string | undefined>;
     try {

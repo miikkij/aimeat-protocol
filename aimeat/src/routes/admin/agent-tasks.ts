@@ -5,6 +5,8 @@
  * @description Admin endpoints for cross-owner agent task overview.
  *   Lists all agent tasks on the node for operator dashboards.
  * @version-history
+ *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
+ *     (security review, decision U3-9).
  *   v1.1.0 -- 2026-10-05 -- The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.0.0 -- 2026-05-21 -- Initial creation for Agent Dashboard Phase 1
  */
@@ -12,16 +14,17 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskTodo } from '../../storage/interface.js';
 import { success } from '../../middleware/envelope.js';
+import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 
 export function adminAgentTasksRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
 
-  router.get('/v1/admin/agent-tasks', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.get('/v1/admin/agent-tasks', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'status', 'agent'), numberQuery(config.nodeId, 'page', 'per_page'), async (req, res) => {
     const status = req.query.status as string | undefined;
     const agentGaii = req.query.agent as string | undefined;
-    const page = parseInt(req.query.page as string || '1', 10);
-    const perPage = Math.min(parseInt(req.query.per_page as string || '20', 10), 100);
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(wholeQuery(req.query.per_page, 20), 100);
 
     let allTasks: AgentTaskRecord[];
     let total: number;

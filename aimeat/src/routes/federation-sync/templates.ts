@@ -5,6 +5,7 @@
  * @description Cross-node template sharing (serve/sync template listings) + peer-to-peer memory listing.
  *   Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-23 — The template listing's limit and offset have the public gallery's bounds: a negative limit
  *     gave the whole list on SQLite and a 500 on PostgreSQL (security review portion 48).
  *   2026-11-24 — The memory list asks the peer's own sign-in permission too (Core FED-16), and its refusal names the cause (peerActRefusal in services/federation/auth-consent.ts).
@@ -46,6 +47,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { logger } from '../../utils/logger.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -126,7 +128,7 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
         },
         signed: (req) => JSON.stringify({ source_node: header(req, 'x-source-node'), timestamp: header(req, 'x-timestamp') }),
         forged: 'Invalid signature on template listing request',
-    }), async (req, res) => {
+    }), singleQuery(config.nodeId, 'category', 'tags'), async (req, res) => {
         const sourceNode = header(req, 'x-source-node') as string;
         const timestamp = header(req, 'x-timestamp') as string;
         const { peer, signed: listSigned, signature } = credentialOf(req, 'federation-peer');

@@ -13,6 +13,9 @@
  * @version-history
  *   2026-12-26 — A row of the decision log is `meta.decisions.gate-<uuid>`, which no memory route writes, so the
  *     approvals export tells it from a decision somebody wrote there (security review portion 72, F-b74534863d).
+ *   2026-12-26 — publishDraft refuses a publish that names another version than the published one in every
+ *     space, as publishDraftsBatch does; only a space that demands the version refused it (security review,
+ *     decision U4-12). pruneDecisionLog moved unchanged to decision-archive.ts (the 800-line limit).
  *   2026-12-26 — Two publishes of one record at the same moment: publishDraft and publishDraftsBatch store what
  *     they decided only while the record they read is still the stored one, and decide again when it is not. A
  *     draft goes at the version that was read. A single publish opens a document's files after it is stored,
@@ -206,9 +209,9 @@ import { contentRiskAfterWrite } from '../../content/risk-intake.js';
 import { binGoneRiskEntries, carryRiskEntries, copyRiskEntry, type HolderChange } from '../../content/risk-holder.js';
 import { checkPublished, publishRiskEntries, type DraftPublish } from '../../content/risk-publish.js';
 import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from '../../place/draft-binding.js';
-import { archiveTrimmedDecisions, decisionLogPrefix, dropExpiredArchive, gateDecisionId } from './decision-archive.js';
+import { decisionLogPrefix, gateDecisionId, pruneDecisionLog } from './decision-archive.js';
 import {
-  draftToPublish, firstPublishViolations, isFirstOfAnother, lostResult, publishBatchUntilStored, publishUntilStored, storePublishes,
+  draftToPublish, firstPublishViolations, isFirstOfAnother, lostResult, namedVersionViolations, publishBatchUntilStored, publishUntilStored, storePublishes,
   type BatchAttempt, type BatchPublishItemResult, type LostPublish, type PublishRow,
 } from './publish-store.js';
 
@@ -260,33 +263,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       value: { ts: now, kind: 'decision', by, summary, refs },
       visibility: 'private', tags: ['gate'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
     });
-    await pruneDecisionLog(organismId, prefix);
-  };
-
-  // Keep the organism's gate-audit log at or below the configured cap. Cheap common case: one value-free
-  // key scan (the log is bounded, so ~cap rows). Only when over cap do we load the tiny values to order by
-  // recency and bulk-delete the oldest — pruning back below the cap by a margin so this runs about once per
-  // (cap/10) writes, not on every write once the cap is reached.
-  // A row is copied to its month's archive before it is deleted (services/workspace/operations/decision-archive.ts),
-  // so the approvals export still finds it; rows that could not be archived stay in the log. The
-  // archive's own old months go in the same pass.
-  const pruneDecisionLog = async (organismId: string, prefix: string): Promise<void> => {
-    const cap = config.organismDecisionLogCap;
-    if (cap <= 0) return;
-    try {
-      const keys = await storage.listMemoryKeysByPrefix(prefix);
-      if (keys.length <= cap) return;
-      const margin = Math.max(1, Math.floor(cap / 10));
-      const target = cap - margin;                         // prune down to here
-      const { items } = await storage.listAllMemory({ prefix, limit: keys.length });
-      items.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-      const removed = items.slice(0, Math.max(0, items.length - target));
-      if (removed.length) {
-        await archiveTrimmedDecisions(storage, organismId, removed);
-        await storage.bulkDeleteMemory(removed.map(r => ({ ownerGaii: r.ownerGaii, key: r.key })));
-        await dropExpiredArchive(storage, organismId, config.organismDecisionArchiveMonths);
-      }
-    } catch (err) { logger.warn('pruneDecisionLog: best-effort: the audit write already succeeded; a prune failure must not fail the gate', { error: String(err) }); }
+    await pruneDecisionLog(storage, config, organismId, prefix);
   };
 
   // Read the organism's runtime config entry (organism.{id}.meta.config) — UI-editable; absent = defaults.
@@ -298,7 +275,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   // Publish a draft: snapshot organism.{id}.{ns}.{instance}.draft → a new .version.N and .latest.
   // Schema-validated (the draft must be a valid object). Returns the new version number.
   // TARGET-009 S1: expectedVersion carries the publisher's optimistic lock into the write guards
-  // (a namespace with requires_expected_version refuses a publish over a version it didn't read).
+  // (a namespace with requires_expected_version refuses a publish that names none). A version that is
+  // named is held in every space.
   // It consumes EVERY copy of the record's draft (publish-store.ts draftToPublish has the reason).
 
   /**
@@ -411,6 +389,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       await dropConsumedDraftMarks([`${base}.draft`]);
       return { ok: true, version: maxN, skipped: true };
     }
+    // A version the caller named is held in every space, as the batch holds it.
+    const movedOn = namedVersionViolations(instance, expectedVersion, existingLatest);
+    if (movedOn) return { ok: false, code: 'INVALID', violations: movedOn };
     if (existingLatest && isFirstOfAnother(earlier, existingLatest, ownerGhii)) return { ok: false, code: 'INVALID', violations: firstPublishViolations(instance, existingLatest) };
     // Honour the manifest's `versioned` flag (default true): a `versioned:false` space (e.g. a request
     // queue) keeps only .latest — no immutable per-publish history.

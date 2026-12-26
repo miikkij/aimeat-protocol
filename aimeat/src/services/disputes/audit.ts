@@ -16,6 +16,7 @@
  *   DISPUTED_WORK · PROVIDER_EVENTS · REQUESTER_EVENTS · resolveDisputeOnce
  * @usage await appendAuditEntry(storage, dispute.id, 'escalated', me, {});
  * @version-history
+ *   v1.1.2 — 2026-12-26 — appendAuditEntry runs again after a lost deadlock (security review portion U3).
  *   v1.1.1 — 2026-12-25 — resolveDisputeOnce runs again after a lost deadlock (security review portion 58).
  *   v1.1.0 — 2026-12-23 — appendAuditEntry locks the dispute and numbers from the last entry; resolveDisputeOnce
  *     writes the ruling, the trust score and the log entry with the move, and answers `no-receiver` when the
@@ -88,7 +89,8 @@ export async function appendAuditEntry(
             previousHash,
         };
         return storage.addDisputeAuditEntry(disputeId, { ...entry, hash: computeAuditHash(entry, previousHash) });
-    });
+        // An entry added alone runs again after a lost deadlock; inside the caller's transaction the caller's own option counts.
+    }, { againOnDeadlock: true });
 }
 
 /** Why an entry does not fit the chain: its content, its link to the entry before, or its number. */

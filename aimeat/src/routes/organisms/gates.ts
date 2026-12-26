@@ -6,6 +6,9 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
+ *   2026-12-26 — Approving a publish that names an older version answers 409 WRITE_CONFLICT, as POST /publish
+ *     does; it said that the draft does not match the schema (security review, decision U4-12).
  *   2026-12-25 — A publish of an archived record answers 409 ARCHIVED and files no approval (security review
  *     portion 59, coherence C1).
  *   2026-12-25 — The approval endpoint takes the decision before it publishes, and only on an approval
@@ -88,6 +91,7 @@ import type { Router, Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -125,6 +129,20 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
   /** The shared UNDECLARED_SPACE refusal (services/workspace/write-items.ts), sent as it comes. */
   const sendRefusal = (res: Response, r: UndeclaredSpaceRefusal): void => {
     res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
+  };
+  /**
+   * What a publish refused for its content or its version answers. A write-guard refusal is a CONFLICT (the
+   * record moved, or the space is append-only), distinct from a schema shape violation so writers know to
+   * re-read, not to reshape.
+   */
+  const sendInvalid = (res: Response, violations: unknown): void => {
+    const guardHit = (violations as Array<{ schema_rule?: string; message?: string }> | undefined)
+      ?.find(v => String(v.schema_rule ?? '').startsWith('write_guard'));
+    if (guardHit) {
+      res.status(409).json(error(config.nodeId, 'WRITE_CONFLICT', guardHit.message ?? 'Write refused by the workspace write guard', 409, { violations }));
+    } else {
+      res.status(422).json(error(config.nodeId, 'SCHEMA_VALIDATION_FAILED', 'Draft does not match the schema', 422, { violations }));
+    }
   };
   /**
    * The fenced-space rule (services/fenced-space.ts) for one record: true when the refusal was sent.
@@ -182,7 +200,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
 
   // GET /v1/organisms/:id/approvals — the approval inbox (members): services/organism/operations/approvals.ts
   // listApprovalsOp, which aimeat_organism_approvals runs too.
-  router.get('/v1/organisms/:id/approvals', requireAuth(), requireScope('organism:read'), async (req, res) => {
+  router.get('/v1/organisms/:id/approvals', requireAuth(), requireScope('organism:read'), singleQuery(config.nodeId, 'status'), async (req, res) => {
     const out = await listApprovalsOp({ storage, config }, req.auth!, req.params.id as string, req.query.status as string | undefined);
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
@@ -276,15 +294,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       } else if (result.code === 'NO_DRAFT') {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${namespace}.${instance}`));
       } else {
-        // A write-guard refusal is a CONFLICT (the record moved, or the space is append-only) —
-        // distinct from a schema shape violation so writers know to re-read, not to reshape.
-        const guardHit = (result.violations as Array<{ schema_rule?: string; message?: string }> | undefined)
-          ?.find(v => String(v.schema_rule ?? '').startsWith('write_guard'));
-        if (guardHit) {
-          res.status(409).json(error(config.nodeId, 'WRITE_CONFLICT', guardHit.message ?? 'Write refused by the workspace write guard', 409, { violations: result.violations }));
-        } else {
-          res.status(422).json(error(config.nodeId, 'SCHEMA_VALIDATION_FAILED', 'Draft does not match the schema', 422, { violations: result.violations }));
-        }
+        sendInvalid(res, result.violations);
       }
       return;
     }
@@ -527,7 +537,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
         } else if (pub.code === 'NO_DRAFT') {
           res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${ns}.${inst}`));
         } else {
-          res.status(422).json(error(config.nodeId, 'SCHEMA_VALIDATION_FAILED', 'Draft does not match the schema', 422, { violations: pub.violations }));
+          sendInvalid(res, pub.violations);
         }
       }
       return;

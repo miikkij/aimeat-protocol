@@ -65,6 +65,11 @@ function fakeStorage() {
     // The owner's agents: the listing reads each agent's offers (finding F-72cdbc0389).
     getAgentsByOwner: async (owner: string) => (owner === 'shop' ? [{ gaii: AGENT, name: 'vendor', owner: 'shop' }] : []),
     getOwner: async () => ({ name: 'shop', displayName: 'Shop' }),
+    // The order is written in a transaction, while the seller's account stands.
+    getGHII: async () => ({ ghii: SELLER, createdAt: '2026-01-01T00:00:00.000Z' }),
+    transaction: async <T>(work: () => Promise<T>) => work(),
+    savepoint: async <T>(work: () => Promise<T>) => work(),
+    withAccounts: async <T>(_accounts: readonly string[], work: () => Promise<T>) => work(),
   };
 }
 const config = { baseUrl: 'https://place.example', encryptionKey: null, totpSecretEncryptionKey: null } as never;

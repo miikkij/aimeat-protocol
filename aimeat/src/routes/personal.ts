@@ -15,6 +15,7 @@
  * @version-history
  *   2026-12-26 — Another account's personal node or push registration answers as one that does not exist
  *     (nodeFor, 404 NOT_FOUND); it answered 403 FORBIDDEN, which told that the node is there.
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-25 — An anchor and its push registration are stored only while the owner's account stands: 410
  *     ACCOUNT_GONE otherwise (security review portion 58, C1).
  *   2026-12-22 — The notification settings answer through notificationSettingsView: `email_confirmed` and
@@ -47,6 +48,7 @@ import { defaultPreferences, isAllowedPushEndpoint, notificationSettingsView } f
 import { MailboxService } from '../services/mailbox.js';
 import { requireAuth, requireRole, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { AccountGoneError, accountsNow } from '../services/account/late-write.js';
 import { emitChange } from '../services/event-bus.js';
 import { AnchorRequestSchema, VisibilityUpdateSchema, validateBody } from '../models/schemas.js';
@@ -277,7 +279,7 @@ export function personalRouter(
   });
 
   // GET /v1/personal/nodes — List all anchored personal nodes (operator only)
-  router.get('/v1/personal/nodes', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.get('/v1/personal/nodes', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'status'), async (req, res) => {
     try {
       const statusFilter = req.query.status as string | undefined;
       const nodes = await storage.listPersonalNodes(statusFilter ? { status: statusFilter } : undefined);

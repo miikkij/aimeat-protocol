@@ -38,6 +38,10 @@ What each release gives you as a user of the package. Releases up to 0.27.1 are 
 - **On Windows the package starts the installed `aimeat`**, also when the current folder has a file of
   that name.
 - **`examples/watchdog.ps1` starts a crew script whose path has a space in it.**
+- **The decision list says where the next page starts.** `decisions()` now also returns
+  `next_cursor`. Call `decisions(**page["next_cursor"])` with the same filters for the next page;
+  after the last page it is `None`. The other fields are the same, and paging with `before` and
+  `before_id` works as before.
 
 ## 0.45.3 - 2026-12-21
 

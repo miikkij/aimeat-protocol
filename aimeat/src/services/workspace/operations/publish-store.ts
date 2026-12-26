@@ -22,9 +22,11 @@
  *   A REFUSED PUBLISH KEEPS ITS DRAFT. A publish consumes every copy of the draft it read, so the other
  *   one can have taken the draft of the one that is refused; that draft is put back.
  * @structure BatchPublishItemResult · PublishRow · storePublishes · LostPublish · draftToPublish ·
- *   isFirstOfAnother · firstPublishViolations · publishUntilStored · publishBatchUntilStored
+ *   isFirstOfAnother · firstPublishViolations · namedVersionViolations · publishUntilStored ·
+ *   publishBatchUntilStored
  * @usage const lost = await storePublishes(storage, 'organism.o.w.ws.notes.', [row], { consume: [], forGood: false });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — namedVersionViolations (security review, decision U4-12).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 65, coherence C1). BatchPublishItemResult moved
  *     here from gate.ts, which exports it on.
  */
@@ -147,6 +149,21 @@ export const firstPublishViolations = (instance: string, existing: Pick<MemoryRe
   message: `another person published record "${instance}" at the same moment (version ${existing.version}); this publish was not stored. Read the published record, then publish again`,
   params: { instance, current_version: existing.version, updated_at: existing.updatedAt },
 }];
+
+/**
+ * The refusal of a single publish that names another version than the published one: 0 says that the record
+ * is new, N that it is at version N. Null when they agree, or when no version is named. The rule is the one
+ * a space that demands the version names (write-guards.ts), so REST answers 409 WRITE_CONFLICT for both.
+ */
+export function namedVersionViolations(instance: string, expected: number | null | undefined, existing: Pick<MemoryRecord, 'version' | 'updatedAt'> | null): unknown[] | null {
+  const current = existing?.version ?? 0;
+  if (typeof expected !== 'number' || expected === current) return null;
+  return [{
+    schema_rule: 'write_guard_version_mismatch', path: '/',
+    message: `expected_version ${expected} does not match the current version ${current} of record "${instance}"; nothing was written. Read it again and retry`,
+    params: { instance, current_version: current, ...(existing ? { updated_at: existing.updatedAt } : {}) },
+  }];
+}
 
 const busyViolations = (instance: string): unknown[] => [{
   schema_rule: 'write_guard_conflict', path: '/', params: { instance },

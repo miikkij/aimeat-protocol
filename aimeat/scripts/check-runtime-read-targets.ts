@@ -22,6 +22,9 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.12.0 — 2026-12-26 — Ten more members (SQLite and Postgres): the erased name in the usage rows, event
+ *     lines and app manifests of others, and the count of rows older erasures left; every table comes from
+ *     a fixed list in storage/, never input.
  *   v1.11.0 — 2026-12-26 — One more member, the restore's reading of the rights the present database holds,
  *     whose tables come from the fixed RIGHTS list, never input.
  *   v1.10.0 — 2026-12-26 — One more member, the replacement of an erased name in who archived, deleted or
@@ -116,6 +119,50 @@ const ALLOWED: Record<string, string> = {
         + 'columns come only from the fixed DOER_COLUMNS list in storage/names-left.ts through sql.table() and '
         + 'sql.ref(), never from input, and the names are bound. No deletedAt filter on purpose: the name goes '
         + 'from deleted rows too. Only the row\'s id and time are read, and neither is shown. Written 2026-12-26.',
+    'src/storage/providers/sqlite/repos/seller-names-erasure.ts:found':
+        'Account erasure finds the calls of others that name the erased person\'s product or app. The table comes '
+        + 'only from the fixed SELLER_USAGE_TABLES list in storage/erased-seller-names.ts, never from input, and '
+        + 'the names are bound. The usage tables have no deletedAt column. The rows are only renamed, never '
+        + 'shown. Written 2026-12-26.',
+    'src/storage/providers/postgres-kysely/methods/seller-names-erasure.ts:renameSellerInUsageDb':
+        'The Postgres twin of the same search in the usage rows: the table comes from the fixed '
+        + 'SELLER_USAGE_TABLES list through sql.table(), never from input, and the names are bound. '
+        + 'Written 2026-12-26.',
+    'src/storage/providers/sqlite/repos/seller-names-erasure.ts:rows':
+        'Account erasure finds the event lines of others that name the erased person. The table comes only from '
+        + 'the fixed EVENT_TABLES pair in storage/erased-seller-names.ts (the event log and its archive), never '
+        + 'from input, and the patterns are escaped and bound. Neither table has a deletedAt column. The lines '
+        + 'are only rewritten, never shown. Written 2026-12-26.',
+    'src/storage/providers/postgres-kysely/methods/seller-names-erasure.ts:eraseEventNamesDb':
+        'The Postgres twin of the same search in the event lines: the table comes from the fixed EVENT_TABLES '
+        + 'pair through sql.table(), never from input, and the patterns are bound. Written 2026-12-26.',
+    'src/storage/providers/sqlite/repos/seller-names-erasure.ts:find':
+        'Account erasure finds the apps and drafts of others whose manifest names the erased person. The table is '
+        + 'typed as exactly apps | app_drafts and its time column comes from the same fixed pair, never from '
+        + 'input; the name is bound. Hidden and archived versions are read on purpose, because the name goes '
+        + 'from them too. Only the manifest\'s names are read, and they are not shown. Written 2026-12-26.',
+    'src/storage/providers/postgres-kysely/methods/seller-names-erasure.ts:eraseForkSourcesDb':
+        'The Postgres twin of the same search in the manifests: the table is one of the literal pair App and '
+        + 'AppDraft through sql.table(), never from input, and the names are bound. Written 2026-12-26.',
+    'src/storage/providers/sqlite/repos/rows-left.ts:groupsOf':
+        'The count of rows that older account erasures left, by account name. The table, column and time come '
+        + 'only from the fixed LEFT_ROW_PARTS list in storage/rows-left.ts, and the part a caller names is '
+        + 'looked up in that list. No deletedAt filter on purpose: an erasure takes deleted rows too. The answer '
+        + 'holds account names, counts and times, for the operator only. Written 2026-12-26.',
+    'src/storage/providers/postgres-kysely/methods/rows-left.ts:groupsOf':
+        'The Postgres twin of the same count: the table and the columns come from the fixed LEFT_ROW_PARTS list '
+        + 'through sql.table() and sql.ref(), never from input; deleted rows are included as in SQLite. '
+        + 'Written 2026-12-26.',
+    'src/storage/providers/sqlite/repos/rows-left.ts:rows':
+        'The count of rows that older account erasures left reads the event log one page of ids at a time. The '
+        + 'table comes only from the fixed EVENT_TABLES pair in storage/erased-seller-names.ts, never from '
+        + 'input, and the page cursor is bound. Written 2026-12-26.',
+    'src/storage/providers/postgres-kysely/methods/rows-left.ts:eventPageDb':
+        'The count of rows that older account erasures left reads the event log one page of ids at a time. '
+        + 'The table comes only from the fixed EVENT_TABLES pair in storage/erased-seller-names.ts (the event '
+        + 'log and its archive) through sql.table(), never from input, and the page cursor is bound. Neither '
+        + 'table has a deletedAt column. The answer holds account names, counts and times, for the operator '
+        + 'only. Written 2026-12-26.',
     'src/storage/providers/sqlite/repos/eco-app-erasure.ts:lookup':
         'Account erasure finds the ecosystem apps the person removed earlier by where they are still named. '
         + 'The tables and columns come only from the fixed REMOVED_APP_COLUMNS list in '
