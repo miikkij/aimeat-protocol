@@ -6,7 +6,7 @@
  *   61a, coherence C4). The write after a run read the run count, added one and wrote the number back,
  *   so two node processes on one database that ran the same schedule at once (a "Run now" beside its
  *   cron fire) stored 1, and a schedule with a run limit ran once more than its limit later. The count
- *   is now one increment in the database (storage countScheduledRun), and the run limit is decided on
+ *   is now one increment in the database (storage incrementScheduledRunCount), and the run limit is decided on
  *   the count it answers. The use kept: one run counts one, a failed run counts nothing, and the limit
  *   turns the schedule off. On SQLite and, when DATABASE_URL is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/schedule-run-count-two-processes.test.ts

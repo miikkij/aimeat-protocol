@@ -8,8 +8,10 @@
  * @structure scheduleMethods
  * @usage Object.assign(SqliteStorage.prototype, scheduleMethods) in ../index.ts
  * @version-history
- *   2026-12-25 — countScheduledRun: runCount + 1 in one UPDATE (security review portion 61a, coherence C4).
- *     deleteExecutionLogsOfJob, for the erasure (coherence Q2).
+ *   2026-12-25 — incrementScheduledRunCount: runCount + 1 in one UPDATE (security review portion 61a, coherence C4).
+ *     deleteExecutionLogsOfJob, for the erasure (coherence Q2). The increment's name starts with a
+ *     write's verb: a name the write guard reads as a read (count…) would not wait for an open
+ *     transaction (transaction-guard.ts READ_VERB).
  *   2026-12-25 — listExecutionLogs pages as the PostgreSQL twin does (100 by default, limit 0 reads none),
  *     and an offset with no limit is no longer a syntax error (security review portion 61a).
  *   v1.1.0 — 2026-10-24 — updateScheduledJob writes only the columns it is given, as the Postgres twin
@@ -131,7 +133,7 @@ export const scheduleMethods = {
   },
 
   /** One UPDATE with the increment in it, so a count written by another process is added to. */
-  async countScheduledRun(this: SqliteStorage, id: string): Promise<number | null> {
+  async incrementScheduledRunCount(this: SqliteStorage, id: string): Promise<number | null> {
     const row = this.db.prepare('UPDATE scheduled_jobs SET runCount = COALESCE(runCount, 0) + 1 WHERE id = ? RETURNING runCount')
       .get(id) as { runCount: number } | undefined;
     return row ? Number(row.runCount) : null;

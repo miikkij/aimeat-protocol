@@ -9,7 +9,7 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
- *   2026-12-25 — A successful run is counted by one increment in the database (storage countScheduledRun),
+ *   2026-12-25 — A successful run is counted by one increment in the database (storage incrementScheduledRunCount),
  *     and max_runs is decided on the count it answers, so two processes that run one schedule at once
  *     both count (security review portion 61a, coherence C4). A run-log row of an account's schedule is
  *     stored only while the account stands (accountsNow), so a run that ends during the erasure writes
@@ -666,7 +666,7 @@ export class Scheduler {
       // count read before the run and written back lost the run of another process that ran the job
       // at the same moment (security review portion 61a, coherence C4). A job with no row keeps its
       // count in this process.
-      const counted = await this.storage.countScheduledRun(job.id)
+      const counted = await this.storage.incrementScheduledRunCount(job.id)
         .catch(err => { logger.warn('Scheduler could not count a run', { jobId: job.id, error: String(err) }); return null; });
       newRunCount = counted ?? (job.runCount ?? 0) + 1;
       noteSuccess(this.failureStreaks, job.id);

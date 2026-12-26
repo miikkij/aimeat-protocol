@@ -6,7 +6,7 @@
  *   cron scheduler + the agents-card next-run + execution history. Translated 1:1 from the Prisma
  *   implementation. Replaces the listScheduledJobs startup-compat placeholder.
  * @version-history
- *   2026-12-25 — countScheduledRun: runCount + 1 in one UPDATE (security review portion 61a, coherence C4).
+ *   2026-12-25 — incrementScheduledRunCount: runCount + 1 in one UPDATE (security review portion 61a, coherence C4).
  *     deleteExecutionLogsOfJob, for the erasure (coherence Q2).
  *   v1.2.0 — 2026-10-05 — createdByApp (migration 0094): the app grant that made a schedule, so it
  *     fires as that app and stops when the grant goes (secaudit 2026-10, AI-2).
@@ -105,7 +105,7 @@ export const scheduleMethods = {
     return Number(r.numUpdatedRows ?? 0) === 1;
   },
   /** One UPDATE with the increment in it: the row lock makes a second process add to the first one's count. */
-  async countScheduledRun(this: PostgresKyselyStorage, id: string): Promise<number | null> {
+  async incrementScheduledRunCount(this: PostgresKyselyStorage, id: string): Promise<number | null> {
     const row = await this.db.updateTable('ScheduledJob').set(eb => ({ runCount: eb('runCount', '+', 1) }))
       .where('id', '=', id).returning('runCount').executeTakeFirst();
     return row ? Number(row.runCount) : null;
