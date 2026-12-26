@@ -14,11 +14,14 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { loadConfig } from '../../src/config.js';
 import { registerCompanyTools } from '../../src/mcp/companies.js';
-import { createCompany, updateCompany, type NewCompanyInput } from '../../src/services/company/company-service.js';
+import type { NewCompanyInput } from '../../src/models/company-schemas.js';
+import { createCompany as create, updateCompany } from '../../src/services/company/company-service.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const NODE = 'n1';
 const OWNER = `alice@${NODE}`;
+/** A company with only the details a test names, as a route passes on what the caller sent. */
+const createCompany = (s: Storage, owner: string, input: Partial<NewCompanyInput>) => create(s, owner, input as NewCompanyInput);
 const open: SqliteStorage[] = [];
 const store = async (): Promise<Storage> => {
   const s = new SqliteStorage(':memory:');

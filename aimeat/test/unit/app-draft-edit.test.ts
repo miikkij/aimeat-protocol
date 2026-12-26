@@ -192,9 +192,9 @@ describe('replaceInAppDraft', () => {
       const out = must(await replaceInAppDraft(storage, config, {
         ...scope(), filename: APP, oldString: 'HERE', newString: code, replaceAll,
       }), 'replace');
-      expect(out.replacements).toBe(1);
+      expect(out).toMatchObject({ replacements: 1 });
       expect(await draftText(storage)).toBe(`before ${code} after`);
-      storage.close?.();
+      (storage as unknown as { close?: () => void }).close?.();
     }
   });
 

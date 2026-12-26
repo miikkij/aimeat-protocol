@@ -47,7 +47,7 @@ let peer: PeerInfo;
 let files: FileEntry[];
 let audience: unknown;
 let page: (from: number, version: string) => Page;
-let bytesOf: (q: URLSearchParams) => Uint8Array;
+let bytesOf: (q: URLSearchParams) => Uint8Array<ArrayBuffer>;
 let asked: string[];
 let off: () => void;
 
@@ -78,7 +78,7 @@ beforeEach(async () => {
     const u = new URL(r.path, 'http://home.invalid');
     if (u.pathname === FOLDERS_PATH) return json({ folders: [card()] });
     if (u.pathname.endsWith('/files')) return json(page(Number(u.searchParams.get('from')), u.searchParams.get('version') ?? ''));
-    return new Response(bytesOf(u.searchParams) as BodyInit);
+    return new Response(bytesOf(u.searchParams));
   });
 });
 afterEach(() => { off(); st.close(); vi.useRealTimers(); });

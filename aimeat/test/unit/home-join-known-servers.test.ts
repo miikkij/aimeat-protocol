@@ -92,7 +92,7 @@ describe('a home computer and the servers this AIMEAT had before', () => {
     const keys = await generateKeyPair();
     const first = await join('carols-laptop', keys);
     expect(first).toMatchObject({ ok: true, status: 201 });
-    const id = (first as { data: { computer: { id: string } } }).data.computer.id;
+    const id = (first as unknown as { data: { computer: { id: string } } }).data.computer.id;
     expect(await removeHomeComputer({ config, storage: st, peers }, carol, id)).toMatchObject({ ok: true });
     expect(await join('carols-laptop', keys)).toMatchObject({ ok: true, status: 201 });
     expect(await join('carols-laptop', keys)).toMatchObject({ ok: true });
@@ -101,7 +101,7 @@ describe('a home computer and the servers this AIMEAT had before', () => {
   it('joins again when a heartbeat cycle finished the removal, and a server the operator ended does not', async () => {
     const keys = await generateKeyPair();
     const first = await join('carols-laptop', keys);
-    const id = (first as { data: { computer: { id: string } } }).data.computer.id;
+    const id = (first as unknown as { data: { computer: { id: string } } }).data.computer.id;
     // The last step of the removal fails once, so the peer stays listed and leaving.
     const real = st.deleteFederationPeer.bind(st);
     st.deleteFederationPeer = async () => { st.deleteFederationPeer = real; throw new Error('database is locked'); };

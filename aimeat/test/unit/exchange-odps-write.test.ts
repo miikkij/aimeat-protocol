@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-09-13 — Initial (appdev pitfall usageterms-note-caps-at-156-not-255, turned into a refusal).
  */
 import { describe, it, expect } from 'vitest';
-import { odpsWriteRefusal, extensionOdpsKey } from '../../src/services/exchange/odps-write.js';
+import { odpsWriteRefusal, extensionOdpsKey, type OdpsTooLongField } from '../../src/services/exchange/odps-write.js';
 import { ODPS_TEXT_LIMITS } from '../../src/services/exchange/odps.js';
 
 const KEY = 'apps.shop.html.tools';
@@ -76,7 +76,7 @@ describe('an app-tool manifest', () => {
   it('names each field the owner wrote into a shared ODPS field, with the room the other one leaves', () => {
     const both = tool({ usageTerms: { ...TERMS, note: 'n'.repeat(100) }, odps: { license: { restrictions: 'r'.repeat(100) } } });
     const fields = odpsWriteRefusal(KEY, manifest([both]), undefined)!.details.fields;
-    expect(fields.map(f => [f.source_field, f.length, f.room])).toEqual([
+    expect((fields as OdpsTooLongField[]).map(f => [f.source_field, f.length, f.room])).toEqual([
       ['tools[find].usageTerms.note', 300, 55],
       ['tools[find].odps.license.restrictions', 300, 55],
     ]);
@@ -153,7 +153,7 @@ describe('every capped ODPS field a provider can fill is refused under its own n
           ? { odps: { dataHolder: { legalName: 'Oy', ...(nested.dataHolder as object) } } } : null;
         const over = head === 'usageTerms' ? { usageTerms: { ...TERMS, ...nested } } : legal ?? { [head!]: nested };
         const fields = odpsWriteRefusal(KEY, manifest([tool(over)]), undefined)?.details.fields ?? [];
-        expect(fields.map(f => [f.source_field, f.odps_field.replace('.en.', '.*.')])).toContainEqual([`tools[find].${field}`, limit.path]);
+        expect((fields as OdpsTooLongField[]).map(f => [f.source_field, f.odps_field.replace('.en.', '.*.')])).toContainEqual([`tools[find].${field}`, limit.path]);
       });
     }
   }

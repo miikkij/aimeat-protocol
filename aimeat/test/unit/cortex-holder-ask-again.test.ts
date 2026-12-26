@@ -11,6 +11,7 @@
  *   second one · asked less than a day ago → not asked again
  * @usage pnpm exec vitest run test/unit/cortex-holder-ask-again.test.ts
  * @version-history
+ *   2026-12-26 — An answer and a new question at the same moment (security review portion 76).
  *   v1.0.1 — 2026-12-22 — The request record is read where it is stored now, in the account's service
  *     namespace (services/publish-requests/records.ts); no assertion changed.
  *   v1.0.0 — 2026-10-30 — Initial (secaudit2026oct26 round 8c).
@@ -21,6 +22,8 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, CortexExtensionRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { heldForRequest, askAgainIfDue, HOLDER_CHANGE_KEY, type CortexHolderChange } from '../../src/services/cortex/holder-change.js';
+import { callerFromAuth } from '../../src/services/caller-context.js';
+import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
 import { readPublishRequest, settlePublishRequest } from '../../src/services/publish-requests/store.js';
 
 const SQLITE_PATH = `./test/.cortex-holder-ask-${process.pid}.db`;
@@ -60,6 +63,9 @@ async function heldSetup(): Promise<{ name: string; owner: string; app: string }
     });
     return { name, owner, app };
 }
+
+/** The app owner, signed in, as the decision route sees them. */
+const viewerOf = (owner: string) => ({ caller: callerFromAuth({ sub: owner, owner, roles: ['owner'], scopes: ['*'] }, NODE, storage) });
 
 const readChange = async (name: string) =>
     (await storage.getMemory(`system@${NODE}`, HOLDER_CHANGE_KEY(name)))!.value as unknown as CortexHolderChange;
@@ -128,4 +134,24 @@ describe('an app held from a cortex\'s new holder', () => {
         await loadFromApp(fresh.name, fresh.app);
         expect((await readChange(fresh.name)).owners[fresh.owner].request_id).toBe(id);
     });
+
+    it('an owner who allows an earlier question while a new one is filed: both end, and the answer stays', async () => {
+        const { name, owner, app } = await heldSetup();
+        await askAgainIfDue({ storage, config }, name, owner);
+        const row = (await storage.getMemory(`system@${NODE}`, HOLDER_CHANGE_KEY(name)))!;
+        const change = row.value as unknown as CortexHolderChange;
+        const first = change.owners[owner].request_id!;
+        // The first question still waits as an earlier one, and the next load files a new one.
+        change.owners[owner] = { apps: [app], request_id: null, earlier: [first], allowed: false };
+        await storage.setMemory({ ...row, value: change as unknown as Record<string, unknown>, version: row.version + 1 });
+
+        const both = Promise.all([
+            askAgainIfDue({ storage, config }, name, owner),
+            decidePublishRequest({ storage, config }, viewerOf(owner), first, 'approve'),
+        ]);
+        const [, decided] = await Promise.race([both, new Promise<never>((_, no) => setTimeout(() => no(new Error('the two queues wait for each other')), 8_000))]);
+        expect(decided).toMatchObject({ ok: true, decision: 'approve' });
+        expect((await readChange(name)).owners[owner].allowed, 'the answer is not written over').toBe(true);
+        expect(await loadFromApp(name, app), 'the app loads the library').toBe(false);
+    }, 20_000);
 });

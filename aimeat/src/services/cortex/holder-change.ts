@@ -49,6 +49,8 @@
  *   await noteCortexHolderChange({ storage, config }, record, caller.gaii);   // before settleReclaimed
  *   if (await heldForRequest({ storage, config }, found.name, req)) return 404;
  * @version-history
+ *   2026-12-26 — An owner's answer no longer waits for this module's queue, which files into the owner's
+ *     publish queue: the two could wait for each other for good (security review portion 76).
  *   2026-12-26 — moveAppInHolderChanges: a held app that moves to another owner stays held, and the new
  *     owner is asked. An answer is written into the record as it stands (security review portion 76).
  *   2026-12-25 — appRefOfRequest moved to services/app/request-app.ts, which the component names read too.
@@ -261,25 +263,29 @@ export async function askAgainIfDue(deps: Deps, name: string, owner: string, now
             change.since = live.installedAt;
             await fileOwnerAsk(deps, change, owner, ask);
             // An app that moved while the question was filed changed the list it names: the next load asks again.
+            // An owner who allowed it meanwhile has answered: that answer stays.
             await writeAsk(deps, name, owner, (cur, now) =>
-                (cur.holder === change.holder && now.apps.join(',') === ask.apps.join(',') ? { ask, since: change.since } : null));
+                (cur.holder === change.holder && !now.allowed && now.apps.join(',') === ask.apps.join(',') ? { ask, since: change.since } : null));
         });
     } catch (err) {
         logger.warn('cortex holder change: the question could not be asked again', { cortex: name, owner, error: String(err) });
     }
 }
 
-/** The owner allowed it: their apps load the new holder's library. False when the request no longer fits. */
+/**
+ * The owner allowed it: their apps load the new holder's library. False when the request no longer fits.
+ * It runs inside the owner's publish queue, and a question is filed into that queue from inside this
+ * module's: waiting for this module's queue here would leave both waiting for each other for good. The
+ * write is a conditional one, so it needs no queue.
+ */
 export async function allowHolderChange(deps: Deps, name: string, holder: string, owner: string, requestId: string): Promise<boolean> {
-    return serialByKey(`cortex-holder:${name}`, async () => {
-        const allowed = await writeAsk(deps, name, owner, (cur, ask) => {
-            if (cur.holder !== holder) return null;
-            if (ask.request_id !== requestId && !(ask.earlier ?? []).includes(requestId)) return null;
-            return { ask: { ...ask, allowed: true } };
-        });
-        if (allowed) emitChange('cortex');
-        return allowed;
+    const allowed = await writeAsk(deps, name, owner, (cur, ask) => {
+        if (cur.holder !== holder) return null;
+        if (ask.request_id !== requestId && !(ask.earlier ?? []).includes(requestId)) return null;
+        return { ask: { ...ask, allowed: true } };
     });
+    if (allowed) emitChange('cortex');
+    return allowed;
 }
 
 /**

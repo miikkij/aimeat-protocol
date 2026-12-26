@@ -63,7 +63,7 @@ async function storedPackage(name: string, address: string): Promise<PackageReco
 async function laterVersion(pkg: PackageRecord, address: string, version: string): Promise<PackageRecord> {
   const at = new Date(Date.parse(pkg.createdAt) + 60_000).toISOString();
   return storage.createPackage({
-    ...pkg, id: randomUUID(), version: await nextPackageVersion(storage, pkg.packageGroupId), createdAt: at, publishedAt: at,
+    ...pkg, id: randomUUID(), version: await nextPackageVersion(storage, pkg.packageGroupId), createdAt: at,
     components: pkg.components.map(c => ({ ...c, content: content(address, version) })),
   });
 }

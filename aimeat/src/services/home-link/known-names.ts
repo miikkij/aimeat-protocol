@@ -85,6 +85,8 @@ export async function nameHeldHere(
     if ((await storage.listOwnersManagedBy(MANAGER + id, { limit: 1 })).length) return 'accounts';
   }
   if ((await storage.countOpenOwnersByManager(MANAGER)).some(r => same(r.managedBy.slice(MANAGER.length)))) return 'accounts';
-  const known = [config.nodeId, ...peers.keys(), ...(await storage.listFederationPeers()).map(p => p.nodeId), ...(await listPendingPeers(storage)).map(p => p.nodeId)];
-  return known.some(id => id !== nodeId && same(id)) ? 'variant' : null;
+  const known = [config.nodeId, ...peers.keys(), ...(await listPendingPeers(storage)).map(p => p.nodeId)];
+  if (known.some(id => id !== nodeId && same(id))) return 'variant';
+  // The map holds the stored peers (peer-reload.ts). One that another process added a moment ago is read by its usual spelling.
+  return fold(nodeId) !== nodeId && await storage.getFederationPeer(fold(nodeId)) ? 'variant' : null;
 }

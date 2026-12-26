@@ -52,7 +52,7 @@ describe('a stored hook binding the start cannot read', () => {
     const errors = vi.spyOn(logger, 'error');
     const node = await start({ 'hooks.pre_owner_registration': raw });
     expect((await judge(node)).allowed).toBe(false);
-    expect(errors.mock.calls.some(([line, more]) => /hook binding/.test(String(line)) && JSON.stringify(more).includes('pre_owner_registration'))).toBe(true);
+    expect((errors.mock.calls as unknown[][]).some(([line, more]) => /hook binding/.test(String(line)) && JSON.stringify(more).includes('pre_owner_registration'))).toBe(true);
     expect((await buildHooksOverview(node.config, node.storage)).failing).toEqual(['pre_owner_registration']);
   });
 

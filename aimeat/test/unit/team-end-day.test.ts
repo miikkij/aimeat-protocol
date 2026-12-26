@@ -291,7 +291,7 @@ describe.each(names)('the last day of a temporary member (%s)', (backend) => {
     const { id } = await newTeam(s, p, [{ email: address(p), until: day(3) }]);
     const [first] = await s.listInvitationsByOrganism(id, { status: 'pending' });
     await cancelEmailInvitation(s, { organismId: id, invitationId: first.id });
-    await createEmailInvitation(s, config, { organism: (await s.getOrganism(id))!, inviterGhii: p.bob, email: address(p), orgRole: 'member' });
+    await createEmailInvitation(s, config, { organism: (await s.getOrganism(id))!, inviterGhii: p.bob, email: address(p), orgRole: 'member', workspaces: [] });
     await sweepTeamEnds(s, config, at(5));
     expect(await s.listInvitationsByOrganism(id, { status: 'pending' })).toHaveLength(1);
     expect(await until(s, id)).toEqual({});
@@ -404,7 +404,7 @@ describe.each(names)('the last day of a temporary member (%s)', (backend) => {
     const s = storageOf(backend);
     const p = await people(s);
     const untied = (id: string) => updateTeamRecord(s, config, id, t => { delete t.untilFor; });
-    const invite = async (id: string) => createEmailInvitation(s, config, { organism: (await s.getOrganism(id))!, inviterGhii: p.bob, email: address(p), orgRole: 'member' });
+    const invite = async (id: string) => createEmailInvitation(s, config, { organism: (await s.getOrganism(id))!, inviterGhii: p.bob, email: address(p), orgRole: 'member', workspaces: [] });
     const withdraw = async (id: string) => { for (const i of await s.listInvitationsByOrganism(id, { status: 'pending' })) await cancelEmailInvitation(s, { organismId: id, invitationId: i.id }); };
     const open = async (id: string) => (await s.listInvitationsByOrganism(id, { status: 'pending' })).length;
     const [one, two, tied] = [await newTeam(s, p, [{ email: address(p), until: day(3) }]), await newTeam(s, p, [{ email: address(p), until: day(3) }]), await newTeam(s, p, [{ email: address(p), until: day(3) }])];

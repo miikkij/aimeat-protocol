@@ -94,7 +94,7 @@ describe('a lifetime that ends the record at once is refused, and the old value 
       await put(ALICE, null);
       for (const path of ['/v1/memory/bulk', '/v1/memory/import']) {
         const body = one({ ttl_hours });
-        body.entries.push({ key: `garden.${path.length}`, value: { n: 1 } });
+        body.entries.push({ key: `garden.${path.length}`, value: { kept: true } });
         const r = await send('POST', path, body);
         expect(r.data?.created, r.text).toBe(1);
         expect(r.data?.failed?.[0]).toMatchObject({ key: KEY });
