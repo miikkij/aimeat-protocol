@@ -39,6 +39,7 @@
  *   uncountPlatformFeeRecord
  * @usage await markPlatformFeeWritersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   2026-12-23 -- The fields the node adds for a refund, a test payment and the sale's total are the node's
  *     own (security review portion 43).
  *   v1.0.0 -- 2026-10-29 -- Initial (secaudit2026oct26 round 8c, routes/admin.ts:dashboard:any-namespace-platform-fee-records).
@@ -50,7 +51,7 @@ import { isValidGHII, localAccountName } from '../utils/gaii.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { logger } from '../utils/logger.js';
 import { claimOnceOnlyStep } from '../services/once-only-step.js';
-import { recordSecurityIncident, type IncidentEntry } from '../services/security-incident.js';
+import { recordRequiredIncident, type IncidentEntry } from '../services/security-incident.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
 import { flushWriteTallyBuffer } from '../services/data-map/write-tally-buffer.js';
 
@@ -163,7 +164,7 @@ export async function markPlatformFeeWritersOnce(storage: Storage, config: Aimea
     if (undecided.length) {
       const entries = undecided.slice(0, ENTRY_ROWS).map(entryOf);
       out.asked = entries.map(e => e.id);
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: PLATFORM_FEE_INCIDENT_TYPE,
         code: 'PLATFORM_FEE_WRITER_UNKNOWN',
         actorGhii: `system@${config.nodeId}`,

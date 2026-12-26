@@ -18,6 +18,7 @@
  * @structure FED16_SIGNIN_STEP_KEY · nameClosedSignInPeersOnce(storage, config, rows)
  * @usage await nameClosedSignInPeersOnce(storage, config, savedPeers);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.0.0 — 2026-11-24 — Initial (decision of 2026-11-24 in Lifecycle Central, Core FED-16).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -25,7 +26,7 @@ import type { FederationPeerRecord, Storage } from '../../storage/interface.js';
 import { LIVENESS_RECOVERABLE } from '../federation.js';
 import { coerceTier, tierCeiling } from './tiers.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident, securityOwner } from '../security-incident.js';
+import { recordRequiredIncident, securityOwner } from '../security-incident.js';
 import { logger } from '../../utils/logger.js';
 
 /** The record under `system@<nodeId>` that says the step has run. */
@@ -53,7 +54,7 @@ export async function nameClosedSignInPeersOnce(
       .sort();
     if (peers.length) {
       const shown = peers.slice(0, INCIDENT_ROWS).join(', ') + (peers.length > INCIDENT_ROWS ? ` and ${peers.length - INCIDENT_ROWS} more` : '');
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: 'federated_signin_closed',
         code: 'FEDERATED_SIGNIN_NEEDS_PERMISSION',
         actorGhii: securityOwner(config.nodeId),

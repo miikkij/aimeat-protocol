@@ -40,6 +40,7 @@
  *   keepOperatorOwnAddressesOnce(storage, config) · serveAtAppAddressOnly()
  * @usage await classifySubdomainSiteOriginsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.4.0 — 2026-10-28 — keepOperatorOwnAddressesOnce: a redirect and an operator's own app are kept as
  *     they are without a question (Jouni, 2026-10-28).
  *   v1.3.0 — 2026-10-27 — Each undecided address is an entry of the incident, decided with one press
@@ -56,7 +57,7 @@ import { isOperatorAccount } from '../../utils/operator-account.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import {
-  recordSecurityIncident, listSecurityIncidents, findSecurityIncident, saveSecurityIncident, deleteSecurityIncident,
+  recordRequiredIncident, listSecurityIncidents, findSecurityIncident, saveSecurityIncident, deleteSecurityIncident,
   type IncidentEntry, type SecurityIncidentValue,
 } from '../security-incident.js';
 import { classifySiteOrigin } from './site-origin.js';
@@ -134,7 +135,7 @@ export async function classifySubdomainSiteOriginsOnce(
     if (out.unclassified.length) {
       const shown = out.unclassified.slice(0, INCIDENT_ROWS).join(', ');
       const more = out.unclassified.length > INCIDENT_ROWS ? ` and ${out.unclassified.length - INCIDENT_ROWS} more (GET /v1/admin/subdomains lists them, origin null)` : '';
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE,
         code: 'SUBDOMAIN_ORIGIN_UNKNOWN',
         actorGhii: `system@${config.nodeId}`,

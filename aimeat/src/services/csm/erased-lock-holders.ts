@@ -40,6 +40,7 @@
  *   moveErasedLockHoldersOnce() · pseudonymiseLockEntry()
  * @usage await moveErasedLockHoldersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.1.0 — 2026-11-08 — An ecosystem app's `eco:<app>#name@<node>` names its account, so an erased
  *     account's app locks move too, as the round-14 erasure moves them (developer, 2026-11-08).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14b, item C).
@@ -50,7 +51,7 @@ import { localAccountOf, validateOwnerName } from '../../utils/gaii.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident, type IncidentEntry } from '../security-incident.js';
+import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ERASED_LOCK_HOLDERS_KEY = 'migrations.secaudit2026nov08.erased-lock-holders';
@@ -146,7 +147,7 @@ export async function moveErasedLockHoldersOnce(
       return entryOf(a.lock, a.account, a.registered, askedPseudonym.get(a.account)!);
     });
     if (entries.length) {
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: ERASED_LOCK_INCIDENT_TYPE,
         code: 'LOCKS_OLDER_THAN_HOLDER',
         actorGhii: `system@${config.nodeId}`,

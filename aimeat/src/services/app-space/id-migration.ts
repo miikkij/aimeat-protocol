@@ -27,6 +27,7 @@
  *   assignAppIdsOnce(storage, config)
  * @usage await assignAppIdsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   2026-12-22 — A revoked grant takes the app's push devices (app/grant-end.ts) (security review portion 32).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -36,7 +37,7 @@ import { endAppGrant } from '../app/grant-end.js';
 import { logger } from '../../utils/logger.js';
 import { newAppId } from '../../utils/app-id.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident } from '../security-incident.js';
+import { recordRequiredIncident } from '../security-incident.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const APP_ID_MIGRATION_KEY = 'migrations.2026-12-08.app-identity';
@@ -130,7 +131,7 @@ async function runStep(
     logger.info('Revoked a grant to an app that no longer exists', { grantId: g.grantId, app: g.app, owner: g.owner });
   }
   if (noFile.length) {
-    await recordSecurityIncident(storage, config, {
+    await recordRequiredIncident(storage, config, {
       type: EMPTY_APP_GRANTS_INCIDENT_TYPE,
       code: 'APP_GRANT_NAMES_NO_APP',
       actorGhii: `system@${config.nodeId}`,

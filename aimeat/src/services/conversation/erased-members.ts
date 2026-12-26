@@ -29,6 +29,7 @@
  *   clearErasedGroupMembersOnce() · removeReusedMember()
  * @usage await clearErasedGroupMembersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -39,7 +40,7 @@ import { withoutMembers } from '../../utils/conversation-members.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident, type IncidentEntry } from '../security-incident.js';
+import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ERASED_GROUP_MEMBERS_KEY = 'migrations.secaudit2026dec22.erased-group-members';
@@ -168,7 +169,7 @@ function entryOf(threadId: string, account: string, ghii: string, registered: nu
 }
 
 async function askOperator(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, entries: IncidentEntry[]): Promise<void> {
-  await recordSecurityIncident(storage, config, {
+  await recordRequiredIncident(storage, config, {
     type: ERASED_GROUP_MEMBERS_INCIDENT_TYPE,
     code: 'GROUP_MEMBER_NAME_REUSED',
     actorGhii: `system@${config.nodeId}`,

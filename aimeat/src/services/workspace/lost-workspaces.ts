@@ -34,6 +34,8 @@
  *   reportLostWorkspacesOnce · rebuildLostWorkspace (EntryActor)
  * @usage const lost = await findLostWorkspaces({ storage, config });
  * @version-history
+ *   2026-12-26 — An incident that could not be written is an error, so the start step does not finish and the
+ *     operator's check does not answer with the id of an incident that is not there (security review portion 59).
  *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
@@ -42,7 +44,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident, listSecurityIncidents, type IncidentEntry } from '../security-incident.js';
+import { recordRequiredIncident, listSecurityIncidents, type IncidentEntry } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord } from '../record-cas.js';
 import { validateMemoryWrite } from '../schema-validator.js';
@@ -186,7 +188,7 @@ export async function reportLostWorkspaces(deps: Deps, source: 'boot' | 'operato
   const fresh = workspaces.filter(w => w.rebuildable && !named.has(entryId(w)));
   if (!fresh.length) return { incident_id: null, workspaces };
   const cannot = workspaces.filter(w => !w.rebuildable).length;
-  const made = await recordSecurityIncident(storage, config, {
+  const made = await recordRequiredIncident(storage, config, {
     type: LOST_WORKSPACES_INCIDENT_TYPE,
     code: 'WORKSPACE_MANIFEST_LOST',
     actorGhii: `system@${config.nodeId}`,

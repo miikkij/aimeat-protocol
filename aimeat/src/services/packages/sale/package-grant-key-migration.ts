@@ -36,6 +36,7 @@
  *   bindPackageGrantKeysOnce()
  * @usage await bindPackageGrantKeysOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.0.1 — 2026-11-28 — The peers are read by the node ids the grants name (getFederationPeer), not
  *     as the whole peer table (secaudit2026nov26).
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26).
@@ -48,7 +49,7 @@ import { listPeerOrigins, listPendingPeers, pendingExpired, type PeerOrigin, typ
 import { listSellers } from './package-sellers.js';
 import { ed25519PublicKeyProblem } from '../../../auth/keypair.js';
 import { claimOnceOnlyStep } from '../../once-only-step.js';
-import { recordSecurityIncident } from '../../security-incident.js';
+import { recordRequiredIncident } from '../../security-incident.js';
 import { logger } from '../../../utils/logger.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
@@ -155,7 +156,7 @@ export async function bindPackageGrantKeysOnce(
     if (unbound.length) {
       const lines = unbound.slice(0, NAMED).map((u, i) => `${i + 1}. ${u.nodeId} for ${u.groupId}: ${u.reason}`);
       const more = unbound.length > NAMED ? `; and ${unbound.length - NAMED} more` : '';
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: PACKAGE_GRANT_KEYS_INCIDENT_TYPE,
         code: 'PACKAGE_GRANT_UNBOUND',
         actorGhii: `system@${config.nodeId}`,

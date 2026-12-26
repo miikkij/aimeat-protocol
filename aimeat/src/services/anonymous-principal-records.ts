@@ -35,6 +35,7 @@
  *   anonymousPrincipalRecords() · reportAnonymousPrincipalRecordsOnce() · clearAnonymousRecord()
  * @usage await reportAnonymousPrincipalRecordsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 -- The step does not finish when its incident could not be written (security review portion 59).
  *   v1.1.0 -- 2026-10-25 -- The incident carries one entry per record, and the operator clears the
  *     agent's webhook, tags and capabilities or deletes a skill or a data package from it
  *     (clearAnonymousRecord; secaudit2026oct22, developer decision 2026-10-25).
@@ -45,7 +46,7 @@ import type { Storage, AgentRecord } from '../storage/interface.js';
 import { ANONYMOUS_ACCOUNT } from '../auth/anonymous-principal.js';
 import { logger } from '../utils/logger.js';
 import { claimOnceOnlyStep } from './once-only-step.js';
-import { recordSecurityIncident, type IncidentEntry } from './security-incident.js';
+import { recordRequiredIncident, type IncidentEntry } from './security-incident.js';
 import { emitChange } from './event-bus.js';
 import { deleteSkill } from './skills.js';
 
@@ -127,7 +128,7 @@ export async function reportAnonymousPrincipalRecordsOnce(
     const found = await anonymousPrincipalRecords(storage, config.nodeId);
     if (found.length) {
       const list = found.map((r, i) => `${i + 1}. ${r.what} (${r.where})`).join('; ');
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: ANONYMOUS_RECORDS_INCIDENT_TYPE,
         code: 'ANONYMOUS_PRINCIPAL_WROTE_OUTSIDE',
         actorGhii: `system@${config.nodeId}`,

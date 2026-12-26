@@ -19,6 +19,7 @@
  * @structure APP_PARTIES_MOVED_KEY · APP_PARTY_MOVE_INCIDENT_TYPE · moveAppPartiesToTablesOnce
  * @usage await moveAppPartiesToTablesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   2026-12-25 — The records are read in pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-11-15 — Initial.
  */
@@ -27,7 +28,7 @@ import { APP_PARTY_SHARED } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident } from '../security-incident.js';
+import { recordRequiredIncident } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
 import { appKeySegment } from '../app/record-keys.js';
 import {
@@ -109,7 +110,7 @@ export async function moveAppPartiesToTablesOnce(
         }
 
         if (left.length) {
-            await recordSecurityIncident(storage, config, {
+            await recordRequiredIncident(storage, config, {
                 type: APP_PARTY_MOVE_INCIDENT_TYPE,
                 code: 'APP_PARTY_MOVE_LEFT',
                 actorGhii: `system@${config.nodeId}`,

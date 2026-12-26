@@ -35,6 +35,7 @@
  *   ROW_ADDRESS_INCIDENT_TYPE · moveRowLabelsOnce() · moveRowLabelsBeforeServing() · settleRowLabelsOnce()
  * @usage await moveRowLabelsBeforeServing(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The first pass does not finish when its incident could not be written (security review portion 59).
  *   v1.1.0 — 2026-12-23 — moveRowLabelsBeforeServing: a start waits for the process that runs the
  *     first pass, and an unfinished pass is an incident on the Security page (security review
  *     portion 51, F-fe85d26e6d).
@@ -45,7 +46,7 @@ import type { Storage, ContentLabelRow } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident } from '../security-incident.js';
+import { recordRequiredIncident, recordSecurityIncident } from '../security-incident.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { isRowBackedSpace } from '../workspace/meta.js';
 import type { ClassificationPolicy } from './defaults.js';
@@ -373,7 +374,7 @@ async function runFirstPass(deps: Deps): Promise<FirstPassResult> {
       return means.keys[0]!;
     });
     if (unclear) {
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: ROW_ADDRESS_INCIDENT_TYPE, code: 'ROW_LABEL_UNPLACED', actorGhii: `system@${config.nodeId}`, source: 'boot',
         detail: `${unclear} classifications of workspace rows were set before their row space got another name, and more than one row fits each of them, so they apply to no row. They are kept as they were. The organism's creator or an admin sees them in the classification list (GET /v1/classification/labels?level=organism&kind=row) and classifies the right rows again.`,
         params: { count: String(unclear) },

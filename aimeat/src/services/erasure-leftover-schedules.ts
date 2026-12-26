@@ -34,6 +34,7 @@
  *   reportErasureLeftoverSchedulesOnce() · deleteLeftoverSchedule()
  * @usage await reportErasureLeftoverSchedulesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 -- The step does not finish when its incident could not be written (security review portion 59).
  *   2026-12-23 -- A deleted schedule takes its held instruction along (schedule/forget.ts; security review portion 40, C7).
  *   2026-11-04 -- The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
@@ -44,7 +45,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, ScheduledJobRecord } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { claimOnceOnlyStep } from './once-only-step.js';
-import { recordSecurityIncident, type IncidentEntry } from './security-incident.js';
+import { recordRequiredIncident, type IncidentEntry } from './security-incident.js';
 import { nodeContext } from './node/context.js';
 import { emitChange } from './event-bus.js';
 import { forgetSchedule } from './schedule/forget.js';
@@ -106,7 +107,7 @@ export async function reportErasureLeftoverSchedulesOnce(
   try {
     const found = await erasureLeftoverSchedules(storage, config.nodeId);
     if (found.length) {
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: ERASURE_LEFTOVER_INCIDENT_TYPE,
         code: 'ERASURE_LEFT_SCHEDULES',
         actorGhii: `system@${config.nodeId}`,

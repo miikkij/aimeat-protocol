@@ -32,6 +32,7 @@
  * @structure KNOWLEDGE_LINK_OWNER_STEP_KEY · placeKnowledgeLinkOwnersOnce(storage, config)
  * @usage await placeKnowledgeLinkOwnersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v78 and v79).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -39,7 +40,7 @@ import type { Storage, MemoryLinkRecord } from '../../storage/interface.js';
 import { isSameOwner, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident, securityOwner } from '../security-incident.js';
+import { recordRequiredIncident, securityOwner } from '../security-incident.js';
 
 /** The record under `system@<nodeId>` that says the step has run. */
 export const KNOWLEDGE_LINK_OWNER_STEP_KEY = 'migrations.knowledge-link-owner';
@@ -111,7 +112,7 @@ export async function placeKnowledgeLinkOwnersOnce(
       const shown = undecided.slice(0, INCIDENT_ROWS)
         .map(r => `${r.source} -> ${r.target} (linked by ${r.linked_by}; held by ${r.holders.length ? r.holders.join(', ') : 'no namespace'})`);
       const more = undecided.length > INCIDENT_ROWS ? ` and ${undecided.length - INCIDENT_ROWS} more` : '';
-      const incident = await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: 'knowledge_link_owner',
         code: 'KNOWLEDGE_LINK_OWNER_UNPLACED',
         actorGhii: securityOwner(config.nodeId),
@@ -122,7 +123,7 @@ export async function placeKnowledgeLinkOwnersOnce(
           + 'They stay as they are and show only as incoming links of their target until the owner adds them again '
           + `with POST /v1/knowledge/:id/link. ${shown.join('; ')}${more}.`,
       });
-      out.recorded = incident.recorded ? undecided.length : 0;
+      out.recorded = undecided.length;
     }
     await claim.finish({ at, ...out });
     if (rows.length) logger.info('Knowledge links: rows written before the owner column placed', { ...out, undecided: undecided.length });

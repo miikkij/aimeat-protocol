@@ -23,13 +23,14 @@
  *   flagOrphanPeerApprovalsOnce(storage, config, peerIds)
  * @usage await flagOrphanPeerApprovalsOnce(storage, config, peers.keys());   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.0.0 — 2026-10-23 — Initial (secaudit2026oct22).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeeringRequestRecord } from '../../storage/types/organisms-federation.js';
 import { logger } from '../../utils/logger.js';
-import { recordSecurityIncident } from '../security-incident.js';
+import { recordRequiredIncident } from '../security-incident.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
@@ -64,7 +65,7 @@ export async function flagOrphanPeerApprovalsOnce(
     const orphans = await orphanPeerApprovals(storage, peerIds);
     if (orphans.length) {
       const list = orphans.map(r => `${r.fromNodeId} (request ${r.id}, ${r.status}, ${r.fromNodeUrl})`).join('; ');
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: 'federation_orphan_approvals',
         code: 'PEER_APPROVAL_WITHOUT_PEER',
         actorGhii: `system@${config.nodeId}`,

@@ -18,13 +18,15 @@
  *   (services/held-account-names.ts): each held name with its counts and the hook bindings that name
  *   its actions. Such an incident closes when every name is decided, so it cannot be resolved or
  *   deleted while a name is still open (CONFLICT).
- * @structure recordSecurityIncident(storage, config, input) · listSecurityIncidents · findSecurityIncident ·
- *   resolveSecurityIncident · deleteSecurityIncident · readIncidentFile · changeSecurityIncident ·
+ * @structure recordSecurityIncident(storage, config, input) · recordRequiredIncident(storage, config, input) ·
+ *   listSecurityIncidents · findSecurityIncident · resolveSecurityIncident · deleteSecurityIncident · readIncidentFile · changeSecurityIncident ·
  *   saveSecurityIncident · undecidedNames · undecidedCases · undecidedMessage · securityIncidentsOfType ·
  *   everySecurityIncident · hasIncidentFromSource · sweepIncidentFiles · SECURITY_INCIDENT_PREFIX /
  *   QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-26 -- recordRequiredIncident: throws when the incident could not be written, for the once-only
+ *     start steps, which recorded themselves as run with the question lost (security review portion 59).
  *   2026-12-25 -- 'pseudonymise' is offered for names in other people's records too (security review portion 59).
  *   2026-12-23 -- findSecurityIncident asks only for the node id, for services/peer/incidents.ts.
  *   2026-12-23 -- An incident whose account was erased while its file was being stored keeps neither the
@@ -370,6 +372,19 @@ export async function recordSecurityIncident(
   }
 
   return { id, quarantined: quarantineKey !== null, recorded };
+}
+
+/**
+ * recordSecurityIncident for a caller whose work is not done without the incident: it throws when the
+ * incident could not be written. A once-only start step uses it before it records itself as run
+ * (services/once-only-step.ts), so the next start finds the same rows and names them.
+ */
+export async function recordRequiredIncident(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, input: SecurityIncidentInput,
+): Promise<{ id: string; quarantined: boolean }> {
+  const { recorded, ...made } = await recordSecurityIncident(storage, config, input);
+  if (!recorded) throw new Error(`The incident ${input.code} could not be written to the Security page.`);
+  return made;
 }
 
 /** The account name of this node an identity belongs to, or null: a person's own, their agent's or their app's. */
