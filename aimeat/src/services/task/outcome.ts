@@ -26,6 +26,8 @@
  *   import { taskOutcome } from './outcome.js';
  *   const outcome = await taskOutcome(storage, task);   // null unless done/failed/declined
  * @version-history
+ *   2026-12-26 — `shared_with` names a place only while the task's owner is an active member of its
+ *     organism; otherwise it holds the ids (security review portion 79, lead 5).
  *   v1.2.1 — 2026-12-26 — The terminal event is looked for from the last page of events back (up to
  *     four pages), so a task with more than 50 events names its completion message (security review
  *     portion 70, note of unit u013).
@@ -37,7 +39,8 @@
  *     completed task-runner leaves its output where the caller cannot read it.
  */
 import type { Storage, AgentTaskRecord, AgentTaskEventRecord } from '../../storage/interface.js';
-import { placeNames } from '../agent/ties.js';
+import { activeOrganismsOf, placeNames } from '../agent/ties.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** What a finished task produced. Null while it is still running — an unfinished task has no
  *  outcome, and reporting an empty one would read as "finished with nothing". */
@@ -71,7 +74,11 @@ async function resultRecord(storage: Storage, task: AgentTaskRecord) {
     return (await storage.listMemory(task.agentGaii, { tags: [`task:${task.id}`] }))[0] ?? null;
 }
 
-/** Where a finished task's result is shared, with names; empty when it is not shared with a workspace. */
+/**
+ * Where a finished task's result is shared, with names; empty when it is not shared with a workspace. A
+ * place the owner is no longer an active member of is named by its ids: the sharing still holds, and the
+ * names are its members' to read (services/agent/ties.ts).
+ */
 async function sharedWith(storage: Storage, task: AgentTaskRecord): Promise<NonNullable<TaskOutcome['shared_with']>> {
     const rec = await resultRecord(storage, task);
     if (!rec || rec.visibility !== 'workspace' || !rec.workspaceRef) return [];
@@ -79,7 +86,8 @@ async function sharedWith(storage: Storage, task: AgentTaskRecord): Promise<NonN
         const slash = ref.indexOf('/');
         return { organism_id: ref.slice(0, slash), workspace_id: ref.slice(slash + 1) };
     }).filter(r => r.organism_id && r.workspace_id);
-    const names = await placeNames(storage, refs);
+    const memberOf = await activeOrganismsOf(storage, localAccountName(task.ownerGaii));
+    const names = await placeNames(storage, refs.filter(r => memberOf.has(r.organism_id)));
     return refs.map(r => ({
         ...r,
         organism_name: names.org.get(r.organism_id) ?? r.organism_id,

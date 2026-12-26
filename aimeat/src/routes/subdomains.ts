@@ -15,6 +15,8 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-26 — The company of an erased account is not found at its address (services/company/served.ts,
+ *     security review portion 79, lead 1).
  *   2026-12-26 — An app only its owner opens is private to the content label, as an app behind a code is.
  *   2026-12-26 — Copy protection is awaited: an app's scripts are obfuscated outside this thread.
  *   2026-12-25 — ?format=md names the reader's address, whose share of the extension run slots its run takes.
@@ -214,6 +216,7 @@ import { applyAppProtection, hasAnyProtection } from '../utils/app-protect.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import { error } from '../middleware/envelope.js';
 import { sendNotFound } from '../middleware/not-found-page.js';
+import { companyAtAddress } from '../services/company/served.js';
 import { readCompanyPortfolioPage } from '../services/company/company-portfolio.js';
 import { registerCompanyOriginDocs } from './company/public.js';
 import {
@@ -600,7 +603,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
         sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'Unknown company address', undefined, undefined, []));
       if (RESERVED_SUBDOMAINS.has(sub) || !SUBDOMAIN_RE.test(sub)) return companyNotFound();
       const company = await storage.getCompanyBySlug(sub);
-      if (!company || company.status !== 'active') return companyNotFound();
+      if (!companyAtAddress(company)) return companyNotFound();
       // Who may open the front page, whatever it serves (routes/page-open.ts). 'none' stays the 404 below.
       if (company.frontPage.kind !== 'none'
         && await pageOriginRefused(req, res, config, { kind: 'company', id: company.id }, company.frontPageAccess, companyNotFound)) return;

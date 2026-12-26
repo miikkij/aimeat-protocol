@@ -32,6 +32,7 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-26 — The help questions are read unmarked: this list marks its own rows.
  *   2026-12-26 — An agent reads the waiting tasks of the person's other agents only when it may read
  *     those agents' task lists; otherwise its own, and `withheld` names the kind. Questions, join
  *     requests, invitations and ordered tasks that another account wrote carry their content risk marks
@@ -403,7 +404,8 @@ const helpQuestions: WaitingSource = {
     kind: 'help_question',
     readable: c => c.has(HELP_ANSWER_SCOPE) || c.has(HELP_ASK_SCOPE),
     async read(deps, caller) {
-        const got = await listInbox(deps, caller);
+        // Unmarked: the rows made of these carry their own marks (withOutsideRisk below).
+        const got = await listInbox(deps, caller, { marks: false });
         // Switched off on this node, or for members only and the person is in no organism: nothing waits.
         if (!got.ok) return [];
         type Asked = { question_id: string; conversation_id: string; subject: string; question: string; asker: string; asker_name?: string; my_outcome: string; state: string; routed_at: string };

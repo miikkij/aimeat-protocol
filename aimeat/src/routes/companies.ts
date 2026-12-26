@@ -14,6 +14,8 @@
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
  *   2026-12-26 — An IBAN written with spaces is taken when the number itself fits.
+ *   2026-12-26 — The page of an erased account's company opens for nobody, as its address does (security
+ *     review portion 79, lead 1).
  *   2026-12-24 — Deleting a company removes its switch for showing the signatories.
  *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
  *     company in seven days (security review portion 52, F-ff371686bb).
@@ -93,6 +95,7 @@ import { listSendableCompanies } from '../services/outbound/company-sender-acces
 import {
   getCompanyPortfolio, deleteCompanyPortfolio,
 } from '../services/company/company-portfolio.js';
+import { companyAtAddress } from '../services/company/served.js';
 import { COMPANY_PAGE_WRITERS_PREFIX } from '../services/company/company-page-key.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { resolveIdentity, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
@@ -445,7 +448,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
    */
   router.post('/v1/companies/:id/open', requireAuth(), requireRole('owner'), async (req, res) => {
     const company = await storage.getCompany(req.params.id as string);
-    if (!company || company.status !== 'active' || company.frontPage.kind === 'none') {
+    if (!companyAtAddress(company) || company.frontPage.kind === 'none') {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No page here.'));
       return;
     }

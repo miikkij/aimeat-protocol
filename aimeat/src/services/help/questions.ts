@@ -16,6 +16,8 @@
  *   where any helper can take it; taking it sends it to them as an ordinary question.
  * @structure findHelp · askQuestion · takeFromBoard · listInbox · threadView · questionView
  * @version-history
+ *   2026-12-26 — A question, an answer and a kept answer that another account wrote carry their content
+ *     risk marks for an AI reader (risk.ts; security review portion 79, lead 6).
  *   v1.1.0 — 2026-12-12 — askQuestion counts one member's questions in 24 hours against help.ask_per_day
  *     and answers 429 ASK_LIMIT past it, before anything is written (unit review 2026-12-10, F-9b33ff16f1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -30,6 +32,7 @@ import { findCandidates } from './routing.js';
 import { sendQuestion } from './delivery.js';
 import { emitHelpChange, runHelpHook } from './events.js';
 import { noteUnmatched } from './report.js';
+import { withAnswerRisk, withInboxRisk, withKeptRisk, withQuestionRisk, type QuestionWords } from './risk.js';
 import {
   addDays, cleanTopics, newQuestionId, refuse, text, topicsMatch, normalizeTopic,
   MAX_ATTACHMENTS, MAX_HELPERS_AT_ONCE, MAX_QUESTION, MAX_SUBJECT, MAX_TRIED,
@@ -69,7 +72,7 @@ async function namesOf(deps: HelpDeps, ghiis: string[]): Promise<Map<string, str
 }
 
 /** Kept answers that match the words, best first: confirmed ones before stale ones. */
-async function keptAnswers(deps: HelpDeps, words: string, topics: string[]) {
+async function keptAnswers(deps: HelpDeps, caller: CallerContext, words: string, topics: string[]) {
   const kept = await deps.storage.listHelpQuestions({ saved: true, states: ['solved'], limit: 1000 });
   const terms = normalizeTopic(words).split(' ').filter(w => w.length > 2);
   const scored = kept.map(q => {
@@ -81,11 +84,11 @@ async function keptAnswers(deps: HelpDeps, words: string, topics: string[]) {
   scored.sort((a, b) => (Number(a.q.stale) - Number(b.q.stale)) || (b.score - a.score));
   const top = scored.slice(0, 5);
   const names = await namesOf(deps, top.map(s => s.q.answeredBy ?? '').filter(Boolean));
-  return top.map(({ q }) => ({
+  return withKeptRisk(deps, caller, top.map(({ q }) => ({ askedBy: q.ownerGhii, row: {
     id: q.id, subject: q.subject, question: q.question, answer: q.answer, topics: q.topics,
     answered_by: q.answeredBy, answered_by_name: q.answeredBy ? names.get(q.answeredBy) ?? null : null,
     confirmed_at: q.savedConfirmedAt, stale: q.stale,
-  }));
+  } })));
 }
 
 /** Kept answers and the helpers who could answer. Reads only what helpers chose to show. */
@@ -102,7 +105,7 @@ export async function findHelp(deps: HelpDeps, caller: CallerContext, body: Reco
   const words = text(body.question, MAX_QUESTION) || text(body.query, MAX_QUESTION);
   const topics = cleanTopics(body.topics);
   if (!words && topics.length === 0) return refuse(400, 'INVALID_INPUT', 'Give the question or some topics to look for.');
-  const kept = await keptAnswers(deps, words, topics);
+  const kept = await keptAnswers(deps, caller, words, topics);
   const candidates = await findCandidates(deps, { askerGhii: caller.ownerGhii, topics, text: words, exclude: new Set() });
   return {
     ok: true,
@@ -252,9 +255,10 @@ export async function takeFromBoard(deps: HelpDeps, caller: CallerContext, id: s
 
 /**
  * The caller's side of the feature in one read: questions sent to them (with any draft their AI
- * wrote), their own questions, and the shared list when they are a helper.
+ * wrote), their own questions, and the shared list when they are a helper. `marks: false` is for a
+ * reader inside the node that marks the rows it makes of these itself (services/home/waiting.ts).
  */
-export async function listInbox(deps: HelpDeps, caller: CallerContext, opts: { include_closed?: boolean } = {}): Promise<HelpResult<{
+export async function listInbox(deps: HelpDeps, caller: CallerContext, opts: { include_closed?: boolean; marks?: false } = {}): Promise<HelpResult<{
   me: HelpParticipantRecord; asked_of_me: unknown[]; mine: unknown[]; board: unknown[];
 }>> {
   const off = await participationRefusal(deps, caller);
@@ -264,7 +268,7 @@ export async function listInbox(deps: HelpDeps, caller: CallerContext, opts: { i
   }
   const me = caller.ownerGhii;
   const routes = await deps.storage.listHelpRoutesForHelper(me, { limit: 200 });
-  const asked: unknown[] = [];
+  const asked: Array<QuestionWords & { asker: string; asker_name?: string }> = [];
   const askerIds: string[] = [];
   for (const r of routes) {
     const q = await deps.storage.getHelpQuestion(r.questionId);
@@ -272,15 +276,16 @@ export async function listInbox(deps: HelpDeps, caller: CallerContext, opts: { i
     const open = r.outcome === 'pending' && q.state === 'open';
     if (!opts.include_closed && !open && r.outcome !== 'answered') continue;
     askerIds.push(q.ownerGhii);
-    asked.push({
+    const row = {
       question_id: q.id, conversation_id: r.conversationId, subject: q.subject, question: q.question, tried: q.tried,
       topics: q.topics, asker: q.ownerGhii, state: q.state, my_outcome: r.outcome, routed_at: r.routedAt,
       deadline: q.deadline, draft: r.draft ? { answer: r.draft.answer, at: r.draft.at } : null,
       my_answer: r.answer || null, solved_by_me: q.state === 'solved' && q.answeredBy === me,
-    });
+    };
+    asked.push(row);
   }
   const mineQ = await deps.storage.listHelpQuestionsByOwner(me, { limit: 100 });
-  const mine: unknown[] = [];
+  const mine: Array<ReturnType<typeof questionView>> = [];
   const helperIds: string[] = [];
   const routesByQ = new Map<string, HelpRouteRecord[]>();
   for (const q of mineQ) {
@@ -290,10 +295,10 @@ export async function listInbox(deps: HelpDeps, caller: CallerContext, opts: { i
     helperIds.push(...rs.map(r => r.helperGhii));
   }
   const names = await namesOf(deps, [...askerIds, ...helperIds]);
-  for (const a of asked as Array<{ asker: string; asker_name?: string }>) a.asker_name = names.get(a.asker) ?? localAccountName(a.asker);
+  for (const a of asked) a.asker_name = names.get(a.asker) ?? localAccountName(a.asker);
   for (const q of mineQ) if (routesByQ.has(q.id)) mine.push(questionView(q, routesByQ.get(q.id)!, names));
 
-  let board: unknown[] = [];
+  let board: QuestionWords[] = [];
   const p = effectiveParticipant(deps, me, await deps.storage.getHelpParticipant(me));
   if (deps.config.helpBoardEnabled && p.helper) {
     const open = await deps.storage.listHelpQuestions({ audience: 'board', states: ['open'], limit: 100 });
@@ -302,7 +307,8 @@ export async function listInbox(deps: HelpDeps, caller: CallerContext, opts: { i
       fits_me: q.topics.some(t => p.topics.some(x => topicsMatch(t, x))),
     }));
   }
-  return { ok: true, data: { me: p, asked_of_me: asked, mine, board } };
+  const lists = { asked_of_me: asked, mine, board };
+  return { ok: true, data: { me: p, ...(opts.marks === false ? lists : await withInboxRisk(deps, caller, lists)) } };
 }
 
 /**
@@ -323,7 +329,7 @@ export async function threadView(deps: HelpDeps, caller: CallerContext, conversa
     const names = await namesOf(deps, [q.ownerGhii]);
     return {
       ok: true,
-      data: {
+      data: await withQuestionRisk(deps, caller, {
         role: 'helper', question_id: q.id, subject: q.subject, question: q.question, tried: q.tried, topics: q.topics,
         attachments: q.attachments.map(a => ({ name: a.name ?? null, kind: a.kind })),
         asker: q.ownerGhii, asker_name: names.get(q.ownerGhii) ?? null, state: q.state, my_outcome: route.outcome,
@@ -331,14 +337,14 @@ export async function threadView(deps: HelpDeps, caller: CallerContext, conversa
         draft: route.draft ? { answer: route.draft.answer, at: route.draft.at } : null,
         my_answer: route.answer || null, keep_allowed: route.keepAllowed,
         may: { answer: q.state === 'open' || q.state === 'answered', pass: route.outcome === 'pending', refer: route.outcome === 'pending' },
-      },
+      }),
     };
   }
   if (q.ownerGhii === me) {
     if (!caller.has(HELP_ASK_SCOPE) && !caller.has(HELP_ANSWER_SCOPE)) return refuse(403, 'SCOPE_DENIED', `Reading this needs the permission ${HELP_ASK_SCOPE}.`);
     const routes = await deps.storage.listHelpRoutes(q.id);
     const names = await namesOf(deps, routes.map(r => r.helperGhii));
-    return { ok: true, data: { role: 'asker', ...questionView(q, routes, names) } };
+    return { ok: true, data: { role: 'asker', ...await withAnswerRisk(deps, caller, questionView(q, routes, names)) } };
   }
   return refuse(404, 'NOT_FOUND', 'This thread has no question.');
 }

@@ -9,6 +9,7 @@
  * @structure appAccessTarget · portfolioAccessTarget · companyAccessTarget · accessTargetOf
  * @usage const target = await appAccessTarget(storage, config, req.auth, `${owner}/${filename}`);
  * @version-history
+ *   2026-12-26 — The company of an erased account is no target (security review portion 79, lead 1).
  *   2026-12-26 — An app only its owner opens is missing to everyone but its owner and the operator.
  *   v1.0.0 — 2026-11-12 — Initial.
  */
@@ -16,6 +17,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appIsOwnerOnly } from '../app/access.js';
 import { isNodeAccount } from '../audience.js';
+import { companyAtAddress } from '../company/served.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { resolvePublishedPortfolio } from '../portfolio/published.js';
 import { isSameAccount } from '../../utils/same-account.js';
@@ -59,12 +61,12 @@ export async function portfolioAccessTarget(storage: Storage, username: string):
 }
 
 /**
- * The front page of a company. Null where its open route answers 404: no company, one that is not
- * active, or one that serves nothing. The label is the company's name.
+ * The front page of a company. Null where its open route answers 404: no company at the address
+ * (services/company/served.ts), or one that serves nothing. The label is the company's name.
  */
 export async function companyAccessTarget(storage: Storage, id: string): Promise<AccessRequestTarget | null> {
   const company = await storage.getCompany(id);
-  if (!company || company.status !== 'active' || company.frontPage.kind === 'none') return null;
+  if (!companyAtAddress(company) || company.frontPage.kind === 'none') return null;
   return {
     access: company.frontPageAccess, ownerName: localAccountName(company.ownerGhii),
     via: { kind: 'company', ref: company.id, label: company.name },

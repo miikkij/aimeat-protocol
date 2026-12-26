@@ -12,6 +12,8 @@
  * @structure ErasedAccount · SweepOutcome · lineAfterCommit(storage, name) · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-26 — This process forgets the time zone and language the person's browser sent (security
+ *     review portion 79, lead 4).
  *   2026-12-26 — The service namespace stays for the retry when the bookings of the person's companies could
  *     not be settled (security review portion 79, change prover).
  *   2026-12-25 — The marks, contact links, labels and approvals of other people that a write beside the
@@ -58,6 +60,7 @@ import { eraseSubscriptionsOf } from '../ecosystem/events.js';
 import { forgetEarlierHomeLog } from '../identity/person-store.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
+import { forgetPersonZone } from '../person-zone.js';
 import { APP_SOURCES_BASE } from '../../models/app-source-schemas.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
@@ -138,6 +141,8 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    The streams whose day this process knows to be full are named by the GHII too: kept, they refused
   //    the first hits of the next holder's stream (signals/full-days.ts).
   forgetFullDaysOf(ghii);
+  //    The clock the person's browser sent is kept by the account name (services/person-zone.ts).
+  forgetPersonZone(name);
   for (const base of ['signals.visibility.month', APP_SOURCES_BASE, 'signals.behaviour.app', 'signals.errors.app']) {
     const line = await sweepLine();
     if (!line) { failed.push('counters_after_commit'); continue; }

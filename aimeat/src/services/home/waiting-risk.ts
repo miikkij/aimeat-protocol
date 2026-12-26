@@ -10,10 +10,11 @@
  * @structure OutsideRow · withOutsideRisk(deps, caller, rows)
  * @usage return withOutsideRisk(deps, caller, asked.map(q => ({ row, writer: q.asker, words: [q.subject, q.question] })));
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The marking is services/content/written-rows.ts, which Ask someone who knows
+ *     uses too. No behaviour change (security review portion 79, lead 6).
  *   v1.0.0 — 2026-12-26 — Initial (security review, F-bd9609ade1).
  */
-import { ownerGhiiOf } from '../../utils/gaii.js';
-import { riskForRead, withRisk, type ReadItem } from '../content/risk-read.js';
+import { withWrittenRisk, writtenByOther } from '../content/written-rows.js';
 import type { CallerContext } from '../caller-context.js';
 import type { WaitingDeps, WaitingRow } from './waiting.js';
 
@@ -27,14 +28,7 @@ export interface OutsideRow {
 
 /** The rows, each with the marks of its words when somebody else wrote them. One risk read for all. */
 export async function withOutsideRisk(deps: WaitingDeps, caller: CallerContext, rows: readonly OutsideRow[]): Promise<WaitingRow[]> {
-    const own = (writer: string) => writer === caller.owner || ownerGhiiOf(writer) === caller.ownerGhii;
-    const outside = caller.inPerson ? [] : rows.filter(r => !!r.writer && !own(r.writer));
-    if (!outside.length) return rows.map(r => r.row);
-    const items = outside.map(({ row, words }): ReadItem => ({
-        subject: { kind: 'external', owner: caller.ownerGhii, ref: `waiting:${row.kind}:${row.id}` },
-        text: words.filter((w): w is string => typeof w === 'string' && !!w.trim()).join('\n\n'),
-    }));
-    const read = await riskForRead(deps, caller, items);
-    const risk = new Map(outside.map((r, i) => [r.row, read.items[i] ?? null]));
-    return rows.map(({ row }) => withRisk(row as WaitingRow & Record<string, unknown>, risk.get(row) ?? null, ['subject', 'detail']));
+    return withWrittenRisk(deps, caller, rows.map(({ row, writer, words }) => ({
+        row, words, outside: !!writer && writtenByOther(caller, writer), ref: `waiting:${row.kind}:${row.id}`,
+    })));
 }

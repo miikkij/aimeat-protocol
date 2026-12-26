@@ -1,6 +1,6 @@
 <!-- AIMEAT App Manifest
 name: Club Board
-version: 1.0.1
+version: 1.0.2
 description: A members board with its own BBS-level IAM (aimeat-iam)
 entry: index.html
 -->
@@ -122,7 +122,14 @@ entry: index.html
       }
 
       // Users panel — server-truth gate: getState answers for anyone but reports isOwner;
-      // only the extension's claimed owner gets the panel (mutating ops are owner-only anyway).
+      // only the extension's claimed owner gets the panel. An account whose role holds every command
+      // may assign too, so the names and the roles here are other people's words: written as text.
+      const add = (parent, tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        node.textContent = text;
+        parent.appendChild(node);
+      };
       try {
         const state = await iam('admin', { op: 'getState' });
         if (!state || !state.isOwner) throw new Error('not the owner');
@@ -132,8 +139,8 @@ entry: index.html
         for (const [ghii, role] of Object.entries(state.assignments || {})) {
           const row = document.createElement('div');
           row.className = 'flex items-center gap-2 mb-1 text-sm';
-          row.innerHTML = '<span class="flex-1">' + ghii + '</span><span class="badge">' + role +
-            ' · lvl ' + (state.levels?.[role] ?? '?') + '</span>';
+          add(row, 'span', 'flex-1', ghii);
+          add(row, 'span', 'badge', role + ' · lvl ' + (state.levels?.[role] ?? '?'));
           const rm = document.createElement('button');
           rm.className = 'btn btn-ghost btn-xs'; rm.textContent = 'Revoke';
           rm.onclick = async () => { await iam('admin', { op: 'revoke', ghii }); start(); };
@@ -143,8 +150,9 @@ entry: index.html
         const form = document.createElement('form'); form.className = 'flex gap-2 mt-2';
         const roles = Object.keys(state.roles || {});
         form.innerHTML = '<input class="input input-bordered input-sm flex-1" placeholder="user@node-id" required />' +
-          '<select class="select select-bordered select-sm">' + roles.map(r => '<option>' + r + '</option>').join('') + '</select>' +
+          '<select class="select select-bordered select-sm"></select>' +
           '<button class="btn btn-outline btn-sm">Assign</button>';
+        for (const r of roles) add(form.querySelector('select'), 'option', '', r);
         form.onsubmit = async (e) => {
           e.preventDefault();
           await iam('admin', { op: 'assign', ghii: form.querySelector('input').value.trim(), role: form.querySelector('select').value });

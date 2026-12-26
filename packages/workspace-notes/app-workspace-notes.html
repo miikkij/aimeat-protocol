@@ -1,6 +1,6 @@
 <!-- AIMEAT App Manifest
 name: Workspace Notes
-version: 1.0.0
+version: 1.0.1
 description: Notes on a shared workspace — pin it to any workspace with a records space
 entry: index.html
 -->
@@ -92,7 +92,9 @@ entry: index.html
       // First records-mode space is the notes home (documents work the same way).
       const space = ws.spaces.find(s => (s.kind || 'records') !== 'document') || ws.spaces[0];
       if (!space) { $app().innerHTML = '<p>This workspace has no spaces yet.</p>'; return; }
-      const el = $app(); el.innerHTML = '<h2 class="text-lg font-bold mb-2">' + space.name + '</h2>';
+      // The name is a member's words: written as text, never as markup.
+      const el = $app(); el.innerHTML = '<h2 class="text-lg font-bold mb-2"></h2>';
+      el.querySelector('h2').textContent = space.name;
       for (const item of space.items.sort((a, b) => b.updatedAt - a.updatedAt)) {
         const card = document.createElement('div');
         card.className = 'card bg-base-200 mb-2 p-3';

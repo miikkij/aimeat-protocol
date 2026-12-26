@@ -213,7 +213,7 @@
       "note": "Where the chosen conversations are kept and for how long, the shape of an answer pasted back, and the fields and limits of the open item a finding becomes are decided in these two files."
     },
     "node:aimeat-ask-someone-who-knows": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/help/questions.ts",
         "aimeat/src/services/help/respond.ts",
@@ -221,7 +221,7 @@
         "aimeat/src/services/help/participants.ts",
         "aimeat/src/services/help/report.ts"
       ],
-      "digest": "sha256:4c0c8a32ac74957a15da29dc",
+      "digest": "sha256:a3e052c51932a7ba1d444172",
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
@@ -1159,7 +1159,7 @@
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
       "aimeat/src/services/owner/erasure.ts": "15fe48958f2594d5",
       "aimeat/src/services/owner/erasure-organisms.ts": "522cfa735acf6a64",
-      "aimeat/src/services/owner/erasure-sweeps.ts": "11d13fbd85258c0e",
+      "aimeat/src/services/owner/erasure-sweeps.ts": "e28aabb605548849",
       "aimeat/src/services/archive.ts": "8968c6e1008adced",
       "aimeat/src/mcp/organisms.ts": "9bd64de25ad97331"
     },
@@ -1257,7 +1257,7 @@
       "aimeat/public/views/appcat.js": "f3782e1f53d0aa2b"
     },
     "node:aimeat-ask-someone-who-knows": {
-      "aimeat/src/services/help/questions.ts": "1d98a92eb9b51a47",
+      "aimeat/src/services/help/questions.ts": "da1fecd5d0b7031e",
       "aimeat/src/services/help/respond.ts": "36358f0f68d433d3",
       "aimeat/src/services/help/close.ts": "8418ed231b805089",
       "aimeat/src/services/help/participants.ts": "fb2eb08d71dca066",

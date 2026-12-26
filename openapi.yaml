@@ -7449,9 +7449,9 @@ components:
         ContentRisk), in the `content_risk` field of every read answer that returns content to an AI:
         GET /v1/memory/{key}, GET /v1/memory/search, the workspace read, row reads, GET
         /v1/storage/{key}?mode=inline, the comment, board, direct message and agent message reads, the
-        mail and drive reads, and the matching MCP tools. A caller that is the account holder in person
-        gets no field. The item itself is never changed by a mark. A marked item (`marked: true`,
-        `use: prepare-only`) may only produce a preparation for a person, never an act of its own: an
+        questions and answers of /v1/help, the mail and drive reads, and the matching MCP tools. A
+        caller that is the account holder in person gets no field. The item itself is never changed by
+        a mark. A marked item (`marked: true`, `use: prepare-only`) may only produce a preparation for a person, never an act of its own: an
         outside service that reads AIMEAT content (the SituatedAI Engine, an agent framework) relies on
         this. A field is added to this shape, never renamed or removed. A list answer also includes
         `content_risk_warning`, one line, when any item is marked and the reader's setting warns.
@@ -23697,7 +23697,7 @@ paths:
                                 work_goes_to:
                                   type: object
                                   nullable: true
-                                  description: The workspace this agent's finished work is shared with (PUT /v1/agents/{name}/workplace). Null while the work stays in the agent's own memory.
+                                  description: The workspace this agent's finished work is shared with (PUT /v1/agents/{name}/workplace). Null while the work stays in the agent's own memory, and while the owner is not an active member of that workspace's organism.
                                   properties:
                                     organism_id: { type: string }
                                     organism_name: { type: string }
@@ -65224,7 +65224,8 @@ paths:
       description: |
         Answers kept by helpers for the next person (confirmed first; `stale` when not confirmed in
         the operator's review period) and the members who chose to be asked about these topics, with
-        the topics that matched. It never shows how busy anyone is. An agent needs help:ask.
+        the topics that matched. It never shows how busy anyone is. An agent needs help:ask. A kept
+        answer that another account asked or wrote has `content_risk` (ContentRisk) for an AI reader.
       tags: [Ask someone who knows]
       security:
         - BearerAuth: []
@@ -65291,7 +65292,8 @@ paths:
       description: |
         `me` (the caller's choices), `asked_of_me` (with any draft their AI wrote), `mine` (with the
         answers; who passed is never shown) and `board` (the shared list, for a helper). Closed
-        questions only with include_closed=true.
+        questions only with include_closed=true. For an AI reader each question another account asked,
+        and each answer in `mine`, has `content_risk` (ContentRisk).
       tags: [Ask someone who knows]
       security:
         - BearerAuth: []
@@ -65308,7 +65310,9 @@ paths:
       summary: The question behind a message thread, as the caller may see it
       description: |
         For the helper: the question, why it came to them, their AI's draft and what they may do. For
-        the asker: their question's state and answers. Anyone else gets NOT_FOUND.
+        the asker: their question's state and answers. Anyone else gets NOT_FOUND. For an AI reader the
+        helper's view of the question, and each answer in the asker's view, has `content_risk`
+        (ContentRisk).
       tags: [Ask someone who knows]
       security:
         - BearerAuth: []
@@ -93127,7 +93131,8 @@ paths:
         On this read of one task, a finished task's `outcome` also includes `shared_with` when its
         result is shared with a workspace: a list of `organism_id`, `organism_name`, `workspace_id`
         and `workspace_name`. The node shares a result that way when the owner named a workspace
-        for the agent's work (PUT /v1/agents/{name}/workplace). The field is absent when the result
+        for the agent's work (PUT /v1/agents/{name}/workplace). A name is the id while the owner of the
+        task is not an active member of that organism. The field is absent when the result
         is private or public, and it is not on the task list.
 
         Who reads it: the owner in person, the agent the task is for, the agent of the same account
@@ -119978,7 +119983,7 @@ paths:
         requests after it. The owner always passes. The SPA page /v1/app-open calls this
         with the session a page load cannot send. Refusals: 401 without an account, 403 ACCESS_DENIED
         for an account the page does not open for, 404 for an unknown or inactive company, one whose
-        address serves nothing, or a node without company addresses.
+        owner's account was erased, one whose address serves nothing, or a node without company addresses.
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:

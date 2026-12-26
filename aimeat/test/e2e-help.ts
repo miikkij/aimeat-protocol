@@ -15,6 +15,8 @@
  *   sends an answer when its owner chose drafts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=help
  * @version-history
+ *   2026-12-26 — 15: an AI reads another account's question and answer with content_risk, whole, and the
+ *     person in person reads them without it (security review portion 79, lead 6).
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-24 — Security review, item 50.5f: 2, an agent without help:decide is answered SCOPE_DENIED
  *     with that word when it raises the AI level; it was PERSON_REQUIRED.
@@ -324,6 +326,27 @@ await h.test('14. over MCP: alice\'s AI asks, bob\'s AI answers, alice reads the
     assert(solved?.state === 'solved' && solved.answered_by === bob.ghii && solved.closed_at, `alice reads it solved ${JSON.stringify(solved)}`);
     const bobAll = await get(bob.token, '/v1/help/inbox?include_closed=true');
     assert(bobAll.body.data.asked_of_me.some((x: any) => x.question_id === qid && x.solved_by_me === true), `bob reads it solved by him ${err(bobAll)}`);
+});
+
+await h.test('15. an AI reads another account\'s question and answer with its content risk, nothing taken out; the person reads them without it', async () => {
+    const path = '/v1/help/inbox?include_closed=true';
+    const answersOf = (data: any) => data.mine.flatMap((q: any) => q.answers);
+    const marked = (rows: any[], word: string) => rows.length > 0 && rows.every(r => r.content_risk?.use === 'normal' && r[word]);
+
+    const aliceAi = await get(aliceAgent.token, path);
+    assert(aliceAi.status === 200 && marked(answersOf(aliceAi.body.data), 'answer'), `each answer has it for alice's AI ${err(aliceAi)}`);
+    assert(aliceAi.body.data.mine.every((q: any) => q.question && !('content_risk' in q)), 'her own question has none');
+    const overMcp = await callTool(await openSession(BASE, aliceAgent.token, 'help-risk'), 'aimeat_help_inbox', { include_closed: true });
+    assert(!overMcp.isError && marked(answersOf(overMcp.data), 'answer'), `and over MCP ${JSON.stringify(overMcp.data).slice(0, 300)}`);
+    const bobAi = await get(bobAgent.token, path);
+    assert(marked(bobAi.body.data.asked_of_me, 'question'), `each question has it for bob's AI ${err(bobAi)}`);
+    const thread = await get(bobAgent.token, `/v1/help/threads/${bobAi.body.data.asked_of_me[0].conversation_id}`);
+    assert(thread.status === 200 && marked([thread.body.data], 'question'), `and the thread's question ${err(thread)}`);
+
+    const alicePerson = await get(alice.token, path);
+    const bobPerson = await get(bob.token, path);
+    assert(answersOf(alicePerson.body.data).length === answersOf(aliceAi.body.data).length, 'alice reads the same answers');
+    assert(!JSON.stringify([alicePerson.body.data, bobPerson.body.data]).includes('content_risk'), 'a person in person gets no field');
 });
 
 h.finish();

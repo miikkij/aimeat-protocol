@@ -26,6 +26,8 @@
  *   readWatchableSpaces · readWorkplace · readActiveWorkplace · placeNames · workplaceKey
  * @usage const ties = await readAgentTies({ config, storage }, owner);
  * @version-history
+ *   2026-12-26 — readAgentTies names a workplace only while the owner is an active member of its organism;
+ *     activeOrganismsOf (security review portion 79, lead 5).
  *   2026-12-26 — readActiveWorkplace: a workplace counts only while its owner is an active member of the
  *     organism it names (security review portion 62, F-014e33a57b, CA2).
  *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts (an import cycle closed through overview.ts).
@@ -175,14 +177,13 @@ export async function readTieChoices(
 ): Promise<TieChoices> {
   const { config, storage } = deps;
   const ownerGhii = `${owner}@${config.nodeId}`;
-  const [memberships, listed, toolNames] = await Promise.all([
-    storage.listMembershipsByGhii(owner),
+  const [memberOf, listed, toolNames] = await Promise.all([
+    activeOrganismsOf(storage, owner),
     storage.listApps({ ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: 1000 }),
     opts.tools ? listOwnerAppToolNames(storage, ownerGhii, config) : Promise.resolve(null),
   ]);
   const toolsByApp = toolNames?.byApp ?? null;
-  const orgs = memberships.filter(m => m.status === 'active').map(m => ({ organism_id: m.organismId }));
-  const names = await placeNames(storage, orgs);
+  const names = await placeNames(storage, [...memberOf].map(id => ({ organism_id: id })));
   const places: TieChoices['places'] = [];
   for (const [key, workspaceName] of names.ws) {
     const [organismId, workspaceId] = key.split('::');
@@ -274,12 +275,19 @@ export async function readActiveWorkplace(
   return membership?.status === 'active' ? place : null;
 }
 
+/** The organisms an account is an active member of now: whose names and workspaces it may be shown. */
+export async function activeOrganismsOf(storage: Storage, owner: string): Promise<Set<string>> {
+  return new Set((await storage.listMembershipsByGhii(owner)).filter(m => m.status === 'active').map(m => m.organismId));
+}
+
 /**
  * Every tie of one owner's agents.
  *
  * An app that no longer exists is left out even while its map record is still there, so a page
- * never offers a link that opens nothing. An organism that is gone leaves the workplace out for the
- * same reason; the record stays until the owner changes it.
+ * never offers a link that opens nothing. An organism that is gone, or that the owner is no longer an
+ * active member of, leaves the workplace out for the same reason: its names are its members' to read
+ * (the rule of readTieChoices and readActiveWorkplace). The record stays until the owner changes it, and
+ * the workplace is back when they are a member again.
  */
 export async function readAgentTies(
   deps: { config: AimeatConfig; storage: Storage }, owner: string,
@@ -338,8 +346,10 @@ export async function readAgentTies(
     }
   }
 
-  const places = placeRecords.map(asWorkplace).filter((r): r is WorkplaceRecord => r !== null);
+  const stated = placeRecords.map(asWorkplace).filter((r): r is WorkplaceRecord => r !== null);
   const workplaces: Record<string, AgentWorkplace> = {};
+  const memberOf = stated.length > 0 ? await activeOrganismsOf(storage, owner) : new Set<string>();
+  const places = stated.filter(p => memberOf.has(p.organismId));
   if (places.length > 0) {
     const names = await placeNames(storage, places.map(p => ({ organism_id: p.organismId })));
     for (const p of places) {

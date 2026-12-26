@@ -33,6 +33,7 @@
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
  *   2026-12-26 -- An attached spreadsheet is read in its account's turn (security review, portion 80).
+ *   2026-12-26 -- The browser's zone is remembered for the account and not for its name (person-zone.ts).
  *   2026-12-25 -- The chat agent's name comes from agent-name.ts.
  *   v1.22.1 -- 2026-12-24 -- A goose session runs in its process's own folder, which ends with the process (goose/process-store.ts).
  *   v1.22.0 -- 2026-12-23 -- Security review portion 42. Only a program that does not start marks the chat out
@@ -137,7 +138,7 @@ import { readAttachments, MAX_ATTACHMENTS_PER_TURN } from './internal/attachment
 import { pdfReadLimits } from '../file-text/pdf-bounded.js';
 import { systemReader } from '../classification/reader.js';
 import { displayPrefsFor } from '../display-prefs.js';
-import { notePersonZone } from '../person-zone.js';
+import { rememberPersonZone } from '../person-zone.js';
 import { logger } from '../../utils/logger.js';
 import { chatAgentHealth, noteChatAgentDown, noteChatAgentUp } from './internal/agent-health.js';
 
@@ -465,7 +466,7 @@ export async function* runChatTurn(
     // The person's local date and time for the turn note: the model's own clock is UTC (crew68).
     const clock = clockLine(await displayPrefsFor(storage, gaii), opts.timezone, locale, now);
     // The same zone for what the node writes for this person's chat, such as the home feed's local times.
-    notePersonZone(ownerName, opts.timezone, locale);
+    await rememberPersonZone(storage, ownerName, opts.timezone, locale);
 
     const saved = await appendTurn(storage, gaii, threadId, {
         role: 'user', text, at: now,

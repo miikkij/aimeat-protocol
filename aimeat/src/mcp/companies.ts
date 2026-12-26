@@ -14,6 +14,8 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-26 — aimeat_company_list states who wrote its answer, so the bookings, which are visitors'
+ *     words, carry the notice about other people's text (security review portion 79, lead 2).
  *   2026-12-26 — The owner's pages are told after each write, and of the front page and the company page
  *     too: the change went out before the write, so a page read the old record (security review portion 79).
  *   2026-12-24 — booking_decision names its principal, whose account's mail limit its mail takes a turn of (item 37.5).
@@ -72,6 +74,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { IDENTITY_FIELDS } from '../tool-catalog/definitions/companies.js';
 import { parsePageAccessInput, pageAccessOf } from '../services/page/access.js';
 import { toolError } from './tool-error.js';
+import { withWriters } from './others-text-writers.js';
 import { CompanyPublicError } from '../services/company-public/facts.js';
 import { getCompanyPublic, setCompanyPublic } from '../services/company-public/manage.js';
 import { listBookings, decideBooking, isBookingDecision } from '../services/company-public/booking.js';
@@ -165,7 +168,7 @@ export function registerCompanyTools(
             // One company's AI Act status instead of the list (services/compliance/ai-act-status.ts).
             if (typeof ai_act === 'string' && ai_act) {
                 const out = await companyAiActForCaller({ storage, config }, caller(), ai_act);
-                return out.ok ? ok({ ai_act: out.status }) : toolError(out.code, out.message);
+                return out.ok ? withWriters(ok({ ai_act: out.status }), [ownerGhii()]) : toolError(out.code, out.message);
             }
             // One company's public side: GET /v1/companies/:id/public and GET /v1/companies/:id/bookings.
             if (public_for !== undefined) {
@@ -175,7 +178,9 @@ export function registerCompanyTools(
                     // A company with no booking workspace yet has no bookings to list: the reason stands in their place.
                     const bookings = await listBookings({ storage, config }, company, { limit: per_page }, { inPerson: caller().inPerson })
                         .catch((e: unknown) => { if (e instanceof CompanyPublicError) return { not_listed: `${e.code}: ${e.message}` }; throw e; });
-                    return ok({ company_public: view, ...bookings });
+                    // A booking is a visitor's words, whom the node knows only by the address they gave.
+                    const booked = 'bookings' in bookings && bookings.bookings.length > 0;
+                    return withWriters(ok({ company_public: view, ...bookings }), booked ? [null] : [ownerGhii()]);
                 } catch (e) { return fail(e); }
             }
             const p = Math.max(1, page ?? 1);
@@ -183,7 +188,7 @@ export function registerCompanyTools(
             const { rows, total } = await listOwnCompanies(storage, ownerGhii(), p, pp);
             // Each company with its register checks, signatories and statements (company-verification.ts).
             const companies = await Promise.all(rows.map(async c => ({ ...wire(c), verification: await companyVerificationBlock({ storage, config }, c) })));
-            return ok({ companies, total, page: p, per_page: pp });
+            return withWriters(ok({ companies, total, page: p, per_page: pp }), [ownerGhii()]);
         },
     );
 

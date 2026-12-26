@@ -28,6 +28,8 @@
  * @usage
  *   import { readHomeFeed, homeFeedAnswer } from './feed.js';
  * @version-history
+ *   2026-12-26 — The browser's zone and language are read for the account and not for its name
+ *     (services/person-zone.ts personClock, security review portion 79, lead 4).
  *   2026-12-26 — Whose joining is left out is known by the agent's name (isNodeMadeAgentName), which the
  *     agent cannot change, and no longer by a tag it writes itself (security review, F-3ccecda0ab).
  *   v2.5.1 — 2026-11-27 — The pending-agent count leaves out a request for an operator service's name
@@ -54,7 +56,7 @@ import { readAccountEvents, recordAccountEvent } from '../account/events.js';
 import { projectAccountEvents, TASK_CONTENT_NOTE, type AccountEventReader } from '../account/event-view.js';
 import { isNodeMadeAgentName } from '../node/resident-agent.js';
 import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
-import { personZone, personLocale } from '../person-zone.js';
+import { personClock } from '../person-zone.js';
 import { createT, toLocale, type Locale } from '../../i18n.js';
 import { offeredPending } from '../operator-services/pending.js';
 
@@ -173,8 +175,12 @@ export async function homeFeedAsShown(
     // one they chose, else the one their browser last sent with a chat turn (services/person-zone.ts).
     // A model asked to convert UTC did not (crew72: "kello 02 : 10" for 04.10).
     const prefs = await displayPrefsFor(storage, owner);
-    const zone = prefs.timezone ?? personZone(owner);
-    const lang = personLocale(owner) ?? toLocale(prefs.locale ?? config.siteLinks?.defaultLocale ?? undefined);
+    const clock = await personClock(storage, owner).catch((err: Error) => {
+        logger.warn('home-feed: the account could not be read for its browser\'s time zone', { owner, error: err.message });
+        return null;
+    });
+    const zone = prefs.timezone ?? clock?.zone;
+    const lang = clock?.locale ?? toLocale(prefs.locale ?? config.siteLinks?.defaultLocale ?? undefined);
     const localAt = zone ? localTimeWriter(zone, lang, new Date().toISOString()) : () => undefined;
     const items = answer.items
         .filter(i => !(sold && i.kind === 'ai_spend_daily'))

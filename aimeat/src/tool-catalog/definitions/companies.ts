@@ -16,6 +16,8 @@
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
  *   2026-12-26 — IDENTITY_FIELDS says the limits of the address, the IBAN and the description.
+ *   2026-12-26 — aimeat_company_list can hold another account's text: the bookings are visitors' words
+ *     (security review portion 79, lead 2).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — booking_decision says what booker_mail in the answer means and what to do (item 37.5).
  *   2026-12-24 — aimeat_company_update takes the actions signatories_show and signatories_hide, and
@@ -85,7 +87,8 @@ export const companyTools = [
     {
         name: 'aimeat_company_list',
         description: "The owner's registered companies, each with its id, slug, public address ({slug}.co.<apex>; null on a server that serves no company addresses), front-page setting, and legal-identity fields, and `verification`: whether the business id and the VAT number are checked from the public registers (with the register and the day), who may sign for the company (the confirmed signatories, a proposal that waits for the owner, and `signatories.visibility`: whether an organisation on this server that must by law identify the companies it deals with, and that knows the business id, sees the confirmed signatories now, and what that waits for), and the statements issued. Start here: every other company tool takes the id from this list. An empty list means the owner has not registered a company yet — aimeat_company_create is the first step. With `public_for` it answers one company's public side instead: the public facts as stored, the booking settings, whether this server has public facts and booking switched on, the address anyone reads the facts at, and the company's bookings from yesterday on, each with the booker's name and email (at most per_page, 100 by default). The booker's email is for the owner only: use it to answer that person, and do not copy it elsewhere. With `ai_act` set to a company id it answers that company's AI Act status instead of the list (use it when the owner asks \"what is our AI Act status and what is missing\"): one row per obligation of Regulation (EU) 2024/1689, each with `ref.article` (Art. 4 AI literacy, Art. 50 transparency, the apps' own statements, Art. 26(2) human oversight), `ref.text` (what the article asks and since when), `status` (evidence, check, missing or not_applicable), `text` (the evidence this node holds), `gap` (what is missing) and `fix` (where it is fixed). The people are the owner and the active members of the shared place the company is linked to; the people without a recorded AI onboarding are named only when the owner also leads that place. Say what the node holds and what is missing. Never say the company complies or is compliant, and tell the owner the table is a list of evidence and no legal advice (`note`). To remind the people without a recorded onboarding: aimeat_company_update with ai_onboarding_reminder.",
-        caller: 'agent', othersText: 'none',
+        // The tool states the writers (mcp/companies.ts): the owner, or unknown when bookings are in it.
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Companies', readOnlyHint: true },
         // Contacts (address book) — the owner's messaging graph, so the messaging scopes gate it:
