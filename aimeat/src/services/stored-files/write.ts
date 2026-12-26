@@ -37,7 +37,8 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
- *   2026-12-26 — groupBindingRefusal takes the writer: a file is not bound to a group of others.
+ *   2026-12-26 — groupBindingRefusal takes the writer: a file is not bound to a group of others. A file that
+ *     has the group already keeps it when it is written again, also after its writer left the group.
  *   v1.24.1 — 2026-12-26 — The delete of the welcome page key says it is a delete (page-keys.ts; security review U9).
  *   v1.24.0 — 2026-12-23 — A general write to a key of exactly the content pipeline's own shape is refused
  *     (content/own-files.ts): the pipeline read it back as the words of another file (security review
@@ -415,13 +416,17 @@ function checkKey(ownerGaii: string, key: string, extension?: string): KeyRefusa
  * what to send instead. Exported for the upload routes that check a request before the shared write:
  * POST /v1/memory/files and the chunked init. The value may come straight from a JSON body, so anything
  * but a non-blank string names no group, and an id with no group behind it answers group_not_found on
- * every read, so it is refused as well. So is a group `writer` neither owns nor is in.
+ * every read, so it is refused as well. So is a group `writer` neither owns nor is in, unless the file at
+ * `key` has that group already: a rewrite adds no reader. That file is read only after a refusal.
  */
-export async function groupBindingRefusal(storage: Pick<Storage, 'getSharingGroup'>, visibility: unknown, groupId: unknown, writer: string): Promise<KeyRefusal | null> {
+export async function groupBindingRefusal(
+    storage: Pick<Storage, 'getSharingGroup' | 'getStorageFileMeta'>, visibility: unknown, groupId: unknown, writer: string, key: string,
+): Promise<KeyRefusal | null> {
     if (visibility !== 'group') return null;
     if (typeof groupId === 'string' && groupId.trim()) {
         const unknown = await unknownGroupRefusal(storage, visibility, groupId, groupKnownTo(writer));
-        return unknown ? { ok: false, ...unknown } : null;
+        if (!unknown || (await storage.getStorageFileMeta(writer, key))?.groupId === groupId) return null;
+        return { ok: false, ...unknown };
     }
     return {
         ok: false, status: 400, code: 'INVALID_INPUT',
@@ -479,7 +484,7 @@ export async function writeStorageFile(
     const unlevelled = levelRefusal(visibility, input.workspaceRef);
     if (unlevelled) return unlevelled;
     // The same for a group file that names no group, on the level the node settled on.
-    const unbound = await groupBindingRefusal(storage, visibility, input.groupId, ownerGaii);
+    const unbound = await groupBindingRefusal(storage, visibility, input.groupId, ownerGaii, input.key);
     if (unbound) return unbound;
     // 'organism:<id>' names an organism the account owning this namespace is an active member of.
     const audience = await organismVisibilityRefusal(storage, visibility, { identity: ownerGaii });
@@ -787,7 +792,7 @@ export async function mintStorageUploadUrl(
     // Refused at the mint as at the write, so no URL is handed out for a file that cannot land.
     const unlevelled = levelRefusal(levelOf(config, input.visibility, input.publishGate), input.workspaceRef);
     if (unlevelled) return unlevelled;
-    const unbound = await groupBindingRefusal(deps.storage, input.visibility, input.groupId, ownerGaii);
+    const unbound = await groupBindingRefusal(deps.storage, input.visibility, input.groupId, ownerGaii, input.key);
     if (unbound) return unbound;
     const audience = await organismVisibilityRefusal(deps.storage, input.visibility, { identity: ownerGaii });
     if (audience) return { ok: false, ...audience };

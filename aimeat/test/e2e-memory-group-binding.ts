@@ -11,9 +11,11 @@
  *   A row stored by an older node cannot be made through any route now, so that case is in
  *   test/unit/memory-group-binding.test.ts, which seeds it directly.
  * @structure Setup, then one group of tests per route, then cleanup.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-memory-group-binding
  * @version-history
+ *   v1.3.0 — 2026-12-26 — 7d: a person who left a group writes their own record and file again with the group
+ *     they have, on every write. Red before the change on all but the single memory write.
  *   v1.2.0 — 2026-12-26 — 7c: an owner outside a group binds nothing to it, and is answered as for an
  *     id that names no group. Red before the change.
  *   v1.1.0 — 2026-11-05 — 7a, 9a, 13a, 20a: a group id that names no group is refused. Red before the change.
@@ -160,6 +162,31 @@ async function main() {
         assert(JSON.stringify(bulk.body.data).includes('names no sharing group'), `bulk: ${shown(bulk)}`);
         const byMember = await post('/v1/memory', B.token, { key: `mgb.post.member.${stamp}`, value: 1, visibility: 'group', group_id: groupId });
         assert(byMember.status === 201, `a member shares with the group as before: ${shown(byMember)}`);
+    });
+
+    await test('7d. A person who left the group writes their own record and files again with the group they have, and binds nothing new', async () => {
+        const made = await post('/v1/groups', A.token, { name: `Left ${stamp}`, members: [{ identifier: C.ghii, identifier_type: 'ghii' }] });
+        assert(made.status === 201, `group: ${shown(made)}`);
+        const group = (made.body.data.group ?? made.body.data).id as string;
+        const at = { visibility: 'group', group_id: group };
+        const file = (name: string, n: number) => ({ key: `mgb/${name}-${stamp}.txt`, content: btoa(`v${n}`), data: btoa(`v${n}`), mime_type: 'text/plain', ...at });
+        const writes = (suffix: string, n: number): Array<[string, () => Promise<{ status: number; body: any }>]> => [
+            ['POST /v1/memory', () => post('/v1/memory', C.token, { key: `mgb.left.${suffix}.${stamp}`, value: n, ...at })],
+            ['bulk', () => post('/v1/memory/bulk', C.token, { mode: 'overwrite', entries: [{ key: `mgb.leftbulk.${suffix}.${stamp}`, value: n, ...at }] })],
+            ['files', () => post('/v1/memory/files', C.token, file(`left-a-${suffix}`, n))],
+            ['files presigned', () => post('/v1/memory/files', C.token, { ...file(`left-a-${suffix}`, n), content: undefined, mode: 'presigned' })],
+            ['storage', () => post('/v1/storage', C.token, file(`left-b-${suffix}`, n))],
+            ['upload init', () => post('/v1/storage/upload/init', C.token, { key: file(`left-b-${suffix}`, n).key, mime_type: 'text/plain', chunk_size: 1048576, total_chunks: 1, ...at })],
+        ];
+        const landed = (r: { status: number; body: any }) => r.status < 300 && !(r.body.data?.failed?.length > 0);
+        for (const [name, write] of writes('own', 1)) { const r = await write(); assert(landed(r), `as a member, ${name}: ${shown(r)}`); }
+        const out = await json(`/v1/groups/${group}/members/${encodeURIComponent(C.ghii)}`, { method: 'DELETE', headers: as(A.token) });
+        assert(out.status < 300, `remove from the group: ${shown(out)}`);
+        for (const [name, write] of writes('own', 2)) { const r = await write(); assert(landed(r), `after leaving, ${name}: ${shown(r)}`); }
+        const [one, many] = [await own(`mgb.left.own.${stamp}`, C.token), await own(`mgb.leftbulk.own.${stamp}`, C.token)];
+        assert(one.body.data.value === 2 && many.body.data.value === 2, `the second values are stored: ${shown(one)} ${shown(many)}`);
+        for (const [name, write] of writes('new', 1)) { const r = await write(); assert(!landed(r), `a new thing bound after leaving, ${name}: ${shown(r)}`); }
+        await json(`/v1/groups/${group}`, { method: 'DELETE', headers: as(A.token) });
     });
 
     await test('a member\'s agent without memory:read is told the scope it lacks (403); an outsider\'s agent gets the 404 of a missing key', async () => {

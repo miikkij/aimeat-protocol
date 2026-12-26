@@ -168,7 +168,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
     // Asked here first, so the refusal is this route's on both branches; the shared mint and the shared write ask again.
-    const unbound = await groupBindingRefusal(storage, visibility, group_id, gaii);
+    const unbound = await groupBindingRefusal(storage, visibility, group_id, gaii, key);
     if (unbound) {
       res.status(unbound.status).json(error(config.nodeId, unbound.code, unbound.message));
       return;

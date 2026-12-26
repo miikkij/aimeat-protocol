@@ -161,7 +161,7 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
                 'visibility "workspace" requires workspace_refs (or workspace_ref) as one or more "<organismId>/<workspaceId>"'));
             return;
         }
-        const unbound = await groupBindingRefusal(storage, level, group_id, gaii);
+        const unbound = await groupBindingRefusal(storage, level, group_id, gaii, key);
         if (unbound) {
             res.status(unbound.status).json(error(config.nodeId, unbound.code, unbound.message));
             return;

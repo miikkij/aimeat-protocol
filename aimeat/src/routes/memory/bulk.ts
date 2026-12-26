@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-26 — An entry is not bound to a sharing group the writer neither owns nor is in.
+ *   2026-12-26 — An entry is not bound to a sharing group the writer neither owns nor is in, unless its
+ *     record has that group already, as the single write allows.
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — The visibility words an import restores are services/memory/key-refusal.ts
  *     restoredVisibility, which a home move asks too (security review portion 53).
@@ -348,7 +349,8 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       if (noGroup) { preFailed.push({ key, status: 'failed', reason: `${noGroup.code}: ${noGroup.message}` }); continue; }
       // A group id naming no group, read once per id however many entries of the batch name it.
       const unknownGroup = await unknownGroupRefusal(batchGroups, e.visibility, e.group_id, groupKnownTo(resolve(req), gaii));
-      if (unknownGroup) { preFailed.push({ key, status: 'failed', reason: `${unknownGroup.code}: ${unknownGroup.message}` }); continue; }
+      // The record is read only after a refusal: one that has the group already keeps it (the single write's rule).
+      if (unknownGroup && (await storage.getMemoryMeta(gaii, key))?.groupId !== e.group_id) { preFailed.push({ key, status: 'failed', reason: `${unknownGroup.code}: ${unknownGroup.message}` }); continue; }
       // Making a record public, by a caller with nobody on this node to ask: that entry is refused.
       // A closed node stores it at 'members' instead (services/memory/batch-write.ts), so it asks nothing.
       if (publishAsk.kind === 'refused' && e.visibility === 'public' && !signedInOnly(config) && (await storage.getMemory(gaii, key))?.visibility !== 'public') {
