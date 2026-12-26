@@ -8,13 +8,16 @@
  *   (`calibrator.<projectId>.project|dimensions|version.<n>|batch.<batchId>`), so the page and the
  *   owner's agent read and change the same projects. Who may call is decided before these run: the
  *   owner in person, or the owner's agent holding memory:read-as-owner (and memory:write-as-owner
- *   for a change). Each read passes what it returns through the caller's ContentReader, and a record
- *   the reader may not see answers NOT_FOUND like an absent one. Moved out of the route unchanged.
+ *   for a change). Each read, and each change that answers a stored record, passes it through the
+ *   caller's ContentReader, and a record the reader may not see answers NOT_FOUND like an absent one. Moved out of the route unchanged.
  * @structure CalibratorDeps · CalResult · calibratorTemplates · listProjects · createProject ·
  *   getProject · projectDetail · updateProject · deleteProject · createVersion · listVersions ·
  *   getVersion · createBatch · listBatches · getBatch · updateBatch · deleteBatch
  * @usage const out = await createProject(deps, ownerGhii, { name }); if (!out.ok) …
  * @version-history
+ *   v1.1.0 — 2026-12-26 — updateProject, updateBatch and createBatch take the caller's reader: a project,
+ *     version or batch the reader may not see answers NOT_FOUND and is not written, as on a read, and the
+ *     answer is the value as the reader may be shown it (security review portion 69, F-844ba5766a).
  *   v1.0.1 — 2026-12-24 — What a reader is given is noted for the person's feed line (security review, item 49.5).
  *   v1.0.0 — 2026-11-19 — Moved out of routes/calibrator.ts unchanged, keyed by the owner GHII the
  *     caller acts for, so an agent works on the owner's projects (feature audit 2026-11-19, 4.4 item 5).
@@ -194,15 +197,34 @@ export async function projectDetail(deps: CalibratorDeps, gaii: string, reader: 
   return { ok: true, data };
 }
 
+/**
+ * Whether this reader may see the stored record at `key`: a change of a record the reader may not read
+ * answers NOT_FOUND as the read does, and writes nothing (security review portion 69, F-844ba5766a).
+ */
+async function readable(storage: Storage, reader: ContentReader, gaii: string, key: string): Promise<boolean> {
+  const stored = await storage.getMemory(gaii, key);
+  return !!stored && !!(await presentMemory(reader, stored));
+}
+
+/**
+ * A value just written, as this reader may be shown it: the record passed the reader's check before
+ * the write (readable), and the value goes through the same mask presentMemory applies.
+ */
+function shownWritten(reader: ContentReader, key: string, value: Body): Body {
+  return present.presentedValue(reader, { key, value }) as Body;
+}
+
 /** PUT /v1/calibrator/:id — set the fields the body names on the stored project. */
-export async function updateProject(deps: CalibratorDeps, gaii: string, id: string, body: Body): Promise<CalResult<{ project: Body }>> {
+export async function updateProject(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string, body: Body): Promise<CalResult<{ project: Body }>> {
   const {
     name, reasoningLlm, analysisPromptTemplate, reflectionPromptTemplate,
     selfReflectionPromptTemplate, synthesisPromptTemplate, candidateModels, status,
   } = body;
+  const key = `calibrator.${id}.project`;
+  if (!await readable(deps.storage, reader, gaii, key)) return notFound('Calibration project not found.');
   // The fields this request names are set on the stored project, so another request's change
   // to the others stays.
-  const project = await changeCalMemory<Body>(deps.storage, gaii, `calibrator.${id}.project`, PROJECT_TAGS, (cur) => {
+  const project = await changeCalMemory<Body>(deps.storage, gaii, key, PROJECT_TAGS, (cur) => {
     if (!cur) return UNCHANGED;
     if (name !== undefined) cur.name = name;
     if (reasoningLlm !== undefined) cur.reasoningLlm = reasoningLlm;
@@ -216,7 +238,7 @@ export async function updateProject(deps: CalibratorDeps, gaii: string, id: stri
   });
   if (!project) return notFound('Calibration project not found.');
   emitRecordChangePriorUnknown('memory', gaii, 'private');
-  return { ok: true, data: { project } };
+  return { ok: true, data: { project: shownWritten(reader, key, project) } };
 }
 
 /** DELETE /v1/calibrator/:id — the project and everything under it. */
@@ -279,19 +301,23 @@ export async function getVersion(deps: CalibratorDeps, gaii: string, reader: Con
 }
 
 /** POST /v1/calibrator/:id/batches — an empty batch of the project's candidate models for one version. */
-export async function createBatch(deps: CalibratorDeps, gaii: string, id: string, body: Body): Promise<CalResult<{ batch: Body }>> {
+export async function createBatch(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string, body: Body): Promise<CalResult<{ batch: Body }>> {
   const { storage } = deps;
   const { promptVersion } = body;
   if (!promptVersion || typeof promptVersion !== 'number' || promptVersion < 1) {
     return invalid('promptVersion (positive integer) is required.');
   }
 
-  // Verify version exists
-  const versionRecord = await storage.getMemory(gaii, `calibrator.${id}.version.${promptVersion}`);
+  // Verify version exists. The version and the project are read as this reader may see them, so a
+  // record it may not read answers NOT_FOUND here as on a read, and its candidate models are not
+  // copied into the answer (F-844ba5766a).
+  const versionStored = await storage.getMemory(gaii, `calibrator.${id}.version.${promptVersion}`);
+  const versionRecord = versionStored ? await presentMemory(reader, versionStored) : null;
   if (!versionRecord) return notFound(`Version ${promptVersion} not found.`);
 
   // Verify project exists and get candidate models
-  const projectRecord = await storage.getMemory(gaii, `calibrator.${id}.project`);
+  const projectStored = await storage.getMemory(gaii, `calibrator.${id}.project`);
+  const projectRecord = projectStored ? await presentMemory(reader, projectStored) : null;
   if (!projectRecord) return notFound('Calibration project not found.');
   const project = projectRecord.value as Body;
   const candidateModels = (project.candidateModels as CalibratorCandidateModel[]) || [];
@@ -359,11 +385,13 @@ export async function getBatch(deps: CalibratorDeps, gaii: string, reader: Conte
 }
 
 /** PUT /v1/calibrator/:id/batches/:batchId — set models, status or step4_synthesis; the dimensions found are added to the project's. */
-export async function updateBatch(deps: CalibratorDeps, gaii: string, id: string, batchId: string, body: Body): Promise<CalResult<{ batch: Body }>> {
+export async function updateBatch(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string, batchId: string, body: Body): Promise<CalResult<{ batch: Body }>> {
   const { storage } = deps;
   const { models, status, step4_synthesis } = body;
+  const key = `calibrator.${id}.batch.${batchId}`;
+  if (!await readable(storage, reader, gaii, key)) return notFound('Batch not found.');
   // Set on the stored batch, so a concurrent update of its other fields stays.
-  const batch = await changeCalMemory<Body>(storage, gaii, `calibrator.${id}.batch.${batchId}`, ['calibrator', 'batch'], (cur) => {
+  const batch = await changeCalMemory<Body>(storage, gaii, key, ['calibrator', 'batch'], (cur) => {
     if (!cur) return UNCHANGED;
     if (models !== undefined) cur.models = models;
     if (status !== undefined) cur.status = status;
@@ -405,7 +433,7 @@ export async function updateBatch(deps: CalibratorDeps, gaii: string, id: string
   }
 
   emitRecordChangePriorUnknown('memory', gaii, 'private');
-  return { ok: true, data: { batch } };
+  return { ok: true, data: { batch: shownWritten(reader, key, batch) } };
 }
 
 /** DELETE /v1/calibrator/:id/batches/:batchId — one batch. */

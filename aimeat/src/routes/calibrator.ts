@@ -57,6 +57,9 @@
  *     one version, the batches and one batch. A project, version or batch the reader may not see answers
  *     404 like an absent one. The detail composite takes the reader. Reads that only update, check
  *     existence or delete are unchanged.
+ *   v2.4.0 — 2026-12-26 — PUT /:id, POST /:id/batches and PUT /:id/batches/:batchId pass the caller's reader:
+ *     a project, version or batch it may not see answers 404 and is not written, as on a read, so an empty
+ *     update no longer answers a withheld record (security review portion 69, F-844ba5766a).
  */
 
 import { Router } from 'express';
@@ -143,7 +146,7 @@ export function calibratorRouter(config: AimeatConfig, storage: Storage): Router
   // ── Update project ──
   router.put('/v1/calibrator/:id', ...write, async (req: Request, res: Response) => {
     const gaii = ownerOf(req, res); if (!gaii) return;
-    send(res, await updateProject(deps, gaii, req.params.id as string, req.body ?? {}));
+    send(res, await updateProject(deps, gaii, readerOf(req), req.params.id as string, req.body ?? {}));
   });
 
   // ── Delete project (cascade) ──
@@ -173,7 +176,7 @@ export function calibratorRouter(config: AimeatConfig, storage: Storage): Router
   // ── Create batch ──
   router.post('/v1/calibrator/:id/batches', ...write, async (req: Request, res: Response) => {
     const gaii = ownerOf(req, res); if (!gaii) return;
-    send(res, await createBatch(deps, gaii, req.params.id as string, req.body ?? {}));
+    send(res, await createBatch(deps, gaii, readerOf(req), req.params.id as string, req.body ?? {}));
   });
 
   // ── List batches (summary) ──
@@ -191,7 +194,7 @@ export function calibratorRouter(config: AimeatConfig, storage: Storage): Router
   // ── Update batch ──
   router.put('/v1/calibrator/:id/batches/:batchId', ...write, async (req: Request, res: Response) => {
     const gaii = ownerOf(req, res); if (!gaii) return;
-    send(res, await updateBatch(deps, gaii, req.params.id as string, req.params.batchId as string, req.body ?? {}));
+    send(res, await updateBatch(deps, gaii, readerOf(req), req.params.id as string, req.params.batchId as string, req.body ?? {}));
   });
 
   // ── Delete batch ──
