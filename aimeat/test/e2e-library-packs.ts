@@ -10,6 +10,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=library-packs).
  * @version-history
+ *   2026-12-26 - aimeat-calendar is 1.1.0 (a file read in part, long repeats).
  *   2026-12-25 - The bundles are held to lines per kB, not to a size that every new feature passes.
  *   2026-12-24 - aimeat-data holds the data model (50 kB, 90 kB without minifying), and aimeat-print
  *     1.1.0 makes QR codes.
@@ -579,7 +580,7 @@ await test('calendar and print bundles are served, discoverable and callable wit
     runInNewContext(await res.text(), { window, Intl, Date, console, TextEncoder }, { timeout: 5000 });
     const api = window.AIMEAT?.[name];
     apis[name] = api;
-    assert(api?.version === { calendar: '1.0.0', print: '1.1.0' }[name], `${name} did not attach its API, or another version: ${api?.version}`);
+    assert(api?.version === { calendar: '1.1.0', print: '1.1.0' }[name], `${name} did not attach its API, or another version: ${api?.version}`);
     const { body } = await json(`/v1/library-packs/aimeat-${name}`);
     assert(body.data?.pack?.ai_doc?.includes(`AIMEAT.${name}`), `${name} has no AI usage guide`);
   }

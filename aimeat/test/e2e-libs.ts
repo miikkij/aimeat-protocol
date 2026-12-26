@@ -5,6 +5,10 @@
  *   plus the /v1/libs catalogue and the generated JS sources themselves.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=libs
  * @version-history
+ *   2026-12-26 — Atelier's session relay is counted also when the bundler renamed its variable: the kit's calendar
+ *     exports a function `session`, so the relay's own is session2 in the served file. The calendar library is
+ *     the one library the kit may load by itself: its calendar parts add the script when the page has not
+ *     (atelier/events-lib.js).
  *   2026-12-25 — withoutComments() reads 'image/*' as a text, so it no longer takes code away with it.
  *   2026-12-15 — Rule 2b: the memory update, stale refusal and delete, the file delete, the chunked
  *     upload, the reaction and the reply are read back after each call.
@@ -1207,16 +1211,16 @@ await test('GET /v1/libs/aimeat-atelier.js — one named network call, and no ha
     assert(/credentials:\s*["']omit["']/.test(code), 'the card submit sends no session and no cookie');
     assert(code.includes('/lib/aimeat-atlas@1.json'), 'one call targets the vendored atlas geometry');
     assert(code.includes('/legal'), 'one call targets the app\'s own public legal surface');
-    assert((code.match(/session\.fetch\s*\(/g) || []).length === 1,
-        'exactly one call is the session relay, and the kit itself holds no credential');
+    assert((code.match(/\bsession\d*\.fetch\s*\(/g) || []).length === 1,
+        'exactly one call is the session relay (session2 when the bundler renamed it), and the kit itself holds no credential');
     assert(!/XMLHttpRequest|EventSource|WebSocket/.test(code), 'must not open any other transport');
-    // Every API-path reference is the layout read, and the added faces' sheet once.
+    // Every API-path reference is the layout read, and once each the added faces' sheet and the calendar library.
     const paths = code.match(/\/v1\/[a-z-]+/g) || [];
-    assert(paths.length > 0 && paths.every((p) => p === '/v1/apps' || p === '/v1/themes'),
-        `the only node API paths are the layout read under /v1/apps and the added faces' sheet — found: ${[...new Set(paths)].join(', ')}`);
-    const themePaths = code.match(/\/v1\/themes[^"'`\s]*/g) || [];
-    assert(themePaths.length === 1 && themePaths[0] === '/v1/themes/fonts.css',
-        `the one /v1/themes path is the added faces' sheet — found: ${themePaths.join(', ')}`);
+    assert(paths.length > 0 && paths.every((p) => p === '/v1/apps' || p === '/v1/themes' || p === '/v1/libs'),
+        `the only node API paths are the layout read under /v1/apps, the added faces' sheet and the calendar library — found: ${[...new Set(paths)].join(', ')}`);
+    const loaded = (code.match(/\/v1\/(?:libs|themes)[^"'`\s]*/g) || []).sort();
+    assert(loaded.join(' ') === '/v1/libs/aimeat-calendar.js /v1/themes/fonts.css',
+        `the kit loads the calendar library and the added faces' sheet, each named once — found: ${loaded.join(', ')}`);
     // `/ui` and whatever follows it in the same string: the read asks for the arrangement alone
     // now (`/ui?catalogue=none`), so the path stopped being a string of its own. What is asserted
     // is still the same thing — the one API call goes to the layout record.
