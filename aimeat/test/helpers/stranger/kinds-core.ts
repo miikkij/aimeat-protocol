@@ -15,6 +15,7 @@
  *   cortexKind · dataPackageKind · groupKind · goalKind · knowledgeKind · coreKinds
  * @usage await askKinds(w, coreKinds);
  * @version-history
+ *   2026-12-26 -- The goal is paused, so the node's own sweep does not change it during a suite.
  *   2026-12-26 -- Each kind has the parts its routes name, so alice's own answer tells her thing from a
  *     made-up one. The organism, the workspace, the app and the agent moved to files of their own.
  *   2026-12-26 -- Initial (consumer accounts phase 3): moved out of test/e2e-stranger-answers.ts, and each
@@ -256,6 +257,8 @@ const goalKind: Kind = {
     make: async (w) => {
         const { goal } = await w.post('/v1/goals', w.alice.token, { statement: `A closed goal of one person, ${w.word}.`, works: [{ title: w.word }], reason: 't' });
         w.memo.set('goalWork', goal.works?.[0]?.id ?? 'none');
+        // The minute sweep moves an active goal on by itself, and a paused one stays as it was made.
+        await w.post(`/v1/goals/${goal.id}/actions/pause`, w.alice.token, { reason: 't' });
         return { real: goal.id, made: `goal-${randomUUID()}` };
     },
     under: (p) => p.startsWith('/v1/goals/{id}'), params: (w, id) => ({ id, workId: w.memo.get('goalWork') ?? 'none', action: 'pause' }),

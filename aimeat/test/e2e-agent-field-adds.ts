@@ -19,6 +19,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-26 — Another owner's agent task is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   2026-12-26 — Another owner's schedule is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   2026-12-26 — action_execute: bob publishes the action the callback test asks for, because work for an action never published is refused since F-ac955dbe77; the assertions are unchanged.
  *   2026-12-25 — Rule 2b: the private board holds no post after both refusals.
@@ -535,7 +536,7 @@ console.log('\nThe other write tools');
         assert(task.todos?.[0]?.completedAt === at, `completedAt: ${task.todos?.[0]?.completedAt}`);
         const bobs = await agentOf(bob, bobAgents, 'task', ['task:write']);
         const rest = await json(`/v1/agents/${crew.name}/tasks/${taskId}/todos/s1`, { method: 'PATCH', headers: auth(bobs.agent.token), body: JSON.stringify({ status: 'failed', completed_at: at }) });
-        assert(rest.status === 403, `REST for another owner's agent: ${rest.status}`);
+        assert(rest.status === 404, `REST for another owner's agent: ${rest.status}`);
         const tool = await callTool(bobs.session, 'aimeat_task_todo', { task_id: taskId, todo_id: 's1', status: 'failed', completed_at: at });
         assert(tool.isError, `tool for another owner's agent: ${tool.text}`);
     });

@@ -331,6 +331,9 @@ e2e-skill-bound-public
 e2e-skills-write-scope
 e2e-storage-upload-limits
 e2e-stranger-answers
+e2e-stranger-lists
+e2e-stranger-market
+e2e-stranger-work
 e2e-subscriptions
 e2e-table-file
 e2e-team-changes

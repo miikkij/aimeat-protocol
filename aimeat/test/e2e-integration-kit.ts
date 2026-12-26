@@ -2,6 +2,7 @@
 // Run: cd aimeat && pnpm exec tsx test/e2e-integration-kit.ts
 //
 // @version-history
+//   2026-12-26 — Another account's task is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
 //   v1.1.1 — 2026-12-15 — Rule 2b: test 4 reads the owner's active task list back after the start.
 //   v1.1.0 — 2026-08-17 — E2E quality, integration-kit:186. The file had no refusal in it at all: 354
 //     lines, one owner, one agent, not a single 401 or 403. The task write doors authorize on the task
@@ -230,7 +231,7 @@ await test('7b. A stranger cannot append to, complete or fail this task', async 
             const r = await json(`/v1/agents/${agentName}/tasks/${taskId}${d.suffix}`, {
                 method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(d.body),
             });
-            assert(r.status === 403, `${who} was allowed to ${d.label} another owner's task: ${r.status}`);
+            assert(r.status === 404, `${who} was allowed to ${d.label} another owner's task: ${r.status}`);
         }
         const anon = await json(`/v1/agents/${agentName}/tasks/${taskId}${d.suffix}`, {
             method: 'POST', body: JSON.stringify(d.body),
@@ -238,7 +239,7 @@ await test('7b. A stranger cannot append to, complete or fail this task', async 
         assert(anon.status === 401, `a caller with no credential reached ${d.label}: ${anon.status}`);
     }
 
-    // Refuse BEFORE you write: a 403 returned after the append would look identical from outside.
+    // Refuse BEFORE you write: a refusal returned after the append would look identical from outside.
     const events = await json(`/v1/agents/${agentName}/tasks/${taskId}/events`, {
         headers: { Authorization: `Bearer ${agentToken}` },
     });

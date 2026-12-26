@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto';
 import { makeAgent } from '../mcp-session.js';
 import { assert, BASE } from '../harness.js';
+import { ON_CLI } from '../surface.js';
 import { pick, type Kind } from './kind.js';
 import type { World } from './world.js';
 
@@ -281,6 +282,8 @@ export const packageKinds: Kind[] = [
             { what: /: POST \/v1\/ext\/\{extName\}\/\{actionId\}$/, why: 'an active extension runs for any caller; its page names each action' },
             { what: /: aimeat_extension_get$/, why: PUBLIC_PAGE },
             { what: /: aimeat_extension_invoke$/, why: 'an active extension runs for any caller; its page names each action' },
+            // The CLI handler of this tool calls the DELETE route above; the node MCP tool answers both the same.
+            ...(ON_CLI ? [{ what: /: aimeat_extension_delete$/, why: `${PUBLIC_PAGE}; the refusal tells no more than the page` }] : []),
         ],
     },
     {

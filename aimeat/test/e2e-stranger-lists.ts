@@ -241,7 +241,11 @@ await test('No tool shows a stranger\'s agent anything of alice\'s', async () =>
 
 await test('Alice\'s things are as they were', async () => {
     const after = await aliceReads();
-    const changed = [...before].filter(([name, was]) => after.get(name) !== was).map(([name, was]) => `${name}\n        before: ${was.slice(0, 300)}\n        after:  ${after.get(name)!.slice(0, 300)}`);
+    const from = (a: string, b: string) => Math.max(0, [...a].findIndex((c, i) => c !== b[i]) - 60);
+    const changed = [...before].filter(([name, was]) => after.get(name) !== was).map(([name, was]) => {
+        const at = from(was, after.get(name)!);
+        return `${name}\n        before: ${was.slice(at, at + 300)}\n        after:  ${after.get(name)!.slice(at, at + 300)}`;
+    });
     assert(changed.length === 0, `a stranger changed:\n      ${changed.join('\n      ')}`);
 });
 

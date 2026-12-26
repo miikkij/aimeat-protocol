@@ -30,6 +30,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-work-across
  * @version-history
+ *   2026-12-26 — Another account's work item is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   v1.1.0 — 2026-12-24 — Test 9: an erased person's name in work the other server holds.
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
@@ -232,7 +233,7 @@ try {
 
     const other = await registerOwner(H.baseUrl, `waother${stamp}`);
     const peek = await H.json(`/v1/work/${tc}`, { headers: auth(other.token) });
-    assert(peek.status === 403 && peek.body?.data === undefined, `another person on H: ${peek.status}`);
+    assert(peek.status === 404 && peek.body?.data === undefined, `another person on H: ${peek.status}`);
   });
 
   await test('9. A person of H erases their account: H asks B, B\'s finished work names a pseudonym, and a server that does not answer is on H\'s operator\'s page', async () => {

@@ -6,6 +6,7 @@
  * @structure Setup, then Phases 1-4 + the overview phase, each a numbered `test()` against a live node.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-quality
  * @version-history
+ *   2026-12-26 — Another account's task is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   2026-11-15 — Audit M013: test 10 reads the cached reviews rollup's numbers (factual average,
  *     source-grounded count, overall n), not only that the key holds an object.
  *   v1.1.0 — 2026-08-01 — Test 4b's oversized-metadata payload tracks the 200 000-byte cap (raised
@@ -317,7 +318,7 @@ await test('A FOREIGN account cannot rate this agent\'s task, or read its statis
         method: 'POST', headers: strangerAuth,
         body: JSON.stringify({ stars: 1, context: 'creative', comment: 'poisoned' }),
     });
-    assert(rate.status === 403,
+    assert(rate.status === 404,
         `a stranger rated another owner's task: ${rate.status} ${JSON.stringify(rate.body?.data ?? rate.body?.error)}`);
 
     // The rating on the task is what the refusal has to leave alone: test 1 put five stars there,
