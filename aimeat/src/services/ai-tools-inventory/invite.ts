@@ -19,6 +19,9 @@
  * @structure MAX_INVITED · ToolInvitation · InviteResult · inviteToConnect · readInvitations · dismissInvitation
  * @usage const out = await inviteToConnect({ storage, config }, { program: 'cursor', owners: ['alice'] });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — The open invitations are changed from the list stored at the write
+ *     (changeInvitations), so an invitation and a dismissal at the same moment keep both (security
+ *     review portion 70, F-9cf3bd01d2). An emptied list stays as an empty record.
  *   v1.1.0 — 2026-12-05 — The open invitations of an account are kept and read (readInvitations,
  *     dismissInvitation), for the Connect your AI page.
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
@@ -61,10 +64,18 @@ function parseInvitations(v: unknown): ToolInvitation[] {
 const invites = (storage: Storage) => serviceRecords<ToolInvitation[]>(storage, 'ai-tool-invites.', { parse: parseInvitations });
 const ghiiOf = (deps: Deps, account: string): string => `${account}@${deps.config.nodeId}`;
 
-async function writeInvitations(deps: Deps, account: string, list: ToolInvitation[]): Promise<void> {
-    if (!list.length) { await invites(deps.storage).delete(ghiiOf(deps, account), 'list'); return; }
+/**
+ * Change the account's open invitations from the list stored when the write happens, not from a list
+ * read earlier (services/service-records.ts update): an invitation the operator sends while the person
+ * dismisses another, or the other way round, keeps both changes (security review portion 70,
+ * F-9cf3bd01d2). `change` may run more than once. Answers the list as stored. An emptied list is kept
+ * as an empty record, because a delete is not made on a version.
+ */
+async function changeInvitations(deps: Deps, account: string, change: (live: ToolInvitation[]) => ToolInvitation[]): Promise<ToolInvitation[]> {
     // The stored value is an object, so the list can gain a field later without a migration.
-    await serviceRecords<{ invitations: ToolInvitation[] }>(deps.storage, 'ai-tool-invites.').put(ghiiOf(deps, account), 'list', { invitations: list });
+    const records = serviceRecords<{ invitations: ToolInvitation[] }>(deps.storage, 'ai-tool-invites.', { parse: v => ({ invitations: parseInvitations(v) }) });
+    const stored = await records.update(ghiiOf(deps, account), 'list', live => ({ invitations: change(live?.invitations ?? []) }));
+    return stored.invitations;
 }
 
 /**
@@ -76,8 +87,8 @@ export async function readInvitations(deps: Deps, account: string): Promise<Tool
     if (!stored.length) return [];
     const agents = (await deps.storage.getAgentsByOwners([account]))[account] ?? [];
     const connected = new Set(agents.map(a => programIdOf(a.mcpClient || a.platform || '')).filter(Boolean));
-    const open = stored.filter(i => !connected.has(i.program));
-    if (open.length !== stored.length) await writeInvitations(deps, account, open);
+    let open = stored.filter(i => !connected.has(i.program));
+    if (open.length !== stored.length) open = await changeInvitations(deps, account, live => live.filter(i => !connected.has(i.program)));
     return [...open].sort((a, b) => b.invited_at.localeCompare(a.invited_at));
 }
 
@@ -85,9 +96,8 @@ export async function readInvitations(deps: Deps, account: string): Promise<Tool
 export async function dismissInvitation(deps: Deps, account: string, program: unknown): Promise<boolean> {
     const id = programIdOf(program);
     const stored = (await invites(deps.storage).get(ghiiOf(deps, account), 'list')) ?? [];
-    const rest = stored.filter(i => i.program !== id);
-    if (!id || rest.length === stored.length) return false;
-    await writeInvitations(deps, account, rest);
+    if (!id || !stored.some(i => i.program === id)) return false;
+    await changeInvitations(deps, account, live => live.filter(i => i.program !== id));
     return true;
 }
 
@@ -122,8 +132,8 @@ export async function inviteToConnect(deps: Deps, input: { program?: unknown; ow
         if (!account || !owner || owner.disabledAt) { owners.push({ owner: given, result: 'not_found' }); continue; }
         if (!told.has(account)) {
             told.add(account);
-            const open = ((await invites(storage).get(ghiiOf(deps, account), 'list')) ?? []).filter(i => i.program !== id);
-            await writeInvitations(deps, account, [...open, { program: id, name: row.name, invited_at: at }].slice(-MAX_OPEN_INVITATIONS));
+            await changeInvitations(deps, account, live =>
+                [...live.filter(i => i.program !== id), { program: id, name: row.name, invited_at: at }].slice(-MAX_OPEN_INVITATIONS));
             await notify(storage, ghiiOf(deps, account), {
                 type: 'ai_tool_invite',
                 title: `Connect ${row.name} to your account`,

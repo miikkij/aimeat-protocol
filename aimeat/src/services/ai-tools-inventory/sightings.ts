@@ -17,6 +17,9 @@
  * @structure ProgramEvent · noteProgram · resetSightingMemo
  * @usage await noteProgram({ storage, config }, { name: clientName, label }, 'registered');
  * @version-history
+ *   v1.0.1 — 2026-12-26 — While the registrations' share is full (record.ts REGISTRATION_SHARE), a new
+ *     program's registration is skipped without a read for the rest of the day, as a full collection
+ *     is (security review portion 70, F-c8f4336b28).
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import { logger } from '../../utils/logger.js';
@@ -47,6 +50,9 @@ const MAX_NOTED = 5000;
 let knownIds = new Set<string>();
 // process-local: nothing breaks; a second process learns the collection is full from its own read
 let fullDay = '';
+/** The day this process last read the registrations' share full (record.ts REGISTRATION_SHARE). */
+// process-local: nothing breaks; a second process reads the collection once more that day and writes nothing
+let registrationsFullDay = '';
 
 /** The state a row takes after `event`. A program somebody is connected with stays connected when it registers again. */
 function stateAfter(was: ProgramState, event: ProgramEvent): ProgramState {
@@ -64,12 +70,14 @@ export async function noteProgram(deps: InventoryDeps, program: StatedProgram, e
     if (noted.get(memoKey) === day) return;
     if (fullDay === day && !knownIds.has(id)) return;
     const { source } = EVENT[event];
+    if (source === 'registration' && registrationsFullDay === day && !knownIds.has(id)) return;
     const refused = event === 'refused-registration' || event === 'refused-sign-in';
     try {
         const stored = await updateInventory(deps, (inv) => {
             const fullBefore = inv.full_on;
+            const registrationsFullBefore = inv.registrations_full_on;
             const hit = upsertRow(inv, program.name, at, { state: EVENT[event].fresh, source }, program.label || program.name);
-            if (!hit) return inv.full_on === fullBefore ? UNCHANGED : inv;
+            if (!hit) return inv.full_on === fullBefore && inv.registrations_full_on === registrationsFullBefore ? UNCHANGED : inv;
             const { row, made } = hit;
             const next = stateAfter(row.state, event);
             const same = !made && row.state === next && row.last_seen.slice(0, 10) === day && row.sources.includes(source)
@@ -83,6 +91,7 @@ export async function noteProgram(deps: InventoryDeps, program: StatedProgram, e
         });
         knownIds = new Set(stored.programs.map(r => r.id));
         fullDay = stored.full_on === day && !knownIds.has(id) ? day : '';
+        if (source === 'registration') registrationsFullDay = stored.registrations_full_on === day && !knownIds.has(id) ? day : '';
         if (noted.size >= MAX_NOTED) noted.clear();
         // Another event of the same program may change the row again today, so only this one is remembered.
         for (const other of Object.keys(EVENT)) noted.delete(`${id}|${other}`);
@@ -97,4 +106,5 @@ export function resetSightingMemo(): void {
     noted.clear();
     knownIds = new Set();
     fullDay = '';
+    registrationsFullDay = '';
 }

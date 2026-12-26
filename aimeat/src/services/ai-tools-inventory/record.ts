@@ -26,6 +26,9 @@
  *   inventoryOwner · parseInventory · readInventoryRecord · updateInventory · upsertRow · addSource
  * @usage await updateInventory(deps, inv => { upsertRow(inv, 'Claude Code', now); return inv; });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The rows only a registration made (it takes no credential) hold at most
+ *     REGISTRATION_SHARE places, and a refused one gives its place as an unfinished one does: invented
+ *     client names no longer fill the collection (security review portion 70, F-c8f4336b28).
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -46,6 +49,36 @@ export const STALE_DAYS = 90;
 export const REMOVE_DAYS = 365;
 /** A registration row older than this may give its place to a new program when the collection is full. */
 const EVICT_AFTER_DAYS = 30;
+/**
+ * The most rows that only a registration made (POST /v1/mcp/register, which takes no credential).
+ * A new such row past the share takes the place of the oldest one last seen a day or more ago, or is
+ * not recorded that day; so invented names fill this share at most, at most this many writes a day,
+ * and the rest of the collection stays for the programs people sign in with, state or name
+ * (security review portion 70, F-c8f4336b28).
+ */
+export const REGISTRATION_SHARE = 200;
+/** A registration-only row last seen this recently keeps its place in the share. */
+const REGISTRATION_REPLACE_AFTER_DAYS = 1;
+
+/** A row that only a registration made: it registered, or a registration was refused, and nothing more. */
+function registrationOnly(r: ProgramRow): boolean {
+    return (r.state === 'unfinished' || r.state === 'refused') && r.sources.length === 1 && r.sources[0] === 'registration';
+}
+
+/**
+ * How many registration-only rows the collection holds past REGISTRATION_SHARE: as many new rows as
+ * this may take their places when the collection is full (upsertRow), a collection filled before the
+ * share existed included.
+ */
+export function registrationRowsOverShare(inv: InventoryRecord): number {
+    return Math.max(0, inv.programs.filter(registrationOnly).length - REGISTRATION_SHARE);
+}
+
+/** The registration-only row last seen longest ago, when it was last seen before `before`. */
+function oldestRegistrationRow(rows: ProgramRow[], before: string | null): ProgramRow | undefined {
+    return rows.filter(r => registrationOnly(r) && (before === null || r.last_seen < before))
+        .sort((a, b) => a.last_seen.localeCompare(b.last_seen)).at(0);
+}
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -84,6 +117,8 @@ export interface InventoryRecord {
     programs: ProgramRow[];
     /** The last day (YYYY-MM-DD) a new program was not recorded because the collection was full. */
     full_on?: string;
+    /** The last day a new registration-only program was not recorded because their share was full. */
+    registrations_full_on?: string;
 }
 
 export type InventoryDeps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
@@ -118,6 +153,7 @@ export function parseInventory(v: unknown): InventoryRecord {
     const programs = Array.isArray(raw?.programs) ? raw.programs.map(parseRow).filter((r): r is ProgramRow => r !== null) : [];
     const out: InventoryRecord = { type: INVENTORY_TYPE, programs };
     if (typeof raw?.full_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.full_on)) out.full_on = raw.full_on;
+    if (typeof raw?.registrations_full_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.registrations_full_on)) out.registrations_full_on = raw.registrations_full_on;
     return out;
 }
 
@@ -153,7 +189,9 @@ export function addSource(row: ProgramRow, source: ProgramSource): boolean {
 /**
  * The row of the program `name` states, made when there is none. Answers null when the name holds
  * no letter or digit, or when the collection is full and no old registration row can give its place:
- * then `full_on` is set to the day of `at`.
+ * then `full_on` is set to the day of `at`. A new row from a registration past REGISTRATION_SHARE
+ * that no registration row seen a day ago can make room for answers null too, and sets
+ * `registrations_full_on`.
  */
 export function upsertRow(
     inv: InventoryRecord, name: string, at: string, fresh: { state: ProgramState; source: ProgramSource },
@@ -163,11 +201,18 @@ export function upsertRow(
     if (!id) return null;
     const found = inv.programs.find(r => r.id === id);
     if (found) return { row: found, made: false };
-    if (inv.programs.length >= MAX_PROGRAMS) {
+    const registrationRows = inv.programs.filter(registrationOnly).length;
+    if (fresh.source === 'registration' && registrationRows >= REGISTRATION_SHARE) {
+        // The share is full: the oldest registration-only row seen a day or more ago gives its place.
+        const before = new Date(Date.parse(at) - REGISTRATION_REPLACE_AFTER_DAYS * DAY_MS).toISOString();
+        const old = oldestRegistrationRow(inv.programs, before);
+        if (!old) { inv.registrations_full_on = at.slice(0, 10); return null; }
+        inv.programs = inv.programs.filter(r => r !== old);
+    } else if (inv.programs.length >= MAX_PROGRAMS) {
+        // A registration-only row a month old gives its place, a refused one too; and any of them
+        // while they hold more than their share (a collection filled before the share existed).
         const before = new Date(Date.parse(at) - EVICT_AFTER_DAYS * DAY_MS).toISOString();
-        const old = inv.programs
-            .filter(r => r.state === 'unfinished' && r.sources.length === 1 && r.sources.includes('registration') && r.last_seen < before)
-            .sort((a, b) => a.last_seen.localeCompare(b.last_seen)).at(0);
+        const old = oldestRegistrationRow(inv.programs, registrationRows > REGISTRATION_SHARE ? null : before);
         if (!old) { inv.full_on = at.slice(0, 10); return null; }
         inv.programs = inv.programs.filter(r => r !== old);
     }
