@@ -6,6 +6,7 @@
  *   whether it keeps its own colours, and a Book ten times today's size still fits its share of
  *   one tool result with no row dropped.
  * @version-history
+ *   v1.1.0 — 2026-12-27 — A row names who published the part.
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -26,6 +27,17 @@ describe('buildDesignBookMap', () => {
     expect(text.indexOf('### GENRES')).toBeLessThan(text.indexOf('### LOOKS'));
     expect(text).toContain('https://node.example/v1/designbook/<id>/preview');
     expect(text).not.toContain('### LAYOUTS');
+  });
+
+  it('names who published a part when the row says it, and no other line changes', () => {
+    const text = buildDesignBookMap([
+      { id: 'look-amber', kind: 'look', summary: 'Poster boldness with a proven amber pair.', by: 'bob' },
+      { id: 'look-ink', kind: 'look', summary: 'Black ink on warm paper, with one red.' },
+      { id: 'genre-ledger', kind: 'genre', summary: 'A ruled ledger page with its totals.', by: 'alice' },
+    ], opts);
+    expect(text).toContain('- `look-amber` (by bob): Poster boldness with a proven amber pair.\n');
+    expect(text).toContain('- `look-ink`: Black ink on warm paper, with one red.\n');
+    expect(text).toContain('- `genre-ledger` (by alice) [fixed colours]: A ruled ledger page with its totals.\n');
   });
 
   it('keeps a kind it was never told about', () => {

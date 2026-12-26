@@ -14,6 +14,13 @@
  *   PITFALL_* constants
  * @usage import { listLearnedPitfalls, setPitfallFlags } from './kb.js';
  * @version-history
+ *   2026-12-26 -- setPitfallFlags takes the caller's reader and view and answers a result: who may read
+ *     an entry the caller reads as absent is the owner's to change (hiddenRecordRelabel), the answer
+ *     about such an entry holds none of its words, and an entry about one app is not shared. The flags
+ *     are written on the version that was read, and so is the package manifest, which lost the lines of
+ *     entries reported at the same moment. A facet named like a property of every object
+ *     (`constructor`) counts like any other. An own entry about one app says so (names_app), so a page
+ *     offers no share the node refuses (security review portion 84).
  *   2026-11-21 -- reportLearnedPitfall moved to kb-report.ts (with its similarity check, fixed
  *     categories and severity cap). filterPitfalls and pitfallIndex take `areas`, the areas a draft
  *     uses; an index row says needs_recheck when it trails the node by more than two minor versions,
@@ -77,11 +84,12 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
 import { emitRecordChangePriorUnknown } from '../event-bus.js';
 import type { ContentReader } from '../classification/reader.js';
-import { presentMemories, classificationWarningOf } from '../classification/present-memory.js';
+import { presentMemories, presentMemory, classificationWarningOf } from '../classification/present-memory.js';
 import { getAppdevPitfalls } from '../../data/appdev-pitfalls.js';
-import { ownerScopeView } from '../owner/scope-read.js';
+import { ownerScopeView, hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_OWNER_NOTE, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { getSoftwareVersion } from '../../utils/version.js';
-import { needsRecheck } from './internal/kb-quality.js';
+import { needsRecheck, aboutOneApp, SHARED_NAMES_NO_APP } from './internal/kb-quality.js';
 
 /** Who reads an owner-scope listing, for ownerScopeView: the principal and whether it reads as the owner. */
 export interface OwnerScopeViewer {
@@ -224,11 +232,11 @@ export async function ownIdentitySet(
     return new Set([`${owner}@${config.nodeId}`, ...agents.map(a => a.gaii)]);
 }
 
-/** Find one of the caller's own KB records by exact key (across the owner identity set). */
+/** Find one of the caller's own KB records by exact key (across the owner identity set); with `view`, among those it may read. */
 export async function findOwnEntry(
-    storage: Storage, config: AimeatConfig, callerGaii: string, key: string,
+    storage: Storage, config: AimeatConfig, callerGaii: string, key: string, view?: OwnerScopeViewer,
 ): Promise<MemoryRecord | null> {
-    const rows = await listOwnerScopeMemory(storage, config, callerGaii, { prefix: key });
+    const rows = await listOwnerScopeMemory(storage, config, callerGaii, { prefix: key }, view);
     return rows.find(r => r.key === key) ?? null;
 }
 
@@ -237,37 +245,31 @@ export async function upsertPitfallManifest(
     storage: Storage, config: AimeatConfig, callerGaii: string,
     entryKey: string, title: string, remove = false,
 ): Promise<void> {
-    const now = new Date().toISOString();
-    const existing = await findOwnEntry(storage, config, callerGaii, PITFALL_MANIFEST_KEY);
+    const holder = (await findOwnEntry(storage, config, callerGaii, PITFALL_MANIFEST_KEY))?.ownerGaii ?? callerGaii;
     type ManifestValue = { name: string; content_type: string; tags: string[]; entries: Array<{ key: string; title?: string }>; updated?: string };
-    const value: ManifestValue = (existing?.value as ManifestValue | null) ?? {
-        name: 'AppDev pitfalls (learned)',
-        content_type: 'appdev-pitfalls',
-        tags: ['pitfall'],
-        entries: [],
-    };
-    const entries = Array.isArray(value.entries) ? value.entries : [];
-    const idx = entries.findIndex(e => e.key === entryKey);
-    if (remove) {
-        if (idx === -1) return;
-        entries.splice(idx, 1);
-    } else if (idx === -1) {
-        entries.push({ key: entryKey, title });
-    } else {
-        entries[idx] = { key: entryKey, title };
-    }
-    value.entries = entries;
-    value.updated = now;
-    await storage.setMemory({
-        key: PITFALL_MANIFEST_KEY,
-        ownerGaii: existing?.ownerGaii ?? callerGaii,
-        value,
-        visibility: existing?.visibility ?? 'owner',
-        tags: existing?.tags ?? ['knowledge-package', 'pitfall'],
-        ttlHours: null,
-        version: (existing?.version ?? 0) + 1,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
+    // On the version that was read: two reports at the same moment each keep their line.
+    await updateMemoryRecord(storage, holder, PITFALL_MANIFEST_KEY, (rec) => {
+        const value: ManifestValue = (rec?.value as ManifestValue | null) ?? {
+            name: 'AppDev pitfalls (learned)',
+            content_type: 'appdev-pitfalls',
+            tags: ['pitfall'],
+            entries: [],
+        };
+        const entries = Array.isArray(value.entries) ? [...value.entries] : [];
+        const idx = entries.findIndex(e => e.key === entryKey);
+        if (remove) {
+            if (idx === -1) return UNCHANGED;
+            entries.splice(idx, 1);
+        } else if (idx === -1) {
+            entries.push({ key: entryKey, title });
+        } else {
+            entries[idx] = { key: entryKey, title };
+        }
+        return {
+            value: { ...value, entries, updated: new Date().toISOString() },
+            ttlHours: null,
+            ...(rec ? {} : { visibility: 'owner' as const, tags: ['knowledge-package', 'pitfall'] }),
+        };
     });
 }
 
@@ -277,6 +279,8 @@ export interface LearnedPitfallEntry extends Partial<LearnedPitfallValue> {
     /** 'own' = the caller's owner scope; 'shared' = another owner's public entry. */
     source: 'own' | 'shared';
     owner?: string;
+    /** Set on an own entry about one app, which share true does not make public (setPitfallFlags). */
+    names_app?: true;
     /** Set when the entry was shown to an AI under a warning classification (reader.show). */
     classificationWarning?: { label: string; name: string; says: string };
 }
@@ -306,6 +310,7 @@ function toEntry(rec: MemoryRecord, source: 'own' | 'shared'): LearnedPitfallEnt
         ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
         ...(v?.requested_severity ? { requested_severity: v.requested_severity } : {}),
         ...(v?.tags?.length ? { tags: v.tags } : {}),
+        ...(source === 'own' && v && aboutOneApp(v) ? { names_app: true as const } : {}),
         ...(warning ? { classificationWarning: warning } : {}),
     };
 }
@@ -428,7 +433,7 @@ export interface PitfallFacets {
 
 export function pitfallFacets(entries: PitfallLike[]): PitfallFacets {
     const f: PitfallFacets = { severity: {}, category: {}, model: {}, status: {}, shared: {}, source: {}, app: {} };
-    const bump = (m: Record<string, number>, k: string) => { m[k] = (m[k] ?? 0) + 1; };
+    const bump = (m: Record<string, number>, k: string) => { m[k] = (Object.hasOwn(m, k) ? m[k] : 0) + 1; };
     for (const e of entries) {
         bump(f.severity, e.severity ?? 'warn');
         bump(f.category, e.category ?? '(curated)');
@@ -599,27 +604,25 @@ export async function pitfallIndex(
     };
 }
 
-/**
- * Toggle the share (visibility) and/or status flags on one of the caller's own entries, and/or
- * record that it was checked again (`verified`: the node's own version and now). A re-check changes
- * no words, so it leaves `updated` alone.
- */
-export async function setPitfallFlags(
-    storage: Storage, config: AimeatConfig, callerGaii: string,
-    category: string, slug: string,
-    flags: {
-        share?: boolean; status?: 'active' | 'outdated'; verified?: { version: string };
-        /** With status outdated: what retired it (a commit hash, a lint rule id, an SDK/library version). */
-        retired_by?: string;
-        /** A new severity; `curator` is the operator principal, the only one that may set critical. */
-        severity?: { value: 'info' | 'warn' | 'critical'; curator: string | null };
-    },
-): Promise<LearnedPitfallEntry | null> {
-    const key = pitfallEntryKey(category, slug);
-    const existing = await findOwnEntry(storage, config, callerGaii, key);
-    if (!existing) return null;
-    const now = new Date().toISOString();
-    const value = { ...(existing.value as LearnedPitfallValue) };
+/** The flags set on one entry. */
+export interface PitfallFlags {
+    share?: boolean;
+    status?: 'active' | 'outdated';
+    verified?: { version: string };
+    /** With status outdated: what retired it (a commit hash, a lint rule id, an SDK/library version). */
+    retired_by?: string;
+    /** A new severity; `curator` is the operator principal, the only one that may set critical. */
+    severity?: { value: 'info' | 'warn' | 'critical'; curator: string | null };
+}
+
+/** `entry` as the caller may see it; `scopeNeeded` is the permission a refusal asks for. */
+export type PitfallFlagsResult =
+    | { ok: true; entry: LearnedPitfallEntry & { note?: string } }
+    | { ok: false; status: 400 | 403 | 404; code: string; message: string; scopeNeeded?: string };
+
+/** The entry's words with the flags applied. A re-check changes no words, so it leaves `updated` alone. */
+function withFlags(stored: LearnedPitfallValue, flags: PitfallFlags, now: string): LearnedPitfallValue {
+    const value = { ...stored };
     if (flags.status) {
         if (flags.status === 'active' && value.status === 'outdated') {
             value.reactivated = { at: now, version: getSoftwareVersion(), ...(value.retired_by ? { retired_by: value.retired_by } : {}) };
@@ -642,18 +645,53 @@ export async function setPitfallFlags(
         }
     }
     if (flags.verified) Object.assign(value, verificationStamp(flags.verified.version));
-    const visibility = flags.share === undefined
-        ? existing.visibility
-        : flags.share ? 'public' : 'owner';
-    const updated: MemoryRecord = {
-        ...existing,
-        value,
-        visibility,
-        version: (existing.version ?? 0) + 1,
-        updatedAt: now,
+    return value;
+}
+
+/**
+ * Toggle the share (visibility) and/or status flags on one of the caller's own entries, and/or
+ * record that it was checked again (`verified`: the node's own version and now).
+ *
+ * An entry the caller reads as absent (its owner's or a sibling agent's private one) takes every flag
+ * but the one that says who may read it, by the rule every write of a same-owner record asks
+ * (hiddenRecordRelabel), and the answer then holds none of its words. An entry about one app is not
+ * shared, as its report is not. Both are decided on the record the write replaces.
+ */
+export async function setPitfallFlags(
+    storage: Storage, config: AimeatConfig, reader: ContentReader, view: OwnerScopeViewer,
+    category: string, slug: string, flags: PitfallFlags,
+): Promise<PitfallFlagsResult> {
+    const key = pitfallEntryKey(category, slug);
+    const absent = { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such learned pitfall in your scope' } as const;
+    // The copy the caller's own listing shows first: a hidden copy does not stand before it.
+    const found = await findOwnEntry(storage, config, reader.identity, key, view) ?? await findOwnEntry(storage, config, reader.identity, key);
+    if (!found) return absent;
+    const refused: { by?: PitfallFlagsResult } = {};
+    const written = await updateMemoryRecord(storage, found.ownerGaii, key, (rec) => {
+        delete refused.by;
+        if (!rec) return UNCHANGED;
+        const stored = rec.value as LearnedPitfallValue;
+        const visibility = flags.share === undefined ? rec.visibility : flags.share ? 'public' : 'owner';
+        const hidden = hiddenRecordRelabel(rec, view.principal, view.readsAll, visibility);
+        if (hidden) refused.by = { ok: false, status: 403, code: 'SCOPE_DENIED', message: hidden, scopeNeeded: READ_AS_OWNER_SCOPE };
+        else if (visibility === 'public' && rec.visibility !== 'public' && aboutOneApp(stored)) {
+            refused.by = { ok: false, status: 400, code: 'INVALID_INPUT', message: SHARED_NAMES_NO_APP };
+        }
+        return refused.by ? UNCHANGED : { value: withFlags(stored, flags, new Date().toISOString()), visibility };
+    });
+    if (refused.by) return refused.by;
+    if (!written) return absent;
+    const readable = view.readsAll || visibleToSameOwnerReader(written, view.principal);
+    const shown = readable ? await presentMemory(reader, written) : null;
+    if (shown) return { ok: true, entry: toEntry(shown, 'own') };
+    const v = written.value as LearnedPitfallValue;
+    return {
+        ok: true,
+        entry: {
+            key, source: 'own', shared: written.visibility === 'public', category: v.category, slug: v.slug, status: v.status, severity: v.severity,
+            ...(readable ? {} : { note: READ_AS_OWNER_NOTE }),
+        },
     };
-    await storage.setMemory(updated);
-    return toEntry(updated, 'own');
 }
 
 // The report (reportLearnedPitfall) lives in kb-report.ts since 2026-11-21: with the similarity

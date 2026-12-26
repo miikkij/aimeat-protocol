@@ -10,6 +10,7 @@
  * @structure learnedRow · proposalRow · curatedRow
  * @usage import { learnedRow, proposalRow, curatedRow } from './rows.js';
  * @version-history
+ *   v2.1.2 -- 2026-12-26 -- An entry that names an app has no share action, because the node does not share it; one that is shared already keeps the action that makes it private (security review portion 84).
  *   v2.1.1 -- 2026-11-27 -- A proposal without a tier shows the page kit's "no value" mark (·), not a dash.
  *   v2.1.0 -- 2026-11-08 -- In an opened pitfall of your own, the word that says whether it is private or shared platform-wide opens the explanation of the two choices (term appdev.sharePitfall; .claude/rules/page-guidance.md).
  *   v2.0.0 -- 2026-09-26 -- Every part is a component call that gets data (page group G6): a row is
@@ -67,7 +68,7 @@ export function learnedRow(ctx, p) {
       <${Doors}>
         ${toggleDoor(ctx, key, open)}
         ${own ? html`
-          <${Action} small row soft disabled=${busy} onClick=${() => ctx.toggleShare(p)}>${p.shared ? a('makePrivate') : a('shareAll')}<//>
+          ${p.shared || !p.names_app ? html`<${Action} small row soft disabled=${busy} onClick=${() => ctx.toggleShare(p)}>${p.shared ? a('makePrivate') : a('shareAll')}<//>` : null}
           ${outdated
             ? html`<${Action} small row soft disabled=${busy} onClick=${() => ctx.toggleOutdated(p)}>${a('makeActive')}<//>
                    <${Action} small row soft disabled=${busy} onClick=${() => ctx.removeLearned(p)}>${a('remove')}<//>`

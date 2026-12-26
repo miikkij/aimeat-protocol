@@ -25800,7 +25800,10 @@ paths:
           schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
-          description: data.pitfalls (one page, full bodies) + total, offset, limit, facets, filtered_facets, community
+          description: >-
+            data.pitfalls (one page, full bodies) + total, offset, limit, facets, filtered_facets, community.
+            An own entry about one app (app_ref, or an owner/file.html in its text) has names_app true;
+            share true does not make such an entry public.
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -25823,7 +25826,10 @@ paths:
         (app_ref, or an owner/file.html in its text) stays owner-private, share=true with one is
         refused, and data.notes says where such a lesson belongs. data.warnings asks for evidence,
         seen_version, and retired_by on an outdated entry. kind platform-defect adds
-        data.platform_defect with a ready wish text and tells the node's operator once.
+        data.platform_defect with a ready wish text and tells the node's operator once, in a message
+        that names the entry and cuts its long texts. The reports of one account send the operator at
+        most 10 such messages in 24 hours; a later one is stored all the same and answers
+        operators_told false, and data.platform_defect.how says why.
       tags: [Discovery]
       security:
         - BearerAuth: []
@@ -25879,7 +25885,11 @@ paths:
       description: >-
         verified: true stamps verified_at (now) and verified_version (this node's software version)
         without changing the entry's words or its updated date. Every aimeat_appdev_pitfall_report
-        stamps the same two fields.
+        stamps the same two fields. An entry about one app (app_ref, or an owner/file.html in its
+        text) is not made public by share true, as its report is not. An agent without
+        memory:read-as-owner sets status, retired_by, severity and verified on an entry that its owner
+        or another of their agents keeps private, and the answer then holds none of the entry's words
+        and carries data.pitfall.note; who may read that entry is not the agent's to change.
       tags: [Discovery]
       security:
         - BearerAuth: []
@@ -25902,7 +25912,11 @@ paths:
         '200':
           description: The updated entry (data.pitfall)
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: INVALID_INPUT, for a field of the wrong shape or for share true on an entry about one app. Nothing was changed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: SCOPE_DENIED, the caller lacks memory:write, or share changes who may read an entry the caller reads as absent (memory:read-as-owner). Nothing was changed.
         '404':
           description: No such learned pitfall in the caller's scope
     delete:
@@ -56732,7 +56746,9 @@ paths:
         well, else it waits for the operator. A new part is stored as `proposed`; publishing
         it into the shared catalogue is the node operator's call. A part id is a node-wide
         address: once claimed, it answers the same part for everyone, forever, and updating your
-        own re-runs the bench and flows as a minor. Requires memory:write.
+        own re-runs the bench and flows as a minor. An update keeps the part published (or aging)
+        when the whole node read the part already; a kit of reach `own` or `organism` proposed as
+        another kind starts as a new part does. Requires memory:write.
       tags: [Apps]
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -56774,7 +56790,7 @@ paths:
         '201': { description: "First proposal of this id: { id, status, version, replaced_version: null }" }
         '200': { description: "Update of your own part: { id, status, version, replaced_version }" }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '409': { description: "The id is another proposer's address, or the part is retired" }
+        '409': { description: "The id is another proposer's address (ID_TAKEN), the part is retired (PART_RETIRED), or other writes kept changing the part at the same time (CONFLICT; try again)" }
         '413': { description: "QUOTA_EXCEEDED - one account holds at most 500 parts and 32 MB of parts, retired ones included; deleting an unused part makes room" }
         '422': { description: "The bench refusal, in the validator's words" }
 

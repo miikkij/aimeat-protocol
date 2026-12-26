@@ -15,6 +15,9 @@
  * @structure CssWarning · CssRule · CssReport · lintCss · selectorClasses · touchesClasses
  * @usage import { lintCss } from './css-lint.js'; const r = lintCss(css, { componentClasses, faces });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — The line of a finding is looked up in a list of the line breaks, not counted from
+ *     the start of the sheet for each token: one check of a long sheet held the process for up to 3 s, and
+ *     the public theme reads run it (security review portion 84, unit E). The findings are the same.
  *   v1.1.0 — 2026-10-05 — What loads a file (@import, url()) is found with css-tree's tokenizer, so an
  *     escaped name is warned as the browser reads it (secaudit 2026-10, C8). Still warn-only.
  *   v1.0.0 — 2026-09-24 — Initial (UI consolidation phase 4, 07-themes-and-styles.md).
@@ -61,8 +64,23 @@ const HIDING: Record<string, (v: string) => boolean> = {
 const COLOUR_PROPS = /^(color|background|background-color|border|border-(top|right|bottom|left)(-color)?|border-color|outline|outline-color|box-shadow|text-shadow|fill|stroke|text-decoration-color|caret-color|accent-color)$/;
 const LITERAL_COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(rgb|rgba|hsl|hsla)\(|\b(red|blue|green|black|white|yellow|orange|purple|pink|gray|grey|coral|gold)\b/;
 
-/** Line number (1-based) of an offset. */
-const lineAt = (text: string, offset: number): number => text.slice(0, offset).split('\n').length;
+/**
+ * The line number (1-based) of an offset in `text`. The line breaks are found once and each question is a
+ * binary search: a sheet of 64 kB asks for thousands of lines, and the public theme reads run this check.
+ */
+function lineReader(text: string): (offset: number) => number {
+    const breaks: number[] = [];
+    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) breaks.push(i);
+    return (offset) => {
+        let from = 0;
+        let to = breaks.length;
+        while (from < to) {
+            const middle = (from + to) >> 1;
+            if (breaks[middle] < offset) from = middle + 1; else to = middle;
+        }
+        return from + 1;
+    };
+}
 
 /**
  * What loads a file: an @import, a url() in any form. Read with css-tree's tokenizer, the reader the
@@ -71,17 +89,18 @@ const lineAt = (text: string, offset: number): number => text.slice(0, offset).s
  * loaded a file with no warning (secaudit 2026-10, C8). Still a warning, never a refusal: the
  * operator decides (07-themes-and-styles.md).
  */
-function loadWarnings(css: string, rules: CssRule[]): CssWarning[] {
+function loadWarnings(css: string, rules: CssRule[], lineAt: (offset: number) => number): CssWarning[] {
     const out: CssWarning[] = [];
-    const propertyOn = (line: number): string | undefined =>
-        rules.flatMap((r) => r.declarations).find((d) => d.line === line)?.property;
+    // The first declaration of each line names the property.
+    const propertyOn = new Map<number, string>();
+    for (const r of rules) for (const d of r.declarations) if (!propertyOn.has(d.line)) propertyOn.set(d.line, d.property);
     tokenize(css, (type, start, end) => {
         const raw = css.slice(start, end);
-        const line = lineAt(css, start);
         if (type === tokenTypes.AtKeyword && ident.decode(raw.slice(1)).toLowerCase() === 'import') {
-            out.push({ line, code: 'loads', text: 'An @import loads another sheet; the site\'s content policy decides whether it may.' });
+            out.push({ line: lineAt(start), code: 'loads', text: 'An @import loads another sheet; the site\'s content policy decides whether it may.' });
         } else if (type === tokenTypes.Url || (type === tokenTypes.Function && ident.decode(raw.slice(0, -1)).toLowerCase() === 'url')) {
-            const property = propertyOn(line);
+            const line = lineAt(start);
+            const property = propertyOn.get(line);
             out.push(property
                 ? { line, code: 'loads', property, text: `${property} loads a file; the site's content policy decides whether it may.` }
                 : { line, code: 'loads', text: 'The CSS loads a file; the site\'s content policy decides whether it may.' });
@@ -101,14 +120,16 @@ export function lintCss(css: string, opts: { componentClasses?: string[]; faces?
     const rules: CssRule[] = [];
     if (typeof css !== 'string') return { error: { line: 1, text: 'The CSS is not text.' }, rules, warnings };
     if (css.length > MAX) return { error: { line: 1, text: `The CSS is longer than ${MAX / 1024} kB.` }, rules, warnings };
-    if (/<\/?style\b/i.test(css)) return { error: { line: lineAt(css, css.search(/<\/?style\b/i)), text: 'The CSS holds a <style> tag; write the rules only.' }, rules, warnings };
+    // Asked with offsets of `css` and of `text` below, which has its line breaks at the same places.
+    const lineAt = lineReader(css);
+    if (/<\/?style\b/i.test(css)) return { error: { line: lineAt(css.search(/<\/?style\b/i)), text: 'The CSS holds a <style> tag; write the rules only.' }, rules, warnings };
 
     // Blank the comments and the strings (keeping their length, so offsets and lines stay true).
     let text = '';
     for (let i = 0; i < css.length;) {
         if (css.startsWith('/*', i)) {
             const end = css.indexOf('*/', i + 2);
-            if (end < 0) return { error: { line: lineAt(css, i), text: 'A comment is not closed with */.' }, rules, warnings };
+            if (end < 0) return { error: { line: lineAt(i), text: 'A comment is not closed with */.' }, rules, warnings };
             text += css.slice(i, end + 2).replace(/[^\n]/g, ' ');
             i = end + 2;
             continue;
@@ -117,7 +138,7 @@ export function lintCss(css: string, opts: { componentClasses?: string[]; faces?
         if (c === '"' || c === "'") {
             let j = i + 1;
             while (j < css.length && css[j] !== c) { if (css[j] === '\\') j++; if (css[j] === '\n') break; j++; }
-            if (css[j] !== c) return { error: { line: lineAt(css, i), text: 'A quoted text is not closed on its line.' }, rules, warnings };
+            if (css[j] !== c) return { error: { line: lineAt(i), text: 'A quoted text is not closed on its line.' }, rules, warnings };
             text += c + css.slice(i + 1, j).replace(/[^\n]/g, 'x') + c;
             i = j + 1;
             continue;
@@ -133,11 +154,11 @@ export function lintCss(css: string, opts: { componentClasses?: string[]; faces?
         const c = text[i];
         if (c === '{') {
             const prelude = text.slice(preludeStart, i).trim();
-            stack.push({ prelude, line: lineAt(text, preludeStart + (text.slice(preludeStart, i).length - text.slice(preludeStart, i).trimStart().length)), start: i + 1 });
+            stack.push({ prelude, line: lineAt(preludeStart + (text.slice(preludeStart, i).length - text.slice(preludeStart, i).trimStart().length)), start: i + 1 });
             preludeStart = i + 1;
         } else if (c === '}') {
             const block = stack.pop();
-            if (!block) return { error: { line: lineAt(text, i), text: 'A } closes nothing.' }, rules, warnings };
+            if (!block) return { error: { line: lineAt(i), text: 'A } closes nothing.' }, rules, warnings };
             const body = text.slice(block.start, i);
             const isAt = block.prelude.startsWith('@');
             const inKeyframes = stack.some((b) => /^@(-\w+-)?keyframes\b/.test(b.prelude));
@@ -150,9 +171,9 @@ export function lintCss(css: string, opts: { componentClasses?: string[]; faces?
                     const colon = part.indexOf(':');
                     if (part.trim() && colon >= 0) {
                         const lead = part.length - part.trimStart().length;
-                        declarations.push({ property: part.slice(0, colon).trim().toLowerCase(), value: css.slice(offset + colon + 1, offset + part.length).trim(), line: lineAt(text, offset + lead) });
+                        declarations.push({ property: part.slice(0, colon).trim().toLowerCase(), value: css.slice(offset + colon + 1, offset + part.length).trim(), line: lineAt(offset + lead) });
                     } else if (part.trim()) {
-                        return { error: { line: lineAt(text, offset + part.length - part.trimStart().length), text: `"${part.trim().slice(0, 40)}" is not a declaration (property: value).` }, rules, warnings };
+                        return { error: { line: lineAt(offset + part.length - part.trimStart().length), text: `"${part.trim().slice(0, 40)}" is not a declaration (property: value).` }, rules, warnings };
                     }
                     offset += part.length + 1;
                 }
@@ -161,12 +182,12 @@ export function lintCss(css: string, opts: { componentClasses?: string[]; faces?
             preludeStart = i + 1;
         } else if (c === ';' && stack.length === 0) {
             const stmt = text.slice(preludeStart, i).trim();
-            if (stmt && !stmt.startsWith('@')) return { error: { line: lineAt(text, preludeStart), text: `"${stmt.slice(0, 40)}" stands outside a rule.` }, rules, warnings };
+            if (stmt && !stmt.startsWith('@')) return { error: { line: lineAt(preludeStart), text: `"${stmt.slice(0, 40)}" stands outside a rule.` }, rules, warnings };
             preludeStart = i + 1;
         }
     }
     if (stack.length) return { error: { line: stack[stack.length - 1].line, text: 'A { is not closed.' }, rules, warnings };
-    if (text.slice(preludeStart).trim()) return { error: { line: lineAt(text, preludeStart), text: `"${text.slice(preludeStart).trim().slice(0, 40)}" stands outside a rule.` }, rules, warnings };
+    if (text.slice(preludeStart).trim()) return { error: { line: lineAt(preludeStart), text: `"${text.slice(preludeStart).trim().slice(0, 40)}" stands outside a rule.` }, rules, warnings };
 
     // The warnings.
     const reducedMotion = /@media[^{]*prefers-reduced-motion/.test(text);
@@ -195,7 +216,7 @@ export function lintCss(css: string, opts: { componentClasses?: string[]; faces?
             }
         }
     }
-    warnings.push(...loadWarnings(css, rules));
+    warnings.push(...loadWarnings(css, rules, lineAt));
     warnings.sort((a, b) => a.line - b.line);
     return { error: null, rules, warnings };
 }

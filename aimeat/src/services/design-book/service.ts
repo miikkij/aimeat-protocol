@@ -34,6 +34,12 @@
  *   const book = new DesignBookService(storage, config);
  *   const out = await book.propose(callerGaii, raw, provenance);
  * @version-history
+ *   2026-12-27 — map() names the account behind a part that is not the node's, and reads the node's own
+ *     parts before the limit of 200, which newer parts of the accounts could fill (security review portion 84).
+ *   2026-12-26 — propose() and setStatus() write on the version that was read and decide the holder,
+ *     retired and the status again on a record changed meanwhile. A proposal keeps the status only of a
+ *     part the whole node read: a kit kept to its owner went out published under a new kind.
+ *     setStatus() takes `onlyFrom`, for adopt() and the aging job (security review portion 84).
  *   2026-12-26 — A part its caller may not know of answers as a missing one everywhere: setStatus() and
  *     delete() answered 403, and get() had a sentence of its own for a missing id (noSuchPart;
  *     consumer accounts phase 3).
@@ -121,7 +127,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { resolveAppOwnerScope } from '../app/owner-scope.js';
 import { systemGhiiFor } from '../compliance/register.js';
-import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { updateMemoryRecord, UNCHANGED, casPause, CAS_ATTEMPTS } from '../record-cas.js';
 import { provenanceForWrite } from '../ai/provenance.js';
 import { AppUiService, type WriteProvenance } from '../app-ui/service.js';
 import {
@@ -133,7 +139,7 @@ import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { buildDesignBookMap } from './map.js';
 import { DesignBookReasons } from './reasons.js';
 import { componentAsRead, componentBench, componentSnippet, type ComponentBenchRead, type ComponentBody } from './component.js';
-import { assertShelfRoom, genreShownTo, partShownTo, shelfReaderOf } from './shelf.js';
+import { assertShelfRoom, genreShownTo, partShownTo, proposedByFirst, shelfReaderOf } from './shelf.js';
 import { genreReaderOf, grownGenrePage, grownGenrePreviewGap, grownGenrePublishing, isGrownGenreBody, type GrownGenrePage, type GenreReader, type PreviewUnavailable } from './grown-genre.js';
 import { componentPublishing, kitPublishing, proposeChecksFor } from './internal/propose-checks.js';
 import { ornamentSnippet, type OrnamentBody } from './internal/ornament.js';
@@ -203,6 +209,9 @@ export interface PartSummaryRow {
   preview_unavailable?: PreviewUnavailable;
 }
 
+/** A genre that grew out of an app and still stands, with the page a fork starts from. */
+interface GrownGenreRow { id: string; title: string; summary: string; proposed_by: string; page: GrownGenrePage }
+
 export class DesignBookService {
   constructor(private storage: Storage, private config: AimeatConfig) {}
 
@@ -250,8 +259,9 @@ export class DesignBookService {
 
   /**
    * Propose a part, or update your own. The bench runs first; a body the validator refuses never
-   * lands. A fresh id lands as `proposed`; re-proposing your own part keeps its status (a minor
-   * flows to every adopter's NEXT adopt) — someone else's id is refused with its owner named.
+   * lands. A fresh id lands as `proposed`; re-proposing your own part keeps its status when the
+   * whole node read it already (a minor flows to every adopter's NEXT adopt) — someone else's id
+   * is refused with its owner named.
    */
   async propose(
     callerGaii: string, raw: unknown, provenance: WriteProvenance,
@@ -273,6 +283,31 @@ export class DesignBookService {
       : input.kind === 'kit' ? await kitPublishing(this.storage, this.config, ownerGhii, input.body as unknown as KitBody, (g) => this.grownGenre(g, callerGaii), callerGaii)
         : grown ? await grownGenrePublishing(this.storage, this.config, ownerGhii, grown) : undefined;
 
+    // Written on the version that was read: who holds the id, whether it is retired and the status it
+    // keeps are decided again on the record another write stored meanwhile (record-cas.ts).
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      if (attempt) await casPause(attempt - 1);
+      const out = await this.storeProposal(callerGaii, ownerGhii, input, provenance, !!publishing?.earned);
+      if (out) return { ...out, ...(publishing ? { publishing } : {}) };
+    }
+    throw new DesignBookError('CONFLICT', `"${input.id}" is being changed by somebody else right now. Read it again, then propose.`, 409);
+  }
+
+  /**
+   * True when everybody on the node reads the part already: any part but a kit kept to its owner or an
+   * organism, and a genre grown out of an app only when that app is open to everybody, unless the
+   * proposal is still a grown genre, whose page keeps following its app's audience.
+   */
+  private async nodeReadsAlready(prev: DesignBookPart, input: PartInput): Promise<boolean> {
+    if (kitReach(prev) !== 'node') return false;
+    if (input.kind === 'genre' && isGrownGenreBody(input.body)) return true;
+    return genreShownTo(this.storage, this.config, prev, null);
+  }
+
+  /** One try at storing a proposal, on the record read here; null when another write got in between. */
+  private async storeProposal(
+    callerGaii: string, ownerGhii: string, input: PartInput, provenance: WriteProvenance, earned: boolean,
+  ): Promise<{ id: string; status: PartStatus; version: number; replaced_version: number | null } | null> {
     const existing = await this.findRecord(input.id);
     const prev = existing ? this.parsePart(existing) : null;
     if (prev && prev.proposed_by_owner !== ownerGhii) {
@@ -287,6 +322,10 @@ export class DesignBookService {
     }
 
     const now = new Date().toISOString();
+    // What the part keeps of its place on the shelf. A kit's status follows its reach (kit.ts); any
+    // other part keeps its own only when everybody read it already, and is otherwise a new part here.
+    const kept = prev && (input.kind === 'kit' || await this.nodeReadsAlready(prev, input)) ? prev : null;
+    const publishedAt = kept?.published_at ?? (earned ? now : undefined);
     const part: DesignBookPart = {
       spec: 'aimeat.designbook.part/v1',
       id: input.id,
@@ -296,15 +335,15 @@ export class DesignBookService {
       body: input.body as unknown as Record<string, unknown>,
       tags: input.tags,
       // A component that earned it goes straight to the shelf; nothing here ever takes a part
-      // DOWN from published, which stays the operator's call. A kit's status follows its reach (kit.ts).
-      status: input.kind === 'kit' ? kitStatusOnPropose(input.body as unknown as KitBody, prev, !!publishing?.earned)
-        : prev?.status === 'published' || prev?.status === 'aging' ? prev.status : (publishing?.earned ? 'published' : (prev?.status ?? 'proposed')),
+      // DOWN from published, which stays the operator's call.
+      status: input.kind === 'kit' ? kitStatusOnPropose(input.body as unknown as KitBody, prev, earned)
+        : kept?.status === 'published' || kept?.status === 'aging' ? kept.status : (earned ? 'published' : 'proposed'),
       proposed_by: provenance.principal,
       proposed_by_owner: ownerGhii,
       bench: { checks: proposeChecksFor(input), passed_at: now },
       created_at: prev?.created_at ?? now,
       updated_at: now,
-      ...(prev?.published_at ? { published_at: prev.published_at } : (publishing?.earned ? { published_at: now } : {})),
+      ...(publishedAt ? { published_at: publishedAt } : {}),
     };
     const value = JSON.stringify(part);
     // The parts the node ships have no ceiling: only the node writes under its own identity.
@@ -326,7 +365,7 @@ export class DesignBookService {
       enabled: this.config.aiProvenance,
     });
 
-    await this.storage.setMemory({
+    const record: MemoryRecord = {
       key: partKey(input.id),
       ownerGaii: this.bookOwner(),
       value,
@@ -338,13 +377,9 @@ export class DesignBookService {
       updatedAt: now,
       trackable: true,
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
-    });
-    return {
-      id: input.id, status: part.status,
-      version: existing ? existing.version + 1 : 1,
-      replaced_version: existing?.version ?? null,
-      ...(publishing ? { publishing } : {}),
     };
+    const written = existing ? await this.storage.setMemoryIfVersion(record, existing.version) : await this.storage.createMemoryIfAbsent(record);
+    return written ? { id: input.id, status: part.status, version: record.version, replaced_version: existing?.version ?? null } : null;
   }
 
   /** The stored record version of one part, or null when the address is empty — the seeding
@@ -416,10 +451,11 @@ export class DesignBookService {
    * component that no longer passes the bench is left out, because nobody can take it; the aging
    * round alone asks for it too (`withFailing`), so it fades like any part nobody takes. A kit
    * narrower than the node is listed only to a `reader` inside its reach, and to the aging round.
+   * `nodeFirst` puts the node's own parts before the others, so the limit leaves out none of them.
    */
   async list(
     filters: { kind?: string; status?: string; q?: string; limit?: number } = {},
-    { withFailing = false, reader = null }: { withFailing?: boolean; reader?: string | null } = {},
+    { withFailing = false, reader = null, nodeFirst = false }: { withFailing?: boolean; reader?: string | null; nodeFirst?: boolean } = {},
   ): Promise<PartSummaryRow[]> {
     // A limit that is not a number is no limit asked for, so the default page answers.
     const limit = Math.min(Math.max(Number.isFinite(filters.limit) ? filters.limit! : 50, 1), 200);
@@ -429,7 +465,7 @@ export class DesignBookService {
     const items = (await this.storage.listMemory(this.bookOwner(), { prefix: PART_KEY_PREFIX, tags: ['designbook'] }))
       .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
     const rows: PartSummaryRow[] = [];
-    for (const record of items) {
+    for (const record of nodeFirst ? proposedByFirst(items, this.bookOwner()) : items) {
       if (!PART_KEY_RE.test(record.key)) continue;
       let part: DesignBookPart;
       // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable part is excluded from the browse; reading it directly answers with the worded 422
@@ -467,7 +503,9 @@ export class DesignBookService {
    * builder reads before it composes anything, and what a search with no word answers (map.ts).
    */
   async map(reader: string | null = null): Promise<{ map: string; count: number }> {
-    const shelf = await this.list({ status: 'published', limit: 200 });
+    const shelf = await this.list({ status: 'published', limit: 200 }, { nodeFirst: true });
+    // Whose words a line holds: the account, for a part its agent proposed too.
+    const by = (row: { proposed_by: string }) => (row.proposed_by === this.bookOwner() ? {} : { by: localAccountName(row.proposed_by) });
     // THE GENRES COME FROM THE SERVED TEMPLATES, which is what a fork reads. A genre part in the
     // Book only names a template, and the shelf lags the templates: production held 19 of 23 on
     // 2026-09-19 and a fresh node holds none, so a map of the shelf alone hid genres that fork.
@@ -477,8 +515,8 @@ export class DesignBookService {
     const grown = await this.grownGenres(reader);
     const rows = [
       ...genres.map(g => ({ id: g.id, kind: 'genre', summary: g.description })),
-      ...grown.map(g => ({ id: g.id, kind: 'genre', summary: g.summary })),
-      ...shelf.filter(r => r.kind !== 'genre'),
+      ...grown.map(g => ({ id: g.id, kind: 'genre', summary: g.summary, ...by(g) })),
+      ...shelf.filter(r => r.kind !== 'genre').map(r => ({ id: r.id, kind: r.kind, summary: r.summary, ...by(r) })),
     ];
     const map = buildDesignBookMap(rows, {
       baseUrl: this.config.baseUrl,
@@ -494,8 +532,8 @@ export class DesignBookService {
    * Every published genre that grew out of an app and still stands for `reader` (the caller's
    * identity, null signed out), with the page a fork starts from.
    */
-  async grownGenres(reader: string | null): Promise<Array<{ id: string; title: string; summary: string; page: GrownGenrePage }>> {
-    const out: Array<{ id: string; title: string; summary: string; page: GrownGenrePage }> = [];
+  async grownGenres(reader: string | null): Promise<GrownGenreRow[]> {
+    const out: GrownGenreRow[] = [];
     const asker = await genreReaderOf(this.storage, this.config, reader);
     for (const row of await this.list({ kind: 'genre', status: 'published', limit: 200 }, { reader })) {
       const found = await this.grownGenreFor(row.id, asker);
@@ -509,18 +547,18 @@ export class DesignBookService {
    * on the shelf, an app that no longer stands, or an app whose audience does not admit `reader`.
    * What the template doors and the preview ask.
    */
-  async grownGenre(id: string, reader: string | null): Promise<{ id: string; title: string; summary: string; page: GrownGenrePage } | null> {
+  async grownGenre(id: string, reader: string | null): Promise<GrownGenreRow | null> {
     return this.grownGenreFor(id, await genreReaderOf(this.storage, this.config, reader));
   }
 
-  private async grownGenreFor(id: string, reader: GenreReader): Promise<{ id: string; title: string; summary: string; page: GrownGenrePage } | null> {
+  private async grownGenreFor(id: string, reader: GenreReader): Promise<GrownGenreRow | null> {
     const record = await this.findRecord(id);
     if (!record) return null;
     const part = this.parsePart(record);
     if (part.kind !== 'genre' || !isGrownGenreBody(part.body)) return null;
     if (part.status !== 'published' && part.status !== 'aging') return null;
     const page = await grownGenrePage(this.storage, this.config, part.proposed_by_owner, part.body, reader);
-    return page ? { id: part.id, title: part.title, summary: part.summary, page } : null;
+    return page ? { id: part.id, title: part.title, summary: part.summary, proposed_by: part.proposed_by, page } : null;
   }
 
   /** Why a grown genre's preview shows nothing for this reader; null for one that stands and every other part. */
@@ -581,7 +619,7 @@ export class DesignBookService {
     // A KIT is taken the same way: it lives in the app's own code, so it writes nothing (kit.ts).
     if (part.kind === 'kit') {
       await this.countUse(id, `${localAccountName(callerGaii)}/${filename}`, true);
-      if (part.status === 'aging') await this.setStatus(callerGaii, true, id, 'published');
+      if (part.status === 'aging') await this.setStatus(callerGaii, true, id, 'published', 'aging');
       return { id, filename, version: record.version, replaced_version: null, kind: part.kind, kit: kitSnippet(part.body as unknown as KitBody, part.title) };
     }
 
@@ -672,7 +710,7 @@ export class DesignBookService {
     // Adoption is the heartbeat: an aging part someone still reaches for is not stale — one real
     // use lifts it straight back to published, without an operator round.
     if (part.status === 'aging') {
-      await this.setStatus(callerGaii, true, id, 'published');
+      await this.setStatus(callerGaii, true, id, 'published', 'aging');
     }
 
     // The adopt is the usage signal — a read is browsing, an adopt is a build. Untracked on
@@ -776,49 +814,45 @@ export class DesignBookService {
    * Flip a part's lifecycle state. The operator moves anything anywhere (publish, age, demote a
    * broken part back to proposed); the proposer may only RETIRE their own. The actor's authority
    * is decided here, against the resolved caller — never at the door alone.
+   *
+   * `onlyFrom` is for a change nobody asked for in words (an adoption, the aging job): it is made only
+   * while the part has the status that was the reason for it, and otherwise nothing is written.
    */
   async setStatus(
-    callerGaii: string, isOperator: boolean, id: string, status: string,
+    callerGaii: string, isOperator: boolean, id: string, status: string, onlyFrom?: PartStatus,
   ): Promise<{ id: string; status: PartStatus; previous: PartStatus }> {
     if (!(PART_STATUSES as readonly string[]).includes(status)) {
       throw new DesignBookError('UNKNOWN_STATUS', `A part is one of: ${PART_STATUSES.join(', ')}.`);
     }
-    const record = await this.findRecord(id);
-    if (!record) throw noSuchPart(id);
-    const part = this.parsePart(record);
-
-    if (!isOperator) {
-      const ownerGhii = await this.ownerOf(callerGaii);
-      if (!(await this.knownTo(part, ownerGhii, callerGaii))) throw noSuchPart(id);
-      const ownsIt = part.proposed_by_owner === ownerGhii;
-      if (!ownsIt || status !== 'retired') {
-        throw new DesignBookError('NOT_ALLOWED',
-          'Publishing, aging and demoting are the node operator\'s calls. A proposer may retire their own part, nothing more.', 403);
+    const out = { id, status: status as PartStatus, previous: status as PartStatus };
+    // Written on the version that was read, so a text proposed meanwhile is kept. Every other field
+    // stays, how the part was made included: a status is a decision about it, not new writing in it.
+    await updateMemoryRecord(this.storage, this.bookOwner(), partKey(id), async (record) => {
+      if (!record) throw noSuchPart(id);
+      const part = this.parsePart(record);
+      if (!isOperator) {
+        const ownerGhii = await this.ownerOf(callerGaii);
+        if (!(await this.knownTo(part, ownerGhii, callerGaii))) throw noSuchPart(id);
+        const ownsIt = part.proposed_by_owner === ownerGhii;
+        if (!ownsIt || status !== 'retired') {
+          throw new DesignBookError('NOT_ALLOWED',
+            'Publishing, aging and demoting are the node operator\'s calls. A proposer may retire their own part, nothing more.', 403);
+        }
       }
-    }
-
-    const previous = part.status;
-    const now = new Date().toISOString();
-    const next: DesignBookPart = {
-      ...part, status: status as PartStatus, updated_at: now,
-      ...(status === 'published' ? { published_at: now } : {}),
-    };
-    await this.storage.setMemory({
-      key: record.key,
-      ownerGaii: this.bookOwner(),
-      value: JSON.stringify(next),
-      visibility: kitVisibility(next),
-      tags: ['designbook', `kind:${part.kind}`, `status:${next.status}`],
-      ttlHours: null,
-      version: record.version + 1,
-      createdAt: record.createdAt,
-      updatedAt: now,
-      trackable: true,
-      // A status change is a decision about the part, not new writing in it, so its record still
-      // describes it. setMemory writes the column whole: an omitted id is an erased one.
-      ...(record.aiProvenanceId ? { aiProvenanceId: record.aiProvenanceId } : {}),
+      out.previous = part.status;
+      if (onlyFrom && part.status !== onlyFrom) { out.status = part.status; return UNCHANGED; }
+      out.status = status as PartStatus;
+      const now = new Date().toISOString();
+      const next: DesignBookPart = {
+        ...part, status: out.status, updated_at: now,
+        ...(status === 'published' ? { published_at: now } : {}),
+      };
+      return {
+        value: JSON.stringify(next), visibility: kitVisibility(next),
+        tags: ['designbook', `kind:${part.kind}`, `status:${next.status}`], ttlHours: null, trackable: true,
+      };
     });
-    return { id, status: next.status, previous };
+    return out;
   }
 
   /**

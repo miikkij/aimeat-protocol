@@ -17,6 +17,8 @@
  * @structure MAP_BUDGET · MapRow · buildDesignBookMap(rows, opts)
  * @usage const text = buildDesignBookMap(rows, { baseUrl, light, unlisted });
  * @version-history
+ *   v1.5.0 — 2026-12-27 — A row names the account that published it (`by`), when that is not the node
+ *     (security review portion 84).
  *   v1.4.0 — 2026-10-30 — The KITS group, first: a kit someone chose comes before a genre.
  *   v1.3.1 — 2026-10-30 — The ORNAMENTS group names the sets.
  *   v1.3.0 — 2026-10-29 — The ORNAMENTS group.
@@ -35,7 +37,11 @@ export const MAP_NOTE = 'This is the whole published Book on one page. Give a wo
 export const REASONS_NOTE = 'These are the builders\' OWN ACCOUNTS of why they took a part, passed one over, or made something by hand. They are leads for a person to read, not measurements. '
   + '`times` counts builders; `kept` counts the apps among them whose owner said the app turned out well, and only that number says anybody was satisfied.';
 
-export interface MapRow { id: string; kind: string; summary: string }
+export interface MapRow {
+  id: string; kind: string; summary: string;
+  /** The account whose words the row holds; absent on a part of the node. */
+  by?: string;
+}
 
 export interface MapOptions {
   baseUrl: string;
@@ -82,7 +88,7 @@ function render(rows: MapRow[], opts: MapOptions, max: number): string {
     out += `### ${head} (${mine.length})\n`;
     for (const row of mine) {
       const light = kind === 'genre' ? ` [${opts.light?.get(row.id) === 'follows' ? 'follows the theme' : 'fixed colours'}]` : '';
-      out += `- \`${row.id}\`${light}: ${lead(row.summary, max)}\n`;
+      out += `- \`${row.id}\`${row.by ? ` (by ${row.by})` : ''}${light}: ${lead(row.summary, max)}\n`;
     }
     out += '\n';
   }

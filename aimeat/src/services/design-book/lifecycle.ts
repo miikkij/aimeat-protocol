@@ -24,6 +24,9 @@
  *   await seedDesignBook(storage, config);                    // server-bootstrap/service-init.ts
  *   scheduler.registerCoreHandler('designbook-aging', ...);   // services/core-jobs.ts
  * @version-history
+ *   v1.8.2 — 2026-12-26 — The aging round ages only a part that is still published when it writes, and
+ *     corrects the stored visibility of a part benched before the bench gave the right one (security
+ *     review portion 84).
  *   v1.8.1 — 2026-10-30 — The aging round reads each part as the node itself, which reads a kit of any reach.
  *   v1.8.0 — 2026-10-30 — The eleven ornament sets are seeded published, one part each
  *     (data/atelier-ornament-sets.ts); a set's own figures are not seeded one by one.
@@ -59,10 +62,12 @@ import { AVATAR_TEMPLATES } from '../../data/agent-avatar-templates.js';
 import { ORNAMENTS } from '../../data/atelier-ornaments.js';
 import { ORNAMENT_SETS } from '../../data/atelier-ornament-sets.js';
 import { defaultEffectTarget } from './validate.js';
-import { DesignBookService, type DesignBookPart } from './service.js';
+import { DesignBookService, PART_KEY_PREFIX, PART_KEY_RE, type DesignBookPart } from './service.js';
+import { kitVisibility } from './kit.js';
 import { DesignBookError, validatePartInput, type PartKind } from './validate.js';
 import { stableStringify } from '../../utils/stable-json.js';
-import { noticeFailingComponents } from './component-notice.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { noticeFailingComponents, valueOf } from './component-notice.js';
 
 /** A published part with no adoption for this long fades to `aging`. One adopt un-fades it. */
 export const AGING_AFTER_DAYS = 60;
@@ -230,13 +235,38 @@ function presetTitle(presetId: string): string {
 }
 
 /**
- * The nightly fade: published parts with zero adoptions past the window turn `aging`.
+ * Store every part with the visibility its reach and status give (kit.ts kitVisibility). A part benched
+ * before 2026-12-26 was stored `public` whatever it was. Only the visibility changes, decided again on
+ * the record that is written; a part that has the right one is not written.
+ */
+async function correctPartVisibility(storage: Storage, config: AimeatConfig): Promise<void> {
+  const system = systemGhiiFor(config.nodeId);
+  const rightFor = (value: unknown) => {
+    const part = valueOf<DesignBookPart>(value);
+    return part ? kitVisibility(part) : null;
+  };
+  let corrected = 0;
+  for (const { key, value, visibility } of await storage.listMemory(system, { prefix: PART_KEY_PREFIX, tags: ['designbook'] })) {
+    if (!PART_KEY_RE.test(key) || [null, visibility].includes(rightFor(value))) continue;
+    const written = await updateMemoryRecord(storage, system, key, (rec) => {
+      const right = rec ? rightFor(rec.value) : null;
+      return right === null || right === rec?.visibility ? UNCHANGED : { visibility: right };
+    });
+    if (written) corrected++;
+  }
+  if (corrected > 0) logger.info(`design-book: the stored visibility of ${corrected} part(s) corrected`);
+}
+
+/**
+ * The nightly round. First the stored visibility of every part is set right where it differs. Then the
+ * fade: published parts with zero adoptions past the window turn `aging`.
  * Operator-published parts fade exactly like seeded ones — the Book forgets by USE, not by rank.
  * A component that no longer passes the bench fades too, and its proposer is told once.
  */
 export async function runDesignBookAgingJob(storage: Storage, config: AimeatConfig): Promise<void> {
   const book = new DesignBookService(storage, config);
   const system = systemGhiiFor(config.nodeId);
+  await correctPartVisibility(storage, config);
   const cutoff = Date.now() - AGING_AFTER_DAYS * 24 * 60 * 60 * 1000;
   const rows = await book.list({ status: 'published', limit: 200 }, { withFailing: true });
   let faded = 0;
@@ -246,8 +276,8 @@ export async function runDesignBookAgingJob(storage: Storage, config: AimeatConf
     const { part }: { part: DesignBookPart } = await book.get(row.id, system);
     const publishedAt = Date.parse(part.published_at ?? part.created_at);
     if (Number.isNaN(publishedAt) || publishedAt > cutoff) continue;
-    await book.setStatus(system, true, row.id, 'aging');
-    faded++;
+    // Only a part still published ages: one retired or demoted since it was read keeps that.
+    if ((await book.setStatus(system, true, row.id, 'aging', 'published')).status === 'aging') faded++;
   }
   if (faded > 0) logger.info(`design-book aging: ${faded} unadopted part(s) faded to aging`);
   await noticeFailingComponents(storage, config);

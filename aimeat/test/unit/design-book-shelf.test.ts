@@ -9,6 +9,8 @@
  *   - the public discovery shows each reader the parts the Book's own list shows that reader.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/design-book-shelf.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The one-page map keeps the node's own parts whatever accounts publish, and names
+ *     the account behind every other part (security review portion 84).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 63, F-b6e0e6c5a2 and L1). Red on the code before:
  *     no count, 260 rows for a limit that is not a number, and proposed parts and narrow kits in the
  *     discovery of a reader with no session.
@@ -88,6 +90,56 @@ it('a limit that is not a number gives the default page', async () => {
   expect((await book.list({ limit: 1000 })).length).toBe(200);
   expect((await book.list({ limit: 7 })).length).toBe(7);
 }, 60_000);
+
+describe('the one-page map', () => {
+  const NODES = { proposed_by: SYSTEM, proposed_by_owner: SYSTEM };
+
+  it('holds every part of the node, however many newer parts the accounts publish', async () => {
+    const storage = fresh();
+    for (let i = 0; i < 5; i++) await plant(storage, `shipped-${i}`, NODES, i);
+    for (let i = 0; i < 210; i++) await plant(storage, `alice-${i}`, {}, 10 + i);
+    const { map } = await new DesignBookService(storage, config).map();
+    expect(map.match(/^- `shipped-\d`/gm)).toHaveLength(5);
+    // The rest of the 200 rows are the newest parts of the accounts.
+    expect(map.match(/^- `alice-\d+`/gm)).toHaveLength(195);
+    expect(map).toContain('- `alice-209`');
+    expect(map).not.toContain('- `alice-0`');
+  }, 60_000);
+
+  it('names the account behind a part, also when its agent proposed it, and nobody on a part of the node', async () => {
+    const storage = fresh();
+    await plant(storage, 'shipped-page', NODES);
+    await plant(storage, 'bobs-page', { proposed_by: `helper#bob@${config.nodeId}`, proposed_by_owner: BOB });
+    const { map } = await new DesignBookService(storage, config).map();
+    expect(map).toContain('- `shipped-page`: A page of text.\n');
+    expect(map).toContain('- `bobs-page` (by bob): A page of text.\n');
+  });
+
+  it('names the account behind a genre that grew out of its app', async () => {
+    const storage = fresh();
+    const at = '2026-12-01T00:00:00.000Z';
+    await storage.createApp({
+      ownerGaii: ALICE, ownerName: 'alice', filename: 'ledger.html', versionNumber: 1, manifest: { name: 'Ledger', description: 'An app.' }, mimeType: 'text/html', size: 4,
+      data: Buffer.from('<!DOCTYPE html><html><head><meta name="aimeat-register" content="custom:ledgerline"></head><body>v</body></html>'), createdAt: at, forkable: true,
+    } as never);
+    await storage.setMemory({
+      key: 'atelier.buildnotes.ledger.html', ownerGaii: ALICE, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at,
+      value: { spec: 'aimeat.buildnotes/v1', app: 'alice/ledger.html', kept_version: 1, kept_at: at, versions: [{ version: 1, at, level: 'fine', register: null, took: [], passed: [], made: [] }] },
+    });
+    await plant(storage, 'genre-ledgerline', { kind: 'genre', body: { app: { owner: 'alice', filename: 'ledger.html' }, judgement: { reach: 'general', why: 'x' } } });
+    const { map } = await new DesignBookService(storage, config).map();
+    expect(map).toContain('- `genre-ledgerline` (by alice) [fixed colours]: A page of text.\n');
+  });
+});
+
+describe('the list of the Design Book', () => {
+  it('still gives the newest parts first, whoever proposed them', async () => {
+    const storage = fresh();
+    await plant(storage, 'shipped-page', { proposed_by: SYSTEM, proposed_by_owner: SYSTEM }, 1);
+    await plant(storage, 'alices-page', {}, 2);
+    expect((await new DesignBookService(storage, config).list()).map(r => r.id)).toEqual(['alices-page', 'shipped-page']);
+  });
+});
 
 describe('the discovery of the Design Book', () => {
   const READERS: Array<[string, string]> = [['no session', ''], ['the shared anonymous principal', `shared#anonymous@${config.nodeId}`], ['bob', BOB], ['alice', ALICE]];

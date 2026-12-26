@@ -2555,12 +2555,6 @@
       },
       "why": "Written 2026-12-26 (security review portion 66), the node's own read: the agent's live crew definition, read to take the notify tool out and publish the rest unchanged on the version that was read. Nothing of it is shown or sent."
     },
-    "src/services/design-book/bench.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A Design Book part, read to stamp its bench result."
-    },
     "src/services/design-book/component-notice.ts": {
       "reads": {
         "listMemory": 1,
@@ -2573,6 +2567,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-30 (wish-omat-tyylipohjat-yrityksen-ja-k-ytt-j-n-jaettavissa), the node's own read: the default style kit record under the node's system identity, which holds only a kit id; the kit itself is read through DesignBookService.get with the reader's reach."
+    },
+    "src/services/design-book/lifecycle.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "2026-12-26 (portion 84), the node's own read: the nightly round reads each Design Book part's kind, reach and status to decide its stored visibility; it shows nothing."
     },
     "src/services/design-book/part-provenance.ts": {
       "reads": {

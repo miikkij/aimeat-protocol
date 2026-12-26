@@ -12,9 +12,10 @@
  *     above any shelf in use: the largest node had under 100 published parts in December 2026. The
  *     parts the node ships have none.
  * @structure ShelfPart · ShelfReader · shelfReaderOf · genreShownTo · partShownTo · SHELF_ACCOUNT_LIMITS ·
- *   assertShelfRoom
+ *   proposedByFirst · assertShelfRoom
  * @usage if (!(await partShownTo(storage, config, part, await shelfReaderOf(storage, config, reader)))) continue;
  * @version-history
+ *   v1.1.0 — 2026-12-27 — proposedByFirst, for the one-page map (security review portion 84).
  *   v1.0.0 — 2026-12-26 — Initial: the list's three conditions moved from service.ts, and the ceiling
  *     (security review portion 63, F-b6e0e6c5a2 and L1).
  */
@@ -63,6 +64,12 @@ function proposerOf(text: string): string | null {
   try { return (JSON.parse(text) as { proposed_by_owner?: string }).proposed_by_owner ?? null; }
   // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable record names no account, so it counts for none
   catch { return null; }
+}
+
+/** The same records in the same order, with those `owner` proposed before all others. */
+export function proposedByFirst(records: MemoryRecord[], owner: string): MemoryRecord[] {
+  const first = new Set(records.filter(r => proposerOf(textOf(r)) === owner));
+  return [...first, ...records.filter(r => !first.has(r))];
 }
 
 /**

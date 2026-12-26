@@ -10,6 +10,9 @@
  * @structure appdevPitfallsRouter(config, storage) → Router
  * @usage app.use(appdevPitfallsRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-26 — PATCH /learned/:category/:slug hands setPitfallFlags the caller's reader and view: it
+ *     answers 403 SCOPE_DENIED when an agent changes who may read an entry it reads as absent, and 400
+ *     when an entry about one app is to be shared, as the report does (security review portion 84).
  *   2026-11-21 — POST /learned takes evidence, seen_version, tags, supersedes, confirm_new, kind and
  *     retired_by (services/appdev/kb-report.ts), answers 409 SIMILAR_ENTRY with the close matches, and
  *     returns warnings, notes and the platform-defect wish text. PATCH takes retired_by and severity
@@ -42,6 +45,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
+import { denyScope403 } from '../auth/deny.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
 import {
@@ -191,8 +195,7 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
 
   // PATCH /v1/appdev/pitfalls/learned/:category/:slug — toggle share (visibility) / status.
   router.patch('/v1/appdev/pitfalls/learned/:category/:slug', requireAuth(), requireScope('memory:write'), async (req, res) => {
-    const identity = resolveIdentity(req.auth!, config.nodeId);
-    const share = typeof req.body?.share === 'boolean' ? req.body.share as boolean : undefined;
+    const share =typeof req.body?.share === 'boolean' ? req.body.share as boolean : undefined;
     const status = req.body?.status === 'active' || req.body?.status === 'outdated'
       ? req.body.status as 'active' | 'outdated' : undefined;
     // `verified: true` records that somebody checked the entry against this node again, on the
@@ -216,13 +219,15 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
     const severity = severityValue
       ? { value: severityValue, curator: severityValue === 'critical' && await caller.operator() ? caller.principal : null }
       : undefined;
-    const entry = await setPitfallFlags(storage, config, identity, req.params.category as string, req.params.slug as string,
-      { share, status, verified, retired_by: retiredBy, severity });
-    if (!entry) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such learned pitfall in your scope'));
+    const r = await setPitfallFlags(storage, config, readerFor({ storage, config }, req.auth), ownerScopeViewOf(req),
+      req.params.category as string, req.params.slug as string, { share, status, verified, retired_by: retiredBy, severity });
+    if (!r.ok) {
+      // The refusal is the service's: a permission the owner grants is asked for by its name.
+      if (r.scopeNeeded) denyScope403(req, res, [r.scopeNeeded], r.message);
+      else res.status(r.status).json(error(config.nodeId, r.code, r.message));
       return;
     }
-    res.json(success(config.nodeId, { pitfall: entry }));
+    res.json(success(config.nodeId, { pitfall: r.entry }));
   });
 
   // DELETE /v1/appdev/pitfalls/learned/:category/:slug — remove the entry + manifest ref.

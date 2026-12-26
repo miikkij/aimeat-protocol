@@ -21,6 +21,9 @@
  * @usage
  *   const result = await runPartBench(storage, config, 'leiska-cover');
  * @version-history
+ *   v1.8.2 — 2026-12-26 — The stamp is written on the version that was read, with the visibility the
+ *     part's reach and status give: it stored every benched part public, a kit kept to its owner and a
+ *     part in proposal too (security review portion 84).
  *   v1.8.1 — 2026-12-25 — The bench gives the storage, so the operator is told when the browser runs
  *     without its sandbox (security review, decisions of portions 53 and 54).
  *   v1.8.0 — 2026-10-29 — ornaments_drawn (ornament drawings with a box and a shape in them); an
@@ -71,8 +74,9 @@ import { systemGhiiFor } from '../compliance/register.js';
 import { withHeadlessContext, NO_HEADLESS_BROWSER } from '../screenshot-capture.js';
 import { takeHeadlessSlot, HEADLESS_BUSY_MESSAGE } from '../headless/slots.js';
 import { serveDocumentOnce, type HeadlessRoutable } from '../headless/network.js';
-import { DesignBookService, partKey, type DesignBookPart } from './service.js';
-import { DesignBookError } from './validate.js';
+import { updateMemoryRecord } from '../record-cas.js';
+import { DesignBookService, noSuchPart, partKey, type DesignBookPart } from './service.js';
+import { kitVisibility } from './kit.js';
 import { renderableBodyFor, benchPageHtml } from './preview.js';
 import { isGrownGenreBody } from './grown-genre.js';
 
@@ -304,7 +308,9 @@ async function measureAtViewports(
 /**
  * Run the bench and STAMP the result onto the part's record — the operator's and the proposer's
  * call, decided by the caller through the same rule setStatus uses. The stamp keeps the
- * propose-time checks and appends the browser result beside them.
+ * propose-time checks and appends the browser result beside them. The browser runs for seconds, so the
+ * stamp is written on the part as it is afterwards, on the version read then, and the record keeps
+ * the visibility its reach and status give (kit.ts kitVisibility).
  */
 export async function benchAndStamp(
   storage: Storage, config: AimeatConfig, id: string,
@@ -312,34 +318,22 @@ export async function benchAndStamp(
   const result = await runPartBench(storage, config, id);
   if (!result.ran) return result;
 
-  const system = systemGhiiFor(config.nodeId);
-  const record = await storage.getMemory(system, partKey(id));
-  if (!record) throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
-  const part = JSON.parse(typeof record.value === 'string' ? record.value : JSON.stringify(record.value)) as DesignBookPart;
-  const now = new Date().toISOString();
-  const next: DesignBookPart = {
-    ...part,
-    updated_at: now,
-    bench: {
-      ...part.bench,
-      checks: Array.from(new Set([...(part.bench?.checks ?? []), 'browser-render'])),
-      passed_at: result.passed ? now : part.bench?.passed_at ?? now,
-      browser: result,
-    },
-  };
-  await storage.setMemory({
-    key: record.key,
-    ownerGaii: system,
-    value: JSON.stringify(next),
-    visibility: 'public',
-    tags: record.tags ?? ['designbook'],
-    ttlHours: null,
-    version: record.version + 1,
-    createdAt: record.createdAt,
-    updatedAt: now,
-    trackable: true,
-    // setMemory writes the column whole: an omitted id would erase how the part was made.
-    ...(record.aiProvenanceId ? { aiProvenanceId: record.aiProvenanceId } : {}),
+  // Every field not named here stays, the provenance record included: how the part was made.
+  await updateMemoryRecord(storage, systemGhiiFor(config.nodeId), partKey(id), (record) => {
+    if (!record) throw noSuchPart(id);
+    const part = JSON.parse(typeof record.value === 'string' ? record.value : JSON.stringify(record.value)) as DesignBookPart;
+    const now = new Date().toISOString();
+    const next: DesignBookPart = {
+      ...part,
+      updated_at: now,
+      bench: {
+        ...part.bench,
+        checks: Array.from(new Set([...(part.bench?.checks ?? []), 'browser-render'])),
+        passed_at: result.passed ? now : part.bench?.passed_at ?? now,
+        browser: result,
+      },
+    };
+    return { value: JSON.stringify(next), visibility: kitVisibility(next), ttlHours: null, trackable: true };
   });
   return result;
 }

@@ -22,6 +22,10 @@
  * @structure PitfallReportInput · PitfallReportResult · reportLearnedPitfall()
  * @usage import { reportLearnedPitfall } from '../services/appdev/kb-report.js';
  * @version-history
+ *   v1.2.0 — 2026-12-26 — One account's platform defects send the operator at most 10 messages in 24
+ *     hours, each with the long texts cut and the entry named; past that the report is stored, answers
+ *     operators_told false and says why. A report's own words are split once for the similarity check
+ *     (security review portion 84).
  *   v1.1.0 — 2026-11-21 — A category outside the fixed list is no longer refused: the entry files
  *     under the nearest fixed one, the word goes to tags, and the answer warns with the list.
  *   v1.0.0 — 2026-11-21 — Moved from kb.ts and extended with the similarity check, the fixed
@@ -36,6 +40,9 @@ import type { ContentReader } from '../classification/reader.js';
 import { getAppdevPitfalls } from '../../data/appdev-pitfalls.js';
 import { findOperatorGhii } from '../operators.js';
 import { sendDirectMessage } from '../message/send.js';
+import { windowCounter } from '../ephemeral-claims.js';
+import { cutText } from '../data-map/map-read.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import {
     PITFALL_PREFIX, PITFALL_SLUG_RE, slugifyKb, pitfallEntryKey, findOwnEntry,
@@ -43,8 +50,8 @@ import {
     type LearnedPitfallValue, type OwnerScopeViewer,
 } from './kb.js';
 import {
-    PITFALL_CATEGORIES, isPitfallCategory, nearestPitfallCategory, similarityScore, SIMILARITY_THRESHOLD, namesOneApp,
-    APP_NOTES_POINTER, platformDefectWish,
+    PITFALL_CATEGORIES, isPitfallCategory, nearestPitfallCategory, similarityTo, SIMILARITY_THRESHOLD, aboutOneApp,
+    APP_NOTES_POINTER, SHARED_NAMES_NO_APP, platformDefectWish,
 } from './internal/kb-quality.js';
 
 export interface PitfallReportInput {
@@ -140,24 +147,50 @@ function resolveSupersedes<T extends { ref: string }>(ref: string, pool: T[]): T
         ?? pool.find(c => c.ref === `${PITFALL_PREFIX}${r.replace(/^\/+/, '').toLowerCase()}`);
 }
 
-/** Tell the node's operator about a platform defect, once, as the node tells it about its own faults. Never throws. */
-async function tellOperator(storage: Storage, config: AimeatConfig, reporter: string, wish: string): Promise<boolean> {
+/**
+ * Messages one reporting account's defects send the operator in 24 hours. 10: a day of building meets
+ * a few defects of the platform, and a person reads ten; the messages take no part in the operator's
+ * own send limit, so without a number of their own nothing bounded them.
+ */
+const DEFECT_MESSAGES_PER_DAY = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const toldByAccount = windowCounter('appdev-platform-defect');
+
+/** The characters of each reported text a message carries: a short paragraph. The entry holds the whole. */
+const MESSAGE_TEXT_MAX = 400;
+
+/**
+ * Tell the node's operator about a platform defect, once, as the node tells it about its own faults:
+ * told, or why not (no operator could be told, or the account used the day's messages). Never throws.
+ */
+async function tellOperator(
+    storage: Storage, config: AimeatConfig, reporter: string, input: PitfallReportInput, key: string,
+): Promise<'told' | 'nobody' | 'day-used'> {
     try {
         const operator = await findOperatorGhii(storage, config);
-        if (!operator) return false;
+        if (!operator) return 'nobody';
+        const account = ownerGhiiOf(reporter);
+        if ((await toldByAccount.bump(account, { windowMs: DAY_MS })).count > DEFECT_MESSAGES_PER_DAY) return 'day-used';
+        const short = platformDefectWish({
+            title: cutText(input.title, MESSAGE_TEXT_MAX), symptom: cutText(input.symptom, MESSAGE_TEXT_MAX), resolution: cutText(input.resolution, MESSAGE_TEXT_MAX),
+            evidence: input.evidence && cutText(input.evidence, MESSAGE_TEXT_MAX), seen_version: input.seen_version, key,
+        });
         const sent = await sendDirectMessage({ storage, config, peers: new Map() }, {
             senderGhii: operator,
             recipientGhii: operator,
             subject: 'A builder reported a platform defect',
-            body: `${reporter} reported this through aimeat_appdev_pitfall_report with kind platform-defect.\n\n${wish}`,
+            body: `${reporter} reported this through aimeat_appdev_pitfall_report with kind platform-defect. `
+                + `The whole text is in that account's entry ${key}; a long text is cut here.\n\n${short}`,
             kind: 'system-fault',
             skipContactGate: true,
             sendLimit: 'exempt',
         });
-        return sent.ok;
+        // A message that was not sent takes nothing from the day's number.
+        if (!sent.ok) await toldByAccount.release(account);
+        return sent.ok ? 'told' : 'nobody';
     } catch (err) {
         logger.warn('[appdev] the operator could not be told about a platform defect report', { error: String(err) });
-        return false;
+        return 'nobody';
     }
 }
 
@@ -191,14 +224,9 @@ export async function reportLearnedPitfall(
     const warnings: string[] = [];
     const notes: string[] = [];
 
-    const text = `${input.title}\n${input.symptom}\n${input.resolution}`;
-    const aboutOneApp = !!input.app_ref?.trim() || namesOneApp(text);
-    if (aboutOneApp && input.share === true) {
-        return {
-            ok: false, status: 400, code: 'INVALID_INPUT',
-            message: 'A shared entry names no app: leave out app_ref and the app\'s file name, and write the trap as it bites any app, or keep it private (share false). '
-                + APP_NOTES_POINTER.replace(' This entry was kept private to your owner scope.', ''),
-        };
+    const oneApp = aboutOneApp(input);
+    if (oneApp && input.share === true) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: SHARED_NAMES_NO_APP };
     }
 
     const view = opts.view ?? { principal: who.principal, readsAll: false };
@@ -248,8 +276,9 @@ export async function reportLearnedPitfall(
     // own {category, slug} is not: the reporter named the entry.
     if (!existing && !input.confirm_new && !input.supersedes?.trim()) {
         pool ??= await candidates(storage, config, opts.reader, view);
+        const scoreOf = similarityTo({ title: input.title, symptom: input.symptom });
         const matches: PitfallMatch[] = pool
-            .map(c => ({ ...c, score: similarityScore({ title: input.title, symptom: input.symptom }, c) }))
+            .map(c => ({ ...c, score: scoreOf(c) }))
             .filter(c => c.score >= SIMILARITY_THRESHOLD)
             .sort((a, b) => b.score - a.score)
             .slice(0, 5)
@@ -327,10 +356,10 @@ export async function reportLearnedPitfall(
     };
     // An entry about one app stays with its owner unless the call says otherwise, and the answer says
     // where such a lesson belongs; share:true with an app was refused above.
-    const visibility = aboutOneApp
+    const visibility = oneApp
         ? 'owner'
         : input.share === true ? 'public' : input.share === false ? 'owner' : (existing?.visibility ?? 'owner');
-    if (aboutOneApp) notes.push(APP_NOTES_POINTER);
+    if (oneApp) notes.push(APP_NOTES_POINTER);
     const tags = ['knowledge-entry', 'pitfall', `model:${normModel}`, ...value.applies_to.map(a => `applies:${a}`)];
 
     // The entry is a memory record, so it answers to memory's rules: the archive guard, the key and
@@ -351,14 +380,18 @@ export async function reportLearnedPitfall(
 
     let platformDefect: { wish_text: string; how: string; operators_told: boolean } | undefined;
     if (input.kind === 'platform-defect') {
-        const wish = platformDefectWish({ ...input, key });
         // Told once, when the entry is new: a reworded re-report is not a second defect.
-        const told = existing ? false : await tellOperator(storage, config, who.principal, wish);
+        const told = existing ? 'before' : await tellOperator(storage, config, who.principal, input, key);
+        const said = {
+            told: 'this node\'s operator was told as well.',
+            before: 'this node\'s operator was told when the entry was first reported.',
+            nobody: 'no operator on this node could be told, so send it to support@operators with aimeat_dm_send.',
+            'day-used': `this node's operator was not told: ${DEFECT_MESSAGES_PER_DAY} reports of this account have reached them in 24 hours. The entry is stored; what cannot wait goes to support@operators with aimeat_dm_send.`,
+        };
         platformDefect = {
-            wish_text: wish,
-            how: 'The platform owner tracks defects as wishes. Give wish_text to the person you work for, so it reaches the platform owner as a wish; '
-                + (told ? 'this node\'s operator was told as well.' : existing ? 'this node\'s operator was told when the entry was first reported.' : 'no operator on this node could be told, so send it to support@operators with aimeat_dm_send.'),
-            operators_told: told,
+            wish_text: platformDefectWish({ ...input, key }),
+            how: `The platform owner tracks defects as wishes. Give wish_text to the person you work for, so it reaches the platform owner as a wish; ${said[told]}`,
+            operators_told: told === 'told',
         };
     }
 

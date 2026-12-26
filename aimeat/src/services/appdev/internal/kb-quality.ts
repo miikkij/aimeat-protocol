@@ -14,10 +14,16 @@
  *   categories beside nine fixed areas; entries no one had re-checked for months still listed first;
  *   and 32 entries about one app in a list every builder reads.
  * @structure PITFALL_CATEGORIES · isPitfallCategory · nearestPitfallCategory · STALE_MINOR_WINDOW · STAMPS_BEGAN ·
- *   needsRecheck · pitfallTokens · similarityScore · SIMILARITY_THRESHOLD · namesOneApp ·
- *   platformDefectWish · APP_NOTES_POINTER
+ *   needsRecheck · pitfallTokens · similarityTo · similarityScore · SIMILARITY_THRESHOLD · namesOneApp ·
+ *   aboutOneApp · platformDefectWish · APP_NOTES_POINTER · SHARED_NAMES_NO_APP
  * @usage import { similarityScore, needsRecheck, PITFALL_CATEGORIES } from './kb-quality.js';
  * @version-history
+ *   v1.2.0 — 2026-12-26 — namesOneApp finds the page first and reads the owner's name back from it, in
+ *     a time that grows with the text (40,000 characters took half a second); the answer is the same.
+ *     nearestPitfallCategory reads an alias by its own name only: the category `constructor` answered
+ *     500. similarityTo splits a report's words once for every entry it is compared with. aboutOneApp
+ *     and SHARED_NAMES_NO_APP: the rule and the reason of the report, for the share setting too
+ *     (security review portion 84).
  *   v1.1.0 — 2026-11-21 — nearestPitfallCategory: a category outside the fixed list files under the
  *     nearest fixed one instead of being refused, so a report from an earlier client still lands.
  *   v1.0.0 — 2026-11-21 — initial: fixed categories, similarity score, staleness window, app-name
@@ -63,11 +69,10 @@ const CATEGORY_ALIASES: Readonly<Record<string, PitfallCategory>> = {
  * categories, and its reports keep working: the caller stores the word in tags and warns.
  */
 export function nearestPitfallCategory(word: string): PitfallCategory {
-    if (isPitfallCategory(word)) return word;
-    if (CATEGORY_ALIASES[word]) return CATEGORY_ALIASES[word];
-    for (const part of word.split('-')) {
+    for (const part of [word, ...word.split('-')]) {
         if (isPitfallCategory(part)) return part;
-        if (CATEGORY_ALIASES[part]) return CATEGORY_ALIASES[part];
+        // Own names only: `constructor` is a property of every object and no alias.
+        if (Object.hasOwn(CATEGORY_ALIASES, part)) return CATEGORY_ALIASES[part];
     }
     return 'app';
 }
@@ -150,14 +155,23 @@ function dice(a: Set<string>, b: Set<string>): number {
     return (2 * shared) / (a.size + b.size);
 }
 
+/** What the similarity score reads of an entry. */
+type Comparable = { title?: string | null; symptom?: string | null };
+
+const wordSets = (e: Comparable) => ({ title: pitfallTokens(e.title), all: pitfallTokens(`${e.title ?? ''} ${e.symptom ?? ''}`) });
+
+/** The score of one entry against each it is given: a report is compared with every entry there is, so its own words are split once. */
+export function similarityTo(a: Comparable): (b: Comparable) => number {
+    const mine = wordSets(a);
+    return (b) => {
+        const theirs = wordSets(b);
+        return Math.round(((dice(mine.title, theirs.title) + dice(mine.all, theirs.all)) / 2) * 1000) / 1000;
+    };
+}
+
 /** 0..1: how close two entries are, read from their titles and symptoms. */
-export function similarityScore(
-    a: { title?: string | null; symptom?: string | null },
-    b: { title?: string | null; symptom?: string | null },
-): number {
-    const ta = pitfallTokens(a.title), tb = pitfallTokens(b.title);
-    const wa = pitfallTokens(`${a.title ?? ''} ${a.symptom ?? ''}`), wb = pitfallTokens(`${b.title ?? ''} ${b.symptom ?? ''}`);
-    return Math.round(((dice(ta, tb) + dice(wa, wb)) / 2) * 1000) / 1000;
+export function similarityScore(a: Comparable, b: Comparable): number {
+    return similarityTo(a)(b);
 }
 
 /**
@@ -170,15 +184,38 @@ export function similarityScore(
  */
 export const SIMILARITY_THRESHOLD = 0.35;
 
-/** A file name of one app in the text (owner/file.html), which a shared entry does not carry. */
+/**
+ * A file name of one app in the text (owner/file.html), which a shared entry does not carry. The page
+ * is found first and the owner's name is then read back from its slash: one expression for both,
+ * `\b[a-z0-9][a-z0-9_-]*\/…`, tried every letter of a long hyphenated run as a start and read the
+ * rest of the run each time. The answer is that expression's.
+ */
 export function namesOneApp(text: string): boolean {
-    return /\b[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_.-]*\.html\b/i.test(text);
+    for (const page of text.matchAll(/\/[a-z0-9][a-z0-9_.-]*\.html\b/gi)) {
+        for (let i = page.index - 1; i >= 0 && /[a-z0-9_-]/i.test(text[i]); i--) {
+            // A name starts at a letter or digit that no word character stands before.
+            if (/[a-z0-9]/i.test(text[i]) && (i === 0 || !/\w/.test(text[i - 1]))) return true;
+        }
+    }
+    return false;
 }
 
-/** Where a lesson about one app goes, said as an instruction because the place is a document space, not a key. */
-export const APP_NOTES_POINTER = 'A lesson about one app belongs in that app\'s own document in App Development Notes '
+const APP_NOTES_PLACE = 'A lesson about one app belongs in that app\'s own document in App Development Notes '
     + '(the developer\'s document space with one document per app, in the organism where app development is recorded), '
-    + 'not in the shared knowledge base. This entry was kept private to your owner scope.';
+    + 'not in the shared knowledge base.';
+
+/** Where a lesson about one app goes, said as an instruction because the place is a document space, not a key. */
+export const APP_NOTES_POINTER = `${APP_NOTES_PLACE} This entry was kept private to your owner scope.`;
+
+/** Why an entry about one app is not shared: said by the report and by the share setting alike. */
+export const SHARED_NAMES_NO_APP = 'A shared entry names no app: leave out app_ref and the app\'s file name, and write the trap as it bites any app, or keep it private (share false). '
+    + APP_NOTES_PLACE;
+
+/** True when an entry is about one app: it says which one, or a text of it names an app's file. */
+export function aboutOneApp(entry: { title?: unknown; symptom?: unknown; resolution?: unknown; app_ref?: unknown }): boolean {
+    return (typeof entry.app_ref === 'string' && entry.app_ref.trim() !== '')
+        || namesOneApp(`${entry.title}\n${entry.symptom}\n${entry.resolution}`);
+}
 
 /** The ready text of a wish for a platform defect, which the reporter hands to the platform owner. */
 export function platformDefectWish(input: {

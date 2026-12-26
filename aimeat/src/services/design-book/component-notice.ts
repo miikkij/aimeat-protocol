@@ -19,9 +19,10 @@
  *   is told, on the version that was read, so two rounds at the same moment (two node processes
  *   booting, or a boot beside the nightly round) tell once; a notice that is not delivered puts the
  *   earlier record back, so the next round tries again.
- * @structure COMPONENT_FAILING_NOTICE · noticeFailingComponents(storage, config)
+ * @structure COMPONENT_FAILING_NOTICE · valueOf · noticeFailingComponents(storage, config)
  * @usage await noticeFailingComponents(storage, config);   // lifecycle.ts: the nightly round; service-init.ts: boot
  * @version-history
+ *   2026-12-26 — valueOf is exported: the nightly round reads parts with it (security review portion 84).
  *   2026-11-14 — notify() passes i18n so the notification is written in its recipient's language
  *     (notiftext.designbook_component_failing).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
@@ -41,7 +42,7 @@ import { noticeKey, PART_KEY_PREFIX, PART_KEY_RE, type DesignBookPart } from './
 export const COMPONENT_FAILING_NOTICE = 'app_designbook_component_failing';
 
 /** A stored value as an object: the part record is JSON text, the notice record an object. */
-function valueOf<T>(value: unknown): T | null {
+export function valueOf<T>(value: unknown): T | null {
   if (typeof value !== 'string') return (value ?? null) as T | null;
   // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable record reads as none: a part has no body to bench, a notice was not given
   try { return JSON.parse(value) as T; } catch { return null; }
