@@ -276,8 +276,10 @@ export async function readActiveWorkplace(
 }
 
 /** The organisms an account is an active member of now: whose names and workspaces it may be shown. */
-export async function activeOrganismsOf(storage: Storage, owner: string): Promise<Set<string>> {
-  return new Set((await storage.listMembershipsByGhii(owner)).filter(m => m.status === 'active').map(m => m.organismId));
+export function activeOrganismsOf(storage: Storage, owner: string): Promise<Set<string>> {
+  // Not async: a store that throws at the call throws to the caller, before the reads started beside this one.
+  return storage.listMembershipsByGhii(owner)
+    .then(all => new Set(all.filter(m => m.status === 'active').map(m => m.organismId)));
 }
 
 /**

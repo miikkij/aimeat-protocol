@@ -12,35 +12,22 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 77, F-11690c49f8).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
-import { createServer as createHttp, type Server } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { createServer } from '../../src/server.js';
+import type { Server } from 'node:http';
+import { bootNode } from '../helpers/boot-node.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'aimeat-mirror-'));
 const nodes: Server[] = [];
 
-async function open(nodeType: 'mirror' | 'full'): Promise<string> {
-  const config = {
-    ...loadConfig().config, nodeId: `${nodeType}-node`, nodeType, storageProvider: 'sqlite', dbUrl: null,
-    sqlitePath: join(dir, `${nodeType}.db`),
-  } as AimeatConfig;
-  const { app } = await createServer(config);
-  const server = createHttp(app);
-  await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
-  nodes.push(server);
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+/** A node as production runs it: neither development nor test mode. */
+async function open(nodeType: 'mirror' | 'full', port: number): Promise<string> {
+  const node = await bootNode({ port, nodeId: `${nodeType}-node`, configure: c => { c.nodeType = nodeType; c.devMode = false; c.testMode = false; } });
+  nodes.push(node.server);
+  return node.baseUrl;
 }
 let mirror: string;
 let full: string;
-beforeAll(async () => { mirror = await open('mirror'); full = await open('full'); });
+beforeAll(async () => { mirror = await open('mirror', 28_700); full = await open('full', 28_703); });
 afterAll(async () => {
   for (const s of nodes) { s.closeAllConnections(); await new Promise(resolve => s.close(resolve)); }
-  // The node's store stays open for the timers of its start; Windows then keeps the file.
-  try { rmSync(dir, { recursive: true, force: true }); } catch { /* the system's temporary folder is cleaned by the system */ }
 });
 
 /** `refused by the mirror`, or the status the route itself answered. */
