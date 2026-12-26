@@ -21,6 +21,8 @@
  * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-26 — A send has the node's connect and socket limits and a limit for the whole send, which ends
+ *     the connection; an app registration's token is sent only over TLS (security review portion 79).
  *   2026-12-25 — A sending identity is stored only while the company's owner has the account it had when the
  *     save started, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-23 — The stored password or client secret is not kept when the host changes: it went to the
@@ -55,8 +57,9 @@
  *   v1.0.0 — 2026-08-07 — Per-company sending identity for the outbound door.
  */
 import { createTransport } from 'nodemailer';
-import { isIP } from 'node:net';
-import { checkSmtpHost } from './smtp-host-check.js';
+import { isIP, Socket } from 'node:net';
+import { isLoopbackIp } from '../../utils/blocked-ip.js';
+import { checkSmtpHost, isListedPrivateHost } from './smtp-host-check.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CompanySmtpRecord, CompanySmtpPublic, CompanySmtpAuthMethod } from '../../models/company-smtp-schemas.js';
@@ -221,6 +224,42 @@ export interface CompanySender {
   privateHosts: readonly string[];
   /** Entra ID's sign-in host for an 'entra' identity: the node's own (email.entra_authority), the public cloud by default. */
   entraAuthority?: string;
+  /** How long a send may take (sendLimitsOf); the node's defaults without it. */
+  limits?: SendLimits;
+}
+
+/** The time limits of one send, in ms. */
+export interface SendLimits {
+  /** The TCP connection, and then the server's greeting; undefined: the mail library's own limit. */
+  connectMs: number | undefined;
+  /** Silence on the open connection; undefined: the mail library's own limit. */
+  socketMs: number | undefined;
+  /** The whole send. A server that answers a byte at a time is never silent, so only this ends it. */
+  totalMs: number;
+}
+
+/** Long enough for a mail with attachments over a slow line. payment-reminders/send.ts SENDING_STANDS_MS is longer. */
+const SEND_TOTAL_MS = 5 * 60_000;
+const DEFAULT_LIMITS: SendLimits = { connectMs: 10_000, socketMs: 60_000, totalMs: SEND_TOTAL_MS };
+
+/** The limits the operator set for the node's own mail (email.smtp_connect_timeout_ms, email.smtp_socket_timeout_ms). */
+function sendLimitsOf(config: Pick<AimeatConfig, 'smtpConnectTimeoutMs' | 'smtpSocketTimeoutMs'>): SendLimits {
+  const set = (ms: number | undefined, otherwise: number | undefined) => (ms === undefined ? otherwise : ms > 0 ? ms : undefined);
+  return {
+    connectMs: set(config.smtpConnectTimeoutMs, DEFAULT_LIMITS.connectMs),
+    socketMs: set(config.smtpSocketTimeoutMs, DEFAULT_LIMITS.socketMs),
+    totalMs: SEND_TOTAL_MS,
+  };
+}
+
+/**
+ * Whether a send must have TLS before it signs in. The mail library uses STARTTLS only when the server
+ * offers it, and somebody on the way can take the offer out of the server's answer. An app registration's
+ * token is for Exchange Online, which always offers it, so without TLS the token is not sent. A mailbox
+ * password goes as before: a company's own server can be without TLS, and refusing it is a decision.
+ */
+export function mustUseTls(smtp: Pick<CompanySmtpRecord, 'authMethod' | 'secure' | 'host'>, address: string, privateHosts: readonly string[]): boolean {
+  return smtp.authMethod === 'entra' && !smtp.secure && !isLoopbackIp(address) && !isListedPrivateHost(smtp.host, address, privateHosts);
 }
 
 /**
@@ -252,7 +291,7 @@ export async function resolveCompanySender(
         'The company\'s stored mail password cannot be opened, because the server\'s encryption key has changed. Nothing was sent. Enter the password again in the company\'s mail settings.');
     }
   }
-  return { smtp, password, privateHosts: config.companySmtpPrivateHosts, entraAuthority: config.entraAuthority };
+  return { smtp, password, privateHosts: config.companySmtpPrivateHosts, entraAuthority: config.entraAuthority, limits: sendLimitsOf(config) };
 }
 
 /** Token sources kept per company and credential, so a send reuses a token until it nears expiry. */
@@ -328,6 +367,7 @@ function sendFailureText(err: unknown, host: string, port: number, authMethod: C
       ? `The company's mail server refused the app registration's token (${code}${smtp}). In Exchange Online the app's service principal must be registered and given access to the mailbox, and SMTP AUTH must be on for that mailbox.`
       : `The company's mail server refused the sign-in (${code}${smtp}).`;
     case 'EENVELOPE': return `The company's mail server refused the sender or the recipient (${code}${smtp}).`;
+    case 'ETLS': return `The company's mail server ${host}:${port} gave no protected connection (${code}${smtp}), so nothing was sent. Use the server's TLS port, or a server that offers STARTTLS.`;
     case 'EMESSAGE': return `The company's mail server did not take the message (${code}${smtp}).`;
     default: return `The company's mail server ${host}:${port} did not accept the connection as a mail server (${code}${sys}${smtp}).`;
   }
@@ -370,13 +410,22 @@ export async function sendAsCompany(
   } else if (smtp.username) {
     auth = { user: smtp.username, pass: password ?? '' };
   }
+  const limits = sender.limits ?? DEFAULT_LIMITS;
+  // The node's own socket: closing the transport leaves a send in progress open, destroying this ends it.
+  const socket = new Socket();
   const transporter = createTransport({
     host: checked.address,
     port: smtp.port,
     secure: smtp.secure,
     ...(isIP(smtp.host.replace(/^\[|\]$/g, '')) ? {} : { servername: smtp.host }),
+    ...(mustUseTls(smtp, checked.address, sender.privateHosts) ? { requireTLS: true } : {}),
+    ...(limits.connectMs ? { connectionTimeout: limits.connectMs, greetingTimeout: limits.connectMs } : {}),
+    ...(limits.socketMs ? { socketTimeout: limits.socketMs } : {}),
     auth,
+    socket,
   });
+  let tookTooLong = false;
+  const total = setTimeout(() => { tookTooLong = true; socket.destroy(); }, limits.totalMs);
   try {
     // Name and address apart, so the mail library quotes the name and no name can change the address.
     const from = smtp.fromName ? { name: smtp.fromName, address: smtp.fromAddress } : smtp.fromAddress;
@@ -395,8 +444,14 @@ export async function sendAsCompany(
       company: smtp.companyId, code: e?.code, status: e?.responseCode, error: withoutAddresses(String(e?.message ?? err)),
     });
     if (smtp.authMethod === 'entra' && (err as { code?: unknown })?.code === 'EAUTH') forgetCompanyToken(smtp.companyId);
-    return { ok: false, error: sendFailureText(err, smtp.host, smtp.port, smtp.authMethod) };
+    return {
+      ok: false,
+      error: tookTooLong
+        ? `The company's mail server ${smtp.host}:${smtp.port} did not finish taking the mail in ${Math.ceil(limits.totalMs / 60_000)} minutes, so the send was ended.`
+        : sendFailureText(err, smtp.host, smtp.port, smtp.authMethod),
+    };
   } finally {
+    clearTimeout(total);
     transporter.close();
   }
 }

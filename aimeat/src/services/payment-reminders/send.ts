@@ -22,6 +22,8 @@
  * @structure sendReminder · sendDueReminders · settleInterrupted
  * @usage const { sent } = await sendDueReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — One owner's pass ends after ten minutes, so a slow mail server does not hold the
+ *     others' reminders (security review portion 79).
  *   v1.1.0 — 2026-12-24 — A text written before a credit note waits for a new approval (Jouni, 2026-12-24).
  *   v1.0.1 — 2026-12-24 — The buyer's contact is saved for the account that asked, or not at all (security
  *     review portion 51, change-prover).
@@ -54,6 +56,8 @@ import {
 export const AUTO_TRIES = 14;
 /** Longer than a send takes: a `sending` older than this was interrupted. */
 const SENDING_STANDS_MS = 15 * 60_000;
+/** One owner's pass starts no new mail after this: the job serves the owners one after another. */
+const PASS_MS = 10 * 60_000;
 /** The account sent its fill for now: nothing is wrong with the reminder. */
 const LIMITS = new Set(['DAILY_LIMIT', 'RATE_LIMITED']);
 /** The reminder is not there to be sent any more, or somebody else is sending it. */
@@ -268,7 +272,7 @@ function dueToSend(r: Reminder, today: string): boolean {
 
 /**
  * The node's own sends (`autoSend`): the reminders proposed under it that have not left, each at most once
- * a day. A mail limit ends the pass and the rest goes on the next one. The caller has read that the
+ * a day. A mail limit ends the pass, and so does PASS_MS; the rest goes on the next one. The caller has read that the
  * setting is on; sendReminder asks it again for each.
  */
 export async function sendDueReminders(deps: Deps, ownerGhii: string): Promise<{ sent: string[] }> {
@@ -277,7 +281,12 @@ export async function sendDueReminders(deps: Deps, ownerGhii: string): Promise<{
   const sent: string[] = [];
   const failed: string[] = [];
   let why = '';
-  for (const r of due) {
+  const until = Date.now() + PASS_MS;
+  for (const [i, r] of due.entries()) {
+    if (Date.now() > until) {
+      logger.info(`[reminders] ${ownerGhii}: the mail server is slow, ${due.length - i} reminders wait for the next run`);
+      break;
+    }
     try {
       if ((await sendReminder(deps, ownerGhii, r.invoiceId, { inPerson: false, principal: 'auto', auto: true })).sent) sent.push(r.invoiceId);
     } catch (e) {
