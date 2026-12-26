@@ -14,6 +14,8 @@
 // messages:send-as-owner (9), and a support thread's members are not chosen by hand (10).
 //
 // Version history:
+//   2026-12-26 — 8, 9b: to somebody with no relation to the group its id answers as one that names no group
+//     (services/conversation/known-to.ts); it was 403.
 //   2026-12-14 — 9: aimeat_dm_group_leave read back: Bob's view no longer names the agent or has it as manager,
 //     the agent's own group read is refused, and a second leave is refused.
 //   2026-12-14 — 9c: an agent holding messages:send-as-owner accepts its owner's group invitation over
@@ -228,7 +230,10 @@ await test('8. Declining an invitation leaves Carol out and clears it', async ()
     const inv = await get('/v1/messages/groups/invitations', carol.token);
     assert(!(inv.body.data.invitations as any[]).some(i => i.conversation_id === id), 'the invitation is still open');
     const send = await post('/v1/messages', carol.token, { conversation_id: id, body: 'after declining' });
-    assert(send.status === 403, `Carol writes after declining ${send.status}`);
+    // Nothing of the group is hers any more, so its id answers as one that names no group.
+    const none = await post('/v1/messages', carol.token, { conversation_id: `${id}x`, body: 'after declining' });
+    assert(send.status === 400 && send.status === none.status && send.body.error?.message === none.body.error?.message,
+        `Carol writes after declining ${send.status} ${JSON.stringify(send.body.error)}, to no group ${none.status} ${JSON.stringify(none.body.error)}`);
 });
 
 await test('9. MCP: an agent opens a group as itself, and in its owner\'s name only with messages:send-as-owner', async () => {
@@ -306,9 +311,9 @@ await test('9b. A stranger and an anonymous caller are refused on every group ro
     const dave = await registerOwner(`gcdave${stamp}`);
     const asDave = { 'Content-Type': 'application/json', Authorization: `Bearer ${dave.token}` };
     const members = await json(`/v1/messages/groups/${groupId}/members`, { method: 'POST', headers: asDave, body: JSON.stringify({ add: [dave.ghii] }) });
-    assert(members.status === 403, `a stranger adds himself ${members.status}`);
+    assert(members.status === 404 && members.body.error?.code === 'CONVERSATION_NOT_FOUND', `a stranger adds himself ${members.status}`);
     const leave = await json(`/v1/messages/groups/${groupId}/leave`, { method: 'POST', headers: asDave, body: '{}' });
-    assert(leave.status === 403, `a stranger leaves ${leave.status}`);
+    assert(leave.status === 404 && leave.body.error?.code === 'CONVERSATION_NOT_FOUND', `a stranger leaves ${leave.status}`);
     const create = await json('/v1/messages/groups', { method: 'POST', body: JSON.stringify({ members: [bob.ghii], subject: 'x', body: 'x' }) });
     // With anonymous mode on the caller is the anonymous identity rather than nobody, and is refused 403.
     assert(create.status === 401, `anonymous create ${create.status}`);

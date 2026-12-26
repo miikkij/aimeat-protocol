@@ -12,6 +12,8 @@
 //   4000), equal in /requests and the overview; another owner and the recipient's agent do not read it.
 // v1.5.0 -- 2026-11-15 -- 12b-12d: a block on a person refuses that person's agent too; the agent still
 //   reaches someone else; a block on one agent refuses that agent and not its owner (E2E audit M075).
+// v1.6.0 -- 2026-12-26 -- S6: the outsider is answered as for a thread that does not exist
+//   (services/conversation/known-to.ts); it was 403 NOT_A_PARTICIPANT.
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -614,12 +616,14 @@ await test('S5. support@<node-id> is the same address in long form', async () =>
 });
 
 await test('S6. An outsider cannot post into a support thread they are not in (failure mode)', async () => {
-    const { status, body } = await json('/v1/messages', {
+    const write = (id: string) => json('/v1/messages', {
         method: 'POST', headers: { Authorization: `Bearer ${mal.token}` },
-        body: JSON.stringify({ conversation_id: supportConvId, body: 'Let me read your support tickets.' }),
+        body: JSON.stringify({ conversation_id: id, body: 'Let me read your support tickets.' }),
     });
-    assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
-    assert(body.error?.code === 'NOT_A_PARTICIPANT', `expected NOT_A_PARTICIPANT, got ${body.error?.code}`);
+    const { status, body } = await write(supportConvId);
+    const none = await write(`${supportConvId}x`);
+    assert(status === 400 && status === none.status, `expected 400 as for no thread (${none.status}), got ${status}: ${JSON.stringify(body)}`);
+    assert(body.error?.code === none.body.error?.code && body.error?.message === none.body.error?.message, `the refusal tells of the thread: ${JSON.stringify(body.error)}`);
 });
 
 // A5 (E2E test-quality audit). S6 proves the outsider cannot POST into the thread, and its own

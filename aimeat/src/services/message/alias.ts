@@ -47,6 +47,8 @@
  *     participant, so an erased account is not (security review portion 32, F-d621a6466d, F-6630317ae2).
  *   v1.3.0 — 2026-12-23 — A support server that is only down keeps the support route: the message waits
  *     in the retry job for it (`away`, supportWaitNote) and no longer lands with the local operators.
+ *   v1.3.1 — 2026-12-26 — The id of a group the sender has no relation to is no group to them (consumer
+ *     accounts phase 3).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -55,6 +57,7 @@ import type { DeliveryCtx } from './delivery.js';
 import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { listOperatorGhiis } from '../operators.js';
 import { createGroupConversation, setParticipants, fanOutToParticipants } from '../conversation/group.js';
+import { knowsGroup } from '../conversation/known-to.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { conversationIdFor, deliveryTargetFor, LOCAL_TICKET_PREFIX } from '../../utils/messaging.js';
 
@@ -218,8 +221,9 @@ export type GroupTarget =
  * group conversation id the same way — one capability, one implementation, whatever the interface.
  *
  * Three outcomes, in the order they are checked:
- *   1. A `conversation_id` naming a stored conversation → that group. (A pair thread has no record,
- *      so an unknown id falls through to the ordinary path and behaves exactly as it did before.)
+ *   1. A `conversation_id` naming a stored conversation the sender has a relation to → that group. (A
+ *      pair thread has no record, so an unknown id falls through to the ordinary path and behaves exactly
+ *      as it did before, and so does the id of a group the sender is a stranger to.)
  *   2. A `to` naming an alias → open a fresh thread. Every aliased send with no conversation id
  *      starts a new one: a support request is a ticket, and silently gluing an unrelated question
  *      onto last week's thread is how a support queue becomes unreadable.
@@ -243,7 +247,8 @@ export async function resolveGroupTarget(
     const existing = await ctx.storage.getConversation(input.conversationId);
     if (existing) {
       const fresh = await refreshSupportParticipants(ctx, config, existing);
-      return { kind: 'group', conversation: fresh };
+      // To a sender with no relation to the group the id is one nobody has (conversation/known-to.ts).
+      if (await knowsGroup(ctx.storage, fresh, senderGhii)) return { kind: 'group', conversation: fresh };
     }
     // No record means a PAIR thread, which is what an upstream ticket is on this side. Continuing it
     // has to reach the same thread id, or "pass the conversation id back" stops being true the

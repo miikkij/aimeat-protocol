@@ -35,6 +35,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.4.5 — 2026-12-26 — A change of the members and leaving answer CONVERSATION_NOT_FOUND to an account with no
+ *     relation to the group (known-to.ts; consumer accounts phase 3).
  *   v1.4.4 — 2026-12-26 — An unlisted agent hidden from the one who adds it answers as one that does not
  *     exist (agent/known-to.ts).
  *   v1.4.3 — 2026-12-25 — A removed agent's invitations are read page by page to the end (security review
@@ -69,6 +71,7 @@ import type { DeliveryCtx } from '../message/delivery.js';
 import {
   MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, readsGroupThread, sendGroupMessage,
 } from './group.js';
+import { knowsGroup } from './known-to.js';
 import { agentAddressHidden } from '../agent/known-to.js';
 import { acceptedAlready } from '../contact/acceptance.js';
 import { blockedSenderAccount } from '../contact/same-account.js';
@@ -350,7 +353,7 @@ export async function startGroupConversation(ctx: DeliveryCtx, input: StartGroup
 /** The thread, if it is a group this actor may change. */
 async function managedGroup(ctx: DeliveryCtx, actor: string, conversationId: string): Promise<{ ok: true; convo: ConversationRecord } | GroupFailure> {
   const convo = await ctx.storage.getConversation(conversationId);
-  if (!convo) return { ok: false, code: 'CONVERSATION_NOT_FOUND', message: 'No such group.' };
+  if (!convo || !(await knowsGroup(ctx.storage, convo, actor))) return { ok: false, code: 'CONVERSATION_NOT_FOUND', message: 'No such group.' };
   if (!isParticipant(convo, actor)) return { ok: false, code: 'NOT_A_PARTICIPANT', message: 'You are not in this group.' };
   if (convo.alias) return { ok: false, code: 'NOT_A_GROUP', message: `${convo.alias} is answered by whoever holds that role; its members are not chosen by hand.` };
   return { ok: true, convo };
