@@ -16,27 +16,30 @@
  *   and sent as the window closes, which is what keeps the last input of a press from going
  *   missing. sendState() has its own, slower window for the host's snapshots.
  *
- *   THERE IS NO TRUSTED SENDER. The room's broadcast carries exactly the payload the sender
- *   passed, and nothing the server vouches for, so the sender's id travels INSIDE the payload and
- *   is worth what the sender is worth. Treat a peer id as a label, never as an authority: the host
- *   decides what is true about the shared world, which is the whole point of electing one.
+ *   THE NODE NAMES THE SENDER. It puts `from` on every broadcast from the connection that sent it,
+ *   and that is the peer id a handler gets. The id proves who sent a packet, never that what the
+ *   packet says is true: any peer may send any input, state or message in its own name.
  *
  *   THE HOST IS THE LOWEST PEER ID PRESENT. Every peer sorts the same list of ids the same way and
  *   reaches the same answer with no election traffic at all, and when the host leaves the next id
- *   up takes over on its own.
+ *   up takes over on its own. A state packet is delivered from every peer, because a game may let
+ *   each player publish its own part; a game with one world compares the sender with host().
  *
  *   EVERY HANDLER IS REGISTERED BEFORE connect(). The realtime client dispatches 'joined' the
  *   moment the socket answers, so a handler added after the connect call misses the message that
  *   tells it who it is. That is the documented trap in the realtime pack, and it is why the whole
  *   wiring happens in one place here.
  * @structure PACKET kinds · realtimeClass / sessionToken · net(spec) returning connect / leave /
- *   peers / sendInput / sendState / send / isHost / id / destroy
+ *   peers / sendInput / sendState / send / host / isHost / id / destroy
  * @usage
  *   const link = AIMEAT.phaser.net({ room: 'ridge-1', app: 'ridge',
  *     onPeer: (p, joined) => console.log(p.name, joined), onInput: (id, i) => remote[id] = i });
  *   await link.connect();
  *   // in update(): link.sendInput({ l: c.left, r: c.right, j: c.jump });
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The sender of a packet is the one the node names (msg.from), and a packet
+ *     that names somebody else is dropped; host() gives the host's peer id (security review
+ *     portion 84).
  *   v1.2.0 — 2026-12-08 — net({ visitors: true }): a signed-in player's room is opened to players who
  *     are not signed in (realtime.js 1.6.0, open_to_visitors, where the node's operator allows
  *     visitor rooms), and a player without a session joins that room instead of being refused. A
@@ -120,6 +123,7 @@ function lowest(ids) {
  * @property {(input: any) => boolean} sendInput
  * @property {(state: any, opts?: { every?: number }) => boolean} sendState
  * @property {(msg: any) => boolean} send
+ * @property {() => string|null} host
  * @property {() => boolean} isHost
  * @property {() => string|null} id
  * @property {() => void} destroy
@@ -199,27 +203,33 @@ export function net(spec) {
   }
 
   /**
-   * A packet has arrived. The sender's id is the one INSIDE the payload, which is the sender's
-   * own word for it; there is no trusted field to compare it against, so it is used as a label
-   * and nothing more.
+   * A packet has arrived. The sender is msg.from, which the node set from the sender's connection.
+   * The packet's own `f` stays on the wire for pages with an older copy of this file, and a packet
+   * whose `f` names somebody else is dropped.
+   *
+   * A room linked to one on another node delivers that room's packets with 'relay:' before the id,
+   * once per link. Such a sender is known by the bare id, as `f` has it, unless that id is a player
+   * in THIS room: the other node's word is not taken for one of our own.
    * @param {any} msg
    */
   function onBroadcast(msg) {
     const p = msg && msg.payload;
-    if (!p || typeof p !== 'object' || typeof p.f !== 'string') return;
-    if (p.f === me) return;
+    if (!p || typeof p !== 'object' || typeof msg.from !== 'string') return;
+    const from = msg.from.replace(/^(?:relay:)+/, '');
+    if (p.f !== from || from === me) return;
+    if (from !== msg.from && roster.has(from)) return;
 
     // Their clock, kept so our next packet can hand it back to them.
-    if (typeof p.t === 'number') echo = [p.f, p.t];
+    if (typeof p.t === 'number') echo = [from, p.t];
     // Our clock, handed back to us: the round trip, measured with no extra traffic at all.
     if (Array.isArray(p.e) && p.e[0] === me && typeof p.e[1] === 'number') {
-      const known = roster.get(p.f);
+      const known = roster.get(from);
       if (known) known.latency = Math.max(0, Date.now() - p.e[1]);
     }
 
-    if (p.k === INPUT) { tell('onInput', [p.f, p.d]); return; }
-    if (p.k === STATE) { tell('onState', [p.f, p.d]); return; }
-    if (p.k === MESSAGE) tell('onMessage', [p.f, p.d]);
+    if (p.k === INPUT) { tell('onInput', [from, p.d]); return; }
+    if (p.k === STATE) { tell('onState', [from, p.d]); return; }
+    if (p.k === MESSAGE) tell('onMessage', [from, p.d]);
   }
 
   /**
@@ -443,8 +453,8 @@ export function net(spec) {
   }
 
   /**
-   * A snapshot of the shared world. This is the host's channel: every peer may call it, but only
-   * one peer's answer can be true, and isHost() says which. Snapshots are throttled by time and
+   * A snapshot of the shared world. This is the host's channel: every peer may call it, and the
+   * one who receives it compares the sender with host(). Snapshots are throttled by time and
    * not gated on change, because a snapshot's job is to correct drift that nothing announced.
    * @param {any} state
    * @param {{ every?: number }} [opts]  the window, in milliseconds. Default 100.
@@ -501,6 +511,11 @@ export function net(spec) {
     return out;
   }
 
+  /** The host's peer id, or null outside a room: what onState's sender is compared with. */
+  function hostId() {
+    return host;
+  }
+
   /** Is this peer the one whose word is final? The lowest id present, and nothing else. */
   function isHost() {
     return !!me && host === me;
@@ -555,6 +570,7 @@ export function net(spec) {
     sendInput: sendInput,
     sendState: sendState,
     send: send,
+    host: hostId,
     isHost: isHost,
     id: id,
     destroy: destroy,

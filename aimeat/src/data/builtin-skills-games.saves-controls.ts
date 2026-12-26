@@ -13,6 +13,8 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.4.1 -- 2026-12-26 -- aimeat-phaser-controls-hud: the node names the sender of a packet, and the
+ *     example compares it with link.host() before it applies the host's snapshot.
  *   v1.4.0 -- 2026-12-24 -- aimeat-phaser-saves: the store follows the account by itself (phaser save.js
  *     1.4.0); the instruction to call load() again after a sign-in is gone.
  *   v1.3.3 -- 2026-12-23 -- aimeat-phaser-controls-hud: the settings page is in the page's language.
@@ -419,7 +421,7 @@ const link = AIMEAT.phaser.net({
   room: 'ridge-1', app: 'ridge', name: 'Ada',
   onPeer: (peer, joined) => list(peer.id, peer.name, joined),
   onInput: (peerId, i) => { remote[peerId] = i; },
-  onState: (peerId, s) => applyHostSnapshot(s),
+  onState: (peerId, s) => { if (peerId === link.host()) applyHostSnapshot(s); },
 });
 const { id, room, isHost } = await link.connect();
 // in update(): c.update(); link.sendInput({ l: c.left, r: c.right, j: c.jump });
@@ -438,8 +440,8 @@ if (link.isHost()) link.sendState(world, { every: 100 });
 
 Handle: \`connect()\` (resolves \`{ id, room, isHost }\`) · \`leave()\` · \`peers()\` (rows of
 \`{ id, name, latency }\`) · \`sendInput(input)\` · \`sendState(state, { every })\` ·
-\`send(msg)\` · \`isHost()\` · \`id()\` · \`destroy()\`. The three senders return whether a packet
-went out now.
+\`send(msg)\` · \`host()\` (the host's peer id) · \`isHost()\` · \`id()\` · \`destroy()\`. The three
+senders return whether a packet went out now.
 
 **It sends input and state, never frames.** \`sendInput()\` goes out at most once per \`rate\`
 and only when the input CHANGED, so a player holding right for ten seconds costs one packet; a
@@ -449,9 +451,11 @@ the HOST's snapshot of the shared world.
 
 **The host is the lowest peer id present.** Every peer sorts the same list the same way and
 reaches the same answer with no election traffic, and the next id up takes over when the host
-leaves. **A peer id is a label, not an authority**: the room's broadcast carries exactly what the
-sender passed and nothing the server vouches for, so the host decides what is true about the
-shared world and that is the whole point of electing one.
+leaves. **The node names the sender**: the \`peerId\` a handler gets is the connection the packet
+came from, so nobody sends in another player's name. What the packet says is still only the
+sender's word, and every peer may call \`sendState()\`, so compare \`peerId\` with \`link.host()\`
+before you apply a snapshot of the shared world. Leave the comparison out only in a game where each
+player publishes their own part of it, and then apply a state to that player's part alone.
 
 **Players who are not signed in.** \`net({ ..., visitors: true })\` lets them play. A signed-in
 player's \`connect()\` makes the room open to visitors (where the node's operator allows visitor

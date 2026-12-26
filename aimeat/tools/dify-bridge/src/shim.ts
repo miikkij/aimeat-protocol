@@ -13,6 +13,9 @@
  *   # from the aimeat/ dir, with env set (see .env.example):
  *   pnpm exec node --import tsx tools/dify-bridge/src/shim.ts
  * @version-history
+ *   v1.1.0 - 2026-12-26 - Listens on this computer only unless SHIM_HOST names another address, and
+ *     warns when it is open to other hosts with no SHIM_URL_SECRET. A request body over the limit
+ *     is no longer read to its end: the bridge answers 400 and closes the connection.
  *   v1.0.0 - 2026-06-05 - Initial bridge shim (Dify integration prototype).
  */
 import http from 'node:http';
@@ -26,6 +29,9 @@ interface AimeatWebhookBody {
 const env = (k: string, d = ''): string => process.env[k] ?? d;
 
 const PORT = parseInt(env('SHIM_PORT', '8787'), 10);
+// The bridge spends the developer's own Dify key, so another host reaches it only when SHIM_HOST
+// says so. An empty value is the default too: listen('') would open every address.
+const HOST = env('SHIM_HOST') || '127.0.0.1';
 const PATH = env('SHIM_PATH', '/invoke');
 const EXPECTED_NODE_ID = env('EXPECTED_NODE_ID'); // optional: reject other nodes
 const URL_SECRET = env('SHIM_URL_SECRET'); // optional: ?key= guard (non-public caps only)
@@ -46,10 +52,14 @@ function log(...args: unknown[]): void {
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     let data = '';
-    req.on('data', (c) => {
+    const collect = (c: Buffer): void => {
       data += c;
-      if (data.length > 1_000_000) reject(new Error('Body too large'));
-    });
+      if (data.length <= 1_000_000) return;
+      req.off('data', collect);
+      req.pause();
+      reject(new Error('Body too large'));
+    };
+    req.on('data', collect);
     req.on('end', () => resolve(data));
     req.on('error', reject);
   });
@@ -162,6 +172,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const raw = await readBody(req);
     body = JSON.parse(raw) as AimeatWebhookBody;
   } catch (e) {
+    // The rest of a body over the limit stays unread, so the connection cannot serve another request.
+    if (!req.complete) res.setHeader('Connection', 'close');
     send(res, 400, { error: 'Invalid JSON body', detail: (e as Error).message });
     return;
   }
@@ -191,8 +203,13 @@ function startServer(): void {
       if (!res.headersSent) send(res, 500, { error: 'Internal error' });
     });
   });
-  server.listen(PORT, () => {
-    log(`dify-bridge shim listening on http://127.0.0.1:${PORT}${PATH}  (mode=${DIFY_MODE}, app=${DIFY_APP_TYPE})`);
+  server.listen(PORT, HOST, () => {
+    const shown = HOST.includes(':') ? `[${HOST}]` : HOST; // an IPv6 address in a URL has brackets
+    log(`dify-bridge shim listening on http://${shown}:${PORT}${PATH}  (mode=${DIFY_MODE}, app=${DIFY_APP_TYPE})`);
+    const thisComputerOnly = HOST === 'localhost' || HOST === '::1' || HOST.startsWith('127.');
+    if (!thisComputerOnly && !URL_SECRET) {
+      log(`WARNING: SHIM_HOST=${HOST} lets other hosts call this bridge and SHIM_URL_SECRET is empty, so every caller that reaches the port uses your Dify key`);
+    }
     if (DIFY_MODE === 'live' && !DIFY_APP_KEY) log('WARNING: DIFY_MODE=live but DIFY_APP_KEY is empty');
   });
 }

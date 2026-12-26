@@ -47,6 +47,8 @@
  *   st.bars.set('hp', 64); st.cooldowns.start('dash'); st.inventory.setSlot(0, { icon: 'K', count: 2 });
  *   st.quest.set('gate', { title: 'Open the gate', steps: [{ text: 'Find the key', done: false }] });
  * @version-history
+ *   2026-12-26 — When another account signs in or the player signs out, the former account's bars,
+ *     inventory and quests are dropped and not written to the next save (security review portion 84).
  *   2026-12-23 — The quest log's default caption is in the page's language (words.js).
  *   v1.2.1 — 2026-11-28 — The top column sits below the part of the page's bar that lies over the
  *     play field (inset.js).
@@ -489,6 +491,12 @@ export function status(scene, spec) {
     const state = store.get();
     const sec = state && state.status && typeof state.status === 'object' ? state.status : null;
     if (!sec) return false;
+    take(sec);
+    return true;
+  }
+
+  /** Put a section on the screen without writing it. @param {any} sec */
+  function take(sec) {
     loading = true;
     try {
       const saved = sec.bars && typeof sec.bars === 'object' ? sec.bars : {};
@@ -512,7 +520,6 @@ export function status(scene, spec) {
     } finally {
       loading = false;
     }
-    return true;
   }
 
   // The store's own changes come back here: the load after sign-in, or another handle's write.
@@ -522,6 +529,20 @@ export function status(scene, spec) {
     const sec = state && state.status;
     if (!sec || typeof sec !== 'object' || JSON.stringify(sec) === lastWritten) return;
     load();
+  }) : null;
+
+  // Another account's status is not this player's: the bars go back to the values the game declared,
+  // the slots and the quests are emptied, and nothing is written. A guest who signs in keeps the run.
+  const unhookPlayer = store && typeof store.onPlayerChange === 'function' ? store.onPlayerChange(function (now, left) {
+    if (dead || !left) return;
+    /** @type {Record<string, { value: number, max: number }>} */
+    const declared = {};
+    for (const row of barRows) {
+      const max = Math.max(1, num(row.spec.max, 100));
+      declared[row.id] = { value: num(row.spec.value, max), max: max };
+    }
+    take({ bars: declared });
+    lastWritten = '';
   }) : null;
 
   function show() {
@@ -540,6 +561,7 @@ export function status(scene, spec) {
     if (scene.scale && typeof scene.scale.off === 'function') scene.scale.off('resize', place);
     if (keyboard) for (const h of keyHandlers) keyboard.off(h.name, h.fn);
     if (unhook) unhook();
+    if (unhookPlayer) unhookPlayer();
     pool.killAll();
     for (const box of boxes) box.destroy(true);
   }

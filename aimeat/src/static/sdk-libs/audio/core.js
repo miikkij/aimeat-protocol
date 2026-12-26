@@ -10,6 +10,7 @@
  *   instruments/sampleBuffers/customSynths registries.
  * @usage import { ctx, noteToFreq, masterNode, registerActive } from './core.js';
  * @version-history
+ *   v1.3.1 - 2026-12-26 - hasBus(name), which makes no bus (security review portion 84).
  *   v1.3.0 - 2026-12-11 - outputNode(): one gain after the master gain and the limiter, the only node
  *     into ctx.destination, made once with the master. An app connects it to its own nodes to record
  *     or analyse the mix (AIMEAT.audio.output(), record()) instead of patching AudioNode.connect.
@@ -118,6 +119,10 @@ export function bus(name) {
     _buses[name] = g;
   }
   return _buses[name];
+}
+/** Has the app made a bus of this name? Asking makes none. */
+export function hasBus(name) {
+  return Object.prototype.hasOwnProperty.call(_buses, name);
 }
 
 // ── Scheduling: when a note starts (opts.when, AudioContext seconds) and where it goes ──

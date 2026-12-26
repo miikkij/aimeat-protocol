@@ -67,6 +67,16 @@ pnpm exec node --import tsx tools/dify-bridge/src/shim.ts
 ```
 The shim maps the AIMEAT `input` → Dify `inputs` and the caller GHII → Dify `user`, calls `POST /v1/workflows/run` in blocking mode, and returns `data.outputs` as `{ result }`. Set `DIFY_APP_TYPE=chat` to target a chat app via `/v1/chat-messages`.
 
+### When the node runs somewhere else
+
+The shim listens on `127.0.0.1`, so only a node on the same computer reaches it. When the node runs on another host, in Docker or in WSL, open the shim and give it a secret:
+```bash
+SHIM_HOST=0.0.0.0 \
+SHIM_URL_SECRET=<a long random value> \
+pnpm exec node --import tsx tools/dify-bridge/src/shim.ts
+```
+`SHIM_HOST` also takes one address of the computer, for example its LAN address, and the shim then answers on that address only. Register the capability with a `WEBHOOK_URL` that the node can reach and that ends in `?key=<the same value>`. Every caller that reaches the port uses your Dify key, so the shim prints a warning at start when it is open and has no secret. Read *No auth from AIMEAT* below before you open it: the secret does not protect a public capability, and network isolation does.
+
 ## Use AIMEAT *from* Dify (Direction 1: Dify is an AIMEAT agent)
 
 This makes a Dify agent register in AIMEAT, run Hello Integration, and then read/write

@@ -30,7 +30,7 @@
  *   the board, every player reads it without a sign-in, and the node keeps each player's best.
  * @structure helpers (the AIMEAT handles, browser copies, state shaping, version gating, merging) ·
  *   saves(spec): the player (adopt), building load/get/set/save/levels/score/settings/isGuest/
- *   onChange/leaderboard/destroy
+ *   onChange/onPlayerChange/leaderboard/destroy
  * @usage
  *   const store = AIMEAT.phaser.saves({ app: 'ridge', version: 2, defaults: { best: 0 } });
  *   const state = await store.load();
@@ -38,6 +38,8 @@
  *   if (store.levels.best('2-1', 4200)) store.score(4200);
  *   const top = await store.leaderboard({ limit: 10 });
  * @version-history
+ *   v1.5.0 - 2026-12-26 - onPlayerChange(): the store says that the player changed, so the modules that
+ *     hold a part of the save themselves drop the former account's part (security review portion 84).
  *   v1.4.0 - 2026-12-24 - The state is bound to the player it was read for: a change of account no
  *     longer writes one player's progress to the next one's account, and the guest copy holds a
  *     guest's play only. A save the node could not read is read again before anything replaces it.
@@ -303,6 +305,7 @@ function defaultPublic(state) {
  *   settings: (patch?: Record<string, any>) => Record<string, any>,
  *   isGuest: () => boolean,
  *   onChange: (fn: (state: SaveState) => void) => (() => void),
+ *   onPlayerChange: (fn: (now: string, left: string) => void) => (() => void),
  *   leaderboard: (opts?: { limit?: number }) => Promise<BoardRow[]>,
  *   destroy: () => void,
  * }}
@@ -323,6 +326,8 @@ export function saves(spec) {
   let state = baseState(spec);
   /** @type {((state: SaveState) => void)[]} */
   let listeners = [];
+  /** @type {((now: string, left: string) => void)[]} */
+  let playerListeners = [];
   /** @type {any} */
   let timer = null;
   /** @type {{ promise: Promise<void>, resolve: () => void }|null} */
@@ -348,7 +353,9 @@ export function saves(spec) {
 
   /**
    * Follow the account. When it is not the one this state belongs to, the state is set aside for its
-   * own player and a fresh one starts; the caller then loads. Returns true when it changed.
+   * own player and a fresh one starts; the caller then loads. Returns true when it changed. The
+   * player listeners hear it last, when the store already holds the fresh state, so a module that
+   * keeps a part of the save drops it before the new player's file arrives through onChange.
    */
   function adopt() {
     const now = currentPlayer();
@@ -356,12 +363,20 @@ export function saves(spec) {
     if (unsaved) writeCopy(copyOf(holder), state);
     // A guest who signs in goes on with the same run; another account's run is not this player's.
     if (holder) sessionScore = 0;
+    const left = holder;
     holder = now;
     state = baseState(spec);
     lastPublic = '';
     unsaved = false;
     unread = false;
     loading = null;
+    for (const fn of playerListeners.slice()) {
+      try {
+        fn(now, left);
+      } catch (err) {
+        console.warn('[aimeat-phaser] a saves onPlayerChange listener threw:', err);
+      }
+    }
     return true;
   }
 
@@ -673,6 +688,21 @@ export function saves(spec) {
   }
 
   /**
+   * Hear that the player changed, before the new player's file is read. `now` and `left` are the
+   * accounts, '' for a guest. What is kept outside the store for an account that `left` names
+   * belongs to that account; a guest who signs in (`left` is '') goes on with the same run.
+   * @param {(now: string, left: string) => void} fn
+   * @returns {() => void} stop listening
+   */
+  function onPlayerChange(fn) {
+    if (typeof fn !== 'function') return function () { /* nothing was registered */ };
+    playerListeners.push(fn);
+    return function () {
+      playerListeners = playerListeners.filter(function (f) { return f !== fn; });
+    };
+  }
+
+  /**
    * The public board, best first. Reads every player's '<app>.score' record through
    * AIMEAT.data.discover(), which lists other people's public entries under a key prefix and reads
    * each one; the memory search reads only the caller's own records, so a board built on it showed
@@ -743,6 +773,7 @@ export function saves(spec) {
     }
     destroyed = true;
     listeners = [];
+    playerListeners = [];
     unfollow();
   }
 
@@ -761,6 +792,7 @@ export function saves(spec) {
     settings: settings,
     isGuest: isGuest,
     onChange: onChange,
+    onPlayerChange: onPlayerChange,
     leaderboard: leaderboard,
     destroy: destroy,
   };

@@ -12,6 +12,9 @@
  *   findNearestSample/playSample; createCustomSynth; realtime bridge; the `audio` API; attach('audio', …).
  * @usage <script src="/v1/libs/aimeat-audio.js"></script>  AIMEAT.audio.play('piano', 'C4');
  * @version-history
+ *   v1.3.1 - 2026-12-26 - connectRealtime() builds the play options from a peer's message inside fixed
+ *     limits (length, loudness, start time, a bus the app made) instead of passing the message on
+ *     (security review portion 84). The app's own play() calls have no such limits, as before.
  *   v1.3.0 - 2026-12-11 - output() gives the node that carries the final mix (after the master volume,
  *     mute and the limiter), and record({ mime, timeslice }) records it into a Blob with MediaRecorder
  *     ({ mime, stop(), cancel() }). An app no longer patches AudioNode.prototype.connect to find it.
@@ -28,7 +31,7 @@
  */
 import { NODE_URL } from '../_core/config.js';
 import { attach } from '../_core/namespace.js';
-import { ctx, noteToFreq, master, bus, outputNode, startTime, destOf, registerActive, rekeyActive, stopActive, instruments, sampleBuffers, customSynths } from './core.js';
+import { ctx, noteToFreq, master, bus, hasBus, outputNode, startTime, destOf, registerActive, rekeyActive, stopActive, instruments, sampleBuffers, customSynths } from './core.js';
 import { record } from './record.js';
 import './instruments.js'; // side-effect: registers the 6 built-in instruments onto the shared registry
 
@@ -320,22 +323,45 @@ var _rtInstance = null;
 var _rtHandlerBroadcast = null;
 var _rtHandlerPeerData = null;
 
+/** The longest note a peer may ask for, in seconds. A voice fills a buffer of that length on the
+ *  page's thread; 30 s is longer than a held note of a jam and is filled in about 12 ms. */
+var PEER_NOTE_MAX = 30;
+/** How far ahead a peer's note may start, in seconds: a whole bar of four beats at 60 bpm (4 s) and
+ *  SharedClock's lookahead in a hidden tab (1.6 s) fit in it. */
+var PEER_AHEAD_MAX = 5;
+/** The number options a peer may send, with the range each one is held to. 20 to 20000 Hz is what is
+ *  heard, and a vibrato of 10 already moves the pitch about three semitones either way. */
+var PEER_NUMBERS = { velocity: [0, 1], duration: [0, PEER_NOTE_MAX], filter: [20, 20000], vibrato: [0, 10] };
+var PEER_WAVES = ['sine', 'square', 'sawtooth', 'triangle'];
+
+/** The play options out of a peer's message: the known ones, of the right type, inside their range. */
+function peerOptions(d) {
+  var opts = {};
+  Object.keys(PEER_NUMBERS).forEach(function (k) {
+    if (typeof d[k] !== 'number' || !isFinite(d[k])) return;
+    opts[k] = Math.max(PEER_NUMBERS[k][0], Math.min(PEER_NUMBERS[k][1], d[k]));
+  });
+  if (typeof d.when === 'number' && isFinite(d.when)) opts.when = Math.min(d.when, ctx().currentTime + PEER_AHEAD_MAX);
+  if (PEER_WAVES.indexOf(d.wave) >= 0) opts.wave = d.wave;
+  // A bus is kept for as long as the page is open, so a message only names one the app has made.
+  if (typeof d.destination === 'string' && hasBus(d.destination)) opts.destination = d.destination;
+  return opts;
+}
+
+/** Play what a peer sent. The app's own play() calls do not come through here. */
+function playPeer(d) {
+  if (!d) return;
+  var note = d.note || d.hit;
+  if (!d.instrument || typeof d.instrument !== 'string' || !note || typeof note !== 'string') return;
+  audio.play(d.instrument, note, peerOptions(d));
+}
+
 function connectRealtime(rt) {
   if (_rtInstance) disconnectRealtime();
   _rtInstance = rt;
 
-  _rtHandlerBroadcast = function (msg) {
-    var d = msg.data || msg.payload || msg;
-    if (d && d.instrument && (d.note || d.hit)) {
-      audio.play(d.instrument, d.note || d.hit, d);
-    }
-  };
-  _rtHandlerPeerData = function (msg) {
-    var d = msg.data;
-    if (d && d.instrument && (d.note || d.hit)) {
-      audio.play(d.instrument, d.note || d.hit, d);
-    }
-  };
+  _rtHandlerBroadcast = function (msg) { playPeer(msg.data || msg.payload || msg); };
+  _rtHandlerPeerData = function (msg) { playPeer(msg.data); };
 
   rt.on('broadcast', _rtHandlerBroadcast);
   rt.on('peer-data', _rtHandlerPeerData);

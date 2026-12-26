@@ -14,6 +14,7 @@
  *   pnpm exec tsx tools/synthtraces/src/run.ts --provider=xai
  *   pnpm exec tsx tools/synthtraces/src/run.ts --base=http://localhost:40050  # external node
  * @version-history
+ *   v0.2.1 -- 2026-12-26 -- The in-process node listens on this computer only
  *   v0.2.0 -- 2026-06-05 -- Multi-provider selection (anthropic/openrouter/xai/scripted)
  *   v0.1.0 -- 2026-06-05 -- Initial PoC
  */
@@ -43,7 +44,8 @@ async function bootEmbedded(port: number, outDir: string): Promise<{ close: () =
   config.port = port;
   const { app } = await createServer(config);
   const server = await new Promise<{ close: (cb: () => void) => void }>((resolve) => {
-    const s = app.listen(port, () => resolve(s));
+    // Loopback only: this node runs in test mode, and the harness is its only client.
+    const s = app.listen(port, '127.0.0.1', () => resolve(s));
   });
   return { close: () => new Promise<void>((r) => server.close(() => r())) };
 }

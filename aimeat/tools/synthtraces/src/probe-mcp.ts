@@ -7,7 +7,9 @@
  *   the tool surface + schemas. Confirms a plain agent JWT authenticates over
  *   MCP and reveals the exact node tool names/args the McpAgentDriver must call.
  * @usage cd aimeat && pnpm exec tsx tools/synthtraces/src/probe-mcp.ts
- * @version-history v0.1.0 -- 2026-06-05 -- Initial probe for the MCP transport driver
+ * @version-history
+ *   v0.1.1 -- 2026-12-26 -- The in-process node listens on this computer only
+ *   v0.1.0 -- 2026-06-05 -- Initial probe for the MCP transport driver
  */
 
 import { randomBytes } from 'node:crypto';
@@ -33,7 +35,8 @@ const { config } = loadConfig({});
 config.port = PORT;
 const { app } = await createServer(config);
 const server = await new Promise<{ close: (cb: () => void) => void }>((r) => {
-  const s = app.listen(PORT, () => r(s));
+  // Loopback only: this node runs in test mode, and the probe is its only client.
+  const s = app.listen(PORT, '127.0.0.1', () => r(s));
 });
 
 const base = `http://localhost:${PORT}`;

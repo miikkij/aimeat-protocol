@@ -10,6 +10,8 @@
  * @structure VENDORED_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-26 — realtime aiDoc: msg.from is the sender, set by the node; the guide had said that a
+ *     broadcast has no trusted sender (security review portion 84).
  *   2026-12-24 — realtime aiDoc and changelog: show_accounts and removePeer (security review, items
  *     32.3 and 32.4; Jouni, 2026-12-24).
  *   2026-12-23 - Approved wording of the Leaflet description.
@@ -714,8 +716,12 @@ export const VENDORED_PACKS: LibraryPack[] = [
       "Events: 'joined' (msg.peerId = you, msg.peers[] = existing {peerId, nick, state}),",
       "'peer-joined' / 'peer-left' / 'peer-presence' ({peerId, nick, state}), 'broadcast'",
       '(msg.payload = exactly what the sender passed to rt.broadcast(payload)), \'close\', \'error\'.',
-      'There is NO trusted sender field on broadcast — put an op id + author INSIDE your payload',
-      'and de-dupe by id. Presence: rt.presence(state) → peers get peer-presence.',
+      "WHO SENT IT. On 'broadcast' msg.from is the sender's peer id, set by the node from the sender's own",
+      'connection: rt.peers.get(msg.from) has the nick, and the account where the room shows accounts. Show',
+      'the author from there and give a right (host, turn, vote) by msg.from. A name or an id inside the',
+      'payload is what the sender wrote, so it is a label only. A message from a linked room on another node',
+      "has msg.from 'relay:<id>': that node set it, and it is not in rt.peers. Put an op id inside your",
+      'payload and de-dupe by it. Presence: rt.presence(state) → peers get peer-presence.',
       'An AI player is an agent on the same socket: it creates or joins a room with its own token (an',
       'Authorization header, or a ticket from POST /v1/ws/ticket) and sends the payloads a browser',
       'sends. It needs no server feature of its own.',

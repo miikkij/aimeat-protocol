@@ -49,6 +49,8 @@
  *   ach.stat('coins', 1); ach.set('time', 48); ach.on('unlock', (t) => console.log(t.title));
  *   AIMEAT.phaser.trophyRoom(this, ach);
  * @version-history
+ *   v1.2.3 — 2026-12-26 — When another account signs in or the player signs out, the former account's
+ *     unlocks, stats and flags are dropped and not written to the next save (security review portion 84).
  *   v1.2.2 — 2026-12-23 — The default labels are in the page's language (words.js).
  *   v1.2.1 — 2026-11-28 — The medal is drawn through bake() (sharp.js): at the screen's density
  *     in a sharp game. The banner rests below the page's bar (inset.js).
@@ -304,6 +306,17 @@ export function achievements(scene, spec) {
     load();
   }) : null;
 
+  // Another account's record is not this player's: what is held is dropped, and nothing is written.
+  // A guest who signs in keeps the run, and load() joins it to what the account holds.
+  const unhookPlayer = store && typeof store.onPlayerChange === 'function' ? store.onPlayerChange(function (now, left) {
+    if (dead || !left) return;
+    unlockedAt = {};
+    stats = {};
+    flags = {};
+    queue.length = 0;
+    lastWritten = '';
+  }) : null;
+
   /* ── The banner ────────────────────────────────────────────────────────────────────────── */
 
   function nextBanner() {
@@ -372,6 +385,7 @@ export function achievements(scene, spec) {
     scene.events.off('shutdown', destroy);
     scene.events.off('destroy', destroy);
     if (unhook) unhook();
+    if (unhookPlayer) unhookPlayer();
     if (holdTimer) {
       holdTimer.remove(false);
       holdTimer = null;

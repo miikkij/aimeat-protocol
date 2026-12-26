@@ -19,18 +19,25 @@
  *
  *   NOTHING MOVES ON ITS OWN: no animation at all, so the reduced-motion path and the ordinary path
  *   are the same path and an idle editor repaints zero times.
- * @structure the legend, the paint roles and the pure helpers (clamp · normalizeLegend · blankMap ·
- *   toGrid · colourOf · letterOn · drawCell) · levelEditor(spec) → the editor handle
+ * @structure the legend and the pure helpers (clamp · normalizeLegend · blankMap · toGrid · levelId ·
+ *   distinct) · levelEditor(spec) → the editor handle. One mark is drawn by ./editor-cells.js.
  * @usage  const ed = AIMEAT.phaser.levelEditor({ target: '#editor', store: saveStore });
  *         play.addEventListener('click', () => start(ed.rows()));
  * @version-history
+ *   2026-12-26 — The saved levels follow the player: when another account signs in, the former account's
+ *     levels and painting leave the page and the next account's list is read, so a Save never replaces
+ *     it. A new level's id is unique over page loads. The drawing of one mark moved to
+ *     editor-cells.js (security review portion 84).
  *   2026-12-23 — Every text is in the page's language (words-tools.js). The map, the copied code and
  *     a saved level are the same in every language, the name of a level saved without one included.
  *   v1.1.0 — 2026-09-02 — Initial: the painted grid, the palette, bounded undo/redo, the two-way
  *     text view, Copy as JS, and the named levels a store keeps in one key.
  */
-import { el, clear, resolve, uid } from '../atelier/dom.js';
+import { el, clear, resolve } from '../atelier/dom.js';
+import { id as recordId } from '../_core/id.js';
+import { onPersonChange } from '../_core/account-change.js';
 import { theme } from './boot.js';
+import { drawCell } from './editor-cells.js';
 import { fillWords } from './words.js';
 import { toolWords, tileWord } from './words-tools.js';
 
@@ -68,18 +75,9 @@ const MAX_SIZE = 400;
 /** How many states back the editor can go: a session's worth of undo at a bounded cost. */
 const HISTORY_MAX = 60;
 
-/** Which theme token draws each kind. The seven platformer kinds mirror level.js's own TINT_ROLE,
- *  so a level looks in the editor the way it looks in play. */
-const ROLE = {
-  ground: 'line', brick: 'inkDim', spike: 'err', coin: 'warn',
-  enemy: 'accent', spawn: 'ch1', goal: 'ok', empty: 'surface',
-};
-
 /** Kinds a map holds exactly one of. Painting one takes the other away, because parseMap keeps the
- *  last it finds and a map with two starts is a map with a bug nobody can see. Both are drawn as
- *  their own mark rather than as a shape, which is what AS_LETTER says. */
+ *  last it finds and a map with two starts is a map with a bug nobody can see. */
 const UNIQUE = { spawn: true, goal: true };
-const AS_LETTER = { spawn: true, goal: true };
 
 /** How faint the cell rules are under the marks. */
 const RULE_ALPHA = 0.35;
@@ -147,71 +145,24 @@ function toGrid(rows, wanted) {
   return grid;
 }
 
-/**
- * The colour one mark is drawn in. An app may name a KIND ('coin') or a token ('ch2', 'accent'),
- * and either resolves through the same theme, so no colour is ever written into a game.
- * @param {Mark} mark @param {Record<string, string>} paint  theme.css()'s token → colour map
- * @returns {string}
- */
-function colourOf(mark, paint) {
-  const named = mark && mark.colour;
-  if (named && ROLE[named] && paint[ROLE[named]]) return paint[ROLE[named]];
-  if (named && paint[named]) return paint[named];
-  return paint[ROLE[mark ? mark.kind : 'empty']] || paint.ink;
-}
-
-/** One character centred in a cell, in whatever colour the caller has set. @returns {void} */
-function letterOn(ctx, text, font, px, py, size) {
-  ctx.font = Math.round(size * 0.72) + 'px ' + font;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, px + size / 2, py + size * 0.54);
+/** The id of a new level. It holds the time and random bits: a counter in the page starts again at
+ *  each load, and two visits then gave two saved levels one id. @returns {string} */
+function levelId() {
+  return 'level-' + recordId();
 }
 
 /**
- * Paint one mark into a 2D context: the same shapes level.js generates its stand-in textures from,
- * so the palette, the grid and the running game agree. A kind this module has no shape for is a
- * filled square wearing its own mark, which is what level.js assumes of an app's own legend entry.
- * @param {CanvasRenderingContext2D} ctx @param {Mark|null} mark
- * @param {Record<string, string>} paint @param {number} px @param {number} py @param {number} size
- * @returns {void}
+ * A level list in which every id is there once: of two levels saved under one id, the later one gets
+ * an id of its own, so each of them opens, saves and is deleted alone.
+ * @param {any} list @returns {SavedLevel[]}
  */
-function drawCell(ctx, mark, paint, px, py, size) {
-  ctx.fillStyle = paint.surface;
-  ctx.fillRect(px, py, size, size);
-  const kind = mark ? mark.kind : 'empty';
-  if (!mark || kind === 'empty') return;
-  const mid = size / 2;
-  ctx.fillStyle = colourOf(mark, paint);
-  if (kind === 'coin') {
-    ctx.beginPath();
-    ctx.arc(px + mid, py + mid, Math.max(2, size * 0.3), 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === 'spike') {
-    ctx.beginPath();
-    ctx.moveTo(px, py + size);
-    ctx.lineTo(px + mid, py + size * 0.2);
-    ctx.lineTo(px + size, py + size);
-    ctx.fill();
-  } else if (AS_LETTER[kind]) {
-    letterOn(ctx, mark.char, paint.fontMono, px, py, size);
-  } else {
-    ctx.fillRect(px, py, size, size);
-    ctx.fillStyle = paint.surface;
-    if (kind === 'brick') {
-      ctx.fillRect(px, py + mid - size * 0.04, size, size * 0.08);
-      ctx.fillRect(px + mid - size * 0.04, py, size * 0.08, mid);
-      ctx.fillRect(px + size * 0.21, py + mid, size * 0.08, mid);
-    } else if (kind === 'enemy') {
-      const r = Math.max(1, size * 0.09);
-      ctx.beginPath();
-      ctx.arc(px + size * 0.34, py + size * 0.4, r, 0, Math.PI * 2);
-      ctx.arc(px + size * 0.66, py + size * 0.4, r, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (!ROLE[kind]) {
-      letterOn(ctx, mark.char, paint.fontMono, px, py, size);
-    }
-  }
+function distinct(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map(function (level) {
+    const own = level && seen.has(level.id) ? Object.assign({}, level, { id: levelId() }) : level;
+    if (own) seen.add(own.id);
+    return own;
+  });
 }
 
 /**
@@ -260,6 +211,12 @@ export function levelEditor(spec) {
   let levels = /** @type {SavedLevel[]} */ ([]);
   let currentId = '';
   let gone = false;
+  /** How many reads of the levels were started, and the one under way. */
+  let asked = 0;
+  let reading = /** @type {Promise<void>|null} */ (null);
+  /** The map the editor opened with, and the painting of each account that left the page. */
+  const start = rowsNow();
+  const aside = /** @type {Map<string, string[]>} */ (new Map());
 
   const root = el('div', { class: 'ak-leveled' + (readOnly ? ' ak-leveled--readonly' : '') });
   resolve(s.target, document.body).appendChild(root);
@@ -619,23 +576,74 @@ export function levelEditor(spec) {
 
   // ── The named levels ─────────────────────────────────────────────────────────────────────────
 
-  /** Read the whole array out of the store and fill the picker. @returns {Promise<void>} */
-  async function refreshLevels() {
+  /** Read the whole array out of the store and fill the picker. An answer that a later read has
+   *  overtaken is dropped: it may be the former account's.
+   *  @param {SavedLevel[]} keep  a guest's levels, joined to what the store answers
+   *  @returns {Promise<void>} */
+  async function refreshLevels(keep) {
+    const round = asked += 1;
+    let read;
     try {
-      if (useSaves) {
-        if (typeof store.load === 'function') await store.load();
-        const state = store.get();
-        levels = Array.isArray(state && state.levelSet) ? state.levelSet : [];
-      } else {
-        const list = typeof store.load === 'function' ? await store.load() : [];
-        levels = Array.isArray(list) ? list : [];
-      }
+      const list = typeof store.load === 'function' ? await store.load() : [];
+      const state = useSaves ? store.get() : null;
+      read = distinct(useSaves ? state && state.levelSet : list);
     } catch (err) {
+      if (round !== asked) return;
       console.warn('[aimeat-phaser] the saved levels could not be read:', err);
       say(w.levelsUnread);
       return;
     }
-    if (!gone) fillPicker();
+    if (gone || round !== asked) return;
+    const known = new Set(read.map(function (level) { return JSON.stringify(level); }));
+    const held = keep.filter(function (level) { return !known.has(JSON.stringify(level)); });
+    levels = distinct(read.concat(held));
+    // The open level goes on under the id it has in the joined list.
+    const open = held.findIndex(function (level) { return level.id === currentId; });
+    if (open >= 0) currentId = levels[read.length + open].id;
+    fillPicker();
+  }
+
+  /** Read the levels, and let a Save or a Delete wait for the answer. @param {SavedLevel[]} keep */
+  function readLevels(keep) {
+    const run = refreshLevels(keep).then(function () { if (reading === run) reading = null; });
+    reading = run;
+  }
+
+  /** Another map on the grid with no way back to the one before, and no word to the app. */
+  function replaceMap(rows) {
+    painting = false;
+    strokeBefore = null;
+    textBefore = null;
+    past.length = 0;
+    future.length = 0;
+    adopt(toGrid(rows), false);
+  }
+
+  /**
+   * The player changed. A former ACCOUNT's levels and painting leave the page; its painting waits in
+   * memory for that account's return. A guest who signs in keeps both. The store is then read again.
+   * @param {string} now @param {string} left  the accounts, '' for a guest
+   */
+  function followPlayer(now, left) {
+    if (gone) return;
+    const first = start.join('\n');
+    if (left) {
+      if (!readOnly || currentId) {
+        if (rowsNow().join('\n') !== first) aside.set(left, rowsNow());
+        replaceMap(start);
+      }
+      levels = [];
+      currentId = '';
+      nameInput.value = '';
+      say('');
+      fillPicker();
+    }
+    const waiting = aside.get(now);
+    if (waiting && rowsNow().join('\n') === first) {
+      aside.delete(now);
+      replaceMap(waiting);
+    }
+    readLevels(left ? [] : levels);
   }
 
   /** Write the whole array back, then say how it went: ONE array, ONE key, whichever store this is.
@@ -678,10 +686,13 @@ export function levelEditor(spec) {
   async function saveLevel() {
     const typed = nameInput.value.trim();
     const name = !typed || typed === w.untitled ? UNTITLED : typed;
+    const rows = rowsNow();
+    // The whole array is written, so it is written only over a list that has been read.
+    if (reading) await reading;
     const found = levels.filter(function (level) { return level.id === currentId; })[0];
-    const record = found || { id: uid('level'), name: name, rows: [], updated: '' };
+    const record = found || { id: levelId(), name: name, rows: [], updated: '' };
     record.name = name;
-    record.rows = rowsNow();
+    record.rows = rows;
     record.updated = new Date().toISOString();
     if (!found) levels.push(record);
     currentId = record.id;
@@ -710,6 +721,7 @@ export function levelEditor(spec) {
 
   /** Take the picked level out of the array. @returns {Promise<void>} */
   async function deleteLevel() {
+    if (reading) await reading;
     const found = picked();
     if (!found) { say(w.pickFirst); return; }
     levels = levels.filter(function (level) { return level.id !== found.id; });
@@ -800,6 +812,8 @@ export function levelEditor(spec) {
       gone = true;
       for (const [node, type, fn] of bound) node.removeEventListener(type, fn);
       if (scheme) scheme.removeEventListener('change', invalidate);
+      if (unfollow) unfollow();
+      aside.clear();
       past.length = 0;
       future.length = 0;
       swatches.length = 0;
@@ -810,6 +824,10 @@ export function levelEditor(spec) {
   build();
   api.tool(toolChar);
   adopt(grid, false);
-  if (store) void refreshLevels();
+  // A saves() store says when it took another player's place; an app's own pair does not, so the
+  // account on the page is followed for it.
+  const unfollow = !store ? null
+    : typeof store.onPlayerChange === 'function' ? store.onPlayerChange(followPlayer) : onPersonChange(followPlayer);
+  if (store) readLevels([]);
   return api;
 }
