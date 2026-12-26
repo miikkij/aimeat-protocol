@@ -35,6 +35,7 @@
  *   `network:` is ignored, so the unlisted host is reached. Each assertion of the new behaviour is
  *   marked `// HOLE:`.
  * @version-history
+ *   2026-12-26 — A non-member's extension meets a space that does not name it as a missing workspace.
  *   2026-12-15 — Rule 2b: the workflow refused for a missing memory:read is shown not saved.
  *   2026-11-19 — The far side listens on a port the OS picks (FAR_PORT was the node's port + 230, which met another suite's far side on the next CI lane).
  *   v1.2.0 — 2026-10-09 — An in-place update keeps the host field and, by upload, the stored secret.
@@ -246,6 +247,10 @@ await test('An extension whose installer is not a member: 403, although the spac
     const r = await invoke(EXT_X, 'ingest', X.token, { ids: ['x1'] });
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
     assert(/not an active member/.test(JSON.stringify(r.body)), `reason: ${JSON.stringify(r.body?.error)}`);
+    // A space that does not name it: the workspace is not there for a person outside the organism.
+    const unnamed = await invoke(EXT_X, 'ingest', X.token, { ids: ['x2'], space: 'other' });
+    assert(JSON.stringify(unnamed.body).includes('WS_NOT_FOUND') && !/not open to the extension/.test(JSON.stringify(unnamed.body)),
+        `a space that does not name it: ${unnamed.status} ${JSON.stringify(unnamed.body?.error)}`);
 });
 
 await test('An extension named in the space but without workspace.rows: PERMISSION', async () => {

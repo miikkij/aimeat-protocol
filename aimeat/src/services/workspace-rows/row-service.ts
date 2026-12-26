@@ -34,6 +34,8 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-26 — openSpace: an extension the space names keeps the reason of a refusal, also when its installer
+ *     is no member; it was answered as a missing workspace.
  *   2026-12-26 — openSpace: a person outside the organism meets every refusal of a row space as a missing
  *     workspace (place/workspace-known.ts); the refusal named the workspace and could list its row spaces.
  *   2026-12-25 — A row read in a private organism the caller has no relation to answers as in a missing one
@@ -318,6 +320,13 @@ async function authorizeApp(
   }
 }
 
+/** Did the organism name this extension, with its installer, in the space's `extensions` list? */
+function namesExtension(space: RowSpace, caller: RowCaller): boolean {
+  const ext = (caller.extension ?? '').trim().toLowerCase();
+  // extensionMarker: a name that already carries its installer (`<owner>/<name>`) is its own marker.
+  return !!ext && space.extensions.includes(extensionMarker(caller.owner, ext));
+}
+
 /**
  * The EXTENSION path: the same two hands as the app path, for a script that may run with nobody
  * present.
@@ -338,9 +347,8 @@ async function authorizeExtension(
   // The installer is half of the name: an extension name is free again after an uninstall, and the
   // next member to take it must not inherit a space the organism opened to somebody else's code.
   const ext = (caller.extension ?? '').trim().toLowerCase();
-  // extensionMarker: a name that already carries its installer (`<owner>/<name>`) is its own marker.
   const named = extensionMarker(caller.owner, ext);
-  if (!ext || !space.extensions.includes(named)) {
+  if (!namesExtension(space, caller)) {
     throw new WorkspaceRowError('ACCESS_DENIED', 403,
       `This space is not open to the extension ${ext ? named : '(unnamed)'}. An organism admin names the extensions a row space accepts in the manifest, as installer/name (objectTypes[].extensions).`);
   }
@@ -494,16 +502,19 @@ async function loadSpace(
 /**
  * The space, for a caller every gate lets through. Every refusal on the way, the one that lists the
  * workspace's row spaces included, is that of a missing workspace for a person who may not know of it.
+ * An extension that the space names keeps the reason, also when its installer is no member: an admin of the
+ * organism named that installer, so the workspace is no secret to them, and the reason says what is missing.
  */
 async function openSpace(
   deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, name: string, mode: 'read' | 'write',
 ): Promise<RowSpace> {
+  let space: RowSpace | undefined;
   try {
-    const space = await loadSpace(deps, organismId, wsId, name);
+    space = await loadSpace(deps, organismId, wsId, name);
     await gate(deps, caller, organismId, wsId, space, mode);
     return space;
   } catch (err) {
-    if (!(err instanceof WorkspaceRowError) || await knownWorkspace(deps.storage, deps.config, organismId, wsId, caller)) throw err;
+    if (!(err instanceof WorkspaceRowError) || (space && namesExtension(space, caller)) || await knownWorkspace(deps.storage, deps.config, organismId, wsId, caller)) throw err;
     throw new WorkspaceRowError('WS_NOT_FOUND', 404, workspaceMissingText(wsId));
   }
 }
