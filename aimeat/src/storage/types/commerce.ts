@@ -165,7 +165,7 @@ export interface ActionRecord {
   federate?: boolean;
   /**
    * 'private' on an action a private cortex made (services/cortex/parts.ts): its own account sees
-   * it, and everybody else gets the answer of an action that does not exist (services/action-reach.ts).
+   * it, and everybody else gets the answer of an action that does not exist (services/cortex/action-reach.ts).
    * Absent is public, which is every action POST /v1/actions publishes.
    */
   visibility?: 'private' | 'public';

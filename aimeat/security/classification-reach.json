@@ -2069,9 +2069,9 @@
     },
     "src/services/cortex/activation.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 2
       },
-      "why": "Moved unchanged from src/routes/cortex/activation.ts on 2026-11-13 (structure programme 2026-11, unit 4). Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of cortex ontology, prompt and seed records."
+      "why": "Moved unchanged from src/routes/cortex/activation.ts on 2026-11-13 (structure programme 2026-11, unit 4). Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of cortex ontology, prompt and seed records. 2026-12-26: the seed read moved to parts.ts storeSeed."
     },
     "src/services/cortex/holder-change.ts": {
       "reads": {
@@ -4199,9 +4199,10 @@
     },
     "src/services/presence.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 2,
+        "listMemoryForOwners": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The presence config record."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The presence config record. 2026-12-26: listMemoryForOwners reads the same presence.config record of many accounts at once, to decide whose agents a list shows without a time; the choice itself is shown to nobody."
     },
     "src/services/private-record.ts": {
       "reads": {
@@ -5195,6 +5196,12 @@
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-12-24: readMatters passes every row it reads through the caller's reader.show before anything is answered."
+    },
+    "src/services/cortex/parts.ts": {
+      "reads": {
+        "getMemory": 4
+      },
+      "why": "Reviewed 2026-12-26, the node's own read: Read-to-update of the seed, prompt and ontology records a cortex made, when it is activated or its visibility changes. A record is written back or moved to the account's own identity as it was read; nothing is shown to anyone."
     }
   }
 }

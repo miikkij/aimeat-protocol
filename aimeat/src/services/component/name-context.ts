@@ -84,8 +84,8 @@ export function tookNameAfter(plain: { nameSince?: string }, own: { nameSince?: 
   return isAfter(plain.nameSince, own.nameSince);
 }
 
-// process-local: nothing breaks; every process sets it at start from the same stored setting, and it reads
-// the live config object, so a saved value applies to the next call.
+// It reads the live config object, so a saved value applies to the next call.
+// process-local: nothing breaks; every process sets it at start from the same stored setting.
 let naming: () => ComponentNaming = () => 'shared';
 
 /** Set at start, before a route exists: where the setting is read from. */

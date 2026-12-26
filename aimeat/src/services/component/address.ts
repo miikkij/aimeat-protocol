@@ -41,6 +41,7 @@
  *   extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-26 — The account of an installer is read with localAccountOf.
  *   2026-12-25 — Two levels of names: an install of a name another account holds is stored as
  *     `<owner>/<name>` in place of the refusal; a name several accounts hold answers the first holder in
  *     place of 409 AMBIGUOUS_NAME; the finders take a NameContext for a name written in code;
@@ -72,6 +73,7 @@
  */
 import type { Storage, ExtensionRecord, CortexExtensionRecord, CapabilityRecord } from '../../storage/interface.js';
 import { isFreedRelease, type ComponentKind } from '../../storage/types/component-versions.js';
+import { localAccountOf } from '../../utils/gaii.js';
 import { bundledCortexNames } from '../cortex/seeder.js';
 import { componentNaming, isAfter, tookNameAfter, type NameContext, type NameReader } from './name-context.js';
 
@@ -404,8 +406,7 @@ async function namespacedHolders(storage: Storage, kind: ComponentKind, short: s
 function staysInTheWay(kind: ComponentKind, bare: Named, by: Installer): boolean {
   if (by.replacesOthers || !OWNER_SEGMENT.test(by.owner) || holds(bare.installedBy, by.owner)) return true;
   if (kind === 'cortex' && bundledCortexNames().has(bare.name)) return true;
-  const principal = /^[^#]+#([^@]+)@/.exec(bare.installedBy ?? '');
-  return principal?.[1] === by.owner;
+  return localAccountOf(bare.installedBy ?? '') === by.owner;
 }
 
 /** The record an install by this account meets under a plain name: the bare one, else the account's own. */

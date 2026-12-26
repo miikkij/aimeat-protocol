@@ -130,8 +130,8 @@ type ForkSource = NonNullable<AppManifest['forkedFrom']>;
 
 /** How many apps' fork sources are kept in memory. */
 const FORK_SOURCES_KEPT = 1000;
-// process-local: nothing breaks; what an app was forked from never changes for its stable id, so every
-// process that reads it keeps the same answer. Kept because reading it reads the app's whole page.
+// Kept because reading it reads the app's whole page.
+// process-local: nothing breaks; what an app was forked from never changes for its stable id.
 const forkSources = new Map<string, ForkSource | null>();
 
 async function forkSourceOf(storage: Storage, id: AppIdentityRow): Promise<ForkSource | null> {

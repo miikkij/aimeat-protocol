@@ -6,6 +6,7 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A seed row is written on the version that was read (parts.ts storeSeed).
  *   2026-12-25 — A board is stored only while the activating account stands (security review portion 58, C1).
  *   2026-12-25 — The limit is the account's own number where it held more before locks were per account
  *     (accountLockMax), so its cortex redeploys.
@@ -71,7 +72,7 @@ import { accountsNow } from '../account/late-write.js';
 import { idStemOf } from '../component/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
-import { partsArePrivate, partsPlace, seedUntouched } from './parts.js';
+import { partsArePrivate, partsPlace, storeSeed } from './parts.js';
 import { accountPrincipals } from '../db/owner-identity.js';
 import { schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
@@ -518,25 +519,10 @@ export async function activateExtension(
       // 6. seed-data
       case 'seed-data': {
         for (const entry of comp.entries) {
-          const existingSeed = await storage.getMemory(place.owner, entry.key);
-          // A private seed has the key and the holder the person's own records have: one they wrote, or
-          // a seed they changed since, stays as it is (parts.ts).
-          const isPrivate = place.level === 'owner';
-          if (isPrivate && existingSeed && !seedUntouched(existingSeed, ext.name)) {
+          if (!(await storeSeed(storage, ext.name, entry, place, now))) {
             logger.info(`Cortex seed key kept as the account has it: ${entry.key}`, { extension: ext.name });
             continue;
           }
-          await storage.setMemory({
-            key: entry.key,
-            ownerGaii: place.owner,
-            value: entry.value,
-            visibility: place.level,
-            tags: ['cortex', 'seed-data', ext.name],
-            ttlHours: null,
-            version: existingSeed ? existingSeed.version + 1 : 1,
-            createdAt: existingSeed && !isPrivate ? existingSeed.createdAt : now,
-            updatedAt: now,
-          });
           if (!artifacts.seedDataKeys.includes(entry.key)) {
             artifacts.seedDataKeys.push(entry.key);
           }

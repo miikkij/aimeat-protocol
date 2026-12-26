@@ -27,6 +27,7 @@
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { z } from 'zod';
+import { INPUT_LIMITS } from '../models/input-limits.js';
 import { getAimeatToolDefinition } from '../tool-catalog/definitions.js';
 import { marksAnswer, OTHERS_TEXT_NOTICE } from '../tool-catalog/others-text.js';
 import { accountNamed, organismNamed } from '../tool-catalog/organism-arguments.js';
@@ -59,7 +60,7 @@ function withNoticeField(schema: unknown): unknown {
   if (!schema || typeof schema !== 'object' || '~standard' in schema) return schema;
   let out = extended.get(schema);
   if (!out) {
-    out = { ...schema, [OTHERS_TEXT_FIELD]: z.string().optional() };
+    out = { ...schema, [OTHERS_TEXT_FIELD]: z.string().max(INPUT_LIMITS.line).optional() };
     extended.set(schema, out);
   }
   return out;

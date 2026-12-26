@@ -1343,9 +1343,17 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/extension/run-slots.ts :: set :: slotWaiters": {
+    "src/services/component/app-name-context.ts :: map :: forkSources": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "A bounded cache of what each app was forked from, which never changes for its stable id. A second process reads the same answer from storage once; nothing breaks (2026-12-26)."
+    },
+    "src/services/component/name-context.ts :: let :: naming": {
+      "count": 1,
+      "reason": "Where the setting extensions.component_names is read from, set once at start. Every process sets it at its own start and reads the same stored setting; nothing breaks (2026-12-26)."
+    },
+    "src/storage/schema-lock-cache.ts :: let :: accountLocksHeld": {
+      "count": 1,
+      "reason": "How many locks this process holds in byAccount, for the bound of that cache. A second process counts its own; nothing breaks (2026-12-26)."
     },
     "src/services/feature-map.ts :: let :: pagesCache": {
       "count": 1,

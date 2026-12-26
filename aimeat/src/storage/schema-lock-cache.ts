@@ -35,6 +35,7 @@ const MAX_ACCOUNTS = 5_000;
 export const MAX_CACHED_ACCOUNT_LOCKS = 50_000;
 // process-local: a lock another process set or removed is met here after at most TTL_MS, as with the node-wide ones.
 const byAccount = new Map<string, { locks: SchemaRecord[]; at: number }>();
+// process-local: nothing breaks; it counts what this process holds in byAccount.
 let accountLocksHeld = 0;
 
 function dropAccount(account: string): void {

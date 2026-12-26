@@ -15,9 +15,11 @@
  *   that has the agent's owner or the agent in its contacts (or is in theirs), an account that is an
  *   active member of one organism with the owner, and anybody at all when the agent has a published
  *   offering, because its owner put it up for hire.
- * @structure AgentAsker · agentHiddenFrom(storage, config, agent, who) → boolean
+ * @structure AgentAsker · agentHiddenFrom(storage, config, agent, who) → boolean ·
+ *   agentAddressHidden(storage, config, gaii, who) → boolean
  * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
  * @version-history
+ *   2026-12-26 — agentAddressHidden: the same question by an agent's address, for the MCP tools.
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -56,4 +58,13 @@ export async function agentHiddenFrom(
   if (contacts.some(Boolean)) return false;
   // An account of another node keeps its node part, so it never names a local membership.
   return !(await shareOrganism(storage, localAccountName(asker), localAccountName(holder)));
+}
+
+/** agentHiddenFrom for a caller that has the address only. False when no agent has it: the read then says so. */
+export async function agentAddressHidden(
+  storage: Storage, config: Pick<AimeatConfig, 'hideUnlistedAgents' | 'nodeId'>, gaii: string, who: AgentAsker | null,
+): Promise<boolean> {
+  if (!config.hideUnlistedAgents) return false;
+  const agent = await storage.getAgent(gaii);
+  return !!agent && agentHiddenFrom(storage, config, agent, who);
 }

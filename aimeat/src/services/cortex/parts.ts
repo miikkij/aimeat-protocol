@@ -28,11 +28,14 @@
  *   person's own writes have, so an activation writes it only while nobody has written it since the last
  *   one (seedUntouched), and an edited row never goes public with the cortex: a fresh seed does.
  * @structure partsArePrivate(ext) · newCortexMark(config) · visibilityDecidesParts(config, ext) ·
- *   partsPlace(ext, actor, nodeId) · storePackagePrompts(...) · seedUntouched(record, name) · partsPublicRefusal(deps, ext, isOperator) · moveCortexParts(deps, ext, to)
+ *   partsPlace(ext, actor, nodeId) · storePackagePrompts(...) · seedUntouched(record, name) · storeSeed(...) ·
+ *   partsPublicRefusal(deps, ext, isOperator) · moveCortexParts(deps, ext, to)
  * @usage
  *   const place = partsPlace(ext, actor, config.nodeId);
  *   await storage.setMemory({ key, ownerGaii: place.owner, visibility: place.level, ... });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A part is written again only while nobody wrote it meanwhile (rewritePart, storeSeed), so
+ *     an edit made at the same moment as an activation or a change of visibility stays.
  *   v1.1.0 — 2026-12-26 — The setting cortex.private_parts (off) decides whether a new cortex gets the mark
  *     and whether setting the visibility moves the parts of one without it (Jouni, 2026-12-25).
  *   v1.0.0 — 2026-12-25 — Initial (Jouni, 2026-12-25).
@@ -47,6 +50,7 @@ import { idStemOf } from '../component/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { accountPrincipals } from '../db/owner-identity.js';
 import { emitChange } from '../event-bus.js';
+import { CAS_ATTEMPTS, casPause } from '../record-cas.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Marked = Pick<CortexExtensionRecord, 'installedBy'> & Partial<Pick<CortexExtensionRecord, 'visibility' | 'partsFollowVisibility'>>;
@@ -112,6 +116,61 @@ export function seedUntouched(record: MemoryRecord, name: string): boolean {
   return isPartOf(record, name) && record.createdAt === record.updatedAt;
 }
 
+/**
+ * Write one seed row where `place` says, and answer false when the account keeps the key as its own. A
+ * private seed has the key and the holder the person's own records have: one they wrote, or a seed they
+ * changed since, stays as it is. Each try reads the row again, so an edit made meanwhile is seen.
+ */
+export async function storeSeed(
+  storage: Storage, name: string, entry: { key: string; value: unknown }, place: Pick<PartsPlace, 'owner' | 'level'>, now: string,
+): Promise<boolean> {
+  const isPrivate = place.level === 'owner';
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    if (attempt) await casPause(attempt - 1);
+    const before = await storage.getMemory(place.owner, entry.key);
+    if (isPrivate && before && !seedUntouched(before, name)) return false;
+    const record: MemoryRecord = {
+      key: entry.key, ownerGaii: place.owner, value: entry.value, visibility: place.level, tags: ['cortex', 'seed-data', name], ttlHours: null,
+      version: before ? before.version + 1 : 1, createdAt: before && !isPrivate ? before.createdAt : now, updatedAt: now,
+    };
+    if (before ? await storage.setMemoryIfVersion(record, before.version) : await storage.createMemoryIfAbsent(record)) return true;
+  }
+  throw new Error(`The seed record ${entry.key} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
+}
+
+/** Where a part goes, and as what. `onlyNew`: never over a record that is there already. */
+interface PartMove { owner: string; record: MemoryRecord; onlyNew?: boolean }
+
+/**
+ * Write one part again as `change` says of the stored record, under its holder or under another one, only
+ * while nobody wrote it meanwhile; after a conflict the record is read and `change` asked again. A part that
+ * moves is written at its new holder before it leaves the old one, and taken back from there when the old
+ * one changed in between.
+ */
+async function rewritePart(
+  storage: Storage, holder: string, key: string, change: (record: MemoryRecord) => PartMove | null | Promise<PartMove | null>,
+): Promise<void> {
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    if (attempt) await casPause(attempt - 1);
+    const before = await storage.getMemory(holder, key);
+    const move = before && await change(before);
+    if (!before || !move) return;
+    const next: MemoryRecord = { ...move.record, ownerGaii: move.owner, version: before.version + 1 };
+    if (move.owner === holder) {
+      if (await storage.setMemoryIfVersion(next, before.version)) return;
+      continue;
+    }
+    const there = await storage.getMemory(move.owner, key);
+    if (there && move.onlyNew) continue;
+    const made = there ? await storage.setMemoryIfVersion({ ...next, version: there.version + 1 }, there.version) : await storage.createMemoryIfAbsent(next);
+    if (!made) continue;
+    if (await storage.deleteMemoryIfVersion(holder, key, before.version)) return;
+    if (there) await storage.setMemoryIfVersion({ ...there, version: made.version + 1 }, made.version);
+    else await storage.deleteMemoryIfVersion(move.owner, key, made.version);
+  }
+  throw new Error(`The record ${key} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
+}
+
 type BoardTemplate = Extract<CortexExtensionRecord['components'][number], { type: 'board-template' }>;
 
 /** The level the manifest gives a board of this cortex, or null when no component made it. */
@@ -166,15 +225,11 @@ export async function moveCortexParts(deps: Deps, ext: CortexExtensionRecord, to
   // A private part goes from a bare name (the installer's or an operator's) to the installer's identity.
   const target = (holder: string): string => (to === 'private' ? (holder.includes('@') ? holder : full) : (holder === full ? bare : holder));
   const level = to === 'private' ? 'owner' as const : 'public' as const;
-  const move = async (record: MemoryRecord, owner: string): Promise<void> => {
-    await storage.setMemory({ ...record, ownerGaii: owner, visibility: level, version: record.version + 1 });
-    if (owner !== record.ownerGaii) await storage.deleteMemory(record.ownerGaii, record.key);
-  };
 
   for (const key of [...made.promptKeys, ...made.ontologyKeys]) {
     for (const holder of holders) {
-      const record = await storage.getMemory(holder, key);
-      if (record && (record.visibility === 'public') === (to === 'private')) await move(record, target(holder));
+      await rewritePart(storage, holder, key, record =>
+        ((record.visibility === 'public') === (to === 'private') ? { owner: target(holder), record: { ...record, visibility: level } } : null));
     }
   }
 
@@ -183,32 +238,32 @@ export async function moveCortexParts(deps: Deps, ext: CortexExtensionRecord, to
   // that goes public makes its seed at the public address, as an activation of a public cortex does.
   const seedKeys = new Set([...made.seedDataKeys, ...(ext.status === 'active' && to === 'public' ? seeds.keys() : [])]);
   for (const key of seedKeys) {
-    let kept = false;
-    let open = false;
+    const kept = new Set<string>();
+    const open = new Set<string>();
     for (const holder of holders) {
-      const record = await storage.getMemory(holder, key);
-      if (!record) continue;
-      if (!isPartOf(record, ext.name)) { kept = true; continue; }
-      if (to === 'private') {
-        if (record.visibility !== 'public') continue;
-        // The person keeps a record of their own under this key: the seed closes where it is.
-        const taken = target(holder) !== holder && await storage.getMemory(target(holder), key);
-        // A public seed keeps its first created time through every activation, so its times do not say
-        // who wrote it last. Only an activation writes under a bare name; under a full identity the
-        // manifest's own value says it is still the seed. Such a row closes as seedUntouched reads one.
-        const isSeed = !holder.includes('@') || isDeepStrictEqual(record.value, seeds.get(key));
-        await move(isSeed ? { ...record, createdAt: record.updatedAt } : record, taken ? holder : target(holder));
-      } else if (record.visibility === 'public') open = true;
-      else if (seedUntouched(record, ext.name)) { await move(record, target(holder)); open = true; }
-      else kept = true;
+      await rewritePart(storage, holder, key, async (record): Promise<PartMove | null> => {
+        kept.delete(holder);
+        open.delete(holder);
+        if (!isPartOf(record, ext.name)) { kept.add(holder); return null; }
+        if (to === 'private') {
+          if (record.visibility !== 'public') return null;
+          // The person keeps a record of their own under this key: the seed closes where it is.
+          const taken = target(holder) !== holder && await storage.getMemory(target(holder), key);
+          // A public seed keeps its first created time through every activation, so its times do not say
+          // who wrote it last. Only an activation writes under a bare name; under a full identity the
+          // manifest's own value says it is still the seed. Such a row closes as seedUntouched reads one.
+          const isSeed = !holder.includes('@') || isDeepStrictEqual(record.value, seeds.get(key));
+          return { owner: taken ? holder : target(holder), record: { ...record, visibility: level, ...(isSeed ? { createdAt: record.updatedAt } : {}) }, onlyNew: true };
+        }
+        if (record.visibility !== 'public' && !seedUntouched(record, ext.name)) { kept.add(holder); return null; }
+        open.add(holder);
+        return record.visibility === 'public' ? null : { owner: target(holder), record: { ...record, visibility: level } };
+      });
     }
     // Edited since, or the person's own from the start: that row stays theirs, and the public address
     // gets the seed.
-    if (to === 'public' && kept && !open && seeds.has(key)) {
-      const now = new Date().toISOString();
-      await storage.setMemory({
-        key, ownerGaii: bare, value: seeds.get(key), visibility: 'public', tags: ['cortex', 'seed-data', ext.name], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
-      });
+    if (to === 'public' && kept.size && !open.size && seeds.has(key)) {
+      await storeSeed(storage, ext.name, { key, value: seeds.get(key) }, { owner: bare, level: 'public' }, new Date().toISOString());
     }
   }
 

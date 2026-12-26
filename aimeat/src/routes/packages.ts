@@ -180,8 +180,8 @@ export function packagesRouter(
 
   // An author-only act asks this before it refuses: a package the caller has no relation to answers as
   // a missing one (services/packages/compose/package-read.ts knowsPackage).
-  const knownHere = async (req: Request, pkg: PackageRecord) =>
-    knowsPackage(storage, pkg, { owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) });
+  const knownHere = async (auth: Request['auth'], pkg: PackageRecord) =>
+    knowsPackage(storage, pkg, { owner: auth!.owner, isOperator: await isOperatorCaller(storage, auth) });
 
   // ── Static routes FIRST (before parameterized :groupId) ──────────
 
@@ -504,7 +504,7 @@ export function packagesRouter(
 
     // Verify the package has at least one published version
     const pkg = await storage.getLatestPublished(groupId);
-    if (!pkg || !(await knownHere(req, pkg))) {
+    if (!pkg || !(await knownHere(req.auth, pkg))) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Package not found or has no published version'));
       return;
     }
@@ -838,7 +838,7 @@ export function packagesRouter(
       const list = await storage.listVersions(groupId, 1, 0);
       pkg = list.versions[0] ?? null;
     }
-    if (!pkg || !(await knownHere(req, pkg))) {
+    if (!pkg || !(await knownHere(req.auth, pkg))) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Package not found: ${groupId}`));
       return;
     }
@@ -865,7 +865,7 @@ export function packagesRouter(
     const owner = req.auth!.owner;
 
     const pkg = await storage.getPackageByGroupAndVersion(groupId, version);
-    if (!pkg || !(await knownHere(req, pkg))) {
+    if (!pkg || !(await knownHere(req.auth, pkg))) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Version ${version} not found for package ${groupId}`));
       return;
     }

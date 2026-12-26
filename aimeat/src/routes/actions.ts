@@ -12,10 +12,11 @@
  *   - ALLOWED_CATEGORIES: whitelist validated on publish/update
  *
  * @version-history
+ *   2026-12-26 — Who sees an action is asked of services/cortex/action-reach.ts, as over MCP.
  *   2026-12-25 — GET /v1/actions answers a repeated `category` with 400 too. It answered 500 on PostgreSQL
  *     and an empty list on SQLite (security review portion 58).
  *   2026-12-25 — An action a private cortex made is listed and read by its own account only
- *     (services/action-reach.ts).
+ *     (services/cortex/action-reach.ts).
  *   2026-12-24 — GET /v1/actions answers a repeated `q` with 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-10-15 — DELETE takes ?provider so the owner in person can remove their agent's action (it answered 404); GET takes ?provider for an exact-identity filter and returns visibility, status and, for the provider or its owner, call_count (feature-list audit #80).
  *   v1.5.0 -- 2026-10-11 -- An action's morsel amount is pacing, not a price (ruling
@@ -31,7 +32,7 @@
  *     publish, so publish-free-then-edit was the way around both.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, ActionRecord } from '../storage/interface.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
@@ -42,7 +43,8 @@ import { ActionPublishSchema, ActionUpdateSchema, validateBody } from '../models
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
-import { seesAction } from '../services/action-reach.js';
+import { callerOf } from '../middleware/caller.js';
+import { seesAction } from '../services/cortex/action-reach.js';
 
 const ALLOWED_CATEGORIES = [
   'language', 'translation', 'analysis', 'generation', 'coding',
@@ -51,6 +53,8 @@ const ALLOWED_CATEGORIES = [
 
 export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+  /** The caller of a read anybody may make: null for a request with no sign-in of its own. */
+  const askerOf = (req: Request) => (req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage) : null);
 
   // POST /v1/actions — publish an action (agent auth)
   router.post('/v1/actions', requireAuth(), requireExternalPrincipal(), requireScope('work:publish'),validateBody(ActionPublishSchema, config.nodeId), async (req, res) => {
@@ -173,9 +177,10 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
     const perPage = Math.min(200, Math.max(1, parseInt(req.query.per_page as string ?? '50', 10)));
 
-    // The caller's own private actions are listed to them (services/action-reach.ts).
+    // The caller's own private actions are listed to them (services/cortex/action-reach.ts).
+    const asker = askerOf(req);
     const listed = (await storage.listActions({ search: q, category, includePrivate: !!req.auth }))
-      .filter(a => seesAction(req.auth, a, config.nodeId));
+      .filter(a => seesAction(asker, a));
     const actions = provider ? listed.filter(a => a.providerGaii === provider) : listed;
     const start = (page - 1) * perPage;
     const paged = actions.slice(start, start + perPage);
@@ -285,7 +290,7 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     const id = req.params.id as string;
 
     const action = await storage.getAction(id, gaii);
-    if (!action || !seesAction(req.auth, action, config.nodeId)) {
+    if (!action || !seesAction(askerOf(req), action)) {
       res.status(404).json(error(config.nodeId, 'ACTION_NOT_FOUND', `Action not found: ${id}`));
       return;
     }

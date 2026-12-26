@@ -267,12 +267,11 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   const changedCart = async (req: Request) => [...(await loadOwnSession(req)).items, ...await cartAsMeant(deps, req, PatchSchema.safeParse(req.body).data?.items ?? [])];
   // A cancel names the extension as the buyer's list does (the stored name), or as the page writes it. The
   // gate and the cancel read it alike, so an app cancels only the plan the gate let it name.
-  const planExtension = async (req: Request) => {
-    const [ext, plan] = [req.params.ext as string, req.params.plan as string];
-    const held = req.auth?.owner ? await readSubscription(storage, `${req.auth.owner}@${config.nodeId}`, ext, plan) : null;
-    return held ? ext : extensionAsMeant(deps, req, ext);
+  const planExtension = async (from: Pick<Request, 'auth' | 'headers'>, ext: string, plan: string) => {
+    const held = from.auth?.owner ? await readSubscription(storage, `${from.auth.owner}@${config.nodeId}`, ext, plan) : null;
+    return held ? ext : extensionAsMeant(deps, from, ext);
   };
-  const planCart = async (req: Request) => [{ kind: 'subscription', app: await planExtension(req) }];
+  const planCart = async (req: Request) => [{ kind: 'subscription', app: await planExtension(req, req.params.ext as string, req.params.plan as string) }];
 
   // POST /v1/commerce/checkout-sessions — open a session against one seller's offers.
   /* ── Seller payout settings ────────────────────────────────────────────────────────────────────
@@ -702,7 +701,9 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   // POST /v1/commerce/subscriptions/:ext/:plan/cancel — stop the renewal; the paid period runs to its end.
   // An app with neither word cancels the renewal of a plan of its own extension (checkoutGate).
   router.post('/v1/commerce/subscriptions/:ext/:plan/cancel', requireAuth(), checkoutGate(config, storage, requireRestScope('commerce:buy', { orScope: 'contract:spend' }),planCart), async (req, res) => {
-    const out = await cancelSubscription(storage, `${req.auth!.owner}@${config.nodeId}`, await planExtension(req), req.params.plan as string);
+    const plan = req.params.plan as string;
+    const ext = await planExtension({ auth: req.auth, headers: req.headers }, req.params.ext as string, plan);
+    const out = await cancelSubscription(storage, `${req.auth!.owner}@${config.nodeId}`, ext, plan);
     if (!out) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'You have no such subscription.')); return; }
     res.json(success(config.nodeId, { subscription: out }));
   });

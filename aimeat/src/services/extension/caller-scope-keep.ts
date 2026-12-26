@@ -54,6 +54,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { functionCallsOf, keepFunctionWords, type KeptFunction } from '../ai-functions/caller-words-keep.js';
 import { keepWorkingAppsOnce, type KeptApp } from '../app/scope-allowance.js';
 import { EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE, type ScopeNeed } from '../app/scope-needs.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
 import { keptAccounts, tellAppOwners, tellOwners, type KeptPrincipal } from '../rest-scope-keep-working-migration.js';
 import { changeScopeList, type ScopeListTarget } from '../scope/list-swap.js';
@@ -139,7 +140,7 @@ interface Candidate {
 
 /** The principals of one account that existed before the step. */
 async function candidatesOf(storage: Storage, owner: string, cutoff: number, result: CallerKeepResult): Promise<Candidate[]> {
-    const out: Candidate[] = (await storage.getAgentsByOwner(owner)).map(a => ({
+    const out: Candidate[] = (await loadOwnerAgents(storage, owner)).map(a => ({
         target: { kind: 'agent', id: a.gaii }, principal: a.gaii, owner, name: a.name, kind: 'agent',
         scopes: a.defaultScopes, createdAt: a.createdAt, into: result.agents,
     }));
