@@ -10,6 +10,10 @@
  *   MCP tool call flows over the single persistent WS without per-tool changes.
  * @usage Imported by `aimeat connect` subcommands and MCP tools.
  * @version-history
+ *   2026-12-26 -- A request that leaves the process reads at most TOOL_ANSWER_MAX_BYTES (64 MiB) of the
+ *     answer and ends after TOOL_CALL_TIMEOUT_MS (120 s), answered as ANSWER_TOO_LARGE or NODE_TIMEOUT:
+ *     a node that never answered, or sent an endless body, held `aimeat connect call` for ever
+ *     (security review U7, decision item 3, coherence C4).
  *   2026-12-25 -- `delete` takes an optional body: DELETE /v1/agents/:name/identities names the entry in
  *     one (security review, item E1.1).
  *   2026-11-27 -- A node-relative path with a dot segment is refused before it is sent
@@ -62,6 +66,24 @@
  *     being in the type is why every tool handler dropped meta.provenance without anyone noticing.
  */
 import { hasDotSegment } from '../utils/same-origin-path.js';
+import { readBodyCapped } from '../utils/read-capped.js';
+
+/**
+ * The most of one node answer this client reads. A tool may answer with a whole stored file in base64,
+ * so the limit is far above any envelope; it exists so an endless body ends (security review U7, item 3).
+ */
+export const TOOL_ANSWER_MAX_BYTES = 64 * 1024 * 1024;
+
+/** How long one call waits for the node's whole answer, headers and body together. */
+export const TOOL_CALL_TIMEOUT_MS = 120_000;
+
+/** The read and time limits of one request that leaves the process. */
+export interface ClientLimits { maxBytes: number; timeoutMs: number }
+
+/** "64 MiB" for a byte count, as a refusal names the limit. */
+function mib(bytes: number): string {
+  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MiB`;
+}
 
 export interface ApiResponse {
   ok: boolean;
@@ -144,6 +166,15 @@ export class AimeatClient {
 
   /** Set the fetch above. `null` restores the platform's fetch. */
   setFetch(fetchImpl: ((url: string, init: RequestInit) => Promise<Response>) | null): void { this.fetchImpl = fetchImpl; }
+
+  /**
+   * The limits of a request sent with the platform's fetch, to another process. The in-process fetch
+   * of the node's own dispatcher (setFetch) reaches this node's own routes and has no such limit here.
+   */
+  private limits: ClientLimits = { maxBytes: TOOL_ANSWER_MAX_BYTES, timeoutMs: TOOL_CALL_TIMEOUT_MS };
+
+  /** Change the limits above (a test uses small ones). */
+  setLimits(limits: ClientLimits): void { this.limits = { ...limits }; }
 
   private headers(token: string | null): Record<string, string> {
     const h: Record<string, string> = { 'Content-Type': 'application/json', Connection: 'close' };
@@ -288,14 +319,45 @@ export class AimeatClient {
     // The node's own dispatcher sets an in-process fetch (setFetch); every other client uses the
     // platform's, and this stays the one outbound call of the client.
     const fetch = this.fetchImpl ?? globalThis.fetch;
-    const res = await fetch(url, {
+    const init: RequestInit = {
       method,
       headers: this.headers(token),
       body: body !== undefined && body !== null ? JSON.stringify(body) : undefined,
-    });
-    this.lastStatus = res.status;
-    const answer = await res.json() as ApiResponse;
-    if (own && token) this.credentials!.noteCredentialAnswer(token, res.status, answer);
+    };
+    let answer: ApiResponse;
+    if (this.fetchImpl) {
+      // The node's own routes, in process: read as before.
+      const res = await fetch(url, init);
+      this.lastStatus = res.status;
+      answer = await res.json() as ApiResponse;
+      if (own && token) this.credentials!.noteCredentialAnswer(token, res.status, answer);
+      return answer;
+    }
+    // Another process (a node, the serve daemon): one signal for the request and the body, so a node
+    // that sends its headers and then stalls ends too, and the body is read under the byte limit as
+    // it arrives (utils/read-capped.ts). Both are answered as an envelope, not thrown: a caller that
+    // catches a throw and tries again elsewhere (tool-call.ts callThroughServeDaemon) would send a
+    // write twice.
+    const { maxBytes, timeoutMs } = this.limits;
+    let status: number;
+    let bytes: Buffer | null;
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      status = res.status;
+      bytes = await readBodyCapped(res, maxBytes);
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      if (name !== 'TimeoutError' && name !== 'AbortError') throw err;
+      this.lastStatus = 504;
+      return { ok: false, error: { code: 'NODE_TIMEOUT', message: `${new URL(url).host} did not answer within ${Math.round(timeoutMs / 1000)} seconds, so the call was stopped. The node may still have done the work: read the result back before you call again.` } };
+    }
+    if (bytes === null) {
+      this.lastStatus = 502;
+      return { ok: false, error: { code: 'ANSWER_TOO_LARGE', message: `The answer from ${new URL(url).host} passed ${mib(maxBytes)}, so this client stopped reading it. Ask for less (a smaller limit or page), or fetch a large file from its download address.` } };
+    }
+    this.lastStatus = status;
+    answer = JSON.parse(bytes.toString('utf-8')) as ApiResponse;
+    if (own && token) this.credentials!.noteCredentialAnswer(token, status, answer);
     return answer;
   }
 
