@@ -10,13 +10,15 @@
  * @structure FoldersPage({ ctx }) · FolderSection · FilesPart
  * @usage html`<${FoldersPage} ctx=${ctx} />`  // discover/reuse.js
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The limit of one account and what this computer shares of it; and when the joined AIMEAT
+ *     has not heard that a share ended, one line says how many files can still be downloaded there.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, tn } from '/js/i18n.js';
 import { date, fmtBytes, num } from '/js/format.js';
 import * as reuse from '/js/services/reuse.js';
 import { SettingsPage } from '/components/SettingsPage.js';
@@ -73,7 +75,12 @@ function FilesPart({ folder, onChanged }) {
     ${files.next !== null ? html`<${More} onMore=${() => load({ ...(q.trim() ? { q } : {}), from: files.next })} label=${t('discover.cover.showMore', { n: num(files.total - files.files.length) })} />` : null}`;
 }
 
-function FolderSection({ folder, num: no, first, data, onChanged }) {
+/** A share that ended here before the joined AIMEAT heard of it: how many files can still be downloaded there. */
+function endedWords({ title, url, kept }) {
+  return kept ? tn('discover.material.folder.endedKept', kept, { title, url }) : f('endedNotHeard', { title, url });
+}
+
+function FolderSection({ folder, num: no, first, data, onChanged, onEnded }) {
   const shared = folder.state === 'shared';
   const usable = shared || folder.state === 'chosen';
   const orgOf = (v) => (v || '').split(',').filter((p) => p.startsWith('organism:')).map((p) => p.slice(9));
@@ -97,7 +104,13 @@ function FolderSection({ folder, num: no, first, data, onChanged }) {
   const send = () => run(() => reuse.changeMyFolder(folder.id, {
     title: form.title.trim(), description: form.description.trim(), license: form.license, attribution: form.attribution.trim(), visibility: audience, share: true,
   }), shared ? f('saved') : f('sharedNow'));
-  const stop = () => confirm(f('stopAsk', { title: folder.title || folder.folder }), () => run(() => reuse.endMyFolder(folder.id), ''), { title: f('stopTitle'), confirmLabel: f('stop'), danger: true });
+  const end = async () => {
+    const r = await reuse.endMyFolder(folder.id);
+    // This section goes with the folder, so the page keeps the line. A folder that was not shared left nothing there.
+    onEnded(shared && r.told === false ? { title: folder.title || folder.folder, url: data.joined?.url || '', kept: r.kept || 0 } : null);
+    return r;
+  };
+  const stop = () => confirm(f('stopAsk', { title: folder.title || folder.folder }), () => run(end, ''), { title: f('stopTitle'), confirmLabel: f('stop'), danger: true });
   const licence = LICENCES.some(([id]) => id === form.license) || !form.license ? [] : [{ value: form.license, label: form.license }];
   const out = LEFT_OUT.filter((k) => folder.left_out?.[k]).map((k) => f('out.' + k, { n: num(folder.left_out[k]) }));
   return html`<${PageSection} id=${`mf-${folder.id}`} num=${no} title=${folder.title || folder.folder} first=${first}>
@@ -143,6 +156,7 @@ function FolderSection({ folder, num: no, first, data, onChanged }) {
 export function FoldersPage({ ctx }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [ended, setEnded] = useState(null);
   const load = useCallback(() => reuse.myFolders().then((d) => { setData(d); setError(''); }).catch((err) => setError(wordsOf(err))), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -159,8 +173,10 @@ export function FoldersPage({ ctx }) {
       ${!data ? (error ? null : html`<${Note} kind="loading" />`) : html`
         ${data.joined ? null : html`<${Note} kind="aside">${f('notJoined')} <${Action} small soft href=${FEDERATION}>${f('join')}<//><//>`}
         ${data.joined && !data.organisms ? html`<${Note} kind="hint">${f('notConnected', { url: data.joined.url })} <${Action} small soft href=${FEDERATION}>${f('connect')}<//><//>` : null}
+        ${ended ? html`<${Note} kind="aside" role="status">${endedWords(ended)}<//>` : null}
         ${folders.length ? null : html`<${Note} kind="lead">${f(data.desktop ? 'pickFirst' : 'needsDesktop')}<//>`}
-        ${folders.map((x, i) => html`<${FolderSection} key=${x.id} folder=${x} num=${String(i + 1).padStart(2, '0')} first=${i === 0} data=${data} onChanged=${load} />`)}
-        ${folders.length ? html`<${Note} kind="hint">${f('pickMore')}<//>` : null}`}
+        ${folders.map((x, i) => html`<${FolderSection} key=${x.id} folder=${x} num=${String(i + 1).padStart(2, '0')} first=${i === 0} data=${data} onChanged=${load} onEnded=${setEnded} />`)}
+        ${folders.length ? html`<${Note} kind="hint">${f('pickMore')}<//>` : null}
+        ${folders.length ? html`<${Note} kind="hint">${f('limit', { n: num(data.shared_files), max: num(data.file_limit) })}<//>` : null}`}
     <//>`;
 }
