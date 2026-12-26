@@ -6,6 +6,8 @@
  *   check-update diff, instance details, and instance removal (optional component cleanup).
  *   Extracted from src/routes/instances.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — Another account's install reads as one that does not exist, also in its component status
+ *     (consumer accounts phase 3).
  *   v1.12.0 — 2026-12-25 — POST /v1/instances/check-updates says `no_source` on a node that exchanges no packages;
  *     it answered checked: 0 alone.
  *   v1.11.0 — 2026-12-05 — GET /v1/instances carries `sets`: the caller's set installs with what each
@@ -41,7 +43,6 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { refuseNotYours } from '../../middleware/refusals.js';
 import {
   fetchComponentContent,
   computeHash,
@@ -54,6 +55,7 @@ import { refreshInstalledPackages, hasPackageSource, NO_PACKAGE_SOURCE } from '.
 import type { PeerInfo } from '../../services/federation.js';
 import { listInstancesFor } from '../../services/packages/compose/package-read.js';
 import { approvalOf, INSTALL_CODE_SCOPE } from '../../services/packages/install/package-approvals.js';
+import { refuseOtherAccountsInstance } from '../../services/packages/install/instance-known-to.js';
 import { removePackageInstance } from '../../services/packages/install/package-remove.js';
 import { isOwnerInPerson } from '../../auth/effective-scopes.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -99,7 +101,8 @@ export function registerManageRoutes(
       return;
     }
     if (instance.owner !== owner) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the instance owner can view component status'));
+      const refused = await refuseOtherAccountsInstance(storage, owner, id, 'Only the instance owner can view component status');
+      res.status(refused.status).json(error(config.nodeId, refused.code, refused.message));
       return;
     }
 
@@ -184,7 +187,8 @@ export function registerManageRoutes(
     // Must be owner or operator; the operator reading another person's install writes the operator trail.
     if (instance.owner !== owner
       && !(await operatorOverride(storage, config, req.auth, { ownerOf: instance.owner, area: 'instance', action: 'read', subject: id }))) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
+      const refused = await refuseOtherAccountsInstance(storage, owner, id, 'Only the instance owner can read it');
+      res.status(refused.status).json(error(config.nodeId, refused.code, refused.message));
       return;
     }
 

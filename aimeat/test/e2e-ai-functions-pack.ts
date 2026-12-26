@@ -18,6 +18,7 @@
  *     4  node-wide sharing goes through the operator's review, and another person vouches for it
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions-pack.ts
  * @version-history
+ *   2026-12-26 — Another account's install is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   v1.1.0 — 2026-12-12 — 1b: GET /v1/capabilities?view=list leaves out the schemas, usage, exports and examples; the full list and /:id keep them.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 5).
  */
@@ -158,7 +159,7 @@ const INPUTS: Record<string, unknown> = {
             const run = await post(ben.token, `/v1/capabilities/${q(`aifn:${ann!.name}/summarise`)}/invoke`, { input: INPUTS.summarise });
             assert(run.status === 404, `another person runs the copy: ${err(run)}`);
             const remove = await json(`/v1/instances/${q(annInstance)}?removeComponents=true`, { method: 'DELETE', headers: auth(ben.token) });
-            assert(remove.status === 403, `another person removed the install: ${err(remove)}`);
+            assert(remove.status === 404, `another person removed the install: ${err(remove)}`);
         });
 
         await test('3b. A person\'s own function of the same name is never replaced, and removing the install removes only its functions', async () => {

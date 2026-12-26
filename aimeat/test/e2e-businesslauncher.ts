@@ -12,6 +12,7 @@
  * @structure seed → dry run creates nothing → install → components + rewrites → crews → shop opens
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=businesslauncher
  * @version-history
+ *   2026-12-26 — Another account's install is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   2026-12-25 — Rule 2b: the owner reads the shelf and the shop after each refused change.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
@@ -216,7 +217,9 @@ await test('They cannot uninstall somebody else\'s shop', async () => {
         method: 'DELETE',
         headers: authed(strangerToken),
     });
-    assert(status === 403, `Expected 403, got ${status}`);
+    assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
+    const kept = await json(`/v1/instances/${encodeURIComponent(instanceId)}`, { headers: authed(ownerToken) });
+    assert(kept.status === 200, `the owner's shop is still installed: ${kept.status}`);
 });
 
 // The shop belongs to whoever installed it from the first second, because the node resolves that

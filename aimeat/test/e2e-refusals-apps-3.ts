@@ -18,6 +18,7 @@
  *   repository, a sale), the test says so in a comment and shows the call passing the gates instead.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-apps-3
  * @version-history
+ *   2026-12-26 — Another account's install is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: the package is read after the author's archive.
  *   v1.0.0 — 2026-12-15 — Initial
  */
@@ -213,7 +214,7 @@ await test('install request: another owner finds none, an agent without packages
 await test('migration prompt: another owner and an agent without packages:write are refused, the owner gets it', async () => {
     const body = JSON.stringify({ components: ['seed'] });
     const theirs = await json(`/v1/instances/${instanceId}/migration-prompt`, { method: 'POST', headers: bearer(bob.token), body });
-    assert(theirs.status === 403 && theirs.body?.error?.code === 'FORBIDDEN', `another owner asks: ${theirs.status} ${short(theirs.body?.error)}`);
+    assert(theirs.status === 404 && theirs.body?.error?.code === 'NOT_FOUND', `another owner asks: ${theirs.status} ${short(theirs.body?.error)}`);
     const agent = await json(`/v1/instances/${instanceId}/migration-prompt`, { method: 'POST', headers: bearer(narrow.token), body });
     assert(agent.status === 403 && agent.body?.error?.code === 'SCOPE_DENIED', `agent asks: ${agent.status} ${short(agent.body?.error)}`);
     const own = await json(`/v1/instances/${instanceId}/migration-prompt`, { method: 'POST', headers: bearer(alice.token), body });

@@ -6,6 +6,8 @@
  *   and apply a migration to an instance (replace/skip/custom/install_new actions).
  *   Extracted from src/routes/instances.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — migration-prompt answers another account's install as one that does not exist (consumer
+ *     accounts phase 3).
  *   v1.9.1 — 2026-12-05 — The update and apply-migration take `dependency_instances` (which copy of a named
  *     package to use when there is more than one); 409 DEPENDENCY_CHOICE_NEEDED carries `choices`.
  *   v1.9.0 — 2026-12-05 — The routes take the federation peers, so an update or a migration can fetch a
@@ -51,6 +53,7 @@ import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { migrateOrRequest, updateOrRequest, requestedBody } from '../../services/packages/install/package-install-requests.js';
 import { actCallerOf as callerOf } from './install-requests.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
+import { refuseOtherAccountsInstance } from '../../services/packages/install/instance-known-to.js';
 import { purchaseRefusal } from '../../services/packages/sale/package-account-entitlement.js';
 import type { PeerInfo } from '../../services/federation.js';
 
@@ -73,7 +76,8 @@ export function registerMigrationRoutes(
       return;
     }
     if (instance.owner !== owner) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the instance owner can generate migration prompts'));
+      const refused = await refuseOtherAccountsInstance(storage, owner, id, 'Only the instance owner can generate migration prompts');
+      res.status(refused.status).json(error(config.nodeId, refused.code, refused.message));
       return;
     }
     // A package its author sells: the newer version's content is for an account that holds a purchase.

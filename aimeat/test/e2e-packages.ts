@@ -13,7 +13,7 @@
  *   - Phase 7: Auth & Validation
  *   - Phase 8: Template Moderation Lifecycle
  * @version-history
- *   2026-12-26 — Another account's install answers a removal and an update check as one that does not exist (404).
+ *   2026-12-26 — Another account's install answers a read, a removal, an update check and its status as one that does not exist (404).
  *   2026-12-15 — Rule 2b: the draft status reads back on the package read; the agent's refused create reads 404.
  *   2026-12-03 — The malformed crew-def package is refused when written (PACKAGE_INVALID, RELEASE.md V1): setup no longer matched.
  *   2026-11-15 — Audit M214: the exported ZIP is imported by the second owner and must keep the
@@ -1333,7 +1333,7 @@ await test('Second owner cannot view first owner instances', async () => {
   const { status } = await json(`/v1/instances/${instanceId}`, {
     headers: authed(owner2Token),
   });
-  assert(status === 403, `Expected 403, got ${status}`);
+  assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
 });
 
 await test('Second owner cannot delete first owner instances', async () => {
@@ -1354,7 +1354,7 @@ await test('Second owner cannot view component status of first owner instance', 
   const { status } = await json(`/v1/instances/${instanceId}/status`, {
     headers: authed(owner2Token),
   });
-  assert(status === 403, `Expected 403, got ${status}`);
+  assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
 });
 
 await test('Second owner cannot toggle featured (not operator)', async () => {

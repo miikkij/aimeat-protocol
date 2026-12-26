@@ -222,7 +222,6 @@ export const packageKinds: Kind[] = [
         }),
         args: (_w, props, id, tool) => (/^aimeat_package_(update|fork|instance_set|check_updates)$/.test(tool) ? pick(props, id, ['instance_id']) : null),
         read: (_w, id) => `/v1/instances/${id}`,
-        designed: [{ what: /^(person|agent): (GET \/v1\/instances\/\{id\}(\/status)?|POST \/v1\/instances\/\{id\}\/migration-prompt)$/, why: 'OPEN, not by design: another change holds the file. The reason is in Platform Development Notes doc-my4m49ho92pg.' }],
     },
     {
         name: 'package install that waits for its owner',
