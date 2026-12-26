@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Public cross-owner memory discovery; keeps the page-count response contract.
  * @version-history
+ *   2026-12-26 — What the node keeps in public about an agent it hides is left out (agent/hidden-records.ts;
+ *     consumer accounts phase 3).
  *   2026-12-16 The workspace links of an app behind an access code are named only to that app's account
  *     and the operator, through the same rule (services/app/tools-manifest-reach.ts; decision 2026-12-17).
  *   1.2.0 2026-11-14 The tool manifest of an app the operator hid is named only to that app's account and
@@ -17,6 +19,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { organismKeysCarried } from '../group-shares-classification.js';
 import { withoutHiddenToolManifests } from '../app/tools-manifest-reach.js';
+import { withoutHiddenAgents } from '../agent/hidden-records.js';
 
 export async function discoverMemory(storage: Storage, config: AimeatConfig, caller: string, opts: {
   prefix?: string; owner?: string; q?: string; limit: number; offset: number;
@@ -34,6 +37,14 @@ export async function discoverMemory(storage: Storage, config: AimeatConfig, cal
     row.tags.some(tag => tag.toLowerCase().includes(query))));
   // Before paging, so a page never comes back short because of what it may not show.
   const { kept } = await organismKeysCarried({ storage, config }, matching, caller);
-  const shown = opts.readerIsOperator ? kept : await withoutHiddenToolManifests(storage, kept, opts.readerOwner ?? null);
-  return shown.slice(opts.offset, opts.offset + opts.limit);
+  if (opts.readerIsOperator) return kept.slice(opts.offset, opts.offset + opts.limit);
+  const open = await withoutHiddenToolManifests(storage, kept, opts.readerOwner ?? null);
+  if (!config.hideUnlistedAgents) return open.slice(opts.offset, opts.offset + opts.limit);
+  // An agent is read for each of its records, so only as many rows are asked about as the page needs.
+  const end = opts.offset + opts.limit;
+  const shown: typeof open = [];
+  for (let at = 0; at < open.length && shown.length < end; at += opts.limit) {
+    shown.push(...await withoutHiddenAgents(storage, config, open.slice(at, at + opts.limit), { principal: caller }));
+  }
+  return shown.slice(opts.offset, end);
 }
