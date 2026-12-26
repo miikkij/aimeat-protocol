@@ -25829,7 +25829,10 @@ paths:
         data.platform_defect with a ready wish text and tells the node's operator once, in a message
         that names the entry and cuts its long texts. The reports of one account send the operator at
         most 10 such messages in 24 hours; a later one is stored all the same and answers
-        operators_told false, and data.platform_defect.how says why.
+        operators_told false, and data.platform_defect.how says why. When the caller holds an entry it
+        can read under the key, the report updates that one. An entry its owner or another of their
+        agents keeps private takes the report's words from an agent without memory:read-as-owner and
+        stays private.
       tags: [Discovery]
       security:
         - BearerAuth: []
@@ -25872,7 +25875,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: The caller lacks memory:write, or the write was refused by memory's own rules
+          description: The caller lacks memory:write, share changes who may read an entry the caller reads as absent (SCOPE_DENIED, memory:read-as-owner), or the write was refused by memory's own rules
         '404':
           description: NOT_FOUND — supersedes names no entry the caller can read
         '409':

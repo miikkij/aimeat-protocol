@@ -8,7 +8,7 @@
  *   so the MCP tools (mcp/appdev-pitfalls.ts) and the profile-UI REST routes
  *   (routes/appdev-pitfalls.ts) can never drift. Owner scope = the owner GHII + every
  *   same-owner agent GAII, deduped by key GHII-first.
- * @structure listOwnerScopeMemory · listOwnerScopeShown · findOwnEntry · ownPitfallRecords ·
+ * @structure listOwnerScopeMemory · listOwnerScopeShown · findOwnEntry · findEntryToChange · ownPitfallRecords ·
  *   sharedPitfallRecords · listLearnedPitfalls · queryLearnedPitfalls · pitfallIndex · filterPitfalls ·
  *   pitfallFacets · setPitfallFlags · deletePitfallEntry · upsertPitfallManifest · pitfallEntryKey ·
  *   PITFALL_* constants
@@ -20,7 +20,8 @@
  *     are written on the version that was read, and so is the package manifest, which lost the lines of
  *     entries reported at the same moment. A facet named like a property of every object
  *     (`constructor`) counts like any other. An own entry about one app says so (names_app), so a page
- *     offers no share the node refuses (security review portion 84).
+ *     offers no share the node refuses. findEntryToChange: the flags, the report and the delete change
+ *     the copy the caller can read before a hidden copy under the same key (security review portion 84).
  *   2026-11-21 -- reportLearnedPitfall moved to kb-report.ts (with its similarity check, fixed
  *     categories and severity cap). filterPitfalls and pitfallIndex take `areas`, the areas a draft
  *     uses; an index row says needs_recheck when it trails the node by more than two minor versions,
@@ -238,6 +239,17 @@ export async function findOwnEntry(
 ): Promise<MemoryRecord | null> {
     const rows = await listOwnerScopeMemory(storage, config, callerGaii, { prefix: key }, view);
     return rows.find(r => r.key === key) ?? null;
+}
+
+/**
+ * The record a write under this key changes: the copy the caller's own listing shows first, so a
+ * hidden copy (its owner's or a sibling agent's private one) does not stand before the caller's own,
+ * and the hidden copy when it is the only one. The report, the flags and the delete all ask this.
+ */
+export async function findEntryToChange(
+    storage: Storage, config: AimeatConfig, callerGaii: string, key: string, view: OwnerScopeViewer,
+): Promise<MemoryRecord | null> {
+    return await findOwnEntry(storage, config, callerGaii, key, view) ?? await findOwnEntry(storage, config, callerGaii, key);
 }
 
 /** Keep the reserved package manifest's entries list in sync (add/replace/remove one ref). */
@@ -663,8 +675,7 @@ export async function setPitfallFlags(
 ): Promise<PitfallFlagsResult> {
     const key = pitfallEntryKey(category, slug);
     const absent = { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such learned pitfall in your scope' } as const;
-    // The copy the caller's own listing shows first: a hidden copy does not stand before it.
-    const found = await findOwnEntry(storage, config, reader.identity, key, view) ?? await findOwnEntry(storage, config, reader.identity, key);
+    const found = await findEntryToChange(storage, config, reader.identity, key, view);
     if (!found) return absent;
     const refused: { by?: PitfallFlagsResult } = {};
     const written = await updateMemoryRecord(storage, found.ownerGaii, key, (rec) => {
@@ -701,9 +712,11 @@ export async function setPitfallFlags(
 export async function deletePitfallEntry(
     storage: Storage, config: AimeatConfig, callerGaii: string,
     category: string, slug: string,
+    /** Who reads the owner scope. Without it the caller reads as not reading as the owner. */
+    view: OwnerScopeViewer = { principal: callerGaii, readsAll: false },
 ): Promise<boolean> {
     const key = pitfallEntryKey(category, slug);
-    const existing = await findOwnEntry(storage, config, callerGaii, key);
+    const existing = await findEntryToChange(storage, config, callerGaii, key, view);
     if (!existing) return false;
     await storage.deleteMemory(existing.ownerGaii, key);
     await upsertPitfallManifest(storage, config, callerGaii, key, '', true);

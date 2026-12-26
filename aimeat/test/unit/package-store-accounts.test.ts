@@ -262,3 +262,18 @@ describe('aimeat-iam: two writes at the same moment', () => {
         expect(await stored('iam.config')).toMatchObject({ defaultRole: 'editor', subject: 'both' });
     });
 });
+
+describe('aimeat-iam: the first request of a new installation', () => {
+    it.each([
+        ['iam.roles', { op: 'setRoles', roles: { boss: ['*'] } }, { boss: ['*'] }],
+        ['iam.levels', { op: 'setLevels', levels: { boss: 1 } }, { boss: 1 }],
+    ])('the defaults do not replace what the owner set at the same moment: %s', async (key, change, kept) => {
+        const r = await admin(BOB, { op: 'getState' }, { meanwhile: () => admin(ALICE, change) });
+        expect(r).toMatchObject({ ok: true, [key.slice(4)]: kept });
+        expect(await stored(key)).toEqual(kept);
+    });
+
+    it('the defaults are there when nobody has set anything', async () => {
+        expect(await admin(BOB, { op: 'getState' })).toMatchObject({ ok: true, roles: { admin: ['*'] }, levels: { admin: 0 } });
+    });
+});

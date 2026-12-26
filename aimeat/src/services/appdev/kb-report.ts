@@ -25,7 +25,9 @@
  *   v1.2.0 — 2026-12-26 — One account's platform defects send the operator at most 10 messages in 24
  *     hours, each with the long texts cut and the entry named; past that the report is stored, answers
  *     operators_told false and says why. A report's own words are split once for the similarity check
- *     (security review portion 84).
+ *     A report changes the copy the reporter can read before a hidden one under the same key
+ *     (findEntryToChange); about an entry it reads as absent it does not change who may read it
+ *     (hiddenRecordRelabel), and the answer does not say what had retired it (security review portion 84).
  *   v1.1.0 — 2026-11-21 — A category outside the fixed list is no longer refused: the entry files
  *     under the nearest fixed one, the word goes to tags, and the answer warns with the list.
  *   v1.0.0 — 2026-11-21 — Moved from kb.ts and extended with the similarity check, the fixed
@@ -42,10 +44,11 @@ import { findOperatorGhii } from '../operators.js';
 import { sendDirectMessage } from '../message/send.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { cutText } from '../data-map/map-read.js';
+import { hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import {
-    PITFALL_PREFIX, PITFALL_SLUG_RE, slugifyKb, pitfallEntryKey, findOwnEntry,
+    PITFALL_PREFIX, PITFALL_SLUG_RE, slugifyKb, pitfallEntryKey, findEntryToChange,
     ownPitfallRecords, sharedPitfallRecords, upsertPitfallManifest, verificationStamp,
     type LearnedPitfallValue, type OwnerScopeViewer,
 } from './kb.js';
@@ -106,7 +109,8 @@ export type PitfallReportResult =
         reactivated?: boolean;
         platform_defect?: { wish_text: string; how: string; operators_told: boolean };
     }
-    | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
+    /** `scopeNeeded` is the permission a refusal asks for. */
+    | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; scopeNeeded?: string };
 
 /** Every entry the reporter can read, as candidates for the similarity check and for `supersedes`. */
 async function candidates(
@@ -220,7 +224,8 @@ export async function reportLearnedPitfall(
     }
     let key = pitfallEntryKey(cat, slg);
     const now = new Date();
-    let existing = await findOwnEntry(storage, config, who.principal, key);
+    const view = opts.view ?? { principal: who.principal, readsAll: false };
+    let existing = await findEntryToChange(storage, config, who.principal, key, view);
     const warnings: string[] = [];
     const notes: string[] = [];
 
@@ -229,15 +234,14 @@ export async function reportLearnedPitfall(
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: SHARED_NAMES_NO_APP };
     }
 
-    const view = opts.view ?? { principal: who.principal, readsAll: false };
     let supersededRef: string | undefined;
     let pool: Awaited<ReturnType<typeof candidates>> | undefined;
     if (input.supersedes?.trim()) {
         pool = await candidates(storage, config, opts.reader, view);
         const target = resolveSupersedes(input.supersedes, pool);
         // An own entry is updated in place: its key, its history and its identity stay. It is read
-        // again for the write, unpresented, as every read-to-update here is (findOwnEntry).
-        const ownRecord = target?.source === 'own' ? await findOwnEntry(storage, config, who.principal, target.ref) : null;
+        // again for the write, unpresented, as every read-to-update here is (findEntryToChange).
+        const ownRecord = target?.source === 'own' ? await findEntryToChange(storage, config, who.principal, target.ref, view) : null;
         if (!target || (target.source === 'own' && !ownRecord)) {
             return {
                 ok: false, status: 404, code: 'NOT_FOUND',
@@ -269,7 +273,7 @@ export async function reportLearnedPitfall(
         categoryTag = cat;
         cat = nearest;
         key = pitfallEntryKey(cat, slg);
-        existing = await findOwnEntry(storage, config, who.principal, key);
+        existing = await findEntryToChange(storage, config, who.principal, key, view);
     }
 
     // A new entry is compared with everything the reporter can read. An update of an own entry by its
@@ -298,12 +302,21 @@ export async function reportLearnedPitfall(
         }
     }
 
+    // An entry the reporter reads as absent (its owner's or a sibling agent's private one) takes the
+    // report's words, and who may read it stays as it is: a call that asks to share or to unshare it is
+    // refused, and the rule that keeps an entry about one app with its owner does not open it either.
+    const hidden = !!existing && !view.readsAll && !visibleToSameOwnerReader(existing, view.principal);
+    const refused = input.share === undefined ? null
+        : hiddenRecordRelabel(existing, view.principal, view.readsAll, input.share ? 'public' : 'owner');
+    if (refused) return { ok: false, status: 403, code: 'SCOPE_DENIED', message: refused, scopeNeeded: READ_AS_OWNER_SCOPE };
+
     const prior = existing?.value as Partial<LearnedPitfallValue> | null | undefined;
     const status = input.status ?? 'active';
     let reactivated: LearnedPitfallValue['reactivated'];
     if (prior?.status === 'outdated' && status === 'active') {
         reactivated = { at: now.toISOString(), version: softwareVersion, ...(prior.retired_by ? { retired_by: prior.retired_by } : {}) };
-        warnings.push(`This entry had been marked outdated${prior.retired_by ? ` (retired by ${prior.retired_by})` : ''}. Your report brings it back to the active list; say in its evidence what still breaks${prior.retired_by ? ` after ${prior.retired_by}` : ''}.`);
+        const by = hidden ? undefined : prior.retired_by;
+        warnings.push(`This entry had been marked outdated${by ? ` (retired by ${by})` : ''}. Your report brings it back to the active list; say in its evidence what still breaks${by ? ` after ${by}` : ''}.`);
     }
     // A re-report of a retired entry keeps what retired it unless it names something new.
     const retiredBy = status === 'outdated'
@@ -356,8 +369,9 @@ export async function reportLearnedPitfall(
     };
     // An entry about one app stays with its owner unless the call says otherwise, and the answer says
     // where such a lesson belongs; share:true with an app was refused above.
-    const visibility = oneApp
-        ? 'owner'
+    const visibility = hidden
+        ? existing!.visibility
+        : oneApp ? 'owner'
         : input.share === true ? 'public' : input.share === false ? 'owner' : (existing?.visibility ?? 'owner');
     if (oneApp) notes.push(APP_NOTES_POINTER);
     const tags = ['knowledge-entry', 'pitfall', `model:${normModel}`, ...value.applies_to.map(a => `applies:${a}`)];

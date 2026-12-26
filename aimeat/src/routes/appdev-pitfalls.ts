@@ -12,7 +12,8 @@
  * @version-history
  *   2026-12-26 — PATCH /learned/:category/:slug hands setPitfallFlags the caller's reader and view: it
  *     answers 403 SCOPE_DENIED when an agent changes who may read an entry it reads as absent, and 400
- *     when an entry about one app is to be shared, as the report does (security review portion 84).
+ *     when an entry about one app is to be shared, as the report does. POST /learned answers the same
+ *     403, and DELETE takes the caller's view (security review portion 84).
  *   2026-11-21 — POST /learned takes evidence, seen_version, tags, supersedes, confirm_new, kind and
  *     retired_by (services/appdev/kb-report.ts), answers 409 SIMILAR_ENTRY with the close matches, and
  *     returns warnings, notes and the platform-defect wish text. PATCH takes retired_by and severity
@@ -185,7 +186,8 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       curator: await caller.operator(),
     });
     if (!r.ok) {
-      res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details));
+      if (r.scopeNeeded) denyScope403(req, res, [r.scopeNeeded], r.message);
+      else res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details));
       return;
     }
     const answer: Record<string, unknown> = { ...r };
@@ -233,7 +235,7 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
   // DELETE /v1/appdev/pitfalls/learned/:category/:slug — remove the entry + manifest ref.
   router.delete('/v1/appdev/pitfalls/learned/:category/:slug', requireAuth(), requireScope('memory:write'), async (req, res) => {
     const identity = resolveIdentity(req.auth!, config.nodeId);
-    const ok = await deletePitfallEntry(storage, config, identity, req.params.category as string, req.params.slug as string);
+    const ok = await deletePitfallEntry(storage, config, identity, req.params.category as string, req.params.slug as string, ownerScopeViewOf(req));
     if (!ok) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such learned pitfall in your scope'));
       return;

@@ -12,6 +12,8 @@
  * @structure registerAppdevPitfallTools() — aimeat_appdev_pitfall_report / _list / _delete
  * @usage registerAppdevPitfallTools(mcp, storage, config, () => agentGaii, emitResourceUpdated, scopes, caller);
  * @version-history
+ *   2026-12-27 — The delete passes the session's view, so an agent's own entry is the one it deletes
+ *     when its owner keeps a private one under the same key (security review portion 84).
  *   2026-11-21 — The report passes evidence, seen_version, tags, supersedes, confirm_new, kind and
  *     retired_by, the reader and view the similarity check reads through, and whether the caller is a
  *     curator; its answer carries warnings, notes and the platform-defect wish text, and a refusal
@@ -160,7 +162,9 @@ export function registerAppdevPitfallTools(
             // same function DELETE /v1/appdev/pitfalls/learned/:category/:slug calls. This tool had
             // its own copy of all three steps, and the two had already drifted on the third.
             const key = pitfallEntryKey(category, slug);
-            const deleted = await deletePitfallEntry(storage, config, agentGaii, category, slug);
+            const c = caller();
+            const deleted = await deletePitfallEntry(storage, config, agentGaii, category, slug,
+                { principal: c.principal, readsAll: readsAsOwner(c) });
             if (!deleted) {
                 return { content: [{ type: 'text' as const, text: `Pitfall entry not found: ${key}` }], isError: true };
             }

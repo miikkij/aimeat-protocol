@@ -22,7 +22,8 @@
  * @version-history
  *   v1.9.0 - 2026-12-26 - Only the owner's account changes ownerGhii and subject; an admin role keeps every
  *     other operation. The settings and the assignments are written on the version that was read, and
- *     tried again when another request was first. Extension manifest 1.7.0, app manifest 1.4.0; an
+ *     tried again when another request was first, and so are the default roles and levels of a new
+ *     installation, which replaced a list set at the same moment. Extension manifest 1.7.0, app manifest 1.4.0; an
  *     installed copy gets it through the package update.
  *   v1.8.1 - 2026-12-26 - The dashboard asks for ext:invoke, which every call to the extension needs since
  *     node 4.0. App manifest 1.3.1.
@@ -190,7 +191,8 @@ const adminOnce = async function (ctx, input) {
   const op = input && input.op;
   const configRead = await ctx.memory.getVersioned('iam.config');
   let config = (configRead && configRead.value) || {};
-  let roles = await ctx.memory.get('iam.roles');
+  const rolesRead = await ctx.memory.getVersioned('iam.roles');
+  let roles = rolesRead && rolesRead.value;
   const assignmentsRead = await ctx.memory.getVersioned('iam.assignments');
   let assignments = (assignmentsRead && assignmentsRead.value) || {};
   // Who is a member is personal data about other people, and an extension namespace is
@@ -206,12 +208,13 @@ const adminOnce = async function (ctx, input) {
   };
   if (!roles) {
     roles = { admin: ['*'], editor: ['read', 'create', 'edit'], viewer: ['read'] };
-    await ctx.memory.set('iam.roles', roles);
+    if (!(await ctx.memory.set('iam.roles', roles, { ifVersion: rolesRead ? rolesRead.version : 0 })).ok) return null;
   }
-  let levels = await ctx.memory.get('iam.levels');
+  const levelsRead = await ctx.memory.getVersioned('iam.levels');
+  let levels = levelsRead && levelsRead.value;
   if (!levels) {
     levels = { admin: 0, editor: 10, viewer: 20 };  // BBS ordinal, lower = more power
-    await ctx.memory.set('iam.levels', levels);
+    if (!(await ctx.memory.set('iam.levels', levels, { ifVersion: levelsRead ? levelsRead.version : 0 })).ok) return null;
   }
   let commands = (await ctx.memory.get('iam.commands')) || [];
   const subject = config.subject || 'owner';
