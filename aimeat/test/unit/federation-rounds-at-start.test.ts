@@ -8,6 +8,7 @@
  *   while it is in no network, so it makes no request it did not make before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-rounds-at-start.test.ts
  * @version-history
+ *   2026-12-26 — The book stops on a running node when the switch goes off (portion U8, F-1effbe60ec).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 77, F-9f8e7a3a69).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -27,7 +28,7 @@ vi.mock('../../src/services/federation/network/own-nodes.js', async (o) => ({ ..
 vi.mock('../../src/services/federation/network/agreement-hub.js', async (o) => ({ ...(await o<object>()), tellRefusals: note('refusals') }));
 vi.mock('../../src/services/federation/network/handover-ask.js', async (o) => ({ ...(await o<object>()), tellHandovers: note('hub-handovers') }));
 
-const { startFederationRounds, NETWORK_SYNC_MS } = await import('../../src/server-bootstrap/federation-rounds.js');
+const { startFederationRounds, BOOK_INTERVAL_MS, NETWORK_SYNC_MS } = await import('../../src/server-bootstrap/federation-rounds.js');
 
 const NETWORK = ['agreements', 'groups', 'handovers', 'hub-handovers', 'memberships', 'own-nodes', 'refusals'];
 let storage: SqliteStorage;
@@ -57,5 +58,17 @@ describe('the federation rounds of a start', () => {
 
   it('run everything with it on, as before', async () => {
     expect(await firstRound(true)).toEqual(['agreements', 'anchors', 'book', ...NETWORK.slice(1)]);
+  });
+
+  it('leave the directory book out from the moment cross-federation is turned off on a running node', async () => {
+    const config = { ...loadConfig().config, nodeId: 'rounds-node', crossFederationEnabled: true } as AimeatConfig;
+    startFederationRounds({ storage, config, peers: new Map() });
+    await vi.advanceTimersByTimeAsync(BOOK_INTERVAL_MS * 3);
+    expect(ran.calls.filter((c) => c === 'book').length, 'on: the rounds come one after another').toBeGreaterThan(1);
+    config.crossFederationEnabled = false;
+    ran.calls = [];
+    await vi.advanceTimersByTimeAsync(BOOK_INTERVAL_MS * 3);
+    expect(ran.calls).not.toContain('book');
+    expect(ran.calls, 'the network round goes on').toContain('memberships');
   });
 });

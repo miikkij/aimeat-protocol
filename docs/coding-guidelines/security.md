@@ -263,7 +263,7 @@ Extensions run in a QuickJS sandbox compiled to WASM (`quickjs-emscripten`, `src
 
 | Env var | What it controls | Field |
 |---|---|---|
-| `AIMEAT_EXTENSIONS_ENABLED` | Whether extensions run on this node at all | `extensionsEnabled` |
+| `AIMEAT_EXTENSIONS_ENABLED` | Whether the extensions people install run on this node, on any path. The ones the node ships run either way (`src/services/extension/shipped.ts`) | `extensionsEnabled` |
 | `AIMEAT_EXT_MAX_MEMORY_MB` | Memory one action may use. A manifest may ask for less, down to a floor fixed in code | `extensionMaxMemoryMb` |
 | `AIMEAT_EXT_TIMEOUT_MS` | CPU time one action may use. A manifest may ask for less, down to a floor fixed in code | `extensionTimeoutMs` |
 | `AIMEAT_EXT_MAX_API_CALLS` | `ctx` API calls one invocation may make | `extensionMaxApiCalls` |

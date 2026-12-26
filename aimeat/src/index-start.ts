@@ -8,6 +8,8 @@
  *     address at REALTIME_UPGRADES_PER_MINUTE, as the shared anonymous agent is; it was counted by no limit
  *     (security review portion 74, F-6deb2f4833).
  *   2026-12-26 — The start log names the node's mode and each setting that contradicts it (consumer accounts phase 4).
+ *   2026-12-26 — A tunnel whose feature the operator turned off takes no new socket, and its open ones are
+ *     closed (server-bootstrap/tunnel-switch.ts; security review portion U8). So do the realtime rooms.
  *   2026-12-25 — An upgrade is authenticated without the wsQueryToken setting, and the Deprecation headers
  *     on the 101 answer are gone: a session token in the URL is always refused (auth/ws-upgrade.ts).
  *   2026-12-24 — A realtime and an echat socket join with who opened them (services/realtime/removal.ts whoJoins),
@@ -427,12 +429,18 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const REALTIME_UPGRADES_PER_MINUTE = 300;
     const accountTake = rateBuckets(60_000);
 
+    const { watchSocketSwitch } = await import('./server-bootstrap/tunnel-switch.js');
+    const personalOff = watchSocketSwitch(tunnelWss, config, 'personalNodes');
+    const connectOff = watchSocketSwitch(connectWss, config, 'connectTunnel');
+    const realtimeOff = watchSocketSwitch(realtimeWss, config, 'realtime');
+
     const onHomeSocket = homeHub ? homeSocketUpgrade(homeHub, request => upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1])) : null;
 
     const { onServerUpgrade } = await import('./server-bootstrap/upgrade-entry.js');
     const onUpgrade = async (request: IncomingMessage, url: URL, socket: Duplex, head: Buffer): Promise<void> => {
       // ── Personal tunnel upgrade ──
       if (url.pathname === '/v1/personal/tunnel' && tunnelManager && tunnelWss) {
+        if (personalOff(socket)) return;
         try {
           // Header or single-use ticket (auth/ws-upgrade.ts).
           const auth = await authenticateUpgrade(request, url, 'personal-tunnel');
@@ -481,6 +489,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       // middleware can't run on the raw upgrade, so verify manually like the
       // personal tunnel above.
       if (url.pathname === CONNECT_TUNNEL_PATH && connectTunnelManager && connectWss) {
+        if (connectOff(socket)) return;
         try {
           // Header or single-use ticket (auth/ws-upgrade.ts). A ticket resolves to the token it was
           // minted with, which is reused as the forward bearer.
@@ -527,6 +536,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
 
       // ── Realtime P2P upgrade ──
       if (url.pathname === '/v1/realtime/ws' && realtimeManager && realtimeWss && echatDoor) {
+        if (realtimeOff(socket)) return;
         realtimeWss.options.maxPayload = realtimeMaxPayload(config.realtimeMaxMessageSizeBytes);
         // ── Echat anonymous connection ──
         const isEchat = url.searchParams.get('echat') === '1';

@@ -16,6 +16,8 @@
  *   normalizedChanges(changes) · applyConfigChanges(deps, changes) · ConfigResetResult · resetConfigValue(deps, path)
  * @usage const r = await applyConfigChanges({ config, storage, provenance }, [{ path, value }]);
  * @version-history
+ *   2026-12-26 — Turning off a feature whose row is 'restart-to-enable' is in use at once; turning it on
+ *     waits for the next start, as a 'restart' row does (field-def.ts waitsForRestart).
  *   2026-12-26 — storeConfigValue moved to ./store-value.ts, unchanged.
  *   2026-12-24 — The check that let an AI only make a setting stricter is removed with `deps.caller` and the
  *     `refused` answer (security review, item 50.5a; Jouni, 2026-12-24).
@@ -61,6 +63,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { provenanceOf, type ConfigProvenance } from './provenance.js';
 import { MUTABLE_CONFIG_MAP, serializeFieldValue, readConfigField, writeConfigField, type ConfigFieldDef } from './schema.js';
+import { waitsForRestart } from './internal/field-def.js';
 import { isSecretField } from './sealing.js';
 import { storeConfigValue } from './store-value.js';
 import { acceptsWrite, rangeKindOf, numericRangeOf, asList } from './schema-validators.js';
@@ -110,7 +113,7 @@ export function settingChange(field: ConfigFieldDef, oldValue: unknown, value: u
         ...(isSecretField(field)
             ? { path, old_value: { configured: !!oldValue }, new_value: { configured: !!value }, secret: true as const }
             : { path, old_value: oldValue, new_value: value }),
-        ...(field.applies === 'restart' ? { applies: 'restart' as const } : {}),
+        ...(waitsForRestart(field, value, oldValue) ? { applies: 'restart' as const } : {}),
     };
 }
 
@@ -194,8 +197,7 @@ export async function applyConfigChanges(
             }
             // A row whose code reads it once at start takes the stored value at the next start. Writing it
             // to the running config now would show a value the node is not running with.
-            const atRestart = mapping.applies === 'restart';
-            if (atRestart) {
+            if (waitsForRestart(mapping, value, oldValue)) {
                 if (provenance) provenance.markDatabaseAtRestart([path]);
             } else {
                 writeConfigField(config, mapping, value);

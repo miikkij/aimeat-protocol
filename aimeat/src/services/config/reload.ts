@@ -20,6 +20,8 @@
  * @structure createStoredConfigReload(config, storage) → { prime, reload }
  * @usage const cfg = createStoredConfigReload(config, storage); … await cfg.reload();
  * @version-history
+ *   2026-12-26 — A feature another process turned off is off here at once; one it turned on waits for this
+ *     process's next start (field-def.ts waitsForRestart).
  *   v1.4.0 — 2026-12-26 — A binding that could not be read at start and is cleared on another process is
  *     cleared here (security review portion 77, F-fb53750a7a).
  *   v1.3.0 — 2026-12-24 — A rate limit another process reset follows the global one here too (security
@@ -33,7 +35,8 @@
  */
 import type { AimeatConfig, HookName } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
-import { DOT_PATH_TO_ENV, MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue, writeConfigField } from './schema.js';
+import { DOT_PATH_TO_ENV, MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue, readConfigField, writeConfigField } from './schema.js';
+import { waitsForRestart } from './internal/field-def.js';
 import { isSealed } from './sealing.js';
 import { openStoredSetting } from './at-rest.js';
 import { provenanceOf } from './provenance.js';
@@ -88,6 +91,7 @@ export function createStoredConfigReload(config: AimeatConfig, storage: ConfigSt
     try {
       const value = parseConfigValue(field, opened);
       if (!field.validate(value)) return false;
+      if (waitsForRestart(field, value, readConfigField(config, field))) { provenanceOf(config)?.markDatabaseAtRestart([path]); return false; }
       writeConfigField(config, field, value);
       return true;
     } catch (err) {

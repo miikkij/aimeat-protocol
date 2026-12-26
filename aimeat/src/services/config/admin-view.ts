@@ -18,6 +18,8 @@
  * @usage const view = buildConfigView({ config, storage, provenance });
  *        const r = await changeNodeSettings({ config, storage, provenance }, req.auth!, changes);
  * @version-history
+ *   2026-12-26 — `appliesAt: 'restart-to-enable'` on a feature's switch: off is in use at once, on waits for
+ *     the next start.
  *   2026-12-24 — An operator's agent that may change settings changes every one of them either way; the check
  *     of a looser value and resetNodeSettingRefusal are gone (security review, item 50.5a; Jouni, 2026-12-24).
  *   2026-12-24 — A seal's refusal names the sealed secret the setting follows (security review, item 50.1).
@@ -86,8 +88,11 @@ export interface ConfigViewEntry {
     json?: true;
     mutable: boolean; editable: boolean; path: string;
     source?: string; canReset?: boolean; sealed?: boolean; restartPending?: boolean;
-    /** The code reads the setting once at start: a saved value takes effect at the next start. */
-    appliesAt?: 'restart';
+    /**
+     * 'restart': a saved value takes effect at the next start. 'restart-to-enable': turning the feature
+     * off takes effect at once, turning it on at the next start.
+     */
+    appliesAt?: 'restart' | 'restart-to-enable';
     /** A secret the operator may set: the path a change names. Its value is never shown. */
     set_path?: string;
 }
@@ -121,7 +126,7 @@ export function buildConfigView({ config, storage, provenance }: ConfigViewDeps,
         if (field.adminDisplay === 'hidden') continue;
         if (!wanted(field.dotPath, field.description)) continue;
         const sealed = isSealed(config, field.dotPath);
-        const appliesAt = !field.immutable && field.applies === 'restart' ? { appliesAt: 'restart' as const } : {};
+        const appliesAt = !field.immutable && field.applies ? { appliesAt: field.applies } : {};
 
         if (field.adminDisplay === 'configured') {
             // Secret fields — show as boolean indicating whether configured

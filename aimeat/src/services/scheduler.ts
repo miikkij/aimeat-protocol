@@ -9,6 +9,8 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-26 — An extension job is skipped while the operator has extensions turned off
+ *     (schedule/extension-job-off.ts; security review portion U8).
  *   2026-12-26 — A cron fire and the catch-up of a missed fire claim through one method (claimOrSkip,
  *     schedule/fire-claim.ts): a claim that throws is tried again a limited number of times, and when
  *     none succeeds the fire does not run and is logged as skipped (the owner's decision of 2026-12-26;
@@ -149,6 +151,7 @@ import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 import { SlotPool } from './slot-pool.js';
 import { runExtensionJob } from './schedule/extension-job.js';
+import { extensionJobOff } from './schedule/extension-job-off.js';
 import { runWorkflowJob, runEcoCapabilityJob } from './schedule/remote-jobs.js';
 import { scheduleStorageFileRefusal } from './schedule/file-access.js';
 import { scheduleFireRefusal } from './schedule/fire-refusal.js';
@@ -567,8 +570,9 @@ export class Scheduler {
       return { code: 'error', detail: `The handler of this job is not active on this node, because the feature it serves is turned off. Turn the feature on, or disable the job.` };
     }
 
-    // ── The account is deactivated: skip, keep the job (services/account/deactivated.ts) ──
-    const paused = await deactivatedAccountSkip(this.storage, job.ownerScope);
+    // ── The account is deactivated, or the operator turned extensions off: skip, keep the job
+    //    (services/account/deactivated.ts, schedule/extension-job-off.ts) ──
+    const paused = await deactivatedAccountSkip(this.storage, job.ownerScope) ?? await extensionJobOff(this.storage, this.config, job);
     if (paused) {
       logger.info(`Scheduler skipped ${job.id}: ${paused}`);
       await this.writeLog(job, trigger, 'skipped', { errorMessage: paused, durationMs: 0, reads: [], writes: [] });

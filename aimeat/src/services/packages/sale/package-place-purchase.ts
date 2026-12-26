@@ -41,6 +41,8 @@
  *     an asker that signs with the key of the node that holds the package.
  *   2026-12-26 — The seller's order, the fee, the shares and the income are one write, made only while the
  *     seller's account stands (security review portion U3).
+ *   2026-12-26 — No first purchase while the operator has packages turned off; a renewal of a bought one
+ *     goes on (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   2026-12-25 — The sweep reads by the last row of each page (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
@@ -73,6 +75,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import type { Storage } from '../../../storage/interface.js';
 import { listAllMemoryPages } from '../../../storage/memory-pages.js';
 import type { PeerInfo } from '../../federation.js';
@@ -219,6 +222,8 @@ export async function openPlacePurchase(
     a: { node: PlaceNode; repository: string; groupId: string; act: 'buy' | 'renew'; by: string; returnUrl: string; autoRenew?: boolean },
 ): Promise<{ purchase: string; url: string | null; testMoney?: true; amount: number; currency: string }> {
     const { storage, config } = deps;
+    const off = a.act === 'buy' ? featureOff(config, 'packages') : null;
+    if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
     if (!sameOrigin(a.returnUrl, a.node.url)) throw new CommerceError('INVALID_INPUT', 400, 'return_url is an address on the place that asks.');
     const { holder, sub } = await holding(storage, a.repository, a.groupId, a.node.node_id);
     const mine = placeBuyer(a.node.node_id);

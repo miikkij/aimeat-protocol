@@ -19,6 +19,8 @@
  *     (services/app/restored-manifest.ts), and its time is never in the future. A cortex is restored by
  *     installCortex itself, with the name rules an install has. A restore that changed an app's live
  *     version runs the follow-up steps of a publish that the live version needs (liveVersionChanged).
+ *   2026-12-26 — A cortex is not restored while the operator has cortex turned off: each one asked for is
+ *     named in `errors`, and the apps are restored (security review portion U8).
  *   2026-12-25 — A restored cortex keeps whether its parts take its visibility (services/cortex/parts.ts).
  *   2026-12-25 — A restored cortex counts against the account's own limit too (install/quotas.ts).
  *   2026-12-25 — An extension is restored under the name an install by the caller takes: a plain name
@@ -91,6 +93,7 @@ import { watchAppPublished } from './usage-watch/app-signal.js';
 import { refreshAppDependencies } from './dependency-map.js';
 import { emitAppVersion } from './event-bus.js';
 import { invalidateProtectionCache } from '../utils/app-protect.js';
+import { featureOff } from './feature-switch/switch.js';
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 
@@ -658,6 +661,8 @@ async function restoreExtensions(
   const takenExts = new Set<string>();
   for (const sel of opts.extensions ?? []) {
     try {
+      const off = featureOff(config, 'cortex');
+      if (off) { summary.errors.push({ item: sel.name, message: off.message }); continue; }
       const ext = extByName.get(sel.name);
       if (!ext) { summary.errors.push({ item: sel.name, message: 'Not present in the backup' }); continue; }
       if (takenExts.has(sel.name)) {

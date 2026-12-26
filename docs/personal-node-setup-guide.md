@@ -415,7 +415,7 @@ curl -s "$OPERATOR/v1/personal/mailbox/personal-myowner-001" -H "Authorization: 
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `AIMEAT_PERSONAL_NODES_ENABLED` | `true` | Turns personal node support on or off |
+| `AIMEAT_PERSONAL_NODES_ENABLED` | `true` | Turns personal node support on or off. On the Config page, off disconnects the personal nodes at once, and on takes effect at the next start |
 | `AIMEAT_PERSONAL_NODE_MAX_SLOTS` | `100` | The most personal nodes this operator anchors |
 | `AIMEAT_PERSONAL_NODE_MAX_PER_OWNER` | `3` | The most personal nodes one account anchors; `0` sets no limit |
 | `AIMEAT_PERSONAL_MAILBOX_QUOTA_MB` | `50` | Mailbox size per personal node, in MB |

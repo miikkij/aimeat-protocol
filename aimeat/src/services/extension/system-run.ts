@@ -52,6 +52,8 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-26 -- While the operator has extensions turned off a run is refused FEATURE_DISABLED, unless the
+ *     extension is one the node ships (shipped.ts; security review portion U8).
  *   2026-12-26 -- ctx.person for the owner when the manifest declares `person_data` (person-data.ts).
  *   2026-12-23 -- An extension its owner set to read as its installer does so also when an AI function in the
  *     owner's name starts it (change prover, portion 39 round 2).
@@ -147,6 +149,7 @@ import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { logger } from '../../utils/logger.js';
 import { isPersonDecision, personDecidesText, PERSON_DECIDES } from './decision-mark.js';
 import { wherePersonDecides } from './internal/decision-where.js';
+import { extensionOff } from './shipped.js';
 
 export interface SystemRunDeps {
     storage: Storage;
@@ -331,6 +334,8 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
         }
         throw new Error(`Extension "${extensionName}" not found`);
     }
+    const off = await extensionOff(storage, config, ext);
+    if (off) throw Object.assign(new Error(off.message), { code: off.code });
     if (ext.status !== 'active') throw new Error(`Extension "${extensionName}" is not active`);
     // The fence. See the file header: an unattended call has no door where a price could be asked.
     if (ext.installedBy !== ownerName) {

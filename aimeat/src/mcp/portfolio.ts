@@ -21,6 +21,7 @@
  * @structure registerPortfolioTools(mcp, storage, config, getAgentGaii, caller)
  * @usage registerPortfolioTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-26 — A session opened before the operator turned portfolios off is refused FEATURE_DISABLED.
  *   2026-12-26 — A page that does not fit in the account's file quota answers QUOTA_EXCEEDED.
  *   2026-12-26 — The note about the page's writer names the bytes this call wrote (security review U9).
  *   2026-12-14 — `published` is true only when the stored page is served at `url`; `stored` says the page
@@ -66,6 +67,7 @@ import { publishAskedFields } from '../services/app/publish-gate.js';
 import { mergePortfolioConfig, portfolioSwitchState } from '../services/portfolio/config.js';
 import { notePortfolioWriter } from '../services/portfolio/read-hold.js';
 import { parsePageAccessInput, pageAccessOf } from '../services/page/access.js';
+import { featureOff } from '../services/feature-switch/switch.js';
 import { toolError } from './tool-error.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 
@@ -99,6 +101,9 @@ export function registerPortfolioTools(
             annotations: annotationsFor('aimeat_portfolio_publish'),
         },
         async ({ html, enable, access: accessIn }): Promise<TextResult> => {
+            // Asked at each call too: this session's tools were listed while the feature was on.
+            const off = featureOff(config, 'portfolio');
+            if (off) return toolError(off.code, off.message);
             // The page is a public page of the account, outside the anonymous/ namespace: the
             // shared anonymous principal does not write it (PUT /v1/portfolio/upload refuses it too).
             if (isAnonymousPrincipal({ sub: getAgentGaii() })) return toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL);

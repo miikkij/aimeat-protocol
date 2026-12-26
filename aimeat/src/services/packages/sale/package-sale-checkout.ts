@@ -27,6 +27,8 @@
  * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-26 — No first purchase while the operator has packages turned off; a renewal of a bought one
+ *     goes on (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — A renewal whose seller's account was erased while the repository answered is refused too, and
  *     the date is moved back.
  *   2026-12-23 — A renewal whose subscription went with the buyer's account while the repository answered is
@@ -66,6 +68,7 @@
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 3).
  */
 import type { AimeatConfig } from '../../../config.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { requireOneUnit, type SellableResolver } from '../../../commerce/sellable-resolvers.js';
@@ -193,6 +196,8 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
             const repository = ref.agent ?? '';
             const groupId = ref.app ?? '';
             requireOneUnit(ref, 'A package is sold one at a time: open one line for each node it is for.');
+            const off = parsePackageLine(ref.offer_id).act === 'buy' ? featureOff(config, 'packages') : null;
+            if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
             const { entry, offer, line, unitPrice, sellerGhii, psp } = await priceSale(deps, repository, groupId, parsePackageLine(ref.offer_id), buyerOwner, ref.currency);
             return {
                 kind: 'package', agentGaii: repository, agentName: groupId, offerId: ref.offer_id ?? 'buy',

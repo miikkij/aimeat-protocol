@@ -13,6 +13,7 @@
  *   import { registerCoreAdminTools } from './core-admin.js';
  *   registerCoreAdminTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes);
  * @version-history
+ *   2026-12-26 — how_to_change names appliesAt "restart-to-enable" (security review portion U8).
  *   2026-12-25 — aimeat_admin_agents: actions "anchor" and "move_to_key", the operator's two acts on one
  *     person's connector (services/operator/owner-connector.ts; security review, item E2.5).
  *   2026-12-22 — aimeat_admin_stats answers `over_quota`, as GET /v1/admin/stats does (Jouni, 2026-12-22).
@@ -250,7 +251,7 @@ export function registerCoreAdminTools(
                         // The classification switch (TARGET-082) has a tool of its own, which keeps each
                         // change in the classification audit log.
                         classification_mode_note: 'Set it with aimeat_classification { action: "switch_set", mode }. Turning it off, or from all to owner, is the operator\'s to do on the admin Config page.',
-                        how_to_change: 'aimeat_admin_config_set { changes: [{ path, value }] }. A row with appliesAt "restart" takes effect when the node next starts. A secret shows only whether it is set; set it on its set_path.',
+                        how_to_change: 'aimeat_admin_config_set { changes: [{ path, value }] }. A row with appliesAt "restart" takes effect when the node next starts; one with "restart-to-enable" turns off at once and on at the next start. A secret shows only whether it is set; set it on its set_path.',
                     }),
                 }],
             };

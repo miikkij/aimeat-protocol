@@ -14,6 +14,8 @@
  *   2026-12-26 — The daily package job clears the names of erased accounts from the withdrawn versions.
  *   2026-12-26 — settleRowsLeftOnce(), after the node listens: the rows older account erasures left (Jouni, 2026-12-26).
  *   2026-12-26 — removeLeftVersionsOnce: the earlier versions whose record is gone (security review portion 59).
+ *   2026-12-26 — The daily check of the default repository tells nobody of new packages while packages are
+ *     turned off (security review portion U8).
  *   2026-12-26 — The federation book and the network round moved to ./federation-rounds.ts, where the network
  *     round no longer waits for AIMEAT_CROSS_FEDERATION_ENABLED (security review portion 77, F-9f8e7a3a69).
  *   2026-12-25 — sealStoredAgentSecrets(), after the node listens: the secrets of agent webhooks and delivery
@@ -610,7 +612,7 @@ export async function initializeServices(
     // told to the operators (services/packages/distribution/internal/distribution-notices.ts).
     const { checkDistributedPackages, defaultRepository } = await import('../services/packages/catalogue/default-repository.js');
     const repo = defaultRepository(config);
-    if (repo) await checkDistributedPackages({ storage, config });
+    if (repo && config.packagesEnabled) await checkDistributedPackages({ storage, config });
     // With federation off, the repository an install set named, and the default repository, are still
     // checked (install-set-trust.ts; package-pull.ts passes a copy from the default repository).
     if (!config.packageFederationEnabled && !repo) {

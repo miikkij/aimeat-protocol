@@ -23,6 +23,7 @@
  *     extension and cortex are (security review portion 65).
  *   2026-12-26 — `odpsFrom`: a stored package's extension installs with an ODPS address from before the http(s) rule.
  *   2026-12-26 — The size of a cortex part's structure locks is asked in the step that stores them (security review portion 72, F-8b85baf2ef).
+ *   2026-12-26 — An extension or cortex part is refused while the operator has that feature turned off.
  *   2026-12-25 — The lock limit a refusal names is the account's own number (accountLockMax).
  *   2026-12-26 — The prompts of a package's cortex part are public, or with cortex.private_parts on the
  *     installing account's alone; an update keeps what the replaced cortex had (services/cortex/parts.ts).
@@ -160,6 +161,7 @@ import { EXTENSION_CODE_HOLD_KEY, askOperatorsForExtensionCode, requesterFromPri
 import { csmVisibilityDefault } from '../content-defaults.js';
 import { extensionInstallRefusal, cortexInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
+import { componentTypeOff } from '../feature-switch/switch.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -343,9 +345,9 @@ export async function registerComponent(
   const { config, componentId, type, registeredAs, content, label, owner, ownerGaii, packageName } = input;
   const accounts = input.accounts ?? await accountsNow(storage, owner);
   const now = new Date().toISOString();
-  // Set inside cortex / extension cases below; surfaced in the result so the
-  // installer can build a "originalShortName → registeredAs" map for app rewrites.
-  let originalShortName: string | undefined;
+  const off = componentTypeOff(config, [type]);
+  if (off) return { success: false, componentId, registeredAs, error: `${off.code}: ${off.message}`, refusal: off };
+  let originalShortName: string | undefined; // Set by the cortex and extension cases, for the installer's map of the names apps use.
 
   try {
     switch (type) {

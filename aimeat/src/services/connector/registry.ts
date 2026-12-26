@@ -36,6 +36,7 @@
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-26 — `tunnel_enabled` is false from the moment the operator turns the tunnel off.
  *   2026-12-26 — mutateConnector() syncs with the live tunnel only when the record lacks the connector
  *     or the agent named, so a change that writes nothing leaves the row as it is.
  *   2026-12-22 — forgetPlacement(): a removed agent leaves the record, so a new agent of the same name is
@@ -66,6 +67,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { connectedDaemons } from '../basic-agents.js';
 import { nodeContext } from '../node/context.js';
+import { featureOff } from '../feature-switch/switch.js';
 import { onTunnelSocketOpened, onTunnelSocketClosed, type TunnelSocketOpened } from '../connect-tunnel/hooks.js';
 import { INSTALL_NAME_MAX } from '../connect-tunnel/roster.js';
 import { emitChange } from '../event-bus.js';
@@ -308,15 +310,15 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
  * The answer GET /v1/agents/v2/connectors and aimeat_connector_list give. `tunnel_enabled` says
  * whether this node takes connectors at all: with the forward tunnel off a connector's tunnel
  * upgrade is refused, no connector is ever listed, and the page must ask the operator instead of
- * showing the install commands. It is read from the running tunnel, not from the setting: the
- * setting (connect_tunnel.enabled) can be changed while the node runs, and the tunnel follows it
- * only at the next start.
+ * showing the install commands. The running tunnel and the setting (connect_tunnel.enabled) both have
+ * to be there: turning the setting off closes the tunnel at once, and turning it on starts one only at
+ * the next start.
  */
 export async function connectorListAnswer(ctx: RegistryContext, owner: string): Promise<{
   connectors: ConnectorView[]; online: number; tunnel_enabled: boolean;
 }> {
   const connectors = await listConnectors(ctx, owner);
-  return { connectors, online: connectors.filter(c => c.online).length, tunnel_enabled: nodeContext().tunnel !== null };
+  return { connectors, online: connectors.filter(c => c.online).length, tunnel_enabled: nodeContext().tunnel !== null && !featureOff(ctx.config, 'connectTunnel') };
 }
 
 /**

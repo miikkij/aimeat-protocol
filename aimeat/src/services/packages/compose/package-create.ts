@@ -31,6 +31,8 @@
  *   2026-12-26 — The version pages a write walks carry no component content (F-a0f1331112, security review
  *     portion 63).
  *   2026-12-26 — A new version's extension keeps an ODPS address the stored version has (package-validate.ts).
+ *   2026-12-26 — While the operator has packages turned off nothing is created, published or shown to more
+ *     readers; archiving and making private stay (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — A version, a status and a group change of a package the caller has no relation to answer
  *     as on a missing one (package-read.ts knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-25 — A package version is stored only while its author's account stands, 410 ACCOUNT_GONE
@@ -86,6 +88,7 @@
  */
 import { randomUUID, createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import type {
     Storage,
     PackageRecord,
@@ -354,6 +357,8 @@ export async function createPackageGroup(
     input: PackageCreateInput,
 ): Promise<PackageWriteResult> {
     const { storage, config } = deps;
+    const off = featureOff(config, 'packages');
+    if (off) return off;
     const { owner } = caller;
     const accounts = caller.accounts ?? await accountsNow(storage, owner);
 
@@ -444,6 +449,8 @@ export async function addPackageVersion(
     input: PackageVersionInput,
 ): Promise<PackageWriteResult> {
     const { storage, config } = deps;
+    const off = featureOff(config, 'packages');
+    if (off) return off;
     const { groupId } = input;
     const accounts = caller.accounts ?? await accountsNow(storage, caller.owner);
 
@@ -550,6 +557,9 @@ export async function setPackageVersionStatus(
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: `status must be one of: ${VALID_STATUSES.join(', ')}` };
     }
 
+    const status = input.status ?? pkg.status;
+    const off = status === 'published' || status === 'beta' ? featureOff(deps.config, 'packages') : null;
+    if (off) return off;
     const updated = held && caller.isOperator && input.status !== undefined
         ? await putBack(storage, pkg, held, caller.owner, input.status as PackageStatus)
         : await setOwnVersionStatus(storage, pkg, held, input.status as PackageStatus | undefined);
@@ -625,6 +635,10 @@ export async function updatePackageGroup(
     if (newest.versions[0].author !== caller.owner) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the package author can update group metadata' };
     }
+    // Making it private, or keeping what it has, opens nothing.
+    const opens = input.visibility !== undefined && input.visibility !== 'private' && input.visibility !== newest.versions[0].visibility;
+    const off = opens ? featureOff(deps.config, 'packages') : null;
+    if (off) return off;
     // private, members, organism:<id> or public; an organism the author is not in is 400 before any write.
     // Asked of every visibility the write below stores, an empty or false one included (secaudit 2026-10-31 inv-25).
     const refused = input.visibility !== undefined ? await packageVisibilityRefusal(storage, input.visibility, caller.owner) : null;

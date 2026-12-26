@@ -7,6 +7,8 @@
  * @version-history
  *   2026-12-26 — aimeat_admin_incident_resolve names the incident type erased_account_rows (Jouni, 2026-12-26).
  *   2026-12-26 — aimeat_admin_cors_set names the limits of a list (security review portion 76).
+ *   2026-12-26 — aimeat_admin_config and aimeat_admin_config_set say which settings are off at once and on at
+ *     the next start (security review portion U8).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_admin_incident_resolve names the incident type erased_account_names (security
  *     review portion 59).
@@ -467,7 +469,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_config',
-        description: 'Operator-only. Every node setting the admin Config page shows, the same list as GET /v1/admin/config: each one\'s value, type, range or choices, where the value comes from (default, env, file, consul, database or sealed), whether it can be changed here (`editable`), whether a saved value waits for the next start (`appliesAt: "restart"`, `restartPending`), and settings set by whoever runs this node (`sealed`). A secret shows only whether it is set (`<path>_configured`), and `set_path` when the operator may set it. The whole list is over four hundred settings: pass `section` (the first part of a path, such as ai, auth, packages) or `q` (text in a path or description) for the part you need. Change a setting with aimeat_admin_config_set. Returns an operator-role error for non-operators.',
+        description: 'Operator-only. Every node setting the admin Config page shows, the same list as GET /v1/admin/config: each one\'s value, type, range or choices, where the value comes from (default, env, file, consul, database or sealed), whether it can be changed here (`editable`), whether a saved value waits for the next start (`appliesAt: "restart"`, `restartPending`; `appliesAt: "restart-to-enable"` is a feature\'s switch: off takes effect at once, on at the next start), and settings set by whoever runs this node (`sealed`). A secret shows only whether it is set (`<path>_configured`), and `set_path` when the operator may set it. The whole list is over four hundred settings: pass `section` (the first part of a path, such as ai, auth, packages) or `q` (text in a path or description) for the part you need. Change a setting with aimeat_admin_config_set. Returns an operator-role error for non-operators.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Read Config', readOnlyHint: true },
@@ -480,7 +482,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_config_set',
-        description: 'Operator-only. Change node settings, the same as saving on the admin Config page (PUT /v1/admin/config): each change is checked against the setting\'s type and range, stored in this node\'s database and applied. A setting with appliesAt "restart" is stored and takes effect when the node next starts. A secret is set on its set_path and is never answered back. A request that names a setting sealed by whoever runs this node is refused whole and changes nothing. auth.password_sign_in "off" is refused (OPERATOR_LOCKOUT) while no operator account has a passkey or an identity provider link. Read the paths and current values with aimeat_admin_config first.',
+        description: 'Operator-only. Change node settings, the same as saving on the admin Config page (PUT /v1/admin/config): each change is checked against the setting\'s type and range, stored in this node\'s database and applied. A setting with appliesAt "restart" is stored and takes effect when the node next starts; one with appliesAt "restart-to-enable" (extensions.enabled, cortex.enabled, packages.enabled and other feature switches) turns off at once and on at the next start, and the answer\'s `applies` says when it waits. A secret is set on its set_path and is never answered back. A request that names a setting sealed by whoever runs this node is refused whole and changes nothing. auth.password_sign_in "off" is refused (OPERATOR_LOCKOUT) while no operator account has a passkey or an identity provider link. Read the paths and current values with aimeat_admin_config first.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         // Not destructive: every change can be set back, and a saved value can be removed on the Config page.

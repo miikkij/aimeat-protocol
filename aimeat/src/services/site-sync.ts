@@ -10,10 +10,14 @@
  * @structure
  *   - getSiteSyncState(): snapshot of { lastSync, lastError, syncing }
  *   - doSync(config, storage, siteService): fetch origin /v1/site/sync?since=... and apply template/memory/KV/posts
+ *   - triggerSiteSync(...): one round, or null when site.lb_enabled is off: the switch is read at each round
+ *     and again before each part it writes, because the pages may be edited here as soon as it is off
  *
  * @version-history
  *   v1.1.1 — 2026-12-26 — A page layout is stored at visibility 'owner'; every other record stays public
  *     (security review U9).
+ *   2026-12-26 — A round reads the switch, so one that comes after it was turned off writes nothing over
+ *     a page edited here (security review portion U8, F-1effbe60ec).
  *   v1.1.0 — 2026-11-12 — The template's language versions are synced: changed ones stored, and one
  *     the origin no longer has dropped (SiteService.applySyncedVersions).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
@@ -40,7 +44,13 @@ export function getSiteSyncState(): SiteSyncState {
     return { ...state };
 }
 
-async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteService): Promise<{ templateUpdated: boolean; memoryKeysSynced: number }> {
+export interface SiteSyncResult { templateUpdated: boolean; memoryKeysSynced: number }
+
+/** The operator turned the mirror off: this node's pages are its own again. */
+const mirrorOff = (config: AimeatConfig): boolean => config.siteLbEnabled === false;
+
+/** One round, or null when the mirror was turned off before it had written everything. */
+async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteService): Promise<SiteSyncResult | null> {
     const since = state.lastSync ?? '1970-01-01T00:00:00.000Z';
     const url = `${config.siteLbOriginUrl}/v1/site/sync?since=${encodeURIComponent(since)}`;
 
@@ -65,6 +75,10 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
     let templateUpdated = false;
     let memoryKeysSynced = 0;
 
+    // The origin's answer took a while: the switch is read again before each part that is written. A round
+    // that stops here keeps `lastSync`, so a later one asks for the same changes again.
+    if (mirrorOff(config)) return null;
+
     // Sync template
     if (data.template?.html) {
         const buf = Buffer.from(data.template.html, 'utf-8');
@@ -78,7 +92,9 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
             createdAt: data.template.updated_at,
         });
         templateUpdated = true;
+        siteService.invalidateCache();
     }
+    if (mirrorOff(config)) return null;
     // The template's language versions: the changed ones are stored, and one the origin no longer
     // lists is dropped.
     const versionsStored = await siteService.applySyncedVersions(
@@ -89,6 +105,7 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
 
     // Sync portal memory keys
     for (const mem of data.memory_keys) {
+        if (mirrorOff(config)) return null;
         await storage.setMemory({
             key: mem.key,
             ownerGaii: '__site__',
@@ -104,8 +121,10 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
         memoryKeysSynced++;
     }
     for (const key of data.deleted_memory_keys) {
+        if (mirrorOff(config)) return null;
         await storage.deleteMemory('__site__', key);
     }
+    if (mirrorOff(config)) return null;
 
     // Sync KV values
     if (data.kv) {
@@ -121,12 +140,15 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
     return { templateUpdated, memoryKeysSynced };
 }
 
-export async function triggerSiteSync(config: AimeatConfig, storage: Storage, siteService: SiteService): Promise<{ templateUpdated: boolean; memoryKeysSynced: number }> {
+/** One round now. Null when the mirror is off, or was turned off while the round ran. */
+export async function triggerSiteSync(config: AimeatConfig, storage: Storage, siteService: SiteService): Promise<SiteSyncResult | null> {
+    if (mirrorOff(config)) return null;
     if (state.syncing) throw new Error('Sync already in progress');
     state.syncing = true;
     try {
         const result = await doSync(config, storage, siteService);
-        logger.info(`Portal sync completed from ${config.siteLbOriginUrl}`, result);
+        if (result) logger.info(`Portal sync completed from ${config.siteLbOriginUrl}`, { ...result });
+        else logger.info('Portal sync stopped: site.lb_enabled was turned off');
         return result;
     } catch (err) {
         state.lastError = err instanceof Error ? err.message : String(err);

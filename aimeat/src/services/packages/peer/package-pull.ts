@@ -24,6 +24,8 @@
  *   import { pullPackage } from './package-pull.js';
  *   const out = await pullPackage({ storage, config, peers }, caller, { groupId, nodeId });
  * @version-history
+ *   2026-12-26 — Nothing is pulled while the operator has packages turned off
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — An attestation without the metadata signature is refused with no version to ask; the
  *     branch that took one on an older node is gone.
  *   2026-12-25 — The caller's account is read before the other node is asked, so a package fetched while the
@@ -89,6 +91,7 @@
  *   v1.0.0 — 2026-09-05 — Initial.
  */
 import type { AimeatConfig } from '../../../config.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { accountsNow, type AccountsNow } from '../../account/late-write.js';
@@ -231,6 +234,8 @@ export async function pullPackage(
     input: PackagePullInput,
 ): Promise<PackagePullResult> {
     const { storage, config, peers } = deps;
+    const off = featureOff(config, 'packages');
+    if (off) return off;
     const timeoutMs = config.federationTimeoutMs ?? 10000;
     const accounts = caller.accounts ?? await accountsNow(storage, caller.owner);
 

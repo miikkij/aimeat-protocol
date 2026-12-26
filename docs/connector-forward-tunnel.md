@@ -243,7 +243,9 @@ sequenceDiagram
 The tunnel is **opt-in** on the node (`AIMEAT_CONNECT_TUNNEL_ENABLED`, off by
 default). If a node has it disabled or is too old, `serve` falls back
 transparently — direct HTTP transport + the legacy poll loop — so crews keep
-working.
+working. When the operator turns it off on the Config page, the node closes the
+open tunnels within about a second (close code 1001, reason `FEATURE_DISABLED`)
+and refuses new ones with 503; turning it on takes effect when the node next starts.
 
 ```mermaid
 flowchart TD

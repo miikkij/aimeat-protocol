@@ -27,6 +27,8 @@
  * @version-history
  *   2026-12-26 — A withdrawn row's `round` is read: a version withdrawn again after it was put back is acted
  *     on again (security review portion 63, decision U4-3).
+ *   2026-12-26 — While the operator has packages turned off the check brings and offers nothing. A version
+ *     its repository withdrew is still acted on (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — hasPackageSource: whether this node has a source to check, asked by the route and the MCP tool.
  *   2026-12-21 — The check reads every install the filter names, a page at a time
  *     (package-withdrawals.ts installedPages), not the first 1000 of the node (security review
@@ -53,6 +55,7 @@
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 3).
  */
 import type { AimeatConfig } from '../../../config.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import type { Storage, PackageInstanceRecord } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { pullPackage, listRepositoryPackages } from './package-pull.js';
@@ -113,7 +116,10 @@ export async function refreshInstalledPackages(
     const instances: PackageInstanceRecord[] = [];
     for await (const inst of installedPages(storage, filter.owner ? { owner: filter.owner } : {})) instances.push(inst);
     const outcomes: RefreshOutcome[] = [];
-    for (const inst of instances) {
+    // Packages turned off: nothing is brought or offered. The withdrawals below stay, because an
+    // extension of a withdrawn version runs whether or not packages are on.
+    const off = featureOff(config, 'packages') !== null;
+    for (const inst of off ? [] : instances) {
         if (inst.forkedAt) continue;
         const current = await storage.getPackage(inst.packageRecordId);
         const up = current?.upstream ?? (await storage.getLatestPublished(inst.packageGroupId))?.upstream;
@@ -128,8 +134,7 @@ export async function refreshInstalledPackages(
     }
     if (outcomes.some(o => o.pulled || o.result === 'updated')) emitChange('instances');
     // A withdrawn version is acted on whoever runs the check: its extensions are what runs by itself.
-    await repositoryNotices(deps, instances, opts);
-    void config;
+    await repositoryNotices(deps, instances, { notify: opts.notify && !off });
     return outcomes;
 }
 

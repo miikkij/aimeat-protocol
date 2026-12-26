@@ -48,6 +48,8 @@
  *     answers a warning naming the others (security review portion 71, F-77c7bfbc48, decision 13).
  *   2026-12-26 — installCortex takes `restoreAs`, so a cortex in an app backup is restored by the
  *     install itself, with every name rule (security review portion 63).
+ *   2026-12-26 — No install and no activation while the operator has cortex turned off, on any path. An
+ *     installed one is still served, deactivated and removed (services/feature-switch/switch.ts; U8).
  *   2026-12-26 — An installed cortex carries the mark cortex.private_parts gives (services/cortex/parts.ts).
  *     One whose plain name another install took meanwhile is placed once more (create-placed.ts). An
  *     uninstall takes the untouched seed records an operator's activation stored under the operator.
@@ -164,6 +166,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
+import { featureOff } from '../feature-switch/switch.js';
 
 export interface CortexDeps {
     storage: Storage;
@@ -395,6 +398,8 @@ export async function installCortex(
 ): Promise<CortexOutcome<CortexInstallResult>> {
     const { storage, config } = deps;
     const { manifest } = input;
+    const off = featureOff(config, 'cortex');
+    if (off) return refuse(off.status, off.code, off.message, off.details);
     const accounts = input.accounts ?? await accountsNow(storage, caller.ownerName);
 
     if (!manifest || typeof manifest !== 'string') {
@@ -580,6 +585,9 @@ export async function activateCortex(
         emitChange('cortex');
         return { ok: true, value: { extension: ext, activatedAt: ext.activatedAt, alreadyActive: true } };
     }
+
+    const off = featureOff(config, 'cortex');
+    if (off) return refuse(off.status, off.code, off.message, off.details);
 
     // Refused here with its status and code, before anything is written: activateExtension asks the
     // same question again and can only throw (QA audit S7-01, the schema lock rule).

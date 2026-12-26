@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-26 -- A feature turned off is off at once, and on at the next start (security review portion U8).
  *   2026-12-25 -- manage-my-agents: steering another agent's task, its directives, its capability test and
  *     the permissions its work may start with (security review, items E1.2 to E1.5).
  *   2026-12-24 -- manage-my-agents: what a service read of the owner's entries is in aimeat_home_feed
@@ -192,7 +193,8 @@ show the owner what you found before acting.
    knowledge, workflows, apps, documents) the caller can see.
 5. \`aimeat_admin_config\` — every node setting the admin Config page shows, narrowed by \`section\`
    or \`q\`. \`aimeat_admin_config_set\` changes them with the owner's confirmation; a setting marked
-   \`appliesAt: "restart"\` takes effect at the next start. The classification switch
+   \`appliesAt: "restart"\` takes effect at the next start, and one marked \`"restart-to-enable"\` turns a
+   feature off at once and on at the next start. The classification switch
    (\`classification.mode\`: off, owner or all) has its own tool. You change it with
    \`aimeat_classification\` action \`switch_set\` (it needs the same \`operator:admin\` permission), and
    only with the owner's confirmation: turning it

@@ -33,6 +33,8 @@
  *     consumer accounts phase 3).
  *   2026-12-26 — An update installs a stored version with an ODPS address from before the http(s) rule, and
  *     content sent here keeps an address the installed extension has (component/registrar.ts).
+ *   2026-12-26 — No update and no migration while the operator has packages turned off
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-26 — An update keeps whether the parts of a cortex take its visibility (registrar.ts
  *     `replacedCortex`).
  *   2026-12-26 — An update whose account is erased while it runs takes back every part it registered
@@ -102,6 +104,7 @@
  *   v1.0.0 — 2026-09-05 — Extraction out of routes/instances/migration.ts, plus the three fixes.
  */
 import type { AimeatConfig } from '../../../../config.js';
+import { featureOff } from '../../../feature-switch/switch.js';
 import type {
     Storage, InstalledComponent, PackageComponentType, PackageRecord,
     PackageInstanceRecord, ExtensionRecord,
@@ -336,6 +339,8 @@ async function migrateNow(
     const { storage, config } = deps;
     const { owner, ownerGhii } = caller;
     const { instanceId, targetVersion, actions } = input;
+    const packagesOff = featureOff(config, 'packages');
+    if (packagesOff) return packagesOff;
     // Who migrates, for the schema lock rule on a cortex's schema parts (package-schema-lock.ts).
     const lockCaller = await packageLockCaller(storage, caller);
 
@@ -794,6 +799,8 @@ export async function updateInstanceToLatest(
 ): Promise<InstanceUpdateResult> {
     const { instanceId } = input;
     const dryRun = input.dryRun === true;
+    const packagesOff = featureOff(deps.config, 'packages');
+    if (packagesOff) return packagesOff;
 
     const planned = await planInstanceUpdate(
         { storage: deps.storage }, { owner: caller.owner, ownerGhii: caller.ownerGhii }, instanceId,

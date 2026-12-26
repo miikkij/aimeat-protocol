@@ -24,6 +24,8 @@
  *     words, and whether a version is published is asked after that (consumer accounts phase 3; security
  *     review portion 63, decision U4-2).
  *   2026-12-26 — A stored package installs with an ODPS address from before the http(s) rule (component/registrar.ts).
+ *   2026-12-26 — Refused while the operator has packages turned off, and a package with an extension or a
+ *     cortex part while that feature is off (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — What the package expects is asked for the installing account, whose own
  *     `<owner>/<name>` counts (package-expects.ts).
  *   2026-12-26 — A stopped install takes its parts back with takeBackParts (package-remove.ts), an app's
@@ -119,6 +121,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
+import { componentTypeOff, featureOff } from '../../feature-switch/switch.js';
 import type { AppGrantStep } from '../../install/set-grants.js';
 import type {
     Storage,
@@ -376,6 +379,8 @@ export async function installPackage(
     const ownerGaii = ownerGhii;
     const { groupId, label, version } = input;
     const isDryRun = input.dryRun === true;
+    const packagesOff = featureOff(config, 'packages');
+    if (packagesOff) return packagesOff;
     const accounts = internal.accounts ?? await accountsNow(storage, owner);
 
     if (input.mode !== undefined && input.mode !== 'managed' && input.mode !== 'editable') {
@@ -427,6 +432,10 @@ export async function installPackage(
             message: 'Only published packages can be installed',
         };
     }
+
+    // Asked before anything is written: an install without its extension or library would not work.
+    const partOff = componentTypeOff(config, pkg.components.map(c => c.type));
+    if (partOff) return partOff;
 
     // Sort components by dependency order for installation
     const componentOrder = sortByDependencies(pkg.components);

@@ -17,10 +17,13 @@
  *   payer or the operator only (place-buy.ts setAutoRenewAt).
  * @structure buyFromCatalogue · finishCatalogueBuy · autoRenewFromCatalogue
  * @version-history
+ *   2026-12-26 — No purchase opens while the operator has packages turned off; one that is paid is finished
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   v1.1.0 — 2026-12-12 — autoRenewFromCatalogue: stop the automatic renewal, or turn it on again.
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import type { AimeatConfig } from '../../../config.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
@@ -38,6 +41,8 @@ export const returnUrlFor = (config: Pick<AimeatConfig, 'baseUrl'>, groupId: str
 export async function buyFromCatalogue(
     deps: Deps, by: string, a: { groupId: string; act: 'buy' | 'renew'; autoRenew?: boolean },
 ): Promise<{ ok: true; purchase: string; url: string | null; test_money: boolean; seller: string; return_url: string } | Fail> {
+    const off = featureOff(deps.config, 'packages');
+    if (off) return off;
     if (!a.groupId) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'group_id names the package to buy.' };
     const read = await fetchCatalogue(deps);
     if (!read.ok) return read;

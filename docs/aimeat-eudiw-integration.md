@@ -97,6 +97,11 @@ See [config.ts](../aimeat/src/config.ts) and
 | `AIMEAT_NATIONAL_EID_PID_CLAIM` | Claim containing the national identifier |
 | `AIMEAT_VC_ISSUER_DID` | Issuer identifier for credentials this node issues |
 
+The node builds the FTN sign-in client when it starts. A change of the provider address, the client
+identifier, the client secret or the national identifier claim therefore takes effect at the next
+start. `AIMEAT_FTN_ENABLED` takes effect at once on the Config page, but a node that started with it
+off has no client, so the bank sign-in works there after the next start.
+
 The old presentation-definition, nonce-TTL and FTN issuer-URL settings listed here
 were not implemented under those names.
 

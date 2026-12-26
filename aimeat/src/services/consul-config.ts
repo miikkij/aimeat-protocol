@@ -12,6 +12,8 @@
  *   - polling watcher compares each read with the last one applied to detect and dispatch config changes
  *
  * @version-history
+ *   2026-12-26 — A feature Consul turns off is off at once; one it turns on waits for the next start
+ *     (config/field-def.ts waitsForRestart).
  *   2026-12-24 — applyConsulValues marks the source of what it wrote before the rate limits are copied
  *     (security review, item 50.2).
  *   2026-12-24 — consulValuesForCaller is removed: an operator's agent imports what the operator imports
@@ -42,7 +44,7 @@
  */
 
 import type { AimeatConfig } from '../config.js';
-import { isImmutable, MUTABLE_CONFIG_MAP, parseConfigValue, writeConfigField, readConfigField } from './config/schema.js';
+import { isImmutable, MUTABLE_CONFIG_MAP, parseConfigValue, writeConfigField, readConfigField, waitsForRestart } from './config/schema.js';
 import { acceptsWrite } from './config/schema-validators.js';
 import { settingChange, type ConfigApplyResult } from './config/apply.js';
 import { syncRateLimitTiers } from './config/rate-limit-sync.js';
@@ -191,7 +193,8 @@ export function createConsulConfigService(config: AimeatConfig): ConsulConfigSer
  *
  * `running: true` (the watch and the import, on a node that is already up): a value is taken by the
  * rule the Config page writes by (acceptsWrite), stated limits included; a refused value leaves the
- * running one as it is. A row the code reads once at start (`applies: 'restart'`) is not written to the running config, because the code that
+ * running one as it is. A row the code reads once at start (`applies: 'restart'`, and a feature turned
+ * on whose row is 'restart-to-enable') is not written to the running config, because the code that
  * uses it would not see it and the Config tab would show a value the node does not run with. It is
  * returned in `atRestart` for the caller to store and mark as waiting for the restart. At startup
  * nothing has read the settings yet, so every row is written, a stated limit not asked, as with a value
@@ -218,8 +221,9 @@ export function applyConsulValues(
       const value = parseConfigValue(field, rawValue);
       const taken = opts.running ? acceptsWrite(field, value) : field.validate(value);
       if (!taken) { skipped.push(dotPath); continue; }
-      const change = settingChange(field, readConfigField(config, field), value);
-      if (opts.running && field.applies === 'restart') { atRestart.push(dotPath); changes.push(change); continue; }
+      const running = readConfigField(config, field);
+      const change = settingChange(field, running, value);
+      if (opts.running && waitsForRestart(field, value, running)) { atRestart.push(dotPath); changes.push(change); continue; }
       writeConfigField(config, field, value);
       applied.push(dotPath);
       changes.push(change);

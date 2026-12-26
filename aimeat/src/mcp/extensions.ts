@@ -15,6 +15,8 @@
  *     operator (services/extension/config-shown.ts).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller and the cortexes they may see, as
  *     GET /v1/extensions does (security review portion 63, CB1, F-70907eeaff).
+ *   2026-12-26 — Install, its upload address and activate are refused FEATURE_DISABLED while the operator
+ *     has extensions turned off; reading, deactivating and deleting stay (security review portion U8).
  *   2026-12-26 — aimeat_extension_get answers each script once (`scripts`, named by each action's
  *     `script` in place of `script_content`), inside the answer limit; `script` and `offset` read one
  *     that did not fit (services/extension/source-answer.ts).
@@ -164,6 +166,8 @@ import {
 import { readAuthorityOf, readAuthorityPayload } from '../services/extension/read-authority.js';
 import { toolError } from './tool-error.js';
 import { scriptFilesOf } from '../services/extension/manifest-export.js';
+import { extensionOff } from '../services/extension/shipped.js';
+import { featureOff } from '../services/feature-switch/switch.js';
 import { extensionScript, extensionSource, noSuchScript } from '../services/extension/source-answer.js';
 import { toolAnswerBudgetChars } from '../models/answer-budget.js';
 
@@ -389,6 +393,8 @@ export function registerExtensionsTools(
                     const byRole = await installRoleRefusal(storage, config, minter.owner);
                     return { content: [{ type: 'text' as const, text: byRole ?? 'Installing an extension needs the ext:write permission, which this session does not have.' }], isError: true };
                 }
+                const off = featureOff(config, 'extensions');
+                if (off) return { ...toolError(off.code, off.message) };
                 const maxBytes = config.extensionMaxCodeSizeKb * 1024 * 50;
                 // The caller's update/activate intent must survive into the token, or the upload
                 // silently ignores it: this meta used to be `{}`, so `update: true` was accepted
@@ -575,6 +581,8 @@ export function registerExtensionsTools(
             const isOperator = await isOperatorCaller(storage, resolveCaller());
             const held = codeHoldRefusal(ext, isOperator);
             if (held) return { content: [{ type: 'text' as const, text: held.message }], isError: true };
+            const off = await extensionOff(storage, config, ext);
+            if (off) return { ...toolError(off.code, off.message) };
 
             try {
                 // Activating is three things: the status, the schedules the manifest declares, and

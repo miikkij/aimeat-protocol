@@ -22,6 +22,7 @@
  *   2026-10-15 — The startup log counts the agents waiting for the owner's approval (feature-list audit #90).
  *   v1.3.1 — 2026-10-10 — The apply is marked `startup: true`, so its record carries `via: 'startup'`,
  *     which install-set-trust.ts reads instead of `applied_by` (secaudit 2026-10-10, I18).
+ *   2026-12-26 — FEATURE_DISABLED is final: turning packages on needs a restart, which applies the set.
  *   v1.3.0 — 2026-10-08 — BUNDLE_UNAVAILABLE is tried every 30 s for the first ten minutes, then on
  *     the long schedule. The store grants a new node its entitlement one to two minutes after the
  *     node is live, and the 1-then-5-minute wait made a new place's apps arrive at 5 min, not 2.
@@ -54,7 +55,9 @@ async function readJson(path: string): Promise<{ ok: true; value: unknown } | { 
  * is tried again. A new node usually meets the first kind on its first start: the repository learns
  * the node's key only after the node exists, and grants it the bundle after that.
  */
-const FINAL = new Set(['INVALID_INPUT', 'INVALID_BUNDLE', 'NOT_A_BUNDLE', 'EMAIL_TAKEN', 'PEER_KEY_MISMATCH', 'PEER_ID_MISMATCH', 'INVALID_URL', 'REGISTRATION_CLOSED']);
+const FINAL = new Set(['INVALID_INPUT', 'INVALID_BUNDLE', 'NOT_A_BUNDLE', 'EMAIL_TAKEN', 'PEER_KEY_MISMATCH', 'PEER_ID_MISMATCH', 'INVALID_URL', 'REGISTRATION_CLOSED',
+    // Turning packages on needs a restart, and the restart applies the set.
+    'FEATURE_DISABLED']);
 
 /** Minutes between tries after a refusal that may pass later; seconds on a test node. */
 const RETRY_MS = [1, 5, 15, 60, 360, 1440].map(m => m * 60_000);

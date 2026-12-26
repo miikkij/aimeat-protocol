@@ -6,9 +6,11 @@
  *   every field. Moved out of config-schema.ts when that file reached the 800-line ceiling. It
  *   imports nothing: the key's type is a parameter, and config-schema.ts, which already reads the
  *   config types, names it (`ConfigFieldDef`), so this file adds no import cycle.
- * @structure ConfigFieldShape<K>
+ * @structure ConfigFieldShape<K> · waitsForRestart(field, value, running)
  * @usage import type { ConfigFieldDef } from '../schema.js';
  * @version-history
+ *   2026-12-26 — `applies: 'restart-to-enable'` and waitsForRestart(): turning a feature off is in use at
+ *     once, and turning it on waits for the next start (security review portion U8, F-1effbe60ec).
  *   2026-12-24 — `aiMayOnlyTighten` is removed: every setting follows the one permission of settings, for an
  *     agent that holds it and for a person (security review, item 50.5a; Jouni, 2026-12-24).
  *   2026-12-23 — `writeRefusalFor`: a reason only a write is refused with; a stored value still loads at
@@ -78,8 +80,11 @@ export interface ConfigFieldShape<K extends string> {
    * the node starts, so a save is stored in the database and takes effect at the next start
    * (config/overrides.ts applies it before anything reads it). The Config tab and the admin API say
    * so, and until then the running value is the old one (ConfigProvenance.awaitsRestart).
+   * 'restart-to-enable': a feature's switch. The routes, tools and services ask it on every use, so
+   * false is written to the running config at once. True is stored and waits for the next start,
+   * because what the feature needs is built when the node starts (server-bootstrap/flagged-mount.ts).
    */
-  applies?: 'restart';
+  applies?: 'restart' | 'restart-to-enable';
   /** Human-readable description */
   description: string;
   /** Valid range hint for numbers (e.g. '0-10000') */
@@ -106,4 +111,12 @@ export interface ConfigFieldShape<K extends string> {
    * - 'hidden': omitted entirely (internal bootstrap fields)
    */
   adminDisplay?: 'visible' | 'configured' | 'hidden';
+}
+
+/**
+ * Does this new value wait for the next start, on a node that runs with `running`? A 'restart' row
+ * always does. A feature's switch ('restart-to-enable') does only when it turns the feature on.
+ */
+export function waitsForRestart(field: Pick<ConfigFieldShape<string>, 'applies'>, value: unknown, running: unknown): boolean {
+  return field.applies === 'restart' || (field.applies === 'restart-to-enable' && value === true && running !== true);
 }

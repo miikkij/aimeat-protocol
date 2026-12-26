@@ -30,6 +30,8 @@
  * @usage
  *   await seedBuiltinExtensions(storage, config, scheduler);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-26 — Who holds a shipped extension is read from extension/shipped.ts, which the operator's
+ *     extension switch asks too.
  *   2026-12-25 — The write says that `system` has no account to hold, so the shipped extensions install
  *     as before (services/account/late-write.ts; security review portion 60).
  *   2026-12-23 — The incident of a held name is looked up among the node's own incidents, all of them
@@ -47,13 +49,9 @@ import { buildExtensionRecordFromManifest } from './extension/manifest.js';
 import { writeExtensionRecord, activateExtension } from './extension/lifecycle.js';
 import { BUILTIN_EXTENSIONS, type BuiltinExtension } from '../data/builtin-extensions/index.js';
 import { logger } from '../utils/logger.js';
-import { localAccountName } from '../utils/gaii.js';
 import { accountsNow } from './account/late-write.js';
-import { isOperatorCaller } from './operator/override.js';
+import { BUILTIN_EXTENSION_OWNER, heldByNode } from './extension/shipped.js';
 import { recordSecurityIncident, hasIncidentFromSource } from './security-incident.js';
-
-/** The owner a shipped extension is recorded under. Not a sign-in account. */
-export const BUILTIN_EXTENSION_OWNER = 'system';
 
 export interface BuiltinSeedResult {
   installed: string[];
@@ -62,16 +60,6 @@ export interface BuiltinSeedResult {
   refused: string[];
   /** Shipped names another account holds: left as they are, and reported to the operator. */
   held: string[];
-}
-
-/**
- * Is a record under a shipped name the node's own? `system` (or a `system@` seeder identity), or an
- * operator's account: an operator who installed or redeployed a built-in by hand keeps it (rule 2).
- */
-async function heldByNode(storage: Storage, config: AimeatConfig, installedBy: string): Promise<boolean> {
-  if (installedBy === BUILTIN_EXTENSION_OWNER || installedBy.startsWith(`${BUILTIN_EXTENSION_OWNER}@`)) return true;
-  const owner = localAccountName(installedBy);
-  return isOperatorCaller(storage, { sub: `${owner}@${config.nodeId}`, owner, roles: ['owner'], scopes: [] });
 }
 
 /** One incident per account found holding a shipped extension name; a later start opens none. */

@@ -7,6 +7,7 @@
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
  *   2026-12-26 -- The incident of the rows an earlier account of a name left (Jouni, 2026-12-26).
+ *   2026-12-26 -- A feature turned off is off at once, and on at the next start (security review portion U8).
  *   2026-12-25 -- The incident of account names in other people's older records (security review portion 59).
  *   2026-12-25 -- A change of an approved incoming webhook waits for the operator (security review, decisions
  *     of portions 53 and 54).
@@ -214,7 +215,8 @@ read the inventory and tell the operator which connected programs are not on the
 they stop working at their next renewal) · \`aimeat_admin_config\` (every node setting, as the admin Config page shows it; pass
 \`section\` such as ai or auth, or \`q\`, because the whole list is over four hundred) ·
 \`aimeat_admin_config_set\` (change settings, \`changes: [{ path, value }]\`, through the same checks as
-the Config page; a setting marked \`appliesAt: "restart"\` takes effect when the node next starts, so
+the Config page; a setting marked \`appliesAt: "restart"\` takes effect when the node next starts, and one
+marked \`"restart-to-enable"\` turns a feature off at once and on when the node next starts, so
 say that; a secret is set on its \`set_path\` and never read back; a setting the node's host sealed is
 refused) · \`aimeat_admin_mint\` (mint morsels — irreversible ledger credit, daily cap enforced; it adds
 pacing nobody earned, so use it sparingly).

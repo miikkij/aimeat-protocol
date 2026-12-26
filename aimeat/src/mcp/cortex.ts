@@ -11,6 +11,8 @@
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
  *   2026-12-26 — `used_by` names the apps the app list shows the caller (security review portion 63, CB1).
+ *   2026-12-26 — aimeat_cortex_install gives no upload address while the operator has cortex turned off
+ *     (security review portion U8).
  *   2026-12-20 — aimeat_cortex_delete takes `force` and passes it to deleteCortex, which refuses
  *     CORTEX_IN_USE while published apps load the cortex.
  *   2026-12-19 — The upload address of an operator's agent takes a library for the node's shelf
@@ -71,6 +73,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { cortexUploadOffer } from '../services/cortex/upload-offer.js';
+import { featureOff } from '../services/feature-switch/switch.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
 import {
     installCortex, activateCortex, deactivateCortex, deleteCortex,
@@ -235,6 +238,8 @@ export function registerCortexTools(
 
             // --- UPLOAD MODE: no manifest, the presigned offer POST /v1/cortex answers for mode presigned ---
             if (!manifest) {
+                const off = featureOff(config, 'cortex');
+                if (off) return { content: [{ type: 'text' as const, text: refusalText(off) }], isError: true };
                 return { content: [{ type: 'text' as const, text: JSON.stringify(await cortexUploadOffer(config, agentGaii, undefined, (await resolveOperatorAgentName(storage, agentGaii, scopes)) !== null)) }] };
             }
 

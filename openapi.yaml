@@ -12256,6 +12256,7 @@ components:
         Feature is disabled on this node. A route behind a feature flag the operator switched off
         answers this rather than 404, and `error.details.setting` names the setting that switches it
         (for example AIMEAT_CORTEX_ENABLED), with `error.details.feature` saying what the feature is.
+        The switch is read on every request, so a feature turned off answers this from the next one.
       content:
         application/json:
           schema:
@@ -16890,8 +16891,8 @@ paths:
         hold its connection and do no work; they are not in `agents`. Since 2026-12-21.
 
         `tunnel_enabled` says whether this node takes connectors at all. It is the operator's
-        `connect_tunnel.enabled` (`AIMEAT_CONNECT_TUNNEL_ENABLED`), read when the node starts. When it
-        is false, a connector's tunnel upgrade is refused and no connector is ever listed, so a client
+        `connect_tunnel.enabled` (`AIMEAT_CONNECT_TUNNEL_ENABLED`): turning it off takes effect at once,
+        and turning it on when the node next starts. When it is false, a connector's tunnel upgrade is refused and no connector is ever listed, so a client
         asks the operator to turn it on and restart the node instead of showing the install commands.
 
         For the account holder and their own agents holding `memory:read`. An app grant and an
@@ -16914,7 +16915,7 @@ paths:
                         type: object
                         properties:
                           online: { type: integer, description: How many are connected right now }
-                          tunnel_enabled: { type: boolean, description: 'Whether this node takes connectors at all (connect_tunnel.enabled, read at start)' }
+                          tunnel_enabled: { type: boolean, description: 'Whether this node takes connectors at all (connect_tunnel.enabled; off at once, on at the next start)' }
                           connectors:
                             type: array
                             items:
@@ -50730,6 +50731,20 @@ paths:
         starts. PUT stores such a value and it takes effect at the next start; until then `value` is
         the running value and the field has `restartPending: true`.
 
+        A field has `appliesAt: "restart-to-enable"` when it switches a feature: extensions, cortex
+        libraries, packages, portfolios, personal nodes and the connector tunnel. `false` is in use
+        from the next request, on every path: REST, MCP tools, uploads, schedules and workflow steps
+        are refused `503 FEATURE_DISABLED` with the setting's name. `true` is stored and takes effect
+        at the next start, and until then the field has `restartPending: true`. While extensions are
+        off, the extensions the node ships keep running; while cortex is off, an active library's
+        files, prompts and ontology are still served.
+
+        `realtime.enabled`, `cross_federation.enabled`, `eudiw.ftn_enabled` and `site.lb_enabled` have
+        no mark: a change is in use at once, on and off. On a node that started with one of them off,
+        the part built at start waits for the next start: the WebSocket of the rooms, the background
+        rounds of cross-federation, the bank sign-in client, and the portal sync. The field's
+        `description` says so.
+
         Every AIMEAT_* setting the node reads has a field here (the check `check:config-coverage`
         holds that). A secret shows only whether it is set, as `<path>_configured`; when the operator
         may set it, the entry has `set_path`, the path PUT takes for it. The value is never sent
@@ -50775,7 +50790,9 @@ paths:
         Each change is checked, stored in the node's database and then applied to the running node;
         it takes effect on the next request, the rate limits and the log level included. A field
         GET marks `appliesAt: "restart"` is stored and takes effect at the next start: its entry in
-        `applied` has `applies: "restart"`, and `note` names it. A secret is set on the
+        `applied` has `applies: "restart"`, and `note` names it. A field GET marks
+        `appliesAt: "restart-to-enable"` does the same when it is turned on; turned off, it takes
+        effect at once and its entry has no `applies`. A secret is set on the
         `set_path` GET names, and is answered as `{ configured }`. The MCP tool
         aimeat_admin_config_set calls the same function. The request is NOT atomic
         across changes: a change that passes is applied even when another one in the same request is
@@ -111637,7 +111654,7 @@ paths:
       operationId: postAdminConsulImport
       tags: [Federation, Admin]
       summary: Pull config from Consul KV and apply
-      description: Operator-only (requireRole('operator')). Loads all Consul KV values, applies them to the runtime config, and persists to the database when supported. A setting GET /v1/admin/config marks `appliesAt "restart"` is stored and takes effect at the next start; the answer names those in `at_restart`, and the running value stays until then. The operator's agent on operator:admin imports what the operator imports. The values are held to the checks of PUT /v1/admin/config, and the import writes the same operator trail (`config.set` with `source "consul"`). A value those checks refuse is left out, named in `held_back` or `not_accepted`, and the rest is imported.
+      description: Operator-only (requireRole('operator')). Loads all Consul KV values, applies them to the runtime config, and persists to the database when supported. A setting GET /v1/admin/config marks `appliesAt "restart"`, or `appliesAt "restart-to-enable"` when it is turned on, is stored and takes effect at the next start; the answer names those in `at_restart`, and the running value stays until then. The operator's agent on operator:admin imports what the operator imports. The values are held to the checks of PUT /v1/admin/config, and the import writes the same operator trail (`config.set` with `source "consul"`). A value those checks refuse is left out, named in `held_back` or `not_accepted`, and the rest is imported.
       security:
         - BearerAuth: []
       responses:
@@ -122866,7 +122883,8 @@ paths:
       description: >-
         Runs the site sync that otherwise runs on a timer: the portal template and the portal memory
         keys are pushed to the configured origin. The response says how much moved. Registered only
-        on a node with the site load balancer configured. Operator only.
+        on a node with the site load balancer configured; 404 on another, and once
+        `site.lb_enabled` is turned off. Operator only.
       tags: [Admin]
       security:
         - BearerAuth: []

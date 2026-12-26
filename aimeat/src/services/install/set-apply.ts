@@ -35,6 +35,8 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-26 — No set is planned or applied while the operator has packages turned off
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — The plan's expects check asks for the set's owner, as the install does (package-expects.ts).
  *   2026-12-25 — reach() gives the pull the owner's account: a set's pulls run before the set makes its
  *     owner, so a name with no account there stays allowed (security review portion 60).
@@ -123,6 +125,7 @@
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 4).
  */
 import type { AimeatConfig } from '../../config.js';
+import { featureOff } from '../feature-switch/switch.js';
 import type { Storage, PackageRecord, PackageComponent, InstalledComponent, PackageInstanceRecord } from '../../storage/interface.js';
 import type { Scheduler } from '../scheduler.js';
 import type { PeerInfo } from '../federation.js';
@@ -548,6 +551,8 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
 /** Apply (or with dryRun, plan) an install set. The caller has already been checked as the operator. */
 export async function applyInstallSet(deps: ApplyDeps, input: ApplyInput): Promise<ApplyResult> {
     const { storage, config } = deps;
+    const off = featureOff(config, 'packages');
+    if (off) return { ok: false, status: off.status, code: off.code, message: off.message };
     // The plan first, for a real apply too: a real prepare links the repository as an active peer and
     // stores the pulled copies, and it used to do that before the refusals it then returned
     // (NOT_A_BUNDLE, CANNOT_APPLY and the rest said "nothing was created"; secaudit 2026-10-10, I17).

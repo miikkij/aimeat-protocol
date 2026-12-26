@@ -9,6 +9,8 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-26 — A switched feature is mounted with flagged.mountSwitch(), which reads the switch on every
+ *     request (flagged-mount.ts; security review portion U8).
  *   2026-12-25 — knownGates (middleware/known-gates.ts) on the addresses that name an organism or an
  *     agent, before the routers (consumer accounts phase 1, row 7).
  *   2026-12-26 — extensionPermissionsRouter: what extensions may use of a person's data.
@@ -274,7 +276,7 @@ import { buildOidcProviders } from '../services/oidc-providers.js';
 import { knowledgeRouter } from '../routes/knowledge.js';
 import { siteRouter } from '../routes/site.js';
 import { mountRealtime } from './realtime-mount.js';
-import { flaggedMounts } from './flagged-mount.js';
+import { flaggedMounts, installedLibraryRequest, shippedExtensionRequest } from './flagged-mount.js';
 import { sseRouter } from '../routes/sse.js';
 import { presenceRouter } from '../routes/presence.js';
 import { adminFeaturesRouter } from '../routes/admin/features.js';
@@ -373,6 +375,7 @@ import { createMyDataReceiptService } from '../services/mydata-receipt.js';
 import { createEmailService } from '../services/email.js';
 import { SiteService, registerNodeSiteService } from '../services/site.js';
 import { startSiteSyncJob, triggerSiteSync } from '../services/site-sync.js';
+import { featureOff } from '../services/feature-switch/switch.js';
 import { createGenesisPeeringService } from '../services/genesis/peering.js';
 import { startBackgroundJobs } from './background-jobs.js';
 import { initProcessBuffers } from './process-buffers.js';
@@ -620,7 +623,7 @@ export async function mountRoutes(
   app.use(librarianRouter(config, storage));  // Tier-1 fan-across full-text retrieval
   app.use(discoverRouter(config, storage));   // Master directory — unified cross-domain discovery
   app.use(livingRouter(config, storage));     // Living Documents — AI template author
-  flagged.mount({ on: config.calibratorEnabled, setting: 'AIMEAT_CALIBRATOR_ENABLED', feature: 'the prompt calibrator',
+  flagged.mount({ on: () => config.calibratorEnabled, setting: () => 'AIMEAT_CALIBRATOR_ENABLED', feature: 'the prompt calibrator',
     paths: ['/v1/calibrator'] }, () => calibratorRouter(config, storage));
   mountAiRouters(app, config, storage);          // openrouter, ai, ai-policy, ai-providers (routes-loader-ai.ts)
   // The same key and the same budget, with a handle instead of a held request: a model call that
@@ -709,9 +712,10 @@ export async function mountRoutes(
   // Site LB sync — manual trigger endpoint + background job. Not a flagged mount: off, the route
   // answers 404, and test/api-full.ts asserts exactly that, so it keeps its bare `if`.
   if (config.siteLbEnabled && config.siteLbOriginUrl) {
-    app.post('/v1/admin/site/sync', requireAuth(), requireOperator(storage), async (_req, res) => {
+    app.post('/v1/admin/site/sync', requireAuth(), requireOperator(storage), async (_req, res, next) => {
       try {
         const result = await triggerSiteSync(config, storage, siteService);
+        if (!result) { next(); return; } // turned off since the start: 404, as above
         res.json(success(config.nodeId, { synced: true, template_updated: result.templateUpdated, memory_keys_synced: result.memoryKeysSynced }));
       } catch (err) {
         res.status(502).json(error(config.nodeId, 'SYNC_FAILED', err instanceof Error ? err.message : 'Sync failed'));
@@ -719,8 +723,7 @@ export async function mountRoutes(
     });
     startSiteSyncJob(config, storage, siteService);
   }
-  flagged.mount({ on: config.portfolioEnabled, setting: 'AIMEAT_PORTFOLIO', feature: 'portfolios',
-    paths: ['/v1/portfolio'] }, () => portfolioRouter(config, storage));
+  flagged.mountSwitch('portfolio', ['/v1/portfolio'], () => portfolioRouter(config, storage));
 
   // The KOTI (home) routes — the remake's onboarding path. Additive: mounted beside the profile
   // routes, which are untouched, and a person moves between the two with a switch.
@@ -825,28 +828,23 @@ export async function mountRoutes(
   app.use(appProductsRouter(config, storage));
   app.use(appsRouter(config, storage, peers));
   app.use(appStoreRouter(config, storage));
-  // Node Extensions (Sandboxed)
-  flagged.mount({ on: config.extensionsEnabled, setting: 'AIMEAT_EXTENSIONS_ENABLED', feature: 'node extensions',
-    paths: ['/v1/extensions', '/v1/ext', '/v1/ext-hash'] }, () => {
-    logger.info('Extension system enabled');
-    return extensionsRouter(config, storage, scheduler, emailService);
-  });
+  // Node Extensions (Sandboxed). The ones the node ships answer while the switch is off.
+  flagged.mountSwitch('extensions', ['/v1/extensions', '/v1/ext', '/v1/ext-hash'],
+    () => extensionsRouter(config, storage, scheduler, emailService), shippedExtensionRequest);
+  if (!featureOff(config, 'extensions')) logger.info('Extension system enabled');
 
-  // Cortex Extensions (Manifest-based)
-  flagged.mount({ on: config.cortexEnabled, setting: 'AIMEAT_CORTEX_ENABLED', feature: 'cortex extensions',
-    paths: ['/v1/cortex'] }, () => {
-    logger.info('Cortex extension system enabled');
-    return cortexRouter(config, storage);
-  });
+  // Cortex Extensions (Manifest-based). An installed library is served while the switch is off.
+  flagged.mountSwitch('cortex', ['/v1/cortex'], () => cortexRouter(config, storage), installedLibraryRequest);
+  if (!featureOff(config, 'cortex')) logger.info('Cortex extension system enabled');
 
   // Packages, Instances & Templates. peers: the import route checks a signature on an uploaded ZIP
   // against the key of the node that signed it, when that node is a peer this one knows.
-  flagged.mount({ on: config.packagesEnabled, setting: 'AIMEAT_PACKAGES_ENABLED', feature: 'packages',
-    paths: ['/v1/packages', '/v1/instances', '/v1/install-sets', '/v1/package-install-requests', '/v1/package-catalogue'] },
+  flagged.mountSwitch('packages', ['/v1/packages', '/v1/instances', '/v1/install-sets', '/v1/set-installs',
+    '/v1/package-install-requests', '/v1/package-catalogue', '/v1/package-distribution'],
   // The catalogue first: packagesRouter's /v1/packages/:groupId would take "catalogue" for a group id.
   () => [packageCatalogueRouter(config, storage, peers), packageDistributionRouter(config, storage, peers), packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
-  flagged.mount({ on: config.packagesEnabled && config.templatesEnabled,
-    setting: config.packagesEnabled ? 'AIMEAT_TEMPLATES_ENABLED' : 'AIMEAT_PACKAGES_ENABLED', feature: 'package templates',
+  flagged.mount({ on: () => config.packagesEnabled && config.templatesEnabled,
+    setting: () => (config.packagesEnabled ? 'AIMEAT_TEMPLATES_ENABLED' : 'AIMEAT_PACKAGES_ENABLED'), feature: 'package templates',
     paths: ['/v1/templates'] }, () => templatesRouter(config, storage));
 
   // Capability Layer
@@ -910,12 +908,10 @@ export async function mountRoutes(
   app.use(connectInstallRouter(config));
 
   // Connector forward tunnel — operator-only stats route (WS upgrade is in index.ts)
-  flagged.mount({ on: config.connectTunnelEnabled, setting: 'AIMEAT_CONNECT_TUNNEL_ENABLED', feature: 'the connector tunnel',
-    paths: ['/v1/connect/tunnel'] }, () => connectTunnelRouter(config, storage));
+  flagged.mountSwitch('connectTunnel', ['/v1/connect/tunnel'], () => connectTunnelRouter(config, storage));
 
   // Personal node management routes
-  flagged.mount({ on: config.personalNodesEnabled, setting: 'AIMEAT_PERSONAL_NODES_ENABLED', feature: 'personal nodes',
-    paths: ['/v1/personal'] }, () => personalRouter(config, storage, tunnelManager, mailboxNotificationService));
+  flagged.mountSwitch('personalNodes', ['/v1/personal'], () => personalRouter(config, storage, tunnelManager, mailboxNotificationService));
 
   // A switched-off feature's paths answer 503 FEATURE_DISABLED, registered after every other router
   // so that only what would have been a 404 under those paths changes (flagged-mount.ts).

@@ -22,6 +22,8 @@
  * @structure packageAccountSellableResolver()
  * @usage registerSellableResolver(packageAccountSellableResolver());
  * @version-history
+ *   2026-12-26 — Not sold while the operator has packages turned off: the buyer could not install it here
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   v1.1.0 — 2026-12-22 — A purchase paid with a test payment is marked, the test money rail completes no
  *     purchase from an author with a live key, and a stored key that cannot be opened counts as none
@@ -36,6 +38,7 @@ import { readPsp } from '../../../commerce/psp-record.js';
 import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { isTestPayment, testRailRefusal } from '../../../commerce/seller-money-mode.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import { ANONYMOUS_ACCOUNT } from '../../../auth/anonymous-principal.js';
 import {
     NS_PACKAGE_ACCOUNT_SALES, saleKey, parseSale, readAccountSale, currentPrice, activePurchase,
@@ -48,6 +51,8 @@ export function packageAccountSellableResolver(): SellableResolver {
     return {
         kind: PACKAGE_ACCOUNT_KIND,
         async resolve(storage, config, ref, buyerOwner): Promise<Sellable> {
+            const off = featureOff(config, 'packages');
+            if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
             const groupId = ref.app ?? '';
             if (!groupId) throw new CommerceError('INVALID_ITEM', 400, 'A package-account line names app: the package group id.');
             if ((ref.quantity ?? 1) > 1) throw new CommerceError('INVALID_ITEM', 400, 'A package is bought once per account; the quantity is 1.');

@@ -27,6 +27,8 @@
  *   2026-12-26 — aimeat_package_status_set says whether the caller is an operator, who puts back a version
  *     an operator withdrew (security review portion 63, decision U4-3). aimeat_package_withdraw says the
  *     same, so an operator's agent withdraws a bad version as the route already lets it.
+ *   2026-12-26 — aimeat_package_check_updates is refused while the operator has packages turned off
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-23 — aimeat_package_get names the places an install makes in the language of the owner's
  *     account, as GET /v1/packages/:groupId does.
  *   2026-12-17 — aimeat_package_offer get asks isOfferAuthor, as the REST read does (secaudit portion 28, F-88fbe66a7a).
@@ -121,6 +123,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
 import type { AimeatConfig } from '../config.js';
+import { featureOff } from '../services/feature-switch/switch.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -646,6 +649,8 @@ export function registerPackageTools(
     // What POST /v1/instances/check-updates does, for this owner's installs.
     mcp.registerTool('aimeat_package_check_updates', { description: descriptionFor('aimeat_package_check_updates'), inputSchema: zodShapeFor('aimeat_package_check_updates'),
         annotations: annotationsFor('aimeat_package_check_updates') }, async () => {
+            const off = featureOff(config, 'packages');
+            if (off) return { ...toolError(off.code, off.message) };
             // With federation off, the default repository and the repository an install set named are
             // still sources (install-set-trust.ts), the same test the daily package-upstream-check makes.
             if (!(await hasPackageSource(storage, config))) {

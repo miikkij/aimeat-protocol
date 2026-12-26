@@ -24,6 +24,8 @@
  *   const out = await importParsedPackage({ storage, config }, caller, { parsed, via: 'zip' });
  * @version-history
  *   2026-12-26 — An extension keeps an ODPS address its stored version or a verified export has (package-validate.ts).
+ *   2026-12-26 — Refused while the operator has packages turned off
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-25 — An imported or pulled package is stored only while the account it is for stands, 410
  *     ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-21 — The count and the total size are checkCeilings, the ceilings create asks: an import or
@@ -52,6 +54,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
+import { featureOff } from '../../feature-switch/switch.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../../storage/interface.js';
 import type { ParsedPackage } from './package-zip.js';
 import type { PeerInfo } from '../../federation.js';
@@ -136,6 +139,8 @@ export async function importParsedPackage(
     input: PackageImportInput,
 ): Promise<PackageWriteResult> {
     const { storage, config } = deps;
+    const off = featureOff(config, 'packages');
+    if (off) return off;
     const { parsed } = input;
     const owner = caller.owner;
     const accounts = caller.accounts ?? await accountsNow(storage, owner);

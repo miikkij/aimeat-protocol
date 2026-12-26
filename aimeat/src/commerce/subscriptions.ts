@@ -44,6 +44,8 @@
  *   runSubscriptionRenewals · renewalPossible · allowRaisedPrice
  * @version-history
  *   2026-12-26 — A renewal's income is written in the renewal's own transaction (security review portion U3).
+ *   2026-12-26 — An extension's plan is neither sold nor renewed while the operator has extensions turned
+ *     off, as with an extension its owner switched off (services/extension/shipped.ts; U8).
  *   2026-12-25 — A renewal charged while the seller's account was erased gives no period and books nothing
  *     under the erased name: its charge goes back, or the operator is told.
  *   2026-12-25 — A plan is bought by every address of its extension (services/component/address.ts) and kept
@@ -126,6 +128,7 @@ import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { notify, type NotifyInput } from '../services/notify.js';
 import { emitChange } from '../services/event-bus.js';
 import { logger } from '../utils/logger.js';
+import { extensionOff } from '../services/extension/shipped.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { priceRose, askBuyerForPrice, type SubscriptionPriceQuestion } from './subscription-price-ask.js';
 
@@ -221,9 +224,10 @@ export interface SubscriptionSource {
 
 /** An extension's plan, sold by the extension's installer (the source this file began with). */
 const extensionSource: SubscriptionSource = {
-  async offer(storage, _config, sub) {
+  async offer(storage, config, sub) {
     const plan = await readPlan(storage, sub.ext, sub.plan);
     const ext = await storage.getExtension(sub.ext);
+    if (ext && await extensionOff(storage, config, ext)) return null;
     // An extension of the same name that another account installed since is not what the buyer subscribed to.
     return plan && ext && ext.status === 'active' && isSameAccount(ext.installedBy, sub.seller_ghii) ? { plan, sellerOwner: ext.installedBy } : null;
   },
@@ -312,6 +316,8 @@ export function subscriptionSellableResolver(): SellableResolver {
       requireOneUnit(ref, 'A subscription is bought one period at a time.');
       const ext = await findExtension(storage, asked, buyerOwner);
       if (!ext || ext.status !== 'active') throw new CommerceError('EXT_NOT_FOUND', 404, `Extension "${asked}" is not installed/active`);
+      const off = await extensionOff(storage, config, ext);
+      if (off) throw new CommerceError(off.code, off.status, off.message, off.details);
       // The plan is read, and the subscription kept, under the stored name: what the extension's runs read.
       const extName = ext.name;
       // An app the operator hid opens no new sale, and the plan of the extension that serves it is one

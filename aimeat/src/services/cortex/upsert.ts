@@ -18,6 +18,8 @@
  *     (dropUndeclaredLibs; F-77c7bfbc48, decision 13). The update branch runs one redeploy of a name at a
  *     time (redeployOneAtATime: serialByKey and a held lease) on the record read under it, so two at once
  *     no longer leave an activation recorded nowhere (F-22b07aeafc). Security review portion 71.
+ *   2026-12-26 — Refused FEATURE_DISABLED while the operator has cortex turned off, on any path
+ *     (services/feature-switch/switch.ts; security review portion U8).
  *   2026-12-26 — One it creates carries the mark cortex.private_parts gives (services/cortex/parts.ts), and
  *     is placed once more when another install took its plain name meanwhile (create-placed.ts).
  *   2026-12-25 — A redeploy makes the parts at the visibility the stored record says (services/cortex/parts.ts).
@@ -118,6 +120,7 @@ import {
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
 import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
+import { featureOff } from '../feature-switch/switch.js';
 
 /** What an upsert did. `record` carries what the answer and lib_urls are built from. */
 export type CortexUpsertResult =
@@ -162,6 +165,8 @@ export async function upsertCortex(
 ): Promise<CortexOutcome<CortexUpsertResult>> {
   const { storage, config } = deps;
   const { manifest, libs } = input;
+  const off = featureOff(config, 'cortex');
+  if (off) return upsertRefusal(off.status, off.code, off.message, off.details);
   const accounts = input.accounts ?? await accountsNow(storage, caller.ownerName);
 
   if (!manifest || typeof manifest !== 'string') {

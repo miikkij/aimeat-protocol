@@ -9,6 +9,7 @@
  * @structure startFederationRounds({ storage, config, peers })
  * @usage startFederationRounds({ storage, config, peers });   // service-init.ts, after the peers are loaded
  * @version-history
+ *   2026-12-26 — The directory book stops at once when cross-federation is turned off (portion U8, F-1effbe60ec).
  *   v1.0.0 — 2026-12-26 — Initial: moved from service-init.ts, and the network round no longer waits for
  *     AIMEAT_CROSS_FEDERATION_ENABLED (security review portion 77, F-9f8e7a3a69).
  */
@@ -42,6 +43,7 @@ export function startFederationRounds(deps: { storage: Storage; config: AimeatCo
     const isPrimary = !config.genesisUrl;
     // One process per round, as every sweep below (services/process-lease.ts claimSweepTick).
     const tick = claimedSweep(storage, config, 'federation-book', BOOK_INTERVAL_MS, () => {
+      if (config.crossFederationEnabled === false) return; // turned off while the node runs
       if (isPrimary) {
         assembleBook(config, storage, peers).catch(err => logger.warn('Federation directory assembly failed', { error: String(err) }));
       } else {
