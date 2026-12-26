@@ -13,6 +13,7 @@
  * @structure PHASER_MENUS_LEVELS_SKILL · PHASER_AUDIO_JUICE_SKILL
  * @usage import { PHASER_MENUS_LEVELS_SKILL, PHASER_AUDIO_JUICE_SKILL } from './builtin-skills-games.menus-audio.js';
  * @version-history
+ *   v1.1.4 -- 2026-12-27 -- aimeat-phaser-menus-levels: the level editor follows the player who is signed in.
  *   v1.1.3 -- 2026-12-23 -- aimeat-phaser-menus-levels: the pause menu's and the editor's own words follow the page's language.
  *   v1.1.2 -- 2026-12-19 -- aimeat-phaser-menus-levels names the level's five events, with 'jump'
  *     (level.js v1.2.0): the skill showed 'coin', 'die' and 'goal' in examples and listed none.
@@ -223,6 +224,9 @@ saves goes into that store's own record under \`levelSet\`, an ARRAY of
 \`\`\`js
 store.get().levelSet   // [{ id, name, rows: ['#####', …], updated }, …]
 \`\`\`
+
+When another account signs in on the page, the editor shows that account's levels and puts the
+painting of the one before aside until that account is back. A guest who signs in keeps the painting.
 
 Given a plain \`{ load, save }\` pair instead, the app picks the key and the right shape for
 authored content is ONE key per game (say \`<app>.levels\`) holding the whole array. Levels the

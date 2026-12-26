@@ -10,6 +10,7 @@
  * @structure PHASER_WORLD_SKILL · PHASER_STORY_SKILL
  * @usage import { PHASER_WORLD_SKILL, PHASER_STORY_SKILL } from './builtin-skills-games.world.js';
  * @version-history
+ *   v1.1.2 — 2026-12-27 — aimeat-phaser-story: the status and the trophies follow the player who is signed in.
  *   v1.1.1 — 2026-12-23 — The designer panels, the skip hint, the quest log and a boss phase follow the page's language.
  *   v1.1.0 — 2026-09-19 — The content audit of 2026-09-19: the follower list named six of the
  *     eight presets that carry a follow family, so two were unreachable by a reader who trusted
@@ -260,6 +261,11 @@ AIMEAT.phaser.trophyRoom(this, ach, { title: 'Trophies' });   // closes on actio
 A met condition unlocks once, slides a ribbon in at the top and is written to the store's
 \`achievements\` section; \`board: true\` also posts the stat to the leaderboard. A secret
 trophy lists as ??? until it is won. \`ach.progress(id)\` gives \`{ value, target, done }\`.
+
+**When another account signs in on the page**, the status and the trophies drop the player before
+and read the new one's from the store; a guest who signs in keeps the run. The bars go back to the
+values the spec gave. Items and quests the game sets in code after \`status()\` are set again in
+\`store.onPlayerChange\` (\`node:aimeat-phaser-saves\`).
 
 ## Music with no files: chiptune(bus, spec)
 

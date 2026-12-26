@@ -13,6 +13,7 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.4.2 -- 2026-12-27 -- aimeat-phaser-saves: store.onPlayerChange (phaser save.js 1.5.0).
  *   v1.4.1 -- 2026-12-26 -- aimeat-phaser-controls-hud: the node names the sender of a packet, and the
  *     example compares it with link.host() before it applies the host's snapshot.
  *   v1.4.0 -- 2026-12-24 -- aimeat-phaser-saves: the store follows the account by itself (phaser save.js
@@ -145,6 +146,9 @@ progress not yet written aside for the player who made it, takes the new player'
 \`onChange\`. One player's progress is never written to another's file, and what was put aside goes
 to the node the next time its player is here. **Draw the menu and the level list again in
 \`onChange\`**, because they still show the player before; the running score starts from zero.
+\`onPlayerChange((now, left) => { })\` says that the player changed, before the new file is read
+(an account name each, \`''\` for a guest): drop there what the game holds of the player who left,
+and give the next one the items a new run starts with.
 
 ### The version gate
 
