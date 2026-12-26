@@ -9,6 +9,8 @@
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
  *   (both in services/portfolio/config.ts, re-exported here)
  * @version-history
+ *   2026-12-26 — GET /v1/portfolio/data/:username says the same for a page switched off and for an account
+ *     that does not exist.
  *   2026-12-26 — Security review portion 64. GET /v1/portfolio/catalog gives an ecosystem app and a visitor
  *     from another node an empty list. PUT /v1/portfolio/upload counts a raw body while it is read.
  *   2026-12-26 — A page that does not fit in the account's file quota answers 413 QUOTA_EXCEEDED.
@@ -466,11 +468,8 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     const username = req.params.username as string;
     const resolved = await resolvePublishedPortfolio(storage, username);
     if (!resolved.ok) {
-      const messages: Record<string, string> = {
-        user_not_found: `User "${username}" not found`,
-        not_enabled: 'Portfolio not enabled for this user',
-      };
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', messages[resolved.reason]));
+      // One answer for a page switched off and for no such account: whether it was made is its owner's.
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No portfolio is open at "${username}"`));
       return;
     }
 
