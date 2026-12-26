@@ -8,10 +8,12 @@
  *   takes a time that grows with the page, also when a quote never closes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/page-tag-names-in-text.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A served copy of such a page, published again, comes back as its source.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 77).
  */
 import { describe, expect, it } from 'vitest';
 import { applyServeMarks, type ServeMarksSpec } from '../../src/services/app/serve-marks.js';
+import { stripServedMarks } from '../../src/services/app/serve-marks-strip.js';
 import { FRAME_SUPPORT_MARK, withFrameShim } from '../../src/utils/app-frame-assets.js';
 import { applyAppHeadMeta, type AppHeadSpec } from '../../src/utils/app-head-meta.js';
 import { findDocumentElement } from '../../src/utils/html-document-element.js';
@@ -60,6 +62,34 @@ describe.each(NAMES)('a page that names <%s> in an attribute value', (name) => {
     const served = serve(page, { reviewedBy: 'Alice Baker', badge: true, discovery: DISCOVERY });
     expect(served).toContain('content="Alice Baker"></head><body>');
     expect(served.indexOf('id="aimeat-app-badge"')).toBeGreaterThan(served.indexOf('<p>x</p>'));  });
+});
+
+describe('a served copy that is published again', () => {
+  const marks: ServeMarksSpec = { reviewedBy: 'Alice Baker', badge: true, discovery: DISCOVERY, appBody: { name: 'Embed maker', description: 'Makes embeds.', lang: 'en' } };
+  const back = (page: string): string => stripServedMarks(Buffer.from(serve(page, marks), 'utf-8')).data.toString('utf-8');
+
+  it('is stored without the marks, whatever tag a value of the page names', () => {
+    for (const name of NAMES) {
+      const field = `<input placeholder="<${name} src=…>" title='</body>'>`;
+      for (const page of [doc(`<meta name="description" content="Turns a link into an <${name}>.">`, ''), doc('<title>t</title>', field)]) {
+        expect(serve(page, marks)).toContain('id="aimeat-app-badge"');
+        expect([name, back(page)]).toEqual([name, page]);
+      }
+    }
+  });
+
+  it('and with a comment that a browser closes early', () => {
+    for (const comment of ['<!-->', '<!--->', '<!-- a --!>']) expect([comment, back(doc(comment, comment))]).toEqual([comment, doc(comment, comment)]);
+  });
+
+  it('kept: a marker the page writes in a script, a comment or a textarea stays', () => {
+    const text = '<div id="aimeat-app-badge">x</div>';
+    for (const own of [`<script>var a='${text}'</script>`, `<!-- ${text} -->`, `<textarea>${text}</textarea>`]) {
+      const page = doc('<title>t</title>', own);
+      expect(stripServedMarks(Buffer.from(page)).removed).toEqual([]);
+      expect(back(page)).toBe(page);
+    }
+  });
 });
 
 describe('the script of a page with no </body> of its own', () => {

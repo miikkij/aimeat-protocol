@@ -12,6 +12,7 @@
  *   to the guest object and left out of the prompt fails this file.
  * @usage pnpm exec vitest run test/unit/build-extension-prompt.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The limits of ctx.calendar.occurrences are the ones the host call enforces.
  *   v1.1.0 — 2026-12-25 — Every example error has a code, and the statuses the prompt names are scriptRefusal's.
  *   v1.0.0 — 2026-09-13 — Initial: the ctx table checked against the guest ctx, the public default of
  *     ctx.memory.set, the capability map per road, and the throw rule for a failed precondition.
@@ -19,6 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildExtensionPrompt } from '../../src/services/builder/extension-prompt.js';
 import { executeExtensionAction } from '../../src/services/extension/runtime.js';
+import { CALENDAR_HOST_LIMITS } from '../../src/services/extension/internal/calendar.js';
 import { scriptRefusal } from '../../src/services/extension-access/script-refusal.js';
 import type { ExtensionCtx } from '../../src/services/extension/runtime.js';
 import type { AimeatConfig } from '../../src/config.js';
@@ -59,6 +61,12 @@ function linesAbout(member: string): string {
 }
 
 describe('buildExtensionPrompt: the ctx table matches the sandbox', () => {
+    it('names every limit of one ctx.calendar.occurrences call, the time limit included', () => {
+        const row = body.split('\n').find(l => l.startsWith('| `ctx.calendar.occurrences(')) ?? '';
+        const { events, occurrences, expandMs } = CALENDAR_HOST_LIMITS;
+        expect(row).toContain(`At most ${events} event series, ${occurrences} occurrences and ${expandMs / 1000} seconds`);
+    });
+
     it('names every member of the ctx a script receives, and every method under it', async () => {
         const script = `export default async function (ctx) {
             const nested = {};

@@ -36,6 +36,8 @@
  *   2026-12-26 — A grant for `app:{publisher}/{file}` is compared with the calling app's own reference
  *     (AccessInput.app), so it narrows another publisher's app and never a namesake (security review
  *     portion 76, F-82f08939ef, F-22f28f9f61).
+ *   2026-12-26 — The clean-up of a removed agent's or an erased person's grants removes each one at the
+ *     version it read, so a grant written meanwhile stays (security review portion 77).
  *   2026-12-23 — The call cap counts a call that is being written from the buffer (usage-buffer.ts
  *     readWithWaitingCalls, security review portion 49).
  *   2026-12-22 — removeMcpGrantsForAccount(): the grants other owners wrote for an erased person, their
@@ -377,8 +379,9 @@ async function removeGrantsWhere(storage: Storage, gone: (g: McpGrant) => boolea
     const g = r.value as McpGrant | null;
     return g?.type === 'aimeat:McpGrant' && gone(g);
   };
-  const keys = new Set([...await storage.listMemory(NS_MCP_GRANT), ...await storage.listDeletedMemory(NS_MCP_GRANT)].filter(theirs).map((r) => r.key));
-  return storage.bulkDeleteMemory([...keys].map((key) => ({ ownerGaii: NS_MCP_GRANT, key })));
+  const read = [...await storage.listMemory(NS_MCP_GRANT), ...await storage.listDeletedMemory(NS_MCP_GRANT)].filter(theirs);
+  // At the version read: a grant written since then was not judged here, and it stays.
+  return storage.bulkDeleteMemory(read.map(({ key, version }) => ({ ownerGaii: NS_MCP_GRANT, key, version })));
 }
 
 export type McpAccess =

@@ -16,6 +16,8 @@
  *   import { isKeyShared } from '../services/group-shares.js';
  *   const hit = await isKeyShared(storage, record.ownerGaii, key, accessorGaii);
  * @version-history
+ *   2026-12-26 — A person's notifications (`notif.`) are no longer shared: a new share is refused and one
+ *     made before gives none of them (security review portion 76, decided 2026-12-26).
  *   2026-12-26 — A share covers no key the node keeps for itself, asked of every reserved list when it is
  *     made and again when a key is read through it (security review portion 76, coherence C1).
  *   2026-12-25 — A share is stored only while the account that makes it stands (security review portion 58, C1).
@@ -93,10 +95,11 @@ export function validateSharePattern(pattern: string): { ok: true } | { ok: fals
 }
 
 /**
- * Server-written key spaces an owner may still share: their notifications, and the data space
- * negotiations and transfers of their data packages, are theirs to show to somebody who helps them.
+ * Server-written key spaces an owner may still share: the data space negotiations and transfers of
+ * their data packages are theirs to show to somebody who helps them. Their notifications are not here,
+ * because a notification can quote what another person wrote to them.
  */
-const SHAREABLE_SERVER_PREFIXES: readonly string[] = ['notif.', 'dsp.'];
+const SHAREABLE_SERVER_PREFIXES: readonly string[] = ['dsp.'];
 
 /**
  * May a share carry this key at all? A share made before its key was reserved, or with a pattern wide

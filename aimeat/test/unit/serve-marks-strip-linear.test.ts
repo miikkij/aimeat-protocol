@@ -16,11 +16,15 @@
  *   The golden half: test/fixtures/serve-marks-strip-golden.json holds, for the fixture documents
  *   served with every mark and 4 000 built documents of test/unit/serve-marks-strip-corpus.ts, a hash
  *   of the document, a hash of what the strip made of it and the marks it named, captured from the
- *   strip before its scans changed; they strip exactly as they did. The shipped pages change with the
+ *   strip before its scans changed; they strip exactly as they did, but for 124 malformed documents
+ *   (see v1.1.0 below). The shipped pages change with the
  *   code, so they are held to what the old strip gave on each of them: a raw page comes back unchanged
  *   and a served one as its raw page.
  * @usage cd aimeat && pnpm exec vitest run test/unit/serve-marks-strip-linear.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — 124 of the 4 000 built rows re-captured: the strip splits a page as the serve
+ *     pass does (utils/html-tag-scan.ts scanPage). Each of the 124 documents holds a label opener whose
+ *     quoted value never got its own end, so the tags after it are its value; every other row is as it was.
  *   v1.0.2 — 2026-12-24 — 38 golden rows re-captured for the marks' :focus-visible rules: only the served
  *     document's hash and the marks' sizes changed, and every row's stripped result and mark names were
  *     checked equal to the old golden before it was written.

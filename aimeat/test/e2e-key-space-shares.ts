@@ -20,6 +20,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-key-space-shares
  * @version-history
+ *   2026-12-26 — A share of the owner's notifications is refused, and the owner still reads them.
  *   2026-12-15 — Rule 2b: the owner's GET /v1/shares lists the agent-made share and the share a
  *     stranger tried to revoke, and holds none of the three refused shares.
  *   v1.1.0 — 2026-11-15 — Audit M009, L064: a read:false member reads nothing and sees no incoming
@@ -380,6 +381,19 @@ async function main() {
         });
         assert(r.status === 403, `reserved space must be refused, got ${r.status} ${JSON.stringify(r.body)}`);
         assert(!(await sharesOf(A.ownerToken)).some(s => s.key_pattern === 'openrouter.*'), 'the reserved space was not shared');
+    });
+
+    await test('the owner\'s notifications cannot be shared, and the owner still reads them', async () => {
+        for (const key_pattern of ['notif.**', 'noti**']) {
+            const r = await json(`/v1/groups/${g1}/shares`, {
+                method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` },
+                body: JSON.stringify({ key_pattern }),
+            });
+            assert(r.status === 403 && r.body.error?.code === 'RESERVED_KEY', `${key_pattern} must be refused, got ${r.status} ${JSON.stringify(r.body)}`);
+        }
+        assert(!(await sharesOf(A.ownerToken)).some(s => s.key_pattern.startsWith('noti')), 'no share of the notifications was made');
+        const own = await json('/v1/notifications', { headers: { Authorization: `Bearer ${A.ownerToken}` } });
+        assert(own.status === 200, `the owner reads their own notifications, got ${own.status}`);
     });
 
     await test('a pattern that matches everything is refused', async () => {

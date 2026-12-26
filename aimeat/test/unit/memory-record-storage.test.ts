@@ -10,6 +10,7 @@
  *   cases with two writers at the same moment are proven on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/memory-record-storage.test.ts
  * @version-history
+ *   2026-12-26 — bulkDeleteMemory with the version that was read (security review portion 77).
  *   v1.0.0 — 2026-12-25 — Initial (F-3002f45591, F-a49a7a1ec5, F-84321fcdfc, F-dcd75c545e, F-20a94978d1,
  *     F-410155ff1f, F-bc9dc1a667, and the coherence review's C2 and C8).
  */
@@ -209,6 +210,21 @@ describe.each(names)('memory records: %s', which => {
     await s.setMemory(rec(owner, `${root}.gone`, 'new1', { trackable: true }));
     await s.setMemory(rec(owner, `${root}.gone`, 'new2'));
     expect(await versions(s, owner, `${root}.gone`)).toEqual([[1, 'new1']]);
+  });
+
+  it('a bulk delete that names the version it read leaves a record written since, live or in the bin', async () => {
+    const s = storageOf(which);
+    const owner = someone();
+    for (const key of ['context.same', 'context.written', 'context.binned', 'context.back']) await three(s, owner, key);
+    for (const key of ['context.binned', 'context.back']) await s.deleteMemory(owner, key);
+    const read = [...await s.listMemory(owner), ...await s.listDeletedMemory(owner)].map(r => ({ ownerGaii: owner, key: r.key, version: r.version }));
+    expect(read).toHaveLength(4);
+    for (const key of ['context.written', 'context.back']) await s.setMemory(rec(owner, key, 'new', { trackable: true }));
+    expect(await s.bulkDeleteMemory(read)).toBe(2);
+    expect((await s.listMemory(owner)).map(r => [r.key, r.value]).sort()).toEqual([['context.back', 'new'], ['context.written', 'new']]);
+    expect(await s.listDeletedMemory(owner)).toEqual([]);
+    expect(await versions(s, owner, 'context.same')).toEqual([]);
+    expect((await versions(s, owner, 'context.written')).length, 'its history stays with it').toBeGreaterThan(0);
   });
 
   it('deleteAllMemory takes the kept versions, and up to a time only those of the rows it removes', async () => {

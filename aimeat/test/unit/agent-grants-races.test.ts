@@ -15,6 +15,7 @@
  *   What the clearing takes away is agent-grants-removed.test.ts. Real SQLite store, real services.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-grants-races.test.ts
  * @version-history
+ *   2026-12-26 — A limit written while the clean-up runs stays (security review portion 77).
  *   2026-12-22 — The start step beside another process, and a group the agent had left (security review
  *     portion 31, round 12).
  *   2026-12-22 — The record goes before the entries, not after them: the two cases on the order say so
@@ -36,7 +37,7 @@ import { hashToken } from '../../src/services/owner/session.js';
 import { createCompany } from '../../src/services/company/company-service.js';
 import { allowCompanyPageWriter, companyPageWriteRefusal } from '../../src/services/company/company-page-key.js';
 import { readMscRoles, updateMscRoles } from '../../src/services/app/msc-roles/records.js';
-import { listMcpGrants, putMcpGrant, resolveMcpAccess } from '../../src/services/mcp-client/grants.js';
+import { listMcpGrants, NS_MCP_GRANT, putMcpGrant, removeMcpGrantsForAccount, removeMcpGrantsOfGrantee, resolveMcpAccess } from '../../src/services/mcp-client/grants.js';
 import { answerGroupInvitation, changeGroupMembers, leaveGroupConversation } from '../../src/services/conversation/group-manage.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { NO_STOPS, bindStopState } from '../../src/services/agent/stop-rules.js';
@@ -476,5 +477,48 @@ describe('the order of a removal', () => {
     await removeScout();
     spy.mockRestore();
     expect((await listMcpGrants(storage, ALICE)).map(g => g.tools)).toEqual([['list_issues']]);
+  });
+});
+
+describe('a limit written while its older version is cleaned up', () => {
+  /** Runs `write` once, when the clean-up has read the live limits and those in the bin. */
+  const afterTheRead = (write: () => Promise<unknown>): void => {
+    const real = storage.listDeletedMemory.bind(storage);
+    vi.spyOn(storage, 'listDeletedMemory').mockImplementationOnce(async (owner) => {
+      const rows = await real(owner);
+      await write();
+      return rows;
+    });
+  };
+
+  it.each<[string, () => Promise<number>]>([
+    ['of a removed agent', () => removeMcpGrantsOfGrantee(storage, SCOUT)],
+    ['another owner wrote for an erased person', () => removeMcpGrantsForAccount(storage, BOB)],
+  ])('%s: the new one stays', async (_what, clean) => {
+    for (const id of [SCOUT, BOB]) await limit(id, ['old_tool']);
+    afterTheRead(async () => { for (const id of [SCOUT, BOB]) await limit(id, ['new_tool']); });
+    expect(await clean()).toBe(0);
+    expect((await listMcpGrants(storage, ALICE)).map(g => g.tools)).toEqual([['new_tool'], ['new_tool']]);
+  });
+
+  it('given again out of the bin: the new one stays', async () => {
+    await limit(SCOUT, ['old_tool']);
+    const [row] = await storage.listMemory(NS_MCP_GRANT);
+    await storage.deleteMemory(NS_MCP_GRANT, row.key);
+    afterTheRead(() => limit(SCOUT, ['new_tool']));
+    expect(await removeMcpGrantsOfGrantee(storage, SCOUT)).toBe(0);
+    expect((await listMcpGrants(storage, ALICE)).map(g => g.tools)).toEqual([['new_tool']]);
+  });
+
+  it('kept: with nothing written meanwhile every limit goes, one written many times and one in the bin too', async () => {
+    for (const tools of [['a'], ['b'], ['c']]) await limit(SCOUT, tools);
+    await limit(`helper#${ALICE}`);
+    expect(await removeMcpGrantsOfGrantee(storage, SCOUT)).toBe(1);
+    await limit(SCOUT);
+    const row = (await storage.listMemory(NS_MCP_GRANT)).find(r => r.key.includes('scout'))!;
+    await storage.deleteMemory(NS_MCP_GRANT, row.key);
+    expect(await removeMcpGrantsOfGrantee(storage, SCOUT)).toBe(1);
+    expect(await limited()).toEqual([`helper#${ALICE}`]);
+    expect(await storage.listDeletedMemory(NS_MCP_GRANT)).toEqual([]);
   });
 });

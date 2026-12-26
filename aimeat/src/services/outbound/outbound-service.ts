@@ -26,6 +26,8 @@
  * @version-history
  *   2026-12-26 — The reply address is checked here, so the MCP tool refuses one that is no email address as
  *     POST /v1/outbound/send does (security review portion 76, coherence C7).
+ *   2026-12-26 — A contact card with more than 20 tags or 12 links, or a link that is too long, is refused
+ *     with the limit named; the rest was dropped without a word (internal/contact-card.ts, security review portion 78).
  *   2026-12-26 — The row of a sent mail and the return of its daily place are one step, so a mail the
  *     allowance has room for is not refused beside it (daily-limit.ts settle).
  *   2026-12-25 — A card is stored without its link when the account it resolved to is erased meanwhile
@@ -124,6 +126,7 @@ import { accountGone, sendAccounts, type SendAccounts } from './sender-account.j
 import { accountMark, isSameAccount } from '../account/mark.js';
 import { holdOn, whileAccountStands } from '../account/late-write.js';
 import { attachInvoice } from './invoice-attachment.js';
+import { checkedTags, normalizeLinks, normalizeRelation } from './internal/contact-card.js';
 import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './internal/daily-limit.js';
 import { invoiceMailed } from '../finance/invoice-service.js';
 import { FinanceError } from '../finance/errors.js';
@@ -168,38 +171,6 @@ export interface ContactInput {
   relation?: string | null;
 }
 
-/** A contact is a card, not a document. An unbounded field on a row a granted app can write is a
- *  storage hole, so the caps live here rather than in whichever caller happened to think of them. */
-const MAX_LINKS = 12;
-const MAX_LINK_LABEL = 60;
-const MAX_LINK_URL = 500;
-const MAX_RELATION = 40;
-
-/** Keep only links that are actually addressable, and cap what a caller can store. */
-function normalizeLinks(raw: OutboundContactLink[] | undefined): OutboundContactLink[] {
-  if (!Array.isArray(raw)) return [];
-  const out: OutboundContactLink[] = [];
-  for (const l of raw) {
-    if (!l || typeof l.url !== 'string') continue;
-    const url = l.url.trim();
-    // http(s) only. A contact link is rendered as an anchor on every surface that shows the
-    // address book, so javascript: and data: would be an XSS vector on all of them at once.
-    if (!/^https?:\/\//i.test(url)) continue;
-    out.push({
-      label: (typeof l.label === 'string' && l.label.trim() ? l.label.trim() : url).slice(0, MAX_LINK_LABEL),
-      url: url.slice(0, MAX_LINK_URL),
-    });
-    if (out.length >= MAX_LINKS) break;
-  }
-  return out;
-}
-
-/** Trim the owner's own word for a relationship, or drop it. */
-function normalizeRelation(raw: string | null | undefined): string | null {
-  if (raw === null || raw === undefined) return null;
-  return String(raw).trim().slice(0, MAX_RELATION) || null;
-}
-
 /**
  * Creates or returns the owner's contact for an email (one entry per owner per address). `account` is the
  * owner's mark, read by the caller before it looked anything up for the owner (sender-account.ts): a
@@ -222,6 +193,8 @@ async function contactFor(storage: Storage, ownerGhii: string, input: ContactInp
   if (!input.name || typeof input.name !== 'string' || input.name.trim().length < 1) {
     throw new OutboundError('INVALID_CONTACT', 400, 'name is required');
   }
+  const tags = checkedTags(input.tags);
+  const links = normalizeLinks(input.links);
   const existing = await storage.findOutboundContactByEmail(ownerGhii, email);
   if (existing) return existing;
 
@@ -239,8 +212,7 @@ async function contactFor(storage: Storage, ownerGhii: string, input: ContactInp
   const record: OutboundContactRecord = {
     id: randomUUID(), ownerGhii,
     name: input.name.trim().slice(0, 140), email, emailHash,
-    ghii, tags: (input.tags ?? []).slice(0, 20),
-    links: normalizeLinks(input.links),
+    ghii, tags, links,
     relation: normalizeRelation(input.relation),
     optedOut: false, optOutAt: null, optOutBy: null,
     optOutToken: randomBytes(24).toString('base64url'),
@@ -297,7 +269,7 @@ export async function updateContactCard(
   await storage.updateOutboundContactCard(contact.id, {
     ...(patch.name && patch.name.trim() ? { name: patch.name.trim().slice(0, 140) } : {}),
     ...(patch.notes !== undefined ? { notes: patch.notes ?? null } : {}),
-    ...(patch.tags !== undefined ? { tags: patch.tags.slice(0, 20) } : {}),
+    ...(patch.tags !== undefined ? { tags: checkedTags(patch.tags) } : {}),
     ...(patch.links !== undefined ? { links: normalizeLinks(patch.links) } : {}),
     ...(patch.relation !== undefined ? { relation: normalizeRelation(patch.relation) } : {}),
   }, new Date().toISOString());

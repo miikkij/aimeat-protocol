@@ -96663,7 +96663,9 @@ paths:
         asks), saves into the OWNER's address book; an app grant or an ecosystem app is refused 403.
 
         400 INVALID_INPUT for a malformed identity (an email address given as `contact_id` says so
-        and points at the person shape), 404 for a local identity that does not exist, 409 BLOCKED
+        and points at the person shape), 400 INVALID_CONTACT for more than 20 tags or 12 links, a link
+        address over 500 characters or a link label over 60 (the message names the limit, and nothing
+        is saved), 404 for a local identity that does not exist, 409 BLOCKED
         when the contact — or the account behind the address — is blocked. The block is checked
         before anything is written.
 
@@ -96687,16 +96689,16 @@ paths:
                 name: { type: string, maxLength: 140, description: "A person's name, as the owner would write it. Required with email." }
                 email: { type: string, maxLength: 254, pattern: '^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$', description: "A person's email address, checked only for its shape (something@something.something; letters outside ASCII are taken). Required with name, and what links them to an account if they join later." }
                 note: { type: [string, 'null'], maxLength: 1000, description: Null or absent - no note. }
-                tags: { type: array, items: { type: string } }
+                tags: { type: array, maxItems: 20, items: { type: string } }
                 links:
                   type: array
-                  description: Where else this person is. Non-http(s) entries are dropped.
+                  description: Where else this person is. Non-http(s) entries are dropped; at most 12 of the others.
                   items:
                     type: object
                     required: [url]
                     properties:
-                      label: { type: string }
-                      url: { type: string }
+                      label: { type: string, maxLength: 60 }
+                      url: { type: string, maxLength: 500 }
                 relation: { type: [string, 'null'], maxLength: 40, description: "The owner's own word for the relationship. Null or absent: none." }
       responses:
         '201':
@@ -96738,7 +96740,9 @@ paths:
         delivery state, and a card edit that could clear an opt-out would turn fixing a typo into
         a way to resume mailing someone who asked you to stop. The address is not editable here.
         Absent and not-yours answer identically (404). The owner in person, or the owner's agent
-        holding messages:send, acts on the owner's address book, as for DELETE.
+        holding messages:send, acts on the owner's address book, as for DELETE. 400 INVALID_CONTACT for
+        more than 20 tags or 12 links, a link address over 500 characters or a link label over 60: the
+        message names the limit, and nothing is changed.
       tags: [Contacts]
       security:
         - BearerAuth: []
@@ -96753,17 +96757,18 @@ paths:
               properties:
                 name: { type: string, maxLength: 140, description: "No control character (400 VALIDATION_ERROR naming the field)." }
                 note: { type: string, nullable: true, maxLength: 1000 }
-                tags: { type: array, items: { type: string, maxLength: 200 } }
+                tags: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
                 links:
                   type: array
                   items:
                     type: object
                     required: [url]
                     properties:
-                      label: { type: string, maxLength: 200 }
-                      url: { type: string, maxLength: 2048 }
+                      label: { type: string, maxLength: 60 }
+                      url: { type: string, maxLength: 500 }
                 relation: { type: string, nullable: true, maxLength: 40 }
       responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
         '200':
           description: The updated person
           content:
@@ -101240,7 +101245,9 @@ paths:
                   type: string
                   description: >
                     An agent's GAII, an ecosystem app's GEAI, app:owner/file, or * for everything
-                    acting for this owner. A grant naming the exact principal beats the catch-all.
+                    acting for this owner. For an app published on the node write app:owner/file, which
+                    names that publisher's app alone; an older grant in the form eco:name#owner@node stays
+                    valid and applies to every app of that name. A grant naming the exact principal beats the catch-all.
                 tools:
                   oneOf:
                     - type: string
@@ -121196,7 +121203,7 @@ paths:
               properties:
                 key_pattern:
                   type: string
-                  description: The memory key pattern the group may read. Reserved keys are refused.
+                  description: The memory key pattern the group may read. Reserved keys are refused, and so are the owner's notifications.
                 note:
                   type: string
                   description: Free text for the owner's own reference.

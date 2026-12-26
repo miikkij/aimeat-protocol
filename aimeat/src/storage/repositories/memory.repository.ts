@@ -20,6 +20,8 @@
  *     decides on several records and writes them together (security review portion 65, coherence C1).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions final deletes left (portion 59, D6).
  *   2026-12-26 — archivedMemoryBytes, and the byte sums leave archived rows out on both providers (Jouni, 2026-12-26).
+ *   2026-12-26 — bulkDeleteMemory: a pair may name the version that was read, and a row written since then
+ *     stays (security review portion 77).
  *   2026-12-25 — Security review portion 59: a hard delete and the expiry take the kept versions with the
  *     row, a create over a deleted or expired record starts a history of its own, restoreMemory takes
  *     `unarchive`, listAllMemory, listAllMemoryMeta and listAllDeletedMemory take `after`, and the bin has one order.
@@ -281,9 +283,10 @@ export interface MemoryRepository {
    * BULK PRIMITIVE — delete MANY rows addressed by explicit (ownerGaii, key) pairs in ONE unit (Phase 2:
    * SQLite = one transaction; Prisma = chunked deleteMany). Backs the batched record-family delete
    * (a caller-authorized set of rows collected across records that may span owner identities). Returns
-   * the number of rows removed.
+   * the number of rows removed. A pair with a `version` removes the row only while it is at that
+   * version, live or in the bin, so a write made after the caller's read is never removed with it.
    */
-  bulkDeleteMemory(refs: { ownerGaii: string; key: string }[]): Promise<number>;
+  bulkDeleteMemory(refs: { ownerGaii: string; key: string; version?: number }[]): Promise<number>;
   /**
    * BULK PRIMITIVE — put MANY rows addressed by (ownerGaii, key) into the deleted-memory bin in ONE unit:
    * the per-row semantics of {@link deleteMemory} (deletedAt and deletedBy set, a row already in the bin

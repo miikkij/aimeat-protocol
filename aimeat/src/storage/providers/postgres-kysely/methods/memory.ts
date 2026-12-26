@@ -13,6 +13,7 @@
  *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../memory-rows.ts).
+ *   2026-12-26 — bulkDeleteMemory takes the version that was read (security review portion 77).
  *   2026-12-25 — Security review portion 59. setMemory: the UPDATE computes the version and answers it, and
  *     a row that changed or went after the first read is read again (F-3002f45591); a write over a deleted
  *     record is not archived (C2). createMemoryIfAbsent over a deleted or expired row starts a new record
@@ -574,13 +575,14 @@ export const memoryMethods = {
     return deleteRowsAndVersions(this, q => q.where('key', 'like', likePrefix(keyPrefix)));
   },
 
-  async bulkDeleteMemory(this: PostgresKyselyStorage, refs: { ownerGaii: string; key: string }[]): Promise<number> {
+  async bulkDeleteMemory(this: PostgresKyselyStorage, refs: { ownerGaii: string; key: string; version?: number }[]): Promise<number> {
     let removed = 0;
     for (let i = 0; i < refs.length; i += 500) {
       const chunk = refs.slice(i, i + 500);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       removed += await deleteRowsAndVersions(this, q => q.where((eb: any) =>
-        eb.or(chunk.map(x => eb.and([eb('ownerGaii', '=', x.ownerGaii), eb('key', '=', x.key)])))));
+        eb.or(chunk.map(x => eb.and([eb('ownerGaii', '=', x.ownerGaii), eb('key', '=', x.key),
+          ...(x.version === undefined ? [] : [eb('version', '=', x.version)])])))));
     }
     return removed;
   },

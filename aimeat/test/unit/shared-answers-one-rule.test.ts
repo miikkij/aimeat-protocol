@@ -9,6 +9,8 @@
  *   permissions hold every task (C10).
  * @usage cd aimeat && pnpm exec vitest run test/unit/shared-answers-one-rule.test.ts
  * @version-history
+ *   2026-12-26 — Notifications moved from the keys a share may reach to the keys it may not: the developer's
+ *     decision of that day. The two old expectations about `notif.` changed with it.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 76).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +29,7 @@ import { listPublishRequestsFor, readPublishRequestFor } from '../../src/service
 import { putRequest, readPublishRequest } from '../../src/services/publish-requests/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { isKeyShared, validateSharePattern } from '../../src/services/group-shares.js';
+import { authorizeRead } from '../../src/services/access-guard.js';
 import { evaluateSignal, globToRegExp } from '../../src/services/workflow/signal-eval.js';
 import { heldTaskWarnings } from '../../src/services/agent/proposals.js';
 import { floorScopesOf } from '../../src/services/agent/task-rules.js';
@@ -139,13 +142,13 @@ describe('a publish request belongs to the app that filed it', () => {
 
 describe('a group share and the keys the node keeps (C1)', () => {
   it('ATTACK: a pattern that reaches a record only a service writes is refused', () => {
-    for (const p of ['parties', 'part*', 'identity.verified-name.**', 'identity.adult.x', 'app-parties.**', 'openrouter.**']) {
+    for (const p of ['parties', 'part*', 'identity.verified-name.**', 'identity.adult.x', 'app-parties.**', 'openrouter.**', 'notif.**', 'notif.n1', 'noti**']) {
       expect([p, validateSharePattern(p)]).toMatchObject([p, { ok: false, code: 'RESERVED_KEY' }]);
     }
   });
 
-  it('USE KEPT: the owner\'s own keys, their notifications and their data space records can be shared', () => {
-    for (const p of ['deliveries.abc.*', 'parties.summer.**', 'notes.trip', 'notif.**', 'dsp.negotiations.**']) expect([p, validateSharePattern(p)]).toEqual([p, { ok: true }]);
+  it('USE KEPT: the owner\'s own keys and their data space records can be shared', () => {
+    for (const p of ['deliveries.abc.*', 'parties.summer.**', 'notes.trip', 'dsp.negotiations.**']) expect([p, validateSharePattern(p)]).toEqual([p, { ok: true }]);
   });
 
   it('ATTACK: a share that is there already gives its other keys, and no such record', async () => {
@@ -154,7 +157,10 @@ describe('a group share and the keys the node keeps (C1)', () => {
       await storage.createGroupShare({ id, groupId: 'g1', ownerGaii: ALICE, keyPattern, createdAt: at, createdBy: ALICE } as never);
     }
     const shared = async (key: string) => (await isKeyShared(storage, ALICE, key, BOB)).shared;
-    expect([await shared('parties'), await shared('identity.adult.x'), await shared('identity.notes'), await shared('notif.n1')]).toEqual([false, false, true, true]);
+    expect([await shared('parties'), await shared('identity.adult.x'), await shared('identity.notes'), await shared('notif.n1')]).toEqual([false, false, true, false]);
+    // Kept: the owner reads their own notifications; only the group's way to them closed.
+    const read = (accessorGaii: string) => authorizeRead(storage, config, { ownerGaii: ALICE, accessorGaii, resourceKey: 'notif.n1', visibility: 'private', action: 'read' });
+    expect([(await read(ALICE)).allowed, (await read(BOB)).allowed]).toEqual([true, false]);
   });
 });
 

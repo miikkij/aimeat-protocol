@@ -11,6 +11,7 @@
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../repos/memory-removal.ts).
+ *   2026-12-26 — bulkDeleteMemory takes the version that was read (security review portion 77).
  *   2026-12-25 — Security review portion 59, as in the PostgreSQL twin: a create over a deleted or expired
  *     row and a write over an expired one start a new record with its own history (F-a49a7a1ec5,
  *     F-84321fcdfc); every hard delete and the expiry take the kept versions (F-dcd75c545e,
@@ -685,12 +686,12 @@ export const memoryMethods = {
   // batched record-family delete (rows collected across records, possibly spanning owner identities).
   // Same nesting rule as bulkSetMemory above: inside a caller's transaction the deletes run bare and
   // commit with it.
-  async bulkDeleteMemory(this: SqliteStorage, refs: { ownerGaii: string; key: string }[]): Promise<number> {
+  async bulkDeleteMemory(this: SqliteStorage, refs: { ownerGaii: string; key: string; version?: number }[]): Promise<number> {
     if (refs.length === 0) return 0;
-    const row = this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?');
+    const row = this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ? AND version = COALESCE(?, version)');
     const versions = this.db.prepare('DELETE FROM memory_history WHERE ownerGaii = ? AND key = ?');
     const run = (): number => refs.reduce((n, r) => {
-      const { changes } = row.run(r.ownerGaii, r.key);
+      const { changes } = row.run(r.ownerGaii, r.key, r.version ?? null);
       if (changes) versions.run(r.ownerGaii, r.key);
       return n + changes;
     }, 0);

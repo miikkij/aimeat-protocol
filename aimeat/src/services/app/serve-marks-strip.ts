@@ -51,6 +51,8 @@
  *   const { data, removed } = stripServedMarks(upload);
  *   res.json({ ...fields, ...servedMarksResponse(out) });
  * @version-history
+ *   2026-12-26 — The page is split by scanPage, as the serve pass splits it: a tag name in an attribute
+ *     value no longer keeps the marks after it in a copy (security review portion 77).
  *   2026-12-26 — The raw-text elements are the shared list of utils/html-blocks.ts; the same eight names.
  *   2026-12-20 — The error reporter the node adds to every served app (error-report-script.ts,
  *     `data-aimeat-errors`) is taken back out of an uploaded served copy.
@@ -97,6 +99,7 @@ import { ERRORS_MARK } from './error-report-script.js';
 import { APP_BODY_MARK } from '../../utils/app-page-body.js';
 import { RAW_TEXT_ELEMENTS } from '../../utils/html-blocks.js';
 import { findDocumentElement } from '../../utils/html-document-element.js';
+import { scanPage } from '../../utils/html-tag-scan.js';
 
 /** Which of the node's marks a removal was. One word per block the serve pass writes. */
 export type ServedMarkKind =
@@ -547,36 +550,17 @@ function documentElementDisclosure(text: string, values: ReadonlySet<string>): {
  * from one past the opening tag's `>` to the closing tag. An element that never closes runs to the
  * end of the document, which is how a browser reads it too. A marker inside one of them is something
  * the app wrote (a template in a script, a commented-out block), never a mark.
+ *
+ * The page is split by scanPage, the scan the serve pass places the marks with, so an `<iframe>`
+ * named in an attribute value opens no element here either.
  */
 function rawTextRanges(text: string): Array<[number, number]> {
-  const lower = text.toLowerCase();
   const ranges: Array<[number, number]> = [];
-  let at = lower.indexOf('<');
-  while (at !== -1) {
-    if (lower.startsWith('<!--', at)) {
-      const close = lower.indexOf('-->', at + 4);
-      const stop = close === -1 ? text.length : close;
-      ranges.push([at + 4, stop]);
-      at = close === -1 ? -1 : lower.indexOf('<', close + 3);
-      continue;
-    }
-    const name = RAW_TEXT_ELEMENTS.find(n => lower.startsWith(n, at + 1) && isTagNameEnd(lower[at + 1 + n.length]));
-    if (name) {
-      const gt = lower.indexOf('>', at);
-      if (gt === -1) break;
-      const close = lower.indexOf(`</${name}`, gt + 1);
-      const stop = close === -1 ? text.length : close;
-      ranges.push([gt + 1, stop]);
-      at = close === -1 ? -1 : lower.indexOf('<', close + 2);
-      continue;
-    }
-    at = lower.indexOf('<', at + 1);
-  }
+  scanPage(text, RAW_TEXT_ELEMENTS, (part) => {
+    if (part.kind === 'text') ranges.push([part.start, part.end]);
+    return false;
+  });
   return ranges;
-}
-
-function isTagNameEnd(c: string | undefined): boolean {
-  return c === undefined || c === '>' || c === '/' || /\s/.test(c);
 }
 
 // ── What the doors say ─────────────────────────────────────────────────────────────────────────

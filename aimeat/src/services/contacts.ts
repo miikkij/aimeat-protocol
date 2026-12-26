@@ -26,6 +26,7 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-26 — An edit of a person that is over a limit of the card answers that refusal (security review portion 78).
  *   2026-12-26 — An unlisted agent hidden from the caller (visibility.hide_unlisted_agents) is refused as
  *     one that does not exist (known/agent.ts).
  *   2026-12-25 — A saved address is linked only while the account that proved it stands (security review
@@ -612,7 +613,7 @@ export async function updatePersonContact(
   if (!person) throw new ContactsError(404, 'NOT_FOUND', 'No saved person behind that contact');
   const updated = await updateContactCard(storage, person, {
     name: patch.name, notes: patch.note, tags: patch.tags, links: patch.links, relation: patch.relation,
-  });
+  }).catch(asContactsError);
   emitChange('messages', ownerGhii);
   return personView(updated);
 }
