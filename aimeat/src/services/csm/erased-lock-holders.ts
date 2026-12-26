@@ -40,6 +40,7 @@
  *   moveErasedLockHoldersOnce() · pseudonymiseLockEntry()
  * @usage await moveErasedLockHoldersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The step lists the locks without their schemas (security review portion 72).
  *   v1.2.0 — 2026-12-26 — The holder changes in one statement (storage setSchemaHolder), so a lock removed
  *     meanwhile is not stored again (security review portion 77).
  *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
@@ -48,7 +49,7 @@
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14b, item C).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, SchemaRecord } from '../../storage/interface.js';
+import type { Storage, SchemaLockHead, SchemaRecord } from '../../storage/interface.js';
 import { localAccountOf, validateOwnerName } from '../../utils/gaii.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { logger } from '../../utils/logger.js';
@@ -93,7 +94,7 @@ export function lockHolderAccount(lockedBy: string, nodeId: string): string | nu
 const entryIdOf = (l: Pick<SchemaRecord, 'applyTo' | 'keyPattern'>): string => `${l.applyTo}:${l.keyPattern}`;
 
 /** One lock older than the account that holds its holder's name now, as an entry of the incident. */
-function entryOf(l: SchemaRecord, account: string, registered: string, pseudonym: string): IncidentEntry {
+function entryOf(l: SchemaLockHead, account: string, registered: string, pseudonym: string): IncidentEntry {
   return {
     id: entryIdOf(l), kind: 'schema_lock', where: `${l.keyPattern} (${l.applyTo})`, action: 'pseudonymise', status: 'open',
     what: `the schema lock on ${l.keyPattern} (${l.applyTo}), held by ${l.lockedBy}, was set on ${l.setAt}; `
@@ -115,9 +116,9 @@ export async function moveErasedLockHoldersOnce(
   if (!claim) return null;
   try {
     const accounts = new Map<string, { createdAt?: string } | null>();
-    const gone = new Map<string, SchemaRecord[]>();
-    const asked: Array<{ lock: SchemaRecord; account: string; registered: string }> = [];
-    for (const l of await storage.listSchemas()) {
+    const gone = new Map<string, SchemaLockHead[]>();
+    const asked: Array<{ lock: SchemaLockHead; account: string; registered: string }> = [];
+    for (const l of await storage.listSchemas(undefined, { heads: true })) {
       const name = lockHolderAccount(l.lockedBy, config.nodeId);
       if (!name) continue;
       if (!accounts.has(name)) accounts.set(name, await storage.getOwner(name));

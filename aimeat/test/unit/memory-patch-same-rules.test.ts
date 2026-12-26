@@ -59,13 +59,16 @@ describe('the tags, the visibility word and the lifetime of a patch', () => {
     });
   }
 
-  it('use kept: the limits themselves are allowed, null is as good as absent, and an empty list clears the tags', async () => {
+  it('use kept: the limits themselves are allowed, null tags and visibility are as good as absent, and an empty list clears the tags', async () => {
     const tags = Array.from({ length: 20 }, (_, i) => `${i}`.padEnd(64, 'x'));
     expect(await patchAs(asOwner('bob'), KEY, { a: 1 }, { tags, visibility: 'members', ttlHours: 8760 })).toMatchObject({ ok: true });
     expect(await stored(BOB, KEY)).toMatchObject({ tags, visibility: 'members', ttlHours: 8760 });
     expect(await patchAs(asOwner('bob'), KEY, { b: 2 }, { tags: null, visibility: null, ttlHours: null })).toMatchObject({ ok: true });
-    expect(await stored(BOB, KEY)).toMatchObject({ value: { a: 1, b: 2 }, tags, visibility: 'members', ttlHours: 8760 });
+    // A null lifetime is the caller's "no end"; left out, the record keeps the one it has.
+    expect(await stored(BOB, KEY)).toMatchObject({ value: { a: 1, b: 2 }, tags, visibility: 'members', ttlHours: null });
+    expect(await patchAs(asOwner('bob'), KEY, {}, { ttlHours: 24 })).toMatchObject({ ok: true });
     expect(await patchAs(asOwner('bob'), KEY, { c: 3 })).toMatchObject({ ok: true });
+    expect(await stored(BOB, KEY)).toMatchObject({ value: { a: 1, b: 2, c: 3 }, ttlHours: 24 });
     expect(await patchAs(asOwner('bob'), KEY, {}, { tags: [], visibility: `organism:${ORG}` })).toMatchObject({ ok: true });
     expect(await stored(BOB, KEY)).toMatchObject({ value: { a: 1, b: 2, c: 3 }, tags: [], visibility: `organism:${ORG}` });
   });
