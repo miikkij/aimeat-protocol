@@ -7,6 +7,7 @@
  *   fallback. With a list a source counts only when it names a listed language; without one any
  *   source counts. Each case removes the source above it to show the next one answers.
  * @version-history
+ *   v1.4.1 — 2026-12-26 — Without a list an address that names no language code is passed over.
  *   v1.4.0 — 2026-12-25 — heldLang reads the sources once for the work of one moment.
  *   v1.3.0 — 2026-12-24 — writeLang changes a ?lang= in the address to the pick.
  *   v1.2.0 — 2026-11-12 — The language of a page the node picked comes first, and writeLang sets
@@ -133,6 +134,17 @@ describe('readLang without a list', () => {
     expect(readLang()).toBe('sv');
     page({ ...ALL, search: '', stored: undefined, cookie: '' });
     expect(readLang()).toBe('de');
+  });
+
+  it('passes over an address that names no language code, which would make a formatter of the page throw', () => {
+    for (const search of ['?lang=1x', '?lang=%3Cs', '?lang=-', '?lang=e']) {
+      page({ search, stored: 'fi' });
+      expect(readLang(), search).toBe('fi');
+      // What a formatter does first with its language; it throws a RangeError on '1x'.
+      expect(() => Intl.getCanonicalLocales(readLang()), search).not.toThrow();
+    }
+    page({ search: '?lang=EN', stored: 'fi' });
+    expect(readLang()).toBe('en');
   });
 
   it('falls back to English', () => {

@@ -12,6 +12,7 @@
  * @structure languagesControl · manyControl · yearMonthControl · zoneControl · localTimeControl, each (field, id, describedBy, values) → Control
  * @usage form({ fields: [{ name: 'days', label: 'Days', type: 'many', options: [{ value: 1, label: 'Mon' }], value: [1] }] });
  * @version-history
+ *   2026-12-26 — The console message gives the language code as its own value, not inside the format text.
  *   v0.84.0 — 2026-12-26 — Initial.
  */
 import { el, uid } from './dom.js';
@@ -42,7 +43,7 @@ export function groupOf(field, describedBy, part, children, id) {
 /** What a language is called in the language of the page. @param {string} code */
 function languageName(code) {
   try { return new Intl.DisplayNames([i18n.lang()], { type: 'language' }).of(code) || code; } catch (e) {
-    console.debug('aimeat-atelier: the language "' + code + '" has no name here', e);
+    console.debug('aimeat-atelier: a language has no name here:', code, e);
     return code;
   }
 }

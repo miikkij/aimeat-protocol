@@ -13,8 +13,8 @@
  *   WITH A LIST (the languages a page or a library carries) a source counts only when it names one
  *   of them, and the fallback is the list's first language. An EMPTY list accepts nothing and
  *   answers undefined, which is what AIMEAT.auth.getLang() has always answered on a page that
- *   declares no languages. WITHOUT A LIST any source counts, cut to two letters, and the fallback
- *   is 'en'.
+ *   declares no languages. WITHOUT A LIST any source that begins with two letters counts, cut to
+ *   those two, and the fallback is 'en'.
  *
  *   A PAGE THE NODE PICKED BY LANGUAGE comes first of all. The node serves an operator's front page
  *   as one whole page per language and names the language of the page it sent in
@@ -34,6 +34,8 @@
  *   readLang(['en', 'fi', 'es']);   // a library that ships three languages
  *   pageLang();                     // the page's declared languages, or any language
  * @version-history
+ *   v1.5.1 — 2026-12-26 — Without a list a source counts only when its first two characters are letters: `?lang=1x`
+ *     was taken as a language, and a date or a number on the page then threw. `?lang=EN` is `en`.
  *   v1.5.0 — 2026-12-25 — heldLang(): pageLang() resolved once for the work of one moment, for code that
  *     asks it for every record.
  *   v1.4.0 — 2026-12-24 — writeLang changes a `?lang=` in the address to the pick (addressLang), so a
@@ -132,7 +134,11 @@ export function readLang(locales) {
   /** @type {(v: string|null|undefined) => string|null} */
   const pick = list
     ? function (v) { return v && list.indexOf(v) >= 0 ? v : null; }
-    : function (v) { return v ? String(v).slice(0, 2) : null; };
+    : function (v) {
+      const code = v ? String(v).slice(0, 2).toLowerCase() : '';
+      // Two characters that are no language code would make every Intl formatter of the page throw.
+      return /^[a-z]{2}$/.test(code) ? code : null;
+    };
   const served = pick(servedPageLang());
   if (served) return served;
   try {
