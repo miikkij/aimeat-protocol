@@ -8,6 +8,8 @@
  *   admin pages take the shared components' look (Jouni, 2026-09-22), and only the operator menu
  *   keeps the admin's own.
  * @version-history
+ *   v2.3.0 — 2026-12-27 — Toast stands at the edge of the window, always in view, and inside an open dialog
+ *     (components/Toast.js EdgeNotice); it stood at the top of the page. Same look, words and role.
  *   v2.2.0 — 2026-12-22 — Toast has a role (status, or alert for a failure), so its message is announced.
  *   v2.1.0 — 2026-12-06 — when() writes the stamp in the reader's date format and time zone
  *     (format.js dateTime); it showed the UTC hour of the ISO string.
@@ -43,6 +45,7 @@ import { ErrorNote } from '/components/ErrorNote.js';
 import { Split } from '/components/Layout.js';
 import { Collapsible } from '/components/Collapsible.js';
 import { Alert } from '/components/Alert.js';
+import { EdgeNotice } from '/components/Toast.js';
 
 // Display formatters live in the shared /js/format.js; re-exported so the admin importers
 // (`import { num, dt, fmtUp, fmtBytes } from './shared.js'`) keep working.
@@ -173,7 +176,10 @@ export function useToast() {
   return [msg, showError, showSuccess, clear];
 }
 
-/** The message a page's act left, with the way to wave it away. A screen reader says it when it appears. */
+/**
+ * The message a page's act left, with the way to wave it away. A screen reader says it when it appears. It
+ * stands at the edge of the window, so the answer to a button far down on a page is in sight.
+ */
 export function Toast({ type, text, onDismiss }) {
-  return html`<${Alert} type=${type} message=${text} onDismiss=${onDismiss} role=${type === 'error' ? 'alert' : 'status'} />`;
+  return html`<${EdgeNotice}><${Alert} type=${type} message=${text} onDismiss=${onDismiss} role=${type === 'error' ? 'alert' : 'status'} /><//>`;
 }

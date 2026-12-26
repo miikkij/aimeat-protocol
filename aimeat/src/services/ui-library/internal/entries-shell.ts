@@ -10,6 +10,7 @@
  * @structure SHELL_ENTRIES
  * @usage import { SHELL_ENTRIES } from './entries-shell.js';
  * @version-history
+ *   v1.10.0 — 2026-12-27 — Toast: EdgeNotice, the place of a notice that stays.
  *   v1.9.0 — 2026-12-22 — Toast: useToastState, newToast and toastMs; a long message holds itself.
  *   v1.8.1 — 2026-11-15 — Card and Modal summaries name links, buttons and actions, not doors.
  *   v1.8.0 — 2026-11-01 — DataTable's `stack` and `form` (the data product wizard's columns, WP9c).
@@ -319,14 +320,15 @@ export const SHELL_ENTRIES: UiEntryWritten[] = [
         summary: 'A passing word in a box at the foot of the screen, drawn in the poster face, above an open dialog too.',
         module: '/components/Toast.js', sheet: '/css/components/toast.css',
         data: {
-            shape: 'const { showToast, ToastContainer } = useToast(); showToast(message, kind) · const [toast, showToast] = useToastState({ hold }); ToastBox({ toast, hold, role }) · newToast(message, kind) · toastMs(message, kind, hold) · normalizeToastType(kind)',
+            shape: 'const { showToast, ToastContainer } = useToast(); showToast(message, kind) · const [toast, showToast] = useToastState({ hold }); ToastBox({ toast, hold, role }) · newToast(message, kind) · toastMs(message, kind, hold) · normalizeToastType(kind) · EdgeNotice({ children })',
             fields: {
                 message: 'what happened', kind: 'success | error | info | warning (true means error)',
                 toast: 'ToastBox: the first value of useToastState, for a view that hands showToast down to its parts; its id makes the next message a new element, which starts its own time', hold: 'ToastBox: the pill that stays six seconds (the home and the pop-out windows)',
                 role: 'ToastBox: what a screen reader is told (status, or alert for a failure)',
+                children: 'EdgeNotice: the notice it gives a place to (an Alert with its role and onDismiss)',
             },
         },
-        useFor: ['A result that does not need a place on the page.'],
+        useFor: ['A result that does not need a place on the page.', 'EdgeNotice: an Alert that answers an act and stays until it is waved away, in view wherever the page is scrolled and inside an open dialog (every admin page).'],
         variants: [
             { name: 'success', class: 'toast-success', prop: 'showToast(msg) | toast.type="success"', when: 'it worked' },
             { name: 'error', class: 'toast-error', prop: 'showToast(msg, "error")', when: 'it did not work' },

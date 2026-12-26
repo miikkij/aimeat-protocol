@@ -11,7 +11,11 @@
  *   with transform/filter — those trap the fixed-position pill).
  *   A view that hands showToast down to its parts keeps the state itself:
  *   const [toast, showToast] = useToastState();  <${ToastBox} toast=${toast} />
+ *   A notice that stays until it is waved away, in the look it has (the admin pages' Alert):
+ *   <${EdgeNotice}><${Alert} … onDismiss=${clear} /><//>
  * @version-history
+ *   v1.7.0 — 2026-12-27 — EdgeNotice: the place of the toast for a notice that keeps its own look and
+ *     stays until it is waved away (the admin pages' Toast; Jouni, 2026-12-27). Additive.
  *   v1.6.0 — 2026-12-22 — A new message is a new element (newToast's id is its key), so its time and its
  *     fade start again: a message within twelve seconds of a refusal was drawn at opacity 0. useToastState
  *     is the one state and timer (the Settings shell, the pop-out windows, the home); ToastContainer keeps
@@ -32,8 +36,8 @@
  *     exported and shared with the profile shell's toast pathway.
  *   v1.0.0 — prior — boolean isError only.
  */
-import { h } from 'preact';
-import { useState, useCallback, useRef } from 'preact/hooks';
+import { h, render } from 'preact';
+import { useState, useCallback, useRef, useLayoutEffect } from 'preact/hooks';
 import htm from 'htm';
 import { raiseAboveDialogs } from '/js/dialog.js';
 const html = htm.bind(h);
@@ -133,4 +137,104 @@ export function useToast() {
   now.current = toast;
   const ToastContainer = useCallback(() => html`<${ToastBox} toast=${now.current} />`, []);
   return { showToast, ToastContainer };
+}
+
+/** What a notice must not stand over: what a person can press or write in, and the page's title. */
+const CONTROLS = 'a[href], button, input, select, textarea, summary, [role="button"], [tabindex="0"], h1';
+/** The lowest place, in pixels from the top of the window, that still counts as its top edge. */
+const TOP_EDGE = 160;
+/** The control a person pressed last, with the pointer or the keyboard. */
+let pressed = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => { pressed = /** @type {Element | null} */ (e.target)?.closest?.(CONTROLS) ?? null; }, true);
+}
+
+/**
+ * Where the tray stands: at the foot of the window, or at its top when that covers fewer controls. The
+ * control pressed last counts for more than all the others together.
+ * @param {HTMLElement} tray
+ */
+function place(tray) {
+  const box = tray.getBoundingClientRect();
+  const root = tray.parentElement.localName === 'dialog' ? tray.parentElement : document;
+  const controls = [];
+  for (const el of root.querySelectorAll(CONTROLS)) {
+    const r = el.getBoundingClientRect();
+    const seen = r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > box.left && r.left < box.right;
+    if (seen && !tray.contains(el) && (!el.checkVisibility || el.checkVisibility({ visibilityProperty: true }))) controls.push([r, el === pressed ? 1000 : 1]);
+  }
+  // Four pixels of air: a control's frame or shadow does not touch the notice.
+  const covered = (top) => controls.reduce((n, [r, weight]) => n + (r.bottom + 4 > top && r.top - 4 < top + box.height ? weight : 0), 0);
+  // The gap under it is toast.css's own: 16 px, and less in a low window.
+  const gap = Math.min(16, window.innerHeight * 0.02);
+  let best = { edge: 'bottom', top: 0, n: covered(window.innerHeight - gap - box.height) };
+  for (let top = 8; best.n > 0 && top <= TOP_EDGE; top += 8) {
+    const n = covered(top);
+    if (n < best.n) best = { edge: 'top', top, n };
+  }
+  tray.setAttribute('data-edge', best.edge);
+  tray.style.setProperty('--toast-tray-top', `${best.top}px`);
+  // The end of the page can be scrolled clear of a notice at the foot of the window (toast.css).
+  document.documentElement.style.setProperty('--toast-tray-room', `${Math.ceil(box.height) + 32}px`);
+}
+
+/** The tray of the notices of one place: the open dialog, or the page when none is open. */
+function trayOf(root) {
+  const there = [...root.children].find(el => el.className === 'toast-tray');
+  if (there) return there;
+  const tray = document.createElement('div');
+  tray.className = 'toast-tray';
+  root.appendChild(tray);
+  raiseAboveDialogs(tray);
+  // When its dialog closes, the notices that are still up move to what is under it.
+  if (root.localName === 'dialog') {
+    root.addEventListener('close', () => { for (const box of [...tray.children]) { stand(box); place(box.parentElement); } }, { once: true });
+  }
+  return tray;
+}
+
+/**
+ * Put one notice's box where a person can see it, press it and hear it. While a modal dialog is open the
+ * browser closes everything outside it to a press and to a screen reader, so the box goes inside that dialog.
+ */
+function stand(box) {
+  const open = [...document.querySelectorAll('dialog[open]')];
+  const old = box.parentNode;
+  const tray = trayOf(open[open.length - 1] ?? document.body);
+  if (old !== tray) tray.appendChild(box);
+  if (old && old !== tray && !old.firstChild) old.remove();
+}
+
+/**
+ * A notice at the edge of the window, over the page and over an open dialog, wherever the page is scrolled.
+ * It is for a notice that has a look of its own and stays until it is waved away: this part gives the place
+ * alone, and what it holds says its own role. Several stand one above the other. The notice is drawn outside
+ * the page's own elements, so it moves nothing on the page.
+ * @param {{ children: any }} props
+ */
+export function EdgeNotice({ children }) {
+  const box = useRef(null);
+  const told = useRef('');
+  useLayoutEffect(() => {
+    box.current = document.createElement('div');
+    box.current.className = 'toast-tray-item';
+    stand(box.current);
+    const again = () => { if (box.current.parentNode) place(box.current.parentNode); };
+    window.addEventListener('resize', again);
+    return () => {
+      window.removeEventListener('resize', again);
+      const tray = box.current.parentNode;
+      render(null, box.current);
+      box.current.remove();
+      if (tray && !tray.firstChild) tray.remove();
+      else if (tray) place(tray);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    render(children, box.current);
+    // A page that draws again leaves the notice where it is; a new message finds its place again.
+    const words = box.current.textContent;
+    if (words !== told.current) { told.current = words; stand(box.current); place(box.current.parentNode); }
+  });
+  return null;
 }

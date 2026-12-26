@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.3.0 — 2026-12-27 — .toast-tray: the place of a notice that stays (the admin pages' notice).
  *   v1.2.0 — 2026-12-22 — .toast-read: a longer failure stays twelve seconds.
  *   v1.1.0 — 2026-09-26 — The frame reads --shape-frame-heavy and --shape-frame-colour, the corner --shape-corner (a move: the AIMEAT values equal the old ones). The offset shadows (6px) have no shape value and stay.
  *   v1.0.0 — 2026-09-24 — Moved unchanged from css/theme.css (lines 1711-1745), so theme.css
@@ -50,4 +51,25 @@
 .toast-read { animation: toastIn 0.3s ease, toastOut 0.4s ease 11.6s forwards; }
 @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(16px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
 @keyframes toastOut { from { opacity: 1; } to { opacity: 0; pointer-events: none; } }
+
+/* ── The tray ── the place of a notice that has a look of its own and stays until it is waved away
+   (EdgeNotice in components/Toast.js). It gives the place and the page's own ground and type under the
+   notice, and draws nothing itself. As a manual popover it stands above an open dialog; the display is
+   set on the open popover only, as for .toast. */
+.toast-tray {
+  position: fixed; margin: 0 auto; z-index: 9999; width: fit-content; max-width: 712px;
+  /* A page with a menu at its left says how wide it is, and the notice is centred on what is beside it. */
+  inset: auto 12px calc(min(16px, 2vh) + env(safe-area-inset-bottom, 0px)) calc(12px + var(--toast-tray-left, 0px));
+  flex-direction: column; gap: 8px;
+  border: 0; padding: 0; overflow: visible; background: none; color: var(--text);
+  font-family: var(--font-showroom-body); line-height: 1.6; text-align: start; pointer-events: none;
+}
+.toast-tray:popover-open, .toast-tray:not([popover]) { display: flex; }
+.toast-tray[data-edge="top"] { top: var(--toast-tray-top, 8px); bottom: auto; }
+dialog > .toast-tray { --toast-tray-left: 0px; }
+.toast-tray-item { background: var(--bg); border-radius: var(--radius-xs); overflow-wrap: anywhere; pointer-events: auto; }
+.toast-tray-item > * { margin-bottom: 0; }
+/* The end of the page scrolls clear of the notice, and so does a control the Tab key reaches. */
+body:has(> .toast-tray[data-edge="bottom"]) .page-content { padding-bottom: var(--toast-tray-room); scroll-padding-bottom: var(--toast-tray-room); }
+@media print { .toast-tray:popover-open, .toast-tray:not([popover]) { display: none; } }
 
