@@ -17,11 +17,14 @@
  *   Until 2026-11-13 the tool showed every agent its owner's groups and the route showed every agent
  *   only its own, so an agent holding consent:groups could change members of groups it could not
  *   list over REST, and an agent without it listed them over MCP.
- * @structure sharingGroupsFor(storage, caller) · sharingGroupFor(storage, caller, id) · seesOwnersGroups(caller)
+ * @structure sharingGroupsFor(storage, caller) · sharingGroupFor(storage, caller, id) · seesOwnersGroups(caller) ·
+ *   knowsSharingGroup(group, principal, ownerGhii) · groupKnownTo(...identities)
  * @usage
  *   const groups = await sharingGroupsFor(storage, callerOf(req, config.nodeId, storage));
  *   const one = await sharingGroupFor(storage, caller(), groupId); if (!one.ok) refuse(one.code);
  * @version-history
+ *   2026-12-26 — groupKnownTo: the same question for a record or a file that names a group (consumer
+ *     accounts phase 3).
  *   2026-12-25 — knowsSharingGroup: a group the caller's account neither owns nor is in answers as a
  *     missing one, on the read and on every change (consumer accounts phase 1, row 7).
  *   v1.0.1 — 2026-12-23 — An agent admitted on consent:groups writes the owner's feed line (security
@@ -81,3 +84,11 @@ export function knowsSharingGroup(group: Pick<SharingGroupRecord, 'ownerGaii' | 
     const ofAccount = (identity: string) => identity === principal || ownerGhiiOf(identity) === ownerGhii;
     return ofAccount(group.ownerGaii) || group.members.some(m => ofAccount(m.identifier));
 }
+
+/**
+ * knowsSharingGroup for a write that names a group: true when one of `identities` (the writer, and the
+ * namespace it writes in) may know the group. A record or a file bound to a group is read by its members,
+ * so an account outside the group binds nothing to it (storage/memory-sharing.ts unknownGroupRefusal).
+ */
+export const groupKnownTo = (...identities: string[]) => (group: Pick<SharingGroupRecord, 'ownerGaii' | 'members'>): boolean =>
+    identities.some(i => knowsSharingGroup(group, i, ownerGhiiOf(i)));

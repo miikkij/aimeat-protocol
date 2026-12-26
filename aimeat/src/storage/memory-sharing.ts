@@ -14,6 +14,8 @@
  *   import { resolveGroupId } from '../../../memory-sharing.js';
  *   const groupId = resolveGroupId(record, existing);
  * @version-history
+ *   v1.3.0 -- 2026-12-26 -- unknownGroupRefusal asks whether the writer may know the group: a group of
+ *     others is refused as one that does not exist, and nothing is stored with its id.
  *   v1.2.0 -- 2026-11-05 -- unknownGroupRefusal: a group id naming no group is refused, on memory and files.
  *   v1.1.0 -- 2026-11-05 -- isNamedGroup and memoryGroupRefusal: every route that writes a memory record
  *     asks the same question resolveGroupId answers, before anything is stored.
@@ -21,7 +23,7 @@
  *     them wrote the column on an UPDATE and SQLite never wrote it at all, so a record could not be
  *     shared after creation and moving one between groups left the old audience reading it.
  */
-import type { MemoryRecord } from './interface.js';
+import type { MemoryRecord, SharingGroupRecord } from './interface.js';
 
 /**
  * Which group this record is bound to once the write lands.
@@ -52,16 +54,20 @@ export function isNamedGroup(groupId: unknown): groupId is string {
 
 /**
  * The refusal for a write that binds a record or a file to a group id naming no group, or null. Such a
- * binding opens to nobody but its owner (consent.ts answers group_not_found). `stored` is the id the
+ * binding opens to nobody but its owner (consent.ts answers group_not_found). A group that `knows` says
+ * the writer may not know (services/sharing-groups/reach.ts groupKnownTo) is refused in the same words:
+ * its members would read what a stranger stored, and the answer would say that the id is real. `stored` is the id the
  * record already has: a rewrite that repeats it asks nothing, so a record whose group was deleted later
  * stays editable. Used by both the memory and the file write, so a blank id or another type asks nothing
  * here: memoryGroupRefusal and groupBindingRefusal decide those.
  */
 export async function unknownGroupRefusal(
-  groups: { getSharingGroup(id: string): Promise<unknown> }, visibility: unknown, groupId: unknown, stored?: string | null,
+  groups: { getSharingGroup(id: string): Promise<SharingGroupRecord | null> }, visibility: unknown, groupId: unknown,
+  knows: (group: SharingGroupRecord) => boolean, stored?: string | null,
 ): Promise<{ status: 400; code: 'INVALID_INPUT'; message: string } | null> {
   if (visibility !== 'group' || !isNamedGroup(groupId) || groupId === stored) return null;
-  if (await groups.getSharingGroup(groupId)) return null;
+  const group = await groups.getSharingGroup(groupId);
+  if (group && knows(group)) return null;
   return {
     status: 400, code: 'INVALID_INPUT',
     message: `group_id "${groupId}" names no sharing group on this node, so nobody could read what you store with it. `

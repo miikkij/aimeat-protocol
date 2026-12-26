@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — An entry is not bound to a sharing group the writer neither owns nor is in.
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — The visibility words an import restores are services/memory/key-refusal.ts
  *     restoredVisibility, which a home move asks too (security review portion 53).
@@ -192,6 +193,7 @@ import { isKeyArchived } from '../../services/archive.js';
 import { isOwnerInPerson, isForeignPrincipal } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/place/visibility.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
+import { groupKnownTo } from '../../services/sharing-groups/reach.js';
 import { discoverMemory } from '../../services/memory/discover.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 
@@ -272,7 +274,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
     const mode = body.mode === 'skip' ? 'skip' : 'overwrite';
     // One read per group id, so a batch of 1000 entries naming one group reads it once.
-    const groupReads = new Map<string, Promise<unknown>>();
+    const groupReads = new Map<string, ReturnType<typeof storage.getSharingGroup>>();
     const batchGroups = {
       getSharingGroup: (id: string) => {
         if (!groupReads.has(id)) groupReads.set(id, storage.getSharingGroup(id));
@@ -345,7 +347,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       const noGroup = e.visibility === 'group' && !isNamedGroup(e.group_id) ? memoryGroupRefusal('group', undefined, await storage.getMemoryMeta(gaii, key)) : null;
       if (noGroup) { preFailed.push({ key, status: 'failed', reason: `${noGroup.code}: ${noGroup.message}` }); continue; }
       // A group id naming no group, read once per id however many entries of the batch name it.
-      const unknownGroup = await unknownGroupRefusal(batchGroups, e.visibility, e.group_id);
+      const unknownGroup = await unknownGroupRefusal(batchGroups, e.visibility, e.group_id, groupKnownTo(resolve(req), gaii));
       if (unknownGroup) { preFailed.push({ key, status: 'failed', reason: `${unknownGroup.code}: ${unknownGroup.message}` }); continue; }
       // Making a record public, by a caller with nobody on this node to ask: that entry is refused.
       // A closed node stores it at 'members' instead (services/memory/batch-write.ts), so it asks nothing.

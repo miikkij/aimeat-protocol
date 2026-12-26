@@ -29,6 +29,7 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — A record is not bound to a sharing group the writer neither owns nor is in.
  *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
  *     through this writer now (routes/portal-api.ts; security review portion 64, F-6a14dc1661).
  *   2026-12-25 — A write with visibility "workspace" that names no workspace keeps the record's own (C10),
@@ -255,6 +256,7 @@ import { canonicalAppToolsKey } from '../app/tools-key.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
+import { groupKnownTo } from '../sharing-groups/reach.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import type { PublishAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { memoryWriterAsk, keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from './publish-gate.js';
@@ -502,7 +504,7 @@ async function writeOnVersionRead(
     // Asked of the level the record will have, before anything is stored.
     const noGroup = memoryGroupRefusal(input.visibility, input.groupId, existing);
     if (noGroup) return { ok: false, ...noGroup };
-    const unknownGroup = await unknownGroupRefusal(storage, input.visibility, input.groupId, existing?.groupId);
+    const unknownGroup = await unknownGroupRefusal(storage, input.visibility, input.groupId, groupKnownTo(caller.principal, caller.targetGaii), existing?.groupId);
     if (unknownGroup) return { ok: false, ...unknownGroup };
     // The label's audience cap (plan doc-mvdipuyqraas, L3.2), before the publish gate: refused, nothing stored.
     const capped = input.gatePublic ? await memoryCapRefusal({ storage, config }, caller, [memoryTarget(caller.targetGaii, input.key)], input.visibility, existing?.visibility, input.pipeline) : null;

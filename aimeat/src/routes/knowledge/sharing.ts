@@ -6,6 +6,7 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — An entry is not bound to a sharing group the package's owner neither owns nor is in.
  *   2026-12-23 — The clone's manifest and entries carry what their sources say about AI
  *     (services/ai/provenance-copy.ts; security review portion 38, coherence C3).
  *   2026-12-14 — PATCH /v1/knowledge/:id/sharing and PATCH /v1/knowledge/:id/entries/:entryKey/visibility
@@ -107,6 +108,7 @@ import {
 } from '../../services/knowledge/audience.js';
 import { setKnowledgeSharing, setKnowledgeEntryVisibility, findKnowledgeEntry, knowledgeEntryKey } from '../../services/knowledge/sharing.js';
 import { memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
+import { groupKnownTo } from '../../services/sharing-groups/reach.js';
 import { knowledgePublishAsk, fileKnowledgeAsk } from '../../services/knowledge/publish-ask.js';
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { isRaiseToPublic } from '../../services/publish-gate.js';
@@ -257,7 +259,7 @@ export function registerSharingRoutes(
     // An entry at 'group' names its group, or its record has one (storage/memory-sharing.ts).
     if (visibility === 'group') {
       const stored = await storage.getMemoryMeta(ownerGaii, knowledgeEntryKey(packageId, entry.key));
-      const noGroup = memoryGroupRefusal('group', groupId, stored) ?? await unknownGroupRefusal(storage, 'group', groupId, stored?.groupId);
+      const noGroup = memoryGroupRefusal('group', groupId, stored) ?? await unknownGroupRefusal(storage, 'group', groupId, groupKnownTo(ownerGaii), stored?.groupId);
       if (noGroup) { res.status(noGroup.status).json(error(config.nodeId, noGroup.code, noGroup.message)); return; }
     }
 

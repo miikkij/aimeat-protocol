@@ -14,6 +14,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-memory-group-binding
  * @version-history
+ *   v1.2.0 — 2026-12-26 — 7c: an owner outside a group binds nothing to it, and is answered as for an
+ *     id that names no group. Red before the change.
  *   v1.1.0 — 2026-11-05 — 7a, 9a, 13a, 20a: a group id that names no group is refused. Red before the change.
  *   v1.0.0 — 2026-11-05 — Initial. Written before the fix, and failing.
  */
@@ -139,6 +141,25 @@ async function main() {
         assert((await post('/v1/memory', A.token, { key, value: { v: 2 }, visibility: 'group' })).status === 200, 'rewrite');
         const after = await outside();
         assert(after.status === 404, `an outsider read the rewritten record: ${shown(after)}`);
+    });
+
+    await test('7c. An owner outside the group binds no record and no file to it, and is told what a missing group is told', async () => {
+        const answers = async (group: string) => Promise.all([
+            post('/v1/memory', C.token, { key: `mgb.post.stranger.${stamp}`, value: 1, visibility: 'group', group_id: group }),
+            post('/v1/storage', C.token, { key: `mgb/stranger-${stamp}.txt`, data: 'eA==', mime_type: 'text/plain', visibility: 'group', group_id: group }),
+            post('/v1/memory/files', C.token, { key: `mgb/stranger-${stamp}.txt`, content: 'eA==', mime_type: 'text/plain', visibility: 'group', group_id: group }),
+        ]);
+        const missing = `no-such-group-${stamp}`;
+        const [real, made] = [await answers(groupId), await answers(missing)];
+        real.forEach((r, i) => {
+            refused(r);
+            assert(r.body.error.message.replaceAll(groupId, 'ID') === made[i]!.body.error.message.replaceAll(missing, 'ID'), `the two refusals differ: ${shown(r)} and ${shown(made[i]!)}`);
+        });
+        assert((await own(`mgb.post.stranger.${stamp}`, C.token)).status === 404, 'the refused record exists');
+        const bulk = await post('/v1/memory/bulk', C.token, { entries: [{ key: `mgb.bulk.stranger.${stamp}`, value: 1, visibility: 'group', group_id: groupId }] });
+        assert(JSON.stringify(bulk.body.data).includes('names no sharing group'), `bulk: ${shown(bulk)}`);
+        const byMember = await post('/v1/memory', B.token, { key: `mgb.post.member.${stamp}`, value: 1, visibility: 'group', group_id: groupId });
+        assert(byMember.status === 201, `a member shares with the group as before: ${shown(byMember)}`);
     });
 
     await test('a member\'s agent without memory:read is told the scope it lacks (403); an outsider\'s agent gets the 404 of a missing key', async () => {

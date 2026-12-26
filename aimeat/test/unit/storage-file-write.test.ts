@@ -7,6 +7,7 @@
  * @structure Three describes: writeStorageFile(), mintStorageUploadUrl() and removeStorageFile().
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-file-write.test.ts
  * @version-history
+ *   v1.3.1 — 2026-12-26 — The one group has an owner, because the write asks whether the writer may know it.
  *   v1.3.0 — 2026-12-22 — A write past the account quota is refused, not charged (Jouni, 2026-12-22).
  *   v1.2.0 — 2026-11-04 — The write and the mint refuse visibility 'group' with no group id.
  *   v1.1.1 — 2026-10-29 — The fake storage answers getMemory: the quota now asks whether the owner keeps
@@ -50,7 +51,7 @@ const addTransaction = vi.fn(async () => undefined);
 // The quota asks whether the owner keeps files in storage of their own (services/file-store/): none here.
 const getMemory = vi.fn(async () => null);
 // The one group this node has. Any other id names no group.
-const getSharingGroup = vi.fn(async (id: string) => (id === 'grp-1' ? { id } : null));
+const getSharingGroup = vi.fn(async (id: string) => (id === 'grp-1' ? { id, ownerGaii: OWNER, members: [] } : null));
 
 const storage = {
     createStorageFile, listStorageFiles, getGHIIByOwner, debitBalance, addTransaction, getMemory, getSharingGroup,

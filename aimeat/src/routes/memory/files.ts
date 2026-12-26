@@ -5,6 +5,7 @@
  * @description File-storage routes under /v1/memory/files: upload (presigned or inline base64),
  *   visibility/tags PATCH, list, download, delete. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 -- POST /v1/memory/files refuses a sharing group the writer neither owns nor is in.
  *   v1.18.0 -- 2026-12-15 -- GET /v1/memory/files lists each file's `federate` mark, as GET /v1/storage does.
  *   v1.17.1 -- 2026-12-14 -- PATCH /v1/memory/files/:key asks storedFileShownTo with `whole: false`: a tag
  *     change serves no bytes, so a file in a regulated domain's protect or drop mode is still tagged by an
@@ -167,7 +168,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
     // Asked here first, so the refusal is this route's on both branches; the shared mint and the shared write ask again.
-    const unbound = await groupBindingRefusal(storage, visibility, group_id);
+    const unbound = await groupBindingRefusal(storage, visibility, group_id, gaii);
     if (unbound) {
       res.status(unbound.status).json(error(config.nodeId, unbound.code, unbound.message));
       return;
