@@ -35,7 +35,7 @@
 import type { OwnerRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { isErasureReservation } from '../owner/erasure-pending.js';
+import { isErasureReservation } from '../owner/erasure-reservation.js';
 import { AiCompletionError } from './errors.js';
 
 /** The code of a call whose account was removed while it ran. */

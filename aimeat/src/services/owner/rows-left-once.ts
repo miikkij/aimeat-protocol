@@ -44,7 +44,8 @@ import { HELD_NAMES_INCIDENT_TYPE } from '../held-account-names.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { recordRequiredIncident, securityIncidentsOfType, type IncidentEntry, type SecurityIncidentValue } from '../security-incident.js';
 import { eraseOwner } from './erasure.js';
-import { ERASURE_PENDING_PREFIX, isErasureReservation, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
+import { ERASURE_PENDING_PREFIX, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
+import { isErasureReservation } from './erasure-reservation.js';
 import { NAMES_LEFT_INCIDENT_TYPE } from './names-left-once.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */

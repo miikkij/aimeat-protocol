@@ -42,7 +42,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { parseGaiiLoose, isValidGAII, isValidGEAI, isValidGHII, localAccountName, validateNodeId } from '../utils/gaii.js';
-import { isErasureReservation } from './owner/erasure-pending.js';
+import { isErasureReservation } from './owner/erasure-reservation.js';
 
 /** The four things an address can be. `mail` is a person this node has no identity for. */
 export type IdentityKind = 'geai' | 'gaii' | 'ghii' | 'mail';

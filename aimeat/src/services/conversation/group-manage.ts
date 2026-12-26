@@ -80,7 +80,7 @@ import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '..
 import { notify } from '../notify.js';
 import { isSameOwner, localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
-import { isErasureReservation } from '../owner/erasure-pending.js';
+import { isErasureReservation } from '../owner/erasure-reservation.js';
 import { withoutMembers, managerAfter } from '../../utils/conversation-members.js';
 import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
 import { rateBuckets } from '../rate-buckets.js';

@@ -30,7 +30,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { isExternalPrincipal, isGEAI, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { isErasureReservation } from '../owner/erasure-pending.js';
+import { isErasureReservation } from '../owner/erasure-reservation.js';
 
 /** Which account stands behind `identity` now, or null when none does. */
 export async function accountMark(storage: Storage, identity: string): Promise<string | null> {

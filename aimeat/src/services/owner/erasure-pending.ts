@@ -25,22 +25,21 @@
  *   on the page, with POST /v1/admin/security/incidents/:id/resolve { name, resolution: "retry" }, with
  *   the MCP tool aimeat_admin_incident_resolve or its CLI twin; "keep" leaves the name reserved. Erasing
  *   the reserved name again on the Accounts page runs the same erasure.
- * @structure ERASURE_PENDING_PREFIX · ERASURE_RESERVED_BY · ERASURE_NAME_INCIDENT_TYPE · PendingErasure ·
- *   isErasureReservation · readPendingErasure · reserveErasedName · forgetPendingErasure · reportReservedName
+ * @structure ERASURE_PENDING_PREFIX · ERASURE_NAME_INCIDENT_TYPE · PendingErasure ·
+ *   readPendingErasure · reserveErasedName · forgetPendingErasure · reportReservedName
  * @usage if (failed.length) await reserveErasedName(storage, nodeId, { name, agents, pseudonym, steps, at });
  * @version-history
+ *   2026-12-27 — isErasureReservation moved to erasure-reservation.ts, which imports no other service.
  *   2026-12-15 — Initial (F-2eeac82ed3; the developer's decision of 2026-12-15).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, OwnerRecord } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import { recordSecurityIncident } from '../security-incident.js';
+import { ERASURE_RESERVED_BY } from './erasure-reservation.js';
 import { logger } from '../../utils/logger.js';
 
 /** The record under `system@<nodeId>` that names what an erasure left: `<prefix><name>`. */
 export const ERASURE_PENDING_PREFIX = 'erasure.pending.';
-
-/** `disabledBy` of an owner record that is an erasure's reservation of the name. */
-export const ERASURE_RESERVED_BY = 'erasure';
 
 /** The Security page incident's type, which services/incident-decisions.ts dispatches on. */
 export const ERASURE_NAME_INCIDENT_TYPE = 'erasure_name_reserved';
@@ -58,11 +57,6 @@ export interface PendingErasure {
 }
 
 const systemOwner = (nodeId: string): string => `system@${nodeId}`;
-
-/** Whether an owner record is an erasure's reservation of the name, not an account. */
-export function isErasureReservation(owner: OwnerRecord | null | undefined): boolean {
-  return !!owner && owner.disabledBy === ERASURE_RESERVED_BY && owner.roles.length === 0;
-}
 
 /** The record of what an earlier erasure of `name` left, or null. */
 export async function readPendingErasure(storage: Storage, nodeId: string, name: string): Promise<PendingErasure | null> {

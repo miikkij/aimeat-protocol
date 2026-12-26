@@ -71,7 +71,7 @@ import { forgetPersonInWatch } from '../../usage-watch/erasure.js';
 import { eraseFromMatters } from '../../matters/store.js';
 import { emitChange } from '../../event-bus.js';
 import { cancelRunsWithoutParent, forgetAskedInOpenRuns } from '../../workflow/erased-holder.js';
-import { isErasureReservation } from '../erasure-pending.js';
+import { isErasureReservation } from '../erasure-reservation.js';
 
 /** The account that was erased: its freed name, the GHII the name gives, and its agents. */
 export interface ErasedAccount {
