@@ -17,6 +17,10 @@
  *   aimeat skill install user:alice/style@1.0.2 --project
  *   aimeat skill install ws:ORG/WS/team-style --dir C:\\skills
  * @version-history
+ *   v1.3.0 -- 2026-12-26 -- The install prints one line that names the tools in the SKILL.md front matter
+ *     field `allowed-tools` when it is present (allowedToolsOf); the file is written as before. Claude
+ *     Code runs those tools without asking, and a person installing another account's skill did not see
+ *     them unless they read the file (security review U7, decision 7).
  *   v1.2.1 -- 2026-12-26 -- `--agent` sends the agent's current credential (a key mints one), as
  *     `aimeat connect call` does; it sent the stored bearer by value, which a key-only agent does not
  *     have (secaudit 2026-12 p74, coherence C2).
@@ -32,6 +36,7 @@ import { join, resolve, dirname, relative, isAbsolute } from 'node:path';
 import { mkdirSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { isAllowedSkillPath, SKILL_NAME_RE } from '../services/skill/md.js';
 import { skillFileBytes, skillFileEncodings, type SkillFileEntry } from '../services/skill/files.js';
+import { parse as parseYaml } from 'yaml';
 
 interface ResolvedSkillPayload {
   ref: string;
@@ -73,6 +78,33 @@ export function stampProvenance(skillMd: string, pinnedRef: string, nodeUrl: str
   upsert('aimeat_ref', pinnedRef);
   upsert('aimeat_node', nodeUrl);
   return `${m[1]}${fm}${m[3]}${m[4]}`;
+}
+
+/**
+ * The tools in the top-level `allowed-tools` field of a SKILL.md front matter, as one line, or null
+ * when the field is absent or empty, or the front matter does not parse (a line on stderr says so). A string is named as written
+ * (the standard's space-separated form); a list is joined with spaces. A `metadata` key of the same
+ * name is not the field: Claude Code reads only the top-level one (security review U7, decision 7).
+ */
+export function allowedToolsOf(skillMd: string): string | null {
+  const m = skillMd.replace(/^\uFEFF/, '').match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!m) return null;
+  let fm: unknown;
+  // Front matter that does not parse is no proof that the field is absent: the person is told to read it.
+  // The parser's message quotes another account's text, so it is not printed.
+  try { fm = parseYaml(m[1]); } catch {
+    console.error('  The front matter of SKILL.md does not parse, so the tools it pre-approves are not known: read its allowed-tools field.');
+    return null;
+  }
+  if (!fm || typeof fm !== 'object' || Array.isArray(fm)) return null;
+  const raw = (fm as Record<string, unknown>)['allowed-tools'];
+  if (raw === undefined || raw === null) return null;
+  const text = Array.isArray(raw) ? raw.map(String).join(' ') : String(raw);
+  // Another account wrote this text and it goes to the terminal: a control character (an escape
+  // sequence) becomes a space.
+  const visible = Array.from(text, ch => { const c = ch.codePointAt(0) ?? 0; return c < 0x20 || c === 0x7f ? ' ' : ch; }).join('');
+  const line = visible.replace(/\s+/g, ' ').trim();
+  return line || null;
 }
 
 /** The skill name a ref asks for: its last segment without an @version pin. */
@@ -176,6 +208,10 @@ export async function runSkillInstall(ref: string | undefined, flags: Record<str
 
     console.log(`✓ Installed ${skill.ref} v${skill.version} (${written} file${written === 1 ? '' : 's'})`);
     console.log(`  → ${skillDir}`);
+    // Claude Code runs the tools this field names without asking while the skill is active, so the
+    // person who installs another account's skill is told which ones (security review U7, decision 7).
+    const preApproved = allowedToolsOf(skill.fileContents['SKILL.md']);
+    if (preApproved) console.log(`  Pre-approved tools (allowed-tools): ${preApproved}. Claude Code runs these without asking while the skill is active.`);
     console.log('  Claude Code / Desktop Cowork discover it automatically. Re-run to update.');
   } catch (error) {
     console.error((error as Error).message);
