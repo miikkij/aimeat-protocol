@@ -44,6 +44,7 @@
  *   - main(): the table
  * @usage cd aimeat && pnpm debt
  * @version-history
+ *   2026-12-26 — The imports between service folders that go both ways join the report (check:service-folder-pairs).
  *   2026-12-14 — The records taken from a list read and written back without their version join the
  *     report (check:atomic-writes-lists, security review portion 6).
  *   2026-11-15 — The picture-word baselines of check:locales (locale-<word>-baseline.json) and of
@@ -176,6 +177,10 @@ const RATCHETS: Ratchet[] = [
         file: 'aimeat/security/first-copy-reads-baseline.json', label: 'First-copy reads across holders', check: 'check:first-copy-reads',
         count: raw => Object.values((JSON.parse(raw) as { files: Record<string, { count: number }> }).files).reduce((n, f) => n + f.count, 0),
         open: raw => Object.values((JSON.parse(raw) as { files: Record<string, { count: number; why: string }> }).files).filter(f => f.why.startsWith('DEBT')).reduce((n, f) => n + f.count, 0),
+    },
+    {
+        file: 'aimeat/security/service-folder-pairs.json', label: 'Imports between service folders that go both ways', check: 'check:service-folder-pairs',
+        count: raw => Object.values(parse(raw).pairs as Record<string, number>).reduce((n, c) => n + c, 0),
     },
     { file: 'aimeat/security/trusted-key-exemptions.json', label: 'Server-trusted memory keys', check: 'check:trusted-keys', count: exemptMap, open: exemptOpen },
     // Codebase analysis 2026-11-03, item B6: the service-owned list only shrinks, and its reads outside serviceRecords() only fall.
