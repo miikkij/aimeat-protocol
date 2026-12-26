@@ -19,6 +19,10 @@
  *   - Apps (apps.ts): app storage, versioning, manifest, search
  *
  * @version-history
+ *   2026-12-26 — GET /purchases/:txId answers a receipt between two other accounts as one that does not
+ *     exist (consumer accounts phase 3).
+ *   2026-12-26 — POST /purchase and GET /license-check do not say that a closed app exists: a refusal names
+ *     the app as sent, and an unlisted app behind a code is a missing one to a stranger without the code.
  *   2026-12-26 — The pacing's tracking code no longer carries the seller's name, which stayed in the buyer's
  *     ledger after the seller's account was erased; the row names the seller as counterparty
  *     (security review portion 60).
@@ -79,6 +83,7 @@ import { ownerCoordinate, localAccountName } from '../utils/gaii.js';
 import { resolveAppFilename } from '../services/app/app-ref.js';
 import { emitChange } from '../services/event-bus.js';
 import { sign } from '../auth/keypair.js';
+import { actsForOperatorAccount } from '../services/operator/override.js';
 import { appSpendRefusal } from '../services/metered/access.js';
 import { chargePacing, pacingReceipt, resolvePacingToll } from '../services/metered/settlement.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
@@ -88,6 +93,9 @@ import { publicAppManifest } from '../services/app/public-manifest.js';
 import { appToll } from '../services/app/pacing.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { appPurchaseGate } from '../services/app/purchase-gate.js';
+import { accountAppReader } from '../services/app/read-gate.js';
+import { keptFromStranger } from '../services/app/stranger-gate.js';
+import { appNameShown } from '../services/app/name-shown.js';
 import { purchaseReceiptsOf } from '../services/app/purchase-receipts.js';
 import { hasLicenseUnderAnyName } from '../services/app/transfer/former-names.js';
 
@@ -126,10 +134,9 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
 
         // Look up the app
         const app = await storage.getAppByOwnerName(app_owner, app_filename);
-        if (!app) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${app_filename}" not found for owner "${app_owner}"`));
-            return;
-        }
+        // The name as sent: the resolved one says by its `.html` that the app exists.
+        const missing = () => res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${namedApp}" not found for owner "${app_owner}"`));
+        if (!app) { missing(); return; }
         await accounts.add(app.ownerGaii);
         const parties = [buyerGaii, app.ownerGaii];
         // The app's own gates, before anything else is said about it and before any morsel moves: the
@@ -140,9 +147,15 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
             .find((c): c is string => typeof c === 'string' && c.length > 0);
         const gate = await appPurchaseGate({ storage, config }, req.auth ?? null, app, sentCode, limitCallerOf(req));
         if (gate.kind === 'refused') {
-            res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
+            if (gate.status === 404) missing();
+            else res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
             return;
         }
+        // Without the code, an app its owner keeps out of every listing is a missing one to a buyer with no
+        // relation to it, as its reads answer (stranger-gate.ts). A listed app behind a code sells as before.
+        if (gate.withholdContent && await keptFromStranger(storage, app, app, {
+            ...accountAppReader(req.auth, buyerOwner), operatorReads: () => actsForOperatorAccount(storage, req.auth),
+        })) { missing(); return; }
 
         // The app's pacing amount (a manifest stored with the 3.x `priceMorsels` reads as it). An app
         // with none is opened directly, with nothing to take.
@@ -314,14 +327,15 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         const gaii = coordinateOf(req);
         const txId = req.params.txId as string;
 
+        // Only the buyer and the seller may read a receipt, and nobody else may learn that it exists. The
+        // node operator's account still reads why it is refused.
         const purchase = await storage.getAppPurchase(txId);
-        if (!purchase) {
+        const party = purchase?.buyerGaii === gaii || purchase?.sellerGaii === gaii;
+        if (!purchase || (!party && !(await actsForOperatorAccount(storage, req.auth)))) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Purchase not found'));
             return;
         }
-
-        // Only buyer or seller can view
-        if (purchase.buyerGaii !== gaii && purchase.sellerGaii !== gaii) {
+        if (!party) {
             res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You can only view your own purchases'));
             return;
         }
@@ -391,7 +405,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         const hasLicense = await hasLicenseUnderAnyName(storage, gaii, sellerGhii, appFilename, undefined, current?.versionNumber);
 
         res.json(success(config.nodeId, {
-            app_filename: appFilename,
+            app_filename: await appNameShown(storage, config, { auth: req.auth, owner: req.auth!.owner }, localAccountName(appOwner), appFilename),
             app_owner: appOwner,
             has_license: hasLicense,
         }));

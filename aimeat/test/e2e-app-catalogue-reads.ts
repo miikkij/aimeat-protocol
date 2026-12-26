@@ -10,6 +10,7 @@
  *   app is read from the one receipt.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-catalogue-reads
  * @version-history
+ *   2026-12-26 — A receipt between two other accounts answers 404, as one that does not exist.
  *   v1.0.0 — 2026-12-25 — Initial. Red on the old code: the tag search answered 500 on PostgreSQL and
  *     listed apps for the word "description" on SQLite, and a limit of -1 answered limit -1.
  */
@@ -121,7 +122,7 @@ await test('the purchase and the sales lists keep their fields and their total, 
     const receipt = await json(`/v1/app-store/purchases/${p.transaction_id}`, bob.token);
     assert(receipt.status === 200 && Buffer.from(receipt.body.data.app_content, 'base64').toString().includes(file), `the receipt holds the app: ${receipt.status}`);
     const other = await json(`/v1/app-store/purchases/${p.transaction_id}`, carol.token);
-    assert(other.status === 403 && !JSON.stringify(other.body).includes('app_content'), `carol does not read bob's receipt: ${other.status} ${JSON.stringify(other.body.error)}`);
+    assert(other.status === 404 &&!JSON.stringify(other.body).includes('app_content'), `carol does not read bob's receipt: ${other.status} ${JSON.stringify(other.body.error)}`);
     const none = await json('/v1/app-store/sales', bob.token);
     assert(none.status === 200 && none.body.data.total === 0, `bob sold nothing: ${JSON.stringify(none.body.data)}`);
 });

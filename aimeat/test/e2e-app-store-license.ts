@@ -19,6 +19,7 @@
  *   sale, while the books keep the amount, the date and the app.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-store-license
  * @version-history
+ *   2026-12-26 — A receipt between two other accounts answers 404, as one that does not exist.
  *   2026-12-25 — The old price_morsels mirror is asserted absent; the branch for a 3.x node is gone.
  *   2026-12-25 — The marketplace is on in every run, so the listing tests always assert.
  *   2026-10-15 — A single licence opens the version bought and answers 402 on the next version, for
@@ -203,14 +204,14 @@ await test('A caller with no credential is told to sign in (401), also when the 
         `an unauthenticated caller must get 401 AUTH_REQUIRED, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
-await test('A THIRD party — neither buyer nor seller — is refused the purchase detail (403)', async () => {
+await test('A THIRD party — neither buyer nor seller — is told of no purchase (404)', async () => {
     const outsider = await registerOwner(`apout${ts}`);
     // Find the buyer's transaction id, then try to read it as the outsider.
     const list = await json('/v1/app-store/purchases', auth(buyerTok));
     const txId = (list.body.data?.purchases ?? [])[0]?.transaction_id;
     assert(!!txId, `the buyer has a purchase to probe: ${JSON.stringify(list.body.data?.purchases)}`);
     const peek = await json(`/v1/app-store/purchases/${txId}`, auth(outsider.token));
-    assert(peek.status === 403, `an outsider must not read someone else's receipt, got ${peek.status}`);
+    assert(peek.status === 404, `an outsider must not read someone else's receipt, got ${peek.status}`);
     await json(`/v1/owners/apout${ts}`, { ...auth(outsider.token), method: 'DELETE' });
 });
 
@@ -311,7 +312,7 @@ await test('A name registered again after the BUYER deleted their account inheri
     const lic = await json(`/v1/app-store/license-check?app_filename=${PAID}&app_owner=${sellerName}`, auth(again.token));
     assert(lic.body.data?.has_license === false, `the new account inherited a licence it never paid for: ${JSON.stringify(lic.body.data)}`);
     const receipt = await json(`/v1/app-store/purchases/${txId}`, auth(again.token));
-    assert(receipt.status === 403, `the new account read the old receipt and the paid content in it: ${receipt.status}`);
+    assert(receipt.status === 404, `the new account read the old receipt and the paid content in it: ${receipt.status}`);
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(again.token));
     assert(dl.status === 402, `the paywall opened for the new account: ${dl.status}`);
 
@@ -362,7 +363,7 @@ await test('A name registered again after the SELLER deleted their account inher
     assert((sales.body.data?.sales ?? []).length === 0,
         `the new account inherited the previous seller's sales and customers: ${JSON.stringify(sales.body.data?.sales)}`);
     const peek = await json(`/v1/app-store/purchases/${txId}`, auth(s2.token));
-    assert(peek.status === 403, `the new account read a receipt of the previous seller's customer: ${peek.status}`);
+    assert(peek.status === 404, `the new account read a receipt of the previous seller's customer: ${peek.status}`);
 
     // The customer keeps the receipt and the content they paid for, without the erased seller's name.
     const mine = await json(`/v1/app-store/purchases/${txId}`, auth(c.token));
