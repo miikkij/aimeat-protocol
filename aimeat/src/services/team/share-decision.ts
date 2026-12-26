@@ -19,6 +19,8 @@
  * @structure ShareTarget · shareTeamDecision
  * @usage const out = await shareTeamDecision(deps, caller, { organismId, decisionId, to, withdraw, dryRun });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — An agent shares neither from nor into a team whose organism does not admit it
+ *     (security review portion 80, F-da81afb166).
  *   2026-12-26 — A team in an organism the caller may not know of is answered as an id nobody has, and both
  *     with what to do next (consumer accounts phase 3).
  *   v1.1.0 — 2026-12-24 — The copy keeps the decision's classification (copy-label.ts).
@@ -29,6 +31,7 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
+import { agentBarred, agentBarredMessage } from '../organism/agent-access.js';
 import { readerFor } from '../classification/reader.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
@@ -96,7 +99,8 @@ export async function shareTeamDecision(deps: Deps, caller: CallerContext, args:
     const membership = await storage.getMembership(args.organismId, caller.owner);
     const source = membership?.status === 'active' ? await readTeamRecord(storage, args.organismId) : null;
     const sourceOrg = source ? await storage.getOrganism(args.organismId) : null;
-    if (!source || !sourceOrg || sourceOrg.archived) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
+    // An agent the organism does not admit is answered as one that is not in the team, as in every read of it.
+    if (!source || !sourceOrg || sourceOrg.archived || agentBarred(sourceOrg, caller.principal)) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
 
     const reader = readerFor(deps, caller.auth);
     const who = { sub: caller.principal, ownerName: caller.owner, accessorGaii: caller.ownerGhii };
@@ -129,6 +133,10 @@ export async function shareTeamDecision(deps: Deps, caller: CallerContext, args:
         const org = team ? await knownOrganism(storage, orgId, { principal: caller.principal, owner: caller.owner, auth: caller.auth }) : null;
         if (!team || !org || org.archived) { targets.push({ organism_id: orgId, team: null, result: 'refused', reason: m?.status === 'active' ? 'not a team' : NOT_IN_TEAM }); continue; }
         const name = teamDisplayName(team, locale, org.name);
+        if (agentBarred(org, caller.principal)) {
+            targets.push({ organism_id: orgId, team: name, result: 'refused', reason: agentBarredMessage(org, caller.principal) });
+            continue;
+        }
         if (m?.status !== 'active') {
             targets.push({ organism_id: orgId, team: name, result: 'refused', reason: NOT_IN_TEAM });
             continue;

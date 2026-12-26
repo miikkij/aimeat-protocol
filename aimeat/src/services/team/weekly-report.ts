@@ -13,6 +13,8 @@
  * @structure weekOf · teamWeekRecords · runTeamWeeklyReports
  * @usage registered as the core job team-weekly (services/core-jobs.ts), Fridays at 14:05.
  * @version-history
+ *   v1.4.1 — 2026-12-26 — A decision that an AI of the lead does not get is counted and not named: the lead's AI
+ *     reads their notices (security review portion 80, F-385172974b).
  *   v1.4.0 — 2026-12-24 — teamWeekRecords counts what came from the members' work this week (proposals.ts).
  *   v1.3.0 — 2026-11-20 — teamAiWeek: the report carries what AI made in the team's workspaces this week
  *     and what happened to it, as the team's sums; a week with only AI work is reported too.
@@ -27,9 +29,7 @@ import { notify } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
 import { readTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
 import { FROM_WORK_PREFIX } from './proposals-store.js';
-import { readerFor } from '../classification/reader.js';
-import { memoryTarget } from '../classification/labels.js';
-import { isOpenMatter } from './matters-read.js';
+import { isOpenMatter, nameableTo } from './matters-read.js';
 
 const WEEK_MS = 7 * 86_400_000;
 
@@ -106,10 +106,9 @@ export async function runTeamWeeklyReports(storage: Storage, config: AimeatConfi
                     const ai = await teamAiWeek(storage, organism.id, now);
                     if (!w.decided.length && !w.open && !w.waiting && !ai.made) continue;
                     for (const lead of organismOwners(organism)) {
-                        // The titles this lead may read: a classified decision above the lead's
-                        // clearance is counted, never named.
-                        const reader = readerFor({ storage, config }, { sub: lead, owner: lead, roles: ['owner'] });
-                        const shown = await reader.show(w.decided, r => memoryTarget(r.ownerGaii, r.key));
+                        // The titles this lead may read, and an AI of theirs too, because it reads their
+                        // notices: any other decision is counted, never named.
+                        const shown = await nameableTo({ storage, config }, lead, w.decided);
                         const titles = shown.map(r => r.value as Record<string, unknown>)
                             .map(v => String(v.title ?? v.decision ?? '')).filter(Boolean).slice(0, 5);
                         const vars = {

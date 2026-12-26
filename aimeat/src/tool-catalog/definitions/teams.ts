@@ -10,6 +10,7 @@
  * @structure teamTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-26 — aimeat_team_waiting: a lead also gets what names somebody who is not in the team.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.3.1 — 2026-12-11 — aimeat_team_setup says that `approval_gate: false` from an agent waits for a lead.
  *   v1.3.0 — 2026-12-05 — aimeat_team_onboarding_done without `organism_id` records the node's own
@@ -42,7 +43,7 @@ export const teamTools = [
     },
     {
         name: 'aimeat_team_waiting',
-        description: 'Everything that waits for the person across their teams, in one read: the open records of each team\'s "Waiting for you" workspace that name them, or name nobody when they lead the team, the team approvals they may decide, and under `to_decide` what another tool decides: work that came from another team or came back to them, what a lead decides between a unit and its teams, and what you proposed to a team. Use it when the person asks "what waits for me". To decide a waiting record, write its status (approved, rejected or done) with aimeat_workspace_write in that workspace\'s `waiting` space; a team approval is decided by the person signed in, at its `decide_url`. A row of `to_decide` has how many (`count`), the title of the oldest (`first`) and the tool that reads and decides them (`act_with`).',
+        description: 'Everything that waits for the person across their teams, in one read: the open records of each team\'s "Waiting for you" workspace that name them, or name nobody who is in the team when they lead it, the team approvals they may decide, and under `to_decide` what another tool decides: work that came from another team or came back to them, what a lead decides between a unit and its teams, and what you proposed to a team. Use it when the person asks "what waits for me". To decide a waiting record, write its status (approved, rejected or done) with aimeat_workspace_write in that workspace\'s `waiting` space; a team approval is decided by the person signed in, at its `decide_url`. A row of `to_decide` has how many (`count`), the title of the oldest (`first`) and the tool that reads and decides them (`act_with`).',
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'What Waits for You', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

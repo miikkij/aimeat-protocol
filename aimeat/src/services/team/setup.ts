@@ -30,6 +30,8 @@
  *   const parsed = parseTeamSetup(req.body, callerLocale);
  *   const out = await planOrApplyTeams({ storage, config }, caller, parsed, dryRun);
  * @version-history
+ *   v1.4.3 — 2026-12-26 — A typed account name is read in lower case, so the end day finds the account
+ *     (security review portion 80, F-46bf4482e1).
  *   v1.4.2 — 2026-12-24 — An agent the organism does not admit changes nothing in its team.
  *   2026-12-15 — createEmailInvitation is imported from invitation/email.ts, where it moved.
  *   v1.4.1 — 2026-12-11 — The caller carries `inPerson`: `approval_gate: false` from an agent or an app
@@ -55,7 +57,7 @@ import { createNameInvitation, InvitationError, inviteEmailHash } from '../invit
 import { createEmailInvitation } from '../invitation/email.js';
 import { publishSkill } from '../skills.js';
 import { parseDay } from './expiry.js';
-import { parseDependsOn, applyTeamChanges, untilKeyOf, type TeamChanges } from './changes.js';
+import { parseDependsOn, applyTeamChanges, untilKeyOf, withoutUntil, type TeamChanges } from './changes.js';
 import {
     TEAM_KIT, TEAM_LANGS, TEAM_WS, TEAM_CONTEXT_ID, teamContextStart, teamLang, teamSkillMarkdown, teamKitFor, teamTypeOf, type TeamLang,
 } from '../../data/team-kit.js';
@@ -101,7 +103,8 @@ function person(raw: unknown): PersonInput | string {
     if (!raw || typeof raw !== 'object') return 'a person is an object with email or account';
     const r = raw as Record<string, unknown>;
     const email = typeof r.email === 'string' ? r.email.trim().toLowerCase() : null;
-    const account = typeof r.account === 'string' ? r.account.trim() : null;
+    // An account's name is lower case; a person or an AI may write it with a capital.
+    const account = typeof r.account === 'string' ? r.account.trim().toLowerCase() : null;
     if (email && !isValidEmail(email)) return `"${email}" is not an email address`;
     if (account && !ACCOUNT_RE.test(account)) return `"${account}" is not an account name`;
     if (!email && !account) return 'a person needs an email or an account';
@@ -394,7 +397,7 @@ export async function planOrApplyTeams(deps: Deps, caller: Caller, teams: TeamIn
             for (let attempt = 0; attempt < 3; attempt++) {
                 const now = await readTeamRecordWithVersion(storage, org.id);
                 if (!now) break;
-                const team = { ...now.team, leadsPending: [...now.team.leadsPending, ...pending], until: { ...(now.team.until ?? {}), ...until } };
+                const team = { ...now.team, leadsPending: [...now.team.leadsPending, ...pending], until: { ...withoutUntil(now.team.until, Object.keys(until)), ...until } };
                 if (await writeTeamRecord(storage, config, org.id, team, now, now.team.createdBy)) break;
             }
         }

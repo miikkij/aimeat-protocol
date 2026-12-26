@@ -9,6 +9,8 @@
  *
  *   THE EXAMPLE IS READABLE TO BOTH. It is chosen from records that the sender and the receiver may each
  *   read, because the message lies in both mailboxes: a record above either one's clearance is never named.
+ *   The prompt goes to the receiver's AI, so it is also one that an AI of theirs may read (matters-read.ts
+ *   forAiOf).
  *
  *   NO FLOOD. One message per person and team in seven days, held by a conditional write before anything
  *   is sent (start-store.ts). The weekly sending is off until a lead turns it on, leaves out a member who
@@ -16,6 +18,9 @@
  *   they do.
  * @structure pickExample · sendStartMessages · setWeeklyStart · runWeeklyStartMessages
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The example is never one held or hidden from the receiver's AI; an agent that turns
+ *     the weekly sending on waits for a lead as for one sending; a deactivated lead's sending waits
+ *     (security review portion 80, F-d26ad3ff99, F-24f403bf06, F-20ed89d5c1).
  *   v1.1.1 — 2026-12-24 — Sent through an AI, the example is one that AI may read as well.
  *   v1.1.0 — 2026-12-24 — Not sent when the permission keeps the team's material from the members' own AIs (ai-permission/in-short.ts).
  *   v1.0.0 — 2026-12-24 — Initial (wish-viesti-tai-s-hk-posti-her-tt-yhteiseen-ty-h-n).
@@ -26,6 +31,7 @@ import type { CallerContext } from '../caller-context.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
 import { parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { readerFor } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
 import { sendDirectMessage } from '../message/send.js';
@@ -39,7 +45,7 @@ import { chatLimit, chatRefusal, chatRule } from '../ai-permission/in-short.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { teamAgentGate } from './action-gate.js';
-import { identityOf, isOpenMatter, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
+import { forAiOf, identityOf, isOpenMatter, sameAccount, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
 import { ProposalRefusal, teamOfCaller, teamProposalPath } from './proposals.js';
 import { readTeamRecord, readTeamRecordWithVersion, teamDisplayName, writeTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
 import { giveWeekBack, sentThisWeek, startRecordOf, takeWeek, START_WEEK_MS } from './start-store.js';
@@ -58,25 +64,35 @@ const plain = (v: unknown, max: number): string => {
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
 const isOpen = (m: TeamMatter) => isOpenMatter(m.value);
-const sameAccount = (v: unknown, account: string) => typeof v === 'string' && v !== '' && (localAccountOf(v) ?? v) === account;
+
+/** Matters tried as the example. When the AI may read none of them, the message goes without one. */
+const EXAMPLES_TRIED = 50;
+
+/** What the message can be about, the best first: what waits for the person, their own open matters, the ones nobody has taken, the decisions. */
+function examplesFor(account: string, m: TeamMatters): { example: StartExample; matter: TeamMatter }[] {
+  const titled = (list: TeamMatter[]) => list.filter(r => plain(r.value.title, 200));
+  const as = (kind: StartExampleKind, list: TeamMatter[], detail: 'detail' | 'notes' | 'why') =>
+    list.map(matter => ({ example: { kind, title: plain(matter.value.title, 200), detail: plain(matter.value[detail], 600) }, matter }));
+  const open = titled(m.items).filter(isOpen);
+  return [
+    ...as('waiting', titled(m.waiting).filter(r => isOpen(r) && sameAccount(r.value.for, account)), 'detail'),
+    ...as('yours', open.filter(r => sameAccount(r.value.owner, account)), 'notes'),
+    ...as('open', open.filter(r => !r.value.owner), 'notes'),
+    ...as('decision', titled(m.decisions).filter(r => r.value.status !== 'withdrawn'), 'why'),
+  ];
+}
 
 /**
  * The one matter the message is about: something that waits for the person, their own open matter, the
  * newest matter nobody has taken, the latest decision. Null when the team has nothing written down.
  */
-export function pickExample(account: string, m: TeamMatters): StartExample | null {
-  const titled = (list: TeamMatter[]) => list.filter(r => plain(r.value.title, 200));
-  const example = (kind: StartExampleKind, r: TeamMatter, detail: unknown): StartExample =>
-    ({ kind, title: plain(r.value.title, 200), detail: plain(detail, 600) });
-  const waiting = titled(m.waiting).find(r => isOpen(r) && sameAccount(r.value.for, account));
-  if (waiting) return example('waiting', waiting, waiting.value.detail);
-  const open = titled(m.items).filter(isOpen);
-  const yours = open.find(r => sameAccount(r.value.owner, account));
-  if (yours) return example('yours', yours, yours.value.notes);
-  const free = open.find(r => !r.value.owner);
-  if (free) return example('open', free, free.value.notes);
-  const decision = titled(m.decisions).find(r => r.value.status !== 'withdrawn');
-  return decision ? example('decision', decision, decision.value.why) : null;
+export const pickExample = (account: string, m: TeamMatters): StartExample | null => examplesFor(account, m)[0]?.example ?? null;
+
+/** The same among the matters that an AI of the person may read: the message puts it in a prompt for one. */
+async function exampleForAiOf(deps: Deps, account: string, m: TeamMatters): Promise<StartExample | null> {
+  const tried = examplesFor(account, m).slice(0, EXAMPLES_TRIED);
+  const may = await forAiOf(deps, account, tried.flatMap(t => t.matter.rec ?? []));
+  return tried.find(t => t.matter.rec && may.has(t.matter.rec))?.example ?? null;
 }
 
 /** Only what the other one may read as well. */
@@ -116,7 +132,7 @@ async function prepare(s: Sending, account: string): Promise<Prepared | null> {
   const { organism, team } = s;
   const ghii = `${account}@${config.nodeId}`;
   const lang: TeamLang = teamLang(person.locale) ?? team.language;
-  const example = pickExample(account, readableToBoth(await mattersOf(s.deps, account, organism.id, team), s.senderReads));
+  const example = await exampleForAiOf(s.deps, account, readableToBoth(await mattersOf(s.deps, account, organism.id, team), s.senderReads));
   const connected = ((await storage.getAgentsByOwners([account]))[account] ?? []).some(a => a.mcpLastSeen);
   const base = config.baseUrl.replace(/\/$/, '');
   const mails = !!nodeContext().email?.enabled && !!provenOwnerAddress(person)
@@ -238,7 +254,15 @@ export async function setWeeklyStart(deps: Deps, caller: CallerContext, orgId: s
   const { storage, config } = deps;
   const { organism, name } = await teamOfCaller(deps, caller, orgId);
   if (!isOrganismOwner(organism, caller.owner)) throw new ProposalRefusal(403, 'LEADS_ONLY', 'A lead of the team decides this.');
-  if (on) await senderOf(deps, caller);
+  if (on) {
+    const { agent } = await senderOf(deps, caller);
+    // Turning it on sends every week from then on, so an agent whose single sending waits for a lead waits
+    // here too. It is on in this lead's name already: nothing new is asked.
+    if (agent && (await readTeamRecord(storage, orgId))?.startWeekly?.by !== caller.owner) {
+      const held = await teamAgentGate(deps, agent.gaii, 'send', { team_start_weekly: orgId }, 'send the team\'s start message to its members every week in the owner\'s name');
+      if (held) throw new ProposalRefusal(held.status, held.code, held.message);
+    }
+  }
   for (let attempt = 0; attempt < 5; attempt++) {
     const read = await readTeamRecordWithVersion(storage, orgId);
     if (!read) break;
@@ -261,7 +285,8 @@ async function sendWeek(deps: Deps, organism: OrganismRecord, now: number): Prom
   // The lead whose name the messages carry has to lead the team still.
   if (!team || !by || !isOrganismOwner(organism, by)) return null;
   const lead = await storage.getGHIIByOwner(by);
-  if (!lead) return null;
+  // A deactivated account sends nothing; the setting stays, so the sending goes on when it is active again.
+  if (!lead || await deactivatedAccountSkip(storage, by)) return null;
   const sender: Sender = { account: by, ghii: `${by}@${config.nodeId}`, name: lead.displayName || by };
   // The message is made of prompts for the members' own AIs: with none allowed there is nothing to send this week.
   const rule = await chatRule(storage, config, organism.id, Object.values(team.workspaces));

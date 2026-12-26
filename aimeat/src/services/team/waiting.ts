@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What waits for one person in the workspaces of their teams, in one read (team setup T6):
  *   the open records of each team's "Waiting for you" workspace that name the person, or name nobody
- *   and the person leads the team, and the team's pending approvals the person may decide. GET
+ *   who is in the team and the person leads it, and the team's pending approvals the person may decide. GET
  *   /v1/teams/waiting and the MCP tool aimeat_team_waiting answer this and what waits outside these
  *   workspaces (to-decide.ts), so a person asks their own AI "what waits for me" and gets all of it.
  *
@@ -16,6 +16,9 @@
  * @structure WaitingItem · WaitingApproval · teamWaitingFor
  * @usage const out = await teamWaitingFor(deps, caller);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A person is named as the start message reads it (`bob`, `Bob`, `bob@node`); a matter for
+ *     somebody who is not in the team waits for its leads; an agent's held act waits for its own person
+ *     too (security review portion 80, C8).
  *   2026-12-24 — An agent hears nothing of a team whose organism does not admit it, its approvals included.
  *   2026-12-23 — A record held from an AI reader for its content risk marks is listed by its id, `held`,
  *     with no title and no detail (security review portion 41).
@@ -30,7 +33,10 @@ import { loadWorkspaceContent } from '../workspace/content.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 import { teamDisplayName } from './record.js';
+import { sameAccount } from './matters-read.js';
 import { heldRecords } from '../content/risk-titles.js';
+import { isAgentPolicyAction, mayDecideAgentAct } from '../organism/agent-policy.js';
+import { localAccountOf } from '../../utils/gaii.js';
 
 export interface WaitingItem {
     organism_id: string;
@@ -81,6 +87,13 @@ export async function teamWaitingFor(
     for (const { organism, team } of await listTeamsOf(storage, owner, MAX_TEAMS_LISTED, caller.principal)) {
         const name = teamDisplayName(team, locale, organism.name);
         const lead = isOrganismOwner(organism, owner);
+        // A name that is in the team no more, or never was, decides nothing: the matter is the leads' then.
+        const inTeam = new Map<string, Promise<boolean>>();
+        const isInTeam = (written: string): Promise<boolean> => {
+            const account = (localAccountOf(written) ?? written).trim().toLowerCase();
+            if (!inTeam.has(account)) inTeam.set(account, storage.getMembership(organism.id, account).then(m => m?.status === 'active'));
+            return inTeam.get(account)!;
+        };
         const got = await loadWorkspaceContent(deps, reader, { sub: caller.principal, ownerName: owner, accessorGaii: caller.ownerGhii }, { organismId: organism.id, ws: team.workspaces.waiting });
         if (got.ok) {
             const prefix = `organism.${organism.id}.w.${team.workspaces.waiting}.${WAITING_SPACE}.`;
@@ -89,7 +102,7 @@ export async function teamWaitingFor(
                 const status = str(v.status) || 'open';
                 const forWhom = str(v.for);
                 if (status !== 'open') continue;
-                if (forWhom ? forWhom !== owner : !lead) continue;
+                if (!sameAccount(forWhom, owner) && !(lead && (!forWhom || !(await isInTeam(forWhom))))) continue;
                 from.push(rec);
                 items.push({
                     organism_id: organism.id, team: name, workspace: team.workspaces.waiting, id,
@@ -102,7 +115,8 @@ export async function teamWaitingFor(
         const role = membership?.role === 'creator' ? 'owner' : membership?.role === 'admin' ? 'admin' : 'member';
         const rank: Record<string, number> = { member: 1, admin: 2, owner: 3 };
         for (const a of pending) {
-            if ((rank[role] ?? 0) < (rank[a.approverRole] ?? 3)) continue;
+            // The same rule as deciding it: the agent's own person decides what the agent policy held.
+            if (isAgentPolicyAction(a.action) ? !mayDecideAgentAct(a, owner, membership?.role ?? null) : (rank[role] ?? 0) < (rank[a.approverRole] ?? 3)) continue;
             approvals.push({
                 organism_id: organism.id, team: name, id: a.id, action: a.action, prompt: a.prompt ?? '',
                 // The approvals are listed and decided in the team's Waiting for you workspace.

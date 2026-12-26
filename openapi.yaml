@@ -71580,7 +71580,8 @@ paths:
         A bundle names its people (identity, role, lead) and, for a team, the team's setup. They come
         back as the importer chooses: `people` "none" (the default) invites nobody, "invite" invites a
         person of this node by name with their role (a lead becomes a lead on accepting) and lists a
-        person of another node `by_address`; `team` true (the default) writes the team record and
+        person of another node, or a name that an account opened after the bundle was made has now,
+        `by_address`; `team` true (the default) writes the team record and
         publishes the team skill again. `preview` true reads organism.json and answers who and what
         would come back, with `considerations`, and makes nothing. The choices are query parameters
         beside a raw ZIP, or fields beside `zip_base64`.
@@ -79344,7 +79345,8 @@ paths:
       summary: What waits for the caller across their teams
       description: >-
         The open records of each team's "Waiting for you" workspace that name the caller, or name
-        nobody when the caller leads the team, and the team approvals the caller may decide. A record
+        nobody who is in the team when the caller leads it, and the team approvals the caller may decide,
+        what the agent policy held of the caller's own agents included. A record
         held from an AI caller for its content risk marks has `held` true, its id as `title` and an
         empty `detail`. `to_decide` is what waits outside those workspaces, one row per team and need,
         the oldest first: `{ organism_id, team, kind, needs, count, first, at, act_with, decide_url }`.
@@ -79610,7 +79612,9 @@ paths:
       summary: Send the start message once a week, or stop it
       description: >-
         Off until a lead turns it on. It leaves out a member who brought something to the team that week, and
-        stops for a member after three messages they did nothing after.
+        stops for a member after three messages they did nothing after. An agent whose single sending waits for a
+        lead's approval waits when it turns this on as well (403 TEAM_APPROVAL_REQUIRED or AGENT_APPROVAL_REQUIRED);
+        after the approval the same call goes through. Nothing is sent while the lead's account is deactivated.
       tags: [Organisms]
       security:
         - BearerAuth: []

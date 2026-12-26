@@ -12,6 +12,7 @@
  *   - `people: "none"` (the default): nobody is invited; the answer lists who was in the bundle.
  *   - `people: "invite"`: a person of THIS node (the bundle was made here, and the account exists) is
  *     invited by name with their role; a lead's invitation makes them a lead on accepting (leads.ts).
+ *     When the account is younger than the bundle, the name is another person's: `by_address` too.
  *     A person of another node is listed `by_address` with their role: the importer gives their
  *     addresses, and aimeat_team_setup or aimeat_organism_invite_email sends the invitations.
  *   Direct membership without an invitation comes only through the organisation's own sign-in: an
@@ -33,10 +34,13 @@
  *     tied to the invitation it came with (end-day.ts).
  *   v1.1.0 — 2026-12-26 — The export names a last day kept by the address of the invitation; the import takes
  *     a last day that is a day and says which one it could not read (security review portion 80, F-d4a9b777e2).
+ *   v1.0.1 — 2026-12-26 — A name that an account opened after the bundle was made holds now is not invited by name
+ *     (security review portion 80, F-d0581cfc54).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T12).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { nameHeldSince } from '../account/instance.js';
 import { organismOwners } from '../place/owners.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { createNameInvitation, InvitationError } from '../invitations.js';
@@ -173,13 +177,15 @@ export function previewTransfer(bundle: { people?: unknown; team?: unknown }, op
  * the people the importer chose to invite. `restored` maps each source workspace id to its new id.
  */
 export async function restoreTeamAndPeople(deps: Deps, caller: { owner: string; principal: string }, args: {
-    orgId: string; bundle: { people?: unknown; team?: unknown }; restored: Array<{ from: string; ws: string }>; options: TransferOptions;
+    orgId: string; bundle: { people?: unknown; team?: unknown; exportedAt?: unknown }; restored: Array<{ from: string; ws: string }>; options: TransferOptions;
 }): Promise<{ team: { restored: boolean; skill: string | null; problem?: string } | null; people: TransferPerson[]; considerations: string[] }> {
     const { storage, config } = deps;
     const people = peopleOf(args.bundle.people);
     const exported = teamOf(args.bundle.team);
     const notes = considerations(people, exported, args.options, config.nodeId);
     const map = new Map(args.restored.map(r => [r.from, r.ws]));
+    /** When the bundle was made; a bundle that does not say it invites by name, as before. */
+    const madeAt = str(args.bundle.exportedAt) || null;
 
     let team: TeamRecord | null = null;
     let teamOut: { restored: boolean; skill: string | null; problem?: string } | null = null;
@@ -218,6 +224,11 @@ export async function restoreTeamAndPeople(deps: Deps, caller: { owner: string; 
         if (args.options.people !== 'invite') { results.push({ ...base, result: 'not_invited' }); continue; }
         if (account === null) { results.push({ ...base, result: 'by_address', reason: 'another node: invite by email address' }); continue; }
         if (!organism) { results.push({ ...base, result: 'refused', reason: 'the organism is gone' }); continue; }
+        // The account was opened after the bundle was made: the name is somebody else's now.
+        if (!(await nameHeldSince(storage, account, madeAt)) && await storage.getOwner(account)) {
+            results.push({ ...base, result: 'by_address', reason: 'an account opened after this copy was made has the name now: invite by email address' });
+            continue;
+        }
         try {
             const role = p.lead || p.role !== 'member' ? 'admin' : 'member';
             const membership = await createNameInvitation(storage, config, {
