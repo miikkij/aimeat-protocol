@@ -29,6 +29,7 @@
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-26 — A wrong claim code reads the same for a package that exists and for one that does not.
  *   2026-12-25 — A stranger setting terms on a private package is answered as for a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-22 — Phase 8e: DELETE /v1/federation/package-sales/:groupId/orders/:order, from the refund on S to
  *     R's answer to the code; unsigned it is refused (security review portion 34, coherence C3).
@@ -342,11 +343,15 @@ await test('A checkout in another currency is refused; one without a node pays a
 
 await test('B\'s operator redeems the code once; R grants B, sold by S, on the terms paid for', async () => {
     const rKey = (await R.json('/.well-known/aimeat')).body.data.public_key as string;
-    const claim = (code: string) => B.json('/v1/package-claims', {
-        method: 'POST', headers: auth(bOpsToken), body: JSON.stringify({ repository: { node_id: R.nodeId, url: R.baseUrl, public_key: rKey }, group_id: kit, code }),
+    const claim = (code: string, group = kit) => B.json('/v1/package-claims', {
+        method: 'POST', headers: auth(bOpsToken), body: JSON.stringify({ repository: { node_id: R.nodeId, url: R.baseUrl, public_key: rKey }, group_id: group, code }),
     });
     const wrong = await claim('pkgc_notarealcode');
     assert(wrong.status === 404 && wrong.body.error?.code === 'CLAIM_NOT_FOUND', `a wrong code: ${wrong.status} ${JSON.stringify(wrong.body)}`);
+    // Without a code of the package a node learns nothing of it, not even that it is there.
+    const none = await claim('pkgc_notarealcode', `${kit}-none`);
+    assert(none.status === wrong.status && JSON.stringify(none.body.error) === JSON.stringify(wrong.body.error),
+        `a package that does not exist: ${none.status} ${JSON.stringify(none.body.error)}, one that does: ${JSON.stringify(wrong.body.error)}`);
     const ok = await claim(claimCode);
     assert(ok.status === 200 && ok.body.data.entitlement.soldBy === S.nodeId && ok.body.data.entitlement.terms?.offerTermsId === 't1', `redeem: ${ok.status} ${JSON.stringify(ok.body)}`);
     const again = await claim(claimCode);

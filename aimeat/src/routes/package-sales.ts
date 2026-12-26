@@ -18,6 +18,8 @@
  *   who could make it would sell the author's packages in the node's name.
  * @structure registerPackageSaleRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-26 — POST /v1/federation/package-claims/:groupId answers a package that does not exist as a wrong
+ *     code for one that does.
  *   2026-12-25 — GET /v1/packages/:groupId/offer answers all_terms, as the PUT and aimeat_package_offer do.
  *   2026-12-22 — DELETE /v1/federation/package-sales/:groupId/orders/:order: a seller node ends a refunded
  *     claim-code sale.
@@ -171,9 +173,9 @@ export function registerPackageSaleRoutes(
         const who = { nodeId };
         const groupId = decodeURIComponent(req.params.groupId as string);
         const pkg = (await storage.listVersions(groupId, 1, 0)).versions[0];
-        if (!pkg) { res.status(404).json(error(config.nodeId, 'CLAIM_NOT_FOUND', 'No claim with that code waits for this package.')); return; }
+        // A package that does not exist has no claim, so redeemClaim answers it as a wrong code for one that does.
         const out = await redeemClaim({ storage, peers, timeoutMs: config.federationTimeoutMs, thisNodeId: config.nodeId, peerCap: config.packagePeerCap, repository: config.packageRepository, securityProfile: config.securityProfile }, {
-            groupId, author: pkg.author, code: body.code, nodeId: who.nodeId, node: { url: str(body.url), public_key: publicKey },
+            groupId, author: pkg?.author ?? '', code: body.code, nodeId: who.nodeId, node: { url: str(body.url), public_key: publicKey },
         });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.json(success(config.nodeId, { entitlement: out.entitlement, peer_registered: out.peerRegistered === true, peer_pending: out.peerPending === true }));
