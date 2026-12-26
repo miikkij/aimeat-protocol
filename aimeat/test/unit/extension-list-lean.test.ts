@@ -128,7 +128,7 @@ describe('aimeat_extension_list and the MCP resource list', () => {
         resourceList = template.listCallback ?? null;
       },
     };
-    const caller = { principal: `claude#alice@${NODE_ID}`, owner: 'alice', kind: 'agent', roles: ['agent'], scopes: [] } as unknown as CallerContext;
+    const caller = { principal: `claude#alice@${NODE_ID}`, owner: 'alice', kind: 'agent', roles: ['agent'], scopes: [], auth: { sub: `claude#alice@${NODE_ID}`, owner: 'alice', roles: ['agent'], scopes: [] }, operator: async () => false } as unknown as CallerContext;
     registerExtensionsTools(mcp as never, storage, config, () => `claude#alice@${NODE_ID}`, () => {}, () => {}, [], () => caller);
   });
 
