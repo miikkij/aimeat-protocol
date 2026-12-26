@@ -14,6 +14,7 @@
  *   uses most of them; each suite gets a fresh node.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=intake-form-owner
  * @version-history
+ *   2026-12-26 -- A person who is not in the organism is answered 404, as for one that does not exist.
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08b round 15).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -87,12 +88,12 @@ async function main() {
         assert(read.status === 200, `the definer does not hold the submission: ${read.status}`);
     });
 
-    await test('refused: bob cannot define or replace a form on alice\'s workspace (403)', async () => {
+    await test('refused: bob, who is not in alice\'s organism, is told there is none when he defines a form there (404)', async () => {
         const r = await json('/v1/intake/forms', {
             method: 'POST', headers: bearer(bobToken),
             body: JSON.stringify({ organism_id: a.org, ws: a.ws, namespace: 'crm.leads', form_id: FORM, allowed_fields: ['nimi'] }),
         });
-        assert(r.status === 403, `bob defined a form on alice's workspace: ${r.status}`);
+        assert(r.status === 404, `bob defined a form on alice's workspace: ${r.status}`);
     });
 
     await test('refused: a form config a manager wrote naming another account writes nothing as that account', async () => {

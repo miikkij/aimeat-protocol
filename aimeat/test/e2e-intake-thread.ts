@@ -13,6 +13,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=intake-thread
  * @version-history
+ *   2026-12-26 — Another owner's form definition is a missing organism to a stranger: 404, was 403 (consumer accounts phase 3).
  *   v1.0.1 — 2026-10-28 — Setup no longer matched production: 2a sent a NUL, which the input-junk
  *     middleware (7da750c31) now refuses with 400 before the route runs. It sends a BEL, which the
  *     turn still strips.
@@ -122,7 +123,7 @@ async function main() {
         assert(narrow.status === 422 && narrow.body.error?.code === 'INTAKE_SCHEMA_MISMATCH' && String(narrow.body.error?.message).includes('"turns"'),
             `a thread space that cannot hold turns: ${narrow.status} ${narrow.body.error?.code} ${narrow.body.error?.message}`);
         const other = await define({ namespace: 'chat.threads', form_id: 'theirs', thread: THREAD }, owner2Token);
-        assert(other.status === 403, `another owner defines a form here: ${other.status}`);
+        assert(other.status === 404 && other.body.error?.code === 'NOT_FOUND', `another owner defines a form here: ${other.status}`);
     });
 
     await test('1c. an ordinary form takes no conversation, and a conversation form takes no ordinary submit', async () => {

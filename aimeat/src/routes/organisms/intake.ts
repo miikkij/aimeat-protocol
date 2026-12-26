@@ -19,6 +19,8 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-26 — The forms of a private organism answer a stranger as those of an organism that is not there
+ *     (services/place/known-to.ts; consumer accounts phase 3).
  *   2026-12-23 — A published submission is marked by the publish (`fromOutside`), on the record of whoever
  *     holds it (security review portion 41).
  *   2026-12-17 — namesTheSchemaRefuses counts a field name the pattern engine cannot match in time
@@ -108,6 +110,7 @@ import { logger } from '../../utils/logger.js';
 import type { OrganismHelpers } from './shared.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { agentBarred, agentBarredMessage } from '../../services/place/agent-access.js';
+import { knownOrganism, ORGANISM_NOT_FOUND } from '../../services/place/known-to.js';
 import { formConfigOfRecord } from '../../services/intake/form-owner.js';
 import { formWriterOf } from '../../services/intake/form-writer.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
@@ -169,8 +172,9 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
   /** Only the workspace creator (or an org admin) may manage that workspace's intake forms. Returns the
    *  caller's owner GHII on success, or null after already sending the error response. */
   async function requireWsOwner(req: Request, res: Response, org: string, ws: string): Promise<string | null> {
-    const organism = await storage.getOrganism(org);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return null; }
+    // A private organism answers a stranger as an id that names nothing (services/place/known-to.ts).
+    const organism = await knownOrganism(storage, org, { principal: resolveIdentity(req.auth!, config.nodeId), owner: req.auth!.owner, auth: req.auth });
+    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', ORGANISM_NOT_FOUND)); return null; }
     // These routes are not under /v1/organisms/:id, so the listed-agent refusal registered there does
     // not run for them: it is asked here, before the owner's role is (secaudit2026oct22).
     const principal = resolveIdentity(req.auth!, config.nodeId);

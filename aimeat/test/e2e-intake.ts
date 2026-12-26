@@ -9,6 +9,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=intake
  * @version-history
+ *   2026-12-26 — A stranger who defines a form gets the 404 of a missing organism, was 403 (consumer accounts phase 3).
  *   2026-12-17 — A field name a strict schema's patternProperties cannot be checked against in time is
  *     named as refused at definition (422), never a 500; nothing is stored (security review portion 25,
  *     fix FY4).
@@ -104,9 +105,9 @@ async function main() {
         assert(r.status === 400, `expected 400, got ${r.status}`);
     });
 
-    await test('cross-owner: owner2 CANNOT define a form on owner1\'s workspace → 403', async () => {
+    await test('cross-owner: owner2 CANNOT define a form on owner1\'s workspace → 404', async () => {
         const r = await json('/v1/intake/forms', { method: 'POST', headers: { Authorization: `Bearer ${owner2Token}` }, body: JSON.stringify({ organism_id: orgId, ws, namespace: 'crm.leads', allowed_fields: ['nimi'] }) });
-        assert(r.status === 403, `expected 403, got ${r.status}`);
+        assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `expected 404, got ${r.status}`);
     });
 
     await test('PUBLIC descriptor GET returns fields but NOT the destination namespace/owner', async () => {
