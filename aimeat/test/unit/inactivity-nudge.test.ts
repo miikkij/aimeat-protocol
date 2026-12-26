@@ -8,6 +8,8 @@
  *   this month, and the whole feature switched off.
  * @usage cd aimeat && pnpm exec vitest run test/unit/inactivity-nudge.test.ts
  * @version-history
+ *   v1.1.3 — 2026-12-26 — The fake storage answers getGHII, getOwner and withAccounts, which the job asks
+ *     before the mail; no assertion changed (security review portion 64).
  *   v1.1.2 — 2026-11-05 — The mail service comes from a mocked nodeContext() instead of a mocked
  *     getActiveEmailService; no assertion changed (codebase analysis 2026-11-03, item D-i; Jouni
  *     2026-11-05, decision 5).
@@ -81,6 +83,10 @@ function fakeStorage(over: Record<string, unknown> = {}) {
     const land = async (r: unknown) => { await (s.setMemory as (r: unknown) => Promise<unknown>)(r); return r; };
     s.createMemoryIfAbsent ??= land;
     s.setMemoryIfVersion ??= land;
+    // The account as the job reads it again before the mail: the row of the list, and its owner.
+    s.getGHII ??= async (id: string) => (await (s.listGHIIs as () => Promise<Array<{ ghii: string }>>)()).find(g => g.ghii === id) ?? null;
+    s.getOwner ??= async (name: string) => ({ name, createdAt: iso(NOW - 200 * DAY) });
+    s.withAccounts ??= (_accounts: string[], work: () => Promise<unknown>) => work();
     return s as never;
 }
 

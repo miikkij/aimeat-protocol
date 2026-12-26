@@ -37,6 +37,10 @@
  *   const open = await listItems(storage, config, ownerGhii, owner);
  *   const shown = await showItems(storage, config, readerFor({ storage, config }, req.auth), owner);
  * @version-history
+ *   2026-12-26 — What an item carries beside its words is at most MAX_ITEM_EXTRA_BYTES in a new item and in
+ *     a change; the closed items are kept to MAX_CLOSED_BYTES, the newest first; one read of the list asks
+ *     each condition once. A list stored before is read and changed as it is (security review portion 64,
+ *     F-2fbd847afc, F-b7d073e19c).
  *   2026-12-22 — addItemOnce: one item per origin and object, changed when the origin asks again
  *     (security review portion 33, F-f9bc0d132a).
  *   v1.3.0 — 2026-12-23 — `detail`: where the thing was left and what comes next, in at most
@@ -78,6 +82,19 @@ export const MAX_ITEMS = 200;
 
 /** How long an item's `detail` may be. A longer one is a document, and belongs in one. */
 export const MAX_DETAIL = 600;
+
+/**
+ * How much an item may carry beside its title and detail: the prompt's name and arguments, the origin,
+ * the object it is about and who works it, together, as JSON. With MAX_ITEMS this bounds the record,
+ * which every page of the profile reads for its count and which no memory quota measures.
+ */
+export const MAX_ITEM_EXTRA_BYTES = 4096;
+
+/** How much of the record the closed items may be; past it the oldest leave. About two thousand of them. */
+const MAX_CLOSED_BYTES = 512 * 1024;
+
+/** The longest text a closed item keeps. A title written over the endpoint is 200 characters at most. */
+const MAX_CLOSED_TEXT = 500;
 
 /** Retries on a write conflict before giving up. Three writers, so a collision is possible. */
 const WRITE_ATTEMPTS = 4;
@@ -240,6 +257,36 @@ export class OpenItemsConflict extends Error {
     constructor() { super('open-items.list changed while writing; re-read and retry'); }
 }
 
+/** An item, or a change of one, that carries more than MAX_ITEM_EXTRA_BYTES. Nothing was stored. */
+export class OpenItemTooLarge extends Error {
+    /** Read by the global error handler (middleware/fallback-handlers.ts). */
+    readonly status = 400;
+    readonly answerCode = 'INVALID_INPUT';
+    constructor(bytes: number) {
+        super(`What an open item carries beside its title and detail (prompt_ref, prompt_args, origin, object, agent) may be `
+            + `${MAX_ITEM_EXTRA_BYTES} bytes together, and this is ${bytes}. Keep the long text in a memory record or a document, and name it in the item.`);
+    }
+}
+
+/** Refuse fields over the limit. Asked of what a caller sets, never of an item as it is stored. */
+function requireItemSize(f: ItemInput | ItemPatch): void {
+    const extra = f as Partial<ItemInput & ItemPatch>;
+    const bytes = Buffer.byteLength(JSON.stringify([extra.prompt_ref, extra.prompt_args, extra.origin, extra.object, extra.agent, extra.taskId]), 'utf8');
+    if (bytes > MAX_ITEM_EXTRA_BYTES) throw new OpenItemTooLarge(bytes);
+}
+
+/** The newest closed items that fit MAX_CLOSED_BYTES, in their order. */
+function keptClosed(closed: ClosedItem[]): ClosedItem[] {
+    let bytes = 0;
+    let from = closed.length;
+    while (from > 0) {
+        bytes += Buffer.byteLength(JSON.stringify(closed[from - 1]), 'utf8') + 1;
+        if (bytes > MAX_CLOSED_BYTES) break;
+        from--;
+    }
+    return from === 0 ? closed : closed.slice(from);
+}
+
 /**
  * Read, let the caller change the list, write it back with the version it read.
  *
@@ -350,13 +397,14 @@ export async function showItems(
 async function listedOf(
     storage: Storage, config: AimeatConfig, owner: string, list: OpenItemsList,
 ): Promise<ListedItem[]> {
-    const out: ListedItem[] = [];
-    for (const item of list.items) {
-        const satisfied = item.closes_when
-            ? await evaluateCloses(storage, config, owner, item.closes_when.check)
-            : false;
-        out.push({ ...item, satisfied });
+    // There are four conditions and any number of items that name one, so each is asked once per read.
+    const holds = new Map<ClosesCheck, boolean>();
+    for (const check of new Set(list.items.map(i => i.closes_when?.check))) {
+        if (check) holds.set(check, await evaluateCloses(storage, config, owner, check));
     }
+    const out: ListedItem[] = list.items.map(item => ({
+        ...item, satisfied: item.closes_when ? holds.get(item.closes_when.check) === true : false,
+    }));
     out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return out;
 }
@@ -421,6 +469,7 @@ export async function getItem(
 }
 
 function newItem(input: ItemInput): OpenItem {
+    requireItemSize(input);
     const now = new Date().toISOString();
     return {
         id: randomUUID(),
@@ -464,7 +513,9 @@ export async function addItemOnce(
     return mutateList<{ item: OpenItem; before?: OpenItem } | null>(storage, ownerGhii, (list) => {
         const before = list.items.find(i => i.origin === fresh.origin && i.object?.type === fresh.object?.type && i.object?.id === fresh.object?.id);
         if (before) {
-            const item = { ...before, ...again(before), updatedAt: fresh.updatedAt };
+            const change = again(before);
+            requireItemSize(change);
+            const item = { ...before, ...change, updatedAt: fresh.updatedAt };
             return { list: { ...list, items: list.items.map(i => (i.id === before.id ? item : i)) }, result: { item, before } };
         }
         if (list.items.length >= MAX_ITEMS) return { list, result: null };
@@ -479,6 +530,7 @@ export type ItemPatch = Partial<Pick<OpenItem,
 export async function patchItem(
     storage: Storage, ownerGhii: string, id: string, patch: ItemPatch,
 ): Promise<OpenItem | null> {
+    requireItemSize(patch);
     return mutateList(storage, ownerGhii, (list) => {
         const idx = list.items.findIndex(i => i.id === id);
         if (idx === -1) return { list, result: null };
@@ -506,8 +558,8 @@ export async function closeItem(
         if (!item) return { list, result: false };
         const closed: ClosedItem = {
             id: item.id,
-            title: item.title,
-            origin: item.origin,
+            title: item.title.slice(0, MAX_CLOSED_TEXT),
+            origin: item.origin?.slice(0, MAX_CLOSED_TEXT) ?? null,
             by: item.by,
             closedBy,
             taskId: item.taskId,
@@ -518,7 +570,7 @@ export async function closeItem(
             list: {
                 ...list,
                 items: list.items.filter(i => i.id !== id),
-                closed: [...list.closed, closed],
+                closed: keptClosed([...list.closed, closed]),
             },
             result: true,
         };

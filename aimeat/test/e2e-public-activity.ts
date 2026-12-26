@@ -23,6 +23,8 @@
  *     cached ticker a public write at once (codebase analysis 2026-11-03, item C4).
  *   v1.2.1 — 2026-11-15 — Audit L112: the two negative cases wait for a public marker written after
  *     the private one to reach the feed, instead of a fixed 600 ms.
+ *   v1.3.0 — 2026-12-26 — Phase 6: an app off the list and an organism made private leave the feed
+ *     (security review portion 64).
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -212,6 +214,43 @@ await test('The public ticker shows a public write at once (cache warmed first),
   // The ticker shows the key's last two dot segments.
   assert(items.some((it: any) => it.key === `public.${stamp}`), `the public write is on the ticker at once: ${JSON.stringify(items.slice(0, 3))}`);
   assert(!items.some((it: any) => it.key === `private.${stamp}`), 'the private write is not on the ticker');
+});
+
+console.log('\nPhase 6: The feed shows what anyone may read now');
+
+// The feed answer is kept 10 s per category and no event is written by these changes, so each case
+// waits for the kept answer to end.
+async function waitUntilFeed(category: string, named: string, shown: boolean): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    const has = (await readFeed(category)).some(it => typeof it.summary === 'string' && it.summary.includes(named));
+    if (has === shown) return;
+    await sleep(500);
+  }
+  throw new Error(`"${named}" ${shown ? 'is not back in' : 'is still in'} the ${category} feed after 20 s`);
+}
+
+await test('An app taken off the list leaves the feed, and is there again when it is listed', async () => {
+  const list = async (listing: string) => {
+    const r = await json(`/v1/apps/${appFile}`, ownerAuth({ method: 'PATCH', body: JSON.stringify({ listing }) }));
+    assert(r.status === 200, `listing ${listing} status ${r.status}: ${JSON.stringify(r.body)}`);
+  };
+  await waitUntilFeed('apps', `PAC App ${stamp}`, true);
+  await list('unlisted');
+  await waitUntilFeed('apps', `PAC App ${stamp}`, false);
+  await list('listed');
+  await waitUntilFeed('apps', `PAC App ${stamp}`, true);
+  const named = (await readFeed('apps')).filter(it => it.summary.includes(`PAC App ${stamp}`));
+  assert(named.length === 1, `the app is named once, got ${named.length}`);
+});
+
+await test('A public organism made private leaves the feed', async () => {
+  const mk = await json('/v1/organisms', ownerAuth({ method: 'POST', body: JSON.stringify({ name: `PAC Closing ${stamp}`, visibility: 'public' }) }));
+  assert(mk.status === 201, `create status ${mk.status}: ${JSON.stringify(mk.body)}`);
+  await waitUntilFeed('organisms', `PAC Closing ${stamp}`, true);
+  const put = await json(`/v1/organisms/${(mk.body.data.organism ?? mk.body.data).id}`, ownerAuth({ method: 'PUT', body: JSON.stringify({ visibility: 'private' }) }));
+  assert(put.status === 200, `update status ${put.status}: ${JSON.stringify(put.body)}`);
+  await waitUntilFeed('organisms', `PAC Closing ${stamp}`, false);
+  assert((await readFeed('organisms')).some(it => it.summary.includes(pubOrgName)), 'the organism that is still public is still named');
 });
 
 finish();

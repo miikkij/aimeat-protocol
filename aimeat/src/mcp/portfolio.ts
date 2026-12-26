@@ -21,6 +21,8 @@
  * @structure registerPortfolioTools(mcp, storage, config, getAgentGaii, caller)
  * @usage registerPortfolioTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-26 — `access` changes the settings the page is served from (savePortfolioConfig), also for a
+ *     page made before the first agent (security review portion 64).
  *   2026-12-26 — A page that does not fit in the account's file quota answers QUOTA_EXCEEDED.
  *   2026-12-26 — The note about the page's writer names the bytes this call wrote (security review U9).
  *   2026-12-14 — `published` is true only when the stored page is served at `url`; `stored` says the page
@@ -63,7 +65,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { portfolioRaiseAsk, filePortfolioAsk } from '../services/portfolio/publish-gate.js';
 import { publishAskedFields } from '../services/app/publish-gate.js';
-import { mergePortfolioConfig, portfolioSwitchState } from '../services/portfolio/config.js';
+import { savePortfolioConfig, portfolioSwitchState } from '../services/portfolio/config.js';
 import { notePortfolioWriter } from '../services/portfolio/read-hold.js';
 import { parsePageAccessInput, pageAccessOf } from '../services/page/access.js';
 import { toolError } from './tool-error.js';

@@ -14,6 +14,10 @@
  *   - mountSitemapRoutes(router, config, storage, siteService?) — registers the sitemap GET endpoints
  * @usage mountSitemapRoutes(router, config, storage, siteService);
  * @version-history
+ *   2026-12-26 — sitemap-portfolios.xml reads its people from listSearchableMembers
+ *     (services/portfolio/members.ts), the list of the /v1/members page, which reads the settings in
+ *     three queries and keeps them for a minute. It had read the settings and the whole page of every
+ *     account at each request (security review portion 64, F-96b84dd024).
  *   v1.6.0 — 2026-12-01 — The sitemap index names an app's sitemap at its primary own address when it
  *     has one (services/app-domains/).
  *   v1.5.0 — 2026-11-12 — sitemap.xml lists each language version of the operator's front page
@@ -36,8 +40,7 @@ import type { Storage } from '../storage/interface.js';
 import { indexedPages } from '../data/public-pages.js';
 import { apexOnly } from './agent-docs.js';
 import { appSeoListable } from '../services/app/seo.js';
-import { resolvePublishedPortfolio } from './portfolio.js';
-import { portfolioSeoIndexable, type PortfolioSeoConfig } from '../services/portfolio/seo.js';
+import { listSearchableMembers } from '../services/portfolio/members.js';
 import { localAccountName } from '../utils/gaii.js';
 import { primaryDomainOf } from '../services/app-domains/registry.js';
 import { indexedDatasetPages } from '../services/datapackage/copy-origin.js';
@@ -162,16 +165,10 @@ export function mountSitemapRoutes(router: Router, config: AimeatConfig, storage
   router.get('/sitemap-portfolios.xml', apexOnly, async (_req, res) => {
     const b = config.baseUrl.replace(/\/$/, '');
     const now = new Date().toISOString().split('T')[0];
-    const urls: string[] = [];
-    if (config.seoIndexing !== 'off') {
-      const owners = await storage.listOwners();
-      for (const owner of owners) {
-        const resolved = await resolvePublishedPortfolio(storage, owner.name);
-        if (!resolved.ok) continue;
-        if (!portfolioSeoIndexable(resolved.portfolioConfig as PortfolioSeoConfig, config)) continue;
-        urls.push(`${b}/v1/portfolio/${encodeURIComponent(owner.name)}`);
-      }
-    }
+    // The same list the /v1/members page names, read from the page settings alone and kept for a
+    // minute: this answers without a sign-in, so it must not read every account's page each time.
+    const members = config.seoIndexing === 'off' ? [] : await listSearchableMembers(storage, config);
+    const urls = members.map((m) => `${b}/v1/portfolio/${encodeURIComponent(m.username)}`);
     res.type('application/xml').send([
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

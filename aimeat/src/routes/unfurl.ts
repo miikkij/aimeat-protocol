@@ -20,6 +20,9 @@
  *   - parseMeta(html, base)    → extract OG/Twitter/<title> metadata, resolving relative image URLs
  *
  * @version-history
+ *   2026-12-26 — A kept preview is small: its texts are cut to a length and copied out of the page, so
+ *     the cache does not hold the page's own text for an hour, a picture address over the limit is left
+ *     out, and an address over 4096 characters is refused (security review portion 64, F-d6abdf5d1a).
  *   2026-10-31 — parseMeta reads the page's <meta> tags and <title> once, in one linear pass
  *     (utils/html-tag-scan.ts), in place of up to 18 patterns that each ran from every `<meta` and cost
  *     the square of the page's size on a page full of openers; exported for its test
@@ -47,6 +50,12 @@ const MAX_HTML_BYTES = 512 * 1024;      // 512 KB of HTML is plenty to reach the
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB preview-image ceiling
 const FETCH_TIMEOUT_MS = 8_000;
 const UNFURL_TTL_MS = 3_600_000;         // preview metadata is stable — cache an hour
+/** The longest address a preview is made of. Browsers and proxies handle links of about this length. */
+const MAX_URL_CHARS = 4096;
+/** The longest texts a preview keeps. A card shows a line of title and a few lines of description. */
+const MAX_TITLE_CHARS = 500;
+const MAX_DESCRIPTION_CHARS = 2000;
+const MAX_SITE_NAME_CHARS = 300;
 /** A desktop UA — some sites serve a bare / bot-hostile page to an unknown client, hiding OG tags. */
 const UA = 'Mozilla/5.0 (compatible; AIMEAT-LinkPreview/1.0; +https://aimeat.io)';
 
@@ -79,6 +88,14 @@ interface Preview {
   siteName: string | null;
 }
 
+/**
+ * A text of a preview as it is kept: cut to its length, and a new string. V8 makes a slice of a long
+ * string a reference into that string, so a kept slice would keep the whole page in memory.
+ */
+function keptText(text: string | null, max: number): string | null {
+  return text === null ? null : Buffer.from(text.slice(0, max), 'utf8').toString('utf8');
+}
+
 /** Pull OG/Twitter/<title> metadata out of a page, resolving a relative og:image against the page URL. */
 export function parseMeta(html: string, originalUrl: string, resolvedUrl: string): Preview {
   const head = html.slice(0, 200_000); // OG tags live in <head>; cap the work
@@ -98,7 +115,20 @@ export function parseMeta(html: string, originalUrl: string, resolvedUrl: string
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
     try { return new URL(resolvedUrl).hostname.replace(/^www\./, ''); } catch { return null; }
   })();
-  return { url: originalUrl, resolvedUrl, title, description, image, siteName };
+  return {
+    url: originalUrl,
+    resolvedUrl: keptAddress(resolvedUrl, originalUrl),
+    title: keptText(title, MAX_TITLE_CHARS),
+    description: keptText(description, MAX_DESCRIPTION_CHARS),
+    // A cut address opens nothing, so an image address over the limit is no image.
+    image: image !== null && image.length <= MAX_URL_CHARS ? keptText(image, MAX_URL_CHARS) : null,
+    siteName: keptText(siteName, MAX_SITE_NAME_CHARS),
+  };
+}
+
+/** The address the fetch ended at, or the address asked for when a redirect made it longer than the limit. */
+function keptAddress(resolvedUrl: string, originalUrl: string): string {
+  return resolvedUrl.length <= MAX_URL_CHARS ? resolvedUrl : originalUrl;
 }
 
 /** Fetch + parse one URL's preview (the cached compute). Throws on a blocked/failed fetch. */
@@ -116,7 +146,7 @@ async function computePreview(rawUrl: string): Promise<Preview> {
     let siteName: string | null = null;
     // eslint-disable-next-line aimeat/no-silent-catch -- noop
     try { siteName = new URL(resolvedUrl).hostname.replace(/^www\./, ''); } catch { /* noop */ }
-    return { url: rawUrl, resolvedUrl, title: null, description: null, image: null, siteName };
+    return { url: rawUrl, resolvedUrl: keptAddress(resolvedUrl, rawUrl), title: null, description: null, image: null, siteName };
   }
   const buf = await readBodyPrefix(resp, MAX_HTML_BYTES);
   return parseMeta(buf.toString('utf8'), rawUrl, resolvedUrl);
@@ -130,6 +160,10 @@ export function unfurlRouter(config: AimeatConfig): Router {
     const raw = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!raw || !/^https?:\/\//i.test(raw)) {
       res.status(400).json(error(config.nodeId, 'INVALID_URL', 'An http(s) `url` query parameter is required.'));
+      return;
+    }
+    if (raw.length > MAX_URL_CHARS) {
+      res.status(400).json(error(config.nodeId, 'INVALID_URL', `The \`url\` is ${raw.length} characters long. A preview is made of an address of at most ${MAX_URL_CHARS} characters.`));
       return;
     }
     try {

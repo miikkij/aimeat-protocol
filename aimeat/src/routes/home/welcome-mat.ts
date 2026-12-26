@@ -24,6 +24,8 @@
  * @structure registerWelcomeMatRoutes(router, ctx): POST /v1/home/welcome-mat, POST /v1/home/ai-client
  * @usage Registered from src/routes/home.ts.
  * @version-history
+ *   v1.4.3 — 2026-12-26 — The settings go to the record the page is served from (savePortfolioConfig;
+ *     security review portion 64).
  *   v1.4.4 — 2026-12-26 — A mat that does not fit in the account's file quota answers 413 QUOTA_EXCEEDED.
  *   v1.4.3 — 2026-12-26 — A new mat keeps who may open the page, also when the settings are stored under
  *     another identity, and only the accepted bytes may read the owner's memory (security review U9).
@@ -62,7 +64,7 @@ import {
 } from '../../services/onboarding/funnel.js';
 import { readHomeState } from '../../services/home/state.js';
 import { mergeJourneyProfile, type ProfileField } from '../../services/journey-state.js';
-import { mergePortfolioConfig } from '../../services/portfolio/config.js';
+import { savePortfolioConfig } from '../../services/portfolio/config.js';
 import { allowOwnersOwnPage } from '../../services/portfolio/read-hold.js';
 import {
     portfolioWriteGaii, portfolioStandaloneUrl, writePortfolioHtml,

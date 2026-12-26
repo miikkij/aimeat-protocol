@@ -16,6 +16,8 @@
  *   openCompanyEinvoiceAccount · nodeAccountSet · ownAccountPossible
  * @usage const acct = await openCompanyEinvoiceAccount(config, storage, company.id);
  * @version-history
+ *   v1.0.2 — 2026-12-26 — A save writes only while the owner's account stands (services/account/late-write.ts;
+ *     security review portion 64, F-8bee8cd3ad).
  *   v1.0.1 — 2026-12-23 — A stored key that this node's key does not open is a CompanyError that says so
  *     (security review portion 43).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
@@ -25,6 +27,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { CompanyEinvoiceAccountPublic } from '../../models/company-einvoice-account-schemas.js';
 import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
 import { CompanyError, requireOwnCompany } from './company-service.js';
+import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 
 /** Whether the server has an e-invoice account of its own that companies without one send through. */
@@ -59,6 +62,8 @@ async function publicShape(config: AimeatConfig, storage: Storage, companyId: st
 export async function setCompanyEinvoiceAccount(
   config: AimeatConfig, storage: Storage, ownerGhii: string, companyId: string, input: { accountId?: unknown; key?: unknown },
 ): Promise<CompanyEinvoiceAccountPublic> {
+  // An account erased before this line has no company any more, which the ownership check answers.
+  const account = await accountsNow(storage, null, [ownerGhii]);
   await requireOwnCompany(storage, ownerGhii, companyId);
   const accountId = typeof input.accountId === 'string' ? input.accountId.trim() : '';
   if (!accountId || accountId.length > 80 || !/^[A-Za-z0-9._:-]+$/.test(accountId)) {
@@ -75,7 +80,7 @@ export async function setCompanyEinvoiceAccount(
     keyEnc = encrypt(input.key, dataKey);
   }
   if (!keyEnc) throw new CompanyError('INVALID_EINVOICE_ACCOUNT', 400, 'key is required the first time: the API key of the company\'s account at the operator.');
-  await storage.setCompanyEinvoiceAccount(companyId, { accountId, keyEnc });
+  await account.write(() => storage.setCompanyEinvoiceAccount(companyId, { accountId, keyEnc }));
   return publicShape(config, storage, companyId);
 }
 

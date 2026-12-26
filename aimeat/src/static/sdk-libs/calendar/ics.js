@@ -7,6 +7,9 @@
  *   2026-10-27 - toICS checks a changed occurrence for its own fields and does not normalise the
  *     master's additions, exclusions and other changed occurrences again for each one, so one stored
  *     event no longer makes the public ICS feed quadratic (secaudit2026oct26).
+ *   2026-12-26 - A zone's table is kept between calls, and folding a line counts UTF-8 bytes without an
+ *     encoder: a caller that writes its events one by one paid for the table each time. The text written
+ *     is the same (security review portion 64).
  *   v1.1.0 - 2026-12-26 - fromICS({ partial: true }) gives the events that can be read and a list of the others, each
  *     with its reason. The zone names of Outlook and other programs are read (zones.js).
  */
@@ -42,9 +45,10 @@ function expanded(value) {
   return m[1]+'-'+m[2]+'-'+m[3]+(m[4]?'T'+m[4]+':'+m[5]+':'+m[6]:'');
 }
 function fold(line) {
+  if(line.length<=25) return line; // a UTF-16 unit is at most three bytes, so this is at most 75
   const lines=[]; let chunk='', bytes=0;
   for(const c of line) {
-    const n=new TextEncoder().encode(c).length;
+    const p=c.codePointAt(0), n=p<0x80?1:p<0x800?2:p<0x10000?3:4; // its length in UTF-8
     if(bytes+n>75) {lines.push(chunk);chunk=' ';bytes=1;}
     chunk+=c;bytes+=n;
   }
@@ -168,8 +172,22 @@ export function fromICS(input, options = {}) {
 function dateProperty(name,value,event) {
   return name+(event.allDay?';VALUE=DATE':event.timeZone==='UTC'?'':';TZID='+event.timeZone)+':'+compact(value)+(event.allDay||event.timeZone!=='UTC'?'':'Z');
 }
+// A zone's table is the same for every calendar over the same years, and working it out takes about 10 ms
+// (each transition is searched for), so a table is kept. The names of one zone in different case share it.
+const zoneTables=new Map();
+const ZONE_TABLES_KEPT=1000;
 function zoneLines(zone, firstYear, lastYear) {
-  const result=['BEGIN:VTIMEZONE','TZID:'+zone];
+  const key=zone.toLowerCase()+' '+firstYear+' '+lastYear;
+  let table=zoneTables.get(key);
+  if(!table) {
+    table=zoneTable(zone,firstYear,lastYear);
+    if(zoneTables.size>=ZONE_TABLES_KEPT) zoneTables.clear();
+    zoneTables.set(key,table);
+  }
+  return ['BEGIN:VTIMEZONE','TZID:'+zone,...table,'END:VTIMEZONE'];
+}
+function zoneTable(zone, firstYear, lastYear) {
+  const result=[];
   let at=Temporal.ZonedDateTime.from({timeZone:zone,year:firstYear,month:1,day:1});
   const end=Temporal.ZonedDateTime.from({timeZone:zone,year:lastYear+1,month:1,day:1});
   const offset=z=>z.offset.replace(/:/g,'');
@@ -183,7 +201,7 @@ function zoneLines(zone, firstYear, lastYear) {
     result.push('BEGIN:'+kind,'DTSTART:'+compact(wallBefore),'TZOFFSETFROM:'+offset(before),'TZOFFSETTO:'+offset(next),'END:'+kind);
     at=next;
   }
-  return [...result,'END:VTIMEZONE'];
+  return result;
 }
 
 /** Export complete events, not only the visible range. Explicit timezone coverage defaults to ten years. */

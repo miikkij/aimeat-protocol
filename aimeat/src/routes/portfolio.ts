@@ -9,6 +9,10 @@
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
  *   (both in services/portfolio/config.ts, re-exported here)
  * @version-history
+ *   2026-12-26 — Security review portion 64. The settings are read from and written to the record the page
+ *     is served from (services/portfolio/config.ts savePortfolioConfig), so a page made before the first
+ *     agent goes off when its owner switches it off. GET /v1/portfolio/catalog gives an ecosystem app and
+ *     a visitor from another node an empty list. PUT /v1/portfolio/upload counts a raw body while it is read.
  *   2026-12-26 — A page that does not fit in the account's file quota answers 413 QUOTA_EXCEEDED.
  *   2026-12-26 — GET /v1/portfolio/config answers the settings in force, and an upload's writer is noted
  *     for the bytes it wrote (security review U9).
@@ -164,7 +168,11 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
    */
   router.get('/v1/portfolio/catalog', requireAuth(), requireScope('memory:read'), async (req, res) => {
     const ownerName = req.auth!.owner;
-    const agents = await storage.getAgentsByOwner(ownerName);
+    const caller = callerOf(req, config.nodeId, storage);
+    // The list is made of the owner's own records. An ecosystem app is limited to its own namespace and the
+    // areas the owner granted, and a visitor from another node has no account here, so neither is given any
+    // of it, as the memory list gives them none (routes/memory/crud.ts, ownerScope).
+    const agents = caller.visitor || caller.kind === 'ecosystem' ? [] : await storage.getAgentsByOwner(ownerName);
     if (!agents.length) {
       res.json(success(config.nodeId, { images: [], apps: [], boards: [], cortex: [], memories: [] }));
       return;
@@ -321,11 +329,11 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
    * surface that PUTs a partial config silently dropped every field it did not happen to send —
    * the welcome-mat path next door (routes/home/welcome-mat.ts) has always merged, and this generic
    * route disagreeing with it is how one of them would eventually erase the other's work. A caller
-   * that wants a field GONE sends it as null rather than omitting it.
+   * that wants a field GONE sends it as null rather than omitting it. The record is the one the page is
+   * served from (savePortfolioConfig).
    */
   router.put('/v1/portfolio/config', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), async (req, res) => {
     const ownerName = req.auth!.owner;
-    const target = await portfolioWriteGaii(storage, ownerName, config.nodeId);
     let body = (req.body ?? {}) as Record<string, unknown>;
     // Who may open the page (plan doc-mvcn6c7e4e5q, V3.10): read and checked before the first write.
     const access = await accessInput(req, body);
@@ -350,7 +358,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
       return;
     }
     if (gate.kind === 'ask') body = Object.fromEntries(Object.entries(body).filter(([k]) => k !== gate.change.field));
-    await mergePortfolioConfig(storage, target, body);
+    await savePortfolioConfig(storage, ownerName, config.nodeId, body);
     const asked = gate.kind === 'ask' ? await filePortfolioAsk({ storage, config }, ownerName, gate) : undefined;
     res.status(askedStatus(asked, 200)).json(success(config.nodeId, { saved: true, ...publishAskedFields(asked) }));
     emitChange('portfolio');
@@ -377,6 +385,8 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
       return;
     }
 
+    const maxBytes = (config.portfolioMaxSizeKb ?? 512) * 1024;
+    const tooLarge = () => res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', `File exceeds ${config.portfolioMaxSizeKb ?? 512}KB limit`));
     let fileData: Buffer;
     if (isJson) {
       // The JSON door is what an agent can actually reach. The connector speaks JSON over one
@@ -390,16 +400,24 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
       }
       fileData = Buffer.from(html, 'utf8');
     } else {
+      // The page limit is asked while the body is read, as POST /v1/storage asks its own: what comes past
+      // it is read and dropped, so nothing over the limit is held and the refusal reaches the client.
       const chunks: Buffer[] = [];
+      let read = 0;
       for await (const chunk of req) {
-        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+        const b = typeof chunk === 'string' ? Buffer.from(chunk) : chunk as Buffer;
+        read += b.length;
+        if (read > maxBytes) { chunks.length = 0; continue; }
+        chunks.push(b);
+      }
+      if (read > maxBytes) {
+        tooLarge();
+        return;
       }
       fileData = Buffer.concat(chunks);
     }
-
-    const maxBytes = (config.portfolioMaxSizeKb ?? 512) * 1024;
     if (fileData.length > maxBytes) {
-      res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', `File exceeds ${config.portfolioMaxSizeKb ?? 512}KB limit`));
+      tooLarge();
       return;
     }
 

@@ -20,11 +20,19 @@
  *   public" (a task completion named any public record of the agent to carry the task's private
  *   title out: services/agent/task-fanout.ts). Every field put in `summary`, `detail` and `link`
  *   answers the same question on its own, field by field.
- * @structure recordPublicActivity() + readPublicActivity() helper for the REST feed.
+ *
+ *   THE TEST IS ASKED AGAIN AT THE READ. An app is hidden and an organism made private after its event
+ *   was stored, so what the public gets goes through public-activity/open-now.ts. The stored event stays:
+ *   services/app/announce.ts reads it to announce an app only once.
+ * @structure recordPublicActivity() + readPublicActivity() (the events as stored) +
+ *   erasePublicActivityOf() for an account erasure.
  * @usage import { recordPublicActivity } from '../services/public-activity.js';
  *   void recordPublicActivity(storage, config, { category, actor, summary, detail, link })
  *     .catch(err => logger.error('recordPublicActivity failed', { error: String(err) }));
  * @version-history
+ *   2026-12-26 — The texts of an event have a length, also in the answer for an event stored before; an
+ *     erasure removes the events whose link names a record of the account or of its agents (security
+ *     review portion 64, F-ddbb6d2082, F-9fbe342d38).
  *   2026-12-23 — isPublicActivityRecord: the directory leaves the events out of its answers.
  *   2026-12-22 — PUBLIC_ACTIVITY_CACHE_TAG: the feed keeps one answer per category, and an erasure drops it at
  *     once (security review portion 32, F-6ac320e51a).
@@ -42,7 +50,8 @@ import { emitPublicActivity } from './event-bus.js';
 import type { PublicActivityEvent } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 import { invalidateTag } from './cache.js';
-import { localAccountName } from '../utils/gaii.js';
+import { localAccountName, localAccountOf } from '../utils/gaii.js';
+import { decodeUriSegment } from '../utils/uri-decode.js';
 import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
 
 export type PublicActivityCategory = PublicActivityEvent['category'];
@@ -54,7 +63,29 @@ const MAX_KEEP = 300;                       // hard cap on retained events
 const MAX_AGE_MS = 30 * 24 * 3600 * 1000;   // 30 days
 const TTL_HOURS = 30 * 24;                  // honest metadata (system@ isn't TTL-swept)
 
-const systemGhiiFor = (nodeId: string): string => `system@${nodeId}`;
+/**
+ * The longest texts one event keeps, in characters. The feed is read whole by anyone with no sign-in, and
+ * the descriptions it repeats have no limit of their own. The thing itself keeps its whole description.
+ */
+const MAX_ACTOR = 200;
+const MAX_SUMMARY = 400;
+const MAX_DETAIL = 2000;
+/** A link past this opens nothing in most browsers and cannot be cut, so such an event is not recorded. */
+const MAX_LINK = 4000;
+
+/** `text` at most `max` characters long, ended with an ellipsis when it was cut; '' for no text. */
+function cutText(text: unknown, max: number): string {
+  if (typeof text !== 'string') return '';
+  // Through UTF-8: a cut between the two halves of one character is not storable JSON on PostgreSQL.
+  return text.length <= max ? text : `${Buffer.from(text.slice(0, max - 1), 'utf8').toString('utf8')}…`;
+}
+
+/** The event with its texts held to their lengths. */
+function withinLengths(evt: PublicActivityEvent): PublicActivityEvent {
+  return { ...evt, actor: cutText(evt.actor, MAX_ACTOR), summary: cutText(evt.summary, MAX_SUMMARY), detail: cutText(evt.detail, MAX_DETAIL) };
+}
+
+const systemGhiiFor =(nodeId: string): string => `system@${nodeId}`;
 
 /** Is this record one event of the feed? An account's own record under the same prefix is not. */
 export function isPublicActivityRecord(rec: { key: string; ownerGaii: string }, nodeId: string): boolean {
@@ -87,15 +118,19 @@ export async function recordPublicActivity(
   config: AimeatConfig,
   input: RecordPublicActivityInput,
 ): Promise<void> {
+  if (input.link.length > MAX_LINK) {
+    logger.warn('recordPublicActivity: the link is too long, the event is not recorded', { category: input.category, length: input.link.length });
+    return;
+  }
   const at = new Date().toISOString();
-  const evt: PublicActivityEvent = {
+  const evt = withinLengths({
     category: input.category,
     at,
     actor: nameSegment(input.actor),
     summary: input.summary,
     detail: input.detail,
     link: input.link,
-  };
+  });
 
   const systemGhii = systemGhiiFor(config.nodeId);
   const key = `${KEY_PREFIX}${input.category}/${at}-${randomUUID().slice(0, 8)}`;
@@ -141,8 +176,9 @@ async function pruneOldActivity(storage: Storage, systemGhii: string): Promise<v
 }
 
 /**
- * Read recent public activity for the REST feed. `category` filters to one tab;
- * omit it to read all categories. Returns newest-first event values.
+ * The recent events AS STORED, newest first. `category` filters to one tab; omit it to read all
+ * categories. For the node's own use: what a reader gets is openPublicActivity
+ * (public-activity/open-now.ts), which leaves out what is no longer open to anyone.
  */
 export async function readPublicActivity(
   storage: Storage,
@@ -161,7 +197,19 @@ export async function readPublicActivity(
     .map(m => m.value as PublicActivityEvent)
     .filter(v => v && v.at && v.category)
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
-    .slice(0, Math.min(opts.limit ?? 50, 200));
+    .slice(0, Math.min(opts.limit ?? 50, 200))
+    .map(withinLengths);
+}
+
+/**
+ * The identity whose record a feed link opens (`/v1/memory/<identity>/<key>`), decoded, with the key; null
+ * for a link to anything else.
+ */
+export function memoryOfLink(link: string): { gaii: string; key: string } | null {
+  const [, gaii, key] = /^\/v1\/memory\/([^/?#]+)\/([^/?#]+)$/.exec(link) ?? [];
+  if (!gaii || !key) return null;
+  const identity = decodeUriSegment(gaii), name = decodeUriSegment(key);
+  return identity === null || name === null ? null : { gaii: identity, key: name };
 }
 
 /**
@@ -169,11 +217,13 @@ export async function readPublicActivity(
  * bare name, which is released for reuse, so after the erasure no event names the person:
  *   - an event about one of the person's apps goes: the app went with the account, and its link
  *     (`/v1/apps/<name>/<file>`) would open the next holder's app of the same file name;
+ *   - an event about a record of the person or of one of their agents goes for the same reason: its
+ *     link holds the identity whole (`/v1/memory/<agent>#<name>@<node>/<key>`);
  *   - an event the person made about something that stays (an organism, a workspace, a knowledge
  *     package) keeps standing and names `pseudonym` as its actor;
  *   - another person's fork of the person's app names `pseudonym` as the source owner.
- * An agent's event names the agent alone (nameSegment), never its owner, and is left as it is
- * unless it is about one of the person's apps. Returns the events removed and renamed.
+ * The actor of an agent's event is the agent's name alone (nameSegment), so such an event is left as it
+ * is unless its link is one of the above. Returns the events removed and renamed.
  */
 export async function erasePublicActivityOf(
   storage: Storage, config: AimeatConfig, name: string, pseudonym: string,
@@ -187,7 +237,8 @@ export async function erasePublicActivityOf(
     if (!m.key.startsWith(KEY_PREFIX) || m.ownerGaii !== systemGhii) continue;
     const evt = m.value as Partial<PublicActivityEvent> | null;
     if (!evt || typeof evt !== 'object') continue;
-    if (typeof evt.link === 'string' && evt.link.startsWith(appLink)) {
+    const recordOf = typeof evt.link === 'string' ? memoryOfLink(evt.link) : null;
+    if ((typeof evt.link === 'string' && evt.link.startsWith(appLink)) || (recordOf && localAccountOf(recordOf.gaii) === name)) {
       await storage.deleteMemory(systemGhii, m.key);
       removed++;
       continue;

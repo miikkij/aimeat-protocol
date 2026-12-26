@@ -16,6 +16,8 @@
  *   - registerNodeSiteService() / nodeSiteService(): the node's one instance, for one cache
  *
  * @version-history
+ *   v1.7.3 — 2026-12-26 — validateTemplate refuses a board tag inside a script as it refuses a memory
+ *     tag. A template stored before is served as it was (security review portion 64, F-f81b17a8a5).
  *   v1.7.2 — 2026-12-11 — containsMemoryTag finds a memory tag in a script in one pass, in place of
  *     a regular expression that was quadratic on a script full of `{{memory:` (CodeQL
  *     js/polynomial-redos, alerts 1873 and 1874).
@@ -65,18 +67,20 @@ import { scriptElements } from '../utils/html-blocks.js';
 const __dirname_site = dirname(fileURLToPath(import.meta.url));
 
 const MEMORY_TAG_OPEN = '{{memory:';
+const BOARD_TAG_OPEN = '{{board:';
 
 /**
- * Whether the text holds a memory tag: `{{memory:`, one or more characters that are not `}`, then
- * `}}`. The same test as /\{\{memory:[^}]+\}\}/, in one pass: that expression restarted at every
- * `{{memory:` and scanned to the end when no `}` followed, quadratic in a template's script
+ * Whether the text holds a tag of one type, given by its opening (`{{memory:`): the opening, one or
+ * more characters that are not `}`, then `}}`. The same test as /\{\{memory:[^}]+\}\}/, in one pass:
+ * that expression restarted at every `{{memory:` and scanned to the end when no `}` followed,
+ * quadratic in a template's script
  * (CodeQL js/polynomial-redos, alerts 1873 and 1874). The first `}` after an opening is the only
  * place its tag can end, and it is found once for every opening before it.
  */
-function containsMemoryTag(text: string): boolean {
+function containsTag(open: string, text: string): boolean {
     let brace = -1;
-    for (let at = text.indexOf(MEMORY_TAG_OPEN); at >= 0; at = text.indexOf(MEMORY_TAG_OPEN, at + 1)) {
-        const start = at + MEMORY_TAG_OPEN.length;
+    for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at + 1)) {
+        const start = at + open.length;
         if (brace < start) {
             brace = text.indexOf('}', start);
             if (brace < 0) return false;
@@ -668,8 +672,12 @@ export class SiteService {
         // Block script injection via memory tags: <script>...{{memory:*}}...</script>
         // Every script the browser runs, an unclosed last one included, read in one pass.
         for (const { attrs, body } of scriptElements(template, { unclosed: true })) {
-            if (containsMemoryTag(attrs) || containsMemoryTag(body)) {
+            if (containsTag(MEMORY_TAG_OPEN, attrs) || containsTag(MEMORY_TAG_OPEN, body)) {
                 throw new SiteError('TEMPLATE_INVALID', 'Template must not contain {{memory:*}} tags inside <script> blocks', 422);
+            }
+            // A board's posts are written by its members, and a tag's value in a script is read as code.
+            if (containsTag(BOARD_TAG_OPEN, attrs) || containsTag(BOARD_TAG_OPEN, body)) {
+                throw new SiteError('TEMPLATE_INVALID', 'Template must not contain {{board:*}} tags inside <script> blocks. Put the tag in the page itself, and let the script read it from there', 422);
             }
         }
     }

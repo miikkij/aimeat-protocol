@@ -14,6 +14,8 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-26 — The head of an app's feedback page names only an app that anyone may open (security review
+ *     portion 64, F-a756387565).
  *   2026-12-26 — /v1/extension-allow joins the SPA routes (data/spa-page-paths.ts): a person allows an
  *     extension to keep and read data of theirs (views/extension-allow.js).
  *   2026-12-26 — The feedback page's head names an app only its owner opens by its address alone.
@@ -152,7 +154,7 @@ import { PROCESS_BUILD_ID, serveSpa, resolvePublicFile } from './portal-spa.js';
 import { localAccountName } from '../utils/gaii.js';
 import { escapeHtml } from '../utils/html-escape.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
-import { appIsOwnerOnly, appNeedsSignIn } from '../services/app/access.js';
+import { appNeedsSignIn } from '../services/app/access.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
 import { livePageMarkdown } from '../services/page/body-live.js';
 import { portfolioSeoIndexable, portfolioPage, type PortfolioSeoConfig } from '../services/portfolio/seo.js';
@@ -633,8 +635,11 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     const filename = String(req.params.filename ?? '');
     const app = await storage.getAppByOwnerName(owner, filename);
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    // The head names an app only its owner opens as it names a missing one, by the address alone.
-    const name = (!appIsOwnerOnly(app) && app?.manifest?.name) || filename;
+    // The head is read with no session, so it names only an app that anyone may open. A parked, hidden,
+    // locked, signed-in-only or owner-only app gets the head of an app that does not exist; the page asks the
+    // feedback API, which names the app to a signed-in reader who may see it.
+    const closed = !app || app.parked || appHiddenFromPublicSurfaces(config, app) || appNeedsSignIn(config, app);
+    const name = (!closed && app?.manifest?.name) || filename;
     serveSpa(res, spaPath, config, undefined, {
       path: `/v1/feedback/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}`,
       title: `Feedback on ${name}`,

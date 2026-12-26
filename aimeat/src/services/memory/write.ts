@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
+ *     through this writer now (routes/portal-api.ts; security review portion 64, F-6a14dc1661).
  *   2026-12-25 — A write with visibility "workspace" that names no workspace keeps the record's own (C10),
  *     and the write over a deleted record is ./first-write.ts (security review portion 59).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -380,8 +382,10 @@ async function writeOnVersionRead(
     if (misaddressed) return { ok: false, status: 400, code: misaddressed.code, message: misaddressed.message };
 
     // 1b. An anonymous identity writes under anonymous.* and nowhere else. The HTTP route has said
-    //     so since the anonymous mode existed; the MCP path had no such fence.
-    if (isAnonymousGaii(caller.principal) && !input.key.startsWith('anonymous.')) {
+    //     so since the anonymous mode existed; the MCP path had no such fence. One route names an
+    //     exception: the welcome board's post (routes/portal-api.ts), for its own `board.` keys.
+    const welcomeBoardPost = input.pipeline === 'portal.try-memory' && input.key.startsWith('board.');
+    if (isAnonymousGaii(caller.principal) && !input.key.startsWith('anonymous.') && !welcomeBoardPost) {
         return {
             ok: false, status: 403, code: 'ACCESS_DENIED',
             message: 'Anonymous agents can only write to keys prefixed with "anonymous."',

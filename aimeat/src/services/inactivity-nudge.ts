@@ -30,6 +30,9 @@
  *   // Registered as core handler 'inactivity-nudge' in services/core-jobs.ts.
  *   await runInactivityNudgeJob(config, storage);
  * @version-history
+ *   2026-12-26 — The account is read again before its mail, and the marker and the mail log are written
+ *     only while it stands: an account erased, made anew under the name or deactivated during the pass
+ *     gets no mail and no record (security review portion 64, F-422e67b79e).
  *   2026-12-23 — The mail in Spanish for a Spanish account, and the approved words in fi and en.
  *   2026-11-13 — ONBOARDING_KEYS comes from onboarding/markers.ts, not from onboarding-funnel.ts, which
  *     loads this file in its rescue pass (structure programme 2026-11, unit 4).
@@ -54,6 +57,8 @@ import { nodeContext } from './node/context.js';
 import { emailTemplateLang, outboundEmailHtml } from './email/templates.js';
 import { readNotificationSettings, appendMailLog } from './notifications/settings.js';
 import { provenOwnerAddress } from './owner/mail-address.js';
+import { AccountGoneError, accountsNow, type AccountsNow } from './account/late-write.js';
+import { deactivatedSince } from './account/deactivated.js';
 import { sendMail } from './mail-gate.js';
 import { ONBOARDING_KEYS } from './onboarding/markers.js';
 import { buildWelcomeMatPrompt } from './welcome/mat-prompt.js';
@@ -191,6 +196,16 @@ export function nudgeEmailContent(config: AimeatConfig, locale: string, displayN
     };
 }
 
+/** Run a write while the account of this mail stands; null, with nothing stored, when it was erased. */
+async function whileHere<T>(accounts: AccountsNow, store: () => Promise<T>): Promise<T | null> {
+    try {
+        return await accounts.write(store);
+    } catch (err) {
+        if (err instanceof AccountGoneError) return null;
+        throw err;
+    }
+}
+
 /**
  * The nightly pass. One email per quiet account, at most once every cooldown.
  *
@@ -211,6 +226,7 @@ export async function runInactivityNudgeJob(
 
     const now = opts.now ?? Date.now();
     const epoch = opts.epoch ?? Date.parse(NUDGE_FEATURE_EPOCH);
+    const startedAt = new Date().toISOString();
     const ghiis = await storage.listGHIIs();
     let sent = 0;
     let considered = 0;
@@ -239,11 +255,17 @@ export async function runInactivityNudgeJob(
 
         if (!await mayEmailOwner(storage, g.ghii)) continue;
 
-        const locale = emailTemplateLang(g.locale);
-        const c = nudgeEmailContent(config, locale, g.displayName || g.username);
-        const prompt = buildWelcomeMatPrompt(config, {
-            lang: locale, variant: 'short', displayName: g.displayName || g.username,
-        });
+        // The list was read when the pass began, and the pass can run for minutes. The account is
+        // read once more here: one erased, made anew under the same name or deactivated since then
+        // gets nothing, and the mail goes to the address the account has now.
+        const accounts = await accountsNow(storage, g.ghii, [], { startedAt });
+        const account = await storage.getGHII(g.ghii);
+        if (!account || !provenOwnerAddress(account) || await deactivatedSince(storage, g.ghii)) continue;
+
+        const locale = emailTemplateLang(account.locale);
+        const displayName = account.displayName || account.username;
+        const c = nudgeEmailContent(config, locale, displayName);
+        const prompt = buildWelcomeMatPrompt(config, { lang: locale, variant: 'short', displayName });
         const bodyHtml = c.paragraphs.map(p => `<p>${escapeHtml(p)}</p>`).join('')
             + `<pre style="white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#f6f6f4;border:1px solid #e2e2de;border-radius:8px;padding:14px">${escapeHtml(prompt)}</pre>`
             + `<p>${escapeHtml(c.closing)}</p>`;
@@ -269,23 +291,21 @@ export async function runInactivityNudgeJob(
             createdAt: marker?.createdAt ?? at,
             updatedAt: at,
         };
-        const landed = !marker
+        const landed = await whileHere(accounts, async () => (!marker
             ? !!await storage.createMemoryIfAbsent(claim)
-            : !!await storage.setMemoryIfVersion(claim, marker.version);
+            : !!await storage.setMemoryIfVersion(claim, marker.version)));
         if (!landed) continue;
 
-        const ok = await sendMail(email, { kind: 'owner', account: g }, { form: 'html', subject: c.subject, html, text }).then(r => r === 'sent', err => {
+        const ok = await sendMail(email, { kind: 'owner', account }, { form: 'html', subject: c.subject, html, text }).then(r => r === 'sent', err => {
             logger.warn('inactivity-nudge: send failed', { owner: g.ownerName, error: String(err) });
             return false;
         });
         if (ok) {
-            await storage.setMemoryIfVersion({ ...claim, value: { ...value, delivered: true }, version: claim.version + 1, updatedAt: new Date().toISOString() }, claim.version);
-        }
-        if (ok) {
             sent++;
+            await whileHere(accounts, () => storage.setMemoryIfVersion({ ...claim, value: { ...value, delivered: true }, version: claim.version + 1, updatedAt: new Date().toISOString() }, claim.version));
             // After the marker, on purpose: the marker is the record the cooldown reads, and the
             // owner's mail log (the Email page's "last email from here") is the second write.
-            await appendMailLog(storage, g.ghii, { kind: 'nudge', subject: c.subject });
+            await whileHere(accounts, () => appendMailLog(storage, g.ghii, { kind: 'nudge', subject: c.subject }));
         }
     }
 
