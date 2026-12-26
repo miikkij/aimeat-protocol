@@ -18,6 +18,9 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   v1.5.2 — 2026-12-26 — The operator's offer to the whole node is bound to the version approved, an account
+ *     holds at most 50 parts, and an agent an organism does not list meets its parts as missing (security
+ *     review U5, decisions 10, 17, 18).
  *   v1.5.1 — 2026-12-26 — One promise run per account at a time, and what an account erasure does to its parts.
  *   v1.5.0 — 2026-12-04 — Sharing a part later and who uses it (view "mine", used_by), and the page "My parts".
  *   v1.4.0 — 2026-12-04 — The pair mechanism and cannotJudge are gone: the developer ruled them
@@ -211,7 +214,15 @@ promise still to write.
   version beside the old ones, which stay.
 - \`reach\`: "own" is the person's alone, and the place to start. "organism" offers it to an
   organism's members once the newest version's promises all held on this node. "node" offers it
-  to everyone, and the node's operator decides that.
+  to everyone, and the node's operator decides that. The operator's offer approves the newest
+  version at that moment. A version offered later reaches other accounts by default only when the
+  operator offers the part again; until then they get the approved version, and a take that names
+  the newer version gets it.
+- In an organism that admits only the agents it lists, an agent it does not list sees none of
+  the organism's parts and cannot offer one there (AGENT_NOT_ADMITTED).
+- An account holds at most 50 parts, retired ones included. A new name over that is refused
+  (PART_LIMIT): offer the code as a new version of a part the person has, or remove a part no app
+  holds. OFFER_BUSY means another new part of the same account is being offered; try again.
 - The answer's \`computed\` says what the node found: how many promises the version keeps, and
   whether it keeps every promise of the version before. Tell the owner that in one line.
 - \`urgent\` on a version says why apps on an older one should take it, for example a fault a
@@ -288,5 +299,7 @@ organism or with everyone on the server.
 The node's operator has the page "Cultivar parts" in Admin: each part with its tests and the
 apps that use it, the apps worth a harvest reading, and the apps that hold a version older than
 one marked urgent. The operator offers a part to everyone there, stops offering it, or retires it.
+For a part offered to everyone, the page shows the version the operator approved and how many
+newer versions wait. To let other accounts get the newest one, the operator offers the part again.
 `,
 };

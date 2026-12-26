@@ -27,6 +27,13 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — Security review U5. Decision 10 (F-12e6e2e242): the operator's offer of a part to the whole
+ *     node approves its newest version (CultivarPart.approved), and another account gets no newer one by
+ *     default (take, card, list) until the operator offers it again; a part offered before this is bound
+ *     to the newest version it had when its next one is added. Decision 17: the first offer of a new name
+ *     answers 409 PART_LIMIT over MAX_PARTS_PER_ACCOUNT, counted under the account's offer lease.
+ *     Decision 18 (C1): an agent an organism does not admit meets its parts as missing and offers none
+ *     there (403 AGENT_NOT_ADMITTED).
  *   2026-12-26 — A first offer whose account is erased between its text and its card takes the text back,
  *     because no card names it for the erasure (change proof of portion 71).
  *   2026-12-26 — Security review portion 71. A write of a part runs while the caller's account is the
@@ -48,7 +55,8 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { accountsNow, AccountGoneError } from '../account/late-write.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
-import { takeRunLease, RUN_BUSY_MESSAGE } from './internal/run-lease.js';
+import { takeOfferLease, takeRunLease, RUN_BUSY_MESSAGE } from './internal/run-lease.js';
+import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
 import { appFilenameCandidates, splitAppRef } from '../app/app-ref.js';
 import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.js';
 import { LIB_PATH_RE } from './internal/promise-page.js';
@@ -58,7 +66,7 @@ import { usersOf } from './internal/users.js';
 import { OfferSchema, StatusSchema, TrySchema, firstIssue } from './input.js';
 import {
   cultivarOwner, currentRun, isTried, listParts, newestOf, partOf, partRecordKey, promisesRecordKey, readPart, readPromises, readText,
-  stageOf, textRecordKey, writeTextOnce, LIMITS, USE_KINDS,
+  stageOf, textRecordKey, writeTextOnce, LIMITS, MAX_PARTS_PER_ACCOUNT, USE_KINDS,
   type CultivarDeps, type CultivarPart, type PartStatus, type PartVersion, type StoredPromises,
 } from './internal/store.js';
 
@@ -92,7 +100,11 @@ async function isActiveMember(deps: CultivarDeps, organism: string, ownerGhii: s
  * missing part, never a refusal that confirms the name.
  */
 export async function canRead(deps: CultivarDeps, part: CultivarPart, actor: Actor): Promise<boolean> {
-  if (actor.operator || part.offered_by_owner === actor.ownerGhii) return true;
+  if (actor.operator) return true;
+  // An organism that admits only the agents it lists: any other agent meets its parts as missing, its
+  // own owner's parts too, as it meets the organism's style kits and workspaces (security review U5, decision 18).
+  if (part.reach === 'organism' && part.organism && await barredAgentFor(deps.storage, part.organism, actor.principal)) return false;
+  if (part.offered_by_owner === actor.ownerGhii) return true;
   if (part.status === 'proposed') return false;
   if (part.reach === 'node') return true;
   if (part.reach === 'organism') return !!part.organism && isActiveMember(deps, part.organism, actor.ownerGhii);
@@ -106,10 +118,29 @@ export function versionStanding(part: CultivarPart, v: PartVersion): 'held' | 'f
   return own.passed === own.of ? 'held' : 'failed';
 }
 
-/** The version a builder gets when it asks for none by name: the newest whose own promises did not fail. */
-export function recommendedVersion(part: CultivarPart): PartVersion | undefined {
+/**
+ * The newest version number `reader` gets by default from a part offered to the whole node: the one
+ * the operator approved (CultivarPart.approved). Undefined when there is no such bound: for the
+ * offerer, the operator, a part of another reach, and a part offered before approvals were recorded,
+ * which offerPart binds when its next version is added (security review U5, decision 10).
+ */
+function approvedBound(part: CultivarPart, reader?: Pick<Actor, 'ownerGhii' | 'operator'>): number | undefined {
+  if (!reader || part.reach !== 'node' || reader.operator || part.offered_by_owner === reader.ownerGhii || !part.approved) return undefined;
+  // A hash no version has binds to none: versions are never removed, so this is a damaged record.
+  return part.versions.find((v) => v.hash === part.approved)?.label ?? 0;
+}
+
+/**
+ * The version a builder gets when it asks for none by name: the newest whose own promises did not
+ * fail. With `reader`, a part offered to the whole node gives another account no version newer than
+ * the one the operator approved; without one (the offerer's own lists, the operator's), every version counts.
+ */
+export function recommendedVersion(part: CultivarPart, reader?: Pick<Actor, 'ownerGhii' | 'operator'>): PartVersion | undefined {
+  const bound = approvedBound(part, reader);
   for (let i = part.versions.length - 1; i >= 0; i--) {
-    if (versionStanding(part, part.versions[i]!) !== 'failed') return part.versions[i];
+    const v = part.versions[i]!;
+    if (bound !== undefined && v.label > bound) continue;
+    if (versionStanding(part, v) !== 'failed') return v;
   }
   return undefined;
 }
@@ -190,11 +221,11 @@ export async function holdersOf(deps: CultivarDeps, name: string): Promise<Holde
 }
 
 /** The card as a reader gets it: every field, every version and what the node computed. */
-async function cardView(deps: CultivarDeps, part: CultivarPart): Promise<Record<string, unknown>> {
+async function cardView(deps: CultivarDeps, part: CultivarPart, reader: Actor): Promise<Record<string, unknown>> {
   const holders = await holdersOf(deps, part.name);
   const newest = newestOf(part);
   const run = newest ? currentRun(part, newest.hash) : undefined;
-  const recommended = recommendedVersion(part);
+  const recommended = recommendedVersion(part, reader);
   return {
     name: part.name, job: part.job, use: part.use, ...(part.domain ? { domain: part.domain } : {}),
     use_when: part.use_when, not_when: part.not_when, entry_points: part.entry_points, needs: part.needs,
@@ -214,8 +245,8 @@ async function cardView(deps: CultivarDeps, part: CultivarPart): Promise<Record<
 }
 
 /** One row of a list: enough to choose a part, with the line that says when not to. */
-function rowView(part: CultivarPart, heldBy: number, matched?: string[]): Record<string, unknown> {
-  const recommended = recommendedVersion(part);
+function rowView(part: CultivarPart, reader: Actor, heldBy: number, matched?: string[]): Record<string, unknown> {
+  const recommended = recommendedVersion(part, reader);
   const own = recommended ? summarise(currentRun(part, recommended.hash), recommended.label) : null;
   return {
     name: part.name, job: part.job, use: part.use, ...(part.domain ? { domain: part.domain } : {}),
@@ -325,6 +356,10 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
   if (prev?.status === 'retired') {
     return refuse(409, 'PART_RETIRED', `"${name}" is retired, and a retired name stays retired. Offer the part under a new name.`);
   }
+  if (prev?.reach === 'organism' && prev.organism) {
+    const barred = await barredAgentFor(deps.storage, prev.organism, actor.principal);
+    if (barred) return refuse(403, 'AGENT_NOT_ADMITTED', agentBarredMessage(barred, actor.principal));
+  }
   if (!prev) {
     const owed = (['job', 'use', 'use_when', 'not_when', 'entry_points', 'origin'] as const).filter((k) => card[k] === undefined);
     if (owed.length || input.text === undefined) {
@@ -348,6 +383,9 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
     if (!organism || !/^[A-Za-z0-9][A-Za-z0-9_-]{2,80}$/.test(organism)) {
       return refuse(422, 'ORGANISM_MISSING', 'A part for one organism names it in part.organism.');
     }
+    // An agent the organism does not admit hears why, as on the organism's other routes (decision 18).
+    const barred = await barredAgentFor(deps.storage, organism, actor.principal);
+    if (barred) return refuse(403, 'AGENT_NOT_ADMITTED', agentBarredMessage(barred, actor.principal));
     if (!(await isActiveMember(deps, organism, actor.ownerGhii))) {
       return refuse(403, 'NOT_A_MEMBER', 'You offer a part to an organism you are an active member of.');
     }
@@ -381,8 +419,18 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
     return refuse(413, 'FIXTURES_TOO_LARGE', `The promises read at most ${LIMITS.fixtures} files of ${Math.round(LIMITS.fixtureChars / 1024)} kB together, as base64.`);
   }
 
-  // The version: named by its text, stored once under that name, before the card names it.
-  const storedText = offered?.isNew ? await accounts.write(() => writeTextOnce(deps, name, offered!.hash, normalise(input.text!))) : false;
+  // A first offer of a new name counts the account's parts while it holds the account's offer lease,
+  // until its card is written, so two first offers at once do not both pass the limit (security review U5, decision 17).
+  const offerLease = prev ? null : await takeOfferLease(deps, localAccountName(actor.ownerGhii));
+  if (!prev && !offerLease) {
+    return refuse(409, 'OFFER_BUSY', 'Your account offers another new part at this moment. Try again when that offer has ended.');
+  }
+  if (!prev && (await listParts(deps)).filter((p) => p.offered_by_owner === actor.ownerGhii).length >= MAX_PARTS_PER_ACCOUNT) {
+    await offerLease!.release();
+    return refuse(409, 'PART_LIMIT', `An account holds at most ${MAX_PARTS_PER_ACCOUNT} parts, retired ones included, and yours holds that many. `
+      + 'Remove a part no app holds (aimeat_cultivar_status with remove true, or DELETE /v1/cultivar/parts/:name), or offer this one as a new version of a part you have.');
+  }
+  let storedText = false;
 
   const promisesHash = input.promises ? hashOf(input.promises.script) : prev?.promises_hash ?? null;
   const now = new Date().toISOString();
@@ -399,9 +447,13 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
       return null;
     }
     const versions = [...(cur?.versions ?? [])];
+    let approved = cur?.approved;
     if (offered) {
       const at = versions.findIndex((v) => v.hash === offered!.hash);
       if (at < 0) {
+        // A part the operator offered to the node before approvals were recorded is bound to the newest
+        // version it had then, before this one joins it (security review U5, decision 10).
+        if (!approved && cur?.reach === 'node' && cur.status === 'offered') approved = newestOf(cur)?.hash;
         versions.push({
           hash: offered.hash, label: versions.length + 1, what: input.what ?? '', bytes: Buffer.byteLength(normalise(input.text!), 'utf8'),
           offered_at: now, ...(input.urgent ? { urgent: input.urgent } : {}),
@@ -419,7 +471,7 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
       origin, reach, ...(organism ? { organism } : {}),
       status: cur?.status ?? 'proposed',
       offered_by: cur?.offered_by ?? actor.principal, offered_by_owner: actor.ownerGhii,
-      versions, promises_hash: promisesHash, runs: cur?.runs ?? {},
+      versions, promises_hash: promisesHash, runs: cur?.runs ?? {}, ...(approved ? { approved } : {}),
       created_at: cur?.created_at ?? now, updated_at: now,
     };
     next.status = statusAfterOffer(next, cur);
@@ -434,12 +486,16 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
   };
   let claimed: CultivarPart | null;
   try {
+    // The version: named by its text, stored once under that name, before the card names it.
+    storedText = offered?.isNew ? await accounts.write(() => writeTextOnce(deps, name, offered!.hash, normalise(input.text!))) : false;
     claimed = await accounts.write(() => writePart(deps, name, build));
   } catch (err) {
     // The account was erased between the text and the card: no card names the text, so the erasure
     // cannot find it, and it is taken back here (change proof of portion 71).
     if (err instanceof AccountGoneError) await takeBackText();
     throw err;
+  } finally {
+    await offerLease?.release();
   }
   if (!claimed) {
     await takeBackText();
@@ -494,7 +550,7 @@ export async function getPart(deps: CultivarDeps, c: CallerContext, name: string
   if (!PART_NAME_RE.test(name)) return missing(name);
   const part = await readPart(deps, name);
   if (!part || !(await canRead(deps, part, actor))) return missing(name);
-  const card = await cardView(deps, part);
+  const card = await cardView(deps, part, actor);
   // Its maker and the operator also read which apps use it (users.ts: names only for apps they may see).
   if (actor.operator || part.offered_by_owner === actor.ownerGhii) card.used_by = await usersOf(deps, part, actor);
   return { ok: true, data: { part: card } };
@@ -525,7 +581,7 @@ export async function searchParts(deps: CultivarDeps, c: CallerContext, query: S
   }
   found.sort((a, b) => b.score - a.score || a.part.name.localeCompare(b.part.name));
   const parts: Record<string, unknown>[] = [];
-  for (const f of found.slice(0, limit)) parts.push(rowView(f.part, (await holdersOf(deps, f.part.name)).apps, f.matched));
+  for (const f of found.slice(0, limit)) parts.push(rowView(f.part, actor, (await holdersOf(deps, f.part.name)).apps, f.matched));
   return {
     ok: true,
     data: {
@@ -562,7 +618,7 @@ export async function takePart(deps: CultivarDeps, c: CallerContext, name: strin
       ? `"${name}" is retired: nobody takes it into a new app. An app that holds a copy keeps running it.`
       : `"${name}" is not offered yet, and only its offerer takes it before that.`);
   }
-  const version = opts.version ? findVersion(part, opts.version) : (recommendedVersion(part) ?? (mine ? newestOf(part) : undefined));
+  const version = opts.version ? findVersion(part, opts.version) : (recommendedVersion(part, actor) ?? (mine ? newestOf(part) : undefined));
   if (!version) {
     return opts.version
       ? refuse(404, 'VERSION_NOT_FOUND', `"${name}" has no version "${opts.version}". Its versions: ${part.versions.map((v) => `${v.label} (${v.hash})`).join(', ')}.`)
@@ -649,9 +705,13 @@ export async function setPartStatus(deps: CultivarDeps, c: CallerContext, name: 
     // Decided on the account the part had when it was read: one erased meanwhile is nobody's to change.
     passedOn = !!cur && cur.offered_by_owner !== part.offered_by_owner;
     if (!cur || passedOn) return null;
+    // The operator's offer to the whole node approves the newest version, and only that one: a later
+    // version reaches another account by default once the operator offers the part again (decision 10).
+    const approves = actor.operator && input.status === 'offered' && cur.reach === 'node' ? newestOf(cur)?.hash : undefined;
     return {
       ...cur,
       ...(input.status ? { status: input.status } : {}),
+      ...(approves ? { approved: approves } : {}),
       versions: cur.versions.map((v) => {
         if (!target || v.hash !== target.hash) return v;
         const next: PartVersion = { ...v };
@@ -662,10 +722,13 @@ export async function setPartStatus(deps: CultivarDeps, c: CallerContext, name: 
     };
   }));
   if (passedOn) return missing(name);
+  const approvedNow = written && actor.operator && input.status === 'offered' && written.reach === 'node'
+    ? written.versions.find((v) => v.hash === written.approved) : undefined;
   return {
     ok: true,
     data: {
       part: name, status: written?.status ?? previous, previous,
+      ...(approvedNow ? { approved: { hash: approvedNow.hash, version: approvedNow.label } } : {}),
       ...(target ? { urgent: { version: target.label, why: input.urgent!.why.trim() || null } } : {}),
     },
   };

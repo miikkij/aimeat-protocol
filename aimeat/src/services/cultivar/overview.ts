@@ -19,6 +19,9 @@
  * @usage
  *   const out = await registryHealth({ storage, config }, caller);
  * @version-history
+ *   2026-12-26 — A part offered to the whole node says in the health view which version the operator approved
+ *     and how many newer ones wait for the operator to offer it again (`approved`; security review U5,
+ *     decision 10, F-12e6e2e242).
  *   2026-12-26 — The caller's own queue names a part behind an urgent version only when the caller may
  *     read that part (canRead, as copies.ts reads it): an app's marks with a guessed name told its owner
  *     of a private part and its urgent reason (security review portion 71, F-9b64898ceb).
@@ -152,6 +155,13 @@ export async function harvestQueue(deps: CultivarDeps, c: CallerContext, opts: {
   };
 }
 
+/** For a part offered to the whole node: the version the operator approved, and how many newer ones another account does not get by default. */
+function approvedOf(part: CultivarPart): { version: number; hash: string; newer: number } | null {
+  if (part.reach !== 'node' || part.status !== 'offered' || !part.approved) return null;
+  const v = part.versions.find((x) => x.hash === part.approved);
+  return v ? { version: v.label, hash: v.hash, newer: part.versions.filter((x) => x.label > v.label).length } : null;
+}
+
 /** The registry's health, for the node's operator: the parts, the queue and the apps behind. */
 export async function registryHealth(deps: CultivarDeps, c: CallerContext): Promise<Outcome> {
   const actor = await actorOf(c);
@@ -167,11 +177,13 @@ export async function registryHealth(deps: CultivarDeps, c: CallerContext): Prom
     const inUse = part.versions.map((v) => ({ version: v.label, hash: v.hash, apps: edges.filter((e) => e.toVersion === v.hash).length })).filter((v) => v.apps > 0);
     const unknown = edges.filter((e) => !part.versions.some((v) => v.hash === e.toVersion)).length;
     const take = recommendedVersion(part);
+    const approved = approvedOf(part);
     parts.push({
       name: part.name, job: part.job, use: part.use, reach: part.reach, ...(part.organism ? { organism: part.organism } : {}),
       status: part.status, stage: stageOf(part), offered_by: part.offered_by,
       versions: part.versions.length,
       ...(take ? { take: { version: take.label, hash: take.hash } } : {}),
+      ...(approved ? { approved } : {}),
       has_promises: !!part.promises_hash,
       promises: own ? { passed: own.passed, of: own.of, failed: own.failed } : null,
       ...(run && !run.ran ? { not_run: run.reason } : {}),

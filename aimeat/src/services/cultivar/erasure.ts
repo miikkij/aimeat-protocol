@@ -23,6 +23,8 @@
  *   await step('cultivar_parts', () => eraseCultivarOf(storage, nodeId, ghii), deletionLog, storage, failed);   // erasure.ts
  *   const line = await sweepLine(); if (line) await eraseCultivarOf(storage, nodeId, ghii, { madeUpTo: line });  // erasure-sweeps.ts
  * @version-history
+ *   2026-12-26 — The account's run and offer leases go too, from the bin and while a run holds one, and the
+ *     deletion-log line counts them as `leases:<n>` (security review U5, decision 19).
  *   2026-12-26 — Initial (security review portion 71, F-4d7b20a80d).
  */
 import { randomUUID } from 'node:crypto';
@@ -34,6 +36,7 @@ import {
   cultivarOwner, listParts, partOf, partRecordKey, promisesRecordKey, readPromises, readText, textRecordKey,
   type CultivarDeps, type CultivarPart,
 } from './internal/store.js';
+import { accountLeaseKeys } from './internal/run-lease.js';
 
 /** The start of the account a part names once the account that offered it was erased. No GHII starts so. */
 export const ERASED_OFFERER_PREFIX = 'erased:';
@@ -90,7 +93,29 @@ export async function eraseCultivarOf(storage: Storage, nodeId: string, ghii: st
     });
     if (written) retired++;
   }
-  return removed + retired ? `cultivar_parts:${removed}${retired ? `,retired:${retired}` : ''}` : null;
+  const leases = await eraseLeasesOf(storage, owner, account, opts.madeUpTo);
+  return removed + retired + leases
+    ? `cultivar_parts:${removed}${retired ? `,retired:${retired}` : ''}${leases ? `,leases:${leases}` : ''}`
+    : null;
+}
+
+/**
+ * The account's run and offer leases (run-lease.ts), which name the account and hold the time of its
+ * last run: a released one from the bin, and one a run still holds, so that run's release later finds
+ * nothing to put in the bin. Out of the database in both cases (security review U5, decision 19).
+ * With `madeUpTo`, a lease held now and written after the line is the next holder's and stays; a lease
+ * in the bin is never read again (a new lease is created over it), so removing one is no loss to anyone.
+ */
+async function eraseLeasesOf(storage: Storage, owner: string, account: string, madeUpTo?: string): Promise<number> {
+  let gone = 0;
+  for (const key of accountLeaseKeys(account)) {
+    const live = await storage.getMemory(owner, key);
+    if (live && (!madeUpTo || Date.parse(live.updatedAt) <= Date.parse(madeUpTo))) {
+      gone += await storage.bulkDeleteMemory([{ ownerGaii: owner, key }]);
+    }
+    gone += await storage.purgeBinnedMemory(owner, [key]);
+  }
+  return gone;
 }
 
 /**

@@ -14,6 +14,8 @@
  *   green once services/owner/erasure.ts calls eraseCultivarOf in its step cultivar_parts.
  * @usage cd aimeat && AIMEAT_VITEST_NO_LOCK=1 node node_modules/vitest/vitest.mjs run test/unit/cultivar-erasure.test.ts
  * @version-history
+ *   2026-12-26 — The run lease of the erased account goes too, from the bin and while a run holds it
+ *     (security review U5, decision 19).
  *   2026-12-26 — Initial (security review portion 71, F-4d7b20a80d).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -26,6 +28,7 @@ import { getPart, offerPart, removePart, setPartStatus, takePart } from '../../s
 import { eraseCultivarOf, cultivarExportOf, ERASED_OFFERER_PREFIX } from '../../src/services/cultivar/erasure.js';
 import { readPart, readText, textRecordKey, cultivarOwner } from '../../src/services/cultivar/internal/store.js';
 import { hashOf } from '../../src/services/cultivar/marks.js';
+import { takeRunLease } from '../../src/services/cultivar/internal/run-lease.js';
 
 const NODE = 'node-test';
 const ALICE = `alice@${NODE}`;
@@ -123,6 +126,35 @@ describe('the Cultivar parts of an erased account', () => {
     expect(r.status).toMatchObject({ ok: false, status: 403, code: 'NOT_ALLOWED' });
     expect(r.remove).toMatchObject({ ok: false, status: 403, code: 'NOT_ALLOWED' });
     expect((await readPart(deps(), 'shared-part'))!.versions).toHaveLength(1);
+  });
+
+  // Security review U5, decision 19: the run lease names the account, and a released one lies in the bin.
+  it('eraseCultivarOf removes the account\'s run lease from the bin, and one a run still holds', async () => {
+    const owner = cultivarOwner(config);
+    const ended = await takeRunLease(deps(), 'alice');
+    await ended!.release();
+    expect((await storage.listBinnedMemory(owner, { limit: 10, prefix: 'cultivar.running.' })).map((r) => r.key)).toEqual(['cultivar.running.alice']);
+    expect(await eraseCultivarOf(storage, NODE, ALICE)).toBe('cultivar_parts:0,leases:1');
+    expect(await storage.listBinnedMemory(owner, { limit: 10, prefix: 'cultivar.' })).toEqual([]);
+    expect(await storage.restoreMemory(owner, 'cultivar.running.alice')).toBe(false);
+    // A run that still holds its lease when the account is erased leaves nothing when it ends.
+    const held = await takeRunLease(deps(), 'alice');
+    expect(await eraseCultivarOf(storage, NODE, ALICE)).toBe('cultivar_parts:0,leases:1');
+    await held!.release();
+    expect(await storage.listBinnedMemory(owner, { limit: 10, prefix: 'cultivar.' })).toEqual([]);
+    expect(await storage.getMemory(owner, 'cultivar.running.alice')).toBeNull();
+  });
+
+  it('use kept: another account\'s run lease stays, and the next holder\'s live lease after the line stays', async () => {
+    const owner = cultivarOwner(config);
+    const bobs = await takeRunLease(deps(), 'bob');
+    expect(await eraseCultivarOf(storage, NODE, ALICE)).toBeNull();
+    expect(await storage.getMemory(owner, 'cultivar.running.bob')).not.toBeNull();
+    await bobs!.release();
+    const next = await takeRunLease(deps(), 'alice');
+    expect(await eraseCultivarOf(storage, NODE, ALICE, { madeUpTo: '2026-01-01T00:00:00.000Z' })).toBeNull();
+    expect(await storage.getMemory(owner, 'cultivar.running.alice')).not.toBeNull();
+    await next!.release();
   });
 
   it('a part the next holder made after the line is theirs', async () => {

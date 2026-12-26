@@ -19,6 +19,8 @@
  * @usage
  *   const out = await appParts({ storage, config }, caller, 'alice', 'reader.html');
  * @version-history
+ *   2026-12-26 — The update offered for a copy of a part offered to the whole node is the version the operator
+ *     approved, for a reader other than its offerer and the operator (security review U5, decision 10, F-12e6e2e242).
  *   2026-12-26 — The 404 of appParts names the app without `.html`, so it does not say that the app exists
  *     (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -69,7 +71,8 @@ export async function copiesInText(deps: CultivarDeps, actor: Actor, text: strin
     const held = part?.versions.find((v) => v.hash === b.taken);
     let update: CopyRow['update'] = null;
     if (part && part.status !== 'retired') {
-      const offered = recommendedVersion(part);
+      // For a part offered to the whole node, no version newer than the one the operator approved (decision 10).
+      const offered = recommendedVersion(part, actor);
       // An app on a version this node does not hold is offered the recommended one too.
       if (offered && offered.hash !== b.taken && (!held || offered.label > held.label)) {
         const kept = held ? summarise(currentRun(part, offered.hash), held.label) : null;

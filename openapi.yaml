@@ -57184,7 +57184,9 @@ paths:
             { parts: [{ name, job, use, domain?, use_when, not_when, entry_points, take?: { hash,
             version }, versions, promises: { passed, of } | null, held_by_apps, reach, status,
             stage, matched? }], count, situation_words?, note }. `take` names the version a builder
-            gets when it asks for none: the newest whose own promises did not fail. `versions` is
+            gets when it asks for none: the newest whose own promises did not fail. For a part of
+            reach `node`, a caller who is neither its offerer nor the operator gets no version newer
+            than the one the operator approved when offering it. `versions` is
             how many versions the part has. `promises` counts the promises of the `take` version
             that held on this node, and is null when they have not run. `held_by_apps` is how many
             apps hold a copy. `stage` is `read` (the part has a card), `tried` (the promises of its
@@ -57205,7 +57207,10 @@ paths:
         of the version; an offer that leaves one out answers 422 CARD_INCOMPLETE and names what is
         missing. A later offer sends `part.name` and what changed. A part's name belongs to the
         account that offered it first: another account's offer answers 409 NAME_TAKEN, and a
-        retired name stays retired (409 PART_RETIRED). A version is named by its text: the same
+        retired name stays retired (409 PART_RETIRED). An account holds at most 50 parts, retired
+        ones included: the first offer of a new name over that answers 409 PART_LIMIT, and while
+        another first offer of the same account is being written it answers 409 OFFER_BUSY. A
+        version is named by its text: the same
         text is the same version, and a new text is a new version beside the earlier ones, which
         stay. A part holds at most 40 versions (409 TOO_MANY_VERSIONS). `promises` is
         `{ script, fixtures? }`: browser code that calls `promise(since, name, fn)` once for each
@@ -57220,11 +57225,14 @@ paths:
         ORIGIN_NOT_YOURS, 422 ORIGIN_NOT_FOUND). Reach `own` is the default: the part is the
         offerer's alone. Reach `organism` names the organism in `part.organism` (422
         ORGANISM_MISSING; `part.organism` with another reach answers 422 ORGANISM_WITHOUT_REACH),
-        the caller is an active member of it (403 NOT_A_MEMBER), and the part is offered to the
+        the caller is an active member of it (403 NOT_A_MEMBER), an agent the organism does not
+        list answers 403 AGENT_NOT_ADMITTED when the organism admits only the agents it lists, and
+        the part is offered to the
         members once the promises of its newest version ran on this node and all held. Reach `node`
         stays `proposed` until the node's operator offers it (POST
-        /v1/cultivar/parts/{name}/status). A refused offer stores nothing. Requires memory:write.
-        MCP: aimeat_cultivar_offer.
+        /v1/cultivar/parts/{name}/status), and a version offered after that reaches other accounts
+        by default only when the operator offers the part again. A refused offer stores nothing.
+        Requires memory:write. MCP: aimeat_cultivar_offer.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -57322,8 +57330,8 @@ paths:
             version already.
         '400': { description: "VALIDATION_ERROR: the body is not what this route takes. The message names the field." }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "FORBIDDEN: the caller is not an account on this node, or the token has no memory:write. NOT_A_MEMBER: the caller is not an active member of the organism the part is for." }
-        '409': { description: "NAME_TAKEN: the name is another account's part. PART_RETIRED: the name is retired. TOO_MANY_VERSIONS: the part has 40 versions." }
+        '403': { description: "FORBIDDEN: the caller is not an account on this node, or the token has no memory:write. NOT_A_MEMBER: the caller is not an active member of the organism the part is for. AGENT_NOT_ADMITTED: the organism the part is for admits only the agents it lists, and the calling agent is not one of them." }
+        '409': { description: "NAME_TAKEN: the name is another account's part. PART_RETIRED: the name is retired. TOO_MANY_VERSIONS: the part has 40 versions. PART_LIMIT: the account holds 50 parts, retired ones included, and the offer is of a new name. OFFER_BUSY: another first offer of the same account is being written; try again when it has ended." }
         '413': { description: "FIXTURES_TOO_LARGE: more than 20 files, or more than 256 kB of base64 together" }
         '422': { description: "CARD_INCOMPLETE, DOMAIN_MISSING, LIB_NOT_SERVED, ORGANISM_MISSING, ORGANISM_WITHOUT_REACH, ORIGIN_NOT_YOURS, ORIGIN_NOT_FOUND, or TEXT_EMPTY (the text has no code in it). The message says what to send." }
 
@@ -57336,8 +57344,9 @@ paths:
         running the part's promises on each version: how many of its own promises held, which
         failed, and how an earlier version does against the promises the part has now. `computed`
         says it in sentences, for example that version 2 keeps all 13 promises of version 1. A part
-        outside the caller's reach, and another account's part that is still `proposed`, answer
-        404 like a part that does not exist, so the answer does not confirm a name. Requires
+        outside the caller's reach, another account's part that is still `proposed`, and a part of
+        an organism that admits only the agents it lists, read by an agent it does not list,
+        answer 404 like a part that does not exist, so the answer does not confirm a name. Requires
         memory:read. MCP: aimeat_cultivar_get.
       tags: [Apps]
       security:
@@ -57358,7 +57367,9 @@ paths:
             [name], held_to_newest?: { passed, of }, not_run?, at? } }], promises: { count, list:
             [{ name, since, held, note? }] }, computed: [sentence], held_by: { apps,
             changed_with_a_reason, changed_without_a_reason }, updated_at } }. `take` is the
-            version a builder gets when it asks for none. A version's `promises.standing` is
+            version a builder gets when it asks for none; for a part of reach `node` and a reader who
+            is neither its offerer nor the operator, it is no newer than the version the operator
+            approved. A version's `promises.standing` is
             `held`, `failed` or `not-run`; `own` counts the promises that hold from that version or
             an earlier one, and `held_to_newest` counts every promise the part has now, held to an
             earlier version. `urgent` on a version is the reason apps on an older version should
@@ -57408,7 +57419,9 @@ paths:
         app's own code. The app then runs exactly this text until it takes another version,
         whatever happens to the part later. With no `version` the answer is the newest version
         whose own promises did not fail on this node; a version whose promises have not run does
-        not count as failed. When every version fails its own promises the answer is 409
+        not count as failed. For a part of reach `node`, a caller who is neither its offerer nor
+        the operator gets no version newer than the one the operator approved; a take that names
+        a newer version in `version` gets it. When every version fails its own promises the answer is 409
         NO_VERSION_HOLDS, except for the part's offerer, who gets the newest. A part that is not
         offered is taken by its offerer only (409 NOT_OFFERED for a reader who can see it). TO TAKE
         AN UPDATE, name the version the app holds now in `from`: `update` then says how many of
@@ -57454,7 +57467,9 @@ paths:
         a copy keeps running it, because a copy is the app's own code. The node's operator moves a
         part to any status. The account that offered a part retires it, and offers or withdraws one
         whose reach is `own` or `organism`; for a part whose reach is `node`, offering and
-        withdrawing are the operator's (403 OPERATOR_OFFERS). An offerer offers a part to an
+        withdrawing are the operator's (403 OPERATOR_OFFERS). The operator's `offered` for such a
+        part approves its newest version: another account gets no newer version by default until
+        the operator sets `offered` again, which approves the newest version then. An offerer offers a part to an
         organism only once the promises of its newest version ran on this node and all held (409
         NOT_TRIED). `urgent` marks one version as the one apps on an older version should take,
         with the reason in words; an empty `why` takes the mark away. The publish answer of every
@@ -57490,7 +57505,7 @@ paths:
                         - { type: integer, minimum: 1, maximum: 40 }
                     why: { type: string, maxLength: 600, description: "Why apps should take the version. An empty text takes the mark away." }
       responses:
-        '200': { description: "{ part, status, previous, urgent?: { version, why } }; `previous` is the status before the call, and `urgent.why` is null when the mark was taken away" }
+        '200': { description: "{ part, status, previous, approved?: { hash, version }, urgent?: { version, why } }; `previous` is the status before the call, `approved` is the version the operator's `offered` approved for a part of reach `node`, and `urgent.why` is null when the mark was taken away" }
         '400': { description: "VALIDATION_ERROR: the body is not what this route takes. NOTHING_TO_CHANGE: neither `status` nor `urgent` was sent." }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "NOT_ALLOWED: the caller is neither the account that offered the part nor the operator. OPERATOR_OFFERS: only the operator offers or withdraws a part whose reach is the node. FORBIDDEN: not an account on this node, or the token has no memory:write." }
@@ -57650,12 +57665,14 @@ paths:
         '200':
           description: >-
             { parts: [{ name, job, use, reach, organism?, status, stage, offered_by, versions,
-            take?: { version, hash }, has_promises, promises: { passed, of, failed: [name] } | null,
+            take?: { version, hash }, approved?: { version, hash, newer }, has_promises, promises: { passed, of, failed: [name] } | null,
             not_run?, held_by: { apps, changed_with_a_reason, changed_without_a_reason }, versions_in_use:
             [{ version, hash, apps }], used_by: { apps: [{ app, version, hash, state }], others }, apps_on_a_version_not_held_here?, urgent: [{ version, why
             }], updated_at }], waiting_for_the_operator: [name], apps_read, queue: [{ app, version,
             sign }], behind_urgent: [{ app, part, holds, urgent, copy }] }. In a `parts` row, `versions` is
-            how many versions the part has, `promises` counts the newest version's own promises and
+            how many versions the part has, `approved` (an offered part of reach `node`) is the
+            version the operator approved and `newer` how many later versions other accounts do not
+            get by default until the operator offers the part again, `promises` counts the newest version's own promises and
             is null when they have not run, with the reason in `not_run`, and `versions_in_use`
             lists only the versions some app holds. `queue` and `behind_urgent` have the shapes GET
             /v1/cultivar/queue answers.

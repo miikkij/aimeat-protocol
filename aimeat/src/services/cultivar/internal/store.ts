@@ -39,11 +39,13 @@
  *   the export is these three records of one part, and the import is `offer` with the same texts,
  *   which names every version by its text again and runs the promises on this node.
  * @structure CultivarPart · PartVersion · StoredPromises · partRecordKey · textRecordKey · promisesRecordKey · readPart ·
- *   listParts · readText · readPromises · writeTextOnce · stageOf · USE_KINDS · REACHES · STATUSES · LIMITS
+ *   listParts · readText · readPromises · writeTextOnce · stageOf · USE_KINDS · REACHES · STATUSES · LIMITS · MAX_PARTS_PER_ACCOUNT
  * @usage
  *   const part = await readPart(deps, 'zip-read');
  *   const text = await readText(deps, 'zip-read', part.versions.at(-1)!.hash);
  * @version-history
+ *   2026-12-26 — CultivarPart.approved, the version the operator approved for the whole node (security review U5,
+ *     decision 10, F-12e6e2e242); MAX_PARTS_PER_ACCOUNT (decision 17).
  *   2026-12-26 — writeTextOnce answers whether this call stored the text, so an offer that lost the
  *     name takes its own text back (security review portion 71, F-bce7bc238e). partOf reads a part from a
  *     record the caller holds with its version (removePart; coherence Q3).
@@ -81,6 +83,15 @@ export const LIMITS = {
   /** How many versions one call runs the promises on; the newest ones. */
   runsPerCall: 4,
 } as const;
+
+/**
+ * How many parts one account holds, retired ones included: the first offer of a new name over it is
+ * refused (409 PART_LIMIT). The records are the node's own (cultivarOwner), so the person's memory
+ * ceilings never see them, and this count is the limit. 50 is the number of apps one account
+ * publishes by default (config.maxAppsPerAgent), and a part is harvested from an app that settled in
+ * use; the accounts in the tests hold one to three (security review U5, decision 17).
+ */
+export const MAX_PARTS_PER_ACCOUNT = 50;
 
 export interface PartVersion {
   /** The version's name: 12 hex characters of the sha256 of its text (marks.ts). */
@@ -133,6 +144,12 @@ export interface CultivarPart {
   promises_hash: string | null;
   /** The last run of the promises on each version, by the version's hash. */
   runs: Record<string, PromiseRun>;
+  /**
+   * For reach "node": the hash of the newest version the operator approved when offering the part.
+   * Another account gets no newer one by default (service.ts recommendedVersion). Absent on a part
+   * offered before 2026-12-26 until its next version is added (security review U5, decision 10).
+   */
+  approved?: string;
   created_at: string;
   updated_at: string;
 }

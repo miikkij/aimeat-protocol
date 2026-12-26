@@ -32,6 +32,11 @@
  *   - the seven MCP tools answer what the routes answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cultivar
  * @version-history
+ *   2026-12-26 — Security review U5: a version added after the operator's offer to the node reaches bob only once
+ *     the operator offers the part again, while alice and the operator get it at once and bob takes it by name
+ *     (decision 10); in carol's organism that admits only listed agents, her unlisted agent scout meets the part
+ *     as missing on REST and MCP and offers none (403 AGENT_NOT_ADMITTED), while carol and her listed agent pilot
+ *     read, take and offer as before (decision 18).
  *   2026-12-14 — aimeat_cultivar_offer and aimeat_cultivar_status run over MCP by the owner's agent and read back
  *     by the owner on GET /v1/cultivar/parts/:name; another owner's agent is refused both and the part is read
  *     unchanged (Rule 2b, stub scan batch A).
@@ -342,6 +347,81 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     assert(taken.status === 200 && taken.body.data.version.hash === H2, `and takes the version to take: ${JSON.stringify(taken.body?.data?.version)}`);
     const urgent = await post(`${partAt}/status`, { urgent: { version: 2, why: '' } }, bob.token);
     assert(urgent.status === 403 && urgent.body?.error?.code === 'NOT_ALLOWED', `a reader marks nothing urgent: ${urgent.status} ${JSON.stringify(urgent.body?.error)}`);
+  });
+
+  // Security review U5, decision 10 (F-12e6e2e242): the operator's offer to the node approves one version.
+  await test('a version added after the operator\'s offer reaches another owner only once the operator offers the part again', async () => {
+    const W = `zip-wide-${stamp}`;
+    const at = `/v1/cultivar/parts/${W}`;
+    const first = await post('/v1/cultivar/parts', { part: card(W, { reach: 'node' }), text: V1, run: false });
+    assert(first.status === 201 && first.body.data.status === 'proposed', `offer to the node: ${first.status} ${JSON.stringify(first.body?.data ?? first.body?.error)}`);
+    const approved = await post(`${at}/status`, { status: 'offered' }, operator.token);
+    assert(approved.status === 200 && approved.body.data.approved?.version === 1 && approved.body.data.approved?.hash === H1, `the operator approves version 1: ${JSON.stringify(approved.body?.data ?? approved.body?.error)}`);
+    const second = await post('/v1/cultivar/parts', { part: { name: W }, text: V2, run: false });
+    assert(second.status === 200 && second.body.data.new_version === true && second.body.data.status === 'offered', `alice adds version 2: ${JSON.stringify(second.body?.data ?? second.body?.error)}`);
+
+    const bobTake = await get(`${at}/take`, bob.token);
+    assert(bobTake.status === 200 && bobTake.body.data.version.hash === H1, `bob gets the approved version 1: ${JSON.stringify(bobTake.body?.data?.version ?? bobTake.body?.error)}`);
+    const bobCard = await get(at, bob.token);
+    assert(bobCard.status === 200 && bobCard.body.data.part.take.hash === H1, `bob's card says version 1 is the one to take: ${JSON.stringify(bobCard.body?.data?.part?.take)}`);
+    const bobList = await get('/v1/cultivar/parts', bob.token);
+    assert(bobList.body.data.parts.find((p: any) => p.name === W)?.take?.hash === H1, `bob's list says version 1: ${JSON.stringify(bobList.body.data.parts.find((p: any) => p.name === W))}`);
+    const aliceTake = await get(`${at}/take`);
+    assert(aliceTake.status === 200 && aliceTake.body.data.version.hash === H2, `alice, its offerer, gets version 2: ${JSON.stringify(aliceTake.body?.data?.version)}`);
+    const opTake = await get(`${at}/take`, operator.token);
+    assert(opTake.status === 200 && opTake.body.data.version.hash === H2, `the operator gets version 2: ${JSON.stringify(opTake.body?.data?.version)}`);
+    const named = await get(`${at}/take?version=2`, bob.token);
+    assert(named.status === 200 && named.body.data.version.hash === H2, `bob takes version 2 by its name: ${JSON.stringify(named.body?.data?.version ?? named.body?.error)}`);
+
+    const again = await post(`${at}/status`, { status: 'offered' }, operator.token);
+    assert(again.status === 200 && again.body.data.approved?.version === 2, `the operator approves version 2: ${JSON.stringify(again.body?.data ?? again.body?.error)}`);
+    const after = await get(`${at}/take`, bob.token);
+    assert(after.status === 200 && after.body.data.version.hash === H2, `now bob gets version 2: ${JSON.stringify(after.body?.data?.version)}`);
+    assert((await del(at)).status === 200 && (await get(at)).status === 404, 'cleaned up');
+  });
+
+  // Security review U5, decision 18 (C1): an organism that admits only listed agents, and Cultivar.
+  await test('in an organism that admits only listed agents, an unlisted agent meets its parts as missing and offers none; carol and her listed agent work as before', async () => {
+    const carol = await registerOwner(BASE, `cultc${stamp}`);
+    const C = `club-part-${stamp}`;
+    const at = `/v1/cultivar/parts/${C}`;
+    const o = await post('/v1/organisms', { name: `Cultivar club ${stamp}`, type: 'project', join_policy: 'approval_required', visibility: 'private' }, carol.token);
+    assert(o.status === 201, `organism: ${o.status} ${JSON.stringify(o.body?.error)}`);
+    const org = o.body.data.organism.id as string;
+    const scout = await connectAgentByDevice(BASE, { owner: carol.name, ownerToken: carol.token, name: `scout${stamp}`, scopes: ['memory:read', 'memory:write'] });
+    const pilot = await connectAgentByDevice(BASE, { owner: carol.name, ownerToken: carol.token, name: `pilot${stamp}`, scopes: ['memory:read', 'memory:write'] });
+    const offered = await post('/v1/cultivar/parts', { part: card(C, { reach: 'organism', organism: org }), text: V1, run: false }, carol.token);
+    assert(offered.status === 201, `carol offers a part to her organism: ${offered.status} ${JSON.stringify(offered.body?.error)}`);
+    // Control: before the organism narrows its agents, scout reads the part.
+    assert((await get(at, scout.token)).status === 200, 'control: scout read the part before the setting');
+    const set = await json(`/v1/organisms/${org}`, { method: 'PUT', headers: as(carol.token), body: JSON.stringify({ agent_access: 'listed' }) });
+    assert(set.status === 200, `agent_access listed: ${set.status} ${JSON.stringify(set.body?.error)}`);
+    const listed = await post(`/v1/organisms/${org}/agents`, { agent_gaii: pilot.answer.gaii }, carol.token);
+    assert(listed.status === 201, `pilot is listed: ${listed.status} ${JSON.stringify(listed.body?.error)}`);
+
+    assert((await get(at, scout.token)).status === 404, 'scout reads no card');
+    assert((await get(`${at}/take`, scout.token)).status === 404, 'scout takes no version');
+    const list = await get('/v1/cultivar/parts', scout.token);
+    assert(list.status === 200 && !list.body.data.parts.some((p: any) => p.name === C), `scout does not see it listed: ${JSON.stringify(list.body?.data?.parts?.map((p: any) => p.name))}`);
+    const s = await openSession(BASE, scout.token, 'cultivar-scout');
+    const viaMcp = await callTool(s, 'aimeat_cultivar_get', { part: C });
+    assert(viaMcp.isError && viaMcp.text.startsWith('NOT_FOUND'), `over MCP the part is missing to scout: ${viaMcp.text.slice(0, 200)}`);
+    const fresh = `scout-part-${stamp}`;
+    expectRefusal(await post('/v1/cultivar/parts', { part: card(fresh, { reach: 'organism', organism: org }), text: V2, run: false }, scout.token), 403, 'AGENT_NOT_ADMITTED');
+    assert((await get(`/v1/cultivar/parts/${fresh}`, carol.token)).status === 404, 'the refused offer stored no part');
+    expectRefusal(await post('/v1/cultivar/parts', { part: { name: C }, text: V2, run: false }, scout.token), 403, 'AGENT_NOT_ADMITTED');
+    assert((await get(at, carol.token)).body.data.part.versions.length === 1, 'the refused new version stored nothing');
+
+    for (const [who, token] of [['carol', carol.token], ['pilot', pilot.token]] as const) {
+      const card1 = await get(at, token);
+      assert(card1.status === 200, `${who} reads the card: ${card1.status}`);
+      const took = await get(`${at}/take`, token);
+      assert(took.status === 200 && took.body.data.version.hash === H1, `${who} takes version 1: ${JSON.stringify(took.body?.data?.version ?? took.body?.error)}`);
+    }
+    const more = await post('/v1/cultivar/parts', { part: { name: C }, text: V2, run: false }, pilot.token);
+    assert(more.status === 200 && more.body.data.new_version === true, `pilot adds version 2: ${JSON.stringify(more.body?.data ?? more.body?.error)}`);
+    assert((await get(at, carol.token)).body.data.part.versions.length === 2, 'carol reads both versions');
+    assert((await del(at, carol.token)).status === 200, 'cleaned up');
   });
 
   await test('its maker reads their own parts and the apps that use them; another owner reads neither', async () => {
