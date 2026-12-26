@@ -14622,6 +14622,7 @@
   "attestationOpen.recordLead": "Tietue, jonka tämä palvelin säilyttää muuttamattomana. Palvelin tarkisti sen allekirjoitukset, kun avasit tämän sivun.",
   "attestationOpen.kind": "Tyyppi",
   "attestationOpen.signedBy": "Allekirjoittaja",
+  "attestationOpen.notSigned": "Allekirjoitus puuttuu",
   "attestationOpen.thisServer": "Tämä palvelin",
   "attestationOpen.made": "Luotu",
   "attestationOpen.id": "Tietue",

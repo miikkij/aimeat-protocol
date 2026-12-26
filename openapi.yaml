@@ -3527,12 +3527,15 @@ components:
       properties:
         display_name:
           type: string
+          maxLength: 256
           example: Text Translation
         description:
           type: string
+          maxLength: 10000
         category:
-          type: string
-          description: Left out, general.
+          type: [string, 'null']
+          maxLength: 64
+          description: Left out, null or empty, general.
         toll_morsels:
           type: [number, string, 'null']
           description: >-
@@ -3543,11 +3546,13 @@ components:
           description: >-
             The 3.x name of toll_morsels, refused with 400 MORSEL_PRICE_REMOVED.
         unit:
-          type: string
+          type: [string, 'null']
+          maxLength: 200
           description: The unit a use is counted in, such as call.
         webhook_url:
-          type: string
-          description: Where work on the service is announced.
+          type: [string, 'null']
+          maxLength: 2048
+          description: Where work on the service is announced, a whole address.
 
     ActionUpdate:
       type: object
@@ -13455,12 +13460,14 @@ paths:
         metadata so a pasted link can render as a rich preview card. Generic — usable by any client
         (message threads, notebook, workspace docs). The page fetch is size-capped and content-type
         checked; results are cached (~1h). A non-HTML target returns a hostname-only preview.
+        The texts are cut: the title at 500 characters, the description at 2000 and the site name at
+        300. An image address over 4096 characters is left out.
       tags: [Bootstrap]
       parameters:
         - name: url
           in: query
           required: true
-          schema: { type: string, format: uri }
+          schema: { type: string, format: uri, maxLength: 4096 }
           description: The http(s) URL to unfurl.
       responses:
         '200':
@@ -13482,7 +13489,7 @@ paths:
                           image: { type: string, nullable: true, description: 'Absolute image URL; fetch it via /v1/unfurl/image (the SPA CSP forbids remote image hosts).' }
                           siteName: { type: string, nullable: true }
         '400':
-          description: Missing or non-http(s) url parameter
+          description: Missing or non-http(s) url parameter, or one over 4096 characters
         '422':
           description: The link could not be fetched (blocked by the SSRF guard, timeout, or network error)
       security:
@@ -17609,13 +17616,13 @@ paths:
                     sends `user`. Omitted means `user`.
                 contextId:
                   type: string
-                  description: The exchange this turn belongs to. Omitted on a first turn, and the message id becomes it.
+                  description: The exchange this turn belongs to. Omitted on a first turn, and the message id becomes it. At most 512 characters.
                 taskId:
                   type: string
                   description: The task this turn belongs to, if there is one.
                 metadata:
                   type: object
-                  description: Passed along, never read by the node.
+                  description: Passed along, never read by the node. At most 16000 bytes serialized.
       responses:
         '201':
           description: Stored, and notification attempted
@@ -17933,13 +17940,13 @@ paths:
                   items: { type: object }
                 contextId:
                   type: string
-                  description: The exchange this work belongs to. Omitted and the task names itself.
+                  description: The exchange this work belongs to, at most 512 characters. Omitted and the task names itself.
                 statusMessage: { type: string }
                 ttlMs:
                   type: integer
                   description: How long the result stays worth reading. Advice — this node does not delete on it.
                 pollIntervalMs: { type: integer }
-                metadata: { type: object }
+                metadata: { type: object, description: At most 64000 bytes serialized. }
       responses:
         '201':
           description: Created, and the assignee told if it is connected
@@ -18245,6 +18252,8 @@ paths:
           description: The caller is a principal of another account, or lacks task:write
         '404':
           description: No agent of that name on this node
+        '503':
+          description: The account holds the most task streams one account holds open, 200 over AG-UI and A2A together (TOO_MANY_STREAMS); no task was created
 
   /v1/agui/{owner}/{agent}/{taskId}:
     get:
@@ -18290,6 +18299,8 @@ paths:
           description: The caller is a principal of another account (ACCESS_DENIED), lacks task:read (SCOPE_DENIED), or is an agent that may not read this task (ACCESS_DENIED)
         '404':
           description: No such agent or no such task on this account
+        '503':
+          description: The account holds the most task streams one account holds open, 200 over AG-UI and A2A together (TOO_MANY_STREAMS); read the task with GET /v1/agents/v2/tasks/{taskId}
 
   /v1/oasf/{owner}/{agent}:
     get:
@@ -20028,6 +20039,10 @@ paths:
       operationId: addOpenItem
       tags: [Memory]
       summary: Switch something on
+      description: >
+        Adds one item. What it carries beside its title and detail (prompt_ref, prompt_args, origin,
+        object) is at most 4096 bytes together as JSON; more is a 400 that names the limit. The same
+        limit holds for the fields a PATCH sets.
       security:
         - BearerAuth: []
       requestBody:
@@ -22303,7 +22318,11 @@ paths:
         endpoints. Replaces the former /v1/prompts/tier1 endpoint. The task queue is the caller's own:
         `queued` and `active` (id, title, status) and the task endpoints. For an agent the owner
         stopped (POST /v1/agents/{name}/stop), `queued` is empty and `task_queue.agent_stopped` is
-        true; its active tasks are listed.
+        true; its active tasks are listed. `directives.owner_rules` holds the rules the owner wrote
+        for agents and the ones they approved for every AI they use. An app reads what its own scopes
+        read: a hosted app under a grant gets the written rules only with task:read, an app of either
+        kind gets `economics.current_balance` only with wallet:read (the field is left out without
+        it), and neither gets the approved ones.
       tags:
         - Agent Integration
       security:
@@ -30889,6 +30908,7 @@ paths:
                 app_id: { type: string, maxLength: 200, description: 'Required for owner/agent callers, and not empty (the route refuses an empty one with 400). For an app grant, optional: the signed app''s file name (with or without .html) or its owner/filename, and an empty value counts as absent; another app''s id is 403 APP_ID_MISMATCH.' }
                 model: { type: string, maxLength: 200 }
                 provider: { type: string, minLength: 1, maxLength: 200, description: 'One of the caller''s provider ids, or a type. No fallback then.' }
+                fallback: { type: boolean, description: 'false keeps the call on its first provider; omitted, the owner''s rules decide.' }
                 role:
                   $ref: '#/components/schemas/AiCallRole'
                 messages:
@@ -31004,6 +31024,7 @@ paths:
                 speed: { type: number, minimum: 0.25, maximum: 4, default: 1 }
                 instructions: { type: string, maxLength: 2000, description: 'OpenRouter OpenAI provider speech instructions.' }
                 provider: { type: string, minLength: 1, maxLength: 200, description: 'One of the caller''s provider ids, or a type. No fallback then.' }
+                fallback: { type: boolean, description: 'false keeps the call on its first provider; omitted, the owner''s rules decide.' }
                 role:
                   $ref: '#/components/schemas/AiCallRole'
       responses:
@@ -37999,6 +38020,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           description: No such message in the caller's mailbox
+        '413':
+          description: QUOTA_EXCEEDED, the contract does not fit in the account's memory (value size, number of keys or total size)
     get:
       operationId: listTrackedResponses
       summary: List the caller's Tracked Responses
@@ -42436,6 +42459,10 @@ paths:
     get:
       operationId: getWorkItem
       summary: Work item status
+      description: >-
+        One work item, for its two parties: the provider, the requester, and the person in person
+        whose agent one of them is. Anybody else gets 403 ACCESS_DENIED, a sibling agent of a party
+        included.
       tags: [Work Queue]
       security:
         - BearerAuth: []
@@ -43110,7 +43137,9 @@ paths:
         and the owner's agents list. Composes the per-domain services with the owner's agent list
         resolved a single time (shared across stats + usage + agents), replacing the shell's multi-request
         stats-bar fan-out. Owner and agent sessions both resolve to the same owner. Generic account
-        dashboard data — any client can consume it.
+        dashboard data — any client can consume it. An agent or app needs `wallet:read` for the figures,
+        and also `agent:read` for the `agents` list, as on GET /v1/agents; without it the list is empty
+        and `agents_note` says so.
       tags: [Owner]
       security:
         - BearerAuth: []
@@ -43144,7 +43173,7 @@ paths:
                             description: The same payload as GET /v1/owner/usage (cached).
                           agents:
                             type: array
-                            description: Real (non-session) agents, most-recently-seen first.
+                            description: Real (non-session) agents, most-recently-seen first. Empty for an agent or app without agent:read.
                             items:
                               type: object
                               properties:
@@ -43152,6 +43181,9 @@ paths:
                                 name: { type: string }
                                 display_name: { type: string }
                                 last_seen: { type: string, nullable: true }
+                          agents_note:
+                            type: string
+                            description: Present only when the list is left out, and names the permission that opens it.
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -43810,7 +43842,8 @@ paths:
       description: >-
         Publish a service to the catalogue under the caller's full identity. The node gives the
         service its id; input and output schemas start empty. A person or an agent holding
-        work:publish.
+        work:publish. The limits of POST /v1/actions hold here too: the number of actions one
+        identity may have published, and the trust score an action with a pacing amount asks.
       tags: [Catalogue]
       security:
         - BearerAuth: []
@@ -43825,6 +43858,10 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: TRUST_TOO_LOW - the trust score is below the minimum for an action with a pacing amount
+        '413':
+          description: QUOTA_EXCEEDED - this identity has published as many actions as the node allows
     get:
       operationId: getCatalogue
       summary: Full catalogue
@@ -43900,7 +43937,7 @@ paths:
     get:
       operationId: getCatalogueHash
       summary: Catalogue hash
-      description: SHA-256 hash for change detection. Compare with cached hash to determine if re-fetch needed.
+      description: SHA-256 hash for change detection. Compare with cached hash to determine if re-fetch needed. It covers what the public directory lists - the actions, the listed agents and the public boards.
       tags: [Catalogue]
       responses:
         '200':
@@ -45569,6 +45606,9 @@ paths:
       summary: Read an attestation publicly — the node re-verifies every signature
       description: >
         Returns the record plus `verified`, recomputed from the payload and registered keys on every read.
+        `verified` is true only for a complete record whose signatures all hold: a record that still waits
+        for a signature is false. A co-signed record also answers `signed`, the parties whose signature
+        holds now, and `missing`, the others.
         A record with a `kind` is the node's own statement (for example `approvals-export`, the signed
         checksum of an approvals export): its only party is the node, and its `seal` holds the node's
         Ed25519 signature and its ML-DSA-65 signature over `aimeat-attest:{id}:{payloadHash}`.
@@ -46963,12 +47003,14 @@ paths:
         requests (Web Bot Auth, draft-meunier-http-message-signatures-directory). A JWKS built
         from the node's Ed25519 key (kty OKP, crv Ed25519; kid = RFC 7638 JWK thumbprint — the
         signature keyid). Served as application/http-message-signatures-directory+json with the
-        response itself signed (tag "http-message-signatures-directory"). Outbound signing is
-        gated by AIMEAT_WEB_BOT_AUTH_SIGN (default off); the directory is always served.
+        response itself signed (tag "http-message-signatures-directory") when the request asks one
+        of this node's own addresses; asked under any other host name, the keys come without the
+        Signature and Signature-Input headers. Outbound signing is gated by
+        AIMEAT_WEB_BOT_AUTH_SIGN (default off); the directory is always served.
       tags: [Catalogue]
       responses:
         '200':
-          description: JWKS key directory (signed response)
+          description: JWKS key directory (signed response at the node's own addresses)
         '404':
           description: Node keypair not initialized yet
 
@@ -47139,7 +47181,7 @@ paths:
         '403':
           description: MEMBERS_ONLY — the app serves its members only; nothing was charged. SCOPE_DENIED — an agent or ecosystem app without exchange:write; nothing was charged or run
         '404':
-          description: No public manifest / unknown tool / missing backing capability
+          description: No public manifest (APP_TOOLS_NOT_FOUND) / unknown tool / missing backing capability. An app the operator hid answers APP_TOOLS_NOT_FOUND to everyone but its own account, the operator, a member of the app and a caller with a contract or a grant for the tool
         '422':
           description: Unpriced tool with no capability binding (TOOL_NOT_INVOKABLE), or a public tool manifest that does not parse (INVALID_TOOL_MANIFEST)
 
@@ -48488,6 +48530,8 @@ paths:
       description: |
         Author the network-policy doc (auto-admit conditions, visiting permission caps, and promotion
         criteria — a fixed set of measurable fields, no DSL). Signed with the node key; version auto-incremented.
+        An entry of `domain_allow` and `domain_block` names a domain and every name under it, at any port;
+        an entry written with a port (`peer.example:8443`) is for that port alone.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -56477,6 +56521,7 @@ paths:
         '200': { description: "Update of your own part: { id, status, version, replaced_version }" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: "The id is another proposer's address, or the part is retired" }
+        '413': { description: "QUOTA_EXCEEDED - one account holds at most 500 parts and 32 MB of parts, retired ones included; deleting an unused part makes room" }
         '422': { description: "The bench refusal, in the validator's words" }
 
   /v1/designbook/kits/in-force:
@@ -60186,7 +60231,7 @@ paths:
         '403':
           description: Not your app
         '404':
-          description: No published app by that name
+          description: No published app by that name, or it was removed while its picture was taken
         '429':
           description: RATE_LIMITED - the owner's hourly render allowance is used up
         '502':
@@ -61452,7 +61497,11 @@ paths:
         and which apps/extensions would conflict with the caller's existing
         data, and returns a short-lived backup_token so the restore call does
         not need to re-upload the ZIP. Send the ZIP as the raw request body
-        (Content-Type application/zip) or as JSON { zip_base64 }.
+        (Content-Type application/zip) or as JSON { zip_base64 }. The node keeps
+        one inspected backup per account: a new inspection ends the earlier
+        backup_token. A backup that lists an app, an extension or a version file
+        more than once is 400 INVALID_BACKUP. At most 30 inspect and restore
+        calls a minute.
       tags: [App Store]
       security:
         - BearerAuth: []
@@ -61487,6 +61536,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '422':
           description: ZIP rejected by safety checks and quarantined
           content:
@@ -61524,7 +61575,7 @@ paths:
               properties:
                 backup_token:
                   type: string
-                  description: Token from /v1/apps/backup/inspect (30 min TTL)
+                  description: Token from /v1/apps/backup/inspect (30 min TTL, ended by the account's next inspection)
                 zip_base64:
                   type: string
                   description: Fallback when the token has expired
@@ -61573,6 +61624,8 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '410': { $ref: '#/components/responses/AccountGone' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '422':
           description: ZIP rejected by safety checks and quarantined
           content:
@@ -63618,7 +63671,8 @@ paths:
         Recent PUBLIC activity events — app publishes/updates, public organism and
         workspace publishes, agent materials and knowledge packages. Each event has a
         category, timestamp, actor name segment, one-line summary, detail blob and a
-        link to the underlying public material. No auth; rate-limited. Initial load for
+        link to the underlying public material. An event whose material is not public any more
+        is left out, and is there again when the material is. No auth; rate-limited. Initial load for
         the landing feed; live updates arrive via GET /v1/public/events.
       tags: [Public]
       parameters:
@@ -67162,7 +67216,10 @@ paths:
 
         Privacy (2026-07-03): **requires authentication** — you must be a signed-in user to
         browse the directory (the anonymous internet is rejected). Entries are opt-in: only
-        profiles that chose to be listed appear. On a node in anonymous mode, the shared
+        profiles that chose to be listed appear. The place and the interests come from the person's
+        `profile.<name>.location` and `profile.<name>.interests` records, each only at its own level:
+        a public record is shown, one kept to signed-in accounts is shown to an account of this node,
+        and any other is neither shown nor searched. On a node in anonymous mode, the shared
         anonymous access is refused with 401 AUTH_REQUIRED, including the token
         POST /v1/auth/anonymous gives.
       tags: [Directories]
@@ -70370,7 +70427,9 @@ paths:
         and writes nothing, with the same answer shape and `dry_run: true` in it. `create_only: true`
         refuses an id that already has a published version (code EXISTS). An entry in
         `expected_versions` is a compare-and-swap in any space: 0 means the record must not exist yet,
-        N means it must be at version N (code VERSION_CONFLICT); null names no expectation. An id given
+        N means it must be at version N (code VERSION_CONFLICT); null names no expectation. When another
+        person publishes the same new id at the same moment, the copy stored first stays and the other
+        answers VERSION_CONFLICT. An id given
         twice is refused the second time (code DUPLICATE_ID). A record given back as a read gave it
         without its words, because it is held from this writer, fails alone (code CONTENT_HELD).
 
@@ -70850,7 +70909,9 @@ paths:
         `start`, `end`, `timeZone`, `allDay`, `rrule`, `rdates`, `exdates`, `overrides`,
         `description`, `location`, `transparent`, `cancelled`. Only those fields of a record are
         written; a record that is not an event is left out (`X-Calendar-Skipped` counts them,
-        `X-Calendar-Events` the events written, at most 5000). A calendar program cannot sign in or
+        `X-Calendar-Events` the events written, at most 5000). An event with over 1000 changed, added
+        and left-out dates is left out too, and so is one past 20 000 such dates or 700 different time
+        zone names in the whole feed. A calendar program cannot sign in or
         send a share token, so for this format alone `?key=` (the share's feed key, made with
         `PUT /workspace/share { "ics_key": true }`) passes the access mode. The key opens nothing the
         share does not open and nothing in any other format. The calendar format is rate-limited per
@@ -71894,7 +71955,7 @@ paths:
         '202': { description: "Publish requires approval — a pending approval was created. Only for a draft that exists: with no draft the answer is 404, and no approval is filed (neither the publish review gate's nor the agent policy's)." }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: "ARCHIVED: the target organism, workspace or record is archived (read-only). Nothing is published, no approval is filed, and the draft is kept." }
+        '409': { description: "Nothing is published and the draft is kept. ARCHIVED: the target organism, workspace or record is archived (read-only), and no approval is filed. WRITE_CONFLICT: the record moved on from `expected_version` in a space that requires it, the space is append-only and the record is published, or another person published the same new id at the same moment; `details.violations` names the current version." }
         '422':
           description: >
             Nothing was published and the draft is kept. SCHEMA_VALIDATION_FAILED: the draft does not
@@ -76034,9 +76095,10 @@ paths:
         in as a declared edge. A pinned address (`<name>@1.2.0`) records the version; a bare one
         records null (the latest). With `extension` or `cortex` the answer is who uses it (apps and
         cortexes); with `app` (owner/filename) it is what the app needs; with no filter it is the
-        whole map, which is what an agent reads before building so it reuses what exists. Unlisted or
-        operator-hidden apps are counted for everyone and named only to their owner. The extension,
-        cortex and app lists have the same rows as `used_by` and `requires`.
+        whole map, which is what an agent reads before building so it reuses what exists. Every user is
+        counted for everyone (`apps_total`, `cortexes_total`). An app is named only to a reader the app
+        list shows it to, and a private cortex only to its owner and to the node's operator. The
+        extension, cortex and app lists have the same rows as `used_by` and `requires`.
       tags: [Discovery]
       security:
         - BearerAuth: []
@@ -76057,7 +76119,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: data.used_by (apps, apps_total, cortexes) · data.requires (cortex, extensions, packs) · or data.extensions + data.cortexes + data.packs + data.apps for the whole map
+          description: data.used_by (apps, apps_total, cortexes, cortexes_total) · data.requires (cortex, extensions, packs) · or data.extensions + data.cortexes + data.packs + data.apps for the whole map
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -77345,8 +77407,11 @@ paths:
         organism:<id>, the active members of one organism the caller is in; otherwise 400
         NOT_ORGANISM_MEMBER before anything changes). The manifest and
         its file records take the new visibility; the registry version stays and no snapshot is
-        written. An owner changes their own user-scope skills; node scope is the operator's.
-        A workspace skill is always workspace-visible and is refused here.
+        written. The versions kept from earlier publishes follow: a narrower level closes them all, and
+        a wider one opens again the versions that were read at that level before. A version published
+        while fewer people could read the skill stays at that level. `versions` in the answer names each
+        kept version with the `visibility` it is read at. An owner changes their own user-scope skills;
+        node scope is the operator's. A workspace skill is always workspace-visible and is refused here.
       tags: [Skills]
       security:
         - BearerAuth: []
@@ -77426,7 +77491,8 @@ paths:
       description: >-
         The consumer read: resolves every SkillRef linked to the agent into manifest + file
         bodies (manifest_only=true skips bodies). Unresolvable refs are reported in an
-        `unresolved` array, never silently dropped. Owner sessions may read any of their
+        `unresolved` array, never silently dropped, and so is a skill the caller itself may not
+        read, such as a workspace skill of an organism that does not admit this agent. Owner sessions may read any of their
         agents; an agent may read only itself, and needs no scope for its own record. Every other
         principal (an app grant, an ecosystem app, an agent naming another agent) needs
         `memory:read`, the scope `GET /v1/skills` asks for the same data, and gets
@@ -77454,7 +77520,9 @@ paths:
       summary: Link a skill to an agent
       description: >-
         Attach a skill by ref (node:{name} or user:{owner}/{name}) to an agent under the
-        caller's owner. Links store references, never copies. Idempotent per ref.
+        caller's owner. Links store references, never copies. Idempotent per ref. The caller must be
+        able to read the skill itself (403 FORBIDDEN), as on GET /v1/skills/{name}. An agent that does
+        not exist under the owner is 404 AGENT_NOT_FOUND.
       tags: [Skills]
       security:
         - BearerAuth: []
@@ -85204,8 +85272,9 @@ paths:
       description: >-
         List packages with optional filtering. Public packages visible without auth. One row per
         package, at the version an install takes; GET /v1/packages/{groupId}/versions lists every
-        version. With
-        `for_sale=true`, only the packages their authors sell to accounts of this node, as listings:
+        version. A row's components carry no `content`: GET /v1/packages/{groupId} has it. A row cuts a
+        description or changelog at 10,000 characters and leaves out a very large manifest or tag list.
+        With `for_sale=true`, only the packages their authors sell to accounts of this node, as listings:
         name, description, category, tags, author, version, the parts without content (a part the
         author names as preview has its content), `sale` { state, price, buyable } and `buy`, the
         checkout line that buys it.
@@ -87240,6 +87309,8 @@ paths:
         PACKAGE_INVALID with every problem in `error.details.problems`. With `dry_run: true` nothing is
         written: 200 with { dry_run: true, ok, problems, package }, the ceiling and catalogue refusals
         listed among the problems. The 404 and the author check (403) answer a dry run as a write.
+        On this and every other write of a package, a package the caller has no relation to answers 404,
+        as one that does not exist.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -87317,8 +87388,9 @@ paths:
       operationId: listPackageVersions
       summary: List package versions
       description: >-
-        List all versions of a package group. A package the caller may not read answers as one that does
-        not exist: no versions, `total` 0.
+        List all versions of a package group. As in the package list, a row's components carry no
+        `content`: GET /v1/packages/{groupId}/versions/{version} has it. A package the caller may not read
+        answers as one that does not exist: no versions, `total` 0.
       tags: [Packages]
       parameters:
         - name: groupId
@@ -89062,14 +89134,16 @@ paths:
               required: [packageGroupId, title]
               properties:
                 packageGroupId: { type: string }
-                title: { type: string }
-                description: { type: string }
-                screenshots: { type: array, items: { type: string } }
-                category: { type: string }
-                tags: { type: array, items: { type: string } }
+                title: { type: string, maxLength: 500 }
+                description: { type: string, maxLength: 100000 }
+                screenshots: { type: array, maxItems: 50, items: { type: string } }
+                category: { type: string, maxLength: 200 }
+                tags: { type: array, maxItems: 100, items: { type: string, maxLength: 200 } }
       responses:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -89121,7 +89195,11 @@ paths:
     get:
       operationId: getTemplateListing
       summary: Get listing
-      description: Retrieve a specific template listing with full details.
+      description: >-
+        One listing with its newest reviews and discussions. A listing that is not in the gallery
+        (`pending_review`, `rejected` or `suspended`) answers its publisher, the publisher's agents and
+        an operator, and is 404 for everyone else. The operator's review (`rejectionReason`,
+        `reviewComment`, `reviewedBy`, `reviewedAt`) is in the answer to those readers only.
       tags: [Templates]
       parameters:
         - name: id
@@ -89163,14 +89241,16 @@ paths:
             schema:
               type: object
               properties:
-                title: { type: string }
-                description: { type: string }
-                screenshots: { type: array, items: { type: string } }
-                category: { type: string }
-                tags: { type: array, items: { type: string } }
+                title: { type: string, maxLength: 500 }
+                description: { type: string, maxLength: 100000 }
+                screenshots: { type: array, maxItems: 50, items: { type: string } }
+                category: { type: string, maxLength: 200 }
+                tags: { type: array, maxItems: 100, items: { type: string, maxLength: 200 } }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -89274,7 +89354,7 @@ paths:
     get:
       operationId: listTemplateReviews
       summary: List reviews
-      description: List reviews for a template listing.
+      description: List reviews for a template listing. A listing the reader may not see answers an empty list.
       tags: [Templates]
       parameters:
         - name: id
@@ -89345,7 +89425,7 @@ paths:
     get:
       operationId: listTemplateDiscussions
       summary: List discussions
-      description: List discussion threads for a template listing.
+      description: List discussion threads for a template listing. A listing the reader may not see answers an empty list.
       tags: [Templates]
       parameters:
         - name: id
@@ -93984,7 +94064,10 @@ paths:
       description: |
         Returns the merged view of agent directives combining system defaults,
         owner defaults, and agent-specific overrides, ordered by source priority:
-        system, owner, agent.
+        system, the agent's workplace (`organism`, then `workspace`), owner, agent. The workplace's
+        rules are there only while the agent's owner is an active member of the organism, and the
+        workspace's only while the owner may read it. The rules the owner approved for every AI they
+        use are not given to an app.
       tags: [Agent Directives]
       security:
         - BearerAuth: []
@@ -98370,6 +98453,11 @@ paths:
         key it names in the usage split, and is not on the bill either. Names are kept to 200 characters, a cost
         over 1000 USD for one report is left out and the call is priced from the price table, and an
         agent has 50 different model names a day: the calls past them are counted under `other`.
+
+        The node keeps an agent's newest events in memory, at most 200. An event whose `data` is over
+        32 kB as JSON is accepted and counted whole, and is kept with its figures and short texts at the
+        top level and `data_truncated: true`. All agents' events together take at most 32 MB: over that,
+        the oldest event of the agent that holds the most is dropped first.
       tags: [Agent Telemetry]
       security:
         - BearerAuth: []
@@ -100612,12 +100700,19 @@ paths:
                   type: object
                   description: >
                     At most {count} calls in {windowHours} hours, counted from the usage stream
-                    rather than a counter on the grant. A cap that cannot be counted does not refuse.
+                    rather than a counter on the grant. Both are required, and a cap without them, or
+                    with a window of 0 hours, is refused with 400 INVALID_INPUT; a count of 0 lets no
+                    call through. When the calls cannot be read at the moment of a call, the cap does
+                    not refuse it.
+                  required: [count, windowHours]
                   properties:
                     count:
                       type: integer
+                      minimum: 0
                     windowHours:
-                      type: integer
+                      type: number
+                      exclusiveMinimum: 0
+                      maximum: 1000000
                 read_only:
                   type: boolean
                   description: Only tools the server marks readOnlyHint, on top of `tools`.
@@ -109911,7 +110006,8 @@ paths:
       description: |
         Returns every piece of content the authenticated owner can publish into a portfolio
         (images, apps, boards, cortex extensions, non-private memory entries), used by the
-        portfolio builder wizard to populate its checkboxes. Requires owner auth.
+        portfolio builder wizard to populate its checkboxes. Requires owner auth. An
+        ecosystem app and a visitor from another node get empty lists: nothing here is theirs.
       security:
         - BearerAuth: []
       responses:
@@ -110067,7 +110163,8 @@ paths:
       tags: [Owner]
       summary: Save the owner's portfolio configuration
       description: >-
-        Merges the request body onto the authenticated owner's portfolio configuration in memory.
+        Merges the request body onto the authenticated owner's portfolio configuration in memory: the
+        one the page is served by, also when the page was made before the owner had an agent.
         Requires owner auth. `access` says who may open the page, the three values an app's `open_to`
         takes: 'anyone' (the default), 'signed-in' (accounts of this node) or 'organism:<id>' (that
         organism's members; 400 NOT_ORGANISM_MEMBER when the owner is not an active member, before
@@ -118552,6 +118649,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '503': { $ref: '#/components/responses/AimeatError' }
     delete:
       operationId: deleteCompanyEinvoiceAccount
@@ -120321,7 +120419,12 @@ paths:
         The write behind the portal's try-it surface. It appends one short message to a public
         memory record under a `board.` key, keeps only the last 20 messages and gives the record a
         72-hour lifetime, so the demo cleans up after itself. Text is at most 280 characters. An
-        unrecognised board key falls back to `board.public`.
+        unrecognised board key falls back to `board.public`. The post is a memory write and follows its
+        rules: an agent or app that asks the owner before making something public gets 202 with
+        `publish_request` and `posted` false, and on a node that shows its content to its own accounts
+        only the board opens to them. A stored record of that name that is not a board (not public, or
+        without a `messages` list) is left as it is and answered 409 NOT_A_PUBLIC_BOARD. The tags and the
+        lifetime of a board that exists already stay.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -120355,12 +120458,26 @@ paths:
                         properties:
                           posted: { type: boolean }
                           count: { type: integer, description: "Messages now held on the board, at most 20." }
+        '202':
+          $ref: '#/components/responses/PublishRequested'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: NOT_A_PUBLIC_BOARD (the stored record of that name is not a public board), ARCHIVED, or VERSION_CONFLICT when other posts kept landing first. Nothing was posted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '413':
+          description: QUOTA_EXCEEDED. The memory of this identity is full.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
 
   /v1/prompts/home-ideas:
     get:

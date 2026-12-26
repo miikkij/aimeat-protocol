@@ -638,6 +638,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Reads only visibility, existence and counts."
     },
+    "src/routes/portal-api.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 64), the node's own read: the caller's own message board, read to append the caller's message on its version. The answer holds a count and no content."
+    },
     "src/routes/portfolio.ts": {
       "reads": {
         "listStorageFilesForOwners": 1,
@@ -4210,7 +4216,7 @@
     },
     "src/services/portfolio/config.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 1,
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-10-18, moved from src/routes/portfolio.ts by pure extraction: the owner's own portfolio config record (portfolio.config), read to merge a settings write and to tell whether the page is switched on, and when the stored page was written (metadata only), for the publish gate. No content is shown to anyone."
@@ -4233,6 +4239,12 @@
         "getMemory": 4
       },
       "why": "Written 2026-10-31 (audit H-9), the node's own read: the owner's published welcome page file, read only to compute the sha256 of its bytes, and the service-owned record portfolio-read-hold.page that holds such digests. 2026-11-01 (secaudit2026oct31w2 round 11): the same record read again by the generic write's note and the once-only step, and the finished record of that step under system@<node>. Nothing of the page or the records is shown to anyone or sent to a model."
+    },
+    "src/services/portfolio/settle-pages-once.ts": {
+      "reads": {
+        "listMemoryForOwners": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 64), the node's own read: owners' portfolio.config records, read once at a start to apply the settings saved last to the record a welcome page is served by. No value is shown or sent."
     },
     "src/services/presence.ts": {
       "reads": {
@@ -5121,10 +5133,11 @@
     },
     "src/services/workspace/write.ts": {
       "reads": {
+        "getMemoryByKeysAnyOwner": 1,
         "listAllMemory": 2,
         "listMemoryKeysByPrefix": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the second reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing. 2026-12-06: workspaceInstanceHasRows reads keys only (no value) to know a delete has something to remove before the team approval gate. 2026-12-13 (F-73eae25fb9): deleteWorkspaceInstance reads the instance's keys only (no value), every one of them, where a 5000-row value read missed rows."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the second reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing. 2026-12-06: workspaceInstanceHasRows reads keys only (no value) to know a delete has something to remove before the team approval gate. 2026-12-13 (F-73eae25fb9): deleteWorkspaceInstance reads the instance's keys only (no value), every one of them, where a 5000-row value read missed rows. 2026-12-26: the first write of a key reads whether another member's copy stands and at which version, inside the write; the value goes nowhere."
     },
     "src/services/home-link/link-store.ts": {
       "reads": {

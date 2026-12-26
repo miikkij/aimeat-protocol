@@ -21,6 +21,12 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-26 -- settleWelcomePagesOnce, last: the settings saved beside a served welcome page take effect
+ *     (services/portfolio/settle-pages-once.ts; security review portion 64).
+ *   2026-12-26 -- The two steps of the 4.0.0 gate words get scopeStepsBegan, as the third one does (security
+ *     review portion 66, F-72d073e6fb).
+ *   2026-12-26 -- closeVersionsOfNarrowedSkillsOnce, last: the older versions of a skill that was made
+ *     private take its level (services/skill/versions-close-once.ts; security review portion 62).
  *   2026-12-25 -- keepExtensionCallersOnce, last in the scope chain: the callers of an extension that reads
  *     files or publishes data packages keep doing it (services/extension/caller-scope-keep.ts).
  *   2026-12-25 -- moveLocksToAccountsOnce, after moveCsmLockHoldersOnce: a schema lock an ordinary account
@@ -247,6 +253,8 @@ import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/
 import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 import { dropTemplatePolicyOnce } from '../services/workspace/operations/template-policy-drop.js';
 import { closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
+import { closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
+import { settleWelcomePagesOnce } from '../services/portfolio/settle-pages-once.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -336,9 +344,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     // The REST scope gates of 4.0.0 (services/rest-scope-gates-migration.ts), once per node: the one new
     // word goes to every agent and approved ecosystem app that could reach its routes. Chained after
     // the line above because both rewrite an agent's whole scope list.
-    .then(() => migrateRestScopeGatesOnce(storage, config.nodeId))
+    .then(() => migrateRestScopeGatesOnce(storage, config.nodeId, { existedBefore: scopeStepsBegan }))
     // agent:read, the word of the owner's agent list from 4.0.0: the second step, once, under its own record.
-    .then(() => migrateAgentReadGrantOnce(storage, config.nodeId))
+    .then(() => migrateAgentReadGrantOnce(storage, config.nodeId, { existedBefore: scopeStepsBegan }))
     // The third step, on the first start as 4.0.x only: every word the 4.0.0 gates check goes to the
     // agents and ecosystem apps that existed before, so what worked on 3.x keeps working (ruling
     // decision-4-0-x-olemassa-olevat-agentit-saavat-rest-porttien-uudet-san).
@@ -592,4 +600,12 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // (services/data-map/close-maps-once.ts). Awaited, so no memory read meets such a record first.
   await closeMapsOfClosedAppsOnce(storage, config)
     .catch(err => logger.error('Failed to make the data maps of closed apps private; the next boot tries again', { error: String(err) }));
+  // A skill that was made private before 2026-12-26 left the copies of its older versions open
+  // (services/skill/versions-close-once.ts). Awaited, so no memory read meets such a copy first.
+  await closeVersionsOfNarrowedSkillsOnce(storage, config)
+    .catch(err => logger.error('Failed to close the older versions of skills that were made private; the next boot tries again', { error: String(err) }));
+  // A welcome page its owner switched off or limited while the settings went to another record
+  // (services/portfolio/settle-pages-once.ts). Awaited, so no visitor meets such a page first.
+  await settleWelcomePagesOnce(storage, config)
+    .catch(err => logger.error('Failed to apply the settings of welcome pages; the next boot tries again', { error: String(err) }));
 }

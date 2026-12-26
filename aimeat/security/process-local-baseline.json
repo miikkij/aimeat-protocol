@@ -1944,6 +1944,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/telemetry-buffer.ts :: let :: keptBytes": {
+      "count": 1,
+      "reason": "The size of this process's own rings; a second process has its own events and its own limit."
+    },
     "src/services/telemetry-buffer.ts :: let :: lastSeen": {
       "count": 1,
       "reason": "DEBT"

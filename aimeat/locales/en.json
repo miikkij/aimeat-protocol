@@ -13837,6 +13837,7 @@
   "attestationOpen.recordLead": "A record that this server keeps unchanged. The server checked its signatures when you opened this page.",
   "attestationOpen.kind": "Type",
   "attestationOpen.signedBy": "Signed by",
+  "attestationOpen.notSigned": "Not signed yet",
   "attestationOpen.thisServer": "This server",
   "attestationOpen.made": "Created",
   "attestationOpen.id": "Record",

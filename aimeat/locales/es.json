@@ -14622,6 +14622,7 @@
   "attestationOpen.recordLead": "Un registro que este servidor conserva sin cambios. El servidor comprobó sus firmas cuando abriste esta página.",
   "attestationOpen.kind": "Tipo",
   "attestationOpen.signedBy": "Firmado por",
+  "attestationOpen.notSigned": "Falta la firma de",
   "attestationOpen.thisServer": "Este servidor",
   "attestationOpen.made": "Creado",
   "attestationOpen.id": "Registro",

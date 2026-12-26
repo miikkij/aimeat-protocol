@@ -5,7 +5,6 @@
     "src/services/credential-search-reindex.ts:reindexCredentialSearchTextOnce|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
     "src/services/invitations.ts:withdrawAccessRequest|rec": "Safe: the member is leaving the organism; a decision on the request that lands at the same moment is overwritten with withdrawn, the state the departure sets, and the member's grants are revoked by the same departure.",
     "src/services/share/search-reindex.ts:reindexShareSearchTextOnce|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
-    "src/services/skills.ts:setSkillVisibility|f": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma",
     "src/services/workspace/operations/access-decision.ts:recordRequestDecision|rec": "DEBT: unversioned list read-then-write; reason in Platform Development Notes doc-mve1mtynyrma"
   }
 }
