@@ -46,7 +46,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -246,7 +246,8 @@ await test('B cannot list A\'s package in the gallery', async () => {
         method: 'POST', headers: authed(bToken), body: JSON.stringify({ packageGroupId: aGroup, title: 'Not mine', description: 'Somebody else\'s package' }),
     });
     // A's package is private, so B is told what a package that does not exist answers.
-    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
+    expectHiddenFromOther(r, 'another account');
+    assert(r.body.error?.code === 'NOT_FOUND', `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
 });
 
 await test('B\'s listing of B\'s own package waits for review; it is not in the gallery yet', async () => {

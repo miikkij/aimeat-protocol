@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Every kind the stranger suites ask about, by area. One area is one file of kinds, one
- *   suite and one file of answers under security/stranger-questions/. scripts/check-stranger-questions.ts
+ *   suite and one file of answers under security/stranger-questions/. test/check-stranger-questions.ts
  *   reads this list, so a kind that is not here asks nothing as far as the check knows.
  * @structure strangerKinds
  * @usage for (const [area, kinds] of Object.entries(strangerKinds)) ...

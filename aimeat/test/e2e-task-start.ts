@@ -43,7 +43,7 @@ import { serverSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import type { Storage } from '../src/storage/interface.js';
 import { readScopeUse, writeScopeUse } from '../src/services/scope/use.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -242,7 +242,7 @@ await test('3b. An agent never starts its own task; another account\'s agent nev
   const own = await startTask(worker.token, 'worker', r.body.data.task.id);
   assert(own.status === 403 && own.body.error?.code === 'OWNER_MUST_START', `own ${own.status} ${own.body.error?.code}`);
   const x = await startTask(stranger.token, 'worker', r.body.data.task.id);
-  assert(x.status === 404, `cross-owner ${x.status}`);
+  expectHiddenFromOther(x, `cross-owner ${x.status}`);
   const stored = await taskStatus(owner.token, 'worker', r.body.data.task.id);
   assert(stored === 'queued', `the refused starts changed the task: ${stored}`);
 });

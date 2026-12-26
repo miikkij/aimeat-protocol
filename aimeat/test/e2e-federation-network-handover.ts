@@ -31,7 +31,7 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+import { BASE as RUNNER_BASE, test, assert, finish, expectHiddenFromOther } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
 const K_ID = `aimeat-hoa-${stamp}`;
@@ -99,9 +99,11 @@ try {
   await test('on K2 a stranger can neither hand B over nor withdraw the moved, and nothing is handed over', async () => {
     const stranger = await registerOwner(K2.baseUrl, `nhostranger${stamp}`);
     const handOver = await K2.json(`/v1/federation/agreements/${agreementId}/hand-over`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(handOver.status === 404 && handOver.body.error?.code === 'NOT_FOUND', `a stranger cannot hand over: ${handOver.status} ${JSON.stringify(handOver.body?.error)}`);
+    expectHiddenFromOther(handOver, 'another account');
+    assert(handOver.body.error?.code === 'NOT_FOUND', `a stranger cannot hand over: ${handOver.status} ${JSON.stringify(handOver.body?.error)}`);
     const retire = await K2.json(`/v1/federation/agreements/${agreementId}/retire`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(retire.status === 404 && retire.body.error?.code === 'NOT_FOUND', `nor withdraw the moved: ${retire.status} ${JSON.stringify(retire.body?.error)}`);
+    expectHiddenFromOther(retire, 'another account');
+    assert(retire.body.error?.code === 'NOT_FOUND', `nor withdraw the moved: ${retire.status} ${JSON.stringify(retire.body?.error)}`);
     const onK2 = await agreementOn(K2, NET_B);
     assert(onK2?.state === 'active' && onK2.handed === null && !onK2.handover, `nothing handed over: ${JSON.stringify(onK2).slice(0, 200)}`);
   });

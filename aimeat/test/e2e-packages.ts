@@ -48,7 +48,7 @@ import { ZipArchive } from 'archiver';
 import YAML from 'yaml';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { buildTestZip, uploadZipTo } from './helpers/package-zip.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -1333,12 +1333,12 @@ await test('Second owner cannot view first owner instances', async () => {
   const { status } = await json(`/v1/instances/${instanceId}`, {
     headers: authed(owner2Token),
   });
-  assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
+  expectHiddenFromOther({ status }, `Expected 404, as for an install that does not exist, got ${status}`);
 });
 
 await test('Second owner cannot delete first owner instances', async () => {
   const { status } = await json(`/v1/instances/${instanceId}`, { method: 'DELETE', headers: authed(owner2Token) });
-  assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
+  expectHiddenFromOther({ status }, `Expected 404, as for an install that does not exist, got ${status}`);
   const kept = await json(`/v1/instances/${instanceId}`, { headers: authed(ownerToken) });
   assert(kept.status === 200, `the instance is gone after a refused delete: ${kept.status}`);
 });
@@ -1347,14 +1347,14 @@ await test('Second owner cannot check updates on first owner instance', async ()
   const { status } = await json(`/v1/instances/${instanceId}/check-update`, {
     headers: authed(owner2Token),
   });
-  assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
+  expectHiddenFromOther({ status }, `Expected 404, as for an install that does not exist, got ${status}`);
 });
 
 await test('Second owner cannot view component status of first owner instance', async () => {
   const { status } = await json(`/v1/instances/${instanceId}/status`, {
     headers: authed(owner2Token),
   });
-  assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
+  expectHiddenFromOther({ status }, `Expected 404, as for an install that does not exist, got ${status}`);
 });
 
 await test('Second owner cannot toggle featured (not operator)', async () => {

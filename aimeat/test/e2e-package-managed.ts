@@ -29,7 +29,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 (ed as any).hashes.sha512 = (...msgs: Uint8Array[]) => {
     const h = createHash('sha512');
@@ -416,7 +416,8 @@ await test("Another owner cannot fork someone else's install", async () => {
     const { status, body } = await json(`/v1/instances/${managedId}/fork`, {
         method: 'POST', headers: authed(stranger.token), body: '{}',
     });
-    assert(status === 404 && body.error?.code === 'NOT_FOUND', `expected 404, as for an install that does not exist, got ${status} ${JSON.stringify(body)}`);
+    expectHiddenFromOther({ status }, 'another account');
+    assert(body.error?.code === 'NOT_FOUND', `expected 404, as for an install that does not exist, got ${status} ${JSON.stringify(body)}`);
     const kept = await json(`/v1/instances/${managedId}`, { headers: authed(installer.token) });
     assert(kept.body.data.mode === 'managed', `the install after the refusal: ${kept.body.data.mode}`);
 });

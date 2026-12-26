@@ -34,6 +34,7 @@ import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { callerOf } from '../middleware/caller.js';
 import { resolveIdentity, parseGaiiLoose } from '../utils/gaii.js';
 import { messagePreview } from '../utils/messaging.js';
 import type { DeliveryCtx } from '../services/message/delivery.js';
@@ -90,8 +91,9 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
     }
     // The record type's schema is the workspace's content and goes to the caller's own AI provider, so the
     // caller must read the workspace. One they may not read and one that is not there are one answer.
+    const caller = callerOf(req, config.nodeId, storage);
     const organism = await storage.getOrganism(b.organism_id);
-    if (!organism || !await canReadWorkspace(storage, config, organism, req.auth!.sub, req.auth!.owner, resolve(req), b.ws)) {
+    if (!organism || !await canReadWorkspace(storage, config, organism, caller.auth.sub, caller.owner, caller.principal, b.ws)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Workspace not found'));
       return;
     }

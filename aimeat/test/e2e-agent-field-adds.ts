@@ -164,7 +164,7 @@ console.log('\naimeat_mail_send');
     await test('mail_send: another owner\'s agent is refused alice\'s contact through the tool as through REST', async () => {
         const bobs = await agentOf(bob, bobAgents, 'mail', ['outbound:send', 'connections:use']);
         const rest = await post('/v1/outbound/send', bobs.agent.token, { contact_id: contactId, kind: 'transactional', template_id: templateId });
-        assert(rest.status === 404, `REST: ${rest.status} ${rest.body.error?.code}`);
+        expectHiddenFromOther(rest, `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_mail_send', { contact_id: contactId, subject: 'x', body: 'x', template_id: templateId });
         assert(tool.isError && toolCode(tool) === rest.body.error?.code, `tool: ${tool.text}, REST: ${rest.body.error?.code}`);
     });
@@ -309,7 +309,7 @@ console.log('\naimeat_schedule_create, aimeat_schedule_update');
     await test('schedule_update: another owner\'s agent is refused through the tool as through REST', async () => {
         const bobs = await agentOf(bob, bobAgents, 'sched', ['task:write', 'workflow:read', 'workflow:write']);
         const rest = await json(`/v1/schedules/${scheduleId}`, { method: 'PATCH', headers: auth(bobs.agent.token), body: JSON.stringify({ purpose: 'hijacked' }) });
-        assert(rest.status === 404, `REST: ${rest.status} ${rest.body.error?.code}`);
+        expectHiddenFromOther(rest, `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_schedule_update', { schedule_id: scheduleId, purpose: 'hijacked' });
         assert(tool.isError && toolCode(tool) === rest.body.error?.code, `tool: ${tool.text}, REST: ${rest.body.error?.code}`);
         const job = (await get(`/v1/schedules/${scheduleId}`, alice.token)).body.data.schedule;
@@ -536,7 +536,7 @@ console.log('\nThe other write tools');
         assert(task.todos?.[0]?.completedAt === at, `completedAt: ${task.todos?.[0]?.completedAt}`);
         const bobs = await agentOf(bob, bobAgents, 'task', ['task:write']);
         const rest = await json(`/v1/agents/${crew.name}/tasks/${taskId}/todos/s1`, { method: 'PATCH', headers: auth(bobs.agent.token), body: JSON.stringify({ status: 'failed', completed_at: at }) });
-        assert(rest.status === 404, `REST for another owner's agent: ${rest.status}`);
+        expectHiddenFromOther(rest, `REST for another owner's agent: ${rest.status}`);
         const tool = await callTool(bobs.session, 'aimeat_task_todo', { task_id: taskId, todo_id: 's1', status: 'failed', completed_at: at });
         assert(tool.isError, `tool for another owner's agent: ${tool.text}`);
     });

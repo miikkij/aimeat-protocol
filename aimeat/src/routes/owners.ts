@@ -12,7 +12,7 @@
  *
  * @version-history
  *   2026-12-26 — GET /v1/owners/:ownerName@:node/trust counts only the agents the caller may know of
- *     (visibility.hide_unlisted_agents; services/agent/known-to.ts).
+ *     (visibility.hide_unlisted_agents; services/known/agent.ts).
  *   2026-12-25 — DELETE /v1/owners/:name answers `provider_access_left`: the connected accounts whose access
  *     the node could not end at the provider (security review, decisions of portions 53 and 54).
  *   2026-12-24 — DELETE /v1/owners/:name of one's own account asks for a confirmation: the password, or a
@@ -107,7 +107,7 @@ import { registerApprovalsExportRoutes } from './owners/approvals-export.js';
 import { registerOwnerErasureRoutes } from './owners/erasure.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
-import { agentAskerOf, agentHiddenFrom } from '../services/agent/known-to.js';
+import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
 
 export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -317,7 +317,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     // The figures count the agents this caller may know of: with visibility.hide_unlisted_agents on, an
-    // unlisted one is in neither the number nor the score (services/agent/known-to.ts).
+    // unlisted one is in neither the number nor the score (services/known/agent.ts).
     const asker = agentAskerOf(req.auth, config.nodeId);
     const agents: AgentRecord[] = [];
     for (const agent of await storage.getAgentsByOwner(ownerName)) {

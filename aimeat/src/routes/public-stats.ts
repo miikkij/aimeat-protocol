@@ -45,8 +45,8 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { cached, TTL } from '../services/cache.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
-import { withoutHiddenAgents } from '../services/agent/hidden-records.js';
-import { agentAddressHidden } from '../services/agent/known-to.js';
+import { withoutHiddenAgents } from '../services/known/agent-records.js';
+import { agentAddressHidden } from '../services/known/agent.js';
 import { readNodeTotals } from '../services/live/node-totals.js';
 
 export function publicStatsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -79,7 +79,7 @@ export function publicStatsRouter(config: AimeatConfig, storage: Storage): Route
         const newest = (await withoutHiddenAgents(storage, config, result.items, null))
           .filter(m => m.updatedAt)
           .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-        // The row names the writer, so an agent the node hides has none (services/agent/known-to.ts).
+        // The row names the writer, so an agent the node hides has none (services/known/agent.ts).
         const shown: typeof newest = [];
         for (const m of newest) {
           if (shown.length === 10) break;

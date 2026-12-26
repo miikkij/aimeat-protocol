@@ -27,7 +27,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import { mayManageSiblingTasks, type StartCaller } from '../agent/task-rules.js';
-import { knownTask } from '../task/known-to.js';
+import { knownTask } from '../known/task.js';
 import { emitChange } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { logger } from '../../utils/logger.js';

@@ -1,5 +1,5 @@
 /**
- * @file src/services/task/known-to.ts
+ * @file src/services/known/task.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who may learn that an agent's task exists. A task of another account answers a stranger
@@ -15,6 +15,7 @@
  * @usage const task = await knownTask(storage, config.nodeId, { principal: auth.sub, owner: auth.owner, auth }, id);
  *   if (!task) return { ok: false, code: 'NOT_FOUND' };   // hidden and missing are one answer
  * @version-history
+ *   2026-12-26 — Moved from services/task/known-to.ts.
  *   2026-12-26 — Initial (consumer accounts phase 3).
  */
 import type { AgentTaskRecord, Storage } from '../../storage/interface.js';

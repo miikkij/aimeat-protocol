@@ -32,7 +32,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { authorizeRead } from '../access-guard.js';
-import { withoutHiddenAgents } from '../agent/hidden-records.js';
+import { withoutHiddenAgents } from '../known/agent-records.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { readerFor } from '../classification/reader.js';
 import { shareCarriesKey } from '../group-shares-classification.js';
@@ -80,7 +80,7 @@ export async function readStoredRecord(
     // runs below, only for a reader admitted here, so an outsider leaves no classification audit row
     // in the owner's log (TARGET-082 review).
     if (stored.visibility === 'public') {
-        // What the node keeps in public about an unlisted agent it hides (services/agent/hidden-records.ts).
+        // What the node keeps in public about an unlisted agent it hides (services/known/agent-records.ts).
         const who = isAnonymousReader ? null : { principal: accessorGaii, auth };
         if ((await withoutHiddenAgents(storage, config, [stored], who)).length === 0) return { ok: false, refusal: 'miss' };
         // Shared guard: audits the public read when the consent layer is enabled.

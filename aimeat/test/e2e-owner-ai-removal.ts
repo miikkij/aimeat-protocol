@@ -33,7 +33,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -220,7 +220,7 @@ await test('2a. FAILURE: a sibling without agent:write and another account\'s ag
   const noWord = await json(`/v1/agents/worker/tasks/${waitingId}`, { method: 'DELETE', headers: auth(plain.token) });
   assert(noWord.status === 403, `no agent:write ${noWord.status}`);
   const cross = await json(`/v1/agents/worker/tasks/${waitingId}`, { method: 'DELETE', headers: auth(stranger.token) });
-  assert(cross.status === 404, `another account ${cross.status}`);
+  expectHiddenFromOther(cross, `another account ${cross.status}`);
   const overMcp = await callTool(plainMcp, 'aimeat_task_delete', { task_id: waitingId });
   assert(overMcp.isError && overMcp.text.startsWith('FORBIDDEN'), `no agent:write over MCP: ${overMcp.text.slice(0, 160)}`);
   const crossMcp = await callTool(strangerMcp, 'aimeat_task_delete', { task_id: waitingId });

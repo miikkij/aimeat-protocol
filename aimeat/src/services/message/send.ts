@@ -16,7 +16,7 @@
  *   2026-12-26 -- The question-thread check (help/thread-reply.ts) is a plain import; it was loaded on use to
  *     avoid an import cycle that is gone. Same behaviour.
  *   2026-12-25 -- With visibility.hide_unlisted_agents, a message to an unlisted agent the sender has no
- *     relation to answers RECIPIENT_NOT_FOUND (agent/known-to.ts; consumer accounts phase 1, row 7).
+ *     relation to answers RECIPIENT_NOT_FOUND (known/agent.ts; consumer accounts phase 1, row 7).
  *   2026-12-25 -- A copied file is noted on the message as it is then (storeAttachmentOutcome).
  *   2026-12-25 -- The sender's acceptance of the recipient is stored only while both accounts stand, so the
  *     next holder of an erased name is not accepted (security review, item 51.4a).
@@ -119,7 +119,7 @@ import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-i
 import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
 import { noteThreadReply } from '../help/thread-reply.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
-import { agentHiddenFrom } from '../agent/known-to.js';
+import { agentHiddenFrom } from '../known/agent.js';
 import { checkSendLimit, type SendLimitMark } from './send-limit.js';
 import { boundConversationId } from './thread-binding.js';
 import { movedAddress } from '../identity/move-store.js';

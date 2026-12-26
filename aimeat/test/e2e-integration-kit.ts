@@ -14,7 +14,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -231,7 +231,7 @@ await test('7b. A stranger cannot append to, complete or fail this task', async 
             const r = await json(`/v1/agents/${agentName}/tasks/${taskId}${d.suffix}`, {
                 method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(d.body),
             });
-            assert(r.status === 404, `${who} was allowed to ${d.label} another owner's task: ${r.status}`);
+            expectHiddenFromOther(r, `${who} was allowed to ${d.label} another owner's task: ${r.status}`);
         }
         const anon = await json(`/v1/agents/${agentName}/tasks/${taskId}${d.suffix}`, {
             method: 'POST', body: JSON.stringify(d.body),

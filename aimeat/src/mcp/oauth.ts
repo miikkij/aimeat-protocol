@@ -130,7 +130,7 @@ import { signatureTimestampFresh, spendSignature } from '../auth/signed-request.
 import { verify } from '../auth/keypair.js';
 import { accountsNow } from '../services/account/late-write.js';
 import { agentKeySignIn } from '../services/agent/key-sign-in.js';
-import { agentAskerOf, agentHiddenFrom } from '../services/agent/known-to.js';
+import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { registerOAuthMetadataRoutes } from './oauth-metadata.js';
 import { resolveClientIdMetadata, isClientIdUrl } from '../services/oauth/client-metadata.js';

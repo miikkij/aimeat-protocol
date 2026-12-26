@@ -67,7 +67,7 @@ import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input
 import { loadServedProvenance, provenanceItemBlock } from '../../services/ai/provenance-marks.js';
 import type { TaskRouteHelpers } from './helpers.js';
 import { refuseTaskAccess } from './helpers.js';
-import { knownTask } from '../../services/task/known-to.js';
+import { knownTask } from '../../services/known/task.js';
 import { taskToActOn, taskToRead, mayRateTask } from '../../services/agent/task-access.js';
 
 export function registerTaskCompletionRoutes(

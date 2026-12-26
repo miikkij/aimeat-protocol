@@ -1,5 +1,5 @@
 /**
- * @file scripts/check-stranger-questions.ts
+ * @file test/check-stranger-questions.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Every route and tool that names a thing is asked by a stranger in some suite, or says why not.
@@ -25,14 +25,15 @@
  *   pnpm check:stranger-questions --open=v1/finance,aimeat_finance   the open ones that start so, one a line;
  *   without a leading slash, which Git Bash would turn into a Windows path. `--open=` lists them all.
  * @version-history
+ *   2026-12-26 -- Moved from scripts/: it reads the kinds in test/helpers/, which the built package does not have.
  *   v1.0.0 — 2026-12-26 — Initial (consumer accounts phase 3).
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../src/tool-catalog/definitions.js';
-import { strangerKinds } from '../test/helpers/stranger/all.js';
-import { PAPER_WORLD } from '../test/helpers/stranger/world.js';
-import { contract, operationsUnder } from '../test/helpers/stranger-pairs.js';
+import { strangerKinds } from './helpers/stranger/all.js';
+import { PAPER_WORLD } from './helpers/stranger/world.js';
+import { contract, operationsUnder } from './helpers/stranger-pairs.js';
 
 /** Why a route or a tool that names something is not asked with a closed thing of another account. */
 export const CLASSES: Record<string, string> = {

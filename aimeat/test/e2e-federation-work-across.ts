@@ -38,7 +38,7 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, mcpRpc, openSession, type McpAgent } from './helpers/mcp-session.js';
-import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+import { BASE as RUNNER_BASE, test, assert, finish, expectHiddenFromOther } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
 const K_ID = `aimeat-wak-${stamp}`;
@@ -233,7 +233,8 @@ try {
 
     const other = await registerOwner(H.baseUrl, `waother${stamp}`);
     const peek = await H.json(`/v1/work/${tc}`, { headers: auth(other.token) });
-    assert(peek.status === 404 && peek.body?.data === undefined, `another person on H: ${peek.status}`);
+    expectHiddenFromOther(peek, 'another account');
+    assert(peek.body?.data === undefined, `another person on H: ${peek.status}`);
   });
 
   await test('9. A person of H erases their account: H asks B, B\'s finished work names a pseudonym, and a server that does not answer is on H\'s operator\'s page', async () => {

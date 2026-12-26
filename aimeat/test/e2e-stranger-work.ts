@@ -93,6 +93,9 @@ await test('An agent that connects under an unlisted agent\'s name is told what 
         tests.push(masked(r.text, names));
     }
     same('aimeat_hello_test request', tests);
+    // The request makes a task for the agent when it is allowed. Alice, who reads her agent's tasks, has none of carol's.
+    const tasks = await w.get(`/v1/agents/${encodeURIComponent(w.aliceAgent.gaii)}/tasks?per_page=100`, w.alice.token);
+    assert(tasks.status === 200 && !tasks.text.includes(w.carolAgent.gaii), `a refused request left a task: ${tasks.status} ${tasks.text.slice(0, 300)}`);
 });
 
 // Bob and carol become members of a team alice is in, so nobody is a stranger to her after this.

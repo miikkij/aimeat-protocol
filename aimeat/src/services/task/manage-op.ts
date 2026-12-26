@@ -37,7 +37,7 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { parseGAII } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { knownTask } from './known-to.js';
+import { knownTask } from '../known/task.js';
 import { moveTask } from './move.js';
 import { taskManageRefusal } from './manage-rule.js';
 

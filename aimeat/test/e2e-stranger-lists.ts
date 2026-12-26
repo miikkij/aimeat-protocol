@@ -161,6 +161,8 @@ await test('Every route under /v1/admin/ refuses a stranger before it says anyth
         const answers = await each(ops, (o) => said(o.method, o.path.replace(/\{\w+\}/g, 'x'), token, o.body));
         answers.forEach((a, i) => { if (a.status !== (ADMIN_BY_OTHER_MEANS[named(ops[i]!)]?.status ?? (token ? 403 : 401))) wrong.push(`${who}: ${named(ops[i]!)} answered ${a.status} ${a.text.slice(0, 160)}`); });
     }
+    const plain = await said('GET', '/v1/admin/stats', w.bob.token, undefined);
+    assert(plain.status === 403, `a person who is not the operator reads the statistics: ${plain.status}`);
     console.log(`    ${ops.length} operations by three strangers`);
     assert(wrong.length === 0, `${wrong.length} are not refused:\n      ${wrong.join('\n      ')}`);
 });

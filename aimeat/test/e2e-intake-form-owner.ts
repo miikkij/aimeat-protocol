@@ -18,7 +18,7 @@
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08b round 15).
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const stamp = Date.now() % 100000;
@@ -93,7 +93,7 @@ async function main() {
             method: 'POST', headers: bearer(bobToken),
             body: JSON.stringify({ organism_id: a.org, ws: a.ws, namespace: 'crm.leads', form_id: FORM, allowed_fields: ['nimi'] }),
         });
-        assert(r.status === 404, `bob defined a form on alice's workspace: ${r.status}`);
+        expectHiddenFromOther(r, `bob defined a form on alice's workspace: ${r.status}`);
     });
 
     await test('refused: a form config a manager wrote naming another account writes nothing as that account', async () => {

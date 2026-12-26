@@ -20,7 +20,7 @@
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc, type McpAgent, type McpSession } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, finish, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36).slice(-6);
 const N = (s: string) => `cro${s}${stamp}`;
@@ -166,7 +166,7 @@ await test('REFUSED: bob\'s agent holding consent:read-as-owner sees neither con
     assert(!ids.includes(ownerConsent) && !ids.includes(agentConsent), `route list: ${ids.join(', ')}`);
     for (const id of [ownerConsent, agentConsent]) {
         const r = await call('GET', `/v1/consent/${encodeURIComponent(id)}`, bobWide.token);
-        assert(r.status === 404, `route read ${id}: ${show(r)}`);
+        expectHiddenFromOther(r, `route read ${id}: ${show(r)}`);
         assert((await resourceRead(bobWideMcp, id)).includes('Consent not found'), `resource read ${id}`);
     }
     const tool = await toolIds(bobWideMcp);

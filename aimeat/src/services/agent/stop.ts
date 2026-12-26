@@ -44,7 +44,7 @@
  * @usage
  *   const out = await setAgentStopped({ storage, config }, req.auth!.owner, principal, name, true);
  * @version-history
- *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (known-to.ts knownAgent).
+ *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (known/agent.ts knownAgent).
  *   2026-12-24 — An agent that is not stopped starts also an agent a stop-all or a drill holds; one that is
  *     stopped is refused AGENT_STOPPED (security review, item 50.5c; Jouni, 2026-12-24).
  *   2026-12-23 — A step's end starts the agent only while the step still holds the stop, and an owner's stop
@@ -75,7 +75,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentRecord, AgentTaskRecord } from '../../storage/interface.js';
 import { resolveAgentTarget, requiredAgentFence, type AgentWriteDeps, type AgentWriteRefusal } from './profile-write.js';
-import { knownAgent } from './known-to.js';
+import { knownAgent } from '../known/agent.js';
 import { decideTaskStart, autoStartEvent, TASK_MOVES_FROM } from './task-rules.js';
 import { readAgentDmInbox } from './dm-reads.js';
 import { emitDmInbound } from '../message/dm-inbound.js';

@@ -25,7 +25,7 @@
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
-import { test, assert, jsonAt, finish } from './helpers/harness.js';
+import { test, assert, jsonAt, finish, expectHiddenFromOther } from './helpers/harness.js';
 
 // 28485/28490 are this suite's own pair (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_FUNCTIONS_PACK_PORT ?? '28485';
@@ -159,7 +159,7 @@ const INPUTS: Record<string, unknown> = {
             const run = await post(ben.token, `/v1/capabilities/${q(`aifn:${ann!.name}/summarise`)}/invoke`, { input: INPUTS.summarise });
             assert(run.status === 404, `another person runs the copy: ${err(run)}`);
             const remove = await json(`/v1/instances/${q(annInstance)}?removeComponents=true`, { method: 'DELETE', headers: auth(ben.token) });
-            assert(remove.status === 404, `another person removed the install: ${err(remove)}`);
+            expectHiddenFromOther(remove, `another person removed the install: ${err(remove)}`);
         });
 
         await test('3b. A person\'s own function of the same name is never replaced, and removing the install removes only its functions', async () => {

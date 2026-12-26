@@ -31,7 +31,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, finish, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const owner = `intk${Date.now() % 100000}`;
@@ -107,7 +107,8 @@ async function main() {
 
     await test('cross-owner: owner2 CANNOT define a form on owner1\'s workspace → 404', async () => {
         const r = await json('/v1/intake/forms', { method: 'POST', headers: { Authorization: `Bearer ${owner2Token}` }, body: JSON.stringify({ organism_id: orgId, ws, namespace: 'crm.leads', allowed_fields: ['nimi'] }) });
-        assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `expected 404, got ${r.status}`);
+        expectHiddenFromOther(r, 'another account');
+        assert(r.body.error?.code === 'NOT_FOUND', `expected 404, got ${r.status}`);
     });
 
     await test('PUBLIC descriptor GET returns fields but NOT the destination namespace/owner', async () => {

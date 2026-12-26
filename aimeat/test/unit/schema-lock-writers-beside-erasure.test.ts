@@ -18,6 +18,7 @@
  *   schema-lock-beside-erasure.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/schema-lock-writers-beside-erasure.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The next account of the name reads the lock as missing (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 59).
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -139,7 +140,8 @@ describe.each(names)('%s', which => {
       expect(lock?.schemaJson).toEqual(SHAPE);
       expect(lock?.lockedBy).toBe(organismNamespace(org));
       const next = callerFromAuth({ sub: p.alice, owner: p.alice, roles: ['owner'], scopes: [] }, NODE, s);
-      expect(await removeSchemaLock({ storage: s, config }, next, pattern, 'prefix')).toMatchObject({ ok: false, code: 'NOT_SCHEMA_OWNER' });
+      // The next account of the name is a stranger to the organism, so it is told of no lock, and the lock stays.
+      expect(await removeSchemaLock({ storage: s, config }, next, pattern, 'prefix')).toMatchObject({ ok: false, code: 'NO_SCHEMA' });
       expect(await s.getSchema(pattern, 'prefix')).not.toBeNull();
     });
 

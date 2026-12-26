@@ -60,7 +60,7 @@ import type { AimeatConfig } from '../config.js';
 import { presentHits } from './classification/present-memory.js';
 import type { ContentReader } from './classification/reader.js';
 import { ownDoorRefusal } from '../utils/own-door-keys.js';
-import { withoutHiddenAgents } from './agent/hidden-records.js';
+import { withoutHiddenAgents } from './known/agent-records.js';
 import { firstHeading } from '../utils/markdown-heading.js';
 import { organismKeysCarried } from './group-shares-classification.js';
 import { ownerScopeView } from './owner/scope-read.js';

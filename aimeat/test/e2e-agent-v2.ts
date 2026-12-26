@@ -792,14 +792,11 @@ async function run() {
         const key = await makeKey();
         const cards = await Promise.all(offerC.agents.map((o: any) => signWith(cardFor(o, c.owner, key), key)));
         const enrol = (grant: string) => json('/v1/agents/v2/enrol', {
-            method: 'POST', headers: { Authorization: `Bearer ${daemonB.token}` },
-            body: JSON.stringify({ grant_id: grant, cards }),
+            method: 'POST', headers: { Authorization: `Bearer ${daemonB.token}` }, body: JSON.stringify({ grant_id: grant, cards }),
         });
-        const r = await enrol(grantC);
-        assert(r.status === 404 && r.body?.error?.code === 'NOT_FOUND', `expected 404 NOT_FOUND, got ${r.status} ${r.body?.error?.code}`);
-        const none = await enrol('no-such-grant');
-        assert(none.status === 404 && JSON.stringify(none.body?.error) === JSON.stringify(r.body?.error),
-            `a grant nobody has is answered in other words: ${JSON.stringify(none.body?.error)} / ${JSON.stringify(r.body?.error)}`);
+        const r = await enrol(grantC), none = await enrol('no-such-grant');
+        expectHiddenFromOther(r, 'a daemon of another owner spent the grant');
+        assert(none.status === 404 && sameJson(none.body?.error, r.body?.error), `a grant nobody has is answered in other words: ${JSON.stringify(none.body?.error)} / ${JSON.stringify(r.body?.error)}`);
     });
 
     await test('a credential with no live tunnel cannot enrol', async () => {

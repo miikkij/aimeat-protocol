@@ -52,7 +52,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -512,7 +512,7 @@ console.log('\nPhase 6 -- Authorization');
 
 await test('12. Cross-owner cannot delete another owner\'s schedule', async () => {
     const { status } = await json(`/v1/schedules/${agentTaskScheduleId}`, { method: 'DELETE', headers: auth2 });
-    assert(status === 404, `expected 404, got ${status}`);
+    expectHiddenFromOther({ status }, `expected 404, got ${status}`);
 });
 
 await test('12b. Cross-owner cannot TRIGGER another owner\'s schedule — the one that spends', async () => {
@@ -523,12 +523,12 @@ await test('12b. Cross-owner cannot TRIGGER another owner\'s schedule — the on
     // creating sibling agent, so tests 7, 8, 8b, 8c, 10, 11 and 18 all stay green.
     const before = await countOccurrences();
     const { status, body } = await json(`/v1/schedules/${agentTaskScheduleId}/trigger`, { method: 'POST', headers: auth2 });
-    assert(status === 404, `another owner fired this schedule: ${status} ${JSON.stringify(body?.data ?? body?.error)}`);
+    expectHiddenFromOther({ status }, `another owner fired this schedule: ${status} ${JSON.stringify(body?.data ?? body?.error)}`);
     assert(await countOccurrences() === before, 'and it materialised an occurrence anyway');
 
     // The AI schedule is the sharper case: firing it spends the owner's budget.
     const ai = await json(`/v1/schedules/${aiScheduleId}/trigger`, { method: 'POST', headers: auth2 });
-    assert(ai.status === 404, `another owner fired an AI schedule: ${ai.status}`);
+    expectHiddenFromOther(ai, `another owner fired an AI schedule: ${ai.status}`);
 });
 
 await test('13. Cross-owner master list does not leak the schedule', async () => {

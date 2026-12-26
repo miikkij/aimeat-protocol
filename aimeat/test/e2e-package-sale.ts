@@ -350,7 +350,7 @@ await test('B\'s operator redeems the code once; R grants B, sold by S, on the t
     assert(wrong.status === 404 && wrong.body.error?.code === 'CLAIM_NOT_FOUND', `a wrong code: ${wrong.status} ${JSON.stringify(wrong.body)}`);
     // Without a code of the package a node learns nothing of it, not even that it is there.
     const none = await claim('pkgc_notarealcode', `${kit}-none`);
-    assert(none.status === wrong.status && JSON.stringify(none.body.error) === JSON.stringify(wrong.body.error),
+    assert(none.status === wrong.status && sameJson(none.body.error, wrong.body.error),
         `a package that does not exist: ${none.status} ${JSON.stringify(none.body.error)}, one that does: ${JSON.stringify(wrong.body.error)}`);
     const ok = await claim(claimCode);
     assert(ok.status === 200 && ok.body.data.entitlement.soldBy === S.nodeId && ok.body.data.entitlement.terms?.offerTermsId === 't1', `redeem: ${ok.status} ${JSON.stringify(ok.body)}`);

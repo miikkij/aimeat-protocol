@@ -56,8 +56,7 @@ import type { ConversationRecord, DirectMessageAttachment } from '../../storage/
 import type { DeliveryCtx } from './delivery.js';
 import { LIVENESS_RECOVERABLE } from '../peer/registry.js';
 import { listOperatorGhiis } from '../operators.js';
-import { createGroupConversation, setParticipants, fanOutToParticipants } from '../conversation/group.js';
-import { knowsGroup } from '../conversation/known-to.js';
+import { createGroupConversation, setParticipants, fanOutToParticipants, knowsGroup } from '../conversation/group.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { conversationIdFor, deliveryTargetFor, LOCAL_TICKET_PREFIX } from '../../utils/messaging.js';
 
@@ -247,7 +246,7 @@ export async function resolveGroupTarget(
     const existing = await ctx.storage.getConversation(input.conversationId);
     if (existing) {
       const fresh = await refreshSupportParticipants(ctx, config, existing);
-      // To a sender with no relation to the group the id is one nobody has (conversation/known-to.ts).
+      // To a sender with no relation to the group the id is one nobody has (conversation/group.ts knowsGroup).
       if (await knowsGroup(ctx.storage, fresh, senderGhii)) return { kind: 'group', conversation: fresh };
     }
     // No record means a PAIR thread, which is what an upstream ticket is on this side. Continuing it

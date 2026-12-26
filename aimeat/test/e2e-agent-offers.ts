@@ -32,7 +32,7 @@
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 async function setupOwner(label: string) {
     const name = `offers${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'Offers', password: 'Offers1234' }) });
@@ -248,7 +248,8 @@ await test('13. A different owner\'s invoke of a private offer answers as an off
     // research-topic has no visibility → defaults to private. B references A's agent by full GAII.
     const providerGaii = encodeURIComponent(`${agentName}#${A.name}@${NODE_ID}`);
     const r = await json(`/v1/agents/${providerGaii}/offers/research-topic/invoke`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ input: {} }) });
-    assert(r.status === 404 && r.body.error?.code === 'OFFER_NOT_FOUND', `expected 404 OFFER_NOT_FOUND, got ${r.status} ${r.body.error?.code}`);
+    expectHiddenFromOther(r, 'another account');
+    assert(r.body.error?.code === 'OFFER_NOT_FOUND', `expected 404 OFFER_NOT_FOUND, got ${r.status} ${r.body.error?.code}`);
 });
 
 await test('14. A callable offer whose backing capability is missing → 404 CAPABILITY_NOT_FOUND', async () => {

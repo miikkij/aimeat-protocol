@@ -38,7 +38,7 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+import { BASE as RUNNER_BASE, test, assert, finish, expectHiddenFromOther } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
 const K_ID = `aimeat-hub-a-${stamp}`;
@@ -119,11 +119,14 @@ try {
     // To a person of K2 with no relation to its network the proposal answers as one that does not exist; it still waits after all three.
     const stranger = await registerOwner(K2.baseUrl, `nagstrangerb${stamp}`);
     const approve = await K2.json(`/v1/federation/agreements/${agreementId}/approve`, { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ map: { sisainen: 'insinoori' } }) });
-    assert(approve.status === 404 && approve.body.error?.code === 'NOT_FOUND', `a stranger cannot approve: ${approve.status} ${JSON.stringify(approve.body?.error)}`);
+    expectHiddenFromOther(approve, 'another account');
+    assert(approve.body.error?.code === 'NOT_FOUND', `a stranger cannot approve: ${approve.status} ${JSON.stringify(approve.body?.error)}`);
     const refuseIt = await K2.json(`/v1/federation/agreements/${agreementId}/refuse`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(refuseIt.status === 404 && refuseIt.body.error?.code === 'NOT_FOUND', `nor refuse: ${refuseIt.status} ${JSON.stringify(refuseIt.body?.error)}`);
+    expectHiddenFromOther(refuseIt, 'another account');
+    assert(refuseIt.body.error?.code === 'NOT_FOUND', `nor refuse: ${refuseIt.status} ${JSON.stringify(refuseIt.body?.error)}`);
     const endIt = await K2.json(`/v1/federation/agreements/${agreementId}/end`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(endIt.status === 404 && endIt.body.error?.code === 'NOT_FOUND', `nor end: ${endIt.status} ${JSON.stringify(endIt.body?.error)}`);
+    expectHiddenFromOther(endIt, 'another account');
+    assert(endIt.body.error?.code === 'NOT_FOUND', `nor end: ${endIt.status} ${JSON.stringify(endIt.body?.error)}`);
     const still = (await K2.json(`/v1/federation/networks/${NET_B}/agreements`, { headers: auth(K2.operator.token) })).body.data.agreements.find((a: { id: string }) => a.id === agreementId);
     assert(still?.state === 'asked', `it still waits on K2: ${JSON.stringify(still).slice(0, 200)}`);
     // F-0e4baa9f97: an AI of K2's operator that its owner gave organism:read but not organism:write lists

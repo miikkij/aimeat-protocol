@@ -6,7 +6,7 @@
  *   GAII→node resolution, and cross-node work submission. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-26 — GET /v1/federation/resolve/:gaii answers 404 for an agent hidden from the caller
- *     (visibility.hide_unlisted_agents; services/agent/known-to.ts).
+ *     (visibility.hide_unlisted_agents; services/known/agent.ts).
  *   2026-12-24 — A home computer is no relay hop.
  *   2026-12-23 — The relay claim covers the body that is sent and the hop count, direct and over other
  *     nodes (services/relay-claim.ts; security review portion 46).
@@ -72,7 +72,7 @@ import { isHomePeer } from '../../services/federation/tiers.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { addOwnHop, readRouteManifest, relayHopsLeft } from '../../services/federation/relay-route.js';
-import { agentAskerOf, agentHiddenFrom } from '../../services/agent/known-to.js';
+import { agentAskerOf, agentHiddenFrom } from '../../services/known/agent.js';
 import { emitChange } from '../../services/event-bus.js';
 import { buildRelayClaim } from '../../services/relay-claim.js';
 import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';

@@ -36,9 +36,9 @@
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
  *   v1.4.5 — 2026-12-26 — A change of the members and leaving answer CONVERSATION_NOT_FOUND to an account with no
- *     relation to the group (known-to.ts; consumer accounts phase 3).
+ *     relation to the group (group.ts knowsGroup; consumer accounts phase 3).
  *   v1.4.4 — 2026-12-26 — An unlisted agent hidden from the one who adds it answers as one that does not
- *     exist (agent/known-to.ts).
+ *     exist (known/agent.ts).
  *   v1.4.3 — 2026-12-25 — A removed agent's invitations are read page by page to the end (security review
  *     portion 59, F-735a81df22).
  *   v1.4.2 — 2026-12-23 — readGroupFor writes the owner's feed line for an agent that reaches the group
@@ -69,10 +69,9 @@
 import type { ConversationRecord, DirectMessageAttachment } from '../../storage/interface.js';
 import type { DeliveryCtx } from '../message/delivery.js';
 import {
-  MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, readsGroupThread, sendGroupMessage,
+  MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, knowsGroup, readsGroupThread, sendGroupMessage,
 } from './group.js';
-import { knowsGroup } from './known-to.js';
-import { agentAddressHidden } from '../agent/known-to.js';
+import { agentAddressHidden } from '../known/agent.js';
 import { acceptedAlready } from '../contact/acceptance.js';
 import { blockedSenderAccount } from '../contact/same-account.js';
 import { normalizeContactId } from '../contacts.js';

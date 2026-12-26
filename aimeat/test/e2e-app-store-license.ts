@@ -46,7 +46,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner as registerPasswordOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privB64: string, msg: string): Promise<string> {
@@ -211,7 +211,7 @@ await test('A THIRD party — neither buyer nor seller — is told of no purchas
     const txId = (list.body.data?.purchases ?? [])[0]?.transaction_id;
     assert(!!txId, `the buyer has a purchase to probe: ${JSON.stringify(list.body.data?.purchases)}`);
     const peek = await json(`/v1/app-store/purchases/${txId}`, auth(outsider.token));
-    assert(peek.status === 404, `an outsider must not read someone else's receipt, got ${peek.status}`);
+    expectHiddenFromOther(peek, `an outsider must not read someone else's receipt, got ${peek.status}`);
     await json(`/v1/owners/apout${ts}`, { ...auth(outsider.token), method: 'DELETE' });
 });
 
@@ -312,7 +312,7 @@ await test('A name registered again after the BUYER deleted their account inheri
     const lic = await json(`/v1/app-store/license-check?app_filename=${PAID}&app_owner=${sellerName}`, auth(again.token));
     assert(lic.body.data?.has_license === false, `the new account inherited a licence it never paid for: ${JSON.stringify(lic.body.data)}`);
     const receipt = await json(`/v1/app-store/purchases/${txId}`, auth(again.token));
-    assert(receipt.status === 404, `the new account read the old receipt and the paid content in it: ${receipt.status}`);
+    expectHiddenFromOther(receipt, `the new account read the old receipt and the paid content in it: ${receipt.status}`);
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(again.token));
     assert(dl.status === 402, `the paywall opened for the new account: ${dl.status}`);
 
@@ -363,7 +363,7 @@ await test('A name registered again after the SELLER deleted their account inher
     assert((sales.body.data?.sales ?? []).length === 0,
         `the new account inherited the previous seller's sales and customers: ${JSON.stringify(sales.body.data?.sales)}`);
     const peek = await json(`/v1/app-store/purchases/${txId}`, auth(s2.token));
-    assert(peek.status === 404, `the new account read a receipt of the previous seller's customer: ${peek.status}`);
+    expectHiddenFromOther(peek, `the new account read a receipt of the previous seller's customer: ${peek.status}`);
 
     // The customer keeps the receipt and the content they paid for, without the erased seller's name.
     const mine = await json(`/v1/app-store/purchases/${txId}`, auth(c.token));

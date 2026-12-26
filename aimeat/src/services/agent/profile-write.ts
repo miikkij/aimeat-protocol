@@ -36,7 +36,7 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
- *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (known-to.ts knownAgent).
+ *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (known/agent.ts knownAgent).
  *   2026-12-25 — A platform reported with no version clears the version of another platform, on both backends
  *     (security review portion 58, coherence remark 4).
  *   2026-12-24 — AgentWriteRefusal carries AGENT_STOPPED (security review, item 50.5c).
@@ -124,7 +124,7 @@ import { requiredAgentRefusal, requiredScopeRefusal, OPERATOR_SERVICE_REQUIRED_C
 import { changeAgentScopesByHand, noteChangedByHand } from '../ai-standing/settings.js';
 import { organisationManagedRefusal } from '../sso/ema/scopes.js';
 import { anchorScopeListRefusal, anchorTagRefusal } from './anchor.js';
-import { knownAgent } from './known-to.js';
+import { knownAgent } from '../known/agent.js';
 
 export interface AgentWriteDeps {
     storage: Storage;

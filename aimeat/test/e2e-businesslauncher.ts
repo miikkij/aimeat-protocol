@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 
 const authed = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -217,7 +217,7 @@ await test('They cannot uninstall somebody else\'s shop', async () => {
         method: 'DELETE',
         headers: authed(strangerToken),
     });
-    assert(status === 404, `Expected 404, as for an install that does not exist, got ${status}`);
+    expectHiddenFromOther({ status }, `Expected 404, as for an install that does not exist, got ${status}`);
     const kept = await json(`/v1/instances/${encodeURIComponent(instanceId)}`, { headers: authed(ownerToken) });
     assert(kept.status === 200, `the owner's shop is still installed: ${kept.status}`);
 });

@@ -47,7 +47,7 @@ import type { Server } from 'node:http';
 import { suitePort } from './helpers/free-port.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, finish, test, expectHiddenFromOther } from './helpers/harness.js';
 
 interface Scheduler { triggerNow(id: string): Promise<unknown> }
 interface NodeState {
@@ -314,7 +314,8 @@ await test('FAILURE: another account on C cannot apply the owner\'s update, and 
     await publishVersion('v6, the app asks storage:read too', [csm('v6'), extension(), appPart('memory:read organism:write storage:read')]);
     await checkByRoute();
     const up = await C.json(`/v1/instances/${instanceId}/update`, { method: 'POST', headers: auth(other.token), body: '{}' });
-    assert(up.status === 404 && up.body.error?.code === 'NOT_FOUND', `another account's update answers as for an install that does not exist (404): ${up.status} ${JSON.stringify(up.body)}`);
+    expectHiddenFromOther(up, 'another account');
+    assert(up.body.error?.code === 'NOT_FOUND', `another account's update answers as for an install that does not exist (404): ${up.status} ${JSON.stringify(up.body)}`);
     assert(JSON.stringify((await appGrant())?.scopes) === before, `the grant did not move: ${JSON.stringify((await appGrant())?.scopes)}`);
 });
 

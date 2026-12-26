@@ -42,7 +42,7 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
-import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
+import { BASE, test, assert, json, expectRefusal, finish, expectHiddenFromOther } from './helpers/harness.js';
 
 const authed = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -300,6 +300,7 @@ await test('A package naming one this node does not have is refused with 409 DEP
 
 await test('Another owner installing a public package whose core is private to alice is refused, and nothing is installed', async () => {
     const r = await install(bobToken, aGroup);
+    expectHiddenFromOther(r, 'another account');
     expectRefusal(r, 404, 'NOT_FOUND');
     assert(String(r.body.error?.message).includes(coreGroup), `the refusal names the core package: ${JSON.stringify(r.body.error)}`);
     assert((await instancesOf(bobToken, aGroup)).length === 0 && (await instancesOf(bobToken, coreGroup)).length === 0, 'bob has no install of either');
@@ -307,6 +308,7 @@ await test('Another owner installing a public package whose core is private to a
 
 await test('Another owner cannot remove alice\'s core install (404, as one that does not exist), and it stays', async () => {
     const r = await json(`/v1/instances/${coreInstance}`, { method: 'DELETE', headers: authed(bobToken), body: JSON.stringify({ removeComponents: true }) });
+    expectHiddenFromOther(r, 'another account');
     expectRefusal(r, 404, 'NOT_FOUND');
     assert(await extensionExists(aliceToken, coreExt), 'the core extension is still installed');
     assert((await instancesOf(aliceToken, coreGroup)).some(i => i.id === coreInstance), 'the core install is still there');

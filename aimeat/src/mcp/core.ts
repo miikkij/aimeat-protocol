@@ -239,7 +239,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse, jsonContent, structuredResult } from '../tool-catalog/shape.js';
 import { walletStanding } from '../services/wallet/wallet-standing.js';
 import { agentProfileNow } from '../services/agent/profile-read.js';
-import { agentAddressHidden } from '../services/agent/known-to.js';
+import { agentAddressHidden } from '../services/known/agent.js';
 import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
 import { buildDiscoveryRegistry, runDiscovery, computeFacets, leftOutOf, discoveryCaller, DISCOVERY_TYPES, type DiscoveryRequest, type DiscoveryType } from '../services/discovery/index.js';
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
@@ -447,7 +447,7 @@ export function registerCoreTools(
         async ({ gaii }) => {
             // The agent, its trust score computed now and stored, and its avatar: the read GET
             // /v1/agents/:gaii makes (services/agent/profile-read.ts).
-            // An unlisted agent hidden from this caller is not found either (services/agent/known-to.ts).
+            // An unlisted agent hidden from this caller is not found either (services/known/agent.ts).
             const hidden = await agentAddressHidden(storage, config, gaii, { principal: agentGaii, auth: caller().auth });
             const profile = hidden ? null : await agentProfileNow(storage, gaii);
             if (!profile) return { content: [{ type: 'text' as const, text: 'Agent not found' }], isError: true };

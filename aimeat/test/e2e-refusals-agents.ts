@@ -310,12 +310,14 @@ await test('a task\'s update and triage: a sibling and another owner are refused
     const patch = await call(bare, 'PATCH', `/v1/agents/${T}/tasks/${id}`, { title: 'hijacked' });
     assert(patch.status === 403 && patch.body?.error?.code === 'ACCESS_DENIED', `sibling task update: ${why(patch)}`);
     const patchB = await call(B, 'PATCH', `/v1/agents/${G}/tasks/${id}`, { title: 'hijacked' });
-    assert(patchB.status === 404 && patchB.body?.error?.code === 'NOT_FOUND', `other owner task update: ${why(patchB)}`);
+    expectHiddenFromOther(patchB, 'another account');
+    assert(patchB.body?.error?.code === 'NOT_FOUND', `other owner task update: ${why(patchB)}`);
 
     const triage = await call(bare, 'PATCH', `/v1/agents/${T}/tasks/${id}/triage`, { triage: 'archived' });
     assert(triage.status === 403 && triage.body?.error?.code === 'ACCESS_DENIED', `sibling triage: ${why(triage)}`);
     const triageB = await call(B, 'PATCH', `/v1/agents/${G}/tasks/${id}/triage`, { triage: 'archived' });
-    assert(triageB.status === 404 && triageB.body?.error?.code === 'NOT_FOUND', `other owner triage: ${why(triageB)}`);
+    expectHiddenFromOther(triageB, 'another account');
+    assert(triageB.body?.error?.code === 'NOT_FOUND', `other owner triage: ${why(triageB)}`);
 
     const task = (await call(A, 'GET', `/v1/agents/${T}/tasks/${id}`)).body?.data?.task;
     assert(task?.title === 'Weekly summary' && !task?.triage, `the task after the refusals: ${JSON.stringify(task).slice(0, 300)}`);
@@ -338,7 +340,8 @@ await test('a task\'s event: a sibling and another owner append nothing to an ac
     const ev = await call(bare, 'POST', `/v1/agents/${T}/tasks/${id}/event`, { type: 'progress', message: 'hijacked' });
     assert(ev.status === 403 && ev.body?.error?.code === 'ACCESS_DENIED', `sibling event: ${why(ev)}`);
     const evB = await call(B, 'POST', `/v1/agents/${G}/tasks/${id}/event`, { type: 'progress', message: 'hijacked' });
-    assert(evB.status === 404 && evB.body?.error?.code === 'NOT_FOUND', `other owner event: ${why(evB)}`);
+    expectHiddenFromOther(evB, 'another account');
+    assert(evB.body?.error?.code === 'NOT_FOUND', `other owner event: ${why(evB)}`);
     assert(await count() === before, 'no event was appended by the refused calls');
 
     const evA = await call(A, 'POST', `/v1/agents/${T}/tasks/${id}/event`, { type: 'progress', message: 'Half done' });

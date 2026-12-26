@@ -5,7 +5,7 @@
  * @description The people of the stranger suites and the calls they make: alice, who owns the closed
  *   things, and the strangers who ask about them (bob in person, carol's agent over REST and MCP, and a
  *   caller signed out). One world per suite. PAPER_WORLD has the same shape and no node behind it: the
- *   check scripts/check-stranger-questions.ts asks a kind which routes and tools it takes without a node.
+ *   check test/check-stranger-questions.ts asks a kind which routes and tools it takes without a node.
  * @structure World · openWorld · PAPER_WORLD
  * @usage const w = await openWorld('sb'); await w.post('/v1/boards', w.alice.token, { name: 'x' });
  * @version-history

@@ -30,7 +30,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -335,11 +335,11 @@ await test('A stranger cannot read or revoke somebody else\'s consent grant', as
 
     const asStranger = { Authorization: `Bearer ${strangerAgentToken}` };
     const read = await json(`/v1/consent/${consentId}`, { headers: asStranger });
-    assert(read.status === 404, `a stranger read the grant: ${read.status}: ${JSON.stringify(read.body)}`);
+    expectHiddenFromOther(read, `a stranger read the grant: ${read.status}: ${JSON.stringify(read.body)}`);
     assert(read.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${read.body.error?.code}`);
 
     const revoke = await json(`/v1/consent/${consentId}`, { method: 'DELETE', headers: asStranger });
-    assert(revoke.status === 404, `a stranger revoked the grant: ${revoke.status}: ${JSON.stringify(revoke.body)}`);
+    expectHiddenFromOther(revoke, `a stranger revoked the grant: ${revoke.status}: ${JSON.stringify(revoke.body)}`);
 
     const anon = await json(`/v1/consent/${consentId}`);
     assert(anon.status === 401, `an anonymous caller read the grant: ${anon.status}`);

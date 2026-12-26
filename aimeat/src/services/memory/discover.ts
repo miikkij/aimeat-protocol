@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public cross-owner memory discovery; keeps the page-count response contract.
  * @version-history
- *   2026-12-26 — What the node keeps in public about an agent it hides is left out (agent/hidden-records.ts;
+ *   2026-12-26 — What the node keeps in public about an agent it hides is left out (known/agent-records.ts;
  *     consumer accounts phase 3).
  *   2026-12-16 The workspace links of an app behind an access code are named only to that app's account
  *     and the operator, through the same rule (services/app/tools-manifest-reach.ts; decision 2026-12-17).
@@ -19,7 +19,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { organismKeysCarried } from '../group-shares-classification.js';
 import { withoutHiddenToolManifests } from '../app/tools-manifest-reach.js';
-import { withoutHiddenAgents } from '../agent/hidden-records.js';
+import { withoutHiddenAgents } from '../known/agent-records.js';
 
 export async function discoverMemory(storage: Storage, config: AimeatConfig, caller: string, opts: {
   prefix?: string; owner?: string; q?: string; limit: number; offset: number;

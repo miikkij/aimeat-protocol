@@ -28,7 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { MailboxNotificationService } from '../mailbox-notification.js';
 import { providerExists, refuseWorkBetween } from './parties.js';
-import { agentAddressHidden } from '../agent/known-to.js';
+import { agentAddressHidden } from '../known/agent.js';
 import { isIdentityShaped } from '../local-identity.js';
 import { generateTrackingCode } from '../../utils/tracking-code.js';
 import { calculateWorkCost, holdEscrow } from '../morsel.js';

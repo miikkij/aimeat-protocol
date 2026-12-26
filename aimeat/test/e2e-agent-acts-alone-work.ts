@@ -26,7 +26,7 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const stamp = String(Date.now()).slice(-8);
 const enc = encodeURIComponent;
@@ -231,7 +231,7 @@ await test('4c. REFUSED: the agent on its own task, a sibling with task:write al
     expectRefusal(await call('POST', taskPath(id, '/pause'), token, {}), 403, code);
   }
   const foreign = await call('POST', taskPath(id, '/pause'), bobs.token, {});
-  assert(foreign.status === 404, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
+  expectHiddenFromOther(foreign, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
   await refusedTool(workerMcp, 'aimeat_task_start', { task_id: id, action: 'pause' }, 'FORBIDDEN');
   assert(await statusOf(id) === 'active', `a refused pause moved it: ${await statusOf(id)}`);
   await ok('POST', taskPath(id, '/pause'), alice.token, {});
@@ -296,7 +296,7 @@ await test('5d. REFUSED: the held task\'s own agent, siblings without the permis
     expectRefusal(await call('POST', heldPath(id, '/start'), token, {}), 403, 'OWNER_MUST_START');
   }
   const foreign = await call('POST', heldPath(id, '/start'), bobs.token, {});
-  assert(foreign.status === 404, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
+  expectHiddenFromOther(foreign, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
   await refusedTool(workerMcp, 'aimeat_task_start', { task_id: id }, 'OWNER_MUST_START');
   assert(await heldStatus(id) === 'queued', `a refused start moved it: ${await heldStatus(id)}`);
   await ok('POST', heldPath(id, '/start'), alice.token, {});

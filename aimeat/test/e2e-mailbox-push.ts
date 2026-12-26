@@ -72,7 +72,7 @@ import { createStorage } from '../src/storage/storage-factory.js';
 import { ownerToken as passwordToken, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
-import { assert, countFailure, finish, onTestFailure, test } from './helpers/harness.js';
+import { assert, countFailure, finish, onTestFailure, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const require = createRequire(import.meta.url);
 const webPush = require('web-push') as typeof import('web-push');
@@ -640,25 +640,25 @@ async function run(): Promise<void> {
     await test('to a second owner every personal push route answers as for a node that does not exist', async () => {
         const url = `/v1/personal/push/test/${encodeURIComponent(personalNodeId)}`;
         const t = await json(url, { method: 'POST', headers: bearer(tokenB), body: '{}' });
-        assert(t.status === 404, `cross-owner test push must be 404, got ${t.status}: ${short(t.body)}`);
+        expectHiddenFromOther(t, `cross-owner test push must be 404, got ${t.status}: ${short(t.body)}`);
         assert(t.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${t.body.error?.code}`);
 
         const sub = await json('/v1/personal/push/subscribe', {
             method: 'POST', headers: bearer(tokenB),
             body: JSON.stringify({ personalNodeId, endpoint: 'https://fcm.googleapis.com/wp/stolen', keys: browserKeys() }),
         });
-        assert(sub.status === 404, `cross-owner subscribe must be 404, got ${sub.status}: ${short(sub.body)}`);
+        expectHiddenFromOther(sub, `cross-owner subscribe must be 404, got ${sub.status}: ${short(sub.body)}`);
 
         const list = await json(`/v1/personal/push/subscriptions/${encodeURIComponent(personalNodeId)}`, { headers: bearer(tokenB) });
-        assert(list.status === 404, `cross-owner list must be 404, got ${list.status}: ${short(list.body)}`);
+        expectHiddenFromOther(list, `cross-owner list must be 404, got ${list.status}: ${short(list.body)}`);
 
         const prefs = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}/notifications`, {
             method: 'PATCH', headers: bearer(tokenB), body: JSON.stringify({ enabled: false }),
         });
-        assert(prefs.status === 404, `cross-owner preference change must be 404, got ${prefs.status}: ${short(prefs.body)}`);
+        expectHiddenFromOther(prefs, `cross-owner preference change must be 404, got ${prefs.status}: ${short(prefs.body)}`);
 
         const del = await json(`/v1/personal/push/subscribe/${encodeURIComponent(mailboxSubId)}`, { method: 'DELETE', headers: bearer(tokenB) });
-        assert(del.status === 404, `cross-owner subscription delete must be 404, got ${del.status}: ${short(del.body)}`);
+        expectHiddenFromOther(del, `cross-owner subscription delete must be 404, got ${del.status}: ${short(del.body)}`);
 
         // The refusals were real: owner A's node still has its one subscription and is still on.
         const still = await json(`/v1/personal/push/subscriptions/${encodeURIComponent(personalNodeId)}`, { headers: bearer(tokenA) });

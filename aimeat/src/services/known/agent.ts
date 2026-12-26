@@ -1,5 +1,5 @@
 /**
- * @file src/services/agent/known-to.ts
+ * @file src/services/known/agent.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who may learn that an unlisted agent exists, on a node that asks for it.
@@ -16,17 +16,18 @@
  *   sends accepts its recipient), an account that is an active member of one organism with the owner, and
  *   anybody at all when the agent has a published offering, because its owner put it up for hire. The
  *   caller's own contacts give none: anybody can save an address.
- * @structure AgentAsker · agentHiddenFrom(storage, config, agent, who) → boolean ·
+ *
+ *   services/known/ holds the rules about who may learn that a thing exists which more than one service
+ *   folder asks. It imports none of the folders that ask it.
+ * @structure AgentAsker · agentAskerOf(auth, nodeId) · agentHiddenFrom(storage, config, agent, who) → boolean ·
  *   agentAddressHidden(storage, config, gaii, who) → boolean ·
  *   knownAgent(deps, account, gaii) → the agent or null
  * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
  * @version-history
+ *   2026-12-26 — Moved from services/agent/known-to.ts, so memory/, federation/ and crews/ ask it without
+ *     importing agent/.
  *   2026-12-26 — knownAgent: the record by address for the services that write an agent or its crew definition,
  *     which answer another account's agent with a refusal of their own.
- * @structure AgentAsker · agentAskerOf(auth, nodeId) · agentHiddenFrom(storage, config, agent, who) → boolean ·
- *   agentAddressHidden(storage, config, gaii, who) → boolean
- * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
- * @version-history
  *   2026-12-26 — agentAskerOf; the routes where an agent signs in with its key, the federation resolve and
  *     the owner's trust figures ask the question too.
  *   2026-12-26 — agentAddressHidden: the same question by an agent's address, for the MCP tools, a saved or

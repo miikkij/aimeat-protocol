@@ -15,7 +15,7 @@
  *     listed apps for the word "description" on SQLite, and a limit of -1 answered limit -1.
  */
 import { ZipArchive } from 'archiver';
-import { BASE, assert, finish, json as request, test } from './helpers/harness.js';
+import { BASE, assert, finish, json as request, test, expectHiddenFromOther } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
@@ -122,7 +122,8 @@ await test('the purchase and the sales lists keep their fields and their total, 
     const receipt = await json(`/v1/app-store/purchases/${p.transaction_id}`, bob.token);
     assert(receipt.status === 200 && Buffer.from(receipt.body.data.app_content, 'base64').toString().includes(file), `the receipt holds the app: ${receipt.status}`);
     const other = await json(`/v1/app-store/purchases/${p.transaction_id}`, carol.token);
-    assert(other.status === 404 &&!JSON.stringify(other.body).includes('app_content'), `carol does not read bob's receipt: ${other.status} ${JSON.stringify(other.body.error)}`);
+    expectHiddenFromOther(other, 'another account');
+    assert(!JSON.stringify(other.body).includes('app_content'), `carol does not read bob's receipt: ${other.status} ${JSON.stringify(other.body.error)}`);
     const none = await json('/v1/app-store/sales', bob.token);
     assert(none.status === 200 && none.body.data.total === 0, `bob sold nothing: ${JSON.stringify(none.body.data)}`);
 });

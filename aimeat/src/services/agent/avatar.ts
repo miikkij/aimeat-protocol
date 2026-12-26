@@ -24,22 +24,21 @@
  *   the pictures inlined it could grow by 21 MB. The list carries the emoji, or for an SVG the address
  *   of GET /v1/agents/:gaii/avatar.svg with the record's version in it, so the browser caches it for
  *   good and a new picture is a new address.
- * @structure AVATAR_KEY · AVATAR_SVG_MAX_BYTES · parseAvatarValue(value) · avatarUrl(gaii, version)
+ * @structure AVATAR_SVG_MAX_BYTES · parseAvatarValue(value) · avatarUrl(gaii, version)
  *   · avatarView(gaii, record) · readAvatars(storage, gaiis) · readAvatar(storage, gaii)
  *   · emojiAsSvg(emoji) · AVATAR_SVG_HEADERS
  * @usage
  *   const avatars = await readAvatars(storage, agents.map(a => a.gaii));
  *   rows.map(a => ({ ...row, avatar: avatars.get(a.gaii) ?? null }));
  * @version-history
+ *   2026-12-26 — AVATAR_KEY moved to services/known/agent-records.ts, which memory/ asks too.
  *   2026-11-04 — No per-agent getMemory for a storage without getMemoryForOwners: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.0.0 — 2026-10-19 — Initial (wish-agenteille-oma-avatar-jonka-agentti-asettaa-itse).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
-
-/** The reserved key, in the agent's own namespace. */
-export const AVATAR_KEY = 'agent.avatar';
+import { AVATAR_KEY } from '../known/agent-records.js';
 
 /** Largest SVG accepted, in UTF-8 bytes (Jouni, 2026-10-19: 256 kB). */
 export const AVATAR_SVG_MAX_BYTES = 256 * 1024;

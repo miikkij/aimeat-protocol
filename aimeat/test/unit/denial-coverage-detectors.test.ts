@@ -7,6 +7,7 @@
  *   control, an anonymous 401 is not a refusal of a second principal, a route is tied to the block
  *   that refuses it, and a tool name in a membership test is not a call.
  * @version-history
+ *   v1.0.6 — 2026-12-26 — askKinds of a stranger suite counts as a refusal of a second principal.
  *   v1.0.5 — 2026-12-25 — The harness's expectHiddenFromOther counts as a route's refusal; a bare 404 does not.
  *   v1.0.4 — 2026-12-25 — A key that ends in `.delete` is no method, and a call beside a path lends it none.
  *   v1.0.3 — 2026-12-21 — The harness's expectRefusal(res, 401|403) counts as a block's refusal.
@@ -44,6 +45,13 @@ describe('denialKinds (suite level)', () => {
     it('a refused read answered as missing counts only through its helper, a bare 404 does not', () => {
         expect(denialKinds("expectHiddenFromOther(r, 'another owner read the key');")).toEqual({ second: true, anonymous: false });
         expect(denialKinds("assert(r.status === 404, 'not there');")).toEqual({ second: false, anonymous: false });
+    });
+});
+
+describe('denialKinds of a stranger suite', () => {
+    it('asking the kinds counts, importing the helper does not', () => {
+        expect(denialKinds('await askKinds(w, moneyKinds);').second).toBe(true);
+        expect(denialKinds("import { askKinds } from './helpers/stranger/kind.js';").second).toBe(false);
     });
 });
 

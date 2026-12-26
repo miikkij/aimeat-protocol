@@ -8,6 +8,7 @@
  *   that belongs to another owner, so the read callback that runs is the one the node registers.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-resource-refusals.test.ts
  * @version-history
+ *   2026-12-26 — Another owner's chat instance and consent answer as missing ones (consumer accounts phase 3).
  *   2026-10-15 — Initial (feature-list audit #186).
  */
 import { describe, it, expect } from 'vitest';
@@ -69,20 +70,26 @@ describe('MCP resources refuse with a code and a next step', () => {
     expect(hidden).toBe(await read({}));
   });
 
-  it('chat-instance: another owner\'s instance', async () => {
-    const { mcp, resources } = recordingServer();
-    const storage = storageWith({ getChatInstance: { id: 'i1', ownerName: 'mallory', platform: 'x', appName: 'y' } });
-    registerChatInstancesTools(mcp, storage, config, () => AGENT, noop, noop);
-    const out = await resources.get('chat-instance')!(new URL('aimeat://instances/i1'), { id: 'i1' });
-    expect(refusalCode(out.contents[0]!.text)).toBe('ACCESS_DENIED');
+  it('chat-instance: another owner\'s instance answers as a missing one', async () => {
+    const read = async (answers: Record<string, unknown>): Promise<string> => {
+      const { mcp, resources } = recordingServer();
+      registerChatInstancesTools(mcp, storageWith(answers), config, () => AGENT, noop, noop);
+      return (await resources.get('chat-instance')!(new URL('aimeat://instances/i1'), { id: 'i1' })).contents[0]!.text;
+    };
+    const hidden = await read({ getChatInstance: { id: 'i1', ownerName: 'mallory', platform: 'x', appName: 'y' } });
+    expect(refusalCode(hidden)).toBe('NOT_FOUND');
+    expect(hidden).toBe(await read({}));
   });
 
-  it('consent-record: another owner\'s record', async () => {
-    const { mcp, resources } = recordingServer();
-    const storage = storageWith({ getConsent: { id: 'c1', ownerGaii: `mallory@${NODE}`, purpose: 'p', status: 'active' } });
-    registerConsentTools(mcp, storage, config, () => AGENT, noop, noop, [], caller);
-    const out = await resources.get('consent-record')!(new URL('aimeat://consents/c1'), { id: 'c1' });
-    expect(refusalCode(out.contents[0]!.text)).toBe('ACCESS_DENIED');
+  it('consent-record: another owner\'s record answers as a missing one', async () => {
+    const read = async (answers: Record<string, unknown>): Promise<string> => {
+      const { mcp, resources } = recordingServer();
+      registerConsentTools(mcp, storageWith(answers), config, () => AGENT, noop, noop, [], caller);
+      return (await resources.get('consent-record')!(new URL('aimeat://consents/c1'), { id: 'c1' })).contents[0]!.text;
+    };
+    const hidden = await read({ getConsent: { id: 'c1', ownerGaii: `mallory@${NODE}`, purpose: 'p', status: 'active' } });
+    expect(refusalCode(hidden)).toBe('NOT_FOUND');
+    expect(hidden).toBe(await read({}));
   });
 
   it('organism-details: a private organism answers a stranger as a missing one, and one who asked to join why it is closed', async () => {

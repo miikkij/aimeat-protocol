@@ -14,7 +14,7 @@
  *   const out = await setAgentTaskStart({ storage, config }, req.auth!.owner, resolve(req), name, req.body?.task_start);
  *   res.json(success(nodeId, { name: out.agent.name, ...taskStartView(out.agent) }));
  * @version-history
- *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (known-to.ts knownAgent).
+ *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (known/agent.ts knownAgent).
  *   v1.6.0 — 2026-12-25 — setAgentTaskStartFloor takes the caller, and admits another of the owner's agents
  *     holding agent:write and agent:permissions-add, for words it holds itself (security review, item E1.5).
  *   v1.5.0 — 2026-11-26 — task_start of a required operator service's agent is the operator's
@@ -36,7 +36,7 @@ import type { AgentRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { PERMISSIONS_ADD_SCOPE } from '../../utils/scope-coverage.js';
 import { recordAgentAct } from './act-feed.js';
-import { knownAgent } from './known-to.js';
+import { knownAgent } from '../known/agent.js';
 import { siblingActRefusal, type SiblingActRefusal } from './sibling-act.js';
 import { emitChange } from '../event-bus.js';
 import { resolveAgentTarget, requiredAgentFence, type AgentWriteDeps, type AgentWriteOutcome } from './profile-write.js';

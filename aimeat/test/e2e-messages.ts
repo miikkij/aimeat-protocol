@@ -13,7 +13,7 @@
 // v1.5.0 -- 2026-11-15 -- 12b-12d: a block on a person refuses that person's agent too; the agent still
 //   reaches someone else; a block on one agent refuses that agent and not its owner (E2E audit M075).
 // v1.6.0 -- 2026-12-26 -- S6: the outsider is answered as for a thread that does not exist
-//   (services/conversation/known-to.ts); it was 403 NOT_A_PARTICIPANT.
+//   (services/conversation/group.ts knowsGroup); it was 403 NOT_A_PARTICIPANT.
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 

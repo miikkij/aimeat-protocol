@@ -35,6 +35,7 @@
  *   const convo = await createGroupConversation(ctx, { createdBy, participants, subject });
  *   await sendGroupMessage(ctx, { conversationId: convo.id, senderGhii, body });
  * @version-history
+ *   2026-12-26 — knowsGroup: who may learn that a group exists (consumer accounts phase 3).
  *   2026-12-25 — A copied file is noted on the message as it is then (storeAttachmentOutcome).
  *   2026-12-24 — A copy is stored only for the account that was in the thread when the message was sent: a
  *     member erased meanwhile gets none, and nobody is told for them (security review, item 51.4a).
@@ -77,10 +78,10 @@
  *     writes copies the same way rather than a second time.
  */
 import { randomUUID } from 'node:crypto';
-import type { ConversationRecord, DirectMessageAttachment, InteractivePayload } from '../../storage/interface.js';
+import type { ConversationRecord, DirectMessageAttachment, InteractivePayload, Storage } from '../../storage/interface.js';
 import { deliverDirectMessage, type DeliveryCtx } from '../message/delivery.js';
 import { duplicateMessageAttachments, storeAttachmentOutcome } from '../attachment-duplication.js';
-import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
+import { isSameOwner, localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor, messagePreviewWithAttachments } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
 import { whileAccountStands } from '../account/late-write.js';
@@ -91,6 +92,7 @@ import { emitDmInbound } from '../message/dm-inbound.js';
 import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
+import { actsForOperatorAccount } from '../operator/override.js';
 
 /** The maximum number of identities in one group thread. High enough for a team plus its AIs, low
  *  enough that a single send stays one bounded write rather than an unbounded fan-out. */
@@ -131,6 +133,25 @@ export function readsGroupThread(convo: ConversationRecord, reader: string, read
   if (convo.participants.includes(reader)) return true;
   if (!isParticipant(convo, reader)) return false;
   return deliveryTargetFor(reader) === reader || readsOwnerMailbox;
+}
+
+/**
+ * May `identity` (a GHII, a GAII or a GEAI) know that the group exists? To everybody else its id answers
+ * exactly as an id that names no group: a change of its members and leaving it say "No such group.", and a
+ * message that names it is an ordinary message between two people (Jouni, 2026-12-25).
+ *
+ * Known means any relation, never a right: the caller's account is in the group, manages it, is invited to
+ * it, holds a message of it from the time it was in it, or is the node operator's. A known caller meets the
+ * group's own refusals.
+ */
+export async function knowsGroup(storage: Storage, convo: ConversationRecord, identity: string): Promise<boolean> {
+  if (isParticipant(convo, identity) || isSameOwner(convo.createdBy, identity)) return true;
+  if ((convo.invited ?? []).some(p => isSameOwner(p, identity))) return true;
+  // A former member keeps the copies written while they were in it. A copy of the group is addressed to the
+  // group; a message between two people under the same id is not, and says nothing about the group.
+  const { messages } = await storage.listConversation(deliveryTargetFor(identity), convo.id, { page: 1, perPage: 200 });
+  if (messages.some(m => m.recipientGhii === threadAddressFor(convo))) return true;
+  return actsForOperatorAccount(storage, undefined, { principal: identity, owner: localAccountName(identity) });
 }
 
 export type GroupSendResult =

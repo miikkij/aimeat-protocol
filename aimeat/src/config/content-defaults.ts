@@ -79,7 +79,7 @@ export interface ContentDefaultsConfig {
   defaultAgentListed: boolean;
   /**
    * An agent tagged `unlisted` answers a caller who has no relation to it as an agent that does not
-   * exist (services/agent/known-to.ts). Code default false: its address answers whoever has it.
+   * exist (services/known/agent.ts). Code default false: its address answers whoever has it.
    */
   hideUnlistedAgents: boolean;
   /**

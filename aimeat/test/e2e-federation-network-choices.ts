@@ -38,7 +38,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession, type ToolAnswer } from './helpers/mcp-session.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
 import { sameJson } from './helpers/same-json.js';
-import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
+import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish, expectHiddenFromOther } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
 const K_ID = `aimeat-nca-${stamp}`;
@@ -140,10 +140,13 @@ try {
     const stranger = await registerOwner(K.baseUrl, `ncostranger${stamp}`);
     const headers = auth(stranger.token);
     const choice = await K.json(`/v1/federation/agreements/${agreementId}/handover-choice`, { method: 'PUT', headers, body: '{"ask_handover":false}' });
+    expectHiddenFromOther(choice, 'another account');
     expectRefusal(choice, 404, 'NOT_FOUND');
     const accept = await K.json(`/v1/federation/agreements/${agreementId}/handover-accept`, { method: 'POST', headers, body: '{}' });
+    expectHiddenFromOther(accept, 'another account');
     expectRefusal(accept, 404, 'NOT_FOUND');
     const refuse = await K.json(`/v1/federation/agreements/${agreementId}/handover-refuse`, { method: 'POST', headers, body: '{}' });
+    expectHiddenFromOther(refuse, 'another account');
     expectRefusal(refuse, 404, 'NOT_FOUND');
     // A member of the network's organism may know of the agreement, so they read why they are refused.
     const organism = (await hubOf(K, NET_A)).organism_id;

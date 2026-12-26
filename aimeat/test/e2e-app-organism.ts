@@ -98,7 +98,7 @@ type Who = { name: string; token: string };
     const declineByStranger = await json(`/v1/apps/${appId}/organism/decline`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
     assert(declineByStranger.status === 404, `a stranger declined: ${declineByStranger.status}`);
     const cancelByStranger = await json(`/v1/apps/${appId}/organism/request`, { method: 'DELETE', headers: auth(stranger.token) });
-    assert(cancelByStranger.status === 404, `a stranger withdrew the request: ${cancelByStranger.status}`);
+    expectHiddenFromOther(cancelByStranger, `a stranger withdrew the request: ${cancelByStranger.status}`);
     const cancelByAdmin = await json(`/v1/apps/${appId}/organism/request`, { method: 'DELETE', headers: auth(admin.token) });
     assert(cancelByAdmin.status === 403, `the side that did not ask withdrew it: ${cancelByAdmin.status}`);
     const waiting = await json(`/v1/organisms/${org}/app-bindings`, { headers: auth(boss.token) });

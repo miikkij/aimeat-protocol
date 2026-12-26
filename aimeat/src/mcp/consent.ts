@@ -11,6 +11,7 @@
  *   import { registerConsentTools } from './consent.js';
  *   registerConsentTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-26 — The consent-record resource answers a missing id with a code and a next step.
  *   2026-11-14 — aimeat_consent_list and the consent-record resource list through listConsentsFor
  *     (services/consent/consent-read.ts), as GET /v1/consent does: an agent sees the consents it gave
  *     itself, and the account's only when it holds consent:read-as-owner. The tool listed the
@@ -125,7 +126,7 @@ export function registerConsentTools(
             // A consent the session's principal holds, or the operator's pass: the function GET
             // /v1/consent/:id asks.
             const read = await consentRecordFor(storage, config, caller(), id);
-            if (read.status === 'missing') return { contents: [{ uri: uri.toString(), text: 'Consent not found' }] };
+            if (read.status === 'missing') return resourceRefusal(uri, 'NOT_FOUND', 'No consent record of yours has this id. List your own consent records.');
 
             if (read.status === 'refused') {
                 return resourceRefusal(uri, 'ACCESS_DENIED', 'This consent record belongs to someone else, so it cannot be read here. '

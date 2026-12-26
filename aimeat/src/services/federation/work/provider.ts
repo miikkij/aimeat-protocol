@@ -49,7 +49,7 @@ import { success, error } from '../../../middleware/envelope.js';
 import { isIdentityShaped } from '../../local-identity.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
 import { providerExists, refuseWorkBetween } from '../../work/parties.js';
-import { agentAddressHidden } from '../../agent/known-to.js';
+import { agentAddressHidden } from '../../known/agent.js';
 import { isWorkPayload } from '../../work/work-payload.js';
 import { executeHooks } from '../../hooks.js';
 import { emitChange } from '../../event-bus.js';

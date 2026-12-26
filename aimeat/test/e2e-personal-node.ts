@@ -21,7 +21,7 @@
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 // ─── State ───
 let ownerToken = '';
@@ -219,15 +219,15 @@ await test('cross-owner: owner B cannot read, flip or destroy owner A\'s persona
     const url = `/v1/personal/anchor/${encodeURIComponent(personalNodeId)}`;
 
     const patch = await json(url, { method: 'PATCH', headers: bAuth, body: JSON.stringify({ visibility: 'public' }) });
-    assert(patch.status === 404, `cross-owner PATCH answers as a node that does not exist, got ${patch.status}: ${JSON.stringify(patch.body)}`);
+    expectHiddenFromOther(patch, `cross-owner PATCH answers as a node that does not exist, got ${patch.status}: ${JSON.stringify(patch.body)}`);
     assert(patch.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${patch.body.error?.code}`);
 
     const mail = await json(`/v1/personal/mailbox/${encodeURIComponent(personalNodeId)}`, { headers: bAuth });
-    assert(mail.status === 404, `cross-owner mailbox read answers as a node that does not exist, got ${mail.status}`);
+    expectHiddenFromOther(mail, `cross-owner mailbox read answers as a node that does not exist, got ${mail.status}`);
     assert(mail.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${mail.body.error?.code}`);
 
     const del = await json(url, { method: 'DELETE', headers: bAuth });
-    assert(del.status === 404, `cross-owner DELETE answers as a node that does not exist, got ${del.status}`);
+    expectHiddenFromOther(del, `cross-owner DELETE answers as a node that does not exist, got ${del.status}`);
     assert(del.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${del.body.error?.code}`);
 
     // The refusals were real: A's node is intact and still private.

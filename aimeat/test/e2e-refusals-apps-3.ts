@@ -214,7 +214,8 @@ await test('install request: another owner finds none, an agent without packages
 await test('migration prompt: another owner and an agent without packages:write are refused, the owner gets it', async () => {
     const body = JSON.stringify({ components: ['seed'] });
     const theirs = await json(`/v1/instances/${instanceId}/migration-prompt`, { method: 'POST', headers: bearer(bob.token), body });
-    assert(theirs.status === 404 && theirs.body?.error?.code === 'NOT_FOUND', `another owner asks: ${theirs.status} ${short(theirs.body?.error)}`);
+    expectHiddenFromOther(theirs, 'another account');
+    assert(theirs.body?.error?.code === 'NOT_FOUND', `another owner asks: ${theirs.status} ${short(theirs.body?.error)}`);
     const agent = await json(`/v1/instances/${instanceId}/migration-prompt`, { method: 'POST', headers: bearer(narrow.token), body });
     assert(agent.status === 403 && agent.body?.error?.code === 'SCOPE_DENIED', `agent asks: ${agent.status} ${short(agent.body?.error)}`);
     const own = await json(`/v1/instances/${instanceId}/migration-prompt`, { method: 'POST', headers: bearer(alice.token), body });

@@ -40,7 +40,7 @@
    "lines": 1263
   },
   "test/e2e-agent-tasks.ts": {
-   "lines": 1236
+   "lines": 1235
   },
   "test/e2e-agent-token-revocation.ts": {
    "deviceFlow": 1
@@ -321,7 +321,7 @@
    "mcpOauth": 1
   },
   "test/e2e-mcp-extensions.ts": {
-   "lines": 970
+   "lines": 969
   },
   "test/e2e-mcp-proxy.ts": {
    "lines": 2404

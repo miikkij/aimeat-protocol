@@ -11,7 +11,7 @@
  *   must be equal once the ids are masked, and alice's own two answers must differ.
  *
  *   The kinds are test/helpers/stranger/kinds-core*.ts and the runner is test/helpers/stranger/kind.ts.
- *   The other kinds have a suite per area, and scripts/check-stranger-questions.ts holds that every
+ *   The other kinds have a suite per area, and test/check-stranger-questions.ts holds that every
  *   route and tool that names a thing is asked by one of them.
  *
  *   The second half holds what must go on working: the refusal that says why to a member, the

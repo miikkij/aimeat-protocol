@@ -36,7 +36,7 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner as registerWithPassword, grantOperator } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -145,14 +145,14 @@ await test('A third owner can neither read nor move the work, and the publisher 
     tcOpen = req.body.data.tracking_code;
     for (const tc of [tcDone, tcOpen]) {
         const read = await json(`/v1/work/${tc}`, auth(cTok));
-        assert(read.status === 404, `a third owner read ${tc}: ${read.status}`);
+        expectHiddenFromOther(read, `a third owner read ${tc}: ${read.status}`);
     }
     for (const step of ['accept', 'reject']) {
         const r = await json(`/v1/work/${tcOpen}/${step}`, { ...auth(cTok), method: 'POST' });
-        assert(r.status === 404, `a third owner could ${step}: ${r.status} ${JSON.stringify(r.body)}`);
+        expectHiddenFromOther(r, `a third owner could ${step}: ${r.status} ${JSON.stringify(r.body)}`);
     }
     const dlv = await json(`/v1/work/${tcOpen}/deliver`, { ...auth(cTok), method: 'POST', body: JSON.stringify({ output: {} }) });
-    assert(dlv.status === 404, `a third owner could deliver: ${dlv.status}`);
+    expectHiddenFromOther(dlv, `a third owner could deliver: ${dlv.status}`);
     const own = await json(`/v1/work/${tcOpen}`, auth(aTok));
     assert(own.status === 200 && own.body.data?.provider_gaii === aGhii, `the publisher reads the work: ${own.status} ${JSON.stringify(own.body.data)}`);
     const rej = await json(`/v1/work/${tcOpen}/reject`, { ...auth(aTok), method: 'POST' });

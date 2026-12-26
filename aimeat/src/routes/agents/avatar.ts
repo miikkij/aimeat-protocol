@@ -30,9 +30,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { emitChange, emitRecordChange } from '../../services/event-bus.js';
-import {
-  AVATAR_KEY, AVATAR_SVG_HEADERS, avatarView, emojiAsSvg, parseAvatarValue, readAvatar,
-} from '../../services/agent/avatar.js';
+import { AVATAR_SVG_HEADERS, avatarView, emojiAsSvg, parseAvatarValue, readAvatar } from '../../services/agent/avatar.js';
+import { AVATAR_KEY } from '../../services/known/agent-records.js';
 
 /** The agent a `:name` path names (a bare name is the caller's owner's), and whether this caller may change its picture. */
 async function targetFor(req: Request, config: AimeatConfig, storage: Storage):

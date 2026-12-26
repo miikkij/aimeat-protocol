@@ -757,11 +757,10 @@ await test('31d. Another person, a sibling agent and the owner may not PUT, comp
     const id = init.body.data.upload_id;
     for (const [who, token, refused] of [['another person', owner2Token, 404], ['a sibling agent', agentBToken, 403], ['the owner', ownerToken, 403]] as const) {
         const put = await putChunk(token, id, 0, Buffer.alloc(10, 0x58));
-        assert(put.status === refused, `${who} PUT: ${put.status}`);
         const done = await completeUpload(token, id);
-        assert(done.status === refused, `${who} complete: ${done.status}`);
         const del = await json(`/v1/storage/upload/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-        assert(del.status === refused, `${who} abort: ${del.status}`);
+        for (const [what, r] of Object.entries({ PUT: put, complete: done, abort: del })) assert(r.status === refused, `${who} ${what}: ${r.status}`);
+        if (who === 'another person') for (const r of [put, done, del]) expectHiddenFromOther(r, 'an upload of another account');
     }
     assert((await putChunk(agentAToken, id, 0, Buffer.alloc(20, 0x4d))).status === 200, 'the uploader still sends');
     const done = await completeUpload(agentAToken, id);

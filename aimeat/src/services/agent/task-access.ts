@@ -50,7 +50,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { ownWaitingTaskHeld, ownWaitsRefusal } from './own-work-reads.js';
 import { mayManageSiblingTasks } from './task-rules.js';
 import { credentialKind } from '../caller-facts.js';
-import { knownTask } from '../task/known-to.js';
+import { knownTask } from '../known/task.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 

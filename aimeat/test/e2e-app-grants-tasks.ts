@@ -20,7 +20,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner as registerPasswordOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const owner = `taskgrant${Date.now() % 100000}`;
 const owner2 = `taskgrant${(Date.now() + 7) % 100000}b`;
@@ -268,7 +268,7 @@ async function main() {
         assert(seenByOwner1.status === 200, `owner1 sees its task: ${seenByOwner1.status}`);
         if (owner2Token) {
             const seenByOther = await json(`/v1/agents/${AGENT}/tasks/${id}`, { headers: { Authorization: `Bearer ${owner2Token}` } });
-            assert(seenByOther.status === 404, `another owner cannot read it: ${seenByOther.status}`);
+            expectHiddenFromOther(seenByOther, `another owner cannot read it: ${seenByOther.status}`);
         }
     });
 

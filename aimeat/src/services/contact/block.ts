@@ -15,7 +15,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { ContactConsentRecord, Storage } from '../../storage/interface.js';
 import { isAddressableRecipient } from '../../utils/messaging.js';
-import { agentAddressHidden } from '../agent/known-to.js';
+import { agentAddressHidden } from '../known/agent.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
 
 /** Blocked senders of one account. The mailbox reads the account's contacts whole, so their number has an end. */

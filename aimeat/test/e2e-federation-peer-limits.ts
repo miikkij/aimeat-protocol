@@ -20,6 +20,7 @@
  *   summary and resolve · 5 package repository doors
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-peer-limits
  * @version-history
+ *   2026-12-26 — P4 sends a code of the right form: another form is refused before the package is looked for.
  *   2026-12-22 — B6 to B9: a broadcast meets the body, attachment and interactive limits and the count
  *     per minute a message from a peer meets, once per frame, and its copies get their risk marks.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -439,7 +440,7 @@ await test('P3. A signed sale request sent twice is refused the second time (401
 await test('P4. A claim signed with the key it names is heard once, and refused the second time (401 REPLAYED)', async () => {
     const path = `/v1/federation/package-claims/${GROUP}`;
     const claimer = await generateKeyPair();
-    const body = { code: 'not-a-code', node_id: 'aimeat-peer-001-claimer', url: 'http://localhost:49983', public_key: claimer.publicKey };
+    const body = { code: 'pkgc_notarealcode', node_id: 'aimeat-peer-001-claimer', url: 'http://localhost:49983', public_key: claimer.publicKey };
     const headers = await nodeRequestHeaders('POST', path, body, CLAIM_PURPOSE, { privateKey: claimer.privateKey, sourceNode: body.node_id });
     const first = await V.json(path, { method: 'POST', headers, body: JSON.stringify(body) });
     assert(first.status === 404 && first.body.error?.code === 'CLAIM_NOT_FOUND', `first: ${first.status} ${JSON.stringify(first.body)}`);

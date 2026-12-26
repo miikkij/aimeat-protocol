@@ -52,7 +52,7 @@ import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import {
     decideTaskStart, mayStartWaitingTask, appStartWaits, taskWakeId, mayMoveFrom, TASK_START_FLOOR, type StartCaller, type TaskStartDecision,
 } from '../agent/task-rules.js';
-import { knownTask } from './known-to.js';
+import { knownTask } from '../known/task.js';
 import { moveTask } from './move.js';
 import { waitReason } from './start-notice.js';
 import { isStopped } from '../agent/stop-rules.js';

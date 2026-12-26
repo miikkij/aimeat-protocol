@@ -24,7 +24,7 @@
  *   v1.1.0 — 2026-11-19 — Each consent carries its `holder`, so the page names the agent that gave it.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 1.4).
  */
-import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
 
@@ -99,6 +99,7 @@ await test('FAILURE: bob\'s wallet shows none of alice\'s consents, and bob cann
     const w = await wallet(bob.token);
     assert(!ids(w).includes(agentConsent) && !ids(w).includes(ownConsent), `bob sees alice's consents: ${JSON.stringify(ids(w))}`);
     const r = await json(`/v1/consent/${agentConsent}`, { method: 'DELETE', headers: auth(bob.token) });
+    expectHiddenFromOther(r, 'another account');
     expectRefusal(r, 404, 'NOT_FOUND');
     const after = await wallet(alice.token);
     assert((after.consents.consents as any[]).find(c => c.id === agentConsent)?.status === 'active', 'the agent\'s consent is still active');

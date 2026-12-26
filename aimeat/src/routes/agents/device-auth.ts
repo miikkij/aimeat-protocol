@@ -191,7 +191,7 @@ import { isOperatorServiceAgent } from '../../services/operator-services/agent-c
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { approveForOperatorService } from './device-auth-operator-service.js';
 import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
-import { agentHiddenFrom } from '../../services/agent/known-to.js';
+import { agentHiddenFrom } from '../../services/known/agent.js';
 import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 

@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, P4).
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, finish, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const owner = `thr${Date.now() % 100000}`;
 const owner2 = `thr${(Date.now() + 13) % 100000}b`;
@@ -123,7 +123,8 @@ async function main() {
         assert(narrow.status === 422 && narrow.body.error?.code === 'INTAKE_SCHEMA_MISMATCH' && String(narrow.body.error?.message).includes('"turns"'),
             `a thread space that cannot hold turns: ${narrow.status} ${narrow.body.error?.code} ${narrow.body.error?.message}`);
         const other = await define({ namespace: 'chat.threads', form_id: 'theirs', thread: THREAD }, owner2Token);
-        assert(other.status === 404 && other.body.error?.code === 'NOT_FOUND', `another owner defines a form here: ${other.status}`);
+        expectHiddenFromOther(other, 'another account');
+        assert(other.body.error?.code === 'NOT_FOUND', `another owner defines a form here: ${other.status}`);
     });
 
     await test('1c. an ordinary form takes no conversation, and a conversation form takes no ordinary submit', async () => {

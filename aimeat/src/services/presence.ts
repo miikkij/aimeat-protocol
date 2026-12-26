@@ -48,7 +48,7 @@
  *     older one; a change that a peer did not answer 2xx for is sent to it again on the next round, and a
  *     withdrawn presence carries no time (security review portion 62, F-b103e8a03b and F-058a3fb423).
  *   2026-12-26 — With visibility.hide_unlisted_agents, an unlisted agent hidden from the viewer looks as an
- *     address nobody has (agent/known-to.ts).
+ *     address nobody has (known/agent.ts).
  *   2026-12-25 — An agent's presence follows its owner's choice: getVisible answers it as it answers the
  *     owner's own, and hiddenAgents says which agents a list shows without a last_seen (Jouni, 2026-12-25).
  *   2026-12-23 — applyRemoteUpdates keeps at most REMOTE_MAX people of one peer, reads at most that many
@@ -64,9 +64,9 @@ import { sign } from '../auth/keypair.js';
 import { audienceProof } from './signed-node-request.js';
 import { validateOutboundUrl } from '../utils/url-validator.js';
 import { peerFetch } from '../utils/peer-fetch.js';
-import { agentAddressHidden } from './agent/known-to.js';
+import { agentAddressHidden } from './known/agent.js';
 import { emitChange } from './event-bus.js';
-import { ownerGhiiOf, parseGaiiLoose, resolveIdentity } from '../utils/gaii.js';
+import { localAccountName, ownerGhiiOf, parseGaiiLoose, resolveIdentity } from '../utils/gaii.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { nodeContext } from './node/context.js';
 import { logger } from '../utils/logger.js';
@@ -317,7 +317,7 @@ export class PresenceTracker {
         if (!cfg || !(await this.choiceAdmits(viewerGhii, owner, cfg))) return { ghii: targetGhii, status: 'unknown', since: null };
         if (cfg.status === 'invisible') return { ghii: targetGhii, status: 'offline', since: null };
       }
-      // An unlisted agent hidden from this viewer looks as an address nobody has (agent/known-to.ts).
+      // An unlisted agent hidden from this viewer looks as an address nobody has (known/agent.ts).
       if (this.config && this.storage && await agentAddressHidden(this.storage, this.config, targetGhii, { principal: viewerGhii })) {
         return { ghii: targetGhii, status: 'offline', since: null };
       }
@@ -360,14 +360,14 @@ export class PresenceTracker {
   }
 
   /**
-   * False for an address of this node that no account has. An agent the node keeps stands without its
-   * owner's account record. Only a yes is cached, so a new account shows at once.
+   * False for an address of this node that no account has: neither the identity record nor the owner record
+   * is there. An agent the node keeps stands without either. Only a yes is cached, so a new account shows at once.
    */
   private async accountStands(target: string): Promise<boolean> {
     const ghii = ownerGhiiOf(target);
     if (!this.storage || !this.isLocalGhii(ghii) || (this.accountCache.get(ghii) ?? 0) > Date.now()) return true;
     try {
-      if (!(await this.storage.getGHII(ghii))) return target.includes('#') && !!(await this.storage.getAgent(target));
+      if (!(await this.storage.getGHII(ghii)) && !(await this.storage.getOwner(localAccountName(ghii)))) return target.includes('#') && !!(await this.storage.getAgent(target));
     } catch (err) {
       logger.warn('presence: the account could not be read; its presence is shown as before', { error: String(err) });
       return true;

@@ -27,7 +27,7 @@
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
  *   2026-12-26 — An unlisted agent hidden from the caller (visibility.hide_unlisted_agents) is refused as
- *     one that does not exist (agent/known-to.ts).
+ *     one that does not exist (known/agent.ts).
  *   2026-12-25 — A saved address is linked only while the account that proved it stands (security review
  *     portion 59, F-e8f33f27eb).
  *   2026-12-25 — An identity whose account is gone is not saved, a contact the book already has included
@@ -86,7 +86,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, ContactConsentRecord } from '../storage/interface.js';
 import type { OutboundContactRecord, OutboundContactLink } from '../models/outbound-schemas.js';
 import { conversationIdFor } from '../utils/messaging.js';
-import { agentAddressHidden } from './agent/known-to.js';
+import { agentAddressHidden } from './known/agent.js';
 import { emitChange } from './event-bus.js';
 import { inviteEmailHash } from './invitations.js';
 import { nodeContext } from './node/context.js';

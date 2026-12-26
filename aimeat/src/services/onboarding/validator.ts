@@ -28,7 +28,8 @@ import { STEP_SCHEMAS } from '../../models/agent-onboarding-schemas.js';
 import { OffersDocSchema, type Offer } from '../../models/offer-schemas.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { bufferedTelemetryCount } from '../telemetry-buffer.js';
-import { AVATAR_KEY, readAvatar } from '../agent/avatar.js';
+import { readAvatar } from '../agent/avatar.js';
+import { AVATAR_KEY } from '../known/agent-records.js';
 
 export interface StepValidationResult {
   passed: boolean;

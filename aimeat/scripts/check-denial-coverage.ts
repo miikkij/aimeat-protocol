@@ -38,6 +38,7 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-26 -- denialKinds counts askKinds of the stranger suites as a second-principal refusal.
  *   2026-12-24 -- ROUTE_CEILING 4: GET and POST /v1/chat-instances are refused to a caller without a
  *     session by test/e2e-chat-turn-limits.ts, so their two lines left the list.
  *   2026-12-15 -- ROUTE_CEILING 6: the test/e2e-refusals-*.ts suites refuse a second principal on 372
@@ -279,6 +280,9 @@ export function denialKinds(source: string): { second: boolean; anonymous: boole
     // A refused read that answers as a missing record (404) is a refusal of a second principal, but a
     // bare 404 also means "not there", so only the harness helper that names the meaning counts.
     if (/\bexpectHiddenFromOther\s*\(/.test(source)) kinds.second = true;
+    // askKinds (test/helpers/stranger/kind.ts) asks each route and tool of a kind as another person and as
+    // another person's agent, and holds the answer to the one for an id that names nothing.
+    if (/\bawait askKinds\s*\(/.test(source)) kinds.second = true;
     return kinds;
 }
 

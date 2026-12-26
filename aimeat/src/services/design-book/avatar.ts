@@ -22,7 +22,8 @@
  *   v1.0.0 — 2026-10-19 — Initial (wish-agenteille-oma-avatar-jonka-agentti-asettaa-itse).
  */
 import { DesignBookError } from './errors.js';
-import { AVATAR_KEY, parseAvatarValue } from '../agent/avatar.js';
+import { parseAvatarValue } from '../agent/avatar.js';
+import { AVATAR_KEY } from '../known/agent-records.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 
 export interface AvatarBody { svg: string }

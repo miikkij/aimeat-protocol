@@ -81,7 +81,7 @@ import { resolveTaskFileInputs } from '../../services/task/files.js';
 import { requireReadiness } from '../../middleware/readiness-gate.js';
 import { startCallerOf, refuseTaskAccess, taskAgentResource, type TaskRouteHelpers } from './helpers.js';
 import { taskToActOn } from '../../services/agent/task-access.js';
-import { knownTask } from '../../services/task/known-to.js';
+import { knownTask } from '../../services/known/task.js';
 import { logger } from '../../utils/logger.js';
 
 export function registerTaskLifecycleRoutes(

@@ -11,6 +11,7 @@
  *   import { registerChatInstancesTools } from './chat-instances.js';
  *   registerChatInstancesTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-26 — The chat-instance resource answers a missing id with a code and a next step.
  *   2026-11-14 — aimeat_instance_status and the chat-instance resource read through chatInstanceFor
  *     (services/chat/chat-instance-read.ts), as GET /v1/chat-instances/:id does: the operator's agent
  *     holding operator:admin reads another owner's instance, with the operator trail (unit 2b, B11).
@@ -83,7 +84,7 @@ export function registerChatInstancesTools(
         async (uri, variables) => {
             const id = decodeURIComponent(variables.id as string);
             const read = await chatInstanceFor(storage, config, caller(), id);
-            if (read.status === 'missing') return { contents: [{ uri: uri.toString(), text: 'Instance not found' }] };
+            if (read.status === 'missing') return resourceRefusal(uri, 'NOT_FOUND', 'No chat instance of yours has this id. List your own chat instances.');
 
             if (read.status === 'refused') {
                 return resourceRefusal(uri, 'ACCESS_DENIED', 'This chat instance belongs to someone else, so it cannot be read here. '

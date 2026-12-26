@@ -17,7 +17,7 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, finish, json, test, expectHiddenFromOther } from './helpers/harness.js';
 
 const ownerName = `ecovalowner${Date.now()}`;
 let ownerToken = '';
@@ -123,7 +123,7 @@ async function run() {
     const ap = await json(`/v1/ecosystem-apps/${p.user_code}/approve`, {
       method: 'POST', headers: otherAuth, body: JSON.stringify({ action: 'approve', scopes: ['memory:read', 'memory:write'] }),
     });
-    assert(ap.status === 404, `a stranger's approve answers as for no request, got ${ap.status}: ${JSON.stringify(ap.body)}`);
+    expectHiddenFromOther(ap, `a stranger's approve answers as for no request, got ${ap.status}: ${JSON.stringify(ap.body)}`);
     assert(ap.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${ap.body.error?.code}`);
 
     // Nothing was minted and nothing was decided: it is still the real owner's to approve.
