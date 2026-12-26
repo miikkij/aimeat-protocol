@@ -252,7 +252,7 @@ A suite that makes many owners uses **`test/helpers/owner-login.ts`** instead of
 
 `pnpm check:suite-hygiene` (in `check:fast` and CI) holds nine counts per suite that may only fall: its own `test()`, the device flow or the MCP OAuth round written out, loose refusals, assertions that take two statuses for one call (`status === 200 || status === 201`), tests that return before their assertion, assertions that accept a success and a refusal alike, length past 800 lines and ESLint errors. A new suite starts at zero on all nine, and no suite has any of the two about hollow tests; `--update` writes a count that fell into `aimeat/security/suite-hygiene-baseline.json`.
 
-A suite that starts every node it talks to itself, and never reads `E2E_BASE`, the runner's port or its database, belongs on `RUNNER_NODE_FREE` in `test/run-e2e-plan.ts`: the runner then starts no node in front of it and points its `E2E_BASE` at a port nothing listens on, so a wrong entry goes red at once.
+A suite that starts every node it talks to itself, and never reads `E2E_BASE`, the runner's port or its database, belongs on `RUNNER_NODE_FREE` in `scripts/lib/e2e-suite-times.ts`: the runner then starts no node in front of it and points its `E2E_BASE` at a port nothing listens on, so a wrong entry goes red at once.
 
 ### Adding a New E2E Suite
 

@@ -10,10 +10,16 @@
  *   way Node and tsc do (.js → .ts, index files, bare directories), and refuses when the target
  *   is missing from the worktree OR present but untracked by git. Type-only imports count: tsc
  *   fails on them too.
+ *
+ *   It also refuses an import from test/ in a TypeScript file under src/, bin/ or scripts/. `pnpm
+ *   build` compiles those three (tsconfig.json), and the Docker image builds without a test/ folder,
+ *   so such an import passes on every checkout and stops the image's build.
  * @structure listSources() → relativeImports(file) → resolve(from, spec) → tracked set from
  *   `git ls-files` → report and exit
  * @usage  pnpm check:imports-tracked   (pre-commit, CI); `--staged` reads the index's file list
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A file that pnpm build compiles imports nothing from test/: the Docker image
+ *     of 2026-12-26 did not build, because a script imported the E2E runner's plan.
  *   v1.0.0 — 2026-09-05 — Initial (wish-coding-central-parallel-sessions).
  */
 import { execFileSync } from 'node:child_process';
@@ -23,7 +29,9 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const AIMEAT = resolve(HERE, '..');
-const ROOTS = ['src', 'test', 'scripts'].map((d) => join(AIMEAT, d));
+const ROOTS = ['src', 'bin', 'test', 'scripts'].map((d) => join(AIMEAT, d));
+/** What `pnpm build` compiles: the `include` of tsconfig.json. */
+const BUILT = /^(?:src|bin|scripts)\/.*\.ts$/;
 const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s[^'"\n]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[^\w.])import\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g;
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'generated']);
 
@@ -107,15 +115,20 @@ function main(): void {
     for (const spec of relativeImports(file, committedText(file, unstaged))) {
       checked += 1;
       const found = candidates(file, spec).find((c) => existsSync(c) && statSync(c).isFile());
-      const at = `${relative(AIMEAT, file).split(sep).join('/')} imports "${spec}"`;
+      const importer = relative(AIMEAT, file).split(sep).join('/');
+      const at = `${importer} imports "${spec}"`;
       if (!found) { problems.push(`${at}: no file answers it`); continue; }
+      if (BUILT.test(importer) && relative(AIMEAT, found).split(sep)[0] === 'test') {
+        problems.push(`${at}: pnpm build compiles ${importer.split('/')[0]}/, and the Docker image has no test/ folder. Move what both need into scripts/lib/`);
+        continue;
+      }
       if (!tracked.has(found.split(sep).join('/'))) {
         problems.push(`${at}: ${relative(AIMEAT, found).split(sep).join('/')} exists here but git does not track it (git add it, or the commit ships without it)`);
       }
     }
   }
   if (problems.length) {
-    console.error(`✗ ${problems.length} import(s) point at files a commit would not carry:`);
+    console.error(`✗ ${problems.length} import(s) point at files a commit or the image's build would not carry:`);
     for (const p of problems) console.error('  ' + p);
     process.exit(1);
   }

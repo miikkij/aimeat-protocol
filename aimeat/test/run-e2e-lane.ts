@@ -99,7 +99,7 @@ export interface LaneOptions {
     session: string;
     /** Whether a suite is in the guard tier, where a skipped test is red. */
     isGuard: (name: string) => boolean;
-    /** Whether a suite talks to the runner's node; false for RUNNER_NODE_FREE (test/run-e2e-plan.ts). */
+    /** Whether a suite talks to the runner's node; false for RUNNER_NODE_FREE (scripts/lib/e2e-suite-times.ts). */
     needsNode?: (name: string) => boolean;
     /**
      * One object for every lane of a run, given with `--stop-on-lost-lane` (test:e2e:reach). A

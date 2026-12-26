@@ -985,7 +985,8 @@ import { classify, formatHeader, formatRow } from '../scripts/lib/e2e-results.js
 import { githubAnnotations, githubSummary } from '../scripts/lib/e2e-github-report.js';
 import { runLane, type SuiteResult } from './run-e2e-lane.js';
 import { retryRed } from './run-e2e-retry.js';
-import { checkRunnerNodeFree, laneWeight, needsRunnerNode, parseShard, planLanesBalanced, shardOf, suiteSeconds } from './run-e2e-plan.js';
+import { checkRunnerNodeFree, parseShard, planLanesBalanced, shardOf } from './run-e2e-plan.js';
+import { laneWeight, needsRunnerNode, suiteSeconds } from '../scripts/lib/e2e-suite-times.js';
 import { flakyLine, writeRunResults } from '../scripts/lib/e2e-run-results.js';
 import { greenRecordHere, recordGreenSuites } from '../scripts/lib/suite-green.js';
 import { clearNodeLogs, nodeLogDir } from './helpers/runner-node-log.js';
@@ -4025,7 +4026,7 @@ async function main() {
     // port nothing listens on and fail with noise; stop before that and name it.
     const wrongFree = checkRunnerNodeFree(suites);
     if (wrongFree.length > 0) {
-        console.error(`\n  STOP: RUNNER_NODE_FREE (test/run-e2e-plan.ts) lists ${wrongFree.length} suite(s) whose source reads the runner's node: ${wrongFree.join(', ')}.`);
+        console.error(`\n  STOP: RUNNER_NODE_FREE (scripts/lib/e2e-suite-times.ts) lists ${wrongFree.length} suite(s) whose source reads the runner's node: ${wrongFree.join(', ')}.`);
         console.error('  Take them off the list, or take the E2E_BASE (or the helper that reads it) out of the suite.\n');
         process.exit(1);
     }

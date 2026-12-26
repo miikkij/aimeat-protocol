@@ -241,8 +241,8 @@ const APP_REDIRECT = 'http://localhost:9913/proactive-callback';
  * Publish a one-page app as `owner` on `base` and sign it in through the app-grant flow a browser
  * uses (authorize, the owner's consent, the code exchange with PKCE). Answers the app's own token.
  * A local copy of the purpose suites' shared app-grant helper: that helper reads the runner's node
- * address, and this suite starts every node it talks to (test/run-e2e-plan.ts lists it as needing no
- * runner node), as e2e-ai-jobs.ts and e2e-ai-input-reach.ts do. `base` has no default on purpose.
+ * address, and this suite starts every node it talks to (scripts/lib/e2e-suite-times.ts lists it as
+ * needing no runner node), as e2e-ai-jobs.ts and e2e-ai-input-reach.ts do. `base` has no default on purpose.
  */
 async function appGrantToken(base: string, owner: { ownerName: string; ownerToken: string }, filename: string, scope: string): Promise<string> {
     const html = '<!DOCTYPE html><html><body>proactive e2e</body></html>';

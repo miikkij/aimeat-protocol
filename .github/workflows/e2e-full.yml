@@ -371,7 +371,7 @@ jobs:
         run: pnpm test:e2e:sqlite --shard=${{ matrix.shard }}/10 --workers=3 --results-out=test-results/e2e-coverage-results/results-coverage-${{ matrix.shard }}.json
 
       # The suites' times under coverage, for the `coverage` table of test/e2e-suite-times.json that
-      # this job's shards are balanced with (test/run-e2e-plan.ts suiteSeconds). Coverage does not
+      # this job's shards are balanced with (scripts/lib/e2e-suite-times.ts). Coverage does not
       # slow every suite alike: e2e-connect-cli took 1013 s here against 364-452 s in the sweep, so a
       # plan from the sweep's times gave shard 1 27 minutes on 2026-12-21 while the others took 14-23.
       - name: Hand the shard's suite times to the merge job

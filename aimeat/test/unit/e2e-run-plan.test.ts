@@ -18,7 +18,8 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkRunnerNodeFree, coverageRun, planLanesBalanced, portGroups, RUNNER_NODE_FREE, shardOf, suiteSeconds } from '../run-e2e-plan.js';
+import { checkRunnerNodeFree, planLanesBalanced, portGroups, shardOf } from '../run-e2e-plan.js';
+import { coverageRun, RUNNER_NODE_FREE, suiteSeconds } from '../../scripts/lib/e2e-suite-times.js';
 
 const suites = Array.from({ length: 40 }, (_, i) => `test/e2e-s${String(i).padStart(2, '0')}.ts`);
 const weight = (name: string): number => 1 + (Number(name.slice(-2)) % 7) * 3;

@@ -26,6 +26,7 @@
  *   backendsFor() · suiteArgs()
  * @usage const plan = planReach(process.cwd(), 'origin/main');
  * @version-history
+ *   v3.0.1 — 2026-12-26 — laneWeight() comes from e2e-suite-times.ts, not from test/: the Docker image did not build.
  *   v3.0.0 — 2026-12-25 — The suites with the most changed things per second of their run, for two minutes,
  *     in place of one suite for each changed thing and at most 20.
  *   v2.0.0 — 2026-12-25 — Was gate-coverage.ts. The choice of suites from pnpm gate, ready-reach.ts and
@@ -39,8 +40,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { laneWeight } from '../../test/run-e2e-plan.js';
 import { selectSuites, translateLines, type CoverageMap } from './e2e-coverage-map.js';
+import { laneWeight } from './e2e-suite-times.js';
 import { changedFiles } from './unit-use.js';
 
 const MAX_AGE_MS = 24 * 60 * 60_000;
