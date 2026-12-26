@@ -65,7 +65,7 @@ import { placesOf, placedStore, workspaceSpec } from './model-places.js';
 import { keyStore, keyParts, ONLY } from './model-keys.js';
 import { ruleContext, inOwnWords } from './model-rules.js';
 import { UUID, usersOf, readUsers, usedBy, linkOf, putAllOf } from './model-refs.js';
-import { pictureCare } from './model-pictures.js';
+import { pictureCare, uploadFor } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf, takenMove } from './model-asks.js';
 import { tallyOf, amountOf } from './model-tally.js';
 import { viewOf } from './model-view.js';
@@ -611,19 +611,7 @@ export class Collection {
    * field keeps. Needs aimeat-storage on the page.
    * @param {File} file @param {string} [workspace]  whose readers see it, for a kind whose place has many @returns {Promise<string>}
    */
-  async upload(file, workspace) {
-    const storage = ns().storage;
-    if (!workspace && this.workspaces.length > 1) throw Object.assign(new Error(say('which')), { code: 'INVALID_RECORD', field: 'workspace' });
-    if (!storage) throw new Error('A picture field needs /v1/libs/aimeat-storage.js on the page.');
-    const ext = (/\.([a-z0-9]{1,5})$/i.exec(file.name || '') || ['', ''])[1].toLowerCase();
-    const key = this.model.app + '-' + this.name + '-' + newId() + (ext ? '.' + ext : '');
-    const stored = await storage.upload(file, Object.assign({ key: key }, this.store.files ? this.store.files(workspace) : { visibility: 'owner' }));
-    // The owner goes with the key, so a member of the team reads another member's picture by the same value.
-    const value = stored.owner_gaii ? stored.owner_gaii + '/' + stored.key : stored.key;
-    // A form that is never sent leaves its picture without a record.
-    if (!this.byApp) this.model.pictures.unsaved(value);
-    return value;
-  }
+  upload(file, workspace) { return uploadFor(this, ns().storage, file, workspace); }
 
   /** @private The pictures a record had and has no more. What the app's server code keeps is its own to clean. @param {any} before @param {any} [after] */
   letGo(before, after) {

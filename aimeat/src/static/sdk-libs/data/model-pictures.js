@@ -9,14 +9,17 @@
  *
  *   ONLY WHAT THIS MODEL STORED FOR THIS PERSON. A file of another member, one the app took from
  *   somewhere else and one kept by the app's own server code are never touched.
- * @structure pictureCare(app, collections) → { dropped(value), unsaved(value), later() }
+ * @structure pictureCare(app, collections) → { dropped(value), unsaved(value), later() } · uploadFor(col, storage, file, workspace)
  * @usage const pictures = pictureCare('lent-items', collections); pictures.dropped(rec.photo);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — uploadFor(): the storing of a picture, moved here from model.js with no change.
  *   v1.1.0 — 2026-12-25 — A picture waits for the workspace it was stored in: a look at another one says
  *     nothing about it. The person's own and the public kinds have no workspace, so their pictures wait for
  *     none (security review portion 56).
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
+import { id as newId } from '../_core/id.js';
+import { say } from './model-fields.js';
 import { myName } from './model-stores.js';
 
 /** Longer than any Undo stands. */
@@ -26,7 +29,24 @@ const UNSAVED_MS = 24 * 60 * 60 * 1000;
 /** How often a deletion that fails is tried again, one try per wait. */
 const TRIES = 5;
 
-/** @typedef {{ value: string, at: number, tries?: number, in?: string }} Waiting  `in`: for a picture of a team kind, the workspace that was open then */
+/**
+ * Store a picture for a field of a kind (Collection.upload); answers what the field keeps.
+ * @param {any} col @param {any} storage  AIMEAT.storage @param {File} file @param {string} [workspace] @returns {Promise<string>}
+ */
+export async function uploadFor(col, storage, file, workspace) {
+  if (!workspace && col.workspaces.length > 1) throw Object.assign(new Error(say('which')), { code: 'INVALID_RECORD', field: 'workspace' });
+  if (!storage) throw new Error('A picture field needs /v1/libs/aimeat-storage.js on the page.');
+  const ext = (/\.([a-z0-9]{1,5})$/i.exec(file.name || '') || ['', ''])[1].toLowerCase();
+  const key = col.model.app + '-' + col.name + '-' + newId() + (ext ? '.' + ext : '');
+  const stored = await storage.upload(file, Object.assign({ key: key }, col.store.files ? col.store.files(workspace) : { visibility: 'owner' }));
+  // The owner goes with the key, so a member of the team reads another member's picture by the same value.
+  const value = stored.owner_gaii ? stored.owner_gaii + '/' + stored.key : stored.key;
+  // A form that is never sent leaves its picture without a record.
+  if (!col.byApp) col.model.pictures.unsaved(value);
+  return value;
+}
+
+/** @typedef {{ value: string, at: number, tries?: number, in?: string }} Waiting `in`: for a picture of a team kind, the workspace that was open then */
 
 /** @param {string} app @param {import('./model.js').Collection[]} collections */
 export function pictureCare(app, collections) {
