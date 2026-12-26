@@ -131,6 +131,19 @@ describe('shop holds: how many one account has', () => {
         await rewrite((inv) => { inv.reservations.next.expiresAt = isoIn(-1000); });
         expect((await hold('after')).ok).toBe(true);
     });
+
+    it('a person and their agents give back each other\'s holds, and another account gives back none', async () => {
+        const helper = `helper#${BUYER}`;
+        await hold('by-agent', undefined, helper);
+        await hold('by-person');
+        for (const who of [`carol@${NODE}`, `helper#carol@${NODE}`]) {
+            expect(await run('release.js', who, { reservationId: 'by-agent' })).toMatchObject({ ok: false, code: 'HOLD_NOT_YOURS' });
+        }
+        expect(Object.keys((await inventory()).reservations)).toEqual(['by-agent', 'by-person']);
+        expect(await run('release.js', BUYER, { reservationId: 'by-agent' })).toMatchObject({ ok: true, left: 99 });
+        expect(await run('release.js', helper, { reservationId: 'by-person' })).toMatchObject({ ok: true, left: 100 });
+        expect((await inventory()).reservations).toEqual({});
+    });
 });
 
 describe('shop holds: what the owner sets and sees', () => {

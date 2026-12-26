@@ -43,7 +43,7 @@ actions:
   - id: release
     method: POST
     path: /release
-    description: Put a hold's units back on the shelf. The person who took the hold may release it, and so may the shop owner.
+    description: Put a hold's units back on the shelf. The person who took the hold, or any agent of theirs, may release it, and so may the shop owner.
     input: { type: object, properties: { reservationId: { type: string } }, required: [reservationId] }
     output: { type: object, properties: { ok: { type: boolean }, released: { type: string }, left: { type: number }, code: { type: string }, error: { type: string } } }
     script: release.js
