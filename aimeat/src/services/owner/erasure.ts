@@ -33,6 +33,8 @@
  *   2026-12-27 — Step shared_records also takes the name out of the records other people's extensions
  *     keep (internal/erasure-extension-records.ts; security review portion 84).
  *   2026-12-27 — The other parties of the ended contracts are told after the commit (entitlement/erasure.ts).
+ *   2026-12-26 — After the step chat_tool_copy the shared-key goose process that answered the account ends once
+ *     its turns end, so its folder with the conversations goes (security review U5, decision 6, F-33a6bbc058).
  *   2026-12-26 — Step name_bound_grants also removes the right to open apps to the internet without an
  *     operator (security review portion 72, F-f94ca0f520).
  *   2026-12-26 — The name of a deleted account is kept from the next one when the node protects account
@@ -412,6 +414,7 @@ import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
 import { eraseCapabilitiesOf, eraseCapabilityUseOf } from './internal/erasure-capabilities.js';
 import { eraseSchedulesOf } from './internal/erasure-schedules.js';
 import { accountChatToolCopy } from '../chat/threads.js';
+import { retireSharedChatProcess } from '../chat/session.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { keepAccountNotices } from '../federation/member-account/notice.js';
@@ -571,6 +574,8 @@ export async function eraseOwner(
     }, deletionLog, storage, failed);
     // goose keeps its own copy of the conversations until its process ends (services/chat/threads.ts).
     await step('chat_tool_copy', () => accountChatToolCopy(storage, ghii), deletionLog, storage, failed);
+    // The shared-key process that answered this account ends after its last turn, and its folder with it.
+    retireSharedChatProcess(ghii);
     await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage, failed);
     // Shared matters, before the next step deletes the records that name them: what the person started
     // goes, and in one another person started their words and name are taken out.

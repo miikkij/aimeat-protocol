@@ -28,10 +28,14 @@
  *   - runChatTurn() — the whole turn, yielding updates as they happen and persisting both sides
  *   - withoutToolMarkers() — the answer without the "[Calling: …]" lines a model writes as text
  *   - resetChatSession() / endChatSession() — a conversation's session ends, with its MCP token
+ *   - retireSharedChatProcess() — the shared-key process ends once it has run an erased account's turns
  *   - shutdownChat() — stop every agent process
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   2026-12-26 -- A deleted conversation, or an erased account, that the shared-key process ran ends that
+ *     process after its turns in flight, so goose's copy of the text goes with the process's folder;
+ *     the next turn starts a new process (retireSharedChatProcess; security review U5 decision 6, F-33a6bbc058).
  *   2026-12-26 -- An attached spreadsheet is read in its account's turn (security review, portion 80).
  *   2026-12-26 -- The browser's zone is remembered for the account and not for its name (person-zone.ts).
  *   2026-12-25 -- The chat agent's name comes from agent-name.ts.
@@ -241,7 +245,11 @@ async function agentFor(deps: ChatDeps, ownerName: string): Promise<AgentLease<G
         pool.retireAllExcept((key) => key === SHARED_KEY);
         return pool.acquire(SHARED_KEY, async () => {
             const client = await startProcess(config);
-            return { client, onClose: () => endClientTokens(storage, client) };
+            sharedClient = client;
+            return {
+                client,
+                onClose: () => { if (sharedClient === client) sharedClient = null; endClientTokens(storage, client); },
+            };
         }, { evictIdle: false });
     }
     pool.retireAllExcept((key) => key !== SHARED_KEY);
@@ -295,6 +303,34 @@ export function shutdownChat(): void {
 const sessionOpeners = new WeakMap<GooseAcpClient, Map<string, string>>();
 function openerOf(gaii: string, threadId: string): string {
     return `${gaii}\n${threadId}`;
+}
+
+/** The newest shared-key process from its start to its close; null when none has run since. */
+let sharedClient: GooseAcpClient | null = null;
+
+/** Whether the running shared process opened a goose session for an opener that `match` takes. */
+function sharedProcessOpened(match: (opener: string) => boolean): boolean {
+    const client = sharedClient;
+    if (!client || client.isClosed) return false;
+    for (const opener of sessionOpeners.get(client)?.values() ?? []) if (match(opener)) return true;
+    return false;
+}
+
+/**
+ * End the shared-key process when it ran a conversation of this person: at once when no turn is in
+ * flight, after the last one otherwise (AgentPool.retire), and the next turn starts a new process.
+ * goose keeps the text of every session it ran in the process's own folder, which is deleted when the
+ * process has ended (goose/process-store.ts), so this is when an erased account's conversation text
+ * leaves the server. The cost: every person's open goose session on that process starts again, as
+ * after a change of the chat route; their conversations are in the node's own store. A person's own
+ * process on the node route is not touched: it ends after its idle time. The account erasure calls it
+ * in its step chat_tool_copy (services/owner/erasure.ts). Answers whether the process was ended
+ * (security review U5 decision 6, F-33a6bbc058).
+ */
+export function retireSharedChatProcess(ownerGhii: string): boolean {
+    if (!sharedProcessOpened((opener) => opener.startsWith(`${ownerGhii}\n`))) return false;
+    pool.retire(SHARED_KEY);
+    return true;
 }
 
 /**
@@ -775,7 +811,13 @@ export async function resetChatSession(
 /**
  * The conversation is going away: its session's MCP token ends now rather than at its expiry. The
  * conversation record itself is deleted by the caller (chat-threads.ts deleteThread).
+ *
+ * When the shared-key process ran it, that process ends after its turns in flight, so goose's copy of
+ * the text goes with its folder (retireSharedChatProcess). A conversation the process never ran
+ * leaves it running.
  */
 export async function endChatSession(deps: ChatDeps, gaii: string, threadId: string): Promise<void> {
-    await endSessionToken(deps.storage, openerOf(gaii, threadId));
+    const opener = openerOf(gaii, threadId);
+    await endSessionToken(deps.storage, opener);
+    if (sharedProcessOpened((o) => o === opener)) pool.retire(SHARED_KEY);
 }

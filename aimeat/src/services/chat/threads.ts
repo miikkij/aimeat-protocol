@@ -24,6 +24,9 @@
  *   await appendTurn(storage, gaii, thread.id, { role: 'user', text: 'build me pong' }, { maxKb: config.memoryMaxValueSizeKb });
  *   const shown = await showThreads(storage, readerFor({ storage, config }, req.auth));
  * @version-history
+ *   v1.4.2 — 2026-12-26 — The comment of chatToolCopy says when goose's copy goes on the shared key: a
+ *     delete or an erasure ends that process after its turns (security review U5 decision 6,
+ *     F-33a6bbc058). The two notes stay true as they are; no code change.
  *   v1.4.1 — 2026-12-24 — The notes say that goose's copy goes when its process ends (goose/process-store.ts).
  *   v1.4.0 — 2026-12-23 — Security review portion 42. A turn and a goose session are written on the
  *     version that was read, and never into a conversation that was deleted (F-6a77494eb4). A
@@ -234,7 +237,10 @@ export async function deleteThread(storage: Storage, gaii: string, id: string): 
  *
  * A goose process keeps its sessions and logs in a folder of its own, in a format that is goose's and
  * that this node has no call to delete one conversation from. The node deletes the whole folder when
- * the process ends (services/goose/process-store.ts), which can be after this delete. A thread only
+ * the process ends (services/goose/process-store.ts), which can be after this delete: a person's own
+ * process ends after its idle time, and the shared-key process, which a delete or an erasure of a
+ * conversation it ran ends, after its turns in flight (services/chat/session.ts endChatSession,
+ * retireSharedChatProcess). A thread only
  * knows its current goose session, not the ones a reset left behind, and goose's logs carry what was
  * sent. So the answer is `kept` for a conversation the chat tool has seen (a turn, or a goose session),
  * with the note that says when the copy goes, and `none` for one it never saw.

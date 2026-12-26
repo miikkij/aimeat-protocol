@@ -21,9 +21,11 @@
  *   HOW LONG A FOLDER STAYS. On the node route each person has a process of their own, which ends after
  *   its idle time, and its folder with it. On the shared key (AIMEAT_GOOSE_PROVIDER_API_KEY) one process
  *   serves every person and is not ended for being idle (services/chat/session.ts agentFor), so its one
- *   folder keeps the goose session text of every conversation it ran, deleted conversations and erased
- *   accounts too, until that process ends: a node restart or a change of the chat route (security review
- *   portion 70, F-33a6bbc058, an open question for the owner).
+ *   folder holds the goose session text of every conversation it ran. When a conversation it ran is
+ *   deleted, or an account whose conversations it ran is erased, the node ends that process after its
+ *   turns in flight, and the folder goes with it; the next turn starts a new process
+ *   (services/chat/session.ts endChatSession and retireSharedChatProcess; security review U5
+ *   decision 6, F-33a6bbc058). Otherwise it ends with a node restart or a change of the chat route.
  *
  *   WHAT AN EARLIER RUN LEFT. A node that was killed could not delete its folders. The next start
  *   removes them (removeLeftoverStores): only a real directory with this module's name pattern and
@@ -40,6 +42,8 @@
  *   const child = spawn(bin, ['acp'], { env: { ...env, ...store.env } });
  *   child.on('exit', () => void store.remove());
  * @version-history
+ *   2026-12-26 — The header says that a delete or an erasure ends the shared-key process and its folder
+ *     (security review U5 decision 6, F-33a6bbc058); no code change here.
  *   2026-12-26 — The header says how long a folder stays on the shared key (security review portion 70).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
