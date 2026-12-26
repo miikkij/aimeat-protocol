@@ -280,6 +280,7 @@ export function parseMsm(yamlContent: string): MsmDefinition {
 export function validateMsm(def: MsmDefinition): string[] {
   const errors: string[] = [];
 
+  if (!def.service || !def.auth) return ['service and auth are required'];
   if (!def.version) errors.push('msm version is required');
   if (!def.service.name) errors.push('service.name is required');
   if (!def.service.description) errors.push('service.description is required');

@@ -15,11 +15,18 @@
  *   which say fetch-feed and three fetch-rss. These tests pin both failures.
  * @usage cd aimeat && pnpm exec vitest run test/unit/msm-grouping.test.ts
  * @version-history
+ *   2026-12-26 — A definition without its service or auth part is refused with a reason (it threw).
  *   v1.0.0 — 2026-09-12 — Initial (the MSM page in the poster face).
  */
 import { describe, it, expect } from 'vitest';
-import { msmHosts, msmActionIds } from '../../src/services/msm-parser.js';
+import { msmHosts, msmActionIds, validateMsm } from '../../src/services/msm-parser.js';
 import { relatedSets, loneOnes, hostsOf, actionsOf } from '../../public/views/admin/msm-tab.groups.js';
+
+describe('validateMsm', () => {
+    it('names the missing parts of a definition that has none', () => {
+        expect(validateMsm({} as Parameters<typeof validateMsm>[0])).toEqual(['service and auth are required']);
+    });
+});
 
 describe('msmHosts', () => {
     it('names the host each action would call, once', () => {
