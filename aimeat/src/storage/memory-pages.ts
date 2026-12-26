@@ -12,10 +12,16 @@
  *   one before it (key, then owner), so a record written or deleted while the pages are read moves no
  *   other record out of the answer or into it twice, as a row offset did.
  *   deletedMemoryPages does the same for the deleted-memory bin.
- * @structure listAllMemoryPages · deletedMemoryPages · MEMORY_PAGE_SIZE
+ *
+ *   A sweep that reads each record by itself needs only the keys, and must not hold every value at
+ *   once: eachMemoryMetaPage gives the same pages without the values, one page at a time.
+ * @structure listAllMemoryPages · deletedMemoryPages · eachMemoryMetaPage · MEMORY_PAGE_SIZE
  * @usage const fees = await listAllMemoryPages(storage, { prefix: 'commerce.platform-fee.' });
  *   for await (const page of deletedMemoryPages(storage, { prefix }, 100)) if (page.some(isIt)) return true;
+ *   for await (const page of eachMemoryMetaPage(storage, { prefix: 'agent-goals.' })) { ... }
  * @version-history
+ *   2026-12-26 — eachMemoryMetaPage, the keys-only pages a sweep reads (security review portion 71,
+ *     F-adeeedabc0: the goal sweep read only the first 5000 keys).
  *   2026-12-25 — deletedMemoryPages (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — Pages by the last row read instead of an offset (F-bc9dc1a667).
  *   2026-10-16 — Initial (QA audit S8-10, F06c-01).
@@ -64,5 +70,23 @@ export async function* deletedMemoryPages(
     const last = items.at(-1);
     if (!last?.deletedAt || items.length < pageSize) return;
     after = { deletedAt: last.deletedAt, ownerGaii: last.ownerGaii, key: last.key };
+  }
+}
+
+type MetaOpts = Omit<NonNullable<Parameters<Storage['listAllMemoryMeta']>[0]>, 'limit' | 'offset' | 'after' | 'newestFirst'>;
+type MetaRow = Awaited<ReturnType<Storage['listAllMemoryMeta']>>['items'][number];
+
+/**
+ * Every row matching `opts` without its value, in key order, one page of `pageSize` at a time. Each
+ * page begins after the last row of the one before it, as in listAllMemoryPages; the read ends with
+ * the first short page.
+ */
+export async function* eachMemoryMetaPage(storage: Storage, opts: MetaOpts, pageSize = MEMORY_PAGE_SIZE): AsyncGenerator<MetaRow[]> {
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemoryMeta({ ...opts, limit: pageSize, ...(after ? { after } : {}) });
+    if (items.length) yield items;
+    const last = items.at(-1);
+    if (!last || items.length < pageSize) return;
+    after = { key: last.key, ownerGaii: last.ownerGaii };
   }
 }

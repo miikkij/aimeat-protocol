@@ -12,6 +12,8 @@
  * @structure SWEEP_MS · sweepGoals() · sweepOne() · scheduleGoalSweep()
  * @usage scheduleGoalSweep({ storage, config });   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-26 -- The sweep reads every goal key, page by page (storage/memory-pages.ts
+ *     eachMemoryMetaPage), not the first 5000 (security review portion 71, F-adeeedabc0).
  *   v1.6.2 -- 2026-12-23 -- The next round's time is looked for in the next 50 years only
  *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.6.1 -- 2026-12-12 -- returnStuck fails a stuck task with one conditional write (storage
@@ -46,6 +48,7 @@ import { settleModelSpendAsks } from './goals-model-spend.js';
 import { onAiJobFinished } from '../ai-jobs/finished-listeners.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { claimedSweep } from '../process-lease.js';
+import { eachMemoryMetaPage } from '../../storage/memory-pages.js';
 import { GOAL_PREFIX, MAX_ATTEMPTS, MODEL_TAKER, goalSettled, type GoalRecord } from './goals-types.js';
 
 export const SWEEP_MS = 60_000;
@@ -153,8 +156,9 @@ export async function sweepOne(deps: GoalDeps, ownerGhii: string, goal: GoalReco
 
 /** Every active goal on the node, once. */
 export async function sweepGoals(deps: GoalDeps): Promise<void> {
-  const { items } = await deps.storage.listAllMemoryMeta({ prefix: GOAL_PREFIX, limit: 5000, excludeVersionRows: true });
-  for (const meta of items) {
+  // Every goal key on the node, page by page: one window of 5000 keys in key order left every goal
+  // whose id sorted after the 5000th unswept, settled goals filling the window too (F-adeeedabc0).
+  for await (const page of eachMemoryMetaPage(deps.storage, { prefix: GOAL_PREFIX, excludeVersionRows: true })) for (const meta of page) {
     try {
       const rec = await deps.storage.getMemory(meta.ownerGaii, meta.key);
       const goal = parseGoal(rec?.value);

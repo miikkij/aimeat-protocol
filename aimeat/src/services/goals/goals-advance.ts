@@ -15,6 +15,8 @@
  * @structure OFFER_GRACE_MS · NOBODY_MS · computeAdvance() · advanceGoal()
  * @usage await advanceGoal(deps, ownerGhii, goalId);
  * @version-history
+ *   2026-12-26 — A work a reaction makes carries who wrote the reaction (askedBy), whose permission
+ *     its model work spends on (security review portion 71, F-0f319fa536).
  *   v1.3.0 — 2026-12-12 — A goal the advance finishes (every work settled) ends the coordinator's wake
  *     task if it is still open (goals-work.ts endTasks).
  *   v1.2.2 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
@@ -98,7 +100,8 @@ export function computeAdvance(goal: GoalRecord, agents: GoalAgent[], free: Set<
         g = appendWorks(g, [step]);
         g.log.push(logEntry('node', 'limit', `"${spec.title}" waits for your yes: the chain reached its limit of ${g.limits.hops}.`, { workId: step.id }));
       } else {
-        const next = makeWork(g, spec, 'node', { hop, round, origin: { agent: last.claimedBy, work: last.id } });
+        // askedBy: who wrote the reaction, whose permission its model work spends on (F-0f319fa536).
+        const next = makeWork(g, spec, 'node', { hop, round, origin: { agent: last.claimedBy, work: last.id }, ...(r.by ? { askedBy: r.by } : {}) });
         g = appendWorks(g, [next]);
         g.log.push(logEntry('node', 'reaction', `"${matched.map(w => w.title).join('", "')}" ${matched.length > 1 ? 'are' : 'is'} done, so "${next.title}" starts.`, { workId: next.id }));
       }

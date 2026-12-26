@@ -16,8 +16,16 @@
  *   created the goal, unless the owner approved that goal as a proposal, which is the owner's own act
  *   (purpose rule 4). When another of the owner's agents approved the proposal, those works carry the
  *   agent that approved it: its yes opened them, so its ai:use is what they spend on, read at each
- *   work and not only at the approval (Jouni, 2026-12-25). The owner in person asks nothing. An agent holding ai:use, or one the owner
- *   already allowed for this goal (`modelSpendAllowed`), runs as before.
+ *   work and not only at the approval (Jouni, 2026-12-25). A reaction or rounds a change wrote after
+ *   the goal was made carry who wrote them (`by`, then the work's `askedBy`), and that principal asked
+ *   for the works the node makes from them: a coordinator without ai:use wrote a model reaction and
+ *   spent the owner's allowance unasked (security review portion 71, F-0f319fa536). The owner in
+ *   person asks nothing. An agent holding ai:use, or one the owner already allowed for this goal
+ *   (`modelSpendAllowed`), runs as before.
+ *
+ *   OWN_AI. The goal permission own_ai is one of "what the coordinator may do without asking". When
+ *   the owner turns it off, the coordinator's model works wait for the one press even when it holds
+ *   ai:use (coordinatorAsksFirst). On, the default, nothing changes.
  *
  *   THE ONE PRESS (services/approval-standard.ts). The work waits (`status: 'waiting'`, `spendAsk`, a
  *   reason the goal shows), and a request of kind `goal-model-spend` asks the owner in plain words. An
@@ -31,6 +39,9 @@
  *   const agent = await modelWorkSpendNeed(deps, ownerGhii, goal, work);   // goals-model.ts, before the take
  *   if (agent) return askOwnerForModelSpend(deps, ownerGhii, goal, work, agent);
  * @version-history
+ *   2026-12-26 — A node-made work from a reaction or rounds a change wrote spends on who wrote them
+ *     (askedBy); own_ai off makes the coordinator's model works wait for the owner (security review
+ *     portion 71, F-0f319fa536).
  *   v1.1.0 — 2026-12-25 — goalRunsModel(), and the works of a goal an agent approved spend on that
  *     agent's permission (security review, item E1.6).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, background-05).
@@ -74,8 +85,20 @@ function approvedByOwner(goal: GoalRecord): boolean {
 export function modelWorkRequester(goal: GoalRecord, work: GoalWork, ownerName: string): string | null {
   if (ownAgent(work.createdBy, ownerName)) return work.createdBy;
   if (work.createdBy !== 'node') return null;
+  // A work the node made from a reaction or rounds that a change wrote: whoever wrote them asked for
+  // it, the owner in person included (F-0f319fa536).
+  if (work.askedBy) return ownAgent(work.askedBy, ownerName) ? work.askedBy : null;
   if (goal.approvedBy && ownAgent(goal.approvedBy, ownerName)) return goal.approvedBy;
   return ownAgent(goal.createdBy, ownerName) && !approvedByOwner(goal) ? goal.createdBy : null;
+}
+
+/**
+ * True when `agent` coordinates this goal and the owner turned its permission own_ai off: "what the
+ * coordinator may do without asking" then leaves out AIMEAT's model on the owner's AI allowance, so
+ * its model works wait for the owner's one press whatever permissions the agent holds.
+ */
+function coordinatorAsksFirst(goal: GoalRecord, agent: string): boolean {
+  return goal.permissions.ownAi === false && !!goal.coordinator && nameOf(agent) === goal.coordinator;
 }
 
 /**
@@ -85,6 +108,7 @@ export function modelWorkRequester(goal: GoalRecord, work: GoalWork, ownerName: 
 export async function modelWorkSpendNeed(deps: GoalDeps, ownerGhii: string, goal: GoalRecord, work: GoalWork): Promise<string | null> {
   const agent = modelWorkRequester(goal, work, localAccountName(ownerGhii));
   if (!agent || (goal.modelSpendAllowed ?? []).includes(agent)) return null;
+  if (coordinatorAsksFirst(goal, agent)) return agent;
   const now = await saverAuthority(deps.storage, { kind: 'agent', id: agent });
   return scopeIsCovered(now.scopes, AI_USE_SCOPE) ? null : agent;
 }
@@ -92,6 +116,9 @@ export async function modelWorkSpendNeed(deps: GoalDeps, ownerGhii: string, goal
 /** File the owner's question for `agent`, and put the work to wait on it. Never throws. */
 export async function askOwnerForModelSpend(deps: GoalDeps, ownerGhii: string, goal: GoalRecord, work: GoalWork, agent: string): Promise<void> {
   const who = nameOf(agent);
+  const because = coordinatorAsksFirst(goal, agent)
+    ? `${who} coordinates this goal, and the goal's settings say it asks you before it uses AIMEAT's model, so it may not spend your AI allowance itself. `
+    : `${who} asked for this work, and ${who} does not have the AI permission, so it may not spend your AI allowance itself. `;
   try {
     const filed = await fileAsk(deps, localAccountName(ownerGhii), { principal: agent, kind: 'agent', sub: agent }, {
       kind: 'goal-model-spend',
@@ -102,8 +129,7 @@ export async function askOwnerForModelSpend(deps: GoalDeps, ownerGhii: string, g
       approval: {
         approver: 'owner',
         asks: `let AIMEAT's model do the work "${work.title}" of the goal "${goal.title}" on your AI allowance, and later model works ${who} asks for in this goal`,
-        why: `${who} asked for this work, and ${who} does not have the AI permission, so it may not spend your AI allowance itself. `
-          + 'If you do not allow it, this work does not run.',
+        why: `${because}If you do not allow it, this work does not run.`,
         approve_scope: AI_USE_SCOPE,
         change: { link: `/v1/profile?tab=agents&agent=${encodeURIComponent(who)}`, key: 'approval_change.agent_page' },
         i18n: { key: 'approval_goal_model_spend', vars: { agent: who, work: work.title, goal: goal.title } },

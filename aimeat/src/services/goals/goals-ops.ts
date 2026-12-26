@@ -21,6 +21,9 @@
  * @structure listOp · getOp · waitingOp · createOp · patchOp · goalActionOp · attachOp · workOp · answerOp
  * @usage res.json(success(nodeId, await createOp(deps, callerOf(req, nodeId, storage), req.body)));
  * @version-history
+ *   2026-12-26 — A reroute ends the task of the agent that held the work (F-87c1fe357c); decline and
+ *     delete remove the goal on the version they checked, with its results (removeGoal; F-948fe4d915,
+ *     F-1349dee65f); a clock round carries who wrote the rounds (F-0f319fa536; security review portion 71).
  *   v1.4.0 — 2026-12-25 — approve: another of the owner's agents than the proposer, with ai:use when the
  *     goal runs on the node's model; the goal keeps who approved it (security review, item E1.6).
  *   v1.3.0 — 2026-12-12 — stop and done cancel the taken works too and end their tasks and the
@@ -43,7 +46,7 @@ import { recordAgentAct } from '../agent/act-feed.js';
 import { ownerActRefusal } from '../agent/acts-for-owner.js';
 import { AI_USE_SCOPE, goalRunsModel } from './goals-model-spend.js';
 import {
-  GoalError, actsForOwner, createGoalRecord, goalAccess, listGoals, logEntry, newId, readGoal, updateGoal,
+  GoalError, actsForOwner, createGoalRecord, goalAccess, listGoals, logEntry, newId, readGoal, removeGoal, updateGoal,
   type GoalAccess, type GoalDeps,
 } from './goals-store.js';
 import { GoalInputSchema, GoalPatchSchema, applyPatch, buildGoal, parseInput, previewPatch } from './goals-create.js';
@@ -51,7 +54,7 @@ import { appendWorks, claimWork, endTasks, liveTaskIds, makeWork, parseWorkSpec,
 import { advanceGoal } from './goals-advance.js';
 import { mayTake, ownerAgents } from './goals-agents.js';
 import { goalSummary, goalView, waitingItems } from './goals-view.js';
-import { RENEW_DAYS, TEXT_MAX, goalKey, goalSettled, workSettled, type GoalRecord, type GoalWork, type WorkSpec } from './goals-types.js';
+import { RENEW_DAYS, TEXT_MAX, goalSettled, workSettled, type GoalRecord, type GoalWork, type WorkSpec } from './goals-types.js';
 
 function need<T>(v: T | null | undefined, what: string): T {
   if (v === null || v === undefined || v === '') throw new GoalError(400, 'INVALID_INPUT', `${what} is required.`);
@@ -212,7 +215,10 @@ export async function goalActionOp(deps: GoalDeps, caller: CallerContext, id: st
     case 'decline': {
       if (goal.status !== 'proposed') throw new GoalError(409, 'CONFLICT', `The goal is ${goal.status}, not a proposal.`);
       if (!access.person && goal.createdBy !== access.who) throw new GoalError(403, 'FORBIDDEN', 'The owner, or the AI that proposed it, declines a proposed goal.');
-      await deps.storage.deleteMemory(access.ownerGhii, goalKey(id), access.who);
+      // Removed on the version that is still a proposal: a decline that meets an approve is refused.
+      await removeGoal(deps, access.ownerGhii, id, cur => {
+        if (cur.status !== 'proposed') throw new GoalError(409, 'CONFLICT', `The goal is ${cur.status} now, not a proposal.`);
+      }, access.who);
       return { deleted: id };
     }
     case 'pause': case 'resume': case 'stop': {
@@ -278,7 +284,10 @@ export async function goalActionOp(deps: GoalDeps, caller: CallerContext, id: st
     case 'delete': {
       if (!access.person) throw new GoalError(403, 'FORBIDDEN', 'The owner removes a goal.');
       if (!goalSettled(goal.status)) throw new GoalError(409, 'CONFLICT', 'Stop the goal before you remove it.');
-      await deps.storage.deleteMemory(access.ownerGhii, goalKey(id), access.who);
+      // On the version that is settled (a renew meanwhile makes it run again), with its results.
+      await removeGoal(deps, access.ownerGhii, id, cur => {
+        if (!goalSettled(cur.status)) throw new GoalError(409, 'CONFLICT', 'Stop the goal before you remove it.');
+      }, access.who);
       return { deleted: id };
     }
     default:
@@ -295,7 +304,10 @@ export async function startRound(deps: GoalDeps, ownerGhii: string, id: string, 
     let next: GoalRecord = { ...cur, rounds: { ...cur.rounds, count: round, lastAt: new Date().toISOString() } };
     const specs = cur.rounds.template.length ? cur.rounds.template : [{ title: cur.title, description: cur.rounds.condition ? `${cur.statement}\n\nAct only when this holds: ${cur.rounds.condition}. When it does not, complete the task saying so.` : cur.statement } as WorkSpec];
     const made: GoalWork[] = [];
-    for (const s of specs) made.push(makeWork(next, { ...s, after: undefined }, who, { round }));
+    // A round the clock starts carries who wrote the rounds (askedBy), whose permission its model
+    // works spend on; a round a person or an agent starts is theirs (F-0f319fa536).
+    const askedBy = who === 'node' && cur.rounds.by ? { askedBy: cur.rounds.by } : {};
+    for (const s of specs) made.push(makeWork(next, { ...s, after: undefined }, who, { round, ...askedBy }));
     next = appendWorks(next, made);
     next.log = [...next.log, logEntry(who, 'round', `Round ${round} started.`)];
     return next;
@@ -374,11 +386,14 @@ export async function workOp(deps: GoalDeps, caller: CallerContext, action: stri
       const wants = Array.isArray(body.wants) ? (body.wants as unknown[]).map(String).slice(0, 10) : undefined;
       if (!to && !wants) throw new GoalError(400, 'INVALID_INPUT', 'Name the agent it moves to, or the skills (wants) for open work.');
       if (to && !(await ownerAgents(deps, access.ownerName)).some(a => a.name === to)) throw new GoalError(400, 'INVALID_INPUT', `This account has no agent ${to}.`);
-      const old = goal.works.find(w => w.id === workId);
+      // The task of the agent that held the work, read on the record being written: it ends after the
+      // write, as every other code path that takes work away from an agent ends it (F-87c1fe357c).
+      let movedTask: string | undefined;
       const changed = await updateGoal(deps, access.ownerGhii, goalId, cur => {
         const work = cur.works.find(w => w.id === workId);
         if (!work) throw new GoalError(404, 'NOT_FOUND', `No work ${workId} in this goal.`);
         if (workSettled(work.status)) throw new GoalError(409, 'CONFLICT', `The work is ${work.status}.`);
+        movedTask = work.status === 'claimed' ? work.taskId : undefined;
         const moved: GoalWork = { ...work, status: 'open', agent: to, wants: to ? work.wants : wants, claimedBy: undefined, claimedAt: undefined, deadlineAt: undefined, taskId: undefined, offeredAt: undefined };
         const material = work.claimedBy ? [...cur.material, { id: newId('m'), kind: 'text' as const, ref: `What ${work.claimedBy} did before the move is in its task ${work.taskId ?? ''}.`, title: `${work.title}: work before the move`, by: 'node', at: new Date().toISOString() }] : cur.material;
         return {
@@ -387,7 +402,7 @@ export async function workOp(deps: GoalDeps, caller: CallerContext, action: stri
           log: [...cur.log, logEntry(access.who, 'changed', `"${work.title}" moved to ${to ?? `open work for ${wants!.join(', ')}`}${reason ? `: ${reason}` : '.'}`, { workId, ...(reason ? { why: reason } : {}) })],
         };
       });
-      if (old?.status === 'claimed') await tellTasks(deps, [old], 'This work was moved to another agent. Stop it; what you did so far stays as material.');
+      if (movedTask) await endTasks(deps, [movedTask], 'This work was moved to another agent, so this task ends. What you did so far stays as material.');
       return { goal: goalView((await advanceGoal(deps, access.ownerGhii, goalId)) ?? changed) };
     }
     case 'reject': {

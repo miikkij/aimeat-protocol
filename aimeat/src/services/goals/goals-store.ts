@@ -13,9 +13,11 @@
  *   open work it is allowed to take, leaves the next work in a goal it works in, and, when it is the
  *   goal's coordinator, does what the goal's permissions allow. An app, an ecosystem app, a visitor and
  *   the anonymous identity are refused: a goal moves the owner's agents, which is the owner's to decide.
- * @structure GoalError · parseGoal() · readGoal() · listGoals() · updateGoal() · goalAccess() · agentNameOf() · newId()
+ * @structure GoalError · parseGoal() · readGoal() · listGoals() · updateGoal() · removeGoal() · goalAccess() · agentNameOf() · newId()
  * @usage const g = await readGoal(deps, ownerGhii, id); await updateGoal(deps, ownerGhii, id, cur => ({ ...cur }));
  * @version-history
+ *   2026-12-26 — removeGoal(): a goal is removed on the version its check passed, with its results,
+ *     its job records and its id in the parent (security review portion 71, F-948fe4d915, F-1349dee65f).
  *   v1.0.2 — 2026-12-05 — listGoals takes storage alone: the node's time sum reads goals without the config (services/value/time-saved.ts).
  *   v1.0.1 — 2026-11-28 — goalAccess refuses caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
@@ -24,10 +26,13 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { CAS_ATTEMPTS, casPause, updateRecord, UNCHANGED } from '../record-cas.js';
 import { parseGAII, localAccountOf } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { GOAL_PREFIX, GOAL_TAG, MAX_LOG, MAX_CHANGES, goalKey, type GoalRecord, type GoalLogEntry } from './goals-types.js';
+import {
+  GOAL_PREFIX, GOAL_TAG, MAX_LOG, MAX_CHANGES, MODEL_RUN_PREFIX, goalKey, resultsKey, type GoalRecord, type GoalLogEntry,
+} from './goals-types.js';
 
 export interface GoalDeps { storage: Storage; config: AimeatConfig }
 
@@ -100,6 +105,44 @@ export async function createGoalRecord(deps: GoalDeps, ownerGhii: string, goal: 
   if (taken || !out) throw new GoalError(409, 'CONFLICT', `A goal ${goal.id} exists already.`);
   emitChange('goals', ownerGhii);
   return out;
+}
+
+/**
+ * Remove one goal, on the version `check` passed: `check` throws a GoalError to refuse. A goal that
+ * changed after the read is read and checked again, so a decline that meets an approve sees the goal
+ * active and is refused, instead of removing a goal that runs (F-948fe4d915). With the goal go the
+ * records that hold its content: the model works' answers (resultsKey), the record a job writes its
+ * answer to (runKey), and its id in its parent's subgoals (F-1349dee65f).
+ */
+export async function removeGoal(
+  deps: GoalDeps, ownerGhii: string, id: string, check: (cur: GoalRecord) => void, who: string,
+): Promise<void> {
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    if (attempt) await casPause(attempt - 1);
+    const rec = await deps.storage.getMemory(ownerGhii, goalKey(id));
+    const cur = parseGoal(rec?.value);
+    if (!rec || !cur) throw new GoalError(404, 'NOT_FOUND', `No goal ${id}.`);
+    check(cur);
+    if (!(await deps.storage.deleteMemoryIfVersion(ownerGhii, goalKey(id), rec.version, who))) continue;
+    emitChange('goals', ownerGhii);
+    await removeGoalRecords(deps, ownerGhii, cur, who);
+    return;
+  }
+  throw new GoalError(409, 'CONFLICT', `The goal ${id} changed while it was being removed; read it again.`);
+}
+
+/** The records beside a removed goal. Each is removed on its own; one that fails is logged and left. */
+async function removeGoalRecords(deps: GoalDeps, ownerGhii: string, goal: GoalRecord, who: string): Promise<void> {
+  const runs = await deps.storage.listMemory(ownerGhii, { prefix: `${MODEL_RUN_PREFIX}${goal.id}.` })
+    .catch(err => { logger.warn('goal: listing a removed goal\'s job records failed', { goalId: goal.id, error: String(err) }); return []; });
+  for (const key of [resultsKey(goal.id), ...runs.map(r => r.key)]) {
+    await deps.storage.deleteMemory(ownerGhii, key, who)
+      .catch(err => logger.warn('goal: removing a record of a removed goal failed', { key, error: String(err) }));
+  }
+  if (!goal.parentGoalId) return;
+  await updateGoal(deps, ownerGhii, goal.parentGoalId, cur => cur.subgoals.includes(goal.id)
+    ? { ...cur, subgoals: cur.subgoals.filter(s => s !== goal.id) } : UNCHANGED)
+    .catch(err => { if (!(err instanceof GoalError && err.status === 404)) logger.warn('goal: removing a subgoal from its parent failed', { goalId: goal.id, error: String(err) }); });
 }
 
 export function logEntry(who: string, kind: GoalLogEntry['kind'], what: string, extra: Partial<GoalLogEntry> = {}): GoalLogEntry {

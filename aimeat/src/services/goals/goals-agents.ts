@@ -6,14 +6,16 @@
  *   the skills the work wants against the agent's tags, the agents a work excludes), which of them is
  *   free right now, and what an agent has spent on the node's model calls today, so a goal can count
  *   what one work cost. A stopped agent takes nothing.
- * @structure ownerAgents() · mayTake() · isFree() · agentSpendToday() · agentGaiiOf()
+ * @structure ownerAgents() · mayTake() · isFree() · agentSpendToday() · agentSpendOn() · agentSpendSince() · agentGaiiOf()
  * @usage const candidates = (await ownerAgents(deps, ownerName)).filter(a => mayTake(goal, work, a));
  * @version-history
+ *   2026-12-26 — agentSpendSince(): a work's cost counts every UTC day from its take to its end
+ *     (security review portion 71, F-5d9615c533).
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
 import type { AgentRecord } from '../../storage/interface.js';
 import { buildGAII, parseGAII } from '../../utils/gaii.js';
-import { getTodayUsage } from '../ai/usage-record.js';
+import { getTodayUsage, parseUsageRecord, todayKey } from '../ai/usage-record.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { LIVE_TASK_STATUSES } from '../../storage/types/agents-messaging.js';
 import { logger } from '../../utils/logger.js';
@@ -62,8 +64,35 @@ export async function isFree(deps: GoalDeps, gaii: string): Promise<boolean> {
 
 /** What the agent has spent today on model calls that went through the node (US dollars). */
 export async function agentSpendToday(deps: GoalDeps, ownerGhii: string, agentName: string): Promise<number> {
+  return agentSpendOn(deps, ownerGhii, agentName, todayKey());
+}
+
+/** The longest run of days a work's cost is counted over; a work held longer counts its first year. */
+const MAX_SPEND_DAYS = 366;
+
+/**
+ * What the agent spent from `day`, where it had spent `atClaim` already, up to now: the rest of that
+ * day and every day after it. The usage records are per UTC day, so a work taken before midnight and
+ * finished after it counted only the new day's total minus the old day's, mostly 0 (F-5d9615c533).
+ */
+export async function agentSpendSince(deps: GoalDeps, ownerGhii: string, agentName: string, day: string, atClaim: number): Promise<number> {
+  const today = todayKey();
+  let sum = Math.max(0, (await agentSpendOn(deps, ownerGhii, agentName, day)) - atClaim);
+  const at = new Date(`${day}T00:00:00.000Z`);
+  for (let n = 0; n < MAX_SPEND_DAYS; n++) {
+    at.setUTCDate(at.getUTCDate() + 1);
+    const next = at.toISOString().slice(0, 10);
+    if (!(next <= today)) break;
+    sum += await agentSpendOn(deps, ownerGhii, agentName, next);
+  }
+  return sum;
+}
+
+/** The agent's spend on one UTC day, from the owner's usage record of that day (services/ai/usage-record.ts). */
+export async function agentSpendOn(deps: GoalDeps, ownerGhii: string, agentName: string, day: string): Promise<number> {
   try {
-    const usage = await getTodayUsage(deps.storage, ownerGhii);
+    const usage = day === todayKey() ? await getTodayUsage(deps.storage, ownerGhii)
+      : parseUsageRecord((await deps.storage.getMemory(ownerGhii, `ai-usage.${ownerGhii}.${day}`))?.value, day);
     return usage.per_agent?.[agentName]?.cost_usd ?? 0;
   } catch (err) {
     // A goal still works when the usage record cannot be read; its spend then stays where it was.

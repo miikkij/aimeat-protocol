@@ -15,6 +15,9 @@
  * @structure GoalRecord · GoalWork · GoalLogEntry · limits and caps · goalKey() · trackingCode() · parseTrackingCode()
  * @usage import { type GoalRecord, goalKey } from './goals-types.js';
  * @version-history
+ *   2026-12-26 — GoalReaction.by, rounds.by and GoalWork.askedBy: a node-made work spends on the
+ *     permission of who wrote its reaction or rounds (F-0f319fa536); GoalWork.spendDay (F-5d9615c533;
+ *     security review portion 71).
  *   2026-12-25 — GoalRecord.approvedBy: the agent that approved a proposal (security review, item E1.6).
  *   2026-11-20 — GoalRecord.baseline: what the work costs without AI (value signals).
  *   v1.3.0 — 2026-10-29 — GoalWork.spendAsk, GoalRecord.modelSpendAllowed and approvedAt: a model work
@@ -177,6 +180,14 @@ export interface GoalWork {
   offeredAt?: string;
   /** The agent's node-measured spend when it took the work, to count what the work cost. */
   spendAtClaim?: number;
+  /** The UTC day spendAtClaim was read on: a work that ends on a later day counts both days. */
+  spendDay?: string;
+  /**
+   * For a work the node made from a reaction or the rounds: the principal that wrote that reaction
+   * or those rounds after the goal was made. Its permission is what a model work spends the owner's
+   * AI allowance under (goals-model-spend.ts modelWorkRequester).
+   */
+  askedBy?: string;
   costUsd?: number;
   /** When the owner was told about this person's step. */
   notifiedAt?: string;
@@ -220,6 +231,8 @@ export interface GoalReaction {
     model?: string;
   };
   firedRounds: number[];
+  /** Who wrote it, when a change after the goal was made did ('owner' or an agent's GAII). */
+  by?: string;
 }
 
 export interface GoalMaterial {
@@ -273,7 +286,8 @@ export interface GoalRecord {
   planWorkflowId: string | null;
   parentGoalId: string | null;
   subgoals: string[];
-  rounds: { trigger: RoundTrigger; cron?: string; timezone?: string; condition?: string; count: number; lastAt?: string; nextAt?: string; template: WorkSpec[] } | null;
+  /** `by`: who last changed the rounds after the goal was made ('owner' or an agent's GAII). */
+  rounds: { trigger: RoundTrigger; cron?: string; timezone?: string; condition?: string; count: number; lastAt?: string; nextAt?: string; template: WorkSpec[]; by?: string } | null;
   reactions: GoalReaction[];
   material: GoalMaterial[];
   works: GoalWork[];

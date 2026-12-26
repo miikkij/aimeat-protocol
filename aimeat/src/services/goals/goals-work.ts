@@ -14,6 +14,9 @@
  *   liveTaskIds() · endTasks()
  * @usage await claimWork(deps, access, goalId, workId);   await settleFromTask(deps, task, 'done', summary);
  * @version-history
+ *   2026-12-26 — A work given back by the owner or the coordinator ends the holder's task
+ *     (F-fc3d2ceb32); a work's cost counts every UTC day from its take (spendDay, F-5d9615c533;
+ *     security review portion 71).
  *   v1.2.1 — 2026-12-12 — endTasks ends a task with one conditional write (storage endAgentTaskUnlessEnded),
  *     so a task its agent completes at the same moment keeps its result.
  *   v1.2.0 — 2026-12-12 — endTasks(): a goal that expired, stopped or was done, and a work a change ended,
@@ -32,7 +35,7 @@ import { UNCHANGED } from '../record-cas.js';
 import {
   GoalError, logEntry, newId, readGoal, updateGoal, type GoalAccess, type GoalDeps,
 } from './goals-store.js';
-import { agentGaiiOf, agentSpendToday, mayTake, ownerAgents } from './goals-agents.js';
+import { agentGaiiOf, agentSpendOn, agentSpendSince, agentSpendToday, mayTake, ownerAgents } from './goals-agents.js';
 import {
   HUMAN_KINDS, MAX_ATTEMPTS, MAX_WORKS, TEXT_MAX, TITLE_MAX, goalSettled, parseTrackingCode, trackingCode, workSettled,
   type GoalRecord, type GoalWork, type WorkSpec,
@@ -173,7 +176,9 @@ export async function claimWork(
   const agents = await ownerAgents(deps, ownerName);
   const agent = agents.find(a => a.name === agentName);
   if (!agent) throw new GoalError(404, 'NOT_FOUND', `No agent ${agentName} on this account.`);
-  const spendAtClaim = await agentSpendToday(deps, ownerGhii, agentName);
+  // The spend is read from one named UTC day, kept beside it: the settle counts on from that day.
+  const spendDay = new Date().toISOString().slice(0, 10);
+  const spendAtClaim = await agentSpendOn(deps, ownerGhii, agentName, spendDay);
   const claimedAt = new Date().toISOString();
 
   const taken = await updateGoal(deps, ownerGhii, goalId, cur => {
@@ -188,7 +193,7 @@ export async function claimWork(
     const deadlineAt = new Date(Date.now() + cur.limits.claimMinutes * 60_000).toISOString();
     return {
       ...counted,
-      works: counted.works.map(w => w.id === workId ? { ...w, status: 'claimed' as const, claimedBy: agentName, claimedAt, deadlineAt, spendAtClaim } : w),
+      works: counted.works.map(w => w.id === workId ? { ...w, status: 'claimed' as const, claimedBy: agentName, claimedAt, deadlineAt, spendAtClaim, spendDay } : w),
       log: [...counted.log, logEntry(who, 'claimed', `${agentName} took "${work.title}".`, { workId })],
     };
   });
@@ -228,19 +233,26 @@ export async function claimWork(
 
 /** An agent gives a work it took back to open work, with its reason. */
 export async function releaseWork(deps: GoalDeps, access: GoalAccess, goalId: string, workId: string, reason: string): Promise<GoalRecord> {
-  return updateGoal(deps, access.ownerGhii, goalId, cur => {
+  // Given back by the owner or the coordinator, the holder's task ends after the write, as every
+  // other code path that takes work away from an agent ends it (F-fc3d2ceb32). The agent that gives
+  // back its own work keeps its task: it ends that task itself, with what it says about it.
+  let takenFrom: string | undefined;
+  const changed = await updateGoal(deps, access.ownerGhii, goalId, cur => {
     const work = cur.works.find(w => w.id === workId);
     if (!work) throw new GoalError(404, 'NOT_FOUND', `No work ${workId} in this goal.`);
     if (work.status !== 'claimed') throw new GoalError(409, 'CONFLICT', `The work is ${work.status}.`);
     if (!access.person && work.claimedBy !== access.agent && cur.coordinator !== access.agent) {
       throw new GoalError(403, 'FORBIDDEN', 'Only the agent that took the work, the goal\'s coordinator or its owner can give it back.');
     }
+    takenFrom = !access.person && work.claimedBy === access.agent ? undefined : work.taskId;
     return {
       ...cur,
       works: cur.works.map(w => w.id === workId ? { ...w, status: 'open' as const, claimedBy: undefined, claimedAt: undefined, deadlineAt: undefined, taskId: undefined, offeredAt: undefined, attempts: w.attempts + 1, exclude: [...(w.exclude ?? []), ...(work.claimedBy ? [work.claimedBy] : [])] } : w),
       log: [...cur.log, logEntry(access.who, 'returned', `"${work.title}" went back to open work${reason ? `: ${reason}` : ''}.`, { workId })],
     };
   });
+  if (takenFrom) await endTasks(deps, [takenFrom], `This work went back to open work${reason ? `: ${reason}` : ''}, so this task ends. What you did so far stays as material.`);
+  return changed;
 }
 
 /**
@@ -260,13 +272,18 @@ export async function settleFromTask(
       ? { ...cur, wake: { at: cur.wake.at }, log: [...cur.log, logEntry(task.agentGaii, 'decision', `The coordinator handled what happened${message ? `: ${message.slice(0, 500)}` : '.'}`)] }
       : UNCHANGED);
   }
-  const agentName = goal.works.find(w => w.id === ref.workId && w.taskId === task.id)?.claimedBy;
-  const spentNow = agentName ? await agentSpendToday(deps, ownerGhii, agentName) : 0;
+  const held = goal.works.find(w => w.id === ref.workId && w.taskId === task.id);
+  // What the agent spent from the take on, every UTC day of it (F-5d9615c533). A work taken before
+  // spendDay was kept counts today's spend since the take; one with no spend at the take counts 0.
+  const cost = held?.claimedBy && held.spendAtClaim !== undefined
+    ? held.spendDay
+      ? await agentSpendSince(deps, ownerGhii, held.claimedBy, held.spendDay, held.spendAtClaim)
+      : Math.max(0, (await agentSpendToday(deps, ownerGhii, held.claimedBy)) - held.spendAtClaim)
+    : 0;
   return updateGoal(deps, ownerGhii, ref.goalId, cur => {
     const work = cur.works.find(w => w.id === ref.workId);
     // The code alone proves nothing: the work must name this very task.
     if (!work || work.taskId !== task.id || work.status !== 'claimed') return UNCHANGED;
-    const cost = Math.max(0, spentNow - (work.spendAtClaim ?? spentNow));
     const settledAt = new Date().toISOString();
     const spent = { ...cur.spent, usd: Math.round((cur.spent.usd + cost) * 10_000) / 10_000 };
     if (outcome === 'failed' && work.attempts + 1 < MAX_ATTEMPTS) {

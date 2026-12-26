@@ -12,6 +12,8 @@
  * @structure GoalInputSchema · GoalPatchSchema · roundsFrom() · buildGoal() · applyPatch() · previewPatch()
  * @usage const goal = buildGoal(access, GoalInputSchema.parse(body), now);
  * @version-history
+ *   2026-12-26 — A change to the reactions or the rounds records who wrote them (`by`), for the
+ *     permission their model works spend on (security review portion 71, F-0f319fa536).
  *   2026-12-23 — The next round's time is looked for in the next 50 years only (schedule/cron-check.ts):
  *     an expression that never matches held the node (security review portion 40, F-bfb4acaaf2).
  *   2026-12-22 — A goal whose coordinator agent was removed takes a change to something else; only a change
@@ -311,7 +313,10 @@ export function applyPatch(goal: GoalRecord, patch: GoalPatch, access: GoalAcces
   if (patch.ends_at !== undefined) { next.endsAt = patch.ends_at; what.push('the end date'); }
   if (patch.workplace !== undefined) { next.workplace = patch.workplace ? { organismId: patch.workplace.organism_id, workspaceId: patch.workplace.workspace_id } : null; what.push('where the results show'); }
   if (patch.plan_workflow_id !== undefined) { next.planWorkflowId = patch.plan_workflow_id; what.push('the plan'); }
-  if (patch.reactions) { next.reactions = patch.reactions.map(reactionFrom); what.push('the reactions'); }
+  // A reaction and the rounds written by a change carry who wrote them: a work the node makes from
+  // them later spends the owner's AI allowance on that principal's permission (goals-model-spend.ts;
+  // F-0f319fa536). Those made with the goal carry nothing, so the goal's author rule decides for them.
+  if (patch.reactions) { next.reactions = patch.reactions.map(r => ({ ...reactionFrom(r), by: access.who })); what.push('the reactions'); }
   if (patch.baseline !== undefined) {
     next.baseline = patch.baseline ? baselineFrom(patch.baseline, new Date().toISOString()) : null;
     what.push('the baseline');
@@ -319,7 +324,7 @@ export function applyPatch(goal: GoalRecord, patch: GoalPatch, access: GoalAcces
   // A change to the rounds merges into the rounds the goal has: what the caller leaves out stays
   // (roundsFrom), so a save that names only the trigger and the cron keeps the time zone and the works.
   if (patch.rounds !== undefined) {
-    next.rounds = patch.rounds ? roundsFrom(patch.rounds, goal.rounds) : null;
+    next.rounds = patch.rounds ? { ...roundsFrom(patch.rounds, goal.rounds), by: access.who } : null;
     what.push('the rounds');
   }
   if (!what.length) throw new GoalError(400, 'INVALID_INPUT', 'Nothing to change.');

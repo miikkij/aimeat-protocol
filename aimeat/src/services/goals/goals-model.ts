@@ -22,6 +22,8 @@
  * @structure runModelWork() · settleModelJob() · checkModelWorks()
  * @usage runModelWork(deps, ownerGhii, goalId, workId);   // goals-advance.ts; settleModelJob from goals-sweep.ts's job listener
  * @version-history
+ *   2026-12-26 — A job that finishes after its goal was removed or settled drops its answer record
+ *     (security review portion 71, F-1349dee65f).
  *   2026-11-04 — The running AI job service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveAiJobService (codebase analysis 2026-11-03, item D-i).
  *   v1.2.1 — 2026-10-31 — The take holds the model to the records the reach check read: a record named,
@@ -190,8 +192,15 @@ export async function settleModelJob(deps: GoalDeps, job: AiJobRecord | AiJobLog
   const ownerGhii = job.owner;
   const goal = await readGoal(deps, ownerGhii, ref.goalId);
   const work = goal?.works.find(w => w.id === ref.workId);
+  // A job of a goal that was removed or settled has nothing to settle, and no later job of its work
+  // writes that record again: its answer is dropped with the goal's other records (F-1349dee65f).
+  if (!goal || goalSettled(goal.status)) {
+    await deps.storage.deleteMemory(ownerGhii, job.result_key)
+      .catch(err => logger.info('goal: the answer of a removed goal\'s job was not deleted', { key: job.result_key, error: String(err) }));
+    return null;
+  }
   // The key alone proves nothing: the work must name this very job.
-  if (!goal || !work || work.jobId !== job.id || work.status !== 'claimed') return null;
+  if (!work || work.jobId !== job.id || work.status !== 'claimed') return null;
 
   let answer = '';
   if (job.state === 'done') {
