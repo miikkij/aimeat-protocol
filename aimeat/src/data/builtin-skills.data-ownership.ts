@@ -28,6 +28,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-26 — Section 6: erasure deletes the person's Cultivar parts, or retires one another account's app
+ *     holds (services/cultivar/erasure.ts; security review portion 71).
  *   2026-12-26 — Section 6: the fork records and the gallery listings of an erased person name a pseudonym
  *     (security review portion 60).
  *   2026-12-26 — Section 6: what an erasure takes out of other people's records, and finished work at another server
@@ -734,7 +736,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   that does not answer is tried again for up to seven days. Their limits on what their agents may call on remote MCP servers go too. They and their agents leave every group conversation and its invitations, also when somebody added them while the erasure ran,
   and people who had accepted them as a contact are asked again before the next holder of the name can write to them. Their marks leave other people's messages and posts, and other people's saved contacts keep the address without the link to the account. Classification labels they set and approvals they asked for or decided name the pseudonym; an approval request of theirs that nobody decided goes. The shared matters they started go whole, also for the other person; from
   one another person started, their words and their name are taken out and the matter ends. An agreement both had
-  approved stays in the other person's own memory, as a message that person received does. Work that another person had drafted for them and not sent stays that person's own draft, without their name in the matter. Their posts on boards go, with the replies others wrote under them. A record that a session of theirs wrote while the erasure ran goes too: after the
+  approved stays in the other person's own memory, as a message that person received does. Work that another person had drafted for them and not sent stays that person's own draft, without their name in the matter. Their posts on boards go, with the replies others wrote under them. The Cultivar parts they offered go too; a part that an app of another account holds is retired instead, names no account, and that app keeps its copy. A record that a session of theirs wrote while the erasure ran goes too: after the
   erasure the node deletes once more every record in their memory and their agents' memory, and every workflow run of theirs with its log, that was saved
   before the erasure ended, and leaves alone what someone who took the name since then made. A workflow run that was being worked on when the erasure removed it is not saved again and starts no further step. Their name becomes free for
   someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,

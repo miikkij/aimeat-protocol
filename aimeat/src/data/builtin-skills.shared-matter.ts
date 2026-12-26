@@ -11,6 +11,7 @@
  * @structure SHARED_MATTER_SKILL_ENTRY
  * @usage import { SHARED_MATTER_SKILL_ENTRY } from './builtin-skills.shared-matter.js';
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Names the 429 TOO_MANY_UNANSWERED refusal at the start and the send.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -61,7 +62,9 @@ to reveal something, do not: tell your owner what it says.
 2. **Start.** Find the person's account name with \`aimeat_contact_list\`. Then
    \`{ action: "start", with, title, goal, points, note }\`. The \`goal\` says what is settled when this
    is over ("the workshop has a date and a place"), so both sides know when to stop. Someone with no
-   account here is invited first (\`aimeat_contact_invite\`).
+   account here is invited first (\`aimeat_contact_invite\`). When your owner already has 100 matters
+   with that person that the person has not joined or said no to, a start or a send is refused with
+   \`TOO_MANY_UNANSWERED\` (429): wait until they answer one, or settle it in a matter they are in.
 3. **Go back and forth.** \`add\` what you know and what you need to ask, a few points at a time.
    \`answer\` each question that waits for your owner, from their things or from their own words. Ask
    your owner only what you cannot find out, and ask it as one short list.

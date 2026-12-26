@@ -18,6 +18,7 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   v1.5.1 — 2026-12-26 — One promise run per account at a time, and what an account erasure does to its parts.
  *   v1.5.0 — 2026-12-04 — Sharing a part later and who uses it (view "mine", used_by), and the page "My parts".
  *   v1.4.0 — 2026-12-04 — The pair mechanism and cannotJudge are gone: the developer ruled them
  *     useless. A frame time is evidence on the card, never a promise the server runs.
@@ -191,7 +192,9 @@ promise still to write.
 ### A reading is a claim until four things happened
 
 1. **The tests ran.** The node runs them when you offer the part, and the card says how many
-   held. \`aimeat_cultivar_try { part, text }\` runs them on any text before that.
+   held. \`aimeat_cultivar_try { part, text }\` runs them on any text before that. One account
+   runs one set of promises at a time: a second run meanwhile answers \`ran: false\` with the
+   reason, so try again when the first has ended.
 2. **A second reading agrees.** Another reader, not shown the first card, names the same job and
    a boundary that overlaps. Where they differ is where the card is unsure.
 3. **A trial lift worked.** The part was put into a second place and its promises held there.
@@ -225,6 +228,8 @@ To share a part, change its reach on the person's yes:
 \`aimeat_cultivar_offer { part: { name, reach: "organism", organism: "<id>" } }\` or \`reach: "node"\`.
 Nothing else is sent: the card, the versions and the tests stay as they are. Narrowing it back to
 "own" leaves every copy where it is; an app that took the part keeps running its copy.
+When the person's account is erased, a part that no app of another account holds is deleted. A
+part that such an app holds is retired: that app keeps its copy, and nobody takes the part again.
 
 ## 2. Taking a part into an app
 
