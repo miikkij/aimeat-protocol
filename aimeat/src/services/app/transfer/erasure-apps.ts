@@ -24,6 +24,7 @@
  * @structure LegalConsent · LegalRecordsConsentRequired · appsMissingLegalConsent · handAppsOnBeforeErasure
  * @usage const log = await handAppsOnBeforeErasure(deps, { name, ghii, pseudonym, choices, consent });
  * @version-history
+ *   2026-12-26 — The open offers made to or by the erased account are removed (security review portion 60).
  *   2026-12-24 — The custody account asked for is never the account being erased (security review, item 45.2).
  *   2026-12-24 — appsMissingLegalConsent: the route asks for the missing confirmation before it checks
  *     a password or spends a one-time code.
@@ -47,7 +48,7 @@ import { appKeySegment } from '../record-keys.js';
 import { appDocRecords } from '../../compliance/docs.js';
 import { erasurePlanOf, type ErasureChoice } from './erasure-plan.js';
 import { placeInCustody, custodyAccountOf } from './service.js';
-import { writeOffer } from './offers.js';
+import { removeOffersOf, writeOffer } from './offers.js';
 import { sendTransferNotice } from './notices.js';
 
 const HOLD_PREFIX = 'legalhold.';
@@ -261,5 +262,8 @@ export async function handAppsOnBeforeErasure(
     }
   }
   if (custody) log.push(`apps_to_custody:${custody}`);
+  // The offers that name the person: made to them, or by them of an app that is deleted with the account.
+  const offers = await removeOffersOf(storage, input.ghii);
+  if (offers) log.push(`app_offers_removed:${offers}`);
   return log;
 }

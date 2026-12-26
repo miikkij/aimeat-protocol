@@ -22,6 +22,8 @@
  *   problem the dry run would list, before anything is written.
  * @structure ComposeSetInput · ComposeSetResult · composeSet(deps, caller, input)
  * @version-history
+ *   2026-12-26 — The composing account is read once, before the first app: every package of the set and
+ *     the bundle are stored only while it stands, 410 ACCOUNT_GONE (security review portion 60).
  *   v1.2.2 — 2026-12-07 — The note names the apps' "descriptions for AIs", not the project's own name.
  *   v1.2.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
@@ -47,6 +49,7 @@ import { checkAppConfigValues, type AppConfigSchema } from '../../app/config.js'
 import { parseInstallBundle, BUNDLE_SPEC } from '../../install/set-spec.js';
 import type { AppWorkspaceDeclaration } from '../../app/workspaces.js';
 import { appDisplayName } from '../../app/app-ref.js';
+import { accountsNow } from '../../account/late-write.js';
 
 export interface ComposeSetInput {
     /** The set's package name; with the owner it forms the bundle's group id. */
@@ -121,8 +124,9 @@ function canonical(v: unknown): string {
 const NOT_CARRIED = ['screenshots', 'app tools', 'descriptions for AIs', 'data maps', 'saved layouts'];
 
 /** Compose a set, or with `dryRun` say what it would be. Authorisation happened before this call. */
-export async function composeSet(deps: PackageComposeDeps, caller: PackageComposeCaller, input: ComposeSetInput): Promise<ComposeSetResult> {
+export async function composeSet(deps: PackageComposeDeps, who: PackageComposeCaller, input: ComposeSetInput): Promise<ComposeSetResult> {
     const { storage, config } = deps;
+    const caller = { ...who, accounts: who.accounts ?? await accountsNow(storage, who.owner) };
     const fail = (status: number, code: string, message: string): ComposeSetResult => ({ ok: false, status, code, message });
     if (typeof input.name !== 'string' || !input.name.trim()) return fail(400, 'INVALID_INPUT', 'name is the set\'s package name.');
     if (!Array.isArray(input.apps) || input.apps.length === 0) return fail(400, 'INVALID_INPUT', 'apps lists the filenames of your apps the set contains.');

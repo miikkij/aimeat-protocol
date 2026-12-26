@@ -12,6 +12,8 @@
  *            ensureAppSubdomain — the app's own label, created on first use.
  * @usage import { ensureAppSubdomain, SUBDOMAIN_RE } from './names.js';
  * @version-history
+ *   v1.1.3 — 2026-12-26 — A released label that another app took meanwhile is not answered as the first app's
+ *     address (security review portion 60).
  *   v1.1.2 — 2026-12-25 — A held label the sweep released while its app came back is not answered as the
  *     app's address: the app gets a label that exists (security review portion 60).
  *   v1.1.1 — 2026-12-22 — An app published again takes the mark off the operator's redirects that lead to
@@ -79,9 +81,13 @@ export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig,
   // owner published the same app again, so it is no longer held.
   // An operator's redirect that leads to it leads to an app again (./app-redirects.ts).
   const back = forTarget.filter(s => s.heldSince);
-  // A label the sweep released since the read above is no longer there; it is free, and made again below.
+  // A label the sweep released since the read above is no longer there; it is free, and made again below. One
+  // that another app took after the release is that app's, and the create below finds it taken.
   const released = new Set<string>();
-  for (const s of back) if (!(await storage.updateSubdomainSite(s.subdomain, { heldSince: null }))) released.add(s.subdomain);
+  for (const s of back) {
+    const now = await storage.updateSubdomainSite(s.subdomain, { heldSince: null });
+    if (now?.kind !== 'app' || now.target !== target) released.add(s.subdomain);
+  }
   forTarget = forTarget.filter(s => !released.has(s.subdomain));
   if (back.length) await clearRedirectMarks(storage, redirectsTo(sites, new Set(back.map(s => s.subdomain)), config));
   // A forward held with the app when it was deleted (holdForwardsTo there) is one more address of the

@@ -23,6 +23,8 @@
  *   const out = await createPackageGroup(..., { ..., visibility: gate.visibility });
  *   const asked = gate.requester ? await filePackageAsks(ctx, owner, gate.requester, [groupId], gate.from) : {};
  * @version-history
+ *   2026-12-26 — composeWithPublishGate reads the composing account before its own lookup of the group
+ *     (services/account/late-write.ts; security review portion 60).
  *   v1.1.0 — 2026-10-18 — On a node that shows its content to signed-in accounts only, a group raised
  *     to public is stored at 'members' and the answer carries PUBLIC_IS_SIGNED_IN_HERE
  *     (packageGateWarnings; services/closed-node-level.ts, plan V1.6).
@@ -33,6 +35,7 @@ import { isRaiseToPublic } from '../../publish-gate.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../../closed-node-level.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../../publish-requests/store.js';
+import { accountsNow } from '../../account/late-write.js';
 import {
   composePackageFromApps,
   type PackageComposeCaller, type PackageComposeDeps, type PackageComposeInput, type PackageComposeResult,
@@ -118,10 +121,11 @@ const refusalOf = (g: Extract<PackageGate, { kind: 'refused' }>): Refusal => ({ 
 export async function composeWithPublishGate(
   deps: PackageComposeDeps, caller: CallerContext, app: string | undefined, who: PackageComposeCaller, input: PackageComposeInput,
 ): Promise<Refusal | (Extract<PackageComposeResult, { ok: true }> & { asked: PackageAsked })> {
+  const accounts = who.accounts ?? await accountsNow(deps.storage, who.owner);
   const exists = typeof input.name === 'string' && (await deps.storage.listVersions(`${input.name}::${who.owner}`, 1, 0)).total > 0;
   const gate = exists ? null : packagePublishGate(deps, caller, app, input.visibility, undefined);
   if (gate?.kind === 'refused') return refusalOf(gate);
-  const out = await composePackageFromApps(deps, who, gate ? { ...input, visibility: gate.visibility as string | undefined } : input);
+  const out = await composePackageFromApps(deps, { ...who, accounts }, gate ? { ...input, visibility: gate.visibility as string | undefined } : input);
   if (!out.ok) return out;
   const asked = gate?.requester && !out.newVersion
     ? await filePackageAsks(deps, who.owner, gate.requester, [out.package.packageGroupId], gate.from)

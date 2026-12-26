@@ -16,7 +16,9 @@ import { ERASED_PARTY_PREFIX } from '../../../erased-party.js';
 /**
  * Put the pseudonym in place of the name, on evidence only: the row's author identity, or the author of
  * the listing's package, is the pseudonym already. A column of a listing changes only while it still
- * names the author the listing was published under. Writes only such rows.
+ * names the author the listing was published under. A person who holds the released name now keeps their
+ * own: a group in which a version still has the name as its author is not touched, and an approval given
+ * while an account of that name stood is that account's. Writes only such rows.
  */
 export function nameErasedInGallery(db: Database.Database): void {
   const erased = (column: string): string => `substr(${column}, 1, ${ERASED_PARTY_PREFIX.length}) = '${ERASED_PARTY_PREFIX}'`;
@@ -24,8 +26,10 @@ export function nameErasedInGallery(db: Database.Database): void {
     db.exec(`UPDATE ${table} SET authorName = authorGhii WHERE ${erased('authorGhii')} AND NOT ${erased('authorName')}`);
   }
   const author = `(SELECT min(p.author) FROM packages p WHERE p.packageGroupId = template_listings.packageGroupId AND ${erased('p.author')})`;
-  const named = (column: string): string =>
-    `${column} = CASE WHEN ${column} = packageAuthor OR instr(${column}, packageAuthor || '@') = 1 THEN ${author} ELSE ${column} END`;
-  db.exec(`UPDATE template_listings SET packageAuthor = ${author}, ${['publishedBy', 'publishedByGhii', 'proposedBy', 'reviewedBy'].map(named).join(', ')}
-    WHERE NOT ${erased('packageAuthor')} AND ${author} IS NOT NULL`);
+  const named = (column: string, and = ''): string =>
+    `${column} = CASE WHEN (${column} = packageAuthor OR instr(${column}, packageAuthor || '@') = 1)${and} THEN ${author} ELSE ${column} END`;
+  const noReviewerThen = ' AND NOT EXISTS (SELECT 1 FROM owners o WHERE o.name = packageAuthor AND o.createdAt <= reviewedAt)';
+  db.exec(`UPDATE template_listings SET packageAuthor = ${author}, ${['publishedBy', 'publishedByGhii', 'proposedBy'].map(c => named(c)).join(', ')}, ${named('reviewedBy', noReviewerThen)}
+    WHERE NOT ${erased('packageAuthor')} AND ${author} IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM packages own WHERE own.packageGroupId = template_listings.packageGroupId AND own.author = template_listings.packageAuthor)`);
 }

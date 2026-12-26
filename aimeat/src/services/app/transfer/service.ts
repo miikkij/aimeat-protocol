@@ -25,6 +25,9 @@
  *   previewTransfer · moveApp · moveOvertaken · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-26 — An accept moves the app only while both accounts stand: 410 ACCOUNT_GONE when the recipient's
+ *     was erased meanwhile, OFFER_STALE when the giver's was. What the accept changes beside the move is in the
+ *     move's transaction. An app being deleted is answered OFFER_STALE (security review portion 60).
  *   2026-12-25 — An app the recipient stored while they accepted is answered FILENAME_TAKEN, with nothing
  *     moved and the offer kept; the custody account's likewise ends the hand-on (security review portion
  *     60, F-f324b0eba6).
@@ -57,6 +60,10 @@ import type { Storage, OwnerRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
+import { logger } from '../../../utils/logger.js';
+import { accountsNow, AccountGoneError } from '../../account/late-write.js';
+import { accountMark, isSameAccount } from '../../account/mark.js';
+import { inSavepoint } from '../../tolerant-step.js';
 import { activeOperators, chooseCustodyAccount } from '../../operators.js';
 import { recordAppAudit } from '../audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';
@@ -75,6 +82,7 @@ import {
 } from './offers.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
+type Moved = Awaited<ReturnType<typeof runTransferSteps>>;
 export type TransferRefusal = { ok: false; status: number; code: string; message: string };
 
 const refuse = (status: number, code: string, message: string): TransferRefusal => ({ ok: false, status, code, message });
@@ -193,7 +201,7 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
   const changed = !!open && open.to.ownerGhii === offer.to.ownerGhii;
   if (changed) offer.revision = (open!.revision ?? 1) + 1;
   await writeOffer(storage, offer);
-  await sendTransferNotice(storage, rcpt.ghii, changed ? 'offer_changed' : 'offered', { from: app.ownerName, app: app.filename, date: offer.expiresAt });
+  await sendTransferNotice(storage, rcpt.ghii, changed ? 'offer_changed' : 'offered', { from: app.ownerName, app: app.filename, date: offer.expiresAt }, offer.offeredAt);
   return { ok: true as const, offer: offerView(offer) };
 }
 
@@ -213,7 +221,7 @@ export async function declineTransfer(deps: Deps, ask: { caller: CallerContext; 
   const offer = await readOffer(deps.storage, ask.appId);
   if (!offer || !actsAs(ask.caller, offer.to.ownerGhii)) return refuse(404, 'NOT_FOUND', 'You have no open offer of this app.');
   await removeOffer(deps.storage, offer.appId);
-  await sendTransferNotice(deps.storage, offer.from.ownerGhii, 'declined', { to: offer.to.ownerName, app: offer.filename });
+  await sendTransferNotice(deps.storage, offer.from.ownerGhii, 'declined', { to: offer.to.ownerName, app: offer.filename }, offer.offeredAt);
   return { ok: true as const, declined: true };
 }
 
@@ -227,40 +235,62 @@ export const moveOvertaken = (err: unknown): err is AppNameTakenError | AppGoneE
 /**
  * Run the move of one app to `to`: the steps and the audit entry. `keepGrants` moves the grants with
  * an organism's app that stays in the organism (steps.ts). Throws, with nothing moved, when the app
- * itself could not be moved; moveOvertaken tells the two answers a caller has for that.
+ * itself could not be moved; moveOvertaken tells the two answers a caller has for that. `within` runs the
+ * move inside the caller's own work of the same transaction, such as a hold on the accounts, which is
+ * taken before the app's locks. An account erasure holds its account already and passes none.
  */
 export async function moveApp(
   deps: Deps, app: AppIdentityRow, to: { ownerGhii: string; ownerName: string }, choices: AppTransferChoices, by: string,
-  opts: { keepGrants?: boolean; formerErased?: boolean } = {},
-) {
+  opts: { keepGrants?: boolean; formerErased?: boolean; within?: (move: () => Promise<Moved>) => Promise<Moved> } = {},
+): Promise<Moved> {
   const { storage, config } = deps;
   const listed = await storage.listApps({ ownerGaii: app.ownerGhii, viewerGhii: app.ownerGhii, limit: 1000 });
   const remaining = listed.apps.map(a => a.filename).filter(f => f !== app.filename);
   const from = { ownerGhii: app.ownerGhii, ownerName: app.ownerName };
-  const result = await storage.transaction(() => runTransferSteps({
-    storage, config, from, to, filename: app.filename, stableId: app.appId, choices, by, nodeId: config.nodeId,
-    fromRef: `${from.ownerName}/${app.filename}`, toRef: `${to.ownerName}/${app.filename}`, remaining,
-    ...(opts.keepGrants ? { keepGrants: true } : {}), ...(opts.formerErased ? { formerErased: true } : {}),
-  }));
+  const move = async (): Promise<Moved> => {
+    const moved = await runTransferSteps({
+      storage, config, from, to, filename: app.filename, stableId: app.appId, choices, by, nodeId: config.nodeId,
+      fromRef: `${from.ownerName}/${app.filename}`, toRef: `${to.ownerName}/${app.filename}`, remaining,
+      ...(opts.keepGrants ? { keepGrants: true } : {}), ...(opts.formerErased ? { formerErased: true } : {}),
+    });
+    await auditInMove(storage, {
+      ownerGhii: to.ownerGhii, filename: app.filename, by, action: 'app.transferred',
+      detail: { app_id: app.appId, from: from.ownerName, to: to.ownerName, failed: moved.failed.join(',') || null },
+    });
+    return moved;
+  };
+  const result = await storage.transaction(() => (opts.within ? opts.within(move) : move()));
   // Its own domains were moved or removed: the served addresses are read again, here and in the node's
   // other processes, now that the move is committed (F-bf85bf7c4b).
   if (result.done['own domains']) await domainsChanged({ storage, config });
-  await recordAppAudit(storage, {
-    ownerGhii: to.ownerGhii, filename: app.filename, by, action: 'app.transferred',
-    detail: { app_id: app.appId, from: from.ownerName, to: to.ownerName, failed: result.failed.join(',') || null },
-  });
   return result;
+}
+
+/**
+ * An audit entry in the move's own transaction, so none is written for a new owner whose account is erased
+ * right after the move. In a savepoint: recordAppAudit swallows its failure, which would otherwise leave
+ * the whole move marked failed on PostgreSQL. The move stands without the entry, as before.
+ */
+async function auditInMove(storage: Storage, entry: Parameters<typeof recordAppAudit>[1]): Promise<void> {
+  await inSavepoint(storage, () => recordAppAudit(storage, entry))
+    .catch((err: unknown) => logger.error('app transfer: an audit entry was not written; the move stands', { filename: entry.filename, action: entry.action, error: String(err) }));
 }
 
 /**
  * Accept the offer of one app. `offeredAt` names the offer the recipient read (its `offered_at`): when the
  * owner changed the offer since, the accept is refused OFFER_CHANGED and nothing moves (F-fdcc8dfd91).
  * Without it, the offer is taken only while it was never changed, as an accept was taken before.
+ *
+ * The app moves only while both accounts are the ones they were at the start (services/account/late-write.ts):
+ * a recipient erased meanwhile is answered 410 ACCOUNT_GONE, by the throw, and a giver erased meanwhile
+ * OFFER_STALE, because their erasure decided where the app goes.
  */
 export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; appId: string; offeredAt?: unknown }) {
   const { storage } = deps;
   const offer = await readOffer(storage, ask.appId);
   if (!offer || !actsAs(ask.caller, offer.to.ownerGhii)) return refuse(404, 'NOT_FOUND', 'You have no open offer of this app.');
+  const accounts = await accountsNow(storage, offer.to.ownerGhii, [offer.from.ownerGhii]);
+  const recipient = await accountMark(storage, offer.to.ownerGhii);
   const named = typeof ask.offeredAt === 'string' && ask.offeredAt ? ask.offeredAt : undefined;
   if (named ? named !== offer.offeredAt : (offer.revision ?? 1) > 1) {
     return refuse(409, 'OFFER_CHANGED', `The owner changed this offer after ${named ? 'the one you read' : 'it was first made'}. Read it again (preview or list) and accept with its offered_at, ${offer.offeredAt}, if you still want it.`);
@@ -280,27 +310,36 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
       return refuse(409, 'OFFER_STALE', 'The app left the organism, or you are no longer its member, after the offer; so the offer is withdrawn.');
     }
   }
-  let result: Awaited<ReturnType<typeof moveApp>>;
+  // What the accept changes beside the move is in the same transaction: written after it, it could undo what
+  // the new owner's erasure decided about the app, or name the erased account.
+  const accepted = async (move: () => Promise<Moved>): Promise<Moved> => {
+    const moved = await move();
+    if (app.custody) await storage.setAppCustody(app.appId, null);
+    // An organism's app given out of the organism is unbound; its grants were revoked by the move.
+    if (app.organismId && !offer.keepOrganism) {
+      await storage.setAppOrganism(app.appId, null);
+      await removeSettings(storage, app.appId);
+      await auditInMove(storage, {
+        ownerGhii: offer.to.ownerGhii, filename: app.filename, by: ask.caller.principal, action: 'app.organism_unbound', detail: { organism: app.organismId, moved_out: true },
+      });
+    }
+    await removeOffer(storage, app.appId);
+    return moved;
+  };
+  let result: Moved;
   try {
-    result = await moveApp(deps, app, offer.to, offer.choices, ask.caller.principal, { keepGrants: !!offer.keepOrganism });
+    result = await moveApp(deps, app, offer.to, offer.choices, ask.caller.principal, {
+      keepGrants: !!offer.keepOrganism, within: move => accounts.write(() => accepted(move)),
+    });
   } catch (err) {
-    if (!moveOvertaken(err)) throw err;
-    // The app is still the offerer's: the name is taken, and the offer waits. It is not: another accept of
-    // the same offer took it, or it was deleted.
-    if ((await storage.getAppIdentity(app.appId))?.ownerGhii === offer.from.ownerGhii) return taken();
+    const giverGone = err instanceof AccountGoneError && await isSameAccount(storage, offer.to.ownerGhii, recipient);
+    if (!giverGone && !moveOvertaken(err)) throw err;
+    // The name is taken and the app is still the offerer's: the offer waits. Otherwise another accept of the
+    // same offer took the app, it was deleted or is being deleted, or its owner's account is gone.
+    if (err instanceof AppNameTakenError && (await storage.getAppIdentity(app.appId))?.ownerGhii === offer.from.ownerGhii) return taken();
     return refuse(409, 'OFFER_STALE', 'The app changed hands or went away while you accepted, so this accept moved nothing.');
   }
-  if (app.custody) await storage.setAppCustody(app.appId, null);
-  // An organism's app given out of the organism is unbound; its grants were revoked by the move.
-  if (app.organismId && !offer.keepOrganism) {
-    await storage.setAppOrganism(app.appId, null);
-    await removeSettings(storage, app.appId);
-    await recordAppAudit(storage, {
-      ownerGhii: offer.to.ownerGhii, filename: app.filename, by: ask.caller.principal, action: 'app.organism_unbound', detail: { organism: app.organismId, moved_out: true },
-    });
-  }
-  await removeOffer(storage, app.appId);
-  await sendTransferNotice(storage, offer.from.ownerGhii, 'accepted', { to: offer.to.ownerName, app: app.filename });
+  await sendTransferNotice(storage, offer.from.ownerGhii, 'accepted', { to: offer.to.ownerName, app: app.filename }, offer.offeredAt);
   return { ok: true as const, app_id: app.appId, app: `${offer.to.ownerName}/${app.filename}`, moved: result.done, failed: result.failed };
 }
 

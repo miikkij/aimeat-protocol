@@ -17,6 +17,8 @@
  *   const accounts = await paymentAccounts(storage, [sellerGhii, buyerGhii]);   // before the collect
  *   await accounts.write([sellerGhii, buyerGhii], () => storeTheSale());        // throws AccountGoneError
  * @version-history
+ *   2026-12-26 — writeForSeller also writes the buyer's line of a pacing that came back; no code change
+ *     (security review portion 60).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 58).
  */
 import type { Storage } from '../storage/interface.js';
@@ -40,7 +42,8 @@ export interface PaymentAccounts {
   claim<T>(identities: readonly string[], store: () => Promise<T>): Promise<T | 'gone'>;
   /**
    * Store a record of the seller's that names the buyer. `store` gets the name to write. Null, and nothing
-   * stored, when the seller's account is gone.
+   * stored, when the seller's account is gone. The buyer's own ledger line that names the seller is the same
+   * rule with the two changed over (services/metered/settlement.ts).
    */
   writeForSeller<T>(sellerGhii: string, buyer: string, store: (buyerName: string) => Promise<T>): Promise<T | null>;
   /** For notify(): a notice reaches only the account that was here when the payment started. */

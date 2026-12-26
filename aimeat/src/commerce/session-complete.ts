@@ -26,6 +26,8 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   2026-12-26 — The pacing goes back through PacingCharge.reverse alone, which asks both accounts, so an
+ *     erased seller is not named in the buyer's ledger (security review portion 60).
  *   2026-12-25 — An erasure during a delivery in part: the pacing is written only while both accounts stand,
  *     and what is owed back names both parts of the payment (security review portion 58, change-prover).
  *   2026-12-25 — The account of the seller or the buyer erased during the completion: the payment goes back, or
@@ -303,18 +305,8 @@ async function completeSessionInner(
       : new CommerceError('INSUFFICIENT_MORSELS', 402, insufficientMorselsMessage(config, session.pacingMorsels ?? 0)));
   }
   let paced: PacingCharge | null = first;
-  /**
-   * Give the pacing back, when there is one: what was delivered in part may have none (below). A buyer whose
-   * account was erased meanwhile has no balance, and gets no ledger row under the name.
-   */
-  const unpace = async (): Promise<void> => {
-    try {
-      await paced?.reverse(work => accounts.write([session.buyerGhii], work));
-    } catch (err) {
-      if (!(err instanceof AccountGoneError)) throw err;
-      logger.info('[commerce] the pacing of a checkout was not given back: the buyer\'s account was erased', { session: session.id });
-    }
-  };
+  /** Give the pacing back, when there is one: what was delivered in part may have none (below). */
+  const unpace = async (): Promise<void> => { await paced?.reverse(); };
   let collected: Omit<Collected, 'handler'> & { handler: PaymentHandler | null };
   try {
     collected = handler

@@ -41,6 +41,8 @@
  *   const out = await composePackageFromApps({ storage, config }, caller, { name, apps });
  * @version-history
  *   2026-12-25 — A cortex name several accounts hold is its first holder's (component/address.ts).
+ *   2026-12-26 — The composing account is read before the apps are, and the package is stored only while
+ *     it stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   v1.8.3 — 2026-12-07 — The note names the apps' descriptions for AIs, not the project's own name.
  *   v1.8.2 — 2026-11-21 — A shipped cortex is known by the `system@` prefix (utils/node-seed-lock.ts):
  *     one stored under an earlier node id travelled in the package and was named as another account's.
@@ -87,6 +89,7 @@ import { appToolsKey } from '../../../models/app-tool-schemas.js';
 import { toolsForPackage } from '../install/package-app-tools.js';
 import { appDataMapId } from '../../app/app-ref.js';
 import { isNodeSeedLock } from '../../../utils/node-seed-lock.js';
+import { accountsNow, type AccountsNow } from '../../account/late-write.js';
 
 /** What the installing node must already have, because this package deliberately does not carry it. */
 export interface ComposeExpectations {
@@ -110,6 +113,8 @@ export interface PackageComposeDeps {
 export interface PackageComposeCaller {
     owner: string;
     ownerGhii: string;
+    /** The owner's account, read by a caller that did other work first (the publish gate, a set). Absent: read when the compose starts. */
+    accounts?: AccountsNow;
 }
 
 export interface PackageComposeInput {
@@ -436,6 +441,7 @@ export async function composePackageFromApps(
     input: PackageComposeInput,
 ): Promise<PackageComposeResult> {
     const { storage, config } = deps;
+    const accounts = caller.accounts ?? await accountsNow(storage, caller.owner);
     const plan = await planComposeFromApps(deps, caller, input);
     if (!plan.ok) return plan;
     const { components, appComponents, expects, notes } = plan;
@@ -446,12 +452,12 @@ export async function composePackageFromApps(
     const exists = (await storage.listVersions(groupId, 1, 0)).total > 0;
 
     const written: PackageWriteResult = exists
-        ? await addPackageVersion({ storage, config }, { owner: caller.owner }, {
+        ? await addPackageVersion({ storage, config }, { owner: caller.owner, accounts }, {
             groupId, components, changelog, manifest, status: input.status ?? 'published',
         })
         : await createPackageGroup(
             { storage, config },
-            { owner: caller.owner },
+            { owner: caller.owner, accounts },
             {
                 name: input.name,
                 components,

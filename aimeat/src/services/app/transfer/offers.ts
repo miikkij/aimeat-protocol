@@ -10,9 +10,12 @@
  *   AN EXPIRED OFFER IS NO OFFER. A read past `expiresAt` answers null and removes the record, so an
  *   offer nobody answered never moves an app weeks later.
  * @structure AppTransferChoices · AppTransferOffer · sameTerms · TRANSFER_DOMAIN_CHOICES · TRANSFER_OPENING_CHOICES ·
- *   TRANSFER_FORMER_OWNER_CHOICES · readOffer · writeOffer · removeOffer · listOffersTo · listOffersFrom
+ *   TRANSFER_FORMER_OWNER_CHOICES · readOffer · writeOffer · removeOffer · removeOffersOf · listOffersTo · listOffersFrom
  * @usage const offer = await readOffer(storage, appId);
  * @version-history
+ *   2026-12-26 — An offer is open only for the account it was made to: one made before the account that holds
+ *     the recipient's name now is removed when it is read, and removeOffersOf removes the offers that name an
+ *     erased account (security review portion 60).
  *   2026-12-17 — `revision` counts the changes of an open offer to the same recipient, and sameTerms says
  *     whether two offers read the same (F-fdcc8dfd91, F-fec0967db1). listOffersTo and listOffersFrom read
  *     the offers that name the account and cap after that filter; they read the first 500 offers of the
@@ -21,6 +24,7 @@
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
+import { madeAfter, recordIssuedAt } from '../../../auth/credential-age.js';
 
 const NS = 'app-transfer';
 const PREFIX = 'apptransfer.';
@@ -84,11 +88,19 @@ function asOffer(rec: MemoryRecord | null): AppTransferOffer | null {
   return v && typeof v === 'object' && typeof v.appId === 'string' ? v : null;
 }
 
-/** The open offer of one app, or null; an expired one is removed and answers null. */
+/**
+ * Was the offer made to an earlier account of the recipient's name? An erasure releases the name, and an
+ * app is given to a person, so the next holder of the name neither reads nor accepts the offer.
+ */
+async function madeToAnother(storage: Storage, offer: AppTransferOffer): Promise<boolean> {
+  return madeAfter((await storage.getOwner(offer.to.ownerName))?.createdAt, recordIssuedAt(offer.offeredAt));
+}
+
+/** The open offer of one app, or null; an expired one, or one made to an earlier account, is removed and answers null. */
 export async function readOffer(storage: Storage, appId: string, now = Date.now()): Promise<AppTransferOffer | null> {
   const offer = asOffer(await storage.getMemory(NS, keyOf(appId)));
   if (!offer) return null;
-  if (Date.parse(offer.expiresAt) <= now) {
+  if (Date.parse(offer.expiresAt) <= now || await madeToAnother(storage, offer)) {
     await removeOffer(storage, appId);
     return null;
   }
@@ -110,10 +122,26 @@ export async function removeOffer(storage: Storage, appId: string): Promise<void
 }
 
 /**
+ * Remove every offer made to or by an account that is being erased. The offers of its apps that go on are
+ * the new holder's own, so they stay.
+ */
+export async function removeOffersOf(storage: Storage, ownerGhii: string): Promise<number> {
+  const rows = await storage.listAllMemoryByKeyShape(PREFIX, '', { valueContains: ownerGhii });
+  let removed = 0;
+  for (const r of rows) {
+    const offer = r.ownerGaii === NS ? asOffer(r) : null;
+    if (!offer || (offer.to.ownerGhii !== ownerGhii && offer.from.ownerGhii !== ownerGhii)) continue;
+    await removeOffer(storage, offer.appId);
+    removed++;
+  }
+  return removed;
+}
+
+/**
  * The open offers that name one account, read by that account: the records whose value holds its GHII
  * (a coarse filter in storage that may select a namesake's too, never fewer), then `side` decides. The
  * cap is applied after the filter, so the offers of other accounts never push this account's out of
- * its own list (F-8d38de4177). An expired offer is removed on the way, as readOffer removes it.
+ * its own list (F-8d38de4177). An offer that readOffer removes is removed on the way.
  */
 async function offersNaming(storage: Storage, ownerGhii: string, side: (o: AppTransferOffer) => boolean, now: number): Promise<AppTransferOffer[]> {
   const rows = await storage.listAllMemoryByKeyShape(PREFIX, '', { valueContains: ownerGhii });
@@ -122,7 +150,7 @@ async function offersNaming(storage: Storage, ownerGhii: string, side: (o: AppTr
     if (r.ownerGaii !== NS) continue;
     const offer = asOffer(r);
     if (!offer || !side(offer)) continue;
-    if (Date.parse(offer.expiresAt) <= now) { await removeOffer(storage, offer.appId); continue; }
+    if (Date.parse(offer.expiresAt) <= now || await madeToAnother(storage, offer)) { await removeOffer(storage, offer.appId); continue; }
     out.push(offer);
     if (out.length >= LIST_CAP) break;
   }

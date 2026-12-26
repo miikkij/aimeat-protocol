@@ -12,6 +12,8 @@
  *   aimeat_organism_agent_detach.
  * @usage registerOrganismNameInviteTools(mcp, storage, config, getOwnerName, agentGaii, emitResourceUpdated);
  * @version-history
+ *   2026-12-26 — An invitation or a direct add of a person whose account is erased meanwhile answers with
+ *     the code ACCOUNT_GONE, as REST does (mcp/tool-fault.ts; security review portion 60).
  *   2026-12-25 — aimeat_organism_invitation_respond: the person's agent with organism:write accepts for
  *     them (acceptNameInvitationAs; security review, item E2.7).
  *   2026-12-22 — An edit of a waiting invitation makes the admin who edits its sender, and an accept
@@ -56,6 +58,7 @@ import { removeOrganismMember, MemberRemoveError } from '../services/organism/me
 import { attachOrganismAgent, detachOrganismAgent, AgentListError } from '../services/organism-agents/attach.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
+import { withCaughtError } from './tool-fault.js';
 import { isOwnerPrincipal } from '../auth/account-security.js';
 import type { CallerContext } from '../services/caller-context.js';
 
@@ -79,8 +82,12 @@ export function registerOrganismNameInviteTools(
         if (gate.ok) return { organism: gate.organism, ownerName };
         return { err: gate.code === 'NOT_FOUND' ? 'Organism not found' : 'Only the creator or an admin can manage members and invitations' };
     };
-    const invitationErrText = (e: unknown): string =>
-        e instanceof InvitationError ? e.message : ((e as Error)?.message || 'Invitation operation failed');
+    /** A refusal keeps its sentence; any other error is judged in tool-fault.ts (ACCOUNT_GONE keeps its code). */
+    const invitationFail = (e: unknown) => {
+        const text = (e as Error)?.message || 'Invitation operation failed';
+        const result = { content: [{ type: 'text' as const, text }], isError: true };
+        return e instanceof InvitationError ? result : withCaughtError(result, e);
+    };
 
     // ── Tool: aimeat_organism_invite ──
     // Mirrors POST /v1/organisms/:id/invitations — shared core in services/invitations.ts. Carries
@@ -101,7 +108,7 @@ export function registerOrganismNameInviteTools(
                 });
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'invited', organism_id, invitee: membership.ghii, role: membership.role, workspaces: membership.invitedWorkspaces ?? [] }) }] };
             } catch (e) {
-                return { content: [{ type: 'text' as const, text: invitationErrText(e) }], isError: true };
+                return invitationFail(e);
             }
         },
     );
@@ -125,7 +132,7 @@ export function registerOrganismNameInviteTools(
                 });
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'added', organism_id, member: membership.ghii, role: membership.role, workspaces: grantedWorkspaces }) }] };
             } catch (e) {
-                return { content: [{ type: 'text' as const, text: invitationErrText(e) }], isError: true };
+                return invitationFail(e);
             }
         },
     );
@@ -264,7 +271,7 @@ export function registerOrganismNameInviteTools(
                 });
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'updated', organism_id, invitee: membership.ghii, role: membership.role, workspaces: membership.invitedWorkspaces ?? [] }) }] };
             } catch (e) {
-                return { content: [{ type: 'text' as const, text: invitationErrText(e) }], isError: true };
+                return invitationFail(e);
             }
         },
     );
@@ -287,7 +294,7 @@ export function registerOrganismNameInviteTools(
                 });
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'cancelled', organism_id, invitee }) }] };
             } catch (e) {
-                return { content: [{ type: 'text' as const, text: invitationErrText(e) }], isError: true };
+                return invitationFail(e);
             }
         },
     );
@@ -336,7 +343,7 @@ export function registerOrganismNameInviteTools(
                 try {
                     await declineNameInvitation(storage, config, { organismId: organism_id, inviteeOwner: ownerName });
                 } catch (e) {
-                    return { content: [{ type: 'text' as const, text: invitationErrText(e) }], isError: true };
+                    return invitationFail(e);
                 }
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'declined', organism_id }) }] };
             }

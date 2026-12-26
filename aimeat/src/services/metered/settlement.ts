@@ -27,7 +27,9 @@
  *   contract from opposite ends: the door calls one of them, never both.
  * @structure settleMeteredCharge · resolvePacingToll · chargePacing · SettlementResult · BeneficiaryAccrual
  * @version-history
- *   2026-12-25 — PacingCharge.reverse takes the hold its writes run in (security review portion 58).
+ *   2026-12-26 — PacingCharge.reverse gives back only to the payer's own account, names a provider whose
+ *     account was erased by a pseudonym, and takes nothing from the next holder of that name. It reads
+ *     both accounts itself, so it takes no hold any more (security review portion 60).
  *   2026-12-23 — The shares of a call name their payment and say whether the rail moved money (security
  *     review portion 43, F-52cac75f0b).
  *   2026-12-22 — The call is counted on the contract before the money moves (`reservation`), so a meter that
@@ -65,6 +67,7 @@ import { commitSpend, refundSpend, type MeteredEntitlement, type PricingSpec, ty
 import type { DynamicDesignation, SplitResult } from '../../commerce/beneficiary-split.js';
 import { reverseAccrual } from '../../commerce/beneficiary-book.js';
 import { settlePurchase } from '../../commerce/settle-purchase.js';
+import { paymentAccounts } from '../../commerce/payment-accounts.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { memberMoneyRefusal, noteMemberMoney, unnoteMemberMoney } from '../federation/member-act/money.js';
@@ -116,10 +119,11 @@ export interface PacingCharge {
   providerEarned: number;
   trackingCode: string;
   /**
-   * Give it all back (the use failed after the charge). Safe to call once. `held` runs the writes in place of
-   * a plain transaction, for a caller that writes only while the payer's account stands.
+   * Give it all back (the use failed after the charge). Safe to call once. An account erased since the
+   * charge gets nothing written under its name: a payer's has no balance to give back to, and a
+   * provider's is named by a pseudonym in the payer's row.
    */
-  reverse: (held?: (work: () => Promise<void>) => Promise<void>) => Promise<void>;
+  reverse: () => Promise<void>;
 }
 
 /** A pacing charge as a receipt shows it: the same fields, without the reverse function. */
@@ -166,6 +170,8 @@ export async function chargePacing(args: {
   const initiator = caller !== payerGhii ? caller : undefined;
   const trackingCode = `${granted ? 'pacing:granted' : 'pacing'}:${label}:${randomUUID().slice(0, 8)}`;
   const ts = new Date().toISOString();
+  // As they are at the charge, for a reversal after one of them was erased (below).
+  const accounts = await paymentAccounts(storage, [payerGhii, providerGhii]);
 
   let ok = false;
   await storage.transaction(async () => {
@@ -194,7 +200,7 @@ export async function chargePacing(args: {
   let reversed = false;
   return {
     morsels: amount, burned, fee, providerEarned, trackingCode,
-    reverse: async (held = work => storage.transaction(work)) => {
+    reverse: async () => {
       if (reversed) return;
       reversed = true;
       // The payer gets back what was taken back plus the burned part. A share the provider or the
@@ -202,15 +208,24 @@ export async function chargePacing(args: {
       // full amount regardless added morsels on every such reversal (secaudit2026oct22).
       let refunded = 0;
       let unrecovered = 0;
-      await held(async () => {
+      const giveBack = async (provider: string | null): Promise<true> => {
         unrecovered = 0;   // A hold may run this again after a lost deadlock.
-        if (providerEarned > 0 && !await storage.debitBalance(providerGhii!, providerEarned)) unrecovered += providerEarned;
+        // An erased provider's share went with the account; the name may be somebody else's by now.
+        if (providerEarned > 0 && (provider !== providerGhii || !await storage.debitBalance(providerGhii!, providerEarned))) unrecovered += providerEarned;
         if (fee > 0 && !await storage.debitBalance(operatorGhii!, fee)) unrecovered += fee;
         refunded = amount - unrecovered;
-        if (refunded <= 0) return;
+        if (refunded <= 0) return true;
         await storage.creditBalance(from, refunded);
-        await storage.addTransaction({ id: `pacing-refund-${randomUUID()}`, gaii: payerGhii, type: 'pacing_refund', amount: refunded, counterpartyGaii: providerGhii ?? undefined, trackingCode, initiatorGaii: initiator, timestamp: new Date().toISOString() });
-      });
+        await storage.addTransaction({ id: `pacing-refund-${randomUUID()}`, gaii: payerGhii, type: 'pacing_refund', amount: refunded, counterpartyGaii: provider ?? undefined, trackingCode, initiatorGaii: initiator, timestamp: new Date().toISOString() });
+        return true;
+      };
+      const given = providerGhii
+        ? await accounts.writeForSeller(payerGhii, providerGhii, giveBack)
+        : await accounts.claim([payerGhii], () => giveBack(null));
+      if (given !== true) {
+        logger.info('[metered-settlement] a pacing charge was not given back: the payer\'s account was erased', { trackingCode });
+        return;
+      }
       if (unrecovered > 0) {
         logger.warn(`[metered-settlement] a pacing reversal refunded ${refunded} of ${amount} morsels: ${unrecovered} were no longer held by the provider or the operator`, { label, trackingCode });
       }

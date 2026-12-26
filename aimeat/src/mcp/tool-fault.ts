@@ -23,7 +23,9 @@
  *   `Failed to …: ${err.message}`. Such a site wraps its result in withCaughtError(result, err), and
  *   this wrapper decides from the error itself: a database, system or programming error
  *   (isInternalException) is handled as a fault, as above; any other error's text was written for
- *   the caller and stays, with a warn line so the operator can still find it.
+ *   the caller and stays, with a warn line so the operator can still find it. When the error carries
+ *   a status and a code (ACCOUNT_GONE) that the tool's text does not name, the answer starts with the
+ *   code, as the same error does when it is thrown, and in place of a catch-all code of the tool.
  *
  *   POSITION. Inside the next-step wrapper (mcp/error-next-step.ts), so the fault answer also says
  *   what to do next; outside the usage wrapper (mcp/tool-usage-wrap.ts), so the usage row still
@@ -33,6 +35,8 @@
  *   const faulted = withToolFault(withErrorNextStep(noticed), { storage, config, principal });
  *   } catch (err) { return withCaughtError(fail(`Failed to publish app: ${(err as Error).message}`), err); }
  * @version-history
+ *   2026-12-26 — A caught error that carries a status and a code is answered with its code, so a tool that
+ *     catches everything names ACCOUNT_GONE as its REST route does (security review portion 60).
  *   2026-12-15 — isInternalException is no longer exported; nothing outside this file used it (coherence R16).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-16 — Initial (QA audit E1-01, D2-01, F5-02, E2-02, E5-01).
@@ -93,6 +97,13 @@ function authoredErrorOf(err: unknown): { code: string; message: string } | null
   return { code: typeof e.code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(e.code) ? e.code : 'REQUEST_ERROR', message: err.message };
 }
 
+/** The text a tool answered for a caught error, with the error's own code first when the text does not name it. */
+function withCodeOf(caught: unknown, text: string): string {
+  const code = authoredErrorOf(caught)?.code;
+  if (!code || code === 'REQUEST_ERROR' || text.includes(code)) return text;
+  return `${code}: ${text.replace(/^[A-Z][A-Z0-9_]+: /, '')}`;
+}
+
 function textOf(result: ToolResult): string {
   return (result.content ?? []).map((c) => c.text ?? '').join(' ');
 }
@@ -145,7 +156,7 @@ export function withToolFault(register: AnyFn, deps: ToolFaultDeps): AnyFn {
         });
         return {
           ...result,
-          content: (result.content ?? []).map((c) => (typeof c.text === 'string' ? { ...c, text: redactCredentialText(c.text) } : c)),
+          content: (result.content ?? []).map((c, i) => (typeof c.text === 'string' ? { ...c, text: redactCredentialText(i === 0 ? withCodeOf(caught, c.text) : c.text) } : c)),
         };
       }
 

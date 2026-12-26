@@ -40,6 +40,10 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-26 — The app's stable id is compared at the write too: a first publish from a draft that moved to
+ *     another owner meanwhile answers 409 APP_CHANGED. The provenance record is stored with the version, so a
+ *     refused publish leaves none, and a builder of another account is held like the owner (security review
+ *     portion 60).
  *   2026-12-25 — A version is stored only while the owner's account stands (services/account/late-write.ts):
  *     one erased while the publish ran answers 410 ACCOUNT_GONE (security review portion 60).
  *   2026-12-25 — A first publish reads the name again at the write: an app that arrived under it meanwhile (a
@@ -196,13 +200,13 @@ import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spe
 import { owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './owed-gate.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
+import type { Storage, AiProvenanceRecordRow, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
 import { appListingOf } from '../../storage/interface.js';
 import { emitAppVersion } from '../event-bus.js';
 import { isAnnounceable, postAppBoardAnnouncement, recordAppActivity } from './announce.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
-import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai/provenance.js';
 import { sanitizeDescriptions } from './publish-helpers.js';
 import { lintAppAiDisclosure, type AppAiLintResult } from './ai-posture.js';
 import { functionUseHints } from './function-use.js';
@@ -232,6 +236,7 @@ import { parseAppScopes } from '../protected-resource.js';
 import type { DataMap, DataMapStamp } from '../data-map/data-map-types.js';
 import { gridTrackFindings, lintAppHtmlForMobile } from '../../utils/app-mobile-lint.js';
 import { invalidateProtectionCache } from '../../utils/app-protect.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 import { ensureAppSubdomain } from '../subdomain/names.js';
 import { appSeoListable } from './seo.js';
@@ -300,6 +305,21 @@ export interface PublishAppResult {
 }
 
 /**
+ * Whether the name holds another app than when the publish started, by the stable id, which a move takes
+ * with the app; asked under the app's write lock. 'left': the app or draft it started from is gone from this
+ * owner. 'arrived': one that had another owner came under a name that was free. Null for a new app, also when
+ * its owner saved a draft of it meanwhile, and for a draft older than the stable ids that is still there.
+ */
+async function otherAppNow(
+  storage: Storage, a: { ownerGhii: string; filename: string; appIdAtStart: string | null; firstFromDraft: boolean },
+): Promise<'left' | 'arrived' | null> {
+  const now = (await storage.getAppIdentityByApp(a.ownerGhii, a.filename))?.appId ?? null;
+  if (a.appIdAtStart) return now === a.appIdAtStart ? null : 'left';
+  if (now) return (await storage.listAppFormerNames(now)).length ? 'arrived' : null;
+  return a.firstFromDraft && !(await storage.getAppDraft(a.ownerGhii, a.filename)) ? 'left' : null;
+}
+
+/**
  * Publish or update one app version.
  *
  * The order below is load-bearing in two places. The quota is checked before anything is written,
@@ -323,6 +343,10 @@ export async function publishApp(
 ): Promise<PublishAppResult | PublishAppRefusal | PublishAppWouldPass> {
   const { ownerName, ownerGhii, callerGaii, filename, mimeType, requested } = input;
   const accounts = input.accounts ?? await accountsNow(storage, ownerGhii);
+  // The provenance record belongs to the account behind the caller, which can be a builder's.
+  const writer = await accountsNow(storage, null, [ownerGhiiOf(callerGaii)]);
+  // Which app has the name now: compared at the write, because a draft with no version has nothing else to tell it by.
+  const appIdAtStart = (await storage.getAppIdentityByApp(ownerGhii, filename))?.appId ?? null;
 
   // A SERVED COPY IS STORED AS ITS SOURCE (the developer's decision, 2026-09-13). The node's own
   // serve marks are taken out here, before anything reads the bytes, so the artifact check, the AI
@@ -655,7 +679,9 @@ export async function publishApp(
   // that declared nothing is stamped by the node — silence from a non-human principal must not read
   // as "a human wrote it" — while an owner publishing through their own token is never stamped. Per
   // version, because each publish is different content, and the record becomes anonymously
-  // resolvable exactly while this app is actually public.
+  // resolvable exactly while this app is actually public. The record is held here and stored with the
+  // version: a publish refused at the write must not leave a statement about bytes nobody has.
+  const provenance: AiProvenanceRecordRow[] = [];
   const aiProvenanceId = await provenanceForWrite(storage, {
     principal: callerGaii,
     content: data,
@@ -681,6 +707,7 @@ export async function publishApp(
     nodeId: config.nodeId,
     baseUrl: config.baseUrl,
     enabled: config.aiProvenance,
+    held: provenance,
   });
 
   // THE ROW AS IT IS AT THE WRITE. Everything above ran on `live`, read before the checks; a setting
@@ -690,9 +717,9 @@ export async function publishApp(
   // nothing: it would otherwise put a one-version app back under the former name (coherence C4). A first
   // publish asks the same: an app that took the name meanwhile is not overwritten (F-f324b0eba6).
   let changed = null as 'left' | 'arrived' | null;
-  // The owner's account is held first, before the app's write lock, and inside this transaction, so a
+  // The accounts are held first, before the app's write lock, and inside this transaction, so a
   // lost deadlock is not run a second time over the manifest it changed.
-  await storage.transaction(() => accounts.write(async () => {
+  await storage.transaction(() => accounts.write(() => writer.write(async () => {
     // Under the app's write lock until this transaction commits (storage getAppForWrite): a settings
     // change, a delete or a transfer either committed before this read or runs after the new version
     // row is in and reaches it.
@@ -700,6 +727,8 @@ export async function publishApp(
     // The name's app is another one than the checks above read: it left this owner, or one arrived under a
     // name that was free (an app taken over, another first publish). This version is neither's.
     if (!live !== !latest) { changed = live ? 'left' : 'arrived'; return; }
+    changed = await otherAppNow(storage, { ownerGhii, filename, appIdAtStart, firstFromDraft: !live && input.source === 'draft' });
+    if (changed) return;
     if (live && latest) {
       carriedOwnerManifest(manifest, latest.manifest, requested.protection);
       Object.assign(exposure, carriedExposure(gated.exposure, live, latest));
@@ -728,7 +757,8 @@ export async function publishApp(
       createdAt: new Date().toISOString(),
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
-  }));
+    await storeHeldProvenance(storage, provenance);
+  })));
   if (changed === 'arrived') {
     return { refusal: { status: 409, code: 'APP_CHANGED', message: `An app named ${filename} arrived among ${ownerName}'s apps while this version was being published, so nothing was stored. Read the app, then publish again as its next version or under another name.` } };
   }

@@ -9,6 +9,8 @@
  * @structure TransferNoticeKind · TRANSFER_NOTICES · sendTransferNotice()
  * @usage await sendTransferNotice(storage, offer.from.ownerGhii, 'accepted', { to: 'bob', app: 'notes.html' });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `since`: a notice about an offer goes only to the account that was there when
+ *     the offer was made (security review portion 60).
  *   v1.0.0 — 2026-12-23 — Moved from service.ts, steps.ts and erasure-apps.ts, with the Finnish and the
  *     Spanish texts added.
  */
@@ -67,7 +69,10 @@ export const TRANSFER_NOTICES: Record<TransferNoticeKind, NoticeText> = {
   },
 };
 
-/** Tell one person what a move of an app means for them. `date` is an ISO time. Never throws. */
-export async function sendTransferNotice(storage: Storage, recipient: string, kind: TransferNoticeKind, vars: Record<string, string>): Promise<void> {
-  await sendLocalizedNotice(storage, recipient, { type: TYPE[kind], dates: ['date'] }, TRANSFER_NOTICES[kind], vars);
+/**
+ * Tell one person what a move of an app means for them. `date` is an ISO time. `since` is when the offer the
+ * notice is about was made: a later holder of the recipient's name is not told. Never throws.
+ */
+export async function sendTransferNotice(storage: Storage, recipient: string, kind: TransferNoticeKind, vars: Record<string, string>, since?: string): Promise<void> {
+  await sendLocalizedNotice(storage, recipient, { type: TYPE[kind], dates: ['date'], ...(since ? { accountSince: since } : {}) }, TRANSFER_NOTICES[kind], vars);
 }

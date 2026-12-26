@@ -12,6 +12,7 @@
  * @structure NoticeText · NoticeVars · noticeInLanguage() · sendLocalizedNotice()
  * @usage await sendLocalizedNotice(storage, ownerGhii, { type: 'app_transferred' }, TEXTS.accepted, { app });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `accountSince` is passed to notify (security review portion 60).
  *   v1.0.0 — 2026-12-23 — Initial: the app transfer, shared place, finance and AI function notices were
  *     English for every reader.
  */
@@ -36,7 +37,7 @@ export function noticeInLanguage(text: NoticeText, lang: Locale, vars: NoticeVar
 
 /** Notify `recipient` with `text` in their stored language, English without one. Never throws. */
 export async function sendLocalizedNotice(
-  storage: Storage, recipient: string, notice: { type: string; link?: string; dates?: string[] }, text: NoticeText, vars: NoticeVars,
+  storage: Storage, recipient: string, notice: { type: string; link?: string; dates?: string[]; accountSince?: string }, text: NoticeText, vars: NoticeVars,
 ): Promise<void> {
   try {
     const prefs = await displayPrefsFor(storage, recipient);
@@ -46,7 +47,7 @@ export async function sendLocalizedNotice(
       const day = v[name];
       if (typeof day === 'string' && day) v[name] = prefs.region ? formatForPerson(prefs, day, { dateStyle: 'medium' }) : calendarDayText(day, lang);
     }
-    await notify(storage, recipient, { type: notice.type, ...noticeInLanguage(text, lang, v), ...(notice.link ? { link: notice.link } : {}) });
+    await notify(storage, recipient, { type: notice.type, ...noticeInLanguage(text, lang, v), ...(notice.link ? { link: notice.link } : {}), ...(notice.accountSince ? { accountSince: notice.accountSince } : {}) });
   } catch (err) {
     logger.warn('localized notice: a notification was not written; the act it tells about stands', { recipient, type: notice.type, error: String(err) });
   }

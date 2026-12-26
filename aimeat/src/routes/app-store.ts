@@ -19,6 +19,9 @@
  *   - Apps (apps.ts): app storage, versioning, manifest, search
  *
  * @version-history
+ *   2026-12-26 — The pacing's tracking code no longer carries the seller's name, which stayed in the buyer's
+ *     ledger after the seller's account was erased; the row names the seller as counterparty
+ *     (security review portion 60).
  *   2026-12-25 — The code for the 3.x receipt mirrors (`price_morsels`, `transaction_fee_morsels`) is gone.
  *   2026-12-25 — A purchase charges its pacing and stores its receipt only while the buyer's and the
  *     seller's accounts are the ones it started with, 410 ACCOUNT_GONE (commerce/payment-accounts.ts;
@@ -80,7 +83,6 @@ import { appSpendRefusal } from '../services/metered/access.js';
 import { chargePacing, pacingReceipt, resolvePacingToll } from '../services/metered/settlement.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { paymentAccounts } from '../commerce/payment-accounts.js';
-import { AccountGoneError } from '../services/account/late-write.js';
 import { paymentChallenge } from '../commerce/x402.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
 import { appToll } from '../services/app/pacing.js';
@@ -215,7 +217,8 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         // not written for a new take (old rows stay readable). Null = the balance is short, nothing moved.
         const charge = await accounts.write(parties, () => chargePacing({
             config, storage, caller: buyerGaii, providerGhii: app.ownerGaii, amount: toll,
-            label: `app-store:${app.ownerName}/${app_filename}`,
+            // No seller in it: a tracking code keeps its text when the seller's account is erased.
+            label: `app-store:${app_filename}`,
             feePercent: config.marketplaceTransactionFeePercent ?? 5,
         }));
         if (!charge) {
@@ -261,10 +264,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
                 nodePublicKey: nodeKey?.publicKey ?? '',
             }));
         } catch (err) {
-            // A buyer whose account was erased meanwhile has no balance to give the pacing back to.
-            await charge.reverse(work => accounts.write([buyerGaii], work)).catch(e => {
-                if (!(e instanceof AccountGoneError)) throw e;
-            });
+            await charge.reverse();
             throw err;
         }
 

@@ -15,15 +15,27 @@
  *   they are removed first. Without removeComponents the components would stay, but the next install
  *   or update of a dependent would find no copy and install a second one, which is the split this
  *   exists to prevent, so the refusal holds either way.
- * @structure PackageRemoveResult · removePackageInstance(deps, caller, id, opts)
+ *
+ *   TAKING BACK IS NOT UNINSTALLING. An install or an update that stops halfway takes back the parts it
+ *   made (takeBackParts), and an app it made goes with every record its registration wrote beside it
+ *   (tool list, data map, config values), through the whole-app delete's own list
+ *   (services/app/delete-sweep.ts). An uninstall and the replace step of an update leave those records:
+ *   the person may have priced the tools or changed the config since.
+ * @structure PackageRemoveResult · removePackageInstance(deps, caller, id, opts) ·
+ *   takeBackParts(deps, ownerGhii, pkg, parts)
  * @usage
  *   const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, id, { removeComponents: true });
+ *   const left = await takeBackParts({ storage, config }, ownerGhii, { groupId, instanceId }, registered);
  * @version-history
+ *   2026-12-26 — takeBackParts: the one rollback of an install and an update, with the records of an app
+ *     it made (security review portion 60).
  *   v1.0.0 — 2026-12-05 — Moved out of routes/instances/manage.ts, with the refusal for a package
  *     another install uses (wish-a-package-install-reuses-an-extension-the-same-author-s-earl).
  */
 import type { AimeatConfig } from '../../../config.js';
-import type { Storage, PackageInstanceRecord } from '../../../storage/interface.js';
+import type { Storage, InstalledComponent, PackageInstanceRecord } from '../../../storage/interface.js';
+import { localAccountName } from '../../../utils/gaii.js';
+import { removeAppLeftovers } from '../../app/delete-sweep.js';
 import { deleteComponent } from '../../component/registrar.js';
 import { emitChange } from '../../event-bus.js';
 import { forgetApproval } from './package-approvals.js';
@@ -34,14 +46,15 @@ export type PackageRemoveResult =
     | { ok: false; status: number; code: string; message: string; dependents?: Array<{ id: string; label: string; package_group_id: string }> };
 
 /**
- * Remove one of the caller's installs. `skipDependents` is for the install's own rollback of a package
- * it installed a moment ago, which nothing else can use yet.
+ * Remove one of the caller's installs. `skipDependents` is for a caller that knows nothing else uses it;
+ * `takeBack` is for the install's own rollback of a package it installed a moment ago, so its parts go
+ * as takeBackParts takes them.
  */
 export async function removePackageInstance(
     deps: { storage: Storage; config: AimeatConfig },
     caller: { owner: string; ownerGhii: string },
     id: string,
-    opts: { removeComponents: boolean; skipDependents?: boolean },
+    opts: { removeComponents: boolean; skipDependents?: boolean; takeBack?: boolean },
 ): Promise<PackageRemoveResult> {
     const { storage } = deps;
     const instance = await storage.getInstance(id);
@@ -61,13 +74,44 @@ export async function removePackageInstance(
     }
 
     let componentsRemoved = 0;
-    if (opts.removeComponents) componentsRemoved = await removeComponentsOf(deps, caller.ownerGhii, instance);
+    if (opts.takeBack) {
+        const left = await takeBackParts(deps, caller.ownerGhii, { groupId: instance.packageGroupId, instanceId: instance.id }, instance.installedComponents);
+        componentsRemoved = instance.installedComponents.length - left.length;
+    } else if (opts.removeComponents) componentsRemoved = await removeComponentsOf(deps, caller.ownerGhii, instance);
 
     const deleted = await storage.deleteInstance(id);
     if (!deleted) return { ok: false, status: 500, code: 'DELETE_FAILED', message: 'Failed to remove instance' };
     await forgetApproval(storage, id);
     emitChange('instances');
     return { ok: true, componentsRemoved };
+}
+
+/**
+ * Take back the parts an install or an update registered in this run, newest first, after it stopped.
+ * Answers the names that could not be deleted. Give it only parts this run made: an app among them
+ * loses its records too. `accountGone`: the account was erased, so the records go for good. In the bin
+ * they would wait for whoever takes the name next. A row a person binned names them (`deletedBy`), and
+ * the deletes here name nobody, so only rows this call binned are removed.
+ */
+export async function takeBackParts(
+    deps: { storage: Storage; config: AimeatConfig },
+    ownerGhii: string,
+    pkg: { groupId: string; instanceId: string },
+    parts: ReadonlyArray<Pick<InstalledComponent, 'type' | 'registeredAs'>>,
+    opts: { accountGone?: boolean } = {},
+): Promise<string[]> {
+    const { storage, config } = deps;
+    const left: string[] = [];
+    const binnedBefore = new Set(opts.accountGone ? (await storage.listDeletedMemory(ownerGhii)).map(m => m.key) : []);
+    for (const part of [...parts].reverse()) {
+        if (!await deleteComponent(storage, part.type, part.registeredAs, ownerGhii, { config, ...pkg })) left.push(part.registeredAs);
+        if (part.type === 'app') await removeAppLeftovers(storage, config, { ownerName: localAccountName(ownerGhii), ownerGhii, filename: part.registeredAs });
+    }
+    if (opts.accountGone) {
+        const binned = (await storage.listDeletedMemory(ownerGhii)).filter(m => !binnedBefore.has(m.key) && !m.deletedBy);
+        await storage.bulkDeleteMemory(binned.map(m => ({ ownerGaii: ownerGhii, key: m.key })));
+    }
+    return left;
 }
 
 /** Delete every installed component in reverse dependency order. A skill goes only when this instance published it. */
