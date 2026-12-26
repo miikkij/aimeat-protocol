@@ -22,6 +22,7 @@
  *   - Phase 6: the skill registry and an organism's namespace in a memory component
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-guards
  * @version-history
+ *   2026-12-26 — A listing of another account's private package answers 404, as for one that does not exist.
  *   2026-12-25 — An installer's lock is on their own records (Core 6.6), so it is read with their token, and
  *     another owner's lock on the same pattern is that owner's own; the old case asserted a refusal.
  *   2026-12-15 — Rule 2b: the installed key, the lock after a refused and an allowed removal, the version list after a
@@ -244,7 +245,8 @@ await test('B cannot list A\'s package in the gallery', async () => {
     const r = await json('/v1/templates', {
         method: 'POST', headers: authed(bToken), body: JSON.stringify({ packageGroupId: aGroup, title: 'Not mine', description: 'Somebody else\'s package' }),
     });
-    assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
+    // A's package is private, so B is told what a package that does not exist answers.
+    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
 });
 
 await test('B\'s listing of B\'s own package waits for review; it is not in the gallery yet', async () => {

@@ -25,6 +25,10 @@ import { pick, type Kind } from './kind.js';
 import { agentKinds } from './kinds-core-agent.js';
 import { appKinds } from './kinds-core-app.js';
 import { CLOSED, makeOrganism, organismKinds } from './kinds-core-organism.js';
+
+/** What the kinds of the other areas make their things with. */
+export { setAgentsHidden } from './kinds-core-agent.js';
+export { CLOSED, makeOrganism } from './kinds-core-organism.js';
 import type { World } from './world.js';
 
 /** The arguments of `more` that the tool has. */

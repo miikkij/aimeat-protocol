@@ -21,6 +21,8 @@
  *   import { templatesRouter } from '../routes/templates.js';
  *   app.use(templatesRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The edit and the removal of a listing that is not in the gallery, and POST /v1/templates for a
+ *     package the caller may not know of, answer another account as what does not exist (consumer accounts phase 3).
  *   2026-12-26 — A listing that is not in the gallery answers its publisher and an operator only, with its
  *     reviews and discussions, and the operator's review is shown to those two only
  *     (services/packages/catalogue/gallery-view.ts). The create and the edit check the type and length of
@@ -66,6 +68,7 @@ import { accountsNow, AccountGoneError } from '../services/account/late-write.js
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import { listingFor, listingOpenTo, type ListingReader } from '../services/packages/catalogue/gallery-view.js';
+import { knowsPackage } from '../services/packages/compose/package-read.js';
 import { INPUT_LIMITS, boundedText, documentText, requiredText } from '../models/input-limits.js';
 
 const VALID_SORTS = ['rating', 'installs', 'newest'] as const;
@@ -98,6 +101,11 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
   const readerOf = async (req: Request): Promise<ListingReader> => ({
     ...(req.auth?.owner ? { owner: req.auth.owner } : {}), operator: await isOperatorCaller(storage, req.auth),
   });
+  /** The listing with this id when this caller may see it, else null, whether it exists or not. */
+  const listingHere = async (req: Request, id: string): Promise<TemplateListingRecord | null> => {
+    const listing = await storage.getTemplateListing(id);
+    return listing && listingOpenTo(listing, await readerOf(req)) ? listing : null;
+  };
 
   // ── POST /v1/templates — Create listing ─────────────────────────────
   // A listing puts a package in the gallery, so it is a package write: packages:write, the author's own
@@ -139,9 +147,9 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     }
 
     try {
-      // Validate that the package exists
+      // Validate that the package exists; one the caller has no relation to answers as a missing one.
       const pkg = await storage.getLatestPublished(packageGroupId);
-      if (!pkg) {
+      if (!pkg || !(await knowsPackage(storage, pkg, { owner, isOperator }))) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Package group not found or has no published version'));
         return;
       }
@@ -471,7 +479,7 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     const owner = req.auth!.owner;
 
     try {
-      const listing = await storage.getTemplateListing(id);
+      const listing = await listingHere(req, id);
       if (!listing) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
         return;
@@ -512,7 +520,7 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     const owner = req.auth!.owner;
 
     try {
-      const listing = await storage.getTemplateListing(id);
+      const listing = await listingHere(req, id);
       if (!listing) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
         return;
