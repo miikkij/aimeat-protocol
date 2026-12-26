@@ -72,6 +72,8 @@ function makeStorage(ghiis: any[], memory: Record<string, Record<string, unknown
     }
     return {
         ...standingAccountReads,
+        async getGHII(id: string) { return ghiis.find(g => g.ghii === id) ?? null; },
+        async getOwner() { return null; },
         writes: [] as any[],
         async listGHIIs() { return ghiis; },
         async getMemory(gaii: string, key: string) { return mem[gaii]?.[key] ?? null; },
@@ -126,7 +128,16 @@ describe('runMcpOnboardingRescueJob — who gets the one email', () => {
         setActiveEmailService(email);
         const storage = makeStorage([ghii('alice')]);
         storage.getGHII = async () => null;
-        storage.getOwner = async () => null;
+        await runJob(storage);
+        expect(email.sent).toHaveLength(0);
+        expect(storage.writes).toHaveLength(0);
+    });
+
+    it('sends nothing to an account the operator deactivated', async () => {
+        const email = makeEmail();
+        setActiveEmailService(email);
+        const storage = makeStorage([ghii('alice')]);
+        storage.getOwner = async () => ({ name: 'alice', createdAt: hoursAgo(30), disabledAt: hoursAgo(1) });
         await runJob(storage);
         expect(email.sent).toHaveLength(0);
         expect(storage.writes).toHaveLength(0);

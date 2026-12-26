@@ -25,6 +25,8 @@
  *   import { recordFirstMcpCall } from './funnel.js';
  *   void recordFirstMcpCall(storage, config, owner, platform);   // fire-and-forget at MCP init
  * @version-history
+ *   2026-12-26 — The rescue pass reads each account once more before its mail, and both writes of the
+ *     marker ask for that account: one erased, made anew or deactivated during the pass gets nothing.
  *   2026-12-26 — The AI detection record keeps one earlier reading, without the readings before it, and
  *     names of at most 200 characters (security review portion 80).
  *   2026-12-23 — The reminder in Spanish and in the approved words; its ChatGPT line is the setup table's.
@@ -82,8 +84,10 @@ import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail } from '../mail-gate.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
+import { deactivatedSince } from '../account/deactivated.js';
+import { accountsNow } from '../account/late-write.js';
 import {
-    ONBOARDING_KEYS, ownerGhii, writeMarkerOnce, FEED_LINK_FOR_MARKER,
+    ONBOARDING_KEYS, ownerGhii, whileHere, writeMarkerOnce, FEED_LINK_FOR_MARKER,
     type OnboardingTrack, type OnboardingBranch, type OnboardingRoom,
 } from './markers.js';
 
@@ -670,6 +674,7 @@ export async function runMcpOnboardingRescueJob(
 
     const epoch = opts.epoch ?? Date.parse(RESCUE_FEATURE_EPOCH);
     const now = opts.now ?? Date.now();
+    const startedAt = new Date().toISOString();
     const ghiis = await storage.listGHIIs();
     let sent = 0;
 
@@ -695,7 +700,14 @@ export async function runMcpOnboardingRescueJob(
         // for everyone who never opened the tab is not a side effect to ship quietly.
         if (!await mayEmailOwner(storage, g.ghii, true)) continue;
 
-        const locale = emailTemplateLang(g.locale);
+        // The list was read before every mail of this pass, and each mail takes time, so the account is
+        // read once more: one erased, made anew under the same name or deactivated since then gets
+        // nothing, and the mail goes to the address the account has now (as inactivity-nudge.ts does).
+        const accounts = await accountsNow(storage, g.ghii, [], { startedAt });
+        const account = await storage.getGHII(g.ghii);
+        if (!account || !provenOwnerAddress(account) || await deactivatedSince(storage, g.ghii)) continue;
+
+        const locale = emailTemplateLang(account.locale);
         // A remake account gets the message that continues its actual step; a legacy one keeps the
         // wording written for the screens it will actually see.
         const trackVal = (await storage.getMemory(g.ghii, ONBOARDING_KEYS.track))?.value as { track?: string } | undefined;
@@ -719,14 +731,14 @@ export async function runMcpOnboardingRescueJob(
         // Marked sent BEFORE the send, and even when the send then fails: this email must never
         // become a retry loop against an address that bounces, and of two passes at once (a manual
         // run beside a scheduled one) only the one whose marker landed sends.
-        if (!await writeMarkerOnce(storage, g.ghii, MCP_RESCUE_SENT_KEY, { at: new Date().toISOString(), delivered: false })) continue;
-        const ok = await sendMail(email, { kind: 'owner', account: g }, { form: 'html', subject: c.subject, html, text }).then(r => r === 'sent', err => {
+        if (!await writeMarkerOnce(storage, g.ghii, MCP_RESCUE_SENT_KEY, { at: new Date().toISOString(), delivered: false }, accounts)) continue;
+        const ok = await sendMail(email, { kind: 'owner', account }, { form: 'html', subject: c.subject, html, text }).then(r => r === 'sent', err => {
             logger.warn('onboarding-funnel: rescue email send failed', { owner: g.ownerName, error: String(err) });
             return false;
         });
         if (ok) {
-            await updateRecord(storage, g.ghii, MCP_RESCUE_SENT_KEY, v => (v ?? {}) as Record<string, unknown>,
-                cur => ({ ...cur, delivered: true }), { tag: 'onboarding-funnel' });
+            await whileHere(accounts, () => updateRecord(storage, g.ghii, MCP_RESCUE_SENT_KEY, v => (v ?? {}) as Record<string, unknown>,
+                cur => ({ ...cur, delivered: true }), { tag: 'onboarding-funnel' }));
             sent++;
         }
     }

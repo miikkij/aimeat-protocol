@@ -57,10 +57,10 @@ import { nodeContext } from './node/context.js';
 import { emailTemplateLang, outboundEmailHtml } from './email/templates.js';
 import { readNotificationSettings, appendMailLog } from './notifications/settings.js';
 import { provenOwnerAddress } from './owner/mail-address.js';
-import { AccountGoneError, accountsNow, type AccountsNow } from './account/late-write.js';
+import { accountsNow } from './account/late-write.js';
 import { deactivatedSince } from './account/deactivated.js';
 import { sendMail } from './mail-gate.js';
-import { ONBOARDING_KEYS } from './onboarding/markers.js';
+import { ONBOARDING_KEYS, whileHere } from './onboarding/markers.js';
 import { buildWelcomeMatPrompt } from './welcome/mat-prompt.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html-escape.js';
@@ -194,16 +194,6 @@ export function nudgeEmailContent(config: AimeatConfig, locale: string, displayN
         ],
         closing: `The address of your Home page: ${url}/v1/home`,
     };
-}
-
-/** Run a write while the account of this mail stands; null, with nothing stored, when it was erased. */
-async function whileHere<T>(accounts: AccountsNow, store: () => Promise<T>): Promise<T | null> {
-    try {
-        return await accounts.write(store);
-    } catch (err) {
-        if (err instanceof AccountGoneError) return null;
-        throw err;
-    }
 }
 
 /**

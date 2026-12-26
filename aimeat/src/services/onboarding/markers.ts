@@ -10,7 +10,7 @@
  *   and services/onboarding/funnel.ts loads both of them in its rescue pass. While the keys lived in
  *   onboarding-funnel.ts the files imported each other, two run-time import cycles. They moved here
  *   unchanged; onboarding-funnel.ts re-exports every name, so no other importer changed.
- * @structure ONBOARDING_KEYS · OnboardingTrack / OnboardingBranch / OnboardingRoom · writeMarkerOnce ·
+ * @structure ONBOARDING_KEYS · OnboardingTrack / OnboardingBranch / OnboardingRoom · writeMarkerOnce · whileHere ·
  *   recordOnboardingEvent (with FEED_KIND_FOR_MARKER, FEED_LINK_FOR_MARKER, feedDataFor)
  * @usage await recordOnboardingEvent(storage, config, owner, ONBOARDING_KEYS.roomEntered, { room });
  * @version-history
@@ -26,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AccountEventKind } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
-import { AccountGoneError, accountsNow } from '../account/late-write.js';
+import { AccountGoneError, accountsNow, type AccountsNow } from '../account/late-write.js';
 
 /**
  * EVERY remake funnel key, in one place (05-mittaus.md). Nothing outside this module spells one of
@@ -87,9 +87,12 @@ export const ownerGhii = (config: AimeatConfig, owner: string): string => `${own
  * Exported so a sibling job (the inactivity nudge) uses THIS implementation rather than a
  * second copy: the ttlHours:null matters — a marker with a TTL is swept by the memory cleanup
  * job, and an idempotency marker that expires turns a one-off email into a recurring one.
+ *
+ * `accounts` is for work that began before this call (a job over a list of accounts): the account as
+ * it was then. Without it the account is the one that is here now.
  */
 export async function writeMarkerOnce(
-    storage: Storage, ownerGaii: string, key: string, value: Record<string, unknown>,
+    storage: Storage, ownerGaii: string, key: string, value: Record<string, unknown>, accounts?: AccountsNow,
 ): Promise<boolean> {
     const existing = await storage.getMemory(ownerGaii, key);
     if (existing) return false;
@@ -107,13 +110,18 @@ export async function writeMarkerOnce(
     };
     // Created only if still absent (createMemoryIfAbsent): of two callers at once, one writes the
     // marker and is answered true, and the other is answered false.
+    const standing = accounts ?? await accountsNow(storage, ownerGaii);
+    return !!await whileHere(standing, () => storage.createMemoryIfAbsent(marker));
+}
+
+/** Run a write while its account stands; null, with nothing stored, when the account was erased. */
+export async function whileHere<T>(accounts: AccountsNow, store: () => Promise<T>): Promise<T | null> {
     try {
-        const accounts = await accountsNow(storage, ownerGaii);
-        return !!await accounts.write(() => storage.createMemoryIfAbsent(marker));
+        return await accounts.write(store);
     } catch (err) {
         if (!(err instanceof AccountGoneError)) throw err;
-        logger.debug('onboarding: the account of a marker is gone, so nothing is written', { key });
-        return false;
+        logger.debug('onboarding: the account of a write is gone, so nothing is written');
+        return null;
     }
 }
 
