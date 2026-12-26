@@ -21,9 +21,14 @@
  *   workplace was set is not touched: the owner chose where work goes from now on.
  *
  *   The stored record and its read are services/agent/ties.ts; this file is the write and the step.
- * @structure setWorkplace · clearWorkplace · shareFinishedWork
+ *   The interfaces set and clear a workplace through services/team/workplace-gate.ts moveWorkplace,
+ *   which asks the team's approval gate first.
+ * @structure workplaceRefusal · setWorkplace · clearWorkplace · noteWorkplaceAsk · askedWorkplace ·
+ *   shareFinishedWork
  * @usage await setWorkplace({ config, storage }, caller, 'morning-news', { organismId, workspaceId });
  * @version-history
+ *   2026-12-26 — workplaceRefusal: the checks of a set or a clear on their own, and the moves that wait
+ *     for a team's lead kept in the record (security review portion 80, 80-7).
  *   2026-12-26 — shareFinishedWork asks the membership through readActiveWorkplace (ties.ts), which the
  *     team's approval gate and the directives ask too; no behaviour change (security review portion 62).
  *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts; no behaviour change.
@@ -42,7 +47,7 @@ import { logger } from '../../utils/logger.js';
 import { listWorkspaces } from '../structure/workspace-list.js';
 import { placeStopOf } from './stop-rules.js';
 import {
-  readActiveWorkplace, readWorkplace, workplaceKey, WORKPLACE_SPEC, WORKPLACE_TAG, type WorkplaceRecord,
+  readActiveWorkplace, readWorkplace, workplaceKey, WORKPLACE_SPEC, WORKPLACE_TAG, type WorkplaceAsk, type WorkplaceRecord,
 } from './ties.js';
 
 interface Deps { config: AimeatConfig; storage: Storage }
@@ -61,7 +66,7 @@ export type WorkplaceOutcome =
   | { ok: true; workplace: WorkplaceRecord | null }
   | { ok: false; status: number; code: string; message: string };
 
-const refuse = (status: number, code: string, message: string): WorkplaceOutcome => ({ ok: false, status, code, message });
+const refuse = (status: number, code: string, message: string): Extract<WorkplaceOutcome, { ok: false }> => ({ ok: false, status, code, message });
 
 /** The stored record as every interface answers with it, or null when the work stays with the agent. */
 export function workplaceView(record: WorkplaceRecord | null): { organism_id: string; workspace_id: string; since: string } | null {
@@ -72,7 +77,7 @@ export function workplaceView(record: WorkplaceRecord | null): { organism_id: st
 const SHARE_LIMIT = 20;
 
 /** The caller's own agent by name, or a refusal. Another account's agent answers as not found. */
-async function ownAgent(deps: Deps, caller: WorkplaceCaller, agentName: string): Promise<WorkplaceOutcome | null> {
+async function ownAgent(deps: Deps, caller: WorkplaceCaller, agentName: string): Promise<Extract<WorkplaceOutcome, { ok: false }> | null> {
   // A granted app and an ecosystem app act inside one app's fence. Where an agent's results are
   // shared is the owner's decision, made in person or through an agent of theirs.
   if (caller.roles.includes('app') || caller.roles.includes('ecosystem')) {
@@ -87,17 +92,17 @@ async function ownAgent(deps: Deps, caller: WorkplaceCaller, agentName: string):
 }
 
 /**
- * Name the workspace an agent's finished work is shared with.
+ * Why the caller cannot set this place, or clear it (`place` null), or null when they can.
  *
  * The owner must be an active member of the organism: a person shares their agent's work into a
  * place they are in, never into one they only know the id of.
  */
-export async function setWorkplace(
+export async function workplaceRefusal(
   deps: Deps, caller: WorkplaceCaller, agentName: string,
-  place: { organismId: unknown; workspaceId: unknown },
-): Promise<WorkplaceOutcome> {
+  place: { organismId: unknown; workspaceId: unknown } | null,
+): Promise<Extract<WorkplaceOutcome, { ok: false }> | null> {
   const refused = await ownAgent(deps, caller, agentName);
-  if (refused) return refused;
+  if (refused || !place) return refused;
   const { organismId, workspaceId } = place;
   if (typeof organismId !== 'string' || !organismId || typeof workspaceId !== 'string' || !workspaceId) {
     return refuse(400, 'INVALID_INPUT', 'Name the place with organism_id and workspace_id.');
@@ -112,6 +117,17 @@ export async function setWorkplace(
   if (!workspaces.some(w => w.id === workspaceId && !w.archived)) {
     return refuse(404, 'NOT_FOUND', 'That organism has no workspace with that id.');
   }
+  return null;
+}
+
+/** Name the workspace an agent's finished work is shared with. */
+export async function setWorkplace(
+  deps: Deps, caller: WorkplaceCaller, agentName: string,
+  place: { organismId: unknown; workspaceId: unknown },
+): Promise<WorkplaceOutcome> {
+  const refused = await workplaceRefusal(deps, caller, agentName, place);
+  if (refused) return refused;
+  const { organismId, workspaceId } = place as { organismId: string; workspaceId: string };
 
   const ownerGhii = `${caller.ownerName}@${deps.config.nodeId}`;
   const key = workplaceKey(agentName);
@@ -128,6 +144,8 @@ export async function setWorkplace(
     // "Since" is when work started going THERE, so naming the same place again keeps the date.
     since: same && prior ? prior.since : now,
     setBy: caller.principal,
+    // Another place is a new choice, and what was asked before it no longer waits.
+    ...(same && prior?.asked ? { asked: prior.asked } : {}),
   };
   // Straight to storage, as the other service-owned records are written: the prefix is in
   // SERVICE_OWNED_KEY_PREFIXES (utils/reserved-keys.ts), so every memory route refuses it for every
@@ -155,6 +173,32 @@ export async function clearWorkplace(deps: Deps, caller: WorkplaceCaller, agentN
   if (!(await readWorkplace(deps.storage, ownerGhii, agentName))) return { ok: true, workplace: null };
   await deps.storage.deleteMemory(ownerGhii, workplaceKey(agentName), caller.principal);
   return { ok: true, workplace: null };
+}
+
+/** How many waiting moves one record keeps; an older one is asked again. */
+const ASKS_KEPT = 5;
+const askedOf = (record: WorkplaceRecord): WorkplaceAsk[] => (Array.isArray(record.asked) ? record.asked : []);
+
+/** The move this approval waits for, while the record is the one it was asked on. */
+export const askedWorkplace = (record: WorkplaceRecord, approval: string): WorkplaceAsk | undefined =>
+  askedOf(record).find(a => a.approval === approval);
+
+/**
+ * Keep where an agent asked to move, beside the place it works for now, while the approval waits. On the
+ * version that was read; a record that no longer names `organismId` is left alone, because its owner chose anew.
+ */
+export async function noteWorkplaceAsk(
+  storage: Storage, ownerGhii: string, agentName: string, ask: WorkplaceAsk & { organismId: string },
+): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await storage.getMemory(ownerGhii, workplaceKey(agentName));
+    const record = await readWorkplace(storage, ownerGhii, agentName);
+    if (!row || !record || record.organismId !== ask.organismId || askedWorkplace(record, ask.approval)) return;
+    const asked = [...askedOf(record), { approval: ask.approval, to: ask.to }].slice(-ASKS_KEPT);
+    const next = { ...row, value: { ...record, asked } as unknown as Record<string, unknown>, version: row.version + 1, updatedAt: new Date().toISOString() };
+    if (await storage.setMemoryIfVersion(next, row.version)) return;
+  }
+  throw new Error(`the workplace of ${agentName} changed on every attempt to keep a waiting move`);
 }
 
 /** The result records of one task: the key its completion named, and what the run tagged with it. */

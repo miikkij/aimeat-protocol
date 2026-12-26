@@ -10,6 +10,8 @@
 // The server's own backup has the same list as MACHINE_RE in
 // aimeat/src/services/node-backup/settings.ts; a test here compares the two.
 //
+// 2026-12-26: whether the AIMEAT may start tool programs, and the proxy in front of it, stay as this
+//   computer's own .env has them, as in the server's list.
 // 2026-12-26: initial (P83-02, P83-03).
 
 use crate::node_manager::{env_file, parse_env, CHOSEN_PORT_NOTE};
@@ -19,8 +21,9 @@ use std::path::Path;
 
 const PREFIX: &str = "AIMEAT_";
 /// Settings of one computer, without the prefix.
-const MACHINE: [&str; 10] = [
+const MACHINE: [&str; 12] = [
     "PORT", "BIND_HOST", "NODE_PROCESSES", "HOME", "GOOSE_PATH_ROOT", "MCP_STDIO_ALLOWED_COMMANDS",
+    "MCP_STDIO_ENABLED", "TRUST_PROXY",
     "DATABASE_URL", "DB", "DB_PATH", "DB_URL",
 ];
 /// A name with one of these endings names a folder, a file or a program.

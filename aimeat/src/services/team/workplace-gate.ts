@@ -1,0 +1,96 @@
+/**
+ * @file src/services/team/workplace-gate.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Setting and clearing an agent's workplace, as every interface asks it (REST, the MCP
+ *   tool, the CLI's tool call). The write is services/agent/workplace.ts; this file adds the team's
+ *   approval gate before it.
+ *
+ *   WHY. The gate holds an agent's sends and payments while its workplace is in the team
+ *   (action-gate.ts teamAgentGate), so an agent that moves out of the team is held no more. A move out,
+ *   or back to the agent's own memory, asked by anything but the person in person, therefore waits for
+ *   a lead as turning the gate off does (action `team:workplace`, gate-hold.ts).
+ *
+ *   WHAT NEVER WAITS. The person's own change, a place in the same team, an agent in no team or in one
+ *   whose gate is off, and a workplace that counts no more because the team is gone or the owner is no
+ *   longer in it. Removing the agent and erasing the account do not come here.
+ *
+ *   ON A YES THE CHANGE HAPPENS BY ITSELF. The endpoint that takes the decision runs
+ *   applyApprovedWorkplace. The destination is kept in the owner's own workplace record and not in the
+ *   approval, because every member of the team may read an approval and the destination can be a place
+ *   they are not in. When the owner chose another place meanwhile, nothing is changed.
+ * @structure moveWorkplace · isWorkplaceMove · applyApprovedWorkplace · WorkplaceMove
+ * @usage
+ *   const out = await moveWorkplace({ config, storage }, caller, 'claude', { organismId, workspaceId });
+ *   if (!out.ok) → answer out.status with out.code, out.message and out.details
+ * @version-history
+ *   v1.0.0 — 2026-12-26 — Initial (security review portion 80, 80-7; Jouni, 2026-12-26).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { PendingApprovalRecord, Storage } from '../../storage/interface.js';
+import { isOwnerInPerson, localAccountOf } from '../../utils/gaii.js';
+import { readActiveWorkplace } from '../agent/ties.js';
+import {
+  askedWorkplace, clearWorkplace, noteWorkplaceAsk, setWorkplace, workplaceRefusal,
+  type WorkplaceCaller, type WorkplaceOutcome,
+} from '../agent/workplace.js';
+import { emitChange } from '../event-bus.js';
+import { gateIn, TEAM_GATE_ACTIONS, type TeamGateRefusal } from './gate-hold.js';
+
+interface Deps { config: AimeatConfig; storage: Storage }
+
+/** The place an agent is to work for: a workspace, or null for its own memory. */
+type Destination = { organismId: unknown; workspaceId: unknown } | null;
+
+/** The outcome of the write, or the team's refusal with where the approval is decided. */
+export type WorkplaceMove = WorkplaceOutcome | (TeamGateRefusal & { ok: false });
+
+const write = (deps: Deps, caller: WorkplaceCaller, agentName: string, to: Destination): Promise<WorkplaceOutcome> =>
+  (to ? setWorkplace(deps, caller, agentName, to) : clearWorkplace(deps, caller, agentName));
+
+/** Set (`to`) or clear (null) the workplace of one of the caller's agents, or file it for a lead. */
+export async function moveWorkplace(deps: Deps, caller: WorkplaceCaller, agentName: string, to: Destination): Promise<WorkplaceMove> {
+  if (isOwnerInPerson({ roles: caller.roles })) return write(deps, caller, agentName, to);
+  // Everything the write itself refuses is refused first, so a lead is never asked about it.
+  const refused = await workplaceRefusal(deps, caller, agentName, to);
+  if (refused) return refused;
+  const ownerGhii = `${caller.ownerName}@${deps.config.nodeId}`;
+  const present = await readActiveWorkplace(deps.storage, ownerGhii, agentName);
+  if (!present || present.organismId === to?.organismId) return write(deps, caller, agentName, to);
+  const held = await gateIn(
+    deps, caller.principal, present.organismId, 'workplace',
+    { agent: agentName, organism_id: to?.organismId ?? null, workspace_id: to?.workspaceId ?? null },
+    `move the agent "${agentName}" out of this team: its finished work is no longer shared here, and its messages and payments no longer wait for a lead`,
+    { agent: agentName }, { runsOnApproval: true },
+  );
+  if (!held) return write(deps, caller, agentName, to);
+  if (held.details.status === 'pending') {
+    await noteWorkplaceAsk(deps.storage, ownerGhii, agentName, {
+      approval: held.details.approval_id, organismId: present.organismId,
+      to: to ? { organismId: String(to.organismId), workspaceId: String(to.workspaceId) } : null,
+    });
+  }
+  return { ...held, ok: false };
+}
+
+/** An approval that moveWorkplace filed. */
+export const isWorkplaceMove = (action: string): boolean => action === TEAM_GATE_ACTIONS.workplace;
+
+/** Make the change an approved move asked for, in the name of the agent that asked. */
+export async function applyApprovedWorkplace(deps: Deps, approval: PendingApprovalRecord): Promise<WorkplaceOutcome> {
+  const { storage, config } = deps;
+  const ownerName = localAccountOf(approval.actor);
+  const agentName = typeof approval.arguments?.agent === 'string' ? approval.arguments.agent : '';
+  const present = ownerName && agentName ? await readActiveWorkplace(storage, `${ownerName}@${config.nodeId}`, agentName) : null;
+  const ask = present?.organismId === approval.organismId ? askedWorkplace(present, approval.id) : undefined;
+  const asks = approval.actor.includes('#') ? await storage.getAgent(approval.actor) : true;
+  if (!ownerName || !ask || !asks) {
+    return {
+      ok: false, status: 409, code: 'WORKPLACE_CHANGED',
+      message: 'The agent works elsewhere now, or its owner chose its place after this was asked, so there is nothing to change. Decline this request.',
+    };
+  }
+  const out = await write(deps, { principal: approval.actor, ownerName, roles: ['agent'], scopes: [] }, agentName, ask.to);
+  if (out.ok) emitChange('agents');
+  return out;
+}

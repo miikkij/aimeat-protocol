@@ -31,6 +31,7 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-25 — addOrganismOwner reads and writes the membership row in the organism's member-list lock,
  *     so a repair beside a sign-in or a block decides on the row as it is (security review portion 61b, D2).
  *   2026-12-25 — A new owner is stored only while their account stands (security review portion 58, C1).
@@ -155,7 +156,7 @@ export async function addOrganismOwner(
   const before = next.filter(o => o !== name);
 
   await notify(storage, `${name}@${config.nodeId}`, {
-    type: 'organism_ownership_transferred',
+    type: 'organism_ownership_transferred', wordsBy: opts.performedBy ?? null,
     title: `You are now an owner of "${organism.name}"`,
     link: organismLink(organism.id),
     i18n: { key: 'organism_owner_added_you', orgVars: { org: organism.id } },
@@ -221,7 +222,7 @@ export async function removeOrganismOwner(
   const next = organismOwners(after);
 
   await notify(storage, `${name}@${config.nodeId}`, {
-    type: 'organism_ownership_transferred',
+    type: 'organism_ownership_transferred', wordsBy: opts.performedBy ?? null,
     title: `You are no longer an owner of "${organism.name}"${opts.performedBy ? ` (${opts.performedBy})` : ''}`,
     // The departing owner keeps an admin seat, so the place still opens for them.
     link: organismLink(organism.id),

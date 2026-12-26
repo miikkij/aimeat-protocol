@@ -13,6 +13,8 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/node-backup.test.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/node-backup.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The settings of one machine: programs, a proxy, Node's options, and those an
+ *     older backup holds as ordinary settings.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -31,7 +33,7 @@ import { connectForBackup } from '../../src/storage/backup/pg-backup.js';
 import { createBackup, verifyBackup } from '../../src/services/node-backup/create.js';
 import { checkRestore, restoreFromFile, runPendingRestore } from '../../src/services/node-backup/restore.js';
 import { BackupFileError, readBackupHeader, resealBackup, backupKeyFor } from '../../src/services/node-backup/container.js';
-import { captureSettings, parseEnvFile, planSettings } from '../../src/services/node-backup/settings.js';
+import { captureSettings, isMachineSetting, parseEnvFile, planSettings } from '../../src/services/node-backup/settings.js';
 import { askRestore, backupsView, startBackup } from '../../src/services/node-backup/desk.js';
 import { addUploadPart, backupDir, finishUpload, listBackups, readPending, readRestoreNote, startUpload, writePending } from '../../src/services/node-backup/folder.js';
 
@@ -242,6 +244,37 @@ describe('the settings', () => {
         const got = captureSettings(OWN, { MY_MODEL_KEY: 'abc', AIMEAT_PORT: '1', DATABASE_URL: 'postgres://u:p@h/d', AIMEAT_SQLITE_PATH: '/x', AIMEAT_BACKUP_PASSWORD: 'p', AIMEAT_SESSION: 's', AIMEAT_BASE_URL: 'https://a', HOME: '/h' }, file);
         expect(got.variables).toEqual({ MY_MODEL_KEY: 'abc', AIMEAT_BASE_URL: 'https://a', AIMEAT_NODE_ID: NODE });
         expect(got.machine).toEqual(['AIMEAT_PORT', 'AIMEAT_SQLITE_PATH']);
+    });
+
+    // Programs the node may start, a command, the server's own addresses, a proxy and Node's options.
+    const ONE_MACHINES: Record<string, string> = {
+        AIMEAT_MCP_STDIO_ENABLED: 'true', AIMEAT_MCP_STDIO_ALLOWED_COMMANDS: 'npx,uvx', AIMEAT_CLAUDE_CMD: '/opt/claude', AIMEAT_TRUST_PROXY: '1', AIMEAT_APP_DOMAINS_IPV4: '203.0.113.10',
+        NODE_OPTIONS: '--max-old-space-size=4096', NODE_EXTRA_CA_CERTS: '/etc/ca.pem', HTTP_PROXY: 'http://p:1', HTTPS_PROXY: 'http://p:1', NO_PROXY: 'localhost',
+    };
+
+    it('of one machine are named in the backup and their values stay out', () => {
+        const file = join(dir, 'machine-capture.env');
+        writeFileSync(file, [...Object.entries(ONE_MACHINES), ['AIMEAT_BASE_URL', 'https://a']].map(([k, v]) => `${k}=${v}`).join('\n'));
+        const got = captureSettings(OWN, { ...ONE_MACHINES, AIMEAT_BASE_URL: 'https://a' }, file);
+        expect(got.variables).toEqual({ AIMEAT_BASE_URL: 'https://a', AIMEAT_NODE_ID: NODE });
+        expect(got.machine).toEqual(Object.keys(ONE_MACHINES).sort());
+    });
+
+    it('of one machine that an older backup holds as ordinary ones are left out and named, in any letter case', () => {
+        const older = { ...from, variables: { ...from.variables, ...ONE_MACHINES, node_options: '--require /tmp/x.js', Aimeat_Port: '1' } };
+        const plan = planSettings(older, OLD, {}, null);
+        expect(plan.machine.sort()).toEqual([...Object.keys(ONE_MACHINES), 'node_options', 'Aimeat_Port'].sort());
+        // The ordinary settings of the same backup still go over.
+        expect(Object.keys(plan.write).sort()).toEqual(['AIMEAT_AI_PROVIDERS', 'AIMEAT_BASE_URL', 'AIMEAT_ENCRYPTION_KEY']);
+        // What this server has set itself stays, and is named as kept.
+        const here = planSettings(older, OLD, { ...ONE_MACHINES, NODE_OPTIONS: '--max-old-space-size=512' }, null);
+        expect(here.write).not.toHaveProperty('NODE_OPTIONS');
+        expect(here.kept).toEqual(['NODE_OPTIONS']);
+        expect(here.machine.sort()).toEqual(['Aimeat_Port', 'node_options']);
+    });
+
+    it('that only look like a machine\'s go over', () => {
+        for (const name of ['AIMEAT_SMTP_HOST', 'AIMEAT_FILE_STORE', 'AIMEAT_BASE_URL', 'MY_MODEL_KEY', 'AIMEAT_APP_DOMAINS']) expect(isMachineSetting(name), name).toBe(false);
     });
 
     it('fill in what is missing, keep what is here, and make the node and its keys the old ones', () => {

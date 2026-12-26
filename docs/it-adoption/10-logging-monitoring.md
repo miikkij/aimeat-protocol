@@ -74,7 +74,7 @@ The node pushes its security events to your SIEM as they happen. Three settings 
 | `refusal` | 401 and 403 the node answered, and a wrong reset code: the refusal log line | on |
 | `operator` | operator act on the node (a setting changed) or in a person's account (data read, deleted, exported) | on |
 | `incident` | security incident opened (category, code, actor, whether evidence was kept) | on |
-| `team` | a team's approval gate holding an AI's delete, send or payment, and a lead's decision | on |
+| `team` | a team's approval gate holding an AI's delete, send or payment, its change that turns the gate off or its move of an agent out of the team, and a lead's decision | on |
 | `agent` | an agent created, approved, its permissions changed, stopped, started or deleted, whatever code path wrote it: the agent's identifier, its account, who did it, the permission words (cut at 40, with the full count), the mode and the AI program's name; never a description, key, webhook address or anything the agent stored | on |
 | `stop` | agents stopped or started on a reach wider than one agent (an account, a shared place, the node), a dry run and a drill: the act, the reach, who, the place, how many agents and the incident that reports it | on |
 | `finding` | a finding of the usage watch recorded, and the operator's correction, confirmation or dismissal of one: the rule, class, severity, caller, account, source network, reason and the ATT&CK, ATLAS and OWASP LLM ids; never an evidence line. Only while the watch's part `export` runs | on |

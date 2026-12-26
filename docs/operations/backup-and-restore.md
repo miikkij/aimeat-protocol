@@ -37,7 +37,9 @@ with, whatever its length. Nobody can open the file without the password, so kee
    at all. A table that is not the node's stays as it is, and is named.
 4. A setting this machine does not have is filled in from the backup, into the `.env` file. A setting
    it has with another value stays, and is named. Settings of the machine itself (the port, the
-   database's address, folders) are never moved, and are named when they are missing here.
+   database's address, folders, the programs the node may start, a proxy, `NODE_OPTIONS`) are never
+   moved, and are named when they are missing here. A backup made by an earlier version may hold some
+   of them as ordinary settings: the restore leaves those out too, and names them.
 
 On the page the node checks the file, restarts by itself and does the rest at the start; the page then
 says how it went. You stay signed in, unless your account came after the backup was made. The node puts

@@ -12,6 +12,7 @@
  * @structure tellProvider · tellOperators
  * @usage await tellProvider({ storage, config }, work, dispute, 'dispute_opened', me);
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43, F-660079f455).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -45,7 +46,7 @@ export async function tellProvider(deps: Deps, work: WorkRecord, dispute: Disput
       body: `The operator decides it now. You can still add your view, deliver again or offer a part: ask your AI. Without a decision the requester gets the morsels back when the dispute is 30 days old.`,
     };
   try {
-    await notify(deps.storage, to, { type: what, ...words, i18n: { key: what, vars }, link: '/v1/profile?tab=work' });
+    await notify(deps.storage, to, { type: what, wordsBy: null, ...words, i18n: { key: what, vars }, link: '/v1/profile?tab=work' });
   } catch (err) {
     logger.warn('disputes: the provider could not be told about a dispute', { dispute: dispute.id, what, error: (err as Error).message });
   }
@@ -55,7 +56,7 @@ export async function tellProvider(deps: Deps, work: WorkRecord, dispute: Disput
 export async function tellOperators(deps: Deps, disputeId: string, notice: { type: string; title: string; body: string; i18n?: { key: string; vars: Record<string, string | number> } }): Promise<void> {
   try {
     for (const ghii of await listOperatorGhiis(deps.storage, deps.config)) {
-      await notify(deps.storage, ghii, { ...notice, link: `/v1/admin?tab=work&dispute=${encodeURIComponent(disputeId)}` });
+      await notify(deps.storage, ghii, { ...notice, wordsBy: null, link: `/v1/admin?tab=work&dispute=${encodeURIComponent(disputeId)}` });
     }
   } catch (err) {
     logger.warn('disputes: the operators could not be told about a dispute', { dispute: disputeId, error: (err as Error).message });

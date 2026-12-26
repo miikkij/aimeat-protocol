@@ -23,6 +23,7 @@
  *     task reads ask, in place of its own copy of the orderer rule.
  *   2026-12-08 — aimeat_task_complete takes `cost_usd`, what the agent reports the work cost, as POST …/complete does (L4b).
  *   2026-12-08 — aimeat_task_complete takes `model` and `provider`, as POST …/complete does.
+ *   2026-12-26 — aimeat_agent_workplace_set asks the team's approval gate (services/team/workplace-gate.ts).
  *   2026-11-26 — aimeat_agent_scope_narrow passes the config to narrowOwnAgent, which refuses a required
  *     operator service's agent (services/operator-services/required.ts).
  *   2026-11-19 — aimeat_agent_task_start_set takes task_start_app_waits (setAgentTaskStartSettings).
@@ -139,7 +140,8 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { parseGAII, buildGAII, localAccountName } from '../utils/gaii.js';
 import { taskWithFileHandles } from '../services/task/files.js';
 import { taskOutcome } from '../services/task/outcome.js';
-import { setWorkplace, clearWorkplace, workplaceView } from '../services/agent/workplace.js';
+import { workplaceView } from '../services/agent/workplace.js';
+import { moveWorkplace } from '../services/team/workplace-gate.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { taskToActOn, taskCreateTarget, taskToRead } from '../services/agent/task-access.js';
 import { completeTask, failTask, declineTask } from '../services/agent/task-fanout.js';
@@ -616,7 +618,7 @@ export function registerAgentTaskTools(
     // ── Tool 3b-4: aimeat_agent_workplace_set ──
     // Where the finished work of one of the owner's agents goes: a workspace, or with no ids the
     // agent's own memory. Same implementation as PUT and DELETE /v1/agents/:name/workplace
-    // (services/agent/workplace.ts).
+    // (services/team/workplace-gate.ts).
     mcp.registerTool(
         'aimeat_agent_workplace_set',
         {
@@ -629,9 +631,8 @@ export function registerAgentTaskTools(
             const session = caller?.();
             if (!session) return { ...toolError('INTERNAL', 'This session has no caller to act as.') };
             const who = { principal: session.principal, ownerName: session.owner, roles: [...session.roles], scopes: [...session.scopes] };
-            const out = !organism_id && !workspace_id
-                ? await clearWorkplace({ storage, config }, who, target_agent_name)
-                : await setWorkplace({ storage, config }, who, target_agent_name, { organismId: organism_id, workspaceId: workspace_id });
+            const out = await moveWorkplace({ storage, config }, who, target_agent_name,
+                !organism_id && !workspace_id ? null : { organismId: organism_id, workspaceId: workspace_id });
             if (!out.ok) return { ...toolError(out.code, out.message) };
             return { content: [{ type: 'text' as const, text: JSON.stringify({
                 agent: target_agent_name, workplace: workplaceView(out.workplace),

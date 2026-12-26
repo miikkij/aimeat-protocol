@@ -19,6 +19,7 @@
  * @usage
  *   await decideAccessRequest({ storage, config }, { orgId, ws, wsName, creator, requester, decision: 'approve', role, decidedBy });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-12 — recordRequestDecision writes the decision on every row of the requester (the person's
  *     and their agents'), not the first one found, so no row of a decided request stays pending.
  *   2026-12-11 — recordRequestDecision decides the requester's own row, not another account's copy of
@@ -97,7 +98,7 @@ export async function decideAccessRequest(
         await grantWorkspaceRole(storage, config, { creatorGhii, orgId, ws, grantee: requester, role, source: 'request', grantedBy: decidedBy });
         await recordRequestDecision(storage, orgId, ws, requester, 'approved', decidedBy);
         await notify(storage, `${requester}@${config.nodeId}`, {
-            type: 'workspace_access_approved',
+            type: 'workspace_access_approved', wordsBy: decidedBy,
             title: `Your access to "${wsName}" was approved (${role})`,
             link: organismLink(orgId, ws),
             i18n: { key: 'workspace_access_approved', vars: { ws: wsName, role } },
@@ -111,7 +112,7 @@ export async function decideAccessRequest(
     // like, so the request came straight back to the reviewer's panel as pending.
     await recordRequestDecision(storage, orgId, ws, requester, 'denied', decidedBy);
     await notify(storage, `${requester}@${config.nodeId}`, {
-        type: 'workspace_access_denied',
+        type: 'workspace_access_denied', wordsBy: decidedBy,
         title: `Your access request to "${wsName}" was declined`,
         link: '/v1/profile#organisms',
         i18n: { key: 'workspace_access_denied', vars: { ws: wsName } },

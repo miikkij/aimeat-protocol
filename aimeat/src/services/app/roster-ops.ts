@@ -14,6 +14,7 @@
  *   declineRequest · rosterAuditTrail · cancelInvite
  * @usage const out = await listRoster(storage, config, caller, { owner, filename }, req.query);
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-25 — appDeepLink is imported from ./deep-link.ts, where it moved; no change in behaviour.
  *   2026-12-23 — cancelInvite cancels the invitation that was read: one paid for at the same moment answers
  *     409 INVITE_CHANGED and stays (security review portion 43).
@@ -194,7 +195,7 @@ export async function requestMembership(
   const suggested = suggestRole(await sampleRoles(storage, c.appId), c.plan?.manageRoles ?? []);
   const base = `/v1/apps/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.filename)}/members`;
   await sendMemberNotice(storage, `${c.owner}@${config.nodeId}`, 'request', { app: appStem(c.filename), who: c.callerAccount, note }, {
-    link: appDeepLink(c.appId),
+    link: appDeepLink(c.appId), wordsBy: c.callerAccount,
     // Inline actions execute with the RECIPIENT's own authority when clicked, so they may only
     // ever be set by trusted server code, which is what this is. The public notifications route
     // rejects them outright for exactly that reason.

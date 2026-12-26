@@ -18,6 +18,7 @@
  * @structure Watch · addWatch · listWatches · endWatch · meets(words, text) · metBy(parts, news) · tellWatchers · runReuseDaily
  * @usage await addWatch(deps, caller, { q: 'cycling counts, pyörälaskenta' });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.1 — 2026-12-25 — The searches of a deactivated account wait.
  *   v1.0.0 — 2026-12-24 — Initial (tell me when it is found).
  */
@@ -208,7 +209,7 @@ export async function tellWatchers(deps: Store, news: News): Promise<number> {
             if (!await noteTold(deps, ownerGhii, w.id, [hit.mark])) continue;
             const vars = { title: cut(hit.title, 120), maker: news.owner, asked: cut(w.q, 160) };
             await notify(deps.storage, ownerGhii, {
-                type: 'reuse_watch', title: `Found: ${vars.title}`,
+                type: 'reuse_watch', wordsBy: news.owner, title: `Found: ${vars.title}`,
                 body: `You asked to be told about: ${vars.asked}. ${news.owner} shares "${vars.title}". Look at its licence and take it into use on the Discover page.`,
                 link: findPage(w.q), i18n: { key: 'reuse_watch', vars },
             });

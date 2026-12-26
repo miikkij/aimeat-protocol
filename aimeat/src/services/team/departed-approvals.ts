@@ -2,7 +2,7 @@
  * @file src/services/team/departed-approvals.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a former member's agent asked to send or pay while its owner was in the organism, and
+ * @description What a former member's agent asked to send, to pay or to move out while its owner was in the organism, and
  *   nobody decided. The agent works there no more (services/agent/ties.ts readActiveWorkplace), so the
  *   approval holds nothing, but its summary names the recipient or the purchase, and every member could go
  *   on reading it. When the membership ends, each one that still waits is ended and keeps no word of what
@@ -11,6 +11,7 @@
  * @structure withdrawDepartedApprovals(storage, organismId, departing)
  * @usage await withdrawDepartedApprovals(storage, organism.id, 'bob');   // after the membership went
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Also an agent's move out of the team (workplace-gate.ts).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 62).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -20,9 +21,9 @@ import { endApproval } from '../gate-expiry.js';
 import { AGENT_POLICY_ACTION_PREFIX } from '../place/agent-policy.js';
 import { TEAM_GATE_ACTIONS } from './action-gate.js';
 
-/** A send or a payment, held by the team's gate or by the organism's agent policy (action-gate.ts teamAgentGate). */
+/** A send, a payment or a move out, held by the team's gate or, the first two, by the organism's agent policy. */
 const OWN_MATTERS: readonly string[] = [
-  TEAM_GATE_ACTIONS.send, TEAM_GATE_ACTIONS.pay, `${AGENT_POLICY_ACTION_PREFIX}send`, `${AGENT_POLICY_ACTION_PREFIX}pay`,
+  TEAM_GATE_ACTIONS.send, TEAM_GATE_ACTIONS.pay, TEAM_GATE_ACTIONS.workplace, `${AGENT_POLICY_ACTION_PREFIX}send`, `${AGENT_POLICY_ACTION_PREFIX}pay`,
 ];
 
 /**

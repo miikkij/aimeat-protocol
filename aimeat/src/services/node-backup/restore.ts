@@ -173,7 +173,7 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
   if (opts.expected !== undefined && check.digest !== opts.expected) throw new Error(changed);
   // Named for the operator to look at: what the old machine had set and this one has not.
   const notHere = (names: string[] | undefined) => (check.made_here ? [] : (names ?? []).filter(n => !env[n]));
-  const settings: BackupSettings = { ...check.settings, machine: notHere(check.settings.machine), provider: notHere(check.settings.provider) };
+  const settings: BackupSettings = { ...check.settings, machine: [...new Set([...notHere(check.settings.machine), ...plan.machine])], provider: notHere(check.settings.provider) };
 
   const empty = config.storageProvider === 'sqlite' ? sqliteIsEmpty(config.sqlitePath) : await databaseIsEmpty(config.dbUrl ?? '');
   let safety: string | null = null;

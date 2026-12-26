@@ -24030,6 +24030,14 @@ paths:
         The owner must be an active member of the organism. Allowed for the owner and for a session
         of theirs that holds `agent:write`. `GET /v1/home/agents` reads the place back with names,
         as `work_goes_to`.
+
+        The owner's own change takes effect at once. When a session that is not the person asks, and
+        the agent works for a team whose approval gate is on, a place outside that team waits for one
+        of the team's leads: the answer is 403 TEAM_APPROVAL_REQUIRED with the approval's id and
+        where it is decided, and asking again files no second approval. The lead's approval
+        (`POST /v1/organisms/{id}/approvals/{aid}`) makes the change; no new call is needed. When the
+        owner chose another place meanwhile, that approval answers 409 WORKPLACE_CHANGED. A place in
+        the same team does not wait.
       tags:
         - Agents
       security:
@@ -24049,11 +24057,14 @@ paths:
       responses:
         '200': { description: 'Stored. `data.workplace` is the record: agent, organism_id, workspace_id, since, set_by.' }
         '400': { description: "No organism_id or workspace_id, or not an agent name" }
+        '403': { description: "An app's session, or the move waits for a lead of the agent's present team (TEAM_APPROVAL_REQUIRED, or TEAM_APPROVAL_DECLINED after a no). `details`: approval_id, organism_id, status, decide_url, retry, team." }
         '404': { description: "No such agent on this account, no such organism the owner is a member of, or no such workspace in it" }
     delete:
       operationId: clearAgentWorkplace
       summary: Keep an agent's finished work in its own memory again
-      description: Removes the workplace. Work that was already shared stays shared.
+      description: >-
+        Removes the workplace. Work that was already shared stays shared. A session that is not the
+        person waits for a lead when the agent works for a team whose approval gate is on, as the PUT does.
       tags:
         - Agents
       security:
@@ -24062,6 +24073,7 @@ paths:
         - { name: name, in: path, required: true, schema: { type: string }, description: The agent's bare name. }
       responses:
         '200': { description: 'Done. `data.workplace` is null.' }
+        '403': { description: "An app's session, or the change waits for a lead of the agent's present team (TEAM_APPROVAL_REQUIRED, TEAM_APPROVAL_DECLINED), with the same `details` as the PUT." }
         '404': { description: No such agent on this account }
 
   /v1/home/state:
@@ -26261,7 +26273,10 @@ paths:
         is refused with 400 AGENT_KEY_NOT_A_NAME for every principal, because nothing reads a record
         stored under that address; the message gives the address to use. PUT and PATCH
         /v1/memory/{key}, the bulk write, the import, the copy and the `aimeat_memory_write` MCP tool
-        answer the same.
+        answer the same. A write of a team's record (`organism.{id}.meta.team`) that turns the team's
+        approval gate off, made by anything but a person signed in, waits for one of the team's leads:
+        403 TEAM_APPROVAL_REQUIRED with the approval in `details`, on every write of a record and on a
+        restore, as `aimeat_team_setup` answers.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -72051,8 +72066,10 @@ paths:
         word the notice stays in the list with a general title, an empty body, no buttons and
         `withheld: { permission, says }`, and the answer has `messages_withheld: { count, text?,
         allow_url? }`, where `allow_url` is the page the owner allows it on. The memory endpoints
-        answer a `notif.` record the same way. For an agent or an app, a notice whose text carries a
-        content risk has `content_risk` and the answer `content_risk_warning`, as a direct message has.
+        answer a `notif.` record the same way. For an agent or an app, a notice that repeats words of
+        somebody else (a message, an invitation to a matter, a signing request, the note of a request)
+        and whose text carries a content risk has `content_risk` and the answer `content_risk_warning`,
+        as a direct message has. The words stay as they are. A notice about the caller's own things has none.
       tags: [Notifications]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -72567,6 +72584,7 @@ paths:
         A member's suggested workspace change is decided as POST .../workspace/suggestions/{sid}
         decides it (the workspace's creator or an organism admin, never the member who made it;
         `reject` declines it; `edit` is refused with 400).
+        A lead's `approve` of an agent's move out of the team (action `team:workplace`) makes the move.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -72599,6 +72617,9 @@ paths:
             stays pending until the record is unarchived. WRITE_CONFLICT: the published record is not at the
             version the publish named, or the space is append-only and the record is published; nothing is
             published and the approval stays pending.
+            WORKPLACE_CHANGED: the agent works elsewhere
+            now, or its owner chose its place after the move was asked; nothing is changed and the
+            approval stays pending until it is rejected.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

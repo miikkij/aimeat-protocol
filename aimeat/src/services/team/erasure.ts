@@ -12,13 +12,22 @@
  *   work, an end date, and the weekly message sent in their name. An end date kept under the hash of
  *   their address goes too, unless an invitation to that address is open: who accepts it needs the day.
  *
- *   Only fields that hold an account are read. A text somebody wrote stays as it was written.
+ *   The work itself too: an item, a decision or a waiting matter that another member wrote says whose it is
+ *   (`owner`, `by`, `for`, `shared_by`), and the next holder of the name would have it. Such a record
+ *   keeps its time and takes the next version, so an edit made beside it is not lost, and a decision on its content risk marks stays with it.
+ *
+ *   Only fields that hold an account are read. A text somebody wrote stays as it was written. In the work
+ *   records a member may have typed the name another way (`Alice`), which the team reads as the account
+ *   (matters-read.ts sameAccount): that counts only where the person was a member, because elsewhere it can
+ *   be somebody else's name.
  *
  *   Called twice by services/owner: in the erasure's transaction, and after the commit up to a line, for
  *   what another request wrote meanwhile (owner/internal/erasure-sweeps.ts).
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, pseudonym);
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The work records of the team that others wrote, and their earlier versions
+ *     (security review portion 80).
  *   v1.2.1 — 2026-12-26 — An end date under an address is read by the invitation it was given for (end-day.ts).
  *   v1.2.0 — 2026-12-26 — The end date under the hash of the person's address, and a team whose organism has
  *     another type now (security review portion 80, F-6beec33f7e and F-79ccd60603).
@@ -26,10 +35,15 @@
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
+import { TEAM_WS, teamKitFor, teamTypeOf } from '../../data/team-kit.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { renameInAiPermissions } from '../ai-permission/record.js';
+import type { NodeWrite } from '../content/risk-node-write.js';
+import { keepDecisions, rewriteRowOnVersion } from '../workspace/operations/place-files.js';
 import { literacyKey } from './onboarding.js';
 import { accountEndKey, addressOfEndKey, dropEndDay, holderOfAddress, holderOfDay } from './end-day.js';
+import { sameAccount } from './matters-read.js';
 import { readTeamRecordWithVersion, teamOrganisms, updateTeamRecord, type TeamRecord } from './record.js';
 import { renameInUses } from './tools-store.js';
 
@@ -77,9 +91,16 @@ async function daysByAddress(storage: Storage, organismId: string, team: TeamRec
   return out;
 }
 
+/**
+ * `line`: only what was written up to this time. `memberOf`: the organisms the person was a member of,
+ * known before the memberships go. `config`: the node's whole configuration, with which a decision on a
+ * record's content risk marks goes along.
+ */
+interface ForgetOpts { line?: string; memberOf?: ReadonlySet<string>; config?: AimeatConfig }
+
 /** Take the person out of every team's records. Returns how many records changed; throws when one could not. */
 export async function forgetPersonInTeams(
-  storage: Storage, config: { nodeId: string }, person: Person, pseudonym: string, opts: { line?: string } = {},
+  storage: Storage, config: { nodeId: string }, person: Person, pseudonym: string, opts: ForgetOpts = {},
 ): Promise<number> {
   const is = (v: unknown): boolean => typeof v === 'string' && (v === person.name || v === person.ghii || v.endsWith(`#${person.ghii}`));
   const rename = renamer(is, pseudonym, opts.line);
@@ -95,8 +116,66 @@ export async function forgetPersonInTeams(
       changed++;
     }
     if (await forgetInOnboarding(storage, read.ownerGaii, id, rename)) changed++;
+    const names = opts.memberOf?.has(id) ? (v: unknown) => is(v) || sameAccount(v, person.name) : is;
+    changed += await forgetInWork(storage, workSpacesOf(id, read.team), names, pseudonym, opts);
   }
   return changed + await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
+}
+
+/** The fields of a team's work records that say whose something is (data/team-kit.ts). */
+const HOLDER_FIELDS = ['owner', 'by', 'for', 'shared_by'] as const;
+const WORK_PAGE = 200;
+
+/** The key prefix of each record space the team's setup made whose records have such a field. */
+function workSpacesOf(orgId: string, team: TeamRecord): string[] {
+  const kit = teamKitFor(teamTypeOf(team.teamType)).workspaces;
+  return (['shared', 'decisions', 'waiting'] as const).flatMap(place => kit[TEAM_WS[place]].spaces
+    .filter(s => HOLDER_FIELDS.some(f => f in ((s.schema as { properties?: object } | undefined)?.properties ?? {})))
+    .map(s => `organism.${orgId}.w.${team.workspaces[place]}.${s.namespace}.`));
+}
+
+/**
+ * The person's name in the work records under these prefixes, whoever wrote them: each is written on the
+ * version it was read at, and read again when another write came first. Answers how many changed.
+ */
+async function forgetInWork(storage: Storage, prefixes: string[], names: (v: unknown) => boolean, pseudonym: string, opts: ForgetOpts): Promise<number> {
+  const { line } = opts;
+  const renamed = (value: unknown): Record<string, unknown> | null => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const v = value as Record<string, unknown>;
+    const held = HOLDER_FIELDS.filter(f => names(v[f]));
+    return held.length ? { ...v, ...Object.fromEntries(held.map(f => [f, pseudonym])) } : null;
+  };
+  // A record written after the line may name the next holder of the name.
+  const patchOf = (cur: { value: unknown; updatedAt: string }) => {
+    const value = line && cur.updatedAt > line ? null : renamed(cur.value);
+    return value ? { value } : null;
+  };
+  const writes: NodeWrite[] = [];
+  let changed = 0;
+  for (const prefix of prefixes) {
+    for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+      const { items } = await storage.listAllMemory({ prefix, limit: WORK_PAGE, after, archived: 'include' });
+      for (const rec of items) {
+        if (patchOf(rec)) {
+          if (await rewriteRowOnVersion(storage, rec, patchOf, writes)) changed++;
+          else {
+            const now = await storage.getMemory(rec.ownerGaii, rec.key);
+            if (now && patchOf(now)) throw new Error(`the record ${rec.key} kept changing`);
+          }
+        }
+        if (!rec.trackable) continue;
+        for (const h of await storage.listMemoryHistory(rec.ownerGaii, rec.key)) {
+          const value = line && h.recordedAt > line ? null : renamed(h.value);
+          if (value) await storage.setMemoryHistoryValue(rec.ownerGaii, rec.key, h.version, value, h.actor ?? null);
+        }
+      }
+      if (opts.config) await keepDecisions({ storage, config: opts.config }, writes, true);
+      if (items.length < WORK_PAGE) break;
+      after = items.at(-1);
+    }
+  }
+  return changed;
 }
 
 /** Who went through the team's guide, and who answered the question about AI tools. */

@@ -14,6 +14,7 @@
  * @structure teamScopeOf · doerOwnerOf · doerStanding · holdForDoer · holdForDailyLimit · tellWaitingDoer · tellAskees · askees · notAsked · mayAnswer · pushRunEvent
  * @usage import { holdForDoer, askees } from './team-doer.js';
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.4.0 -- 2026-12-23 -- A step waits with the reason daily-limit when the day of its member's consent is full
  *     (holdForDailyLimit, team-daily-limit.ts).
  *   v1.3.0 -- 2026-12-23 -- A member who does not read the workspace gets no question of it and answers none
@@ -178,7 +179,7 @@ export async function tellAskees(
   for (const owner of names) {
     try {
       await notify(storage, `${owner}@${nodeId}`, {
-        type: 'workflow_input_needed',
+        type: 'workflow_input_needed', wordsBy: null, // the question of whoever wrote the workflow
         title: `Workflow "${name}" asks you`,
         body: `${human.question.prompt} [${options}]`,
         link: teamLink(scope, run.runId),

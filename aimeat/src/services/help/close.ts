@@ -19,6 +19,7 @@
  *   question is written; a question that then fails to close gives its reservation back.
  * @structure closeQuestion · rewardFor
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.1 — 2026-12-25 — A route is closed as it was read, so an answer given at the same moment stays
  *     (security review portion 59, F-7ec191378d and F-a9ee8e54c3).
  *   v1.1.0 — 2026-12-12 — The monthly and pair caps are reserved in the helper's reward book with one
@@ -198,7 +199,7 @@ export async function closeQuestion(deps: HelpDeps, caller: CallerContext, quest
   }
   if (solving) {
     await notify(deps.storage, solving.helperGhii, {
-      type: 'help_thanks', title: `Your answer solved a question: ${q.subject}`,
+      type: 'help_thanks', wordsBy: q.ownerGhii, title: `Your answer solved a question: ${q.subject}`,
       body: reward > 0 ? `You got ${reward} morsels.` : 'Thank you for helping.',
       link: `/v1/profile#inbox/${solving.conversationId}`,
       i18n: { key: reward > 0 ? 'help_thanks_reward' : 'help_thanks', vars: { subject: q.subject, morsels: reward } },

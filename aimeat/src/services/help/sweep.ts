@@ -15,6 +15,7 @@
  *     asked whether to keep it.
  * @structure runHelpSweep
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.2 — 2026-12-25 — A kept answer whose helper's account was erased is marked out of date too, and nobody is
  *     asked (security review portion 59, F-241e9b60f7).
  *   v1.0.1 — 2026-12-25 — A route is ended only while it still waits, so an answer that comes during the round
@@ -102,7 +103,7 @@ export async function runHelpSweep(deps: HelpDeps, nowDate: Date = new Date()): 
     out.staled++;
     if (!q.answeredBy) continue; // Its helper's account is gone, so nobody can confirm it.
     await notify(storage, q.answeredBy, {
-      type: 'help_review', title: `Does your kept answer still hold? ${q.subject}`,
+      type: 'help_review', wordsBy: q.ownerGhii, title: `Does your kept answer still hold? ${q.subject}`,
       body: 'Confirm it, and the next person who asks gets it first. Unconfirmed, it is offered last.',
       link: '/v1/profile?tab=help', i18n: { key: 'help_review', vars: { subject: q.subject } },
     });

@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-26 — An import with content_only still brings the list of the records a package brought, which
  *     is reserved now (security review portion 72).
+ *   2026-12-26 — batchWriteAsks: an entry that turns a team's approval gate off, by anything but a person in
+ *     person, waits for a lead (services/team/gate-hold.ts; security review portion 80).
  *   2026-12-24 — batchKeyRefusal moved to services/memory/key-refusal.ts, unchanged, and is exported from
  *     here still: the records of a home move ask it too (security review portion 53).
  *   2026-12-03 — organismWriteRefusalFor asks the organism's and the workspace's agent policy
@@ -34,6 +36,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isPackageListKey, isReservedServerKey } from '../../utils/reserved-keys.js';
 import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
+import { teamRecordWriteGate } from '../../services/team/gate-hold.js';
 import type { ManifestWrite } from '../../services/fenced-space.js';
 import type { BatchPublishRequest } from '../../services/memory/batch-write.js';
 import { publishAskOf, type PublishAsk } from '../../services/publish-requests/ask.js';
@@ -137,11 +140,17 @@ export type BatchWriteAsks = { key: string; asks: MemoryWriteAsk[] };
  * The owner's other questions for one batch entry, as the single write asks them: the refusal the
  * entry fails with, or the value to store (all but the changes asked about: the welcome page's switch,
  * a mail refinery's destination) and the questions to file after the batch (secaudit2026oct26).
+ * `entry` is what an import adds: its lifetime, and whether the batch skips a key that exists, so that an
+ * entry which writes nothing asks a team's leads nothing.
  */
 export async function batchWriteAsks(
   deps: { storage: Storage; config: AimeatConfig }, req: Request, gaii: string, key: string, value: unknown,
+  entry: { ttlHours?: unknown; skipsExisting?: boolean } = {},
 ): Promise<{ refusal: string } | { value: unknown; ask: BatchWriteAsks | null }> {
   const who = callerOf(req, deps.config.nodeId, deps.storage);
+  const gateOff = await teamRecordWriteGate(deps, { principal: who.principal, roles: req.auth!.app ? [...who.roles, 'app'] : who.roles },
+    { target: gaii, key, value, ttlHours: typeof entry.ttlHours === 'number' ? entry.ttlHours : null, skipsExisting: entry.skipsExisting });
+  if (gateOff) return { refusal: `${gateOff.code}: ${gateOff.message}` };
   const asked = await memoryWriteAsks(deps, {
     principal: who.principal, targetGaii: gaii, roles: who.roles, scopes: who.scopes, federated: who.visitor,
     ...(req.auth!.app ? { app: req.auth!.app } : {}),

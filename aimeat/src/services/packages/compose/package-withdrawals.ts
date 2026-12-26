@@ -24,6 +24,7 @@
  *   2026-12-26 — The record moved to package-withdrawal-record.ts and is written before the status, with the
  *     status the version had; a version withdrawn again after an operator put it back reaches its copies
  *     again (security review portion 63, decision U4-3).
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
  *     knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-21 — The withdrawal record is written on its version (record-cas.ts updateRecord), so two
@@ -122,7 +123,7 @@ export async function actOnWithdrawn(deps: Deps, inst: PackageInstanceRecord, w:
         }
         const ownerGhii = await resolveGhii(deps.storage, inst.owner, deps.config);
         await notify(deps.storage, ownerGhii, {
-            type: 'package_version_withdrawn',
+            type: 'package_version_withdrawn', wordsBy: null, // the author's reason
             title: `The version of ${inst.label} you have was withdrawn`,
             body: `Its author withdrew version ${w.version}: ${w.reason}${off.length ? ` Its extensions were switched off: ${off.join(', ')}.` : ''} Your apps and records stay as they are.`,
             link: packageLink(inst.packageGroupId),

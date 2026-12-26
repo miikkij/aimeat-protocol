@@ -13,9 +13,13 @@
  *   team wait for a lead, the approver is recorded and the same call then runs; the person in person
  *   is not held; a lead turns the gate off and on, a member cannot; a declined ask is told back; an
  *   approval is not filed by hand, not edited and not decided by a member.
- * @structure t01..t15 in order; each later test reads what the earlier ones made.
+ *   80-7, an agent's workplace: a move out of the team, or back to the agent's own memory, waits for a lead
+ *   over REST and MCP on one approval, and the approval makes the change; the person is not held.
+ * @structure t01..t24 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-governance
  * @version-history
+ *   2026-12-26 — t23 and t24: an agent's move out of the team waits for a lead and the lead's approval makes
+ *     it; the person moves it at once (security review portion 80, 80-7).
  *   2026-12-25 — Rule 2b: the receiver reads the first message, none while the second waits, and it after the approval.
  *   2026-12-22 — t14b: adding a person to a group chat waits for a lead (security review portion 32).
  *   2026-12-15 — Rule 2b: t22 reads the lead's onboarding count unchanged after both refusals.
@@ -365,6 +369,63 @@ await test('t22 refusals: an outsider cannot record it, an agent without organis
     assert(ro.status === 403, `read-only agent ${ro.status}`);
     const ob = (await json(`/v1/teams/status?organism_id=${teamId}`, { headers: auth(lead.token) })).body.data.teams[0].ai_onboarding;
     assert(ob.done === 1 && !ob.who.some((w: any) => w.account === operator.name), `the refusals recorded nothing: ${JSON.stringify(ob)}`);
+});
+
+// ── 80-7: an agent's workplace in a team whose approval gate is on ──
+let mover!: { name: string; gaii: string; token: string };
+const workplaceOf = async (name: string) => {
+    const home = await json(`/v1/home/agents?agent=${name}`, { headers: auth(lead.token) });
+    assert(home.status === 200, `home agents ${home.status}`);
+    return (home.body.data.workers as any[]).find(a => a.name === name)?.work_goes_to?.organism_id ?? null;
+};
+const setPlace = (token: string, organism_id: string, workspace_id: string) =>
+    json(`/v1/agents/${mover.name}/workplace`, { method: 'PUT', headers: auth(token), body: JSON.stringify({ organism_id, workspace_id }) });
+const clearPlace = (token: string) => json(`/v1/agents/${mover.name}/workplace`, { method: 'DELETE', headers: auth(token) });
+
+await test('t23 an agent asks to move out of the team: still there and still held until the lead approves, and then moved with no new call', async () => {
+    mover = await makeAgent(BASE, lead, ['agent:write', 'organism:read', 'messages:send']);
+    const salesWs = (await json(`/v1/teams/status?organism_id=${salesId}`, { headers: auth(lead.token) })).body.data.teams[0].workspaces.shared;
+    const into = await setPlace(mover.token, teamId, sharedWs);
+    assert(into.status === 200, `an agent in no team moves at once: ${into.status} ${JSON.stringify(into.body.error ?? '')}`);
+    const asked = await setPlace(mover.token, salesId, salesWs);
+    const e = asked.body.error;
+    assert(asked.status === 403 && e?.code === 'TEAM_APPROVAL_REQUIRED' && e.details?.approval_id && String(e.details.decide_url).includes(teamId), `asked ${asked.status} ${JSON.stringify(e)}`);
+    // The same ask over MCP is the same approval.
+    const ai = await openSession(BASE, mover.token, 'workplace-ai');
+    const mcp = await callTool(ai, 'aimeat_agent_workplace_set', { target_agent_name: mover.name, organism_id: salesId, workspace_id: salesWs });
+    assert(mcp.isError && mcp.text.includes('TEAM_APPROVAL_REQUIRED') && mcp.text.includes(e.details.approval_id), `mcp ${mcp.text.slice(0, 300)}`);
+    const list = (await json(`/v1/organisms/${teamId}/approvals?status=pending`, { headers: auth(lead.token) })).body.data.approvals as any[];
+    const mine = list.filter(a => a.action === 'team:workplace');
+    assert(mine.length === 1 && !JSON.stringify(mine[0]).includes(salesId), `one approval that names no other place: ${JSON.stringify(mine)}`);
+    assert(await workplaceOf(mover.name) === teamId, 'the agent still works for the team');
+    const send = await json('/v1/messages', { method: 'POST', headers: auth(mover.token), body: JSON.stringify({ to: member.ghii, body: `siirto ${stamp}` }) });
+    assert(send.status === 403 && send.body.error?.code === 'TEAM_APPROVAL_REQUIRED', `its send still waits: ${send.status}`);
+
+    const byMember = await json(`/v1/organisms/${teamId}/approvals/${mine[0].id}`, { method: 'POST', headers: auth(member.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(byMember.status === 403 && await workplaceOf(mover.name) === teamId, `a member does not decide it: ${byMember.status}`);
+    const yes = await json(`/v1/organisms/${teamId}/approvals/${mine[0].id}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(yes.status === 200 && yes.body.data.approval.status === 'approved', `approve ${yes.status} ${JSON.stringify(yes.body.error ?? '')}`);
+    assert(await workplaceOf(mover.name) === salesId, 'the approval moved the agent');
+});
+
+await test('t24 the person moves and clears at once; one yes is for one move; after a no, or the person\'s own choice, nothing moves', async () => {
+    const back = await setPlace(lead.token, teamId, sharedWs);
+    assert(back.status === 200 && await workplaceOf(mover.name) === teamId, `the person moves it: ${back.status}`);
+    const again = await clearPlace(mover.token);
+    assert(again.status === 403 && again.body.error?.code === 'TEAM_APPROVAL_REQUIRED', `clearing waits: ${again.status}`);
+    // The person's own later choice stands, and the late yes says so.
+    const cleared = await clearPlace(lead.token);
+    assert(cleared.status === 200 && await workplaceOf(mover.name) === null, `the person clears it: ${cleared.status}`);
+    const late = await json(`/v1/organisms/${teamId}/approvals/${again.body.error.details.approval_id}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(late.status === 409 && late.body.error?.code === 'WORKPLACE_CHANGED', `late yes ${late.status} ${JSON.stringify(late.body.error)}`);
+    assert((await setPlace(lead.token, teamId, sharedWs)).status === 200, 'the person names the team again');
+    const third = await clearPlace(mover.token);
+    const id = third.body.error?.details?.approval_id;
+    const no = await json(`/v1/organisms/${teamId}/approvals/${id}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'reject', note: 'jää tiimiin' }) });
+    assert(no.status === 200, `reject ${no.status} ${JSON.stringify(no.body.error ?? '')}`);
+    const told = await clearPlace(mover.token);
+    assert(told.status === 403 && told.body.error?.code === 'TEAM_APPROVAL_DECLINED' && await workplaceOf(mover.name) === teamId, `after a no: ${told.status} ${told.body.error?.code}`);
+    assert((await clearPlace(lead.token)).status === 200, 'the person clears it in the end');
 });
 
 finish();

@@ -12,6 +12,7 @@
  * @structure agentStandingCliTools[] — the handler table, spread by tool-call-defs-agent.ts
  * @usage import { agentStandingCliTools } from './tool-call-defs-agent-standing.js';
  * @version-history
+ *   2026-12-26 — aimeat_agent_workplace_set says when a move waits for a team's lead (security review portion 80).
  *   2026-12-25 — aimeat_task_start and aimeat_agent_task_start_set move here from tool-call-defs-agent.ts
  *     (max-file-lines): the first takes action and message, the second task_start_floor (security review,
  *     items E1.4 and E1.5).
@@ -128,7 +129,7 @@ export const agentStandingCliTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_agent_workplace_set',
-        description: "Say where the finished work of one of the owner's agents goes: a workspace (organism_id and workspace_id), whose members then read the result of each task it completes, or with both ids left out the agent's own memory. Nothing is copied or moved.",
+        description: "Say where the finished work of one of the owner's agents goes: a workspace (organism_id and workspace_id), whose members then read the result of each task it completes, or with both ids left out the agent's own memory. Nothing is copied or moved. A move out of a team whose approval gate is on waits for a lead (TEAM_APPROVAL_REQUIRED), and the lead's approval makes it.",
         input: {
             target_agent_name: { type: 'string', required: true, description: 'The agent whose work this is about.' },
             organism_id: { type: 'string', description: 'The organism the workspace is in. Leave it out, with workspace_id, to keep the work in the agent\'s own memory.' },

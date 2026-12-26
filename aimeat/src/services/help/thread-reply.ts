@@ -9,6 +9,7 @@
  *   the two in one file made an import cycle (check:import-cycles).
  * @structure updateQuestion · recordAnswer · holdAsDraft · noteThreadReply
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — message/send.ts imports this file at its top; it loaded it on use.
  *   v1.1.2 — 2026-12-25 — An answer names its helper on the question only while the route still does, so the name
  *     of an account erased meanwhile is not written back (security review portion 59, F-64c5dcb262).
@@ -65,7 +66,7 @@ export async function recordAnswer(deps: HelpDeps, q: HelpQuestionRecord, route:
 export async function holdAsDraft(deps: HelpDeps, q: HelpQuestionRecord, route: HelpRouteRecord, answer: string, by: string): Promise<boolean> {
   if (!(await deps.storage.updateHelpRoute({ ...route, draft: { answer, by, at: new Date().toISOString() } }, route))) return false;
   await notify(deps.storage, route.helperGhii, {
-    type: 'help_draft', title: `A draft answer waits for you: ${q.subject}`,
+    type: 'help_draft', wordsBy: q.ownerGhii, title: `A draft answer waits for you: ${q.subject}`,
     body: 'Your AI wrote a draft. Read it and send it, change it, or write your own.',
     link: `/v1/profile#inbox/${route.conversationId}`,
     i18n: { key: 'help_draft', vars: { subject: q.subject } },

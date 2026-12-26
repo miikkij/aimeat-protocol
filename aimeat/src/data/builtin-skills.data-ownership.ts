@@ -33,6 +33,7 @@
  *   2026-12-26 — Section 6: an erasure ends the chat program that runs on the operator's one key once its
  *     turns end, so its copy of the conversations goes then (services/owner/erasure.ts, chat/session.ts).
  *   2026-12-26 — Section 6: on a node that protects account names an erased name is given to nobody again.
+ *   2026-12-26 — Section 4: the gate off and an agent's move out of a team wait for a lead (security review portion 80).
  *   2026-12-26 — A record is opened only to a sharing group its writer owns or is in.
  *   2026-12-26 — Section 6: leaving a group withdraws the undecided sends and payments of the person's
  *     agents (services/team/departed-approvals.ts; security review portion 62).
@@ -587,6 +588,11 @@ it runs. \`TEAM_APPROVAL_DECLINED\` means a lead said no. The person who deletes
 never held. A delete of something that is not there is answered as not found, or with nothing to
 delete, and no lead is asked.
 
+Two more of your acts wait for a lead the same way: turning the team's approval gate off, with
+\`aimeat_team_setup\` or with a write of the team record itself, and moving an agent that works for the
+team to a workplace outside it (\`aimeat_agent_workplace_set\`). The move happens when the lead
+approves, with no new call. The person who does either themselves is never held.
+
 ## 5. How knowledge goes stale here
 
 A store that never forgets fills with what stopped mattering. The node gives the person four ways to
@@ -630,7 +636,7 @@ let knowledge age, and you should offer them, not wait to be asked:
 - **A group:** \`aimeat_organism_leave\`. Their records in it stay with the group, and the creator
   cannot leave (they transfer ownership first, \`POST /v1/organisms/{id}/transfer\`). Leaving also
   removes the person's agents from the group and the workspace roles given to them, and withdraws what
-  those agents asked to send or pay there and nobody decided, from the tool and from the organism page alike. They stop counting in the named sets of members inside it
+  those agents asked there (to send, to pay or to move out) and nobody decided, from the tool and from the organism page alike. They stop counting in the named sets of members inside it
   (such as "Finance supervisors", \`aimeat_organism_groups\`), and a step of a workspace workflow given
   to them waits until the workflow gives it to another member.
 - **Their home, keeping the account.** A person may move their account to another AIMEAT server

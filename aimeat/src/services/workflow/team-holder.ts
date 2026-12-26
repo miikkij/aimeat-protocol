@@ -24,6 +24,7 @@
  * @structure holderReads · personalRefusal · usableDefs · refuseHolderStart · holderStopped · tellHolderLeft
  * @usage const refusal = await personalRefusal(deps, ownerGhii, id); if (refusal) return refused(res, refusal);
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.0 -- 2026-12-23 -- Initial (security review portion 40, F-37fd79ebfb).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -122,7 +123,7 @@ export async function holderStopped(deps: Deps, holderGhii: string, scope: Workf
   for (const manager of await managersOf(deps, scope)) {
     try {
       await notify(storage, `${manager}@${config.nodeId}`, {
-        type: 'workflow_holder_left',
+        type: 'workflow_holder_left', wordsBy: holderGhii,
         title: `Workflow "${name}" has stopped`,
         body: `${who} published it and no longer reads its workspace, so it starts no new runs. The workflow is kept. Publish it again to run it in your own name.`,
         link: teamLink(scope),

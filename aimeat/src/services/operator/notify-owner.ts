@@ -15,6 +15,7 @@
  * @structure NotifyOwnerError · NoticeSender · notifyOwnerOnce · forgetNoticesTo
  * @usage const r = await notifyOwnerOnce(deps, { code, title, body, owner }, { operatorGhii, principal });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-23 — A sent notice is in the operator trail and in the person's account history, with who sent
  *     it (security review portion 45, F-93e2c13678). forgetNoticesTo for the erasure, and a code is kept
  *     for a year (F-e1226b940b).
@@ -79,7 +80,7 @@ export async function notifyOwnerOnce(deps: { storage: Storage; config: AimeatCo
   const told: string[] = [];
   for (const o of recipients) {
     const r = await notify(deps.storage, `${o.name}@${deps.config.nodeId}`, {
-      type: 'operator_notice', title, ...(body ? { body } : {}), ...(link ? { link } : {}),
+      type: 'operator_notice', wordsBy: null, title, ...(body ? { body } : {}), ...(link ? { link } : {}),
     }).catch((e: Error) => {
       logger.warn(`[operator-notify] the notice ${code} was not stored for ${o.name}: ${e.message}`);
       return null;

@@ -30,6 +30,8 @@
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
  *   2026-12-26 — The room of a write is asked with its key (services/quota/room.ts; change-prover).
+ *   2026-12-26 — A write of a team's record that turns its approval gate off, by anything but a person in
+ *     person, waits for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
  *   2026-12-26 — A record is not bound to a sharing group the writer neither owns nor is in.
  *   2026-12-26 — Storage keeps the flag count and the CORS origins; a flag raised while this write ran was lost (portion 72, C2).
  *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
@@ -261,6 +263,7 @@ import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage
 import { canonicalAppToolsKey } from '../app/tools-key.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
+import { teamRecordWriteGate } from '../team/gate-hold.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../sharing-groups/reach.js';
 import { isRaiseToPublic } from '../publish-gate.js';
@@ -615,6 +618,11 @@ async function writeOnVersionRead(
             };
         }
     }
+    // 3c. A team's record that would turn its approval gate off: a lead approves it first, as the team
+    //     tool's change. After every other refusal, because this one files the approval.
+    const gateOff = await teamRecordWriteGate({ storage, config }, { principal: caller.principal, roles: caller.app ? [...caller.roles, 'app'] : caller.roles },
+        { target: caller.targetGaii, key: input.key, value: input.value, ttlHours: input.ttlHours });
+    if (gateOff) return { ok: false, status: gateOff.status, code: gateOff.code as 'TEAM_APPROVAL_REQUIRED' | 'TEAM_APPROVAL_DECLINED', message: gateOff.message, details: gateOff.details };
 
     // 4. Is the owner already holding this key while this copy lands in an agent namespace? Silently
     //    succeeding here is how "I saved it" turns into "the app never showed it".

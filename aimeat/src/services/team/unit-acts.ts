@@ -16,6 +16,7 @@
  *   here: a unit never writes into a team, nor a team into its unit.
  * @structure takeBlocker · markForTeams · answerDecision
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.0 — 2026-12-26 — The team record names the lead's answer to a decision, and the notice of a marked
  *     decision names it only to a lead who may read it (security review portion 80, F-a1e852846d, F-aa49aad884).
  *   v1.0.1 — 2026-12-24 — A record withheld from the caller is refused, never taken for one that is not there.
@@ -110,7 +111,7 @@ export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: str
   for (const to of inTeam ? [`${owner}@${config.nodeId}`] : leadsOf(link.teamOrg, config)) {
     if (to === caller.ownerGhii) continue;
     await notify(storage, to, {
-      type: key, link: teamUnitPath(teamId), existingAccountOnly: true,
+      type: key, link: teamUnitPath(teamId), existingAccountOnly: true, wordsBy: caller.ownerGhii,
       title: answer ? `Answered: ${title}` : `${who} takes forward: ${title}`,
       body: answer ? `${unitName}: ${answer}` : `The unit ${unitName} has it. You see the answer on your team's page.`,
       i18n: { key, vars: { who, title, answer }, orgVars: { org: teamId, unit: unitId } },
@@ -151,7 +152,7 @@ export async function markForTeams(deps: Deps, caller: CallerContext, unitId: st
       const title = named ? str(decision!.value.title) || str(decision!.value.decision) : '';
       const key = title ? 'team_unit_decision' : 'team_unit_decision_unnamed';
       await notify(storage, to, {
-        type: 'team_unit_decision', link: teamUnitPath(part.organism_id), existingAccountOnly: true,
+        type: 'team_unit_decision', link: teamUnitPath(part.organism_id), existingAccountOnly: true, wordsBy: caller.ownerGhii,
         title: title ? `A decision for your team: ${title}` : 'A decision for your team waits for your answer', body: 'Adopt it in your team, or say why not.',
         i18n: { key, vars: title ? { title } : {}, orgVars: { org: part.organism_id, unit: unitId } },
       });

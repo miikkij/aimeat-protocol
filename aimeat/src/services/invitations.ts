@@ -20,6 +20,7 @@
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — revokeDepartedMemberAccess withdraws the sends and payments of the departing member's agents
  *     that wait for a lead (team/departed-approvals.ts; security review portion 62).
  *   2026-12-26 — normalizeInviteeName reads the name with utils/login-identifier.ts readAccountName; the
@@ -472,7 +473,7 @@ export async function createNameInvitation(
   // invitation stands in the person's own list, where they may accept or decline it.
   if (await blockedSenderAccount(storage, `${invitee}@${config.nodeId}`, personGhii(input.inviterGhii, config.nodeId))) return membership;
   await notify(storage, `${invitee}@${config.nodeId}`, {
-    type: 'organism_invitation',
+    type: 'organism_invitation', wordsBy: input.inviterGhii,
     title: `${input.inviterGhii} invited you to join "${input.organism.name}"`,
     link: '/v1/profile#organisms',
     // Accept/Decline post the invitee's own invitation endpoints (no body; keyed by org id + caller).
@@ -562,7 +563,7 @@ export async function cancelNameInvitation(
   });
   if (blocked) return;
   await notify(storage, target, {
-    type: 'organism_invitation_cancelled',
+    type: 'organism_invitation_cancelled', wordsBy: input.cancellerGhii,
     title: `Your invitation to "${input.organism.name}" was withdrawn`,
     link: '/v1/profile#organisms',
     i18n: { key: 'organism_invitation_cancelled', orgVars: { org: input.organism.id } },
@@ -698,7 +699,7 @@ export async function addOrganismMember(
   }
   const { membership, workspaces: grantedWorkspaces } = joined;
   await notify(storage, `${invitee}@${config.nodeId}`, {
-    type: 'organism_member_added',
+    type: 'organism_member_added', wordsBy: input.inviterGhii,
     title: `${input.inviterGhii} added you to "${input.organism.name}" as ${role}`,
     link: organismLink(input.organism.id),
     i18n: { key: `organism_member_added_${role}`, vars: { who: input.inviterGhii }, orgVars: { org: input.organism.id } },

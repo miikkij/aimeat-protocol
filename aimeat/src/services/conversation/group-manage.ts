@@ -35,6 +35,7 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.4.5 — 2026-12-26 — A change of the members and leaving answer CONVERSATION_NOT_FOUND to an account with no
  *     relation to the group (group.ts knowsGroup; consumer accounts phase 3).
  *   v1.4.4 — 2026-12-26 — An unlisted agent hidden from the one who adds it answers as one that does not
@@ -253,14 +254,14 @@ async function tellMembers(ctx: DeliveryCtx, convo: ConversationRecord, actor: s
     if (mailbox === deliveryTargetFor(actor)) continue;
     await notify(ctx.storage, mailbox, o.result === 'invited'
       ? {
-        type: 'group_invitation',
+        type: 'group_invitation', wordsBy: actor,
         title: `${actor} invites you to the group "${subject}"`,
         body: 'You see the group and its messages once you accept.',
         link: '/v1/profile#inbox',
         i18n: { key: convo.subject ? 'group_invitation' : 'group_invitation_untitled', vars: { who: actor, subject } },
       }
       : {
-        type: 'group_added',
+        type: 'group_added', wordsBy: actor,
         title: `${actor} added you to the group "${subject}"`,
         body: 'You see the messages written from now on.',
         link: `/v1/profile#inbox/${convo.id}`,

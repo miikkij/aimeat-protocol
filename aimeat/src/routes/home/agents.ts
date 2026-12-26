@@ -17,6 +17,8 @@
  * @structure registerHomeAgentsRoutes(router, ctx)
  * @usage registerHomeAgentsRoutes(router, ctx);
  * @version-history
+ *   2026-12-26 — The workplace is set and cleared through services/team/workplace-gate.ts: an agent's move
+ *     out of a team whose approval gate is on waits for a lead (security review portion 80, 80-7).
  *   v1.5.0 — 2026-12-12 — GET /v1/home/agents?all=1: every agent with its `kind`, `recent` and
  *     `failing`, for the Agents page (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  *   v1.4.0 — 2026-10-12 — GET /v1/home/agents/choices/spaces?include=counts: how many published
@@ -29,13 +31,14 @@
  *     work goes (services/agent-workplace.ts).
  *   v1.0.0 — 2026-10-10 — Initial (wish-agentit-home-ruudusta-kuvaile-tilaa-ja-valitse-kone).
  */
-import type { Router, Request } from 'express';
+import type { Router, Request, Response } from 'express';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import { readHomeAgents } from '../../services/home/agents.js';
-import { setWorkplace, clearWorkplace, workplaceView, type WorkplaceCaller } from '../../services/agent/workplace.js';
+import { workplaceView, type WorkplaceCaller } from '../../services/agent/workplace.js';
+import { moveWorkplace, type WorkplaceMove } from '../../services/team/workplace-gate.js';
 import { readTieChoices, readWatchableSpaces } from '../../services/agent/ties.js';
 import { readWorkspaceOp, workspaceCallerOf } from '../../services/workspace/tool-ops.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -112,14 +115,20 @@ export function registerHomeAgentsRoutes(router: Router, ctx: HomeRouteCtx): voi
         return { principal: caller.principal, ownerName: caller.owner, roles: [...caller.roles], scopes: [...caller.scopes] };
     };
 
+    /** A refusal as it comes; one that waits for a team's lead says where it is decided (details). */
+    const refuseMove = (res: Response, out: Extract<WorkplaceMove, { ok: false }>): void => {
+        res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, 'details' in out ? out.details : undefined));
+    };
+
     // PUT /v1/agents/:name/workplace — name the workspace this agent's finished work is shared with.
     // Body: { organism_id, workspace_id }. The owner in person, or a session of theirs that may
-    // change the agent. The answer is the stored place; GET /v1/home/agents reads it with names.
+    // change the agent; a move out of a team whose approval gate is on waits for a lead when an AI
+    // asks for it (403 TEAM_APPROVAL_REQUIRED). The answer is the stored place; GET /v1/home/agents reads it with names.
     router.put('/v1/agents/:name/workplace', requireAuth(), requireScope('agent:write'), async (req, res) => {
-        const out = await setWorkplace({ config, storage }, workplaceCaller(req), req.params.name as string, {
+        const out = await moveWorkplace({ config, storage }, workplaceCaller(req), req.params.name as string, {
             organismId: req.body?.organism_id, workspaceId: req.body?.workspace_id,
         });
-        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        if (!out.ok) { refuseMove(res, out); return; }
         emitChange('agents');
         res.json(success(config.nodeId, { agent: req.params.name, workplace: workplaceView(out.workplace) }));
     });
@@ -127,8 +136,8 @@ export function registerHomeAgentsRoutes(router: Router, ctx: HomeRouteCtx): voi
     // DELETE /v1/agents/:name/workplace — back to the default: the work stays in the agent's own
     // memory. What was already shared stays shared.
     router.delete('/v1/agents/:name/workplace', requireAuth(), requireScope('agent:write'), async (req, res) => {
-        const out = await clearWorkplace({ config, storage }, workplaceCaller(req), req.params.name as string);
-        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        const out = await moveWorkplace({ config, storage }, workplaceCaller(req), req.params.name as string, null);
+        if (!out.ok) { refuseMove(res, out); return; }
         emitChange('agents');
         res.json(success(config.nodeId, { agent: req.params.name, workplace: null }));
     });

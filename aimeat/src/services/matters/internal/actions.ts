@@ -26,6 +26,7 @@
  *   v1.1.2 — 2026-12-26 — startMatter and sendWork refuse 403 NOT_POSSIBLE when the other person blocked
  *     the calling agent itself, the rule messages use; the owner in person is not refused by it
  *     (security review U5 decision 2, C5).
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.1 — 2026-12-26 — startMatter and sendWork count the unanswered matters and write in one step
  *     (store.ts withinUnansweredBound), so starts or sends at the same moment stop at the bound
  *     (change-prover of security review portion 69, fix FC69).
@@ -84,7 +85,7 @@ async function tell(deps: MatterDeps, m: Matter, from: string, what: Told, detai
     type: `matter_${what}`, title: TITLES[what].replace('{name}', () => name).replace('{title}', () => m.title), body: detail.slice(0, 300),
     link: `/v1/profile?tab=matters&matter=${m.id}`,
     i18n: { key: `matter_${what}`, vars: { name, title: m.title, detail: detail.slice(0, 300) } },
-    existingAccountOnly: true,
+    existingAccountOnly: true, wordsBy: from,
   });
 }
 

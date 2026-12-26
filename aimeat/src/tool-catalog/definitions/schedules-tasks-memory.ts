@@ -5,6 +5,7 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_agent_workplace_set says when a move waits for a team's lead (security review portion 80).
  *   2026-12-26 — aimeat_memory_write's ttl_hours takes null for no end and says its limits (security review U8, C3 and C4).
  *   2026-12-25 — aimeat_workflow_save says a save that sets costCapMorsels is refused.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
@@ -705,7 +706,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_agent_workplace_set',
-        description: "Say where the finished work of one of the owner's agents goes. By default the result of a task stays in the agent's own memory, which only the owner reads. Name a workspace (organism_id and workspace_id, from aimeat_organism_list and aimeat_workspace_list) and the result of each task the agent completes from then on is shared with that workspace's members; nothing is copied or moved, and work that is already finished stays as it is. Leave both ids out to go back to the agent's own memory. Use it when the person says so (\"share the news agent's work with the team\"). The owner must be a member of the organism. The agent's page on the owner's home shows the place.",
+        description: "Say where the finished work of one of the owner's agents goes. By default the result of a task stays in the agent's own memory, which only the owner reads. Name a workspace (organism_id and workspace_id, from aimeat_organism_list and aimeat_workspace_list) and the result of each task the agent completes from then on is shared with that workspace's members; nothing is copied or moved, and work that is already finished stays as it is. Leave both ids out to go back to the agent's own memory. Use it when the person says so (\"share the news agent's work with the team\"). The owner must be a member of the organism. When the agent works for a team whose approval gate is on, moving it to a place outside that team, or back to its own memory, answers TEAM_APPROVAL_REQUIRED: tell the person that a lead of the team decides it and where, and do not call again, because the lead's approval makes the change. The person makes the same change at once on the agent's page on their home, which shows the place.",
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: "Say Where an Agent's Work Goes", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

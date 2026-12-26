@@ -12,6 +12,8 @@
  * @structure DEV_RUNGS · listAppBuilders · setAppBuilder · removeAppBuilder
  * @usage const out = await setAppBuilder(storage, config, caller, { owner, filename }, account, body);
  * @version-history
+ *   2026-12-26 — The invitation's notice is sent by ./dev-grant-notice.ts: when the right is new or its level
+ *     changes, not each time the same right is given (security review portion 80).
  *   2026-12-25 — appDeepLink is imported from ./deep-link.ts, where it moved; no change in behaviour.
  *   2026-12-08 — An organism's app: only the organism's owners and admins give and take a build right
  *     (403 ORGANISM_APP for the responsible person alone; app space phase 3b).
@@ -23,13 +25,12 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { logger } from '../../utils/logger.js';
 import { accountOf } from './members.js';
 import {
-  APP_DEV_LEVEL_LIST, actsFor, levelName, parseDevLevel, putDevGrant, removeDevGrant, listDevGrants, listBlanketGrants,
+  APP_DEV_LEVEL_LIST, actsFor, getDevGrant, levelName, parseDevLevel, putDevGrant, removeDevGrant, listDevGrants, listBlanketGrants,
 } from './dev-grant.js';
 import { recordAppAudit } from './audit.js';
-import { notify } from '../notify.js';
+import { tellBuilder } from './dev-grant-notice.js';
 import { appDeepLink } from './deep-link.js';
 import { memberAddress, appStem } from './member-approve.js';
 import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-context.js';
@@ -123,6 +124,7 @@ export async function setAppBuilder(
   if (!(await storage.getApp(ownerGhii, c.filename))) return refuse(404, 'NOT_FOUND', appNotFoundMessage(c.filename));
 
   const note = typeof b.note === 'string' ? b.note.slice(0, 400) : undefined;
+  const before = await getDevGrant(storage, c.appId, account);
   const rec = await putDevGrant(storage, {
     appId: c.appId, account, level, grantedBy: c.callerGaii, ...(note !== undefined ? { note } : {}),
   });
@@ -130,17 +132,13 @@ export async function setAppBuilder(
     ownerGhii, filename: c.filename, by: c.callerGaii,
     action: 'dev.granted', detail: { account, level, levelName: levelName(level) },
   });
-  try {
-    await notify(storage, memberAddress(account, config.nodeId), {
-      type: 'app_dev_grant',
-      title: `${c.owner} invited you to build ${appStem(c.filename)}`,
-      body: `You may ${actsFor(level).join(', ')} on this app. Your agents are covered by the same invitation.`,
-      link: appDeepLink(c.appId),
-      i18n: { key: `app_dev_grant_${levelName(level)}`, vars: { who: c.owner, app: appStem(c.filename) } },
-    });
-  } catch (err) {
-    logger.warn('app-members: dev-grant notification failed, the grant stands', { error: String(err) });
-  }
+  await tellBuilder(storage, { from: memberAddress(c.callerAccount, config.nodeId), to: memberAddress(account, config.nodeId), before, level }, {
+    type: 'app_dev_grant',
+    title: `${c.owner} invited you to build ${appStem(c.filename)}`,
+    body: `You may ${actsFor(level).join(', ')} on this app. Your agents are covered by the same invitation.`,
+    link: appDeepLink(c.appId),
+    i18n: { key: `app_dev_grant_${levelName(level)}`, vars: { who: c.owner, app: appStem(c.filename) } },
+  });
   return done({
     granted: true, account, level, levelName: levelName(level), carries: actsFor(level), member: rec,
     next: builderNext(c.owner, c.filename, account),

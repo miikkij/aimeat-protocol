@@ -18,6 +18,8 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.5.2 — 2026-12-26 — storedTeamGateOn: whether a value written as the team record leaves the approval
+ *     gate on (gate-hold.ts; security review portion 80).
  *   v1.5.1 — 2026-12-26 — unitAnswers: the lead's latest answer to each decision of the unit
  *     (security review portion 80, F-a1e852846d).
  *   v1.5.0 — 2026-12-26 — untilFor: the invitation or the membership a last day was given for (end-day.ts), and
@@ -294,6 +296,12 @@ export async function* teamOrganisms(storage: Storage, archived: 'exclude' | 'in
 /** The approval gate is on unless a lead turned it off (TeamRecord.approvalGate). */
 export function teamGateOn(team: Pick<TeamRecord, 'approvalGate'>): boolean {
     return team.approvalGate !== false;
+}
+
+/** The same of a value as it would be stored: one that is no team record leaves no gate. */
+export function storedTeamGateOn(value: unknown): boolean {
+    const team = asTeam(value);
+    return !!team && teamGateOn(team);
 }
 
 /** Each team workspace's name in every language: the stored map, or, for a team set up before it was

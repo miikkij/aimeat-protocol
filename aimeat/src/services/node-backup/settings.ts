@@ -11,8 +11,10 @@
  *     - A setting this server does not have is filled in from the backup, so a new machine gets the
  *       mail, the sign-in and the payment settings of the old one.
  *     - A setting this server has, with another value, stays as it is, and the result names it.
- *     - A setting of the machine (the database, the port, a folder, a program's path) is never moved.
- *       The backup holds the names of those that were set, so the operator knows what to look at.
+ *     - A setting of the machine (the database, the port, a folder, a program the node may start, a
+ *       proxy, options for Node) is never moved. The backup holds the names of those that were set, so
+ *       the operator knows what to look at. A backup made before a name was on the list holds it as an
+ *       ordinary setting: the restore leaves it out and names it the same way.
  *   They are written into the .env file the start reads. A variable that comes from the process's
  *   environment, the command line or a configuration file wins over .env, so when one of the first kind
  *   is set there to another value the restore says so before it changes anything.
@@ -22,6 +24,9 @@
  *   const plan = planSettings(backup.settings, config, process.env, envFile);
  *   if (plan.locked.length) refuse(); else undo = applySettings(plan, envFile, createdAt);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — MACHINE_RE also holds the programs the node may start, a command, the
+ *     server's public addresses, a proxy (AIMEAT_TRUST_PROXY too) and Node's options, in any letter case. SettingsPlan.machine:
+ *     those an older backup holds as ordinary settings, which a restore leaves out and names.
  *   v1.1.0 — 2026-12-26 — A default the node's mode gave is no setting of this server: a backup does not hold it, and a
  *     restore fills in the backup's value over it (config/node-mode.ts withoutModeDefaults).
  *   v1.0.1 — 2026-12-26 — DATA_KEYS: the keys of KEY_SETTINGS that seal stored secrets.
@@ -66,8 +71,12 @@ export const DATA_KEYS = ['AIMEAT_ENCRYPTION_KEY', 'AIMEAT_ENCRYPTION_KEY_1', 'A
 /** The restored data opens only with these. */
 export const KEY_SETTINGS = [...DATA_KEYS, 'AIMEAT_ENCRYPTION_KEY_CURRENT', 'AIMEAT_KEY_PASSPHRASE'] as const;
 
-/** Where this machine keeps things and what it listens on. */
-const MACHINE_RE = /^(DATABASE_URL|AIMEAT_(DATABASE_URL|DB|DB_PATH|DB_URL|STORAGE|SQLITE_PATH|PORT|BIND_HOST|NODE_PROCESSES|HOME|GOOSE_PATH_ROOT)|AIMEAT_[A-Z0-9_]*_(DIR|PATH|BIN|FILE))$/;
+/**
+ * Where this machine keeps things, what it listens on, which programs it starts and how it reaches the
+ * network. Any letter case, because Windows reads a variable's name that way. One line: a test of the
+ * desktop app reads the first AIMEAT_ group and the endings from it and compares them with its own list.
+ */
+const MACHINE_RE = /^(DATABASE_URL|AIMEAT_(DATABASE_URL|DB|DB_PATH|DB_URL|STORAGE|SQLITE_PATH|PORT|BIND_HOST|NODE_PROCESSES|HOME|GOOSE_PATH_ROOT|MCP_STDIO_ALLOWED_COMMANDS|MCP_STDIO_ENABLED|TRUST_PROXY)|AIMEAT_[A-Z0-9_]*_(DIR|PATH|BIN|FILE|CMD)|AIMEAT_APP_DOMAINS_IPV[46]|NODE_(OPTIONS|EXTRA_CA_CERTS)|(HTTP|HTTPS|ALL|NO)_PROXY|SSL_CERT_(FILE|DIR)|LD_PRELOAD)$/i;
 /** What belongs to a session, a test or this process, and to no node. */
 const NOT_A_SETTING_RE = /^AIMEAT_(SESSION|PROJECT|WISH|TOKEN|OP_TOKEN|BACKUP_PASSWORD|RELAUNCHED_FROM|SETUP_CODE_CARRY|DESKTOP_[A-Z_]+|E2E_[A-Z0-9_]+|VITEST_[A-Z_]+|UNIT_[A-Z_]+|COVERAGE_[A-Z_]+|CI_[A-Z_]+|BENCH_[A-Z_]+|CHECK_[A-Z_]+|TEST_[A-Z_]+)$/;
 
@@ -125,6 +134,8 @@ export interface SettingsPlan {
   locked: string[];
   /** Settings whose value cannot be one line of a .env file. */
   unwritable: string[];
+  /** Settings of the old machine that the backup holds as ordinary ones and this server has not: left out. */
+  machine: string[];
 }
 
 const envLineFor = (name: string, value: string): string | null => {
@@ -138,7 +149,7 @@ const envLineFor = (name: string, value: string): string | null => {
 export function planSettings(from: BackupSettings, config: SettingsOwner, running: Env, envFile: string | null): SettingsPlan {
   const env = withoutModeDefaults(running);
   const inFile = readEnv(envFile);
-  const plan: SettingsPlan = { write: {}, kept: [], locked: [], unwritable: [] };
+  const plan: SettingsPlan = { write: {}, kept: [], locked: [], unwritable: [], machine: [] };
   const must = new Set<string>([NODE_ID]);
   for (const k of KEY_SETTINGS) if (from.variables[k]) must.add(k);
   // A key added here after the backup opens nothing of it and does no harm. Which of two keys seals new
@@ -146,10 +157,12 @@ export function planSettings(from: BackupSettings, config: SettingsOwner, runnin
   const second = from.variables.AIMEAT_ENCRYPTION_KEY_1;
   if (!second || second === env.AIMEAT_ENCRYPTION_KEY_1) must.delete('AIMEAT_ENCRYPTION_KEY_CURRENT');
   for (const [name, value] of Object.entries(from.variables)) {
-    if (isMachineSetting(name) || NOT_A_SETTING_RE.test(name) || isProviders(config, name)) continue;
+    if (NOT_A_SETTING_RE.test(name)) continue;
     const now = env[name];
-    if (now === value || (name === NODE_ID && config.nodeId === value)) continue;
     const has = now !== undefined && now !== '';
+    if (isMachineSetting(name)) { if (now !== value) (has ? plan.kept : plan.machine).push(name); continue; }
+    if (isProviders(config, name)) continue;
+    if (now === value || (name === NODE_ID && config.nodeId === value)) continue;
     if (has && !must.has(name)) { plan.kept.push(name); continue; }
     if (has && inFile[name] !== now) { plan.locked.push(name); continue; }
     if (envLineFor(name, value) === null) { (must.has(name) ? plan.locked : plan.unwritable).push(name); continue; }

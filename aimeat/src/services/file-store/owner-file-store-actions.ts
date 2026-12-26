@@ -18,6 +18,7 @@
  * @version-history
  *   v1.4.0 — 2026-12-26 — A move back to the node holds the size limit of an upload, and `too_large` names
  *     the files that stayed (security review, decision U3-14).
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.3.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.file_store_request, file_store_request_reason, file_store_approved,
  *     file_store_declined).
@@ -142,7 +143,7 @@ export async function ownerFileStoreView(ctx: FileStoreCtx, account: string, opt
 async function tellOperators(ctx: FileStoreCtx, account: string, reason: string): Promise<void> {
   const operators = await listOperatorGhiis(ctx.storage, ctx.config);
   await Promise.all(operators.map(ghii => notify(ctx.storage, ghii, {
-    type: 'file_store_request',
+    type: 'file_store_request', wordsBy: account,
     title: `${account} asks to keep their files in their own storage`,
     body: reason ? `Their reason: ${reason}` : undefined,
     link: ADMIN_PAGE,
@@ -372,7 +373,7 @@ export async function decideOwnerFileStore(ctx: FileStoreCtx, operator: string, 
     ...cur, owners: [...cur.owners.filter(o => o.owner !== input.owner), { owner: input.owner, state, at: now, by: operator, ...(note ? { note } : {}) }],
   }));
   await notify(ctx.storage, `${input.owner}@${ctx.config.nodeId}`, {
-    type: 'file_store_decision',
+    type: 'file_store_decision', wordsBy: operator,
     title: state === 'approved' ? 'Your own storage is approved: new files go there now' : 'Your own storage was not approved: new files stay on the node',
     body: note || undefined,
     link: PROFILE_PAGE,

@@ -18,6 +18,7 @@
  *   sendMemberNotice · appMemberInviteEmail
  * @usage await sendMemberNotice(storage, 'bob@node', 'approved', { app: 'club', by: 'alice', role: 'member' }, { link });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.3.0 — 2026-12-22 — Two kinds: `paid_invitation` (somebody paid for another role than the one the person holds) and
  *     `test_ended` (a membership bought with a test payment ends when the app takes real payments).
  *   v1.2.1 — 2026-12-23 — The approved wording.
@@ -129,11 +130,12 @@ export function memberActionLabel(action: 'approveAs' | 'decline', lang: NoticeL
  *
  * @param recipient the person's identity (`bob@node`); an identity of another node reads as English
  * @param dates names in `vars` that hold an ISO time, written the way the recipient writes dates
+ * @param wordsBy the account whose own words are in `vars`, such as the note of a request (notify.ts)
  * @param actions the buttons, built for the recipient's language by the caller through `lang`
  */
 export async function sendMemberNotice(
   storage: Storage, recipient: string, kind: MemberNoticeKind, vars: Record<string, string>,
-  extra: { link?: string; dates?: string[]; actions?: (lang: NoticeLang) => NotifAction[] } = {},
+  extra: { link?: string; dates?: string[]; wordsBy?: string; actions?: (lang: NoticeLang) => NotifAction[] } = {},
 ): Promise<void> {
   try {
     const prefs = await displayPrefsFor(storage, recipient);
@@ -144,6 +146,7 @@ export async function sendMemberNotice(
     await notify(storage, recipient, {
       type: TYPE[kind], title: text.title, body: text.body,
       ...(extra.link ? { link: extra.link } : {}),
+      ...(extra.wordsBy ? { wordsBy: extra.wordsBy } : {}),
       ...(extra.actions ? { actions: extra.actions(lang) } : {}),
     });
   } catch (err) {

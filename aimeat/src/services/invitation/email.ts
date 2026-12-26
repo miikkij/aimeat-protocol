@@ -18,6 +18,7 @@
  * @usage const { invitation, acceptUrl, emailSent } = await createEmailInvitation(storage, config, input);
  *   const preview = await previewEmailInvitation(storage, config, input);
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-24 — An emailed invitation is refused while the usage watch blocks the inviter's mail sending,
  *     an install set's included (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-22 — Security review portion 37: the cap and the one per address hold for invitations sent at
@@ -313,7 +314,7 @@ export async function createEmailInvitation(
   const blocked = !!existing && await blockedSenderAccount(storage, existing.ghii, plan.inviterGhii);
   if (existing && !blocked) {
     await notify(storage, existing.ghii, {
-      type: 'organism_invitation',
+      type: 'organism_invitation', wordsBy: plan.inviterGhii,
       title: `${inviterName} invited you to join "${input.organism.name}"`,
       link: `/v1/invite?token=${invitation.id}`,
       i18n: { key: 'organism_invitation', vars: { who: inviterName }, orgVars: { org: input.organism.id } },

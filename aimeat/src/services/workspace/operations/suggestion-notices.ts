@@ -24,6 +24,7 @@
  *   await noticeDeciders(storage, nodeId, deciders, facts);
  *   await noticeRequester(storage, approval, 'approved');
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-13 — The deciders' Approve action names the suggestion's revision, so it approves the
  *     steps the notice described and not ones the member added later (F-2d7eca441f).
  *   2026-11-10 — The notices open the workspace the suggestion is for (organismLink), not the list of shared places (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -112,7 +113,7 @@ export async function noticeDeciders(
     for (const decider of new Set(deciders)) {
         await notify(storage, `${decider}@${nodeId}`, {
             type: space ? 'workspace_space_suggested' : 'workspace_sections_suggested',
-            title, body,
+            title, body, wordsBy: facts.who,
             link: organismLink(facts.organismId, facts.ws),
             i18n: {
                 key: space ? 'workspace_space_suggested' : 'workspace_sections_suggested',
@@ -151,7 +152,7 @@ export async function noticeRequester(
     await notify(storage, personOf(approval.actor), {
         type: key,
         title: english[outcome],
-        body: note ?? '',
+        body: note ?? '', wordsBy: null, // the note of whoever decided
         link: organismLink(facts.organismId, facts.ws),
         i18n: { key, vars: { ws: facts.wsName, space: facts.label, note: note ?? '' } },
     });

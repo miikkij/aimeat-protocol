@@ -11,6 +11,7 @@
  * @structure DOMAINS_PAGE · tellOperators · tellOwner
  * @usage await tellOwner(ctx, record, 'app_domain_live', {});
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.1 — 2026-12-22 — The Approve action names the request the notice describes (F-bea5fe2e01).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
@@ -86,6 +87,6 @@ export async function tellOwner(ctx: DomainCtx, r: AppDomainRecord, type: OwnerN
   };
   const t = texts[type];
   await notify(ctx.storage, `${r.owner}@${ctx.config.nodeId}`, {
-    type, title: t.title, body: t.body, link: `/v1/appcat?app=${encodeURIComponent(app)}`, i18n: { key: type, vars: all },
+    type, wordsBy: null, title: t.title, body: t.body, link: `/v1/appcat?app=${encodeURIComponent(app)}`, i18n: { key: type, vars: all },
   });
 }

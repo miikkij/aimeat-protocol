@@ -34,6 +34,7 @@
  * @structure ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-25 -- Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   2026-12-25 -- Paid work is stored only while the provider's account stands: a payment made beside its
  *     erasure goes back, or the operator is told, and nothing of it is written under the erased name.
@@ -460,7 +461,7 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       // to start work a stranger had not paid for.
       await notify(this.storage, work.providerGhii, {
         ...accounts.noticeFor(work.providerGhii),
-        type: 'a2a_foreign_work_paid',
+        type: 'a2a_foreign_work_paid', wordsBy: null,
         title: 'A paid task arrived from outside',
         // The name is the caller's own claim; unless its key is published at the host its name gives,
         // the provider sees where the key is published (secaudit2026oct26, jwks-origin-unbound-to-claimed-node).

@@ -14,6 +14,7 @@
  *   withoutQuote(value, reader)
  * @usage const value = withheldFrom(reader, record) ? withoutQuote(record.value, reader) : record.value;
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32, F-70a23f8c4b).
  */
 import { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf, type MailboxPrincipal } from '../owner/mailbox-reader.js';
@@ -39,6 +40,14 @@ export function quotesMessage(value: unknown): boolean {
   const n = value as Notice;
   return !!n && typeof n === 'object' && typeof n.type === 'string' && n.type.startsWith('direct_message')
     && sourceOf(n as { type: string }).kind === 'aimeat';
+}
+
+/**
+ * Whether this notice repeats words that somebody else wrote: a message (quotesMessage), or a title, a name or
+ * a reason of another account, which notify() stored as `others_words` (notify.ts NotifyInput.wordsBy).
+ */
+export function wordsOfOthers(value: unknown): boolean {
+  return quotesMessage(value) || (value as { others_words?: unknown } | null | undefined)?.others_words === true;
 }
 
 /** Whether this reader may read the owner's messages: the node's own work, the owner in person, or one with the permission. */

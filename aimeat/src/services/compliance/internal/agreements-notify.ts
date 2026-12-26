@@ -28,6 +28,7 @@
  * @structure AgreementEvent · Told · reached() · howReached() · tellAgreement()
  * @usage const told = await tellAgreement(deps, agreement, 'sent', { pdf });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-25 — The end and the deletion of an agreement that was never sent are not told to the
  *     counterparty, and with nothing in force they name the last version sent, not a draft (security
  *     review, item 52.2).
@@ -280,7 +281,7 @@ export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent
       }
       if (a.counterparty.account && ev !== 'reminder' && ev !== 'notice-reminder' && ev !== 'counterparty-signed' && ev !== 'copy-received' && ev !== 'deletion-done') {
         const r = await notify(deps.storage, a.counterparty.account, {
-          type: `agreement_${ev.replace(/-/g, '_')}`, title: w.cp.subject, body: w.cp.lines.filter(Boolean)[0] ?? '', link: cpLink ?? undefined,
+          type: `agreement_${ev.replace(/-/g, '_')}`, wordsBy: null, title: w.cp.subject, body: w.cp.lines.filter(Boolean)[0] ?? '', link: cpLink ?? undefined,
           i18n: { key: `agreement_${ev.replace(/-/g, '_')}_cp`, vars: { operator: v0(a), agreement: a.id } },
         });
         told.counterpartyBell = r.stored;
@@ -291,7 +292,7 @@ export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent
     if (w.op) {
       if (operatorAccount) {
         const r = await notify(deps.storage, operatorAccount, {
-          type: `agreement_${ev.replace(/-/g, '_')}`, title: w.op.subject, body: w.op.lines.filter(Boolean)[0] ?? '', link: opLink,
+          type: `agreement_${ev.replace(/-/g, '_')}`, wordsBy: null, title: w.op.subject, body: w.op.lines.filter(Boolean)[0] ?? '', link: opLink,
           i18n: { key: `agreement_${ev.replace(/-/g, '_')}${missed ? '_missed' : ''}_op`, vars: { counterparty: a.counterparty.name, agreement: a.id } },
         });
         told.operatorBell = r.stored;

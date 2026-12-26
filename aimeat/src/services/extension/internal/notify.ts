@@ -12,6 +12,7 @@
  * @structure safeNotificationLink, extensionCrossNotify
  * @usage if (opts?.to) return extensionCrossNotify(storage, config, ext.name, opts.to, message, opts);
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-10-25 — The consent counts only when granted at or after the current extension's install and
  *     not expired (services/extension-consent.ts): a new install of a freed name inherits no earlier
  *     consent (secaudit2026oct22).
@@ -90,7 +91,7 @@ export async function extensionCrossNotify(
   const r = await notify(storage, targetGhii, {
     type: 'extension', title: opts?.title || extName, body: message,
     link: safeNotificationLink(config, opts?.link, '/v1/profile?tab=extensions'),
-    source: { kind: 'extension', name: extName, id: extName },
+    source: { kind: 'extension', name: extName, id: extName }, wordsBy: null, // another account's run wrote it
   });
   return r.stored;
 }

@@ -9,6 +9,8 @@
  *   the name is left as it was written.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-erasure.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The work records that others wrote: whose they are, what stays, the line, an edit
+ *     beside the erasure and the earlier versions (security review portion 80).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -20,6 +22,7 @@ import { callerFromAuth } from '../../src/services/caller-context.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
 import { forgetPersonInTeams } from '../../src/services/team/erasure.js';
+import { addOrganismMember } from '../../src/services/invitations.js';
 import { literacyKey } from '../../src/services/team/onboarding.js';
 import { readTeamRecord, readTeamRecordWithVersion, updateTeamRecord } from '../../src/services/team/record.js';
 import { usesOfTeam, writeUse } from '../../src/services/team/tools-store.js';
@@ -72,7 +75,113 @@ const everything = async (s: Storage, id: string) => {
   return { team: read.team, onboarding: (await s.getMemory(read.ownerGaii, literacyKey(id)))!.value as { entries: { account: string; by: string }[] }, uses: await usesOfTeam(s, id) };
 };
 
+type Work = Record<string, Record<string, unknown>>;
+/** Records bob wrote in the team's work spaces, as a workspace stores them; answers a reader of them all. */
+async function work(s: Storage, p: People, id: string, records: Work, at = AT): Promise<() => Promise<Work>> {
+  const ws = (await readTeamRecord(s, id))!.workspaces;
+  const keyOf = (rel: string): string => {
+    const [place, name] = rel.split('/') as ['items' | 'decisions' | 'waiting', string];
+    return `organism.${id}.w.${ws[place === 'items' ? 'shared' : place]}.shared.${place}.${name}`;
+  };
+  for (const [rel, value] of Object.entries(records)) {
+    await s.setMemory({ key: keyOf(rel), ownerGaii: p.bobGhii, value, visibility: 'private', tags: [], ttlHours: null, version: 3, createdAt: AT, updatedAt: at });
+  }
+  return async () => Object.fromEntries(await Promise.all(Object.keys(records).map(async (rel): Promise<[string, Record<string, unknown>]> =>
+    [rel, (await s.getMemory(p.bobGhii, keyOf(rel)))!.value as Record<string, unknown>])));
+}
+
 describe.each(names)('%s', (backend) => {
+  it('work that others gave the person says so no more, in every copy, and the words stay', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const organism = (await s.getOrganism(id))!;
+    await addOrganismMember(s, config, { organism, inviterGhii: p.bob, inviteeRaw: p.alice, role: 'member', workspaces: [] });
+    const notes = `${p.alice} knows the supplier`;
+    const typed = p.alice.toUpperCase();
+    const read = await work(s, p, id, {
+      'items/a.latest': { id: 'a', title: 'Order the parts', owner: p.alice, notes, status: 'open' },
+      'items/a.version.1': { id: 'a', title: 'Order parts', owner: p.alice },
+      'items/b.draft': { id: 'b', title: 'Book the hall', owner: typed },
+      'items/c.latest': { id: 'c', title: 'Pay the rent', owner: p.bob },
+      'decisions/d': { id: 'd', title: 'Supplier', decision: 'Harbour Oy', by: p.aliceGhii, shared_by: p.alice },
+      'waiting/w.latest': { id: 'w', title: 'Approve the order', kind: 'approve', for: p.alice, by: p.star },
+    });
+
+    const out = await eraseOwner(s, NODE, p.alice, config);
+    expect(out.nameReservedFor).toBeUndefined();
+
+    const kept = await read();
+    const gone = kept['items/a.latest'].owner;
+    expect(gone).toMatch(/^erased:/);
+    expect(kept).toEqual({
+      'items/a.latest': { id: 'a', title: 'Order the parts', owner: gone, notes, status: 'open' },
+      'items/a.version.1': { id: 'a', title: 'Order parts', owner: gone },
+      'items/b.draft': { id: 'b', title: 'Book the hall', owner: gone },
+      'items/c.latest': { id: 'c', title: 'Pay the rent', owner: p.bob },
+      'decisions/d': { id: 'd', title: 'Supplier', decision: 'Harbour Oy', by: gone, shared_by: gone },
+      'waiting/w.latest': { id: 'w', title: 'Approve the order', kind: 'approve', for: gone, by: gone },
+    });
+    const ws = (await readTeamRecord(s, id))!.workspaces.shared;
+    const row = (await s.getMemory(p.bobGhii, `organism.${id}.w.${ws}.shared.items.a.latest`))!;
+    // The next version, so an edit made from the version before is refused and not lost; the time of the work stays.
+    expect([row.version, row.updatedAt]).toEqual([4, AT]);
+  });
+
+  it('usage: a name typed another way in a team the person was never in is somebody else\'s', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const typed = p.alice.toUpperCase();
+    const read = await work(s, p, id, { 'items/b.latest': { id: 'b', title: 'Book the hall', owner: typed } });
+    await eraseOwner(s, NODE, p.alice, config);
+    expect((await read())['items/b.latest'].owner).toBe(typed);
+  });
+
+  it('usage: work written after the line belongs to the next holder of the name', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const old = await work(s, p, id, { 'items/old.latest': { id: 'old', title: 'Old', owner: p.alice } });
+    const later = await work(s, p, id, { 'items/new.latest': { id: 'new', title: 'New', owner: p.alice } }, LATER);
+    await forgetPersonInTeams(s, config, { name: p.alice, ghii: p.aliceGhii }, 'erased:one', { line: '2027-01-01T00:00:00.000Z' });
+    expect((await old())['items/old.latest'].owner).toBe('erased:one');
+    expect((await later())['items/new.latest'].owner).toBe(p.alice);
+  });
+
+  it('an edit of the record beside the erasure is kept, and the earlier versions lose the name too', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const read = await work(s, p, id, { 'items/a.latest': { id: 'a', title: 'First', owner: p.alice } });
+    const key = `organism.${id}.w.${(await readTeamRecord(s, id))!.workspaces.shared}.shared.items.a.latest`;
+    const real = s.setMemoryIfVersion.bind(s);
+    let edited = false;
+    s.setMemoryIfVersion = async (record, version) => {
+      if (record.key === key && !edited) {
+        edited = true;
+        const live = (await s.getMemory(p.bobGhii, key))!;
+        await s.setMemory({ ...live, value: { id: 'a', title: 'Second', owner: p.alice }, version: live.version + 1, trackable: true });
+      }
+      return real(record, version);
+    };
+    try {
+      await forgetPersonInTeams(s, config, { name: p.alice, ghii: p.aliceGhii }, 'erased:one');
+    } finally { s.setMemoryIfVersion = real; }
+    expect(edited).toBe(true);
+    expect(await read()).toEqual({ 'items/a.latest': { id: 'a', title: 'Second', owner: 'erased:one' } });
+
+    const live = (await s.getMemory(p.bobGhii, key))!;
+    await s.setMemory({ ...live, value: { id: 'a', title: 'Third', owner: p.bob }, version: live.version + 1, trackable: true });
+    await s.setMemory({ ...live, value: { id: 'a', title: 'Fourth', owner: p.alice }, version: live.version + 2, trackable: true });
+    await s.setMemory({ ...live, value: { id: 'a', title: 'Fifth', owner: p.bob }, version: live.version + 3, trackable: true });
+    await forgetPersonInTeams(s, config, { name: p.alice, ghii: p.aliceGhii }, 'erased:two');
+    const versions = await s.listMemoryHistory(p.bobGhii, key);
+    expect(versions.map(v => (v.value as { owner: string }).owner)).not.toContain(p.alice);
+    expect(versions.find(v => (v.value as { title: string }).title === 'Fourth')).toMatchObject({ value: { owner: 'erased:two' } });
+    expect((await read())['items/a.latest']).toEqual({ id: 'a', title: 'Fifth', owner: p.bob });
+  });
+
   it('the name goes from every record of the team, and what was done and when stays', async () => {
     const s = storageOf(backend);
     const p = await people(s);

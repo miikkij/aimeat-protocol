@@ -18,6 +18,7 @@
  * @structure confirmLinkUrl · mailEnabled · sendLinkMail · sendBookerMail · tellOwner
  * @usage const sent = await sendLinkMail(deps, pending, token, minutes);
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — The link and the answer to a confirmation are the account's mail too, so a block of its
  *     mail sending holds them (security review portion 79, F-7c1376479e).
  *   2026-12-24 — The mail of a decision carries the turn it took of the account's mail limit, so a block
@@ -102,7 +103,7 @@ export async function tellOwner(deps: CompanyPublicDeps, ownerGhii: string, kind
   const vars = { who, service: words.service, company: words.company, when: when(words.local_start), zone: words.time_zone };
   const type = kind === 'new' ? 'company_booking_new' : 'company_booking_requested';
   await notify(deps.storage, ownerGhii, {
-    type,
+    type, wordsBy: null, // the name the visitor gave
     title: kind === 'new' ? `${who} booked ${words.service} at ${words.company}` : `${who} asks for ${words.service} at ${words.company}`,
     body: kind === 'new'
       ? `${vars.when} (${words.time_zone}). The booking is in the bookings workspace of ${words.company}.`

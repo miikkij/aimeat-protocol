@@ -24,6 +24,7 @@
  * @structure updateMaterial · setAutomatic · headsOf · runNewVersions
  * @usage const out = await updateMaterial(deps, caller, { receipt: 'use-…' });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — A package or folder whose maker's name an account registered after the receipt is no new
  *     version of the material: an update answers NOT_FOUND and the round fetches and tells nothing
  *     (nameHeldSince; security review portion 70, coherence C2).
@@ -252,14 +253,14 @@ async function fetchFailed(deps: ReuseDeps, ownerGhii: string, receipt: Receipt,
     if (why.code === 'NEW_LICENCE') {
         const vars = { title, before: cut(String(why.details?.before), 80), after: cut(String(why.details?.after), 80) };
         await notify(deps.storage, ownerGhii, {
-            type: 'reuse_auto_licence', title: `${title} has a new version under another licence`,
+            type: 'reuse_auto_licence', wordsBy: null, title: `${title} has a new version under another licence`,
             body: `The licence was ${vars.before} and is now ${vars.after}, so the new version was not fetched into your project, and new versions are not fetched automatically any more. If the new licence suits you, fetch the version yourself.`,
             link: USES_PAGE, i18n: { key: 'reuse_auto_licence', vars },
         });
         return;
     }
     await notify(deps.storage, ownerGhii, {
-        type: 'reuse_auto_ended', title: `New versions of ${title} are not fetched any more`,
+        type: 'reuse_auto_ended', wordsBy: null, title: `New versions of ${title} are not fetched any more`,
         body: 'A new version could not be fetched into your project, so automatic fetching was turned off. Fetch the new version yourself: if it does not work, the page says why.',
         link: USES_PAGE, i18n: { key: 'reuse_auto_ended', vars: { title } },
     });
@@ -328,11 +329,11 @@ async function roundOfAccount(deps: ReuseDeps, ownerGhii: string, round: Round):
     round.told++;
     const vars = { title: titles[0]!, n: titles.length - 1 };
     await notify(deps.storage, ownerGhii, titles.length === 1 ? {
-        type: 'reuse_new_version', title: `New version: ${vars.title}`,
+        type: 'reuse_new_version', wordsBy: null, title: `New version: ${vars.title}`,
         body: 'Material you have taken into use has a newer version. Your receipts list it, and you can fetch it there.',
         link: USES_PAGE, i18n: { key: 'reuse_new_version', vars },
     } : {
-        type: 'reuse_new_version', title: `New versions: ${vars.title} and ${vars.n} more`,
+        type: 'reuse_new_version', wordsBy: null, title: `New versions: ${vars.title} and ${vars.n} more`,
         body: 'Materials you have taken into use have newer versions. Your receipts list them, and you can fetch them there.',
         link: USES_PAGE, i18n: { key: 'reuse_new_versions', vars },
     });

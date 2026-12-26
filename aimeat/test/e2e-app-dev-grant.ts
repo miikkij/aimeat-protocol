@@ -10,6 +10,8 @@
  *   asserted in the same group, because that is the path every other app on the node still takes.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-dev-grant
  * @version-history
+ *   2026-12-26 — The same right given again sends no second notice, a changed level does, for one app and for
+ *     all of them; a person who blocked the owner gets the right and no notice (security review portion 80).
  *   2026-12-25 — Rule 2b: the refused publish makes no version, and the refused screenshots leave none.
  *   2026-12-15 — Rule 2b: the owner's draft is read after the drafter's write and refused publish, and
  *     after the refused crafted-segment draft.
@@ -99,6 +101,32 @@ await test('the person invited is told, in words that say what they may do', asy
     assert(String(note.body).includes('publish'), `it says what they may do (got "${note.body}")`);
 });
 
+const bellOf = async (who: { token: string }): Promise<number> =>
+    ((await json('/v1/notifications', { headers: auth(who.token) })).body.data.notifications as any[]).filter(n => n.type === 'app_dev_grant').length;
+const give = (path: string, level: string) => json(path, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ level }) });
+
+await test('the same right given again rings no second time, a changed level does', async () => {
+    const before = await bellOf(builder);
+    for (let i = 0; i < 3; i++) assert((await give(grantPath(owner.name, builder.name), 'publisher')).status === 200, 'the right is given again');
+    assert(await bellOf(builder) === before, `the same right rang: ${before} -> ${await bellOf(builder)}`);
+    assert((await give(grantPath(owner.name, builder.name), 'drafter')).status === 200, 'a lower rung');
+    assert((await give(grantPath(owner.name, builder.name), 'publisher')).status === 200, 'and back');
+    assert(await bellOf(builder) === before + 2, `each change is told: ${before} -> ${await bellOf(builder)}`);
+});
+
+await test('a person who blocked the owner gets the right over every app and no notice', async () => {
+    const blocked = await setupOwner('blk');
+    const node = String((await json('/v1/ghii/me', { headers: auth(owner.token) })).body.data?.ghii ?? '').split('@')[1];
+    assert(!!node, 'the node id');
+    const block = await json(`/v1/messages/contacts/${encodeURIComponent(`${owner.name}@${node}`)}/block`, { method: 'POST', headers: auth(blocked.token), body: '{}' });
+    assert(block.status === 200, `block ${block.status}: ${JSON.stringify(block.body?.error)}`);
+    const all = `/v1/app-dev-grants/${blocked.name}`;
+    const r = await give(all, 'drafter');
+    assert(r.status === 200 && r.body.data.granted === true, `the right stands: ${r.status}`);
+    assert(await bellOf(blocked) === 0, 'the notice went to a person who blocked its sender');
+    assert((await json(all, { method: 'DELETE', headers: auth(owner.token) })).body.data.revoked === true, 'taken back');
+});
+
 // ── Refusing it ───────────────────────────────────────────────────────────────────────────────────
 
 await test('a stranger cannot see who may build somebody else\'s app', async () => {
@@ -164,6 +192,9 @@ await test('an owner can open all their apps to one person, in one place', async
     assert(list.status === 200, `blanket list ${list.status}`);
     assert(list.body.data.grants.length === 1, `one blanket grant (got ${list.body.data.grants.length})`);
     assert(list.body.data.grants[0].grantee === builder.name, 'and it names the right person');
+    const told = await bellOf(builder);
+    assert((await give(`/v1/app-dev-grants/${builder.name}`, 'drafter')).status === 200, 'the same right again');
+    assert(await bellOf(builder) === told, 'the same right over every app rang a second time');
 });
 
 await test('somebody else\'s blanket list is their own, never yours', async () => {

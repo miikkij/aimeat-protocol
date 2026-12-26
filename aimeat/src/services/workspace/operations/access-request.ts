@@ -22,6 +22,7 @@
  *   const r = await requestWorkspaceAccess({ storage, config }, { orgId, ws, entry, requester, holderGaii, principal, message });
  *   if (r.ok) answer(r.answer);
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — The request is written with `perHolder`: only the writing holder's own row counts as there
  *     already, as before (security review portion 62).
  *   v1.0.2 — 2026-12-15 — The version the write is conditioned on is the writing holder's own row,
@@ -116,7 +117,7 @@ export async function requestWorkspaceAccess(
         : [entry.createdBy];
     const wsName = entry.name ?? ws;
     for (const decider of deciders) await notify(storage, `${decider}@${config.nodeId}`, {
-        type: 'workspace_access_request',
+        type: 'workspace_access_request', wordsBy: requester,
         title: `${requester} requested access to "${wsName}"`,
         body: message,
         link: organismLink(id, ws),

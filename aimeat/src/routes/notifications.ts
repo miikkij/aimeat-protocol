@@ -17,6 +17,9 @@
  *   - DELETE /v1/notifications          — clear notifications (all, or a given { ids }) — the bell's "Clear all"
  * @usage app.use(notificationsRouter(config, storage));
  * @version-history
+ *   2026-12-26 — GET gives an AI reader the risk marks of every notice that repeats another account's words,
+ *     as it gave them for a message: an invitation to a matter, a signing request, a note with a request
+ *     (security review portion 80).
  *   2026-12-22 — Security review portion 32. GET leaves the message out of a notice that quotes one for a
  *     caller without the mailbox permission (`withheld` on the row, `messages_withheld`) and gives an
  *     AI reader risk marks (F-70a23f8c4b, F-8f09dd36c9); `group` comes from the sender
@@ -82,7 +85,7 @@ import { logger } from '../utils/logger.js';
 import { answerNotifications, outcomeOfAction, type NotifAnswer } from '../services/notifications/answers.js';
 import { callerPrincipal, isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
-import { quotesMessage, withheldFrom, withoutQuote } from '../services/notifications/withheld.js';
+import { withheldFrom, withoutQuote, wordsOfOthers } from '../services/notifications/withheld.js';
 import { MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reader.js';
 import { riskForRead, withRisk } from '../services/content/risk-read.js';
 import { serviceAsk } from '../services/permission-ask.js';
@@ -90,7 +93,7 @@ import { credentialKind } from '../services/caller-facts.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { registerShellPart } from './shell/shell.js';
 
-interface NotifValue { id: string; type: string; title: string; body: string; link: string; actions?: NotifAction[]; read: boolean; createdAt: string; source?: NotifSource; i18n?: unknown; held?: boolean; answered?: NotifAnswer; ref?: string }
+interface NotifValue { id: string; type: string; title: string; body: string; link: string; actions?: NotifAction[]; read: boolean; createdAt: string; source?: NotifSource; i18n?: unknown; held?: boolean; answered?: NotifAnswer; ref?: string; others_words?: boolean }
 
 /** The most ids one mark-as-read names: five of the largest pages the list answers. */
 const MAX_READ_IDS = 1000;
@@ -123,11 +126,11 @@ async function notificationInboxData(
     // An answered notice says whether the reader gave the answer, so the page can say "You allowed this".
     .map(v => (v.answered ? { ...v, answered: { ...v.answered, by_you: v.answered.by === ghii || v.answered.by === owner } } : v));
   // An AI reader gets the words another person wrote with their risk marks, as the mailbox reads give them.
-  const quoting = isOwnerInPerson(auth) ? [] : shown.filter(v => quotesMessage(v) && !('withheld' in v));
+  const quoting = isOwnerInPerson(auth) ? [] : shown.filter(v => wordsOfOthers(v) && !('withheld' in v));
   const risk = await riskForRead({ storage, config }, { inPerson: isOwnerInPerson(auth), ownerGhii: ghii, principal: auth.sub },
     quoting.map(v => ({ subject: { kind: 'external' as const, owner: ghii, ref: `notification:${v.id}` }, text: [v.title, v.body].filter(s => s?.trim()).join('\n\n') })));
   const riskOf = new Map(quoting.map((v, i) => [v.id, risk.items[i] ?? null]));
-  const list = shown.map(v => withRisk(v as unknown as Record<string, unknown>, riskOf.get(v.id) ?? null, ['title', 'body', 'i18n']));
+  const list = shown.map(({ others_words: _marksOnly, ...v }) => withRisk(v as unknown as Record<string, unknown>, riskOf.get(v.id) ?? null, ['title', 'body', 'i18n']));
   const ask = withheld && credentialKind(auth) === 'agent' ? serviceAsk(auth.sub, [MESSAGES_READ_AS_OWNER_SCOPE], config.baseUrl) : null;
   return {
     notifications: list, unread: inbox.unread, total: inbox.total,

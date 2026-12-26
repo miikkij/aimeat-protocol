@@ -17,6 +17,7 @@
  *   setUnitShares · answerTeam · leaveUnit · forgetTeamLinks
  * @usage await askUnit(deps, caller, teamId, { to: unitId, blockers: true, decisions: false });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.0 — 2026-12-26 — Only the teams that belong to a unit take its 60 places; requests and refusals have
  *     their own numbers, and one account's asking and leaving tells the leads at most 30 times a day
  *     (security review portion 80, F-1c33ece6e0, F-e837e62fd0).
@@ -80,7 +81,7 @@ export async function activeLink(storage: Storage, teamId: string, unitId: strin
 async function tell(deps: Deps, to: OrganismRecord, except: string, key: string, orgVars: Record<string, string>, vars: Record<string, string>, title: string, body: string): Promise<void> {
   for (const lead of leadsOf(to, deps.config)) {
     if (lead === `${except}@${deps.config.nodeId}`) continue;
-    await notify(deps.storage, lead, { type: key, title, body, link: teamUnitPath(to.id), i18n: { key, vars, orgVars }, existingAccountOnly: true });
+    await notify(deps.storage, lead, { type: key, title, body, link: teamUnitPath(to.id), i18n: { key, vars, orgVars }, existingAccountOnly: true, wordsBy: except });
   }
 }
 

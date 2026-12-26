@@ -14,6 +14,7 @@
  *   answer says how many were held back. The maker's own notices are not counted.
  * @structure NOTICES_PER_DAY · tellRecipients · tellDepositors · tellMaker
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.0 — 2026-12-14 — At most NOTICES_PER_DAY notices to other people per maker in 24 hours;
  *     tellRecipients and tellDepositors answer how many were held back (security review M10,
  *     F-ee8adb0c93).
@@ -45,7 +46,7 @@ export async function tellRecipients(deps: ShareDeps, share: SecretShareRecord, 
     if (to === share.ownerGhii && share.kind === 'share') continue;
     if (to !== share.ownerGhii && !(await mayTell(share.ownerGhii))) { held++; continue; }
     await notify(deps.storage, to, {
-      type: 'secret_share_waiting',
+      type: 'secret_share_waiting', wordsBy: share.ownerGhii,
       title: `${from} gave you permission to pick up ${share.name}`,
       body: `The secret ${share.name} waits for you in ${from}'s vault. Open the link to pick it up, or ask your AI to.`,
       link: url,
@@ -63,7 +64,7 @@ export async function tellDepositors(deps: ShareDeps, share: SecretShareRecord, 
   for (const to of ghiis) {
     if (to !== share.ownerGhii && !(await mayTell(share.ownerGhii))) { held++; continue; }
     await notify(deps.storage, to, {
-      type: 'secret_share_request',
+      type: 'secret_share_request', wordsBy: share.ownerGhii,
       title: `${from} asks you for ${share.name}`,
       body: `${from} asks you to deposit the secret ${share.name}. Open the link to deposit it. ${from} decided who may pick it up and for how long.`,
       link: url,

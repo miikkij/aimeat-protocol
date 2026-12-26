@@ -10,6 +10,7 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-26 — The refusal codes TEAM_APPROVAL_REQUIRED and TEAM_APPROVAL_DECLINED (services/team/gate-hold.ts).
  *   2026-12-26 — The refusal codes VALIDATION_ERROR (a lifetime) , ODPS_ADDRESS_NOT_WEB (an EXCHANGE listing) and
  *     INVALID_OFFERS (an offer's signal), and `restoring`.
  *   2026-12-23 — The refusal code CONTENT_HELD: a held item given back without its words (services/content/risk-echo.ts).
@@ -241,6 +242,9 @@ export type MemoryWriteResult =
             // An agent's write the organism's or the workspace's agent policy holds for a person
             // (services/place/agent-policy.ts), or one a person declined today.
             | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' | 'PLACE_AGENTS_STOPPED'
+            // A team's record that would turn its approval gate off, by anything but a person in person:
+            // it waits for a lead, or a lead declined it today (services/team/gate-hold.ts).
+            | 'TEAM_APPROVAL_REQUIRED' | 'TEAM_APPROVAL_DECLINED'
             // visibility 'organism:<id>' naming an organism the writer's account is not an active
             // member of (services/place/visibility.ts).
             | 'NOT_ORGANISM_MEMBER'

@@ -19,6 +19,7 @@
  * @usage
  *   import { NEW_AGENT_MD } from './new-agent.js';
  * @version-history
+ *   (2026-12-26) Moving an agent out of a team with its approval gate on waits for a lead.
  *   (2026-11-04) A new app is sent to the Atelier track; Classic stays for an app already on it.
  *   v1.3.0 — 2026-10-14 — The ideas the home offers, for a person who does not yet know what to ask
  *     for: tier "home-ideas", the same list the home reads (services/home-ideas.ts). Additive.
@@ -53,7 +54,9 @@ runs it on the person's own connector.
 4. **After it is made.** The node gives the new agent its work once, so there is a first result to
    show. Its results stay in its own memory, which only the person reads; when they want a group to
    see them, \`aimeat_agent_workplace_set\` names one workspace, and each result it finishes from
-   then on is shared with that workspace's members. When they want an app that shows the agent's
+   then on is shared with that workspace's members. Moving an agent out of a team whose approval gate
+   is on waits for one of the team's leads when you ask for it; the person moves it at once on the
+   agent's page on their home. When they want an app that shows the agent's
    work, read \`aimeat_handbook_get { tier: "build-app/agent/<name>" }\` (the agent, how to read its
    work, the structure of its latest result, and the data map row that ties the app to it) and
    then the build specification, tier "build-app-atelier". \`aimeat_app_agent_tie\` ties an app that

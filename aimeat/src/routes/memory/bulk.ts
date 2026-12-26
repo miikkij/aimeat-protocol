@@ -614,7 +614,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const ownerAsks: BatchWriteAsks[] = [];
     for (const s of survivors) {
       // The owner's other questions, as the single write asks them (batch-guards.ts batchWriteAsks; secaudit2026oct26).
-      const asked = await batchWriteAsks({ storage, config }, req, gaii, s.key, s.entry.value);
+      const asked = await batchWriteAsks({ storage, config }, req, gaii, s.key, s.entry.value, { ttlHours: s.entry.ttl_hours, skipsExisting: mode === 'skip' });
       if ('refusal' in asked) { failed.push({ key: renameOf.get(s.key) ?? s.key, reason: asked.refusal }); continue; }
       if (asked.ask) ownerAsks.push(asked.ask);
       // An import takes no group id. Its entry at 'group' keeps the group the record has, and with none

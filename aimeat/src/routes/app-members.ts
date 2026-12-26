@@ -31,6 +31,8 @@
  *   (across all of them). The audit read and the invitation cancel are in routes/app-members-extra.ts.
  * @usage app.use(appMembersRouter(config, storage))
  * @version-history
+ *   2026-12-26 — The blanket invitation's notice is sent by services/app/dev-grant-notice.ts: when the right is
+ *     new or its level changes, not each time the same right is given (security review portion 80).
  *   v1.10.1 — 2026-12-26 — GET /v1/app-dev-grants?include_apps=true reads the members of the caller's own
  *     apps, not of every app on the node (security review portion 63, F-a60aa96aaa).
  *   v1.10.0 — 2026-11-15 — The blanket invitation's notice opens the App development page (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -104,10 +106,9 @@ import { listAppRecordsOfAuthor } from '../services/app/record-keys.js';
 import { accountOf, isLive } from '../services/app/members.js';
 import {
   APP_DEV_LEVEL_LIST, actsFor, levelName, parseDevLevel,
-  putBlanketGrant, listBlanketGrants, removeBlanketGrant,
+  getBlanketLevel, putBlanketGrant, listBlanketGrants, removeBlanketGrant,
 } from '../services/app/dev-grant.js';
-import { notify } from '../services/notify.js';
-import { logger } from '../utils/logger.js';
+import { tellBuilder } from '../services/app/dev-grant-notice.js';
 import { appMembersExtraRouter } from './app-members-extra.js';
 import { appPartiesRouter } from './app-parties.js';
 import { memberAddress } from '../services/app/member-approve.js';
@@ -259,23 +260,20 @@ export function appMembersRouter(config: AimeatConfig, storage: Storage): Router
       return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No owner named "${account}" on this server.`));
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const before = await getBlanketLevel(storage, me, account);
     const rec = await putBlanketGrant(storage, {
       owner: me, grantee: account, level, grantedBy: resolveIdentity(req.auth!, config.nodeId),
       ...(typeof body.note === 'string' ? { note: body.note.slice(0, 400) } : {}),
       ...(typeof body.expires_at === 'string' ? { expiresAt: body.expires_at } : {}),
     });
-    try {
-      await notify(storage, addressOf(account), {
-        type: 'app_dev_grant',
-        title: `${me} invited you to build their apps`,
-        body: `You may ${actsFor(level).join(', ')} on any app of theirs. Your agents are covered by the same invitation.`,
-        // The App development page lists the apps the person may build; without a link a press did nothing.
-        link: '/v1/profile?tab=appdev',
-        i18n: { key: `app_dev_grant_all_${levelName(level)}`, vars: { who: me } },
-      });
-    } catch (err) {
-      logger.warn('app-members: blanket dev-grant notification failed, the grant stands', { error: String(err) });
-    }
+    await tellBuilder(storage, { from: addressOf(me), to: addressOf(account), before, level }, {
+      type: 'app_dev_grant',
+      title: `${me} invited you to build their apps`,
+      body: `You may ${actsFor(level).join(', ')} on any app of theirs. Your agents are covered by the same invitation.`,
+      // The App development page lists the apps the person may build; without a link a press did nothing.
+      link: '/v1/profile?tab=appdev',
+      i18n: { key: `app_dev_grant_all_${levelName(level)}`, vars: { who: me } },
+    });
     return res.json(success(config.nodeId, { granted: true, grant: rec, levelName: levelName(level), carries: actsFor(level) }));
   });
 

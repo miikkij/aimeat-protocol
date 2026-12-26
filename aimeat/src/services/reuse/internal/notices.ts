@@ -19,6 +19,7 @@
  * @structure MY_USES_PAGE · tellAboutPackage (an onLatestWritten hook) · tellAboutFolder (an onFolderNews hook)
  * @usage import './notices.js';   // from ./service.ts
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.0 — 2026-12-24 — Folders shared from a home computer, and saved searches (./watches.ts).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -71,11 +72,11 @@ async function tellHolders(storage: Storage, nodeId: string, owner: string, mate
     const vars = { title: cut(state.title, 120), maker: owner, before: state.before, after: now.licence ?? '-' };
     for (const ghii of state.holders) {
         await notify(storage, ghii, state.kind === 'withdrawn' ? {
-            type: 'reuse_withdrawn', title: `${vars.title} was withdrawn`,
+            type: 'reuse_withdrawn', wordsBy: owner, title: `${vars.title} was withdrawn`,
             body: `${owner} no longer offers it, and you have used it. Check where you used it and whether it has to change.`,
             link: MY_USES_PAGE, i18n: { key: 'reuse_withdrawn', vars },
         } : {
-            type: 'reuse_licence_changed', title: `${vars.title} has another licence now`,
+            type: 'reuse_licence_changed', wordsBy: owner, title: `${vars.title} has another licence now`,
             body: `The licence was ${vars.before} and is now ${vars.after}. What you took before keeps the terms on your receipt. A new version comes under the new licence.`,
             link: MY_USES_PAGE, i18n: { key: 'reuse_licence_changed', vars },
         });
@@ -102,7 +103,7 @@ async function tellAskers(storage: Storage, nodeId: string, news: News): Promise
         if (!state.tell) continue;
         const vars = { title: cut(hit.title, 120), maker: owner, asked: cut(need.description, 160) };
         await notify(storage, ghii, {
-            type: 'reuse_found', title: `Somebody published what you asked for: ${vars.title}`,
+            type: 'reuse_found', wordsBy: owner, title: `Somebody published what you asked for: ${vars.title}`,
             body: `You asked for: ${vars.asked}. ${owner} published "${vars.title}". Look at its licence and take it into use on the Discover page.`,
             link: `/v1/profile?tab=discover&reuse=find&q=${encodeURIComponent(vars.title)}`, i18n: { key: 'reuse_found', vars },
         });

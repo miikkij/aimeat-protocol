@@ -44,6 +44,7 @@
  *   writeWaiting · recordAppError · ownAppErrors · readAppErrors · clearAppErrors
  * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report, context });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.5.0 — 2026-12-23 — Errors not seen for 30 days go (dropOld); the record keeps the operator's
  *     `reviewed_at`; isRobotLabel tells a robot's browser label from a person's
  *     (wish-appivirheiden-kuittaus-yll-pit-j-n-listalta).
@@ -351,7 +352,7 @@ async function writeWaiting(deps: { storage: Storage; config: AimeatConfig }, ow
       if (toldAt >= 0) {
         const message = batch[toldAt].report.message.slice(0, 160);
         await notify(storage, ownerGhii, {
-          type: 'app_error',
+          type: 'app_error', wordsBy: null, // the page's own report, which any visitor's browser sends
           title: `${filename}: a new error in the app`,
           body: message,
           link: errorsUrl(config, ownerGhii, filename),

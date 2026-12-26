@@ -32,6 +32,7 @@
  *   const r = await requestAccess({ storage, config }, req.auth, { access, ownerName, via }, message);
  *   const d = await reviewJoinRequest({ storage, config }, organism, requestId, 'approved', { owner, principal });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-25 — fileJoinRequest looks for the open request and files the new one in the member-list lock:
  *     two at once left two open requests, and a decline of one left the other open (security review portion
  *     61b, D3).
@@ -239,7 +240,7 @@ export async function fileJoinRequest(
   const via = input.via;
   for (const approver of approversOf(organism)) {
     await notify(storage, accountGhii(approver, config.nodeId), {
-      type: via ? 'organism_access_request' : 'organism_join_request',
+      type: via ? 'organism_access_request' : 'organism_join_request', wordsBy: requester,
       title: via
         ? `${who} asks for access to "${via.label}"`
         : `${requester} requested to join "${organism.name}"`,
@@ -349,14 +350,14 @@ export async function reviewJoinRequest(
   const approved = decision === 'approved';
   const askAgain = askAgainAtOf({ ...request, reviewedAt: now }).slice(0, 10);
   await notify(storage, accountGhii(request.ghii, config.nodeId), via ? {
-    type: approved ? 'organism_access_approved' : 'organism_access_declined',
+    type: approved ? 'organism_access_approved' : 'organism_access_declined', wordsBy: reviewer.owner,
     title: approved ? `You can now open "${via.label}"` : `Your request for access to "${via.label}" was declined`,
     body: approved ? '' : `You can ask again after ${askAgain}.`,
     link: approved ? viaOpenPath(via) : '',
     accountSince: request.createdAt,
     i18n: { key: approved ? 'access_request_approved' : 'access_request_declined', vars: { label: via.label, date: askAgain } },
   } : {
-    type: approved ? 'organism_join_approved' : 'organism_join_rejected',
+    type: approved ? 'organism_join_approved' : 'organism_join_rejected', wordsBy: reviewer.owner,
     title: approved ? `You were approved to join "${organism.name}"` : `Your request to join "${organism.name}" was declined`,
     // Approved: the place the person now belongs to. Declined: the list, which is all they can open.
     link: approved ? organismLink(organism.id) : '/v1/profile#organisms',

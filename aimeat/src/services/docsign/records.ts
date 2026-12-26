@@ -33,6 +33,7 @@
  *   findByHash · publicView · verifyRecordSignatures
  * @usage const rec = await createRequest(ctx, caller, { title, document, parties });
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-24 — A request's time is taken before its maker and its parties are looked up, and a party
  *     whose account is not the one looked up gets no notice: whoever takes the name of an erased party
  *     meanwhile neither reads the request nor signs it (security review portion 51, change-prover).
@@ -331,14 +332,14 @@ async function tellParties(ctx: DocsignCtx, rec: DocSignRecord, from: string, go
       const accountSince = rec.createdAt;
       await notify(ctx.storage, p.identity, ctx.config.docsignAppUrl
         ? {
-          accountSince, type: 'docsign_request',
+          accountSince, wordsBy: from, type: 'docsign_request',
           title: `${fromName} asks you to sign: ${rec.title}`,
           body: `Document ${rec.document.name}. Open the signing request, or ask your AI to show it to you. (${rec.id})`,
           link: `${ctx.config.docsignAppUrl}/?request=${encodeURIComponent(rec.id)}`,
           i18n: { key: 'docsign_request', vars },
         }
         : {
-          accountSince, type: 'docsign_request',
+          accountSince, wordsBy: from, type: 'docsign_request',
           title: `${fromName} asks you to sign: ${rec.title}`,
           body: `Document ${rec.document.name}. To see it, say this to your AI: "Show me the signing request ${rec.id}."`,
           link: '/v1/profile?tab=notifications',

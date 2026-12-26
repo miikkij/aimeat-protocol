@@ -104,7 +104,12 @@ export interface WorkplaceRecord {
   workspaceId: string;
   since: string;
   setBy: string;
+  /** Moves out of this team that wait for a lead (services/team/workplace-gate.ts), newest last. */
+  asked?: WorkplaceAsk[];
 }
+
+/** One move an approval waits for: `to` is null when the work goes back to the agent's own memory. */
+export interface WorkplaceAsk { approval: string; to: { organismId: string; workspaceId: string } | null }
 
 export const WORKPLACE_SPEC = 'aimeat.agent-workplace/1' as const;
 export const WORKPLACE_TAG = 'agent-workplace';

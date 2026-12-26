@@ -314,7 +314,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
       if (watched) deletionLog.push(`usage_watch_after_commit:${watched}`);
     }
     if (incidentLine) {
-      const teams = await forgetPersonInTeams(storage, { nodeId }, { name, ghii }, account.pseudonym, { line: incidentLine })
+      const teams = await forgetPersonInTeams(storage, { nodeId }, { name, ghii }, account.pseudonym, { line: incidentLine, config })
         .catch(err => { failed.push('team_records_after_commit'); logger.warn('owner-erasure: the teams\' records were not swept after the commit', { name, error: String(err) }); return 0; });
       if (teams) deletionLog.push(`team_records_after_commit:${teams}`);
     }

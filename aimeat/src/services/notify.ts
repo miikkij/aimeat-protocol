@@ -28,6 +28,8 @@
  * @version-history
  *   2026-12-26 — `sentFor`: a notice the node writes for a person who sends it to others counts in that
  *     person's limit (F-fab6846dd5).
+ *   2026-12-26 — `wordsBy`: a notice that repeats another account's words says so on its record, so an AI
+ *     that reads it gets their risk marks (security review portion 80).
  *   2026-12-24 — `accountSince` is asked again after the write, so a notice stored beside the erasure of
  *     its recipient does not stay (security review portion 51).
  *   2026-12-23 — `accountSince`: a notice about something in progress goes only to the account that was
@@ -238,6 +240,14 @@ export interface NotifyInput {
    * the flow that decides it marks every notice with this ref answered (services/notifications/answers.ts).
    */
   ref?: string;
+  /**
+   * Whose words this notice repeats in its title or body: the account that wrote the title, the name, the
+   * reason or the message, in any identity form, or null when no account here did. An AI that reads the
+   * notice gets the risk marks of such words when the writer is not the recipient (notifications/withheld.ts
+   * wordsOfOthers). Only that fact is stored, never the account: the notice stays after an erasure of the
+   * writer. Left out, the notice is about the recipient's own things.
+   */
+  wordsBy?: string | null;
   /** The message this notice tells about: deleting the message removes the notice (direct-message-delete.ts). */
   messageId?: string;
   /**
@@ -413,6 +423,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       value: {
         id, type: input.type, title: input.title, body: input.body ?? '', link: input.link ?? '', actions, read: false, createdAt: now,
         source, ...(input.i18n ? { i18n: input.i18n } : {}), ...(quiet ? { held: true } : {}), ...(input.ref ? { ref: input.ref } : {}), ...(input.messageId ? { messageId: input.messageId } : {}),
+        ...(input.wordsBy !== undefined && (input.wordsBy === null || localAccountName(input.wordsBy) !== localAccountName(recipientGhii)) ? { others_words: true } : {}),
       },
       visibility: 'private',
       tags: ['notif'],

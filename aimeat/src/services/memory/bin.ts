@@ -21,6 +21,8 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-26 — A restore of a team's record that turns its approval gate off, by anything but a person in
+ *     person, waits for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
  *   2026-12-23 — The KYC_RETAINED answer names the clock of a suspicion and an officer's hold too (security
  *     review portion 44).
  *   2026-12-23 — A delete and a restore tell the removal hooks (./removal-hooks.ts), so what the content
@@ -151,6 +153,7 @@ import { isServiceNamespace } from '../../utils/service-namespace.js';
 import { serviceRecordRefusal } from '../../utils/own-door-keys.js';
 import { flipWithinCeilings } from './ceilings.js';
 import { teamDeleteGate, type TeamGateRefusal } from '../team/action-gate.js';
+import { teamRecordWriteGate } from '../team/gate-hold.js';
 import { operatorServiceWriteRefusal, type OPERATOR_SERVICE_PREFIX_CODE } from '../operator-services/write-fence.js';
 import { SESSION_KEY_PREFIX, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { moveManifestEntryValues } from '../knowledge/manifest-entry-values.js';
@@ -647,6 +650,9 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
     const decided = await restoreLevel(deps, req, found, visibility);
     if ('ok' in decided) return decided;
     level = decided.level;
+    // A copy of a team's record with its approval gate off comes back as a write of it would land.
+    const gateOff = operatorRestore ? null : await teamRecordWriteGate(deps, { principal: req.caller, roles: req.roles ?? [] }, { target: found, key: req.key, value: binned });
+    if (gateOff) return { ok: false, code: gateOff.code, message: gateOff.message, status: gateOff.status, details: gateOff.details };
   }
   // A level other than the one the record went in at (the closed node's lowering in restoreLevel)
   // is stored by the same UPDATE that clears the tombstone, so the record is never readable at the

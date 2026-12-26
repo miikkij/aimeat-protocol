@@ -22,6 +22,7 @@
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
  *   readItem · workOf · sentItem · receiversOf · forgetHandovers · teamHandoverPath
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.4 — 2026-12-26 — A sending is compared with the work the receivers were last told about, so a matter
  *     edited in the team and work the hourly limit gave no notice of give one at the next sending.
  *   v1.0.3 — 2026-12-26 — Work sent again without a change gives no second notice, and one sender causes at
@@ -160,7 +161,7 @@ async function tellReaders(deps: Deps, caller: CallerContext, to: string[], home
 async function tell(deps: Deps, caller: CallerContext, to: string[], orgId: string, key: string, vars: Record<string, string>, orgVars: Record<string, string>, title: string, body: string): Promise<void> {
   for (const account of new Set(to)) {
     if (account === caller.owner) continue;
-    await notify(deps.storage, `${account}@${deps.config.nodeId}`, { type: key, title, body, link: teamHandoverPath(orgId), i18n: { key, vars, orgVars }, existingAccountOnly: true });
+    await notify(deps.storage, `${account}@${deps.config.nodeId}`, { type: key, title, body, link: teamHandoverPath(orgId), i18n: { key, vars, orgVars }, existingAccountOnly: true, wordsBy: caller.ownerGhii });
   }
 }
 

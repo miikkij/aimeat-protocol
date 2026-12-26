@@ -12,9 +12,12 @@
  *   contributor grant.
  *   Findings: secaudit2026nov23 round "Tiimin tietuekopiot" items 5 to 9; unit review 2026-12-10
  *   F-d00271e76b, F-52703ee65b, F-b0c9c9fdcd, F-c0e2f94177, F-dffed8c1b9, F-354ee6fded.
- * @structure t01..t15 in order; each later test reads what the earlier ones made.
+ * @structure t01..t15 in order (t05b and t05c after t05); each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-meta-copies
  * @version-history
+ *   v1.2.0 — 2026-12-26 — t05b and t05c: the lead's agent writes the team record itself, by POST, PUT and
+ *     PATCH; a write that turns the approval gate off waits for a lead, every other one lands
+ *     (security review portion 80).
  *   v1.1.0 — 2026-12-13 — t15 (F-3d481db4d2): a demoted admin's own copy of the organism manifest
  *     does not open the organism-level read; the admin before the demotion and the lead still read it.
  *   v1.0.0 — 2026-12-11 — Initial (wish-tietoturvakierros-tietuekopiot-poistetun-p-sy-ja-ty-tilan-me).
@@ -126,6 +129,52 @@ await test('t05 the lead in person turns the gate on and off at once', async () 
     for (const on of [true, false, true]) {
         const r = await json('/v1/teams/setup', { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ dry_run: false, teams: [{ organism_id: teamId, approval_gate: on }] }) });
         assert(r.status === 201 && !r.body.data.teams[0].changes.approval_gate_held, `in person ${on}: ${JSON.stringify(r.body.data?.teams?.[0]?.changes)}`);
+        assert((await teamStatus(lead))?.approval_gate === on, `gate ${on}`);
+    }
+});
+
+await test('t05b the lead\'s agent writes the team record with the gate off: it waits for a lead whichever way it is written', async () => {
+    const key = `organism.${teamId}.meta.team`;
+    const path = `/v1/memory/${encodeURIComponent(key)}`;
+    const agent = await makeAgent(BASE, lead, ['organism:read', 'organism:write', 'memory:read', 'memory:write', 'memory:write-as-owner', 'memory:read-as-owner']);
+    const stored = async () => (await ownCopy(lead, key)).body.data as { value: Record<string, unknown>; version: number };
+    const before = await stored();
+    const off = { ...before.value, approvalGate: false };
+    const send = (method: string, at: string, body: Record<string, unknown>) => json(at, { method, headers: auth(agent.token), body: JSON.stringify(body) });
+    const asks: [string, () => ReturnType<typeof json>][] = [
+        ['POST', () => send('POST', '/v1/memory', { key, value: off, visibility: 'private', owner_scope: true })],
+        ['PUT', () => send('PUT', path, { value: off, owner_scope: true })],
+        ['PATCH', () => send('PATCH', path, { patch: { approvalGate: false }, owner_scope: true })],
+        ['POST of a value that is no team record', () => send('POST', '/v1/memory', { key, value: { note: 'x' }, visibility: 'private', owner_scope: true })],
+        ['PATCH with a lifetime', () => send('PATCH', path, { patch: {}, ttl_hours: 1, owner_scope: true })],
+    ];
+    const approvals = new Set<string>();
+    for (const [how, ask] of asks) {
+        const r = await ask();
+        assert(r.status === 403 && r.body.error?.code === 'TEAM_APPROVAL_REQUIRED', `${how}: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
+        approvals.add(String(r.body.error?.details?.approval_id));
+        assert((await teamStatus(lead))?.approval_gate === true, `${how}: the gate is still on`);
+    }
+    assert(approvals.size === 1, `one approval for one change, however it is asked: ${[...approvals].join(', ')}`);
+    assert((await stored()).version === before.version, 'a held write stored nothing');
+    // The same agent keeps every other change of the record.
+    const other = await send('PATCH', path, { patch: { descriptionByLang: { fi: `Kuvaus ${stamp}` } }, owner_scope: true });
+    assert(other.status === 200, `a change that leaves the gate on: ${other.status} ${JSON.stringify(other.body.error ?? '')}`);
+    assert((await teamStatus(lead))?.approval_gate === true, 'the gate is on after it');
+    // A lead approves, and the same call then turns it off.
+    const [id] = [...approvals];
+    const dec = await json(`/v1/organisms/${teamId}/approvals/${id}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(dec.status === 200, `approve ${dec.status} ${JSON.stringify(dec.body.error ?? '')}`);
+    const again = await send('PATCH', path, { patch: { approvalGate: false }, owner_scope: true });
+    assert(again.status === 200, `after the approval: ${again.status} ${JSON.stringify(again.body.error ?? '')}`);
+    assert((await teamStatus(lead))?.approval_gate === false, 'the gate is off after the lead approved');
+});
+
+await test('t05c the lead in person writes the same record at once, the gate on and off', async () => {
+    const path = `/v1/memory/${encodeURIComponent(`organism.${teamId}.meta.team`)}`;
+    for (const on of [true, false, true]) {
+        const r = await json(path, { method: 'PATCH', headers: auth(lead.token), body: JSON.stringify({ patch: { approvalGate: on } }) });
+        assert(r.status === 200, `in person ${on}: ${r.status} ${JSON.stringify(r.body.error ?? '')}`);
         assert((await teamStatus(lead))?.approval_gate === on, `gate ${on}`);
     }
 });

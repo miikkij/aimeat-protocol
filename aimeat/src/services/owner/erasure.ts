@@ -890,7 +890,7 @@ export async function eraseOwner(
 
     // The teams' own records name who asked, decided and took work (services/team/erasure.ts).
     await step('team_records', async () => {
-      const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, logPseudonym);
+      const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, logPseudonym, { memberOf, config });
       return n ? `team_records:${n}` : null;
     }, deletionLog, storage, failed);
 

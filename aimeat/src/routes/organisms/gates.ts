@@ -9,6 +9,8 @@
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-26 — Approving a publish that names an older version answers 409 WRITE_CONFLICT, as POST /publish
  *     does; it said that the draft does not match the schema (security review, decision U4-12).
+ *   2026-12-26 — A lead's approval of an agent's move out of a team makes the move (services/team/workplace-gate.ts;
+ *     security review portion 80, 80-7).
  *   2026-12-25 — A publish of an archived record answers 409 ARCHIVED and files no approval (security review
  *     portion 59, coherence C1).
  *   2026-12-25 — The approval endpoint takes the decision before it publishes, and only on an approval
@@ -112,6 +114,7 @@ import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input
 import { fencedSpaceRefusal } from '../../services/fenced-space.js';
 import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
 import { isTeamGateAction } from '../../services/team/action-gate.js';
+import { applyApprovedWorkplace, isWorkplaceMove } from '../../services/team/workplace-gate.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/place/agent-policy.js';
 import { siemEmit } from '../../services/node-admin/siem-export.js';
 import { takeDecision } from '../../services/place/approval-decision.js';
@@ -517,7 +520,18 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
         return { done: pub.ok, value: pub };
       }
       : undefined;
-    const taken = await takeDecision(storage, approval, updates, publish);
+    // The lead's yes to an agent's move out of the team makes the move (services/team/workplace-gate.ts).
+    // Without its fingerprint, so the same ask made later is a new one.
+    const move = isWorkplaceMove(approval.action) && d === 'approve'
+      ? async () => {
+        const moved = await applyApprovedWorkplace({ storage, config }, approval);
+        return { done: moved.ok, value: moved.ok ? { ok: true as const } : { ok: false as const, code: 'MOVE_REFUSED' as const, moved } };
+      }
+      : undefined;
+    if (move) updates.arguments = { ...approval.arguments, fingerprint: null };
+    type Ran = Awaited<ReturnType<typeof publishDraft>> | Awaited<ReturnType<NonNullable<typeof move>>>['value'];
+    const act: (() => Promise<{ done: boolean; value: Ran }>) | undefined = publish ?? move;
+    const taken = await takeDecision(storage, approval, updates, act);
     if (!taken.taken) {
       if (!taken.now) res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Approval not found'));
       else res.status(409).json(error(config.nodeId, 'ALREADY_RESOLVED', `Approval already ${taken.now.status}`));
@@ -528,7 +542,9 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       if (!pub.ok) {
         // The approval stays pending on every refusal, an undeclared space included: the space can
         // be declared and the same approval approved again.
-        if (pub.code === 'UNDECLARED_SPACE') {
+        if (pub.code === 'MOVE_REFUSED') {
+          res.status(pub.moved.status).json(error(config.nodeId, pub.moved.code, pub.moved.message));
+        } else if (pub.code === 'UNDECLARED_SPACE') {
           sendRefusal(res, pub.refusal);
         } else if (pub.code === 'ARCHIVED') {
           res.status(409).json(error(config.nodeId, 'ARCHIVED', RECORD_ARCHIVED));

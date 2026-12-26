@@ -10,6 +10,7 @@
  *   that answers "not for you". A later change of who opens the app hides it from those it leaves out.
  * @structure TeamTool · TeamToolsView · readTeamTools · toolsInShort · useTool · stopTool · useForEveryone · teamToolsPath
  * @version-history
+ *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.2.0 — 2026-12-26 — A list reads only the apps it names and those of the teams around; the maker hears of
  *     one account's teams at most five times a day for one app; a lead ends what a lead took into use for all
  *     the unit's teams (security review portion 80, F-4b7fb6cd4d, F-e837e62fd0, F-6f71fe59aa).
@@ -300,7 +301,7 @@ export async function useForEveryone(deps: Deps, caller: CallerContext, unitId: 
     for (const to of leadsOf(link.teamOrg, config)) {
       if (to === caller.ownerGhii) continue;
       await notify(storage, to, {
-        type: 'team_tool_everyone', link: teamToolsPath(p.organism_id), existingAccountOnly: true,
+        type: 'team_tool_everyone', link: teamToolsPath(p.organism_id), existingAccountOnly: true, wordsBy: caller.ownerGhii,
         title: `${name} took an app into use for all its teams: ${nameOf(app)}`, body: 'You find it among your team\'s apps.',
         i18n: { key: 'team_tool_everyone', vars: { app: nameOf(app) }, orgVars: { org: p.organism_id, unit: unitId } },
       });

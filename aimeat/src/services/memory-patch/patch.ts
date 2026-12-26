@@ -26,6 +26,8 @@
  *   2026-12-26 — The limit of `ttl_hours` is the one of every write (100 years, and the lifetime the record
  *     has is accepted); a second one of a year was here (utils/memory-lifetime.ts).
  *   2026-12-26 — The room of a patch is asked with its key (services/quota/room.ts; change-prover).
+ *   2026-12-26 — A merge that turns a team's approval gate off, by anything but a person in person, waits
+ *     for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
  *   2026-12-26 — `ttl_hours: null` keeps the record with no end, and a lifetime that would delete the record
  *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4). So is a new signal of an
  *     agent's offers over SIGNAL_LIMITS (utils/signal-limits.ts).
@@ -90,6 +92,7 @@ import type { StatsCollector } from '../stats.js';
 import type { PeerInfo } from '../federation.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
+import { teamRecordWriteGate } from '../team/gate-hold.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { lifetimeFormProblem, lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import { isRaiseToPublic } from '../publish-gate.js';
@@ -450,6 +453,10 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if (sites) return fail(403, 'OWNER_APPROVES_SITES', sites);
         const crewModel = await crewModelWriteRefusal(storage, key, gaii, merged);
         if (crewModel) return fail(crewModel.status, crewModel.code, crewModel.message);
+        // A team's record that would turn its approval gate off waits for a lead. Last, because it files the approval.
+        const gateOff = await teamRecordWriteGate({ storage, config }, { principal: writer, roles: auth.app ? [...capCaller.roles, 'app'] : capCaller.roles },
+            { target: gaii, key, value: merged, ttlHours: ttl_hours });
+        if (gateOff) return fail(gateOff.status, gateOff.code, gateOff.message, gateOff.details);
 
         // Provenance is stamped against the MERGED bytes, by the WRITER, never the namespace. A
         // declaration describes the merged value, as a whole-value write's describes the value; without
