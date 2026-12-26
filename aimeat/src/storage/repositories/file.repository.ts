@@ -11,6 +11,7 @@
  *   - chunked-upload methods: create/get/addChunk/delete for resumable uploads
  *
  * @version-history
+ *   2026-12-26 — storageFileMaxBytes: each backend names the largest file its database holds.
  *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: who holds more than a number of bytes, for the operator's count of accounts
  *     over their quota (services/quota/over-quota.ts).
@@ -39,6 +40,9 @@
 import type { StorageFileRecord, ChunkedUploadRecord, StorageFileBytesMove } from '../interface.js';
 
 export interface FileRepository {
+  /** The largest file, in bytes, whose bytes this backend can hold in its own row: the largest value its
+   *  database takes. A move into the database refuses a larger file before it reads it (blob/file-store-wrap.ts). */
+  readonly storageFileMaxBytes: number;
   createStorageFile(file: StorageFileRecord): Promise<StorageFileRecord>;
   getStorageFile(ownerGaii: string, key: string): Promise<StorageFileRecord | null>;
   /** Everything about a file EXCEPT its bytes (`data` comes back empty). For a response that needs

@@ -7,6 +7,7 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-26 — storageFileMaxBytes: the largest value PostgreSQL takes.
  *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
@@ -110,6 +111,9 @@ function toRecord(r: FileRow, data: Buffer): StorageFileRecord {
 }
 
 export const fileMethods = {
+  /** 1 GiB: PostgreSQL's limit for one value, and the most quota.storage_max_file_size_mb allows. */
+  storageFileMaxBytes: 1024 * 1024 * 1024,
+
   async createStorageFile(this: PostgresKyselyStorage, file: StorageFileRecord): Promise<StorageFileRecord> {
     // A row whose bytes are an object elsewhere arrives with an empty `data` and the verdict the
     // file-store wrapper settled from the real bytes; measuring the empty buffer would say "valid".

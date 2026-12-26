@@ -12,18 +12,21 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/public-update-file-apply-race.test.ts
  *   (with PostgreSQL: pnpm exec node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run …)
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A held direct upload over the per-file limit stays in its store, one within it
+ *     goes to the database, and the approval gives the same bytes in both cases.
  *   v1.1.0 — 2026-12-13 — Both providers, through createStorage; the case of a file kept in a file store.
  *   v1.0.0 — 2026-12-13 — Initial (change-prover run).
  */
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { wrapStorageWithFileStores } from '../../src/storage/blob/file-store-wrap.js';
 import type { BlobStore } from '../../src/storage/blob/blob-types.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import type { PublishRequest } from '../../src/services/publish-requests/store.js';
+import { listPublishRequests, type PublishRequest } from '../../src/services/publish-requests/store.js';
+import { holdFileUpdate } from '../../src/services/publish-requests/public-update.js';
 import { applyPublicUpdate } from '../../src/services/publish-requests/apply-public-update.js';
 import { heldFileKey, publicUpdateItemId, systemNamespace, type PublicUpdateItem } from '../../src/services/publish-requests/public-update-types.js';
 import { HELD_OWNER_TAG, dropHeldContent } from '../../src/services/publish-requests/public-update-content.js';
@@ -173,4 +176,49 @@ describe.each(['sqlite', 'postgres-kysely'])('public-update file apply on %s', (
     await storage.deleteStorageFile(n.ghii, KEY);
     expect(store.map.size).toBe(0);
   });
+
+  const MB = 1024 * 1024;
+  for (const [title, bytes, staysInStore] of [
+    ['over the per-file limit stays in its store', MB + 1, true],
+    ['of exactly the per-file limit goes to the database', MB, false],
+    ['under the per-file limit goes to the database', 1000, false],
+  ] as const) {
+    it(`a held direct upload the store does not take, ${title}, and the approval gives its bytes`, async (ctx) => {
+      const shared = baseOf();
+      if (!shared) return ctx.skip();
+      const n = names();
+      const storage = Object.create(shared) as Storage;
+      const store = fakeStore();
+      const takes = { minBytes: 100 * MB, kinds: [] };
+      wrapStorageWithFileStores(storage, {
+        forWrite: async () => ({ storeId: 'node:main', store, prefix: 'p/', takes }),
+        forRead: async (id: string) => (id === 'node:main' ? store : null),
+        takesOf: async () => takes,
+      });
+      const cfg = { ...config, storageMaxFileSizeMb: 1 } as AimeatConfig;
+      await storage.createStorageFile({ key: KEY, ownerGaii: n.ghii, visibility: 'public', mimeType: 'application/octet-stream', size: 2, data: Buffer.from('v1'), createdAt: new Date().toISOString() });
+      const existing = (await storage.getStorageFileMeta(n.ghii, KEY))!;
+      const data = randomBytes(bytes);
+      store.map.set('p/direct', data);
+
+      const held = await holdFileUpdate({ storage, config: cfg }, { principal: `claude#${n.ghii}`, kind: 'agent', sub: `claude#${n.ghii}` }, existing,
+        { object: { blobRef: 'node:main|p/direct', size: bytes }, mimeType: 'application/octet-stream' });
+      expect(held.ok).toBe(true);
+      const [request] = await listPublishRequests(storage, n.ghii);
+      const heldKey = heldFileKey(request.id, n.id);
+      const heldRow = (await storage.getStorageFileMeta(systemNamespace(NODE), heldKey))!;
+      expect(heldRow.blobRef).toBe(staysInStore ? 'node:main|p/direct' : undefined);
+      expect(store.map.has('p/direct')).toBe(staysInStore);
+      // Until the owner answers, the public file is what it was.
+      expect((await storage.getStorageFile(n.ghii, KEY))!.data.toString()).toBe('v1');
+
+      expect(await applyPublicUpdate({ storage, config: cfg }, n.ghii, request)).toEqual({ ok: true });
+      await dropHeldContent({ storage, config: cfg }, request.id);
+      const after = (await storage.getStorageFile(n.ghii, KEY))!;
+      expect(after.size).toBe(bytes);
+      expect(after.data.equals(data)).toBe(true);
+      expect(store.map.size).toBe(0);
+      await storage.deleteStorageFile(n.ghii, KEY);
+    });
+  }
 });

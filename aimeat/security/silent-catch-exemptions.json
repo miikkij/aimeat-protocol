@@ -825,6 +825,10 @@
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
+    "src/storage/blob/file-store-wrap.ts": {
+      "count": 1,
+      "reason": "2026-12-26: the UTF-8 test of src/utils/app-content-type.ts for a file that arrives in pieces. A fatal TextDecoder throws on one condition, an invalid sequence, and that is the answer the file's row stores."
+    },
     "src/utils/app-content-type.ts": {
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."

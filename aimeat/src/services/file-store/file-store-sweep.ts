@@ -19,13 +19,18 @@
  *
  *   THE STORES TAKE TURNS, AND A RUN ENDS. A listing says itself whether there is more, and some of the
  *   stores belong to people, so the number of pages is not the node's to decide. A store is swept for
- *   SWEEP_TURN_MS and goes on from its page in its next turn, after the others had theirs; a large store
- *   is swept to its last page over several turns. After SWEEP_RUN_MS the run stops, before the next daily
- *   run starts. What was removed by then stays removed, so the next run gets further.
- * @structure SweepResult · SweepTarget · sweepStore · sweepFileStores · SWEEP_MIN_AGE_MS · SWEEP_TURN_MS ·
- *   SWEEP_RUN_MS
+ *   STORE_TURN_MS (store-turns.ts) and goes on from its page in its next turn, after the others had
+ *   theirs; a large store is swept to its last page over several turns. After SWEEP_RUN_MS the run stops,
+ *   before the next daily run starts. What was removed by then stays removed, so the next run gets further.
+ *
+ *   UNFINISHED UPLOADS TOO. A large file moves to a store in pieces (storage/blob/blob-pieces.ts). When
+ *   the process stops in the middle, S3 keeps the pieces and bills them; the sweep aborts the uploads in
+ *   the store's folder that are older than a day.
+ * @structure SweepResult · SweepTarget · sweepStore · sweepFileStores · SWEEP_MIN_AGE_MS · SWEEP_RUN_MS
  * @usage scheduler.registerCoreHandler('file-store-sweep', () => sweepFileStores({ storage, config }));
  * @version-history
+ *   v1.3.0 — 2026-12-26 — Aborts the uploads in pieces that a stopped process left; the turns are
+ *     store-turns.ts, which the return of files uses too.
  *   v1.2.0 — 2026-12-25 — The stores take turns and a run has a limit, so a store whose listing does not
  *     end no longer keeps the others from their sweep (security review portion 59).
  *   v1.1.0 — 2026-10-30 — Sweeps the named node stores and every store of every person, and keeps an
@@ -38,17 +43,21 @@ import { nodeStoreSpec, storeFor } from './file-store-specs.js';
 import { listOwnerStores, ownerStoreSpec, type FileStoreCtx } from './owner-file-store.js';
 import { nodeEntrySpec, nodeEntryStoreId, readNodeStores } from './node-file-stores.js';
 import { placeKey, targetOfSpec } from './store-target.js';
+import { takeTurns } from './store-turns.js';
 
 /** A day: an object this young may be one whose row is still being written. */
 export const SWEEP_MIN_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** How long one store is swept before the next store has its turn. */
-export const SWEEP_TURN_MS = 5 * 60 * 1000;
-
-/** How long one run sweeps in all. Less than a day, so a run has ended when the next one starts. */
+/** How long one run sweeps in all. With the return of files before it (file-store-return.ts
+ *  RETURN_RUN_MS) less than a day, so a run has ended when the next one starts. */
 export const SWEEP_RUN_MS = 20 * 60 * 60 * 1000;
 
-export interface SweepResult { storeId: string; listed: number; removed: number; error?: string }
+export interface SweepResult {
+  storeId: string; listed: number; removed: number;
+  /** Uploads in pieces that never finished and were aborted. Present only when there were some. */
+  aborted?: number;
+  error?: string;
+}
 
 export interface SweepTarget { storeId: string; store: BlobStore; prefix: string; place: string }
 
@@ -61,6 +70,9 @@ interface SweepProgress {
   page?: string;
   /** The turn ended inside that page, whose objects are counted already. */
   inPage: boolean;
+  /** The last page of objects is swept; what is left are the unfinished uploads, from `uploadPage`. */
+  objectsDone?: boolean;
+  uploadPage?: string;
   done: boolean;
 }
 
@@ -77,6 +89,7 @@ async function sweepTurn(
   if (!prefix) { result.error = 'no folder set, so the store is not swept'; at.done = true; return; }
   const now = opts.now ?? Date.now();
   const minAge = opts.minAgeMs ?? SWEEP_MIN_AGE_MS;
+  if (at.objectsDone) return abortOldUploads(store, prefix, at, endAt, now, minAge);
   const ids = [...new Set([result.storeId, ...(opts.siblings ?? [])])];
   do {
     const page = await store.list(prefix, at.page);
@@ -92,8 +105,36 @@ async function sweepTurn(
     }
     at.inPage = false;
     at.page = page.next;
-    at.done = !page.next;
-  } while (!at.done && Date.now() < endAt);
+    at.objectsDone = !page.next;
+  } while (!at.objectsDone && Date.now() < endAt);
+  if (!at.objectsDone) return;
+  if (!store.unfinishedUploads) at.done = true;
+  else if (Date.now() < endAt) await abortOldUploads(store, prefix, at, endAt, now, minAge);
+}
+
+/**
+ * Abort the uploads in pieces under `prefix` that are older than `minAge`: what a process that stopped in
+ * the middle of one left, which the store's owner is billed for. No upload of the node runs that long
+ * (blob-pieces.ts PIECES_MAX_MS), and one whose age is not told is left. A key that may not list or
+ * abort uploads is no error of the sweep: the log says so, and the objects are swept as before.
+ */
+async function abortOldUploads(store: BlobStore, prefix: string, at: SweepProgress, endAt: number, now: number, minAge: number): Promise<void> {
+  try {
+    do {
+      const page = await store.unfinishedUploads!(prefix, at.uploadPage);
+      for (const u of page.uploads) {
+        if (!(now - Date.parse(u.startedAt) >= minAge)) continue;
+        await store.abortUpload!(u.key, u.id);
+        at.result.aborted = (at.result.aborted ?? 0) + 1;
+        if (Date.now() >= endAt) return;
+      }
+      at.uploadPage = page.next;
+      at.done = !page.next;
+    } while (!at.done && Date.now() < endAt);
+  } catch (err) {
+    logger.warn(`[file-store-sweep] ${at.result.storeId}: the uploads that never finished could not be looked through; their pieces are billed until the store's own rule removes them`, { error: err instanceof Error ? err.message : String(err) });
+    at.done = true;
+  }
 }
 
 /**
@@ -143,28 +184,24 @@ export async function sweepFileStores(ctx: FileStoreCtx, opts: { now?: number; m
   const { targets, places } = await allStores(ctx);
   const byPlace = new Map<string, string[]>();
   for (const p of places) byPlace.set(p.place, [...(byPlace.get(p.place) ?? []), p.storeId]);
-  const runEnds = Date.now() + SWEEP_RUN_MS;
-  const all = targets.map(target => ({ target, at: startOf(target.storeId) }));
-  let open = all;
-  while (open.length > 0 && Date.now() < runEnds) {
-    for (const { target: t, at } of open) {
-      if (Date.now() >= runEnds) break;
-      try {
-        await sweepTurn(ctx, t.store, t.prefix, at, Math.min(Date.now() + SWEEP_TURN_MS, runEnds), { ...opts, siblings: byPlace.get(t.place) });
-      } catch (err) {
-        at.result.error = err instanceof Error ? err.message : String(err);
-        at.done = true;
-      }
-    }
-    open = open.filter(s => !s.at.done);
-  }
-  for (const { at } of open) {
+  const all = targets.map(t => {
+    const at = startOf(t.storeId);
+    return {
+      at,
+      get done() { return at.done; },
+      set done(v: boolean) { at.done = v; },
+      turn: (endAt: number) => sweepTurn(ctx, t.store, t.prefix, at, endAt, { ...opts, siblings: byPlace.get(t.place) }),
+      failed: (message: string) => { at.result.error = message; },
+    };
+  });
+  for (const { at } of await takeTurns(all, SWEEP_RUN_MS)) {
     at.result.error = `the listing was not at its end when the run stopped: ${at.result.listed} object(s) listed, ${at.result.removed} removed; the next run starts again`;
   }
   const results = all.map(s => s.at.result);
   for (const r of results) {
     if (r.error) logger.warn(`[file-store-sweep] ${r.storeId}: ${r.error}`);
     else if (r.removed > 0) logger.info(`[file-store-sweep] ${r.storeId}: removed ${r.removed} object(s) no file names, of ${r.listed} listed`);
+    if (r.aborted) logger.info(`[file-store-sweep] ${r.storeId}: aborted ${r.aborted} upload(s) that were begun more than a day ago and never finished`);
   }
   return results;
 }

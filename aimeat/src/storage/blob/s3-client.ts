@@ -2,9 +2,9 @@
  * @file src/storage/blob/s3-client.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A BlobStore on any S3-compatible service, signed with AWS Signature Version 4. Five
- *   operations are all a stored file needs (put, get, ranged get, delete, list), and each is one
- *   signed request, so this is written against the protocol rather than through the AWS SDK: the SDK
+ * @description A BlobStore on any S3-compatible service, signed with AWS Signature Version 4. The
+ *   operations a stored file needs (put, get, ranged get, delete, list, and a multipart upload for a
+ *   large one) are single signed requests, so this is written against the protocol rather than through the AWS SDK: the SDK
  *   sends through its own HTTP client, and a store a person connects must go through safeFetch so its
  *   address cannot reach the node's private network. The signature is the documented algorithm
  *   (docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html); s3SignatureFor is exported
@@ -12,6 +12,8 @@
  * @structure s3Target · s3SignatureFor · s3PresignedUrl · createS3Store
  * @usage const store = createS3Store({ kind: 's3', region: 'eu-north-1', bucket: 'b', … }, fetch);
  * @version-history
+ *   2026-12-26 — Multipart uploads: startPieces, and the list and the abort of unfinished ones; a ranged
+ *     read may name the object's etag (a file moves between stores in pieces, blob-pieces.ts).
  *   2026-12-25 — get() takes the most it may read, and getRange() holds no more than the range
  *     (security review portion 59, F-c0af0b437c).
  *   v1.2.0 — 2026-12-13 — A presigned write address signs If-None-Match: * (writeOnce), so it writes an
@@ -21,8 +23,8 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { createHash, createHmac } from 'node:crypto';
-import { BlobStoreError, attachmentDisposition, type BlobFetch, type BlobListPage, type BlobStore, type S3Spec } from './blob-types.js';
-import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
+import { BlobStoreError, attachmentDisposition, strongEtag, type BlobFetch, type BlobListPage, type BlobStore, type S3Spec } from './blob-types.js';
+import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlEscape, xmlValue, xmlValues } from './blob-http.js';
 
 const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
 
@@ -117,6 +119,9 @@ export function s3PresignedUrl(spec: S3Spec, input: {
   return `${t.url}&X-Amz-Signature=${createHmac('sha256', kSigning).update(stringToSign).digest('hex')}`;
 }
 
+/** Whether a store refused a multipart request because it has none, rather than for a reason of its own. */
+const cannotDoPieces = (err: BlobStoreError): boolean => err.status === 501 || err.status === 405;
+
 export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
   const where = spec.endpoint?.trim() ? new URL(spec.endpoint).host : `s3.${spec.region}.amazonaws.com`;
   const label = `s3 bucket "${spec.bucket}" at ${where}`;
@@ -138,6 +143,19 @@ export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
     }
   }
 
+  async function remove(key: string): Promise<void> {
+    const res = await request('DELETE', key);
+    if (!res.ok && res.status !== 404) throw await failure(res, 'Removing an object', label);
+    await drain(res);
+  }
+
+  /** Abort a multipart upload, which removes its parts; one that is already gone is not an error. */
+  async function abortUpload(key: string, uploadId: string): Promise<void> {
+    const res = await request('DELETE', key, { query: { uploadId } });
+    if (!res.ok && res.status !== 404) throw await failure(res, 'Aborting an upload in pieces', label);
+    await drain(res);
+  }
+
   return {
     kind: 's3',
     describe: () => label,
@@ -155,9 +173,9 @@ export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
       return bodyBuffer(res, label, maxBytes);
     },
 
-    async getRange(key, start, length) {
+    async getRange(key, start, length, etag) {
       if (length <= 0) return Buffer.alloc(0);
-      const res = await request('GET', key, { headers: { range: `bytes=${start}-${start + length - 1}` } });
+      const res = await request('GET', key, { headers: { range: `bytes=${start}-${start + length - 1}`, ...(etag ? { 'if-match': etag } : {}) } });
       if (res.status === 404) { await drain(res); return null; }
       // 416: the range starts past the end of an object that exists, which reads as no bytes.
       if (res.status === 416) { await drain(res); return Buffer.alloc(0); }
@@ -165,19 +183,73 @@ export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
       return bodyRange(res, label, start, length);
     },
 
-    async delete(key) {
-      const res = await request('DELETE', key);
-      if (!res.ok && res.status !== 404) throw await failure(res, 'Removing an object', label);
-      await drain(res);
-    },
+    delete: remove,
 
     async head(key) {
       const res = await request('HEAD', key);
       await drain(res);
       if (res.status === 404) return null;
       if (!res.ok) throw await failure(res, 'Reading an object\'s size', label);
-      return { size: Number(res.headers.get('content-length') ?? 0), contentType: res.headers.get('content-type') ?? 'application/octet-stream' };
+      return { size: Number(res.headers.get('content-length') ?? 0), contentType: res.headers.get('content-type') ?? 'application/octet-stream', ...strongEtag(res.headers) };
     },
+
+    // A multipart upload (docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html). Beginning,
+    // sending and completing it need the same right as a PUT; aborting needs s3:AbortMultipartUpload.
+    async startPieces(key, contentType) {
+      const begun = await request('POST', key, { query: { uploads: '' }, headers: { 'content-type': contentType || 'application/octet-stream' } });
+      if (!begun.ok) {
+        const err = await failure(begun, 'Starting an upload in pieces', label);
+        if (cannotDoPieces(err)) return null;
+        throw err;
+      }
+      const uploadId = xmlValue(await bodyText(begun, label), 'UploadId');
+      if (!uploadId) throw new BlobStoreError(`Starting an upload in pieces failed at ${label}: the answer names no upload`, begun.status, 'BAD_ANSWER');
+      const etags: string[] = [];
+      return {
+        async put(piece) {
+          const res = await request('PUT', key, { query: { partNumber: String(etags.length + 1), uploadId }, body: piece });
+          if (!res.ok) throw await failure(res, 'Storing a piece of an object', label);
+          await drain(res);
+          const etag = res.headers.get('etag');
+          if (!etag) throw new BlobStoreError(`Storing a piece of an object failed at ${label}: the answer has no ETag`, res.status, 'BAD_ANSWER');
+          etags.push(etag);
+        },
+        async complete() {
+          const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${xmlEscape(e)}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+          const res = await request('POST', key, { query: { uploadId }, body: Buffer.from(xml), headers: { 'content-type': 'application/xml' } });
+          if (!res.ok) throw await failure(res, 'Completing an upload in pieces', label);
+          // S3 may answer 200 before it is done and write an error into the body after it.
+          const text = await bodyText(res, label);
+          const code = text.includes('<Error>') ? xmlValue(text, 'Code') ?? 'UNKNOWN' : null;
+          if (code) throw new BlobStoreError(`Completing an upload in pieces failed at ${label}: ${code}`, res.status, code);
+        },
+        async abort() {
+          await abortUpload(key, uploadId);
+          // The completion may have landed although its answer was lost: then the object is there.
+          await remove(key);
+        },
+      };
+    },
+
+    async unfinishedUploads(prefix, next) {
+      const query: Record<string, string> = { uploads: '', prefix, 'max-uploads': '1000' };
+      if (next) [query['key-marker'], query['upload-id-marker']] = JSON.parse(next) as [string, string];
+      const res = await request('GET', '', { query });
+      if (!res.ok) {
+        const err = await failure(res, 'Listing unfinished uploads', label);
+        if (cannotDoPieces(err)) return { uploads: [] };
+        throw err;
+      }
+      const xml = await bodyText(res, label);
+      const uploads = xmlValues(xml, 'Upload', true).map(u => ({
+        key: xmlValue(u, 'Key') ?? '', id: xmlValue(u, 'UploadId') ?? '', startedAt: xmlValue(u, 'Initiated') ?? '',
+      })).filter(u => u.key.startsWith(prefix) && u.id);
+      const marker = xmlValue(xml, 'NextKeyMarker');
+      return xmlValue(xml, 'IsTruncated') === 'true' && marker
+        ? { uploads, next: JSON.stringify([marker, xmlValue(xml, 'NextUploadIdMarker') ?? '']) } : { uploads };
+    },
+
+    abortUpload,
 
     signedUrl(key, op) {
       return s3PresignedUrl(spec, {

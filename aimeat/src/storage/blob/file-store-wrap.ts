@@ -27,6 +27,9 @@
  *   await relocateStorageFile(storage, owner, key, target);   // the move actions
  *   const up = await directUploadTarget(storage, owner, undefined, 'image/png', 3600);   // client PUTs to up.url
  * @version-history
+ *   2026-12-26 — A file larger than one piece moves to a store in pieces, so the node never holds it
+ *     whole; a file the database cannot hold is refused before it is read; a new object whose row write
+ *     threw stays when a row names it.
  *   2026-12-25 — A whole read from a store is bounded by the row's size or the node's per-file limit
  *     (security review portion 59, F-c0af0b437c). A direct upload whose move to the database fails is
  *     stored where its bytes are, and discardStorageObject keeps an object a row names (F-71637fb4d0).
@@ -57,9 +60,11 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { randomUUID } from 'node:crypto';
-import type { Storage, StorageFileRecord } from '../interface.js';
+import type { Storage, StorageFileBytesMove, StorageFileRecord } from '../interface.js';
 import { utf8VerdictFor } from '../../utils/app-content-type.js';
 import { logger } from '../../utils/logger.js';
+import { OBJECT_READ_MAX_BYTES } from './blob-http.js';
+import { PIECE_BYTES, putInPieces, type PieceSource } from './blob-pieces.js';
 import { BlobStoreError, formatBlobRef, parseBlobRef, signedWriteHeaders, type BlobStore } from './blob-types.js';
 import { storeTakesFile, type StoreTakes } from './store-takes.js';
 
@@ -99,6 +104,7 @@ const RAW = Symbol.for('aimeat.fileStoreRaw');
 interface RawFileMethods {
   create: Storage['createStorageFile'];
   meta: Storage['getStorageFileMeta'];
+  range: Storage['readStorageFileRange'];
   resolver: FileStoreResolver;
   discard: (blobRef: string | undefined, why: string) => Promise<void>;
 }
@@ -143,7 +149,7 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
     }
   }
 
-  s[RAW] = { create, meta, resolver, discard };
+  s[RAW] = { create, meta, range, resolver, discard };
 
   storage.createStorageFile = async (incoming: StorageFileRecord): Promise<StorageFileRecord> => {
     // A reference is never taken from the caller. A caller that copies a file it read (an attachment
@@ -266,16 +272,20 @@ export async function storedObjectFacts(storage: Storage, blobRef: string): Prom
  */
 export async function discardStorageObject(storage: Storage, blobRef: string, why: string): Promise<void> {
   const raw = rawOf(storage);
-  if (!raw) return;
+  if (!raw || await rowMayName(storage, blobRef, why)) return;
+  await raw.discard(blobRef, why);
+}
+
+/** Whether some row names this object; true as well when the rows cannot be asked, so the object stays. */
+async function rowMayName(storage: Storage, blobRef: string, why: string): Promise<boolean> {
   try {
-    if ((await storage.storageFileBlobRefsIn([blobRef])).length > 0) return;
+    return (await storage.storageFileBlobRefsIn([blobRef])).length > 0;
   } catch (err) {
     logger.warn('file store: whether a file names an object could not be read, so the object stays for the daily sweep', {
       blobRef, why, error: err instanceof Error ? err.message : String(err),
     });
-    return;
+    return true;
   }
-  await raw.discard(blobRef, why);
 }
 
 /**
@@ -415,6 +425,10 @@ export const RELOCATE_ATTEMPTS = 3;
  * again, RELOCATE_ATTEMPTS times in all; then it leaves the file where it is (`changed`). The object
  * the row named before is removed after the row has moved on.
  *
+ * A file larger than one piece goes to a store in pieces (relocateInPieces), so the node never holds it
+ * whole. A file goes into the database whole, because a row's bytes are one value; one over the
+ * backend's own limit (Storage.storageFileMaxBytes) is refused before it is read.
+ *
  * With `maxDatabaseBytes`, a move into the database is asked three times, so a file over it is never
  * read whole into the node: the row's size, then the object's own size where the store can say it
  * (the store may hold other bytes than the row says), then the bytes that arrived.
@@ -430,19 +444,141 @@ export async function relocateStorageFile(storage: Storage, ownerGaii: string, k
   return 'changed';
 }
 
+/** Remove the object a move wrote and no row will name; a failure is logged and the sweep removes it later.
+ *  The target itself is asked, not the resolver: an erased person's store is in no record any more. */
+async function removeNewObject(target: FileStoreTarget, objectKey: string, why: string): Promise<void> {
+  try {
+    await target.store.delete(objectKey);
+  } catch (err) {
+    logger.warn('file store: an object could not be removed; the daily sweep will remove it', {
+      storeId: target.storeId, objectKey, why, error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * The last step of a move: the conditional row write, and then the removal of the object that lost its
+ * row. That is the new object when the write did not land, and the old one when it did. A write that
+ * threw may still have landed (the connection closed before the answer), so the new object is removed
+ * only when no row names it.
+ */
+async function landMove(storage: Storage, raw: RawFileMethods, ownerGaii: string, key: string, move: StorageFileBytesMove,
+  made: { target: FileStoreTarget; objectKey: string } | null): Promise<RelocateOutcome | 'lost'> {
+  let landed: boolean;
+  try {
+    landed = await storage.moveStorageFileBytes(ownerGaii, key, move);
+  } catch (err) {
+    if (made && !(await rowMayName(storage, move.blobRef!, 'the row write failed'))) await removeNewObject(made.target, made.objectKey, 'the row write failed');
+    throw err;
+  }
+  if (!landed) {
+    if (made) await removeNewObject(made.target, made.objectKey, 'the file changed while it was being moved');
+    return (await raw.meta(ownerGaii, key)) ? 'lost' : 'gone';
+  }
+  if (move.expect.blobRef) await raw.discard(move.expect.blobRef, 'the file moved');
+  return 'moved';
+}
+
+/** Whether the row is still the one a move read. */
+const sameRow = (now: StorageFileRecord, read: StorageFileRecord): boolean => now.rowVersion === read.rowVersion && now.blobRef === read.blobRef;
+
+/** The row a move reads changed while its bytes were on their way: the move stops there. */
+class RowChanged extends Error {}
+
+/**
+ * The bytes of a file as a source of pieces, or null for a file the whole path moves: one that is no
+ * larger than a piece, or one in a store that cannot say the size of an object. Before each piece the
+ * row is read again, so a move of a file that was removed or replaced (an account erased, a new upload)
+ * stops at the next piece and does not copy the rest.
+ */
+async function pieceSourceOf(raw: RawFileMethods, row: StorageFileRecord): Promise<PieceSource | null> {
+  const { ownerGaii, key } = row;
+  const whileSame = (read: PieceSource['read']): PieceSource['read'] => async (start, length) => {
+    const now = await raw.meta(ownerGaii, key);
+    if (!now || !sameRow(now, row)) throw new RowChanged();
+    return read(start, length);
+  };
+  if (!row.blobRef) {
+    if (row.size <= PIECE_BYTES) return null;
+    return { size: row.size, read: whileSame((start, length) => raw.range(ownerGaii, key, start, length)) };
+  }
+  const ref = parseBlobRef(row.blobRef);
+  const store = ref && await raw.resolver.forRead(ref.storeId);
+  const facts = store?.head ? await store.head(ref!.objectKey) : null;
+  if (!ref || !store || !facts || facts.size <= PIECE_BYTES) return null;
+  // The bound of a whole read (getStorageFile above, blob-http.ts), asked before anything is read.
+  const most = Math.min(Math.max(row.size, raw.resolver.maxFileBytes?.() ?? 0), OBJECT_READ_MAX_BYTES);
+  if (facts.size > most) throw new BlobStoreError(`An object at ${store.describe()} is larger than ${most} bytes`, 0, 'TOO_LARGE');
+  return { size: facts.size, read: whileSame((start, length) => store.getRange(ref.objectKey, start, length, facts.etag)) };
+}
+
+/** The UTF-8 verdict of bytes that arrive in pieces: what utf8VerdictFor answers for the whole of them. */
+function utf8VerdictInPieces(mimeType: string): { piece: (b: Buffer) => void; verdict: () => boolean | undefined } {
+  if (utf8VerdictFor({ mimeType, data: Buffer.alloc(0) }) === null) return { piece: () => undefined, verdict: () => undefined };
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let valid = true;
+  const decode = (b?: Buffer) => {
+    if (!valid) return;
+    // eslint-disable-next-line aimeat/no-silent-catch -- the throw is the answer: the bytes are not UTF-8 (utils/app-content-type.ts isValidUtf8)
+    try { decoder.decode(b, { stream: b !== undefined }); } catch { valid = false; }
+  };
+  return { piece: decode, verdict: () => { decode(); return valid; } };
+}
+
+/**
+ * Move a large file to a store in pieces (blob-pieces.ts): the node holds one piece at a time, whatever
+ * the size of the file. Null when this file or this target does not go in pieces, and the caller moves
+ * it whole. The object is complete, and its size read back, before the row write that names it.
+ */
+async function relocateInPieces(storage: Storage, raw: RawFileMethods, ownerGaii: string, key: string, target: FileStoreTarget): Promise<RelocateOutcome | 'lost' | null> {
+  if (!target.store.startPieces) return null;
+  const row = await raw.meta(ownerGaii, key);
+  if (!row) return 'gone';
+  if ((parseBlobRef(row.blobRef)?.storeId ?? null) === target.storeId) return 'already-there';
+  if (!targetTakes(target, row.size, row.mimeType)) return 'not-taken';
+  const source = await pieceSourceOf(raw, row);
+  if (!source) return null;
+  const objectKey = `${target.prefix}${randomUUID()}`;
+  const text = row.utf8Verified === undefined ? utf8VerdictInPieces(row.mimeType) : null;
+  try {
+    if (!(await putInPieces(target.store, objectKey, source, row.mimeType, text?.piece))) return null;
+  } catch (err) {
+    // An error of the move, unless the file is another one by now: another move that landed first
+    // removed the object this one was reading, for one.
+    const now = await raw.meta(ownerGaii, key);
+    if (!now) return 'gone';
+    if (!sameRow(now, row)) return 'lost';
+    throw err;
+  }
+  return landMove(storage, raw, ownerGaii, key, {
+    expect: { rowVersion: row.rowVersion, blobRef: row.blobRef }, blobRef: formatBlobRef(target.storeId, objectKey),
+    data: Buffer.alloc(0), size: row.size, utf8Verified: row.utf8Verified ?? text?.verdict(),
+  }, { target, objectKey });
+}
+
 /** One read and one conditional write of a move; `lost` when the row changed after it was read. */
 async function relocateOnce(storage: Storage, raw: RawFileMethods, ownerGaii: string, key: string, target: FileStoreTarget | null,
   opts: RelocateOptions): Promise<RelocateOutcome | 'lost'> {
+  if (target) {
+    const out = await relocateInPieces(storage, raw, ownerGaii, key, target);
+    if (out !== null) return out;
+  }
   const ceiling = !target && typeof opts.maxDatabaseBytes === 'number' && Number.isFinite(opts.maxDatabaseBytes) ? opts.maxDatabaseBytes : null;
-  if (ceiling !== null) {
+  if (!target) {
     const row = await raw.meta(ownerGaii, key);
     if (!row) return 'gone';
     const ref = parseBlobRef(row.blobRef);
     if (!ref) return 'already-there';
     if (overCeiling(ceiling, row.size)) return 'too-large';
-    const store = await raw.resolver.forRead(ref.storeId);
-    const facts = store?.head ? await store.head(ref.objectKey) : null;
-    if (overCeiling(ceiling, facts?.size)) return 'too-large';
+    // A row holds its bytes as one value, so a file comes into the database whole, never in pieces.
+    if (row.size > storage.storageFileMaxBytes) {
+      throw new BlobStoreError(`The file has ${row.size} bytes, and the database holds a file of at most ${storage.storageFileMaxBytes}. It stays in its store.`, 0, 'TOO_LARGE');
+    }
+    if (ceiling !== null) {
+      const store = await raw.resolver.forRead(ref.storeId);
+      const facts = store?.head ? await store.head(ref.objectKey) : null;
+      if (overCeiling(ceiling, facts?.size)) return 'too-large';
+    }
   }
   const file = await storage.getStorageFile(ownerGaii, key);
   if (!file) return 'gone';
@@ -451,30 +587,17 @@ async function relocateOnce(storage: Storage, raw: RawFileMethods, ownerGaii: st
   if (target && !targetTakes(target, file.size, file.mimeType)) return 'not-taken';
   if (overCeiling(ceiling, file.data.length)) return 'too-large';
 
-  let blobRef: string | undefined;
-  if (target) {
-    const objectKey = `${target.prefix}${randomUUID()}`;
-    await target.store.put(objectKey, file.data, file.mimeType);
-    blobRef = formatBlobRef(target.storeId, objectKey);
-  }
-
   // `file` is one row read: its version, its reference and the bytes that reference named. The write
   // lands only on that row, so nothing the row gained after the read is lost.
   const expect = { rowVersion: file.rowVersion, blobRef: from };
-  let landed: boolean;
-  try {
-    landed = await storage.moveStorageFileBytes(ownerGaii, key, target
-      ? { expect, blobRef, data: Buffer.alloc(0), size: file.size, utf8Verified: file.utf8Verified ?? utf8VerdictFor(file) ?? undefined }
-      // The size the database holds is the bytes that arrived, which the quota then counts.
-      : { expect, data: file.data, size: file.data.length, utf8Verified: utf8VerdictFor(file) ?? undefined });
-  } catch (err) {
-    await raw.discard(blobRef, 'the row write failed');
-    throw err;
+  if (!target) {
+    // The size the database holds is the bytes that arrived, which the quota then counts.
+    return landMove(storage, raw, ownerGaii, key, { expect, data: file.data, size: file.data.length, utf8Verified: utf8VerdictFor(file) ?? undefined }, null);
   }
-  if (!landed) {
-    await raw.discard(blobRef, 'the file changed while it was being moved');
-    return (await raw.meta(ownerGaii, key)) ? 'lost' : 'gone';
-  }
-  if (from) await raw.discard(from, 'the file moved');
-  return 'moved';
+  const objectKey = `${target.prefix}${randomUUID()}`;
+  await target.store.put(objectKey, file.data, file.mimeType);
+  return landMove(storage, raw, ownerGaii, key, {
+    expect, blobRef: formatBlobRef(target.storeId, objectKey), data: Buffer.alloc(0), size: file.size,
+    utf8Verified: file.utf8Verified ?? utf8VerdictFor(file) ?? undefined,
+  }, { target, objectKey });
 }

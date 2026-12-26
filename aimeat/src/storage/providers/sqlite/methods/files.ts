@@ -8,6 +8,7 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — storageFileMaxBytes: the largest value the driver takes.
  *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
  *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
@@ -71,6 +72,9 @@ const FONT_FILE_WHERE =
   + " OR lower(key) LIKE '%.woff2' OR lower(key) LIKE '%.woff' OR lower(key) LIKE '%.ttf' OR lower(key) LIKE '%.otf'";
 
 export const fileMethods = {
+  /** 2^29 - 24 bytes: the length limit better-sqlite3 sets on every connection (src/objects/database.cpp,
+   *  MAX_STRING_SIZE), which SQLite applies to a value and to the whole row. */
+  storageFileMaxBytes: 2 ** 29 - 24,
 
   // ══════════════════════════════════════════════════════════
   // ── Chunked Uploads (in-memory, same as MongoDB adapter) ──

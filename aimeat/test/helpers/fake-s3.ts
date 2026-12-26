@@ -13,6 +13,7 @@
  * @usage const s3 = await startFakeS3({ port, buckets: ['files'], accessKeyId, secretAccessKey });
  *   s3.objects('files');  s3.backdate('files', key, days);  await s3.close();
  * @version-history
+ *   v1.3.0 — 2026-12-26 — Multipart uploads, their list and their abort, each signature checked like the rest.
  *   v1.2.0 — 2026-12-13 — A presigned address that signs if-none-match needs the header, and a PUT with
  *     If-None-Match: * on an existing object answers 412, as S3's conditional write does.
  *   v1.1.0 — 2026-10-31 — HEAD, and presigned addresses (SigV4 in the query, recomputed with
@@ -34,6 +35,8 @@ export interface FakeS3 {
   backdate(bucket: string, key: string, days: number): void;
   /** Put an object straight in, as something other than the node would. */
   plant(bucket: string, key: string, body: string, ageDays?: number): void;
+  /** The keys of the multipart uploads that were begun and are neither complete nor aborted. */
+  unfinished(bucket: string): string[];
   /** How many requests were refused for their signature. */
   refused(): number;
   close(): Promise<void>;
@@ -61,6 +64,7 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
 export async function startFakeS3(opts: { port: number; buckets: string[]; accessKeyId: string; secretAccessKey: string; region?: string }): Promise<FakeS3> {
   const region = opts.region ?? 'us-east-1';
   const buckets = new Map<string, Map<string, StoredObject>>(opts.buckets.map(b => [b, new Map()]));
+  const uploads = new Map<string, { bucket: string; key: string; type: string; started: Date; parts: Map<number, Buffer> }>();
   let refused = 0;
 
   /** Recompute the signature from what arrived. True when it matches. */
@@ -108,6 +112,42 @@ export async function startFakeS3(opts: { port: number; buckets: string[]; acces
     return new URL(expected).searchParams.get('X-Amz-Signature') === p.get('X-Amz-Signature');
   }
 
+  /** A request of a multipart upload: begin, one part, complete, abort, or the list of unfinished ones. */
+  function multipart(req: IncomingMessage, res: ServerResponse, bucket: string, objects: Map<string, StoredObject>, key: string, q: URLSearchParams, body: Buffer): boolean {
+    if (q.has('uploads') && req.method === 'POST') {
+      const id = `upload-${uploads.size + 1}-${Date.now()}`;
+      uploads.set(id, { bucket, key, type: String(req.headers['content-type'] ?? 'application/octet-stream'), started: new Date(), parts: new Map() });
+      sendXml(res, 200, `<InitiateMultipartUploadResult><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`);
+      return true;
+    }
+    if (q.has('uploads') && req.method === 'GET') {
+      const mine = [...uploads].filter(([, u]) => u.bucket === bucket && u.key.startsWith(q.get('prefix') ?? ''));
+      sendXml(res, 200, `<ListMultipartUploadsResult><IsTruncated>false</IsTruncated>${mine.map(([id, u]) =>
+        `<Upload><Key>${xmlEscape(u.key)}</Key><UploadId>${id}</UploadId><Initiated>${u.started.toISOString()}</Initiated></Upload>`).join('')}</ListMultipartUploadsResult>`);
+      return true;
+    }
+    const id = q.get('uploadId');
+    if (!id) return false;
+    const up = uploads.get(id);
+    if (!up || up.bucket !== bucket || up.key !== key) { fail(res, 404, 'NoSuchUpload', 'The specified upload does not exist.'); return true; }
+    if (req.method === 'PUT') {
+      up.parts.set(Number(q.get('partNumber')), body);
+      res.writeHead(200, { etag: `"part-${q.get('partNumber')}-${body.length}"` });
+      res.end();
+    } else if (req.method === 'POST') {
+      const listed = [...body.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>"part-\1-(\d+)"<\/ETag>/g)].map(m => up.parts.get(Number(m[1])));
+      if (listed.length !== up.parts.size || listed.some(p => !p)) { fail(res, 400, 'InvalidPart', 'One or more of the specified parts could not be found.'); return true; }
+      objects.set(key, { body: Buffer.concat(listed as Buffer[]), type: up.type, modified: up.started });
+      uploads.delete(id);
+      sendXml(res, 200, '<CompleteMultipartUploadResult><ETag>"fake"</ETag></CompleteMultipartUploadResult>');
+    } else {
+      uploads.delete(id);
+      res.writeHead(204);
+      res.end();
+    }
+    return true;
+  }
+
   const server = createServer(async (req, res) => {
     const raw = req.url ?? '/';
     const qAt = raw.indexOf('?');
@@ -136,6 +176,7 @@ export async function startFakeS3(opts: { port: number; buckets: string[]; acces
     const objects = buckets.get(bucket);
     if (!objects) { fail(res, 404, 'NoSuchBucket', 'The specified bucket does not exist'); return; }
     const key = segments.map(decodeURIComponent).join('/');
+    if (multipart(req, res, bucket, objects, key, new URLSearchParams(query), body)) return;
 
     if (!key && req.method === 'GET') {
       const params = new URLSearchParams(query);
@@ -209,6 +250,7 @@ export async function startFakeS3(opts: { port: number; buckets: string[]; acces
     plant: (b, k, text, ageDays = 0) => {
       buckets.get(b)?.set(k, { body: Buffer.from(text), type: 'text/plain', modified: new Date(Date.now() - ageDays * 86_400_000) });
     },
+    unfinished: b => [...uploads.values()].filter(u => u.bucket === b).map(u => u.key),
     refused: () => refused,
     close: () => new Promise<void>(resolve => server.close(() => resolve())),
   };

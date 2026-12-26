@@ -12,6 +12,8 @@
  * @structure azureSharedKey · azureBlobSas · parseAzureConnection · createAzureStore
  * @usage const store = createAzureStore({ kind: 'azure', accountName: 'acct', container: 'files', accountKey }, fetch);
  * @version-history
+ *   2026-12-26 — startPieces: a blob written as blocks; a ranged read may name the blob's etag (a file
+ *     moves between stores in pieces, blob-pieces.ts).
  *   2026-12-25 — get() takes the most it may read, and getRange() holds no more than the range
  *     (security review portion 59, F-c0af0b437c).
  *   v1.2.0 — 2026-12-13 — A write SAS grants create only ('c'), so it cannot overwrite the blob after the
@@ -21,7 +23,7 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { createHmac } from 'node:crypto';
-import { BlobStoreError, attachmentDisposition, type AzureSpec, type BlobFetch, type BlobListPage, type BlobStore } from './blob-types.js';
+import { BlobStoreError, attachmentDisposition, strongEtag, type AzureSpec, type BlobFetch, type BlobListPage, type BlobStore } from './blob-types.js';
 import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
 
 const API_VERSION = '2021-08-06';
@@ -150,6 +152,12 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
     }
   }
 
+  async function remove(key: string): Promise<void> {
+    const res = await request('DELETE', key);
+    if (!res.ok && res.status !== 404) throw await failure(res, 'Removing an object', label);
+    await drain(res);
+  }
+
   return {
     kind: 'azure',
     describe: () => label,
@@ -169,9 +177,9 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
       return bodyBuffer(res, label, maxBytes);
     },
 
-    async getRange(key, start, length) {
+    async getRange(key, start, length, etag) {
       if (length <= 0) return Buffer.alloc(0);
-      const res = await request('GET', key, { headers: { 'x-ms-range': `bytes=${start}-${start + length - 1}` } });
+      const res = await request('GET', key, { headers: { 'x-ms-range': `bytes=${start}-${start + length - 1}`, ...(etag ? { 'if-match': etag } : {}) } });
       if (res.status === 404) { await drain(res); return null; }
       // 416: the range starts past the end of a blob that exists, which reads as no bytes.
       if (res.status === 416) { await drain(res); return Buffer.alloc(0); }
@@ -179,10 +187,38 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
       return bodyRange(res, label, start, length);
     },
 
-    async delete(key) {
-      const res = await request('DELETE', key);
-      if (!res.ok && res.status !== 404) throw await failure(res, 'Removing an object', label);
-      await drain(res);
+    delete: remove,
+
+    // Put Block and Put Block List (learn.microsoft.com/rest/api/storageservices/put-block-list): the
+    // blocks are no blob until a list commits them. Azure removes uncommitted blocks after a week, so
+    // there is no list of unfinished uploads to sweep.
+    async startPieces(key, contentType) {
+      let count = 0;
+      // Every id of one blob has the same length, as Azure asks.
+      const blockId = (i: number) => Buffer.from(String(i).padStart(8, '0')).toString('base64');
+      const commit = async (blocks: number) => {
+        const xml = `<?xml version="1.0" encoding="utf-8"?><BlockList>${Array.from({ length: blocks }, (_, i) => `<Latest>${blockId(i)}</Latest>`).join('')}</BlockList>`;
+        const res = await request('PUT', key, {
+          query: { comp: 'blocklist' }, body: Buffer.from(xml),
+          headers: { 'content-type': 'application/xml', 'x-ms-blob-content-type': contentType || 'application/octet-stream' },
+        });
+        if (!res.ok) throw await failure(res, 'Completing an upload in pieces', label);
+        await drain(res);
+      };
+      return {
+        async put(piece) {
+          const res = await request('PUT', key, { query: { comp: 'block', blockid: blockId(count) }, body: piece });
+          if (!res.ok) throw await failure(res, 'Storing a piece of an object', label);
+          await drain(res);
+          count++;
+        },
+        complete: () => commit(count),
+        // Azure has no request that aborts: an empty list drops the blocks, and the empty blob it makes is removed.
+        async abort() {
+          await commit(0);
+          await remove(key);
+        },
+      };
     },
 
     async head(key) {
@@ -190,7 +226,7 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
       await drain(res);
       if (res.status === 404) return null;
       if (!res.ok) throw await failure(res, 'Reading an object\'s size', label);
-      return { size: Number(res.headers.get('content-length') ?? 0), contentType: res.headers.get('content-type') ?? 'application/octet-stream' };
+      return { size: Number(res.headers.get('content-length') ?? 0), contentType: res.headers.get('content-type') ?? 'application/octet-stream', ...strongEtag(res.headers) };
     },
 
     // Only the account key signs a SAS; a store connected with a container SAS has nothing to sign with,

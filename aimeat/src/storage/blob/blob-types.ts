@@ -12,12 +12,14 @@
  *   object to a new bucket under the same keys and points the node at it changes nothing in the
  *   database. The object key is new for every write (a random id under the store's prefix), so a
  *   re-upload never overwrites the object an older download handle was minted for.
- * @structure BlobSpec · S3Spec · AzureSpec · BlobFetch · BlobStore · BlobListPage · BlobStoreError ·
- *   formatBlobRef · parseBlobRef · nodeStoreId · ownerStoreId
+ * @structure BlobSpec · S3Spec · AzureSpec · BlobFetch · BlobStore · BlobListPage · PieceUpload · strongEtag ·
+ *   BlobStoreError · formatBlobRef · parseBlobRef · nodeStoreId · ownerStoreId
  * @usage
  *   const ref = formatBlobRef(nodeStoreId('s3'), 'aimeat/files/1f0c…');
  *   const { storeId, objectKey } = parseBlobRef(row.blobRef)!;
  * @version-history
+ *   2026-12-26 — startPieces, unfinishedUploads and abortUpload; head() tells the etag and getRange()
+ *     takes one (a file moves between stores in pieces, blob-pieces.ts).
  *   2026-12-25 — get() names the most it may read (security review portion 59, F-c0af0b437c).
  *   v1.2.0 — 2026-12-13 — signedWriteHeaders adds if-none-match: *, which a write address needs (review
  *     in portions, unit M2).
@@ -79,20 +81,45 @@ export interface BlobStore {
    *  answers what its server likes, so the caller says how large the object may be. */
   get(key: string, maxBytes: number): Promise<Buffer | null>;
   /** `length` bytes from byte `start`; shorter at the end of the object, empty past it; null when
-   *  there is no object. Never more than `length` bytes are held. */
-  getRange(key: string, start: number, length: number): Promise<Buffer | null>;
+   *  there is no object. Never more than `length` bytes are held. With `etag` (from head()) the read is
+   *  refused when the object is another one by now, so parts of two objects are never put together. */
+  getRange(key: string, start: number, length: number, etag?: string): Promise<Buffer | null>;
   /** Removes the object. An object that is already gone is not an error. */
   delete(key: string): Promise<void>;
   list(prefix: string, next?: string): Promise<BlobListPage>;
-  /** The object's size and content type, or null when there is none. */
-  head?(key: string): Promise<{ size: number; contentType: string } | null>;
+  /** The object's size and content type, or null when there is none. `etag` names these exact bytes,
+   *  when the store gives a strong one. */
+  head?(key: string): Promise<{ size: number; contentType: string; etag?: string } | null>;
+  /** Begin writing one object in pieces (S3 multipart upload, Azure blocks); null when this store
+   *  cannot, and the caller writes the object whole. blob-pieces.ts is the caller. */
+  startPieces?(key: string, contentType: string): Promise<PieceUpload | null>;
+  /** The uploads in pieces under `prefix` that were begun and neither completed nor aborted. Absent
+   *  where the store removes them by itself (Azure). */
+  unfinishedUploads?(prefix: string, next?: string): Promise<{ uploads: { key: string; id: string; startedAt: string }[]; next?: string }>;
+  /** Abort one of them, which removes its pieces. One that is already gone is not an error. */
+  abortUpload?(key: string, id: string): Promise<void>;
   /** A time-limited address that reads or writes this one object straight from the store, without
    *  the node in between; null when the store's credentials cannot sign one (an Azure store connected
    *  with a SAS instead of the account key). */
   signedUrl?(key: string, op: SignedObjectOp): string | null;
 }
 
-/** What a signed object address allows. A write address creates or replaces one object; a read address
+/** One object on its way to a store in pieces. The object exists only after complete(). */
+export interface PieceUpload {
+  /** The next piece, in order. */
+  put(piece: Buffer): Promise<void>;
+  complete(): Promise<void>;
+  /** Remove every piece, and the object when complete() had made it before its answer was lost. */
+  abort(): Promise<void>;
+}
+
+/** The etag of an answer when it names the exact bytes; a weak one (`W/`) does not, and If-Match refuses it. */
+export function strongEtag(headers: Headers): { etag?: string } {
+  const etag = headers.get('etag');
+  return etag && !etag.startsWith('W/') ? { etag } : {};
+}
+
+/** What a signed object address allows.A write address creates or replaces one object; a read address
  *  names the type and download name the store answers with. */
 export type SignedObjectOp =
   | { kind: 'write'; expiresInSec: number; contentType: string }

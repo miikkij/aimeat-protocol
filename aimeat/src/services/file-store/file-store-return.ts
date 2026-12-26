@@ -21,9 +21,15 @@
  *   (storageQuotaMb): a file in a person's own store never counted toward that quota, and the person
  *   can set their store's rule so that it takes nothing under 10 GB. A file kept this way stays
  *   readable where it is; the run counts it (`kept`) and logs which setting to raise to move it.
- * @structure RETURN_MAX_PER_RUN · ReturnResult · returnUntakenFiles
+ *
+ *   THE STORES TAKE TURNS (store-turns.ts, as in the sweep). A store has five minutes and goes on after
+ *   its last file in its next turn, when the others had theirs, so a slow store does not hold them.
+ *   After RETURN_RUN_MS the run stops, and the next one goes on with what is left.
+ * @structure RETURN_MAX_PER_RUN · RETURN_RUN_MS · ReturnResult · returnUntakenFiles
  * @usage const r = await returnUntakenFiles({ storage, config });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Each store has its own turn, and a run has a limit (approved after security
+ *     review portion 59).
  *   v1.0.2 — 2026-11-08 — The header says how a move keeps a change made during it (secaudit2026nov08b
  *     round 15b, file-store/relocate-from-store-rewrites-stale-row); the code is unchanged.
  *   v1.0.1 — 2026-11-08 — The per-file ceiling and, for a person's own store, the storage quota decide
@@ -32,15 +38,20 @@
  *   v1.0.0 — 2026-11-08 — Initial (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
  */
 import { relocateStorageFile, type FileStoreTarget } from '../../storage/blob/file-store-wrap.js';
-import { storeTakesFile } from '../../storage/blob/store-takes.js';
+import { storeTakesFile, type StoreTakes } from '../../storage/blob/store-takes.js';
+import type { StorageFileRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { getStorageTotalBytes } from '../quota.js';
 import { storeTargetOf } from './file-store-resolver.js';
 import type { FileStoreCtx } from './owner-file-store.js';
+import { takeTurns, type StoreWork } from './store-turns.js';
 
 /** At most this many files move in one run. */
 export const RETURN_MAX_PER_RUN = 20000;
+/** How long one run may take in all. With the sweep that follows it (file-store-sweep.ts SWEEP_RUN_MS)
+ *  less than a day, so a daily run has ended when the next one starts. */
+export const RETURN_RUN_MS = 3 * 60 * 60 * 1000;
 const PAGE = 500;
 const MB = 1024 * 1024;
 
@@ -68,54 +79,72 @@ export async function returnUntakenFiles(ctx: FileStoreCtx, opts: {
   const quota = mbSetting(ctx.config?.storageQuotaMb);
   // The bytes each owner keeps in the database, read once per owner and run and grown by each move.
   const used = new Map<string, number>();
+  /** Move one file, when the store does not take it and the database has room for it. */
+  async function returnFile(r: ReturnResult, ownStore: boolean, f: StorageFileRecord): Promise<void> {
+    const keep = () => { r.kept = (r.kept ?? 0) + 1; };
+    let room = perFile;
+    let inDatabase = 0;
+    if (ownStore && quota !== Infinity) {
+      inDatabase = used.get(f.ownerGaii) ?? await getStorageTotalBytes(ctx.storage, f.ownerGaii);
+      used.set(f.ownerGaii, inDatabase);
+      room = Math.min(room, quota - inDatabase);
+    }
+    if (f.size > room) { keep(); return; }
+    if (budget.left <= 0) return;
+    budget.left--;
+    try {
+      const out = await relocateStorageFile(ctx.storage, f.ownerGaii, f.key, null, room === Infinity ? {} : { maxDatabaseBytes: room });
+      if (out === 'moved') {
+        r.moved++;
+        if (ownStore) used.set(f.ownerGaii, inDatabase + f.size);
+      } else if (out === 'too-large') keep();
+    } catch (err) {
+      r.failed++;
+      logger.warn('file store: a file the store does not take could not be moved to the database; the next run tries again', {
+        storeId: r.storeId, owner: f.ownerGaii, key: f.key, error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   const results: ReturnResult[] = [];
-  for (const place of places) {
-    if (budget.left <= 0) break;
+  const work = places.map((place): StoreWork & { r: ReturnResult } => {
     const r: ReturnResult = { storeId: place.store, checked: 0, moved: 0, failed: 0 };
-    results.push(r);
     // A file in a person's own store is outside their quota (quota.ts getStorageTotalBytes); one in
     // the node's store is counted already, so only the per-file ceiling applies to it.
     const ownStore = place.store.startsWith('owner:');
-    const keep = () => { r.kept = (r.kept ?? 0) + 1; };
-    try {
-      const target = await targetOf(place.store);
-      if (!target?.takes) { r.error = target ? 'takes every file' : 'not reachable from this node'; continue; }
-      let after: { ownerGaii: string; key: string } | undefined;
-      for (;;) {
-        const page = await ctx.storage.listStorageFilesIn({ store: place.store, limit: PAGE, ...(after ? { after } : {}) });
-        for (const f of page) {
-          r.checked++;
-          if (storeTakesFile(target.takes, f.size, f.mimeType)) continue;
-          let room = perFile;
-          let inDatabase = 0;
-          if (ownStore && quota !== Infinity) {
-            inDatabase = used.get(f.ownerGaii) ?? await getStorageTotalBytes(ctx.storage, f.ownerGaii);
-            used.set(f.ownerGaii, inDatabase);
-            room = Math.min(room, quota - inDatabase);
-          }
-          if (f.size > room) { keep(); continue; }
-          if (budget.left <= 0) break;
-          budget.left--;
-          try {
-            const out = await relocateStorageFile(ctx.storage, f.ownerGaii, f.key, null, room === Infinity ? {} : { maxDatabaseBytes: room });
-            if (out === 'moved') {
-              r.moved++;
-              if (ownStore) used.set(f.ownerGaii, inDatabase + f.size);
-            } else if (out === 'too-large') keep();
-          } catch (err) {
-            r.failed++;
-            logger.warn('file store: a file the store does not take could not be moved to the database; the next run tries again', {
-              storeId: place.store, owner: f.ownerGaii, key: f.key, error: err instanceof Error ? err.message : String(err),
-            });
-          }
+    let takes: StoreTakes | undefined;
+    // The last file the turns before this one were done with: a store goes on after it.
+    let after: { ownerGaii: string; key: string } | undefined;
+    return {
+      r, done: false,
+      failed: message => { r.error = message; },
+      async turn(endAt) {
+        if (budget.left <= 0) { this.done = true; return; }
+        if (!takes) {
+          results.push(r);
+          const target = await targetOf(place.store);
+          if (!target?.takes) { r.error = target ? 'takes every file' : 'not reachable from this node'; this.done = true; return; }
+          takes = target.takes;
         }
-        if (page.length < PAGE || budget.left <= 0) break;
-        const last = page[page.length - 1];
-        after = { ownerGaii: last.ownerGaii, key: last.key };
-      }
-    } catch (err) {
-      r.error = err instanceof Error ? err.message : String(err);
-    }
+        do {
+          const page = await ctx.storage.listStorageFilesIn({ store: place.store, limit: PAGE, ...(after ? { after } : {}) });
+          for (const f of page) {
+            r.checked++;
+            after = { ownerGaii: f.ownerGaii, key: f.key };
+            if (storeTakesFile(takes, f.size, f.mimeType)) continue;
+            await returnFile(r, ownStore, f);
+            if (budget.left <= 0) { this.done = true; return; }
+            if (Date.now() >= endAt) return;
+          }
+          this.done = page.length < PAGE;
+        } while (!this.done && Date.now() < endAt);
+      },
+    };
+  });
+  const open = await takeTurns(work, RETURN_RUN_MS);
+  for (const { r } of open) r.error = `not every file was looked at when the run stopped: ${r.checked} checked, ${r.moved} moved; the next run starts again`;
+  if (open.length > 0) {
+    logger.warn('file store: the return of files stopped before every store was done; the next run goes on', { results: open.map(w => w.r) });
   }
   const moved = results.reduce((a, r) => a + r.moved, 0);
   if (moved > 0) {

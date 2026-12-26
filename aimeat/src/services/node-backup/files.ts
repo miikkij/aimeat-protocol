@@ -17,6 +17,8 @@
  * @usage await writeFiles(config, counts, sink);   // while the backup is made
  *   await returnFiles({ storage, config });          // after listen, at every start
  * @version-history
+ *   v1.0.2 — 2026-12-26 — A large file goes back into its store in pieces. It was read whole into memory
+ *     first, and a file over 2 GiB could not be read that way at all, so it waited on the disk for good.
  *   v1.0.1 — 2026-12-25 — A start only reads the backup folder. It made it, and a node that may not
  *     write there (the Docker image) did not start.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
@@ -27,6 +29,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { PIECE_BYTES, putInPieces } from '../../storage/blob/blob-pieces.js';
 import type { BlobStore } from '../../storage/blob/blob-types.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
 import type { BackupSink, DatabaseCounts, RecordAt } from '../../storage/backup/pg-backup.js';
@@ -140,6 +143,27 @@ export function waitingFiles(config: Pick<AimeatConfig, 'backupDir'>): number {
   return existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith('.json')).length : 0;
 }
 
+/** Write one file of the disk to its store, a large one in pieces (storage/blob/blob-pieces.ts). */
+async function putFile(store: BlobStore, key: string, path: string, it: { type: string; size: number }): Promise<void> {
+  if (it.size > PIECE_BYTES) {
+    const fh = await open(path, 'r');
+    try {
+      const read = async (start: number, length: number) => {
+        const piece = Buffer.alloc(length);
+        let got = 0;
+        while (got < length) {
+          const { bytesRead } = await fh.read(piece, got, length - got, start + got);
+          if (bytesRead === 0) break;
+          got += bytesRead;
+        }
+        return piece.subarray(0, got);
+      };
+      if (await putInPieces(store, key, { size: it.size, read }, it.type)) return;
+    } finally { await fh.close(); }
+  }
+  await store.put(key, readFileSync(path), it.type);
+}
+
 /** Hand every waiting file to its store. Answers how many went back and how many still wait. */
 export async function returnFiles(ctx: { storage: Storage; config: AimeatConfig }): Promise<{ returned: number; waiting: number }> {
   const dir = join(backupFolder(ctx.config), FOLDER);
@@ -155,7 +179,7 @@ export async function returnFiles(ctx: { storage: Storage; config: AimeatConfig 
       if (!at || !store) throw new Error(`the file store ${at?.storeId ?? it.ref} is not connected`);
       const there = await store.getRange(at.objectKey, Math.max(0, it.size - 1), 1);
       // An object of another size under the name is not this file; an empty file has no last byte to ask.
-      if (!there || (it.size > 0 && there.length !== 1)) await store.put(at.objectKey, readFileSync(path), it.type);
+      if (!there || (it.size > 0 && there.length !== 1)) await putFile(store, at.objectKey, path, it);
       rmSync(path, { force: true });
       rmSync(join(dir, name), { force: true });
       returned++;

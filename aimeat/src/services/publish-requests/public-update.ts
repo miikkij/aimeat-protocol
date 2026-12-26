@@ -30,6 +30,7 @@
  *     const held = await holdMemoryUpdate(ctx, asker, { ... });   // 202 with held.publishRequest
  *   }
  * @version-history
+ *   v1.3.2 — 2026-12-26 — A held direct upload over the per-file ceiling stays in its store, as a stored one does.
  *   v1.3.1 — 2026-12-22 — The sweep reads the request records itself (records.ts); no change here.
  *   v1.3.0 — 2026-12-14 — A held memory change records the app that wrote it (`written_by_app`, null
  *     for a write no app made), so the approval marks the record with the writer's app and not with
@@ -266,7 +267,8 @@ export async function holdFileUpdate(
       createdAt: new Date().toISOString(),
       ...(file.aiProvenanceId ? { aiProvenanceId: file.aiProvenanceId } : {}),
     };
-    if (file.object) await adoptStorageObject(ctx.storage, row, file.object.blobRef);
+    // Over the per-file ceiling the bytes stay in the store, as for a file that is stored at once (stored-files/write.ts).
+    if (file.object) await adoptStorageObject(ctx.storage, row, file.object.blobRef, { maxDatabaseBytes: ctx.config.storageMaxFileSizeMb * 1024 * 1024 });
     else await ctx.storage.createStorageFile(row);
   });
 }
