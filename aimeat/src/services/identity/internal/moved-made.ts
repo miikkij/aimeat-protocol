@@ -20,7 +20,7 @@
  * @structure isMadeByPerson(key) · isInstalledCopy(key, value) · takeMade(deps, person, made) · removeMade(deps, person, key)
  * @usage const out = await takeMade(deps, move.ghii, [{ owner, key: 'workflows.def.daily', value }]);
  * @version-history
- *   2026-12-26 — A moved workflow keeps a signal stored before SIGNAL_LIMITS (workflow/signal-limits.ts).
+ *   2026-12-26 — A moved workflow keeps a signal stored before SIGNAL_LIMITS (utils/signal-limits.ts).
  *   2026-12-25 — A definition saved for an account that was erased meanwhile is taken back (change-prover).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53).
  */

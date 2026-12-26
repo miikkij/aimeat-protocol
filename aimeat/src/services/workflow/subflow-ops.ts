@@ -18,7 +18,7 @@
  * @structure SubflowOpsRefusal · compareSubflowStep · forkWorkflow
  * @usage const out = await compareSubflowStep(deps, who, { holderGhii, id, where }, stepId, version);
  * @version-history
- *   2026-12-26 — A fork keeps a signal stored before SIGNAL_LIMITS (signal-limits.ts).
+ *   2026-12-26 — A fork keeps a signal stored before SIGNAL_LIMITS (utils/signal-limits.ts).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L5).
  */
 import type { AimeatConfig } from '../../config.js';

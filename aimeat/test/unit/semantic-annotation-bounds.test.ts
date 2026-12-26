@@ -11,15 +11,14 @@
 import { describe, expect, it } from 'vitest';
 import { annotationErrors, semanticContextErrors } from '../../src/utils/onto-context.js';
 import { SemanticAnnotationSchema } from '../../src/models/schemas.js';
-
-const ms = (f: () => unknown): number => { const t = performance.now(); f(); return performance.now() - t; };
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 describe('the check of a semantic annotation is bounded', () => {
   it('many nested objects under a large context take time in proportion to the size', () => {
     const context: Record<string, string> = {};
     for (let i = 0; i < 4000; i++) context[`p${i}`] = 'https://example.org/';
     const annotation = { '@context': context, items: Array.from({ length: 4000 }, () => ({})) };
-    expect(ms(() => expect(annotationErrors(annotation)).toEqual([]))).toBeLessThan(400);
+    expect(cpuMs(() => expect(annotationErrors(annotation)).toEqual([]))).toBeLessThan(400);
   });
 
   it('thousands of undeclared prefixes under a long name give few, short messages', () => {

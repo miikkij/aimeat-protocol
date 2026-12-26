@@ -19,7 +19,7 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
- *   2026-12-26 — saveWorkflow refuses a new signal over SIGNAL_LIMITS (signal-limits.ts); `storedDefinition` keeps a stored one.
+ *   2026-12-26 — saveWorkflow refuses a new signal over SIGNAL_LIMITS (utils/signal-limits.ts); `storedDefinition` keeps a stored one.
  *   2026-12-25 — costCapMorsels is refused without asking the node's version; the warning an older node
  *     answered is gone, and with it SaveResult.warnings, which nothing else filled.
  *   2026-12-23 — saveWorkflow is prepareWorkflowSave (every check, nothing written) and writePreparedSave, so a workspace
@@ -168,7 +168,7 @@ export const BUILTIN_VARS = ['run', 'date'] as const;
 // collectSignalKeys and collectVarRefs live in signal-keys.ts (moved unchanged, landing L5) and are re-exported here.
 import { collectSignalKeys, collectVarRefs } from './internal/signal-keys.js';
 import { functionStepErrors, pinFunctionStepsAtSave } from './internal/function-step-validation.js';
-import { workflowSignalsRefusal } from './signal-limits.js';
+import { workflowSignalsRefusal } from '../../utils/signal-limits.js';
 export { collectSignalKeys, collectVarRefs };
 
 /** `after` ids that don't name an existing step. */

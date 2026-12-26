@@ -178,7 +178,7 @@ import { fencedKeysRefusal } from '../../services/fenced-space.js';
 import { bulkDeleteKeyRefusal } from '../../services/memory/bin.js';
 import { callerOf } from '../../middleware/caller.js';
 import { odpsWriteRefusal } from '../../services/exchange/odps-write.js';
-import { offerSignalsRefusal } from '../../services/workflow/signal-limits.js';
+import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { lifetimeFormProblem } from '../../utils/memory-lifetime.js';
 import { legacyPacingWriteRefusal } from '../../services/legacy-pacing-write.js';
 import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';

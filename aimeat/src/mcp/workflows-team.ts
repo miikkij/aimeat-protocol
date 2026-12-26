@@ -15,7 +15,7 @@
  * @usage const team = workflowTeamTools(mcp, storage, config, caller, stepCaller);
  *   const where = team.whereOf(a); if (where === 'invalid') return team.invalidWhere();
  * @version-history
- *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (services/workflow/signal-limits.ts).
+ *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (utils/signal-limits.ts).
  *   v1.3.0 -- 2026-12-23 -- aimeat_workflow_publish takes draft_version and draft_at (F-7bcc39bd37); what follows a publish
  *     and a delete is services/workflow/after-save.ts (C6). Security review portion 40.
  *   v1.2.0 -- 2026-12-09 -- The read's health names `metrics_in`, the tool that answers the metrics from the runs' logs;

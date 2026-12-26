@@ -242,7 +242,7 @@
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
-      "digest": "sha256:fd00e286bb9e41d56c0f98a9",
+      "digest": "sha256:d1b26fe77ca3ff25bfd15af5",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -710,7 +710,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:c369f1ad63288c115dcd7a23",
+      "digest": "sha256:05e9282e98186d34c47493cc",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -771,14 +771,14 @@
       "digest": "sha256:634fec966cb70b2a1bfb0166"
     },
     "project:aimeat-organism-records": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/exchange/odps.ts",
         "aimeat/src/static/sdk-libs/exchange/odps-completeness.js",
         "docs/known_gaps.md",
         ".claude/agents/note-writer.md"
       ],
-      "digest": "sha256:c78ab94bfd2a41cf723986a8",
+      "digest": "sha256:64c3de1694c45b553cd59ef0",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
@@ -1046,7 +1046,7 @@
       "aimeat/src/services/app/publish.ts": "3ed4a1dd80f1b100",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "b172100bdd362c7e",
+      "aimeat/src/services/app/agent-deploy.ts": "ca0a41ef62578cc4",
       "aimeat/src/services/builder/internal/data-map-step.ts": "5b79636d34f37306"
     },
     "project:aimeat-design-language": {
@@ -1075,7 +1075,7 @@
       "aimeat/src/services/builder/extension-prompt.ts": "96f7643cec8d4b2e"
     },
     "project:aimeat-organism-records": {
-      "aimeat/src/services/exchange/odps.ts": "8ad46b6fceb5a74f",
+      "aimeat/src/services/exchange/odps.ts": "a9d50b6677447921",
       "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "43404ab929709a72",
       "docs/known_gaps.md": "21155484015b31c8",
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
@@ -1131,7 +1131,7 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "7c6691276757e359",
-      "aimeat/src/services/organism/lifecycle.ts": "f047c8b388192a89",
+      "aimeat/src/services/organism/lifecycle.ts": "269420f9a06973eb",
       "aimeat/src/services/organism/operations/shape-apply.ts": "926c51b2a5b68b1b"
     },
     "node:aimeat-workspace-contracts": {
@@ -1239,8 +1239,8 @@
       "aimeat/src/models/crew-def-schemas.ts": "50bd089124814a13",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "b172100bdd362c7e",
-      "aimeat/src/services/app-agents/app-agent-link.ts": "94ca2ec0bc9457d7",
+      "aimeat/src/services/app/agent-deploy.ts": "ca0a41ef62578cc4",
+      "aimeat/src/services/app-agents/app-agent-link.ts": "ea4dfe3d2f0dfb12",
       "aimeat/src/data/crew-runtime-scopes.ts": "e7f9b961ee92e4a9"
     },
     "node:balancing-test": {

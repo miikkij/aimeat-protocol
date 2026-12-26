@@ -222,7 +222,7 @@ export type MemoryWriteResult =
             // An EXCHANGE listing source whose changed text would break an ODPS length cap, or whose new
             // address is not http or https.
             | 'ODPS_FIELD_TOO_LONG' | 'ODPS_ADDRESS_NOT_WEB'
-            // An agent's offers with a new signal over SIGNAL_LIMITS (workflow/signal-limits.ts).
+            // An agent's offers with a new signal over SIGNAL_LIMITS (utils/signal-limits.ts).
             | 'INVALID_OFFERS'
             // The same source carrying the old morsel price on a node at 4.0.0 or later.
             | 'MORSEL_PRICE_REMOVED'

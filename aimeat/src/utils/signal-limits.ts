@@ -1,5 +1,5 @@
 /**
- * @file src/services/workflow/signal-limits.ts
+ * @file src/utils/signal-limits.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The size limit of a signal (SIGNAL_LIMITS), asked where a signal is written: an agent's
@@ -11,6 +11,9 @@
  *   agent off the market. So the limit is for a new or a grown signal. A signal over the limit passes
  *   when the stored offer or workflow it replaces has one as large. A backup, a copy, a move to this node
  *   and a restore of a kept version hand over what a node stored, so they do not ask.
+ *
+ *   It is here and not in services/workflow/, because the memory write asks it and services/workflow/
+ *   writes through services/memory/.
  * @structure offerSignalsRefusal(key, value, previous) · workflowSignalsRefusal(definition, stored)
  * @usage
  *   const large = offerSignalsRefusal(input.key, input.value, existing?.value);
@@ -18,7 +21,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review U8): moved out of SignalSchema.
  */
-import { SIGNAL_LIMITS, signalSize } from '../../models/workflow-signals.js';
+import { SIGNAL_LIMITS, signalSize } from '../models/workflow-signals.js';
 
 export interface OfferSignalsRefusal { ok: false; status: 400; code: 'INVALID_OFFERS'; message: string }
 

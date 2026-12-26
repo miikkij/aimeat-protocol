@@ -71,7 +71,7 @@ const LlmLeafSchema = z.object({
 
 /**
  * The size of a whole new signal. Each group's own limit (50) allowed 50 to the power of the levels.
- * Asked where a signal is written (services/workflow/signal-limits.ts), never by SignalSchema: the
+ * Asked where a signal is written (utils/signal-limits.ts), never by SignalSchema: the
  * schema also reads stored documents, whole or not at all.
  */
 export const SIGNAL_LIMITS = { conditions: 200, levels: 10 } as const;

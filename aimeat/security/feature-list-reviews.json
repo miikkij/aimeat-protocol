@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:5ecce4dfca6a9e8b139fb347"
+      "digest": "sha256:0498157e7f67a1931715fe31"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-26",
@@ -987,7 +987,7 @@
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/storage-files.ts": "e816dc80c22b14f7",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "e06cc76d431fff98",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "ba457c122e31c1d3",
       "aimeat/src/services/memory-bin-sweep.ts": "1654dd0a1b97937d",
       "aimeat/src/services/schema-lock-rule.ts": "e7455c2c58798ff3",
       "aimeat/src/services/librarian.ts": "cf36936d3c92ab27",
@@ -996,7 +996,7 @@
       "aimeat/src/services/open-items.ts": "d8c88610e0ebf151"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "823b3651d29e5afe",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "fc0eacda5995ac21",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "1d37284da62b1011",
       "aimeat/src/services/organism-join-requests/requests.ts": "d0c3dc1355b35931",
@@ -1266,7 +1266,7 @@
       "aimeat/src/tool-catalog/definitions/moderation.ts": "349c3f0c583be447"
     },
     "14. Economy, marketplace and payments": {
-      "aimeat/src/tool-catalog/definitions/commerce.ts": "bbc79bf7fa202d50",
+      "aimeat/src/tool-catalog/definitions/commerce.ts": "c051d0762b02effa",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "b0723a5f3d4acaa3",
       "aimeat/src/routes/commerce-webhooks.ts": "fabe74746108eb66",
       "aimeat/src/services/morsel.ts": "208cfa9ce54beaca",
@@ -1281,10 +1281,10 @@
     },
     "15. Bookkeeping and business": {
       "aimeat/src/routes/finance-ledger.ts": "ae72f41969d94747",
-      "aimeat/src/tool-catalog/definitions/companies.ts": "b7aebe562aa1d1d7",
+      "aimeat/src/tool-catalog/definitions/companies.ts": "0873ba9433907650",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "32e65227b0cfddf8",
-      "aimeat/src/routes/companies.ts": "bf65f4a807d456c7",
+      "aimeat/src/routes/companies.ts": "c52d56431f5a2c44",
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "e6de7a07950a60a4",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2",

@@ -11,7 +11,7 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
- *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (services/workflow/signal-limits.ts).
+ *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (utils/signal-limits.ts).
  *   2026-12-25 — A save's `warnings` are those of after-save.ts alone; the costCapMorsels warning is gone.
  *   2026-12-24 — A run served with its observed values to an operator service's agent is one line on the
  *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).

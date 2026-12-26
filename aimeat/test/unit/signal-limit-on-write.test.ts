@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The size limit of a signal holds for a new or a grown signal. An offers document or a
  *   workflow stored before the limit is read, listed, saved again and restored as it is
- *   (services/workflow/signal-limits.ts).
+ *   (utils/signal-limits.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/signal-limit-on-write.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review U8, the limit belongs to the write).

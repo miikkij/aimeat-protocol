@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { SignalSchema, type Signal } from '../../src/models/workflow-signals.js';
 import { evaluateSignal, type SignalEvalCtx } from '../../src/services/workflow/signal-eval.js';
-import { offerSignalsRefusal, workflowSignalsRefusal } from '../../src/services/workflow/signal-limits.js';
+import { offerSignalsRefusal, workflowSignalsRefusal } from '../../src/utils/signal-limits.js';
 
 const leaf = (glob = '*'): Signal => ({ kind: 'deterministic', key_glob: glob, op: 'count_nonempty', min: 1 });
 const nested = (levels: number): Signal => { let s = leaf(); for (let i = 0; i < levels; i++) s = { all: [s] }; return s; };

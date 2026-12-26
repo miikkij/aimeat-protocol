@@ -14,7 +14,7 @@
  *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
- *   2026-12-26 — saveTeamDraft refuses a new signal over SIGNAL_LIMITS (signal-limits.ts); `storedDefinition` keeps a stored one.
+ *   2026-12-26 — saveTeamDraft refuses a new signal over SIGNAL_LIMITS (utils/signal-limits.ts); `storedDefinition` keeps a stored one.
  *   2026-12-25 — A publish's warnings no longer read SaveResult.warnings, which is gone (store.ts).
  *   2026-12-24 -- A publish hands the consent request the step as it was installed until now (team-consent-details.ts).
  *   v1.5.1 -- 2026-12-23 -- A published version whose named owner no longer reads the workspace can be taken over as it is:
@@ -56,7 +56,7 @@ import {
   type WorkflowDef, type WorkflowDefInput, type WorkflowScope, type ResolvedStepSignals,
 } from '../../models/workflow-schemas.js';
 import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './internal/subflow-validation.js';
-import { workflowSignalsRefusal } from './signal-limits.js';
+import { workflowSignalsRefusal } from '../../utils/signal-limits.js';
 import {
   validateWorkflow, validatorOf, prepareWorkflowSave, writePreparedSave, getWorkflow, deleteWorkflow, listRuns, defKey, type PreparedSave, type SaveResult,
 } from './store.js';

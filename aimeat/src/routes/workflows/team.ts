@@ -15,7 +15,7 @@
  * @usage const team = teamWorkflowRoutes(config, storage, scheduler, callerOf);
  *   router.get(path, requireAuth(), async (req, res) => { if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return; … })
  * @version-history
- *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (services/workflow/signal-limits.ts).
+ *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (utils/signal-limits.ts).
  *   v1.4.0 -- 2026-12-23 -- The publish takes the draft the caller read (draft_version, draft_at) and answers 409
  *     DRAFT_CHANGED for another (F-7bcc39bd37); what follows a publish and a delete is services/workflow/after-save.ts (C6).
  *   v1.3.0 -- 2026-12-23 -- `personal`: an installed copy is its holder's to use while they read its workspace

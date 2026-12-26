@@ -249,7 +249,7 @@ import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { parseGAII, isForeignPrincipal, localAccountName } from '../../utils/gaii.js';
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
-import { offerSignalsRefusal } from '../workflow/signal-limits.js';
+import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
@@ -566,7 +566,7 @@ async function writeOnVersionRead(
     // stored keeps publishing. Any other key returns null at once.
     const odpsRefusal = odpsWriteRefusal(input.key, input.value, existing?.value, { restoring: input.restoring });
     if (odpsRefusal) return odpsRefusal;
-    // An agent's offers with a signal larger than a new one may be (services/workflow/signal-limits.ts).
+    // An agent's offers with a signal larger than a new one may be (utils/signal-limits.ts).
     const largeSignal = input.restoring ? null : offerSignalsRefusal(input.key, input.value, existing?.value);
     if (largeSignal) return largeSignal;
     // The same two sources carrying the old morsel price, on a node at 4.0.0 or later.
