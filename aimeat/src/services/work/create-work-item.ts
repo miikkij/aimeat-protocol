@@ -10,6 +10,8 @@
  * @structure workErrorText · WORK_TTL_MAX_HOURS · lifetimeRefusal · createWorkItem
  * @usage const result = await createWorkItem(config, storage, requesterGaii, body, peers, notificationService);
  * @version-history
+ *   2026-12-26 — A private action is an action the provider never published, as the federation intake answers it,
+ *     and an agent hidden from the requester is a provider that does not exist (consumer accounts phase 3).
  *   v1.3.0 — 2026-12-26 — Local work for a provider this node does not hold is refused with 404 NOT_FOUND (providerExists,
  *     shared with the federation intake; coherence C1), and for an action the provider never published with 404 ACTION_NOT_FOUND
  *     (it held nothing and filled the provider's queue); the action is read by its key and the open items are
@@ -26,6 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { MailboxNotificationService } from '../mailbox-notification.js';
 import { providerExists, refuseWorkBetween } from './parties.js';
+import { agentAddressHidden } from '../agent/known-to.js';
 import { isIdentityShaped } from '../local-identity.js';
 import { generateTrackingCode } from '../../utils/tracking-code.js';
 import { calculateWorkCost, holdEscrow } from '../morsel.js';
@@ -165,11 +168,14 @@ export async function createWorkItem(
   // node, so its work keeps the earlier rule.
   // The provider is asked first, as the federation intake asks it: a request to an identity nobody
   // holds would wait in the queue of whoever takes that name next (coherence C1).
-  if (!personalNodeTarget && !await providerExists(storage, config.nodeId, provider_gaii)) {
-    return { error: `${provider_gaii} is not a person, agent or ecosystem app of this server.`, status: 404, code: 'NOT_FOUND' };
-  }
-  const action = await storage.getAction(action_id, provider_gaii);
+  const noProvider = { error: `${provider_gaii} is not a person, agent or ecosystem app of this server.`, status: 404, code: 'NOT_FOUND' };
+  if (!personalNodeTarget && !await providerExists(storage, config.nodeId, provider_gaii)) return noProvider;
+  // A private action is its provider's own (routes/catalogue.ts actionsFor), and the requester is never of
+  // the provider's account (refuseWorkBetween above).
+  const stored = await storage.getAction(action_id, provider_gaii);
+  const action = stored?.visibility === 'private' && !personalNodeTarget ? null : stored;
   if (!action && !personalNodeTarget) {
+    if (await agentAddressHidden(storage, config, provider_gaii, { principal: requesterGaii })) return noProvider;
     return {
       error: `${provider_gaii} publishes no action "${action_id}". Find the provider's actions with GET /v1/catalogue or aimeat_catalogue_search, and ask for one of them.`,
       status: 404,

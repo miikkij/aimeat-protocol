@@ -50,7 +50,7 @@ if (w.memo.has('action')) await test('Work for a private action and for a made-u
             const answers: string[] = [];
             for (const id of ids) {
                 const r = await w.send(path, token, { action_id: id, provider_gaii: w.aliceAt, input: { note: 'x' } });
-                assert(r.status === (token ? 201 : 401), `${who} ${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+                assert(r.status === (token ? 404 : 401), `${who} ${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
                 answers.push(`${r.status} ${masked(r.text, [...ids, r.body.data?.tracking_code].filter(Boolean))}`);
             }
             same(`${who} ${path}`, answers);

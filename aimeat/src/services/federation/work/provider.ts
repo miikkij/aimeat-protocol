@@ -29,6 +29,7 @@
  *   (settlement-ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   2026-12-26 — An agent hidden from the requester is answered as one that does not exist (consumer accounts phase 3).
  *   2026-12-26 — providerExists is the one in services/work/parties.ts, which local work asks too; it also counts an
  *     ecosystem app's GEAI (security review portion 69, coherence C1).
  *   2026-12-25 — A request for a private cortex's action is answered as for an action that does not exist.
@@ -48,6 +49,7 @@ import { success, error } from '../../../middleware/envelope.js';
 import { isIdentityShaped } from '../../local-identity.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
 import { providerExists, refuseWorkBetween } from '../../work/parties.js';
+import { agentAddressHidden } from '../../agent/known-to.js';
 import { isWorkPayload } from '../../work/work-payload.js';
 import { executeHooks } from '../../hooks.js';
 import { emitChange } from '../../event-bus.js';
@@ -119,7 +121,11 @@ export async function receiveRequest(
   const existing = await storage.getWork(tc);
   if (existing) return refuse(409, 'CONFLICT', `This server already holds a work item ${tc}.`);
   const action = await storage.getAction(action_id, provider);
-  if (!action || action.visibility === 'private') return refuse(404, 'ACTION_NOT_FOUND', `${provider} publishes no action "${action_id}" here.`);
+  if (!action || action.visibility === 'private') {
+    return await agentAddressHidden(storage, config, provider, { principal: requester })
+      ? refuse(404, 'NOT_FOUND', `${provider} is not a person or agent of this server.`)
+      : refuse(404, 'ACTION_NOT_FOUND', `${provider} publishes no action "${action_id}" here.`);
+  }
   const published = action.pricing.tollMorsels ?? 0;
   const expected = step.priority === 'high' ? published * 2 : published;
   if (toll !== expected) {
