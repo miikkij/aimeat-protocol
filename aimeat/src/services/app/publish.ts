@@ -43,6 +43,7 @@
  *   2026-12-26 — The data map of an app the operator hid stays private through a new version, and the app is read
  *     again after the store for it (security review portion 72, F-3785c13f85).
  *   2026-12-26 — The result carries `openTo`: who may open the app.
+ *   2026-12-26 — A version of an app with obfuscation on is obfuscated from its publish on (protect-at-publish.ts).
  *   2026-12-26 — An app only its owner opens keeps its content reasons to its owner (shareable).
  *   2026-12-26 — The app's stable id is compared at the write too: a first publish from a draft that moved to
  *     another owner meanwhile answers 409 APP_CHANGED. The provenance record is stored with the version, so a
@@ -243,6 +244,7 @@ import { parseAppScopes } from '../protected-resource.js';
 import type { DataMap, DataMapStamp } from '../data-map/data-map-types.js';
 import { gridTrackFindings, lintAppHtmlForMobile } from '../../utils/app-mobile-lint.js';
 import { invalidateProtectionCache } from '../../utils/app-protect.js';
+import { startAppObfuscation } from './internal/protect-at-publish.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 import { ensureAppSubdomain } from '../subdomain/names.js';
@@ -667,7 +669,7 @@ export async function publishApp(
   // What this publish stores; replaced field by field from the row read at the write (publish-carry.ts).
   const exposure: PublishExposure = { ...gated.exposure };
 
-  // The bytes changed → drop any cached obfuscated/locked base.
+  // The bytes changed → drop any cached obfuscated scripts.
   invalidateProtectionCache(ownerName, filename);
 
   // MINT-3 and the declaration path in one call. An app published by an agent or an ecosystem app
@@ -863,6 +865,8 @@ export async function publishApp(
   }
 
   emitAppVersion(ownerName, filename, newVersion);
+  // The scripts of an app with obfuscation on are made now, beside the publish; the answer never waits.
+  void startAppObfuscation(storage, ownerGhii, filename);
   // An app open to the internet on a closed node: the operators hear of the new version, and the
   // forms it opens follow the new declaration (services/internet-opening/). Never fails the publish.
   void onAppVersionPublished({ storage, config }, {

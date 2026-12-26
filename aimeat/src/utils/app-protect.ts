@@ -16,6 +16,7 @@
  *   extension. See docs/app-developer-ai-guide.md.
  * @structure
  *   - sanitizeProtection() / hasAnyProtection() — validate/inspect the flags
+ *   - obfuscatedAppScripts() — the obfuscated text of each of an app's scripts
  *   - applyAppProtection() — obfuscate (each script's text is kept) + domainLock + watermark
  *   - makeWatermark() / decodeWatermark() — encrypt/decrypt the fingerprint token
  *   - invalidateProtectionCache() — let go of the kept scripts on republish/delete
@@ -32,6 +33,7 @@
  *     the next ones, with the first one's address and marks. Only the obfuscated scripts are kept, and
  *     they are made outside the node's thread, so applyAppProtection is async (security review portion
  *     77, F-2a536986e0, F-56486afe38, F-62fbf87e79).
+ *   v1.3.1 — 2026-12-26 — obfuscatedAppScripts, which a publish asks too (services/app/internal/protect-at-publish.ts).
  */
 import type { AimeatConfig } from '../config.js';
 import type { AppProtection } from '../storage/interface.js';
@@ -122,6 +124,11 @@ function domainLockScript(config: AimeatConfig, ownHosts: string[]): string {
     + 'document.documentElement.innerHTML="";location.replace(' + JSON.stringify(home) + ');}}catch(e){}})();</script>';
 }
 
+/** The obfuscated text of each script of an app's page, made now or kept from before. One name for the serve and the publish. */
+export function obfuscatedAppScripts(appOwner: string, appFilename: string, html: string): Promise<Map<string, string | null>> {
+  return obfuscatedScripts(`${appOwner}/${appFilename}`, obfuscatableScripts(html), OBFUSCATOR_OPTIONS);
+}
+
 /**
  * Apply the inline-HTML protections for one serve. The page is this request's own (its address, its
  * language, its marks), so the only thing kept between serves is the obfuscated text of a script,
@@ -134,7 +141,7 @@ export async function applyAppProtection(html: Buffer, ctx: ProtectContext): Pro
   try {
     let out = html.toString('utf8');
     if (p.obfuscate) {
-      const texts = await obfuscatedScripts(`${ctx.appOwner}/${ctx.appFilename}`, obfuscatableScripts(out), OBFUSCATOR_OPTIONS);
+      const texts = await obfuscatedAppScripts(ctx.appOwner, ctx.appFilename, out);
       out = obfuscateInlineScripts(out, (code) => texts.get(code) ?? null);
     }
     if (p.domainLock) {
