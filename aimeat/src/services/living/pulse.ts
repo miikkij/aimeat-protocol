@@ -25,6 +25,10 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-26 — A pulse asks the holder's memory limits before it writes: refused, it stops with QUOTA_EXCEEDED
+ *     on its status (`quota_exceeded`) and one ledger line, and writes nothing else. The document's keys and
+ *     writers moved to ./internal/pulse-store.ts; the status write is writeStatus, the sections pulseSections
+ *     (security review U5, decision 17).
  *   2026-12-26 — pulseReader decides by the last writer only when every write before it is stored; the pulse
  *     stops when one cannot be (settleWriteTally; security review portion 72, F-fb1a8841ab).
  *   2026-12-26 — Security review portion 71. A section's sources are the holder's own copies (listMemory
@@ -126,15 +130,18 @@ import { sendMail } from '../mail-gate.js';
 import type { EmailService } from '../email.js';
 import { emitDelivery } from '../event-bus.js';
 import { OWNER_CALLER } from '../ai/caller-context.js';
-import { updateRecord, updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { settleWriteTally } from '../data-map/write-tally-buffer.js';
 import { livingSpendHold, pulseSpender, spenderOfOtherAccount } from './pulse-spend.js';
+import {
+  addLedger, addRefusalNote, addSrc, appendHistory, checkFit, configKey, pendingKey, plannedPulseWrites, PulseQuotaStop, slotKey, swapTaskState,
+  taskStateKey, upsert, wsRoot, type Loc, type PulseDeps,
+} from './internal/pulse-store.js';
 
 /** Optional notify services for stop/retire alerts (web-push + email). The in-UI retired badge + ledger
  *  are written regardless; these are the extra out-of-app nudges. */
 export interface LivingNotify { push?: PushService; email?: EmailService }
 
-interface Loc { orgId: string; wsId: string; docId: string }
 // Organism and workspace ids hold no dot (services/write-guards.ts KEY_RE); `[^.]+` keeps the match
 // linear where two lazy `.+?` around `.w.` backtracked polynomially (code scanning 1784).
 const CONFIG_RE = /^organism\.([^.]+)\.w\.([^.]+)\.living\.([^.]+)\.latest$/;
@@ -142,65 +149,8 @@ const MAX_PER_SCAN = 25;           // safety cap per scheduler tick
 const DERIVE_SYSTEM =
   'You maintain ONE section of a living document. Rewrite the section so it is current, concise and well-organized, using ONLY the sources provided. Keep strictly to the section scope. Output clean markdown only — no preamble. Cite sources inline as 〔origin〕 where useful. Do not invent facts beyond the sources.';
 
-const wsRoot = (l: Loc) => `organism.${l.orgId}.w.${l.wsId}`;
-const slotKey = (l: Loc, slot: string) => `${wsRoot(l)}.living-slot.${l.docId}__${slot}.latest`;
-const pendingKey = (l: Loc, slot: string) => `${wsRoot(l)}.living-pending.${l.docId}__${slot}.latest`;
-const histKey = (l: Loc, slot: string) => `${wsRoot(l)}.living-hist.${l.docId}__${slot}.latest`;
-const taskStateKey = (l: Loc, slot: string) => `${wsRoot(l)}.living-task.${l.docId}__${slot}.latest`;
-const HIST_CAP = 20;
-
-/** Append a version to a slot's capped history (newest first). Best-effort. */
-async function appendHistory(storage: Storage, ownerGaii: string, loc: Loc, slot: string, entry: Record<string, unknown>): Promise<void> {
-  try {
-    // Prepended to the history as stored, on its version (updateRecord): two writers at once both land.
-    await updateRecord(storage, ownerGaii, histKey(loc, slot),
-      v => ({ slot, versions: ((v as { versions?: unknown[] } | undefined)?.versions) || [] }),
-      cur => ({ slot, versions: [entry, ...cur.versions].slice(0, HIST_CAP) }),
-      { tag: 'living-hist', tags: [] });
-  } catch (err) { logger.warn('prev: history best-effort', { error: String(err) }); }
-}
 /** How long a dispatch claim on an agent section stands before a later pulse may take it over. */
 const DISPATCH_CLAIM_MS = 10 * 60 * 1000;
-
-/**
- * Write an agent section's task state only if it is still at `prev`'s version (or still absent when
- * `prev` is null). True when this write landed.
- */
-async function swapTaskState(
-  storage: Storage, ownerGaii: string, key: string, prev: { version: number; createdAt?: string } | null | undefined, value: Record<string, unknown>,
-): Promise<boolean> {
-  const now = new Date().toISOString();
-  const record: MemoryRecord = {
-    key, ownerGaii, value, visibility: 'private', tags: [], ttlHours: null,
-    version: (prev?.version ?? 0) + 1, createdAt: prev?.createdAt ?? now, updatedAt: now,
-  };
-  if (!prev) return !!await storage.createMemoryIfAbsent(record);
-  return !!await storage.setMemoryIfVersion(record, prev.version);
-}
-const srcKey = (l: Loc, id: string) => `${wsRoot(l)}.living-src.${l.docId}__${id}.latest`;
-const ledgerKey = (l: Loc) => `${wsRoot(l)}.living-ledger.${l.docId}__${Date.now()}-${Math.random().toString(36).slice(2, 6)}.latest`;
-const configKey = (l: Loc) => `${wsRoot(l)}.living.${l.docId}.latest`;
-
-async function upsert(
-  storage: Storage, ownerGaii: string, key: string, value: unknown, aiProvenanceId?: string,
-): Promise<void> {
-  const now = new Date().toISOString();
-  const existing = await storage.getMemory(ownerGaii, key);
-  await storage.setMemory({
-    key, ownerGaii, value, visibility: 'private', tags: [],
-    // TARGET-058. Attached, never inherited from `existing`: a re-derivation is new bytes, so
-    // carrying the previous record forward would leave a statement standing about content it was
-    // never about. Passed only for the DERIVED section text — the ledger and status rows below are
-    // bookkeeping and make no claim about authorship.
-    ...(aiProvenanceId ? { aiProvenanceId } : {}),
-    ttlHours: null, version: existing ? existing.version + 1 : 1,
-    createdAt: existing?.createdAt ?? now, updatedAt: now,
-  });
-}
-
-async function addLedger(storage: Storage, ownerGaii: string, loc: Loc, event: Record<string, unknown>): Promise<void> {
-  try { await upsert(storage, ownerGaii, ledgerKey(loc), { ...event, at: new Date().toISOString() }); } catch (err) { logger.warn('addLedger: best-effort', { error: String(err) }); }
-}
 
 /** How many ledger lines a document keeps. The page reads the newest 20 (living.js listLedger). */
 export const LEDGER_KEEP = 200;
@@ -393,14 +343,6 @@ async function sourcesOf(storage: Storage, holder: string, loc: Loc): Promise<Me
   return storage.listMemory(holder, { prefix: `${wsRoot(loc)}.living-src.${loc.docId}__`, limit: 500 });
 }
 
-/** Write one source copy and answer its key, so the caller can label it after its sources. */
-async function addSrc(storage: Storage, ownerGaii: string, loc: Loc, slot: string, src: { text: string; origin?: string; producer?: string | null }): Promise<string> {
-  const id = 's-' + Math.random().toString(36).slice(2, 10);
-  const key = srcKey(loc, id);
-  await upsert(storage, ownerGaii, key, { id, slot, text: src.text, origin: src.origin || '', producer: src.producer ?? null, active: true, addedAt: new Date().toISOString() });
-  return key;
-}
-
 /** Create a queued offer task for a section's agent (fire-and-forget; the running crew picks it up). */
 async function dispatchAgentTask(storage: Storage, config: AimeatConfig, ownerGaii: string, agentName: string, offerId: string, query: string): Promise<string> {
   const ownerName = localAccountName(ownerGaii);
@@ -456,6 +398,7 @@ async function handleAgentSection(
   /** Whose reach the fold reads with (pulseReader): the holder, or the agent that wrote the config. */
   reader: string = ownerGaii,
 ): Promise<'dispatched' | 'waiting' | 'failed' | 'folded'> {
+  const deps: PulseDeps = { storage, config };
   const [agentName, offerId] = String(sec.agent).split('/');
   const stateKey = taskStateKey(loc, slot);
   const stateRec = await storage.getMemory(ownerGaii, stateKey);
@@ -464,7 +407,7 @@ async function handleAgentSection(
   // Every change of the task state is written on the version this pulse read (swapTaskState), so of
   // two pulses at once one takes the step (fold, end or dispatch) and the other answers 'waiting'.
   const written = { version: (stateRec?.version ?? 0) + 1, createdAt: stateRec?.createdAt };
-  const clear = () => swapTaskState(storage, ownerGaii, stateKey, stateRec, { taskId: null });
+  const clear = () => swapTaskState(deps, ownerGaii, stateKey, stateRec, { taskId: null });
 
   if (taskId) {
     const task = await storage.getAgentTask(taskId);
@@ -477,21 +420,21 @@ async function handleAgentSection(
       try {
         const content = await readDeliverable(storage, task, m => ownerScopeView([m], reader, readsAll).length > 0);
         if (content) {
-          const key = await addSrc(storage, ownerGaii, loc, slot, { text: content.text, origin: task.deliverableKey || `task:${task.id}`, producer: task.agentGaii });
+          const key = await addSrc(deps, ownerGaii, loc, slot, { text: content.text, origin: task.deliverableKey || `task:${task.id}`, producer: task.agentGaii });
           await inheritSourceLabels({ storage, config }, ownerGaii, [{ key, sources: [memoryTarget(task.agentGaii, content.key)] }]);
         }
-        await addLedger(storage, ownerGaii, loc, { event: 'agent-folded', slot });
+        await addLedger(deps, ownerGaii, loc, { event: 'agent-folded', slot });
         return content ? 'folded' : 'failed';
       } catch (err) {
         // The fold did not finish: the task goes back on the state, so a later pulse folds it.
-        await swapTaskState(storage, ownerGaii, stateKey, written, state as Record<string, unknown>);
+        await swapTaskState(deps, ownerGaii, stateKey, written, state as Record<string, unknown>);
         throw err;
       }
     }
     // A declined task wrote nothing, so for this section it ends like a failed one.
     if (task.status === 'failed' || task.status === 'declined' || task.status === 'stalled') {
       if (!await clear()) return 'waiting';
-      await addLedger(storage, ownerGaii, loc, { event: 'agent-failed', slot });
+      await addLedger(deps, ownerGaii, loc, { event: 'agent-failed', slot });
       return 'failed';
     }
     return 'waiting';   // queued / active
@@ -500,33 +443,97 @@ async function handleAgentSection(
   // The dispatch is claimed before the task is made. A claim younger than DISPATCH_CLAIM_MS is
   // another pulse dispatching; an older one is left from a dispatch that stopped, and is taken over.
   if (state?.claimedAt && Date.now() - Date.parse(state.claimedAt) < DISPATCH_CLAIM_MS) return 'waiting';
-  if (!await swapTaskState(storage, ownerGaii, stateKey, stateRec, { taskId: null, claimedAt: new Date().toISOString() })) return 'waiting';
+  if (!await swapTaskState(deps, ownerGaii, stateKey, stateRec, { taskId: null, claimedAt: new Date().toISOString() })) return 'waiting';
   const query = `${sec.section}. ${sec.desc || ''} Context: ${charter.scope || ''}`.trim();
   let newId: string;
   try {
     newId = await dispatchAgentTask(storage, config, ownerGaii, agentName, offerId, query);
   } catch (err) {
-    await swapTaskState(storage, ownerGaii, stateKey, written, { taskId: null });
+    await swapTaskState(deps, ownerGaii, stateKey, written, { taskId: null });
     throw err;
   }
-  if (!await swapTaskState(storage, ownerGaii, stateKey, written, { taskId: newId, agent: agentName, offerId, createdAt: new Date().toISOString() })) {
+  if (!await swapTaskState(deps, ownerGaii, stateKey, written, { taskId: newId, agent: agentName, offerId, createdAt: new Date().toISOString() })) {
     logger.warn('living-pulse: the dispatch claim was taken over before the task id was written', { slot, taskId: newId });
   }
-  await addLedger(storage, ownerGaii, loc, { event: 'agent-dispatched', slot, agent: agentName });
+  await addLedger(deps, ownerGaii, loc, { event: 'agent-dispatched', slot, agent: agentName });
   return 'dispatched';
 }
 
-/** Pulse one instance: self-fulfilled sections + agent sections (dispatch → fold next pulse). */
+/** What a pulse has done so far: read by the stop on the holder's limits, which may come part way. */
+interface PulseProgress { derived: number; costUsd: number }
+
+/**
+ * Write the config's status on the config as it is stored now, on its version: the owner may have paused
+ * it, edited its sections or published over it while the sections were derived, and the pulse changes only
+ * its status. Written from the copy read at scan time, the config took back the pause, so the document
+ * went on pulsing and spending the owner's AI (F-3d0a615899). A config deleted meanwhile stays deleted.
+ */
+async function writeStatus(
+  deps: PulseDeps, ownerGaii: string, loc: Loc, cfg: Record<string, unknown>, nextStatusOf: (status: Record<string, unknown>) => Record<string, unknown>,
+): Promise<void> {
+  const { storage } = deps;
+  let before: unknown = cfg;
+  let nextCfg = null as Record<string, unknown> | null;
+  await updateMemoryRecord(storage, ownerGaii, configKey(loc), (rec) => {
+    const cur = rec?.value;
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return UNCHANGED;
+    const stored = cur as Record<string, unknown>;
+    before = stored;
+    nextCfg = { ...stored, status: nextStatusOf((stored.status as Record<string, unknown>) || {}) };
+    return { value: nextCfg };
+  });
+  if (nextCfg) await keepDecisionOverNodeWrite(deps, [{ subject: { kind: 'memory', owner: ownerGaii, key: configKey(loc) }, before, after: nextCfg, own: ['status'] }]);
+}
+
+/**
+ * Pulse one instance: self-fulfilled sections + agent sections (dispatch → fold next pulse).
+ *
+ * The holder's memory limits are asked before the pulse reads, asks an agent or calls the model, over the
+ * keys it writes at least, and each write asks again with its own value (./internal/pulse-store.ts). A
+ * pulse that does not fit stops: its status gets `quota_exceeded` and its ledger one line, and nothing else
+ * is written. It wrote past the limits, which every other write of the holder answers to (security review
+ * U5, decision 17). The status's `last_pulse` is the time of the try, so the cadence holds until the next
+ * one, and the try is not counted in `pulses`. A pulse that fits takes `quota_exceeded` off.
+ */
 export async function pulseInstanceServer(
   storage: Storage, config: AimeatConfig, ownerGaii: string, loc: Loc, cfg: Record<string, unknown>,
   services?: LivingNotify,
 ): Promise<{ derived: number; costUsd: number; retired: boolean }> {
+  const deps: PulseDeps = { storage, config };
+  // Erased while a section is derived: no further section is asked for and the document is not written back.
+  const account = watchAccount(storage, ownerGaii);
+  const progress: PulseProgress = { derived: 0, costUsd: 0 };
+  try {
+    return await pulseSections(deps, ownerGaii, loc, cfg, account, progress, services);
+  } catch (e) {
+    if (!(e instanceof PulseQuotaStop)) throw e;
+    await account.mustBeThere();
+    const { refusal } = e;
+    await writeStatus(deps, ownerGaii, loc, cfg, status => ({
+      ...status,
+      version: (Number(status.version) || 1) + 1,
+      last_pulse: new Date().toISOString(),
+      cost: Number(((Number(status.cost) || 0) + progress.costUsd).toFixed(4)),
+      quota_exceeded: { code: refusal.code, message: refusal.message, at: new Date().toISOString() },
+    }));
+    await addRefusalNote(storage, ownerGaii, loc, refusal);
+    await trimLedger(storage, ownerGaii, loc);
+    return { ...progress, retired: false };
+  }
+}
+
+/** The sections and the status of one pulse; throws PulseQuotaStop when a write does not fit the holder's limits. */
+async function pulseSections(
+  deps: PulseDeps, ownerGaii: string, loc: Loc, cfg: Record<string, unknown>, account: ReturnType<typeof watchAccount>,
+  progress: PulseProgress, services?: LivingNotify,
+): Promise<{ derived: number; costUsd: number; retired: boolean }> {
+  const { storage, config } = deps;
   const ownerName = localAccountName(ownerGaii);
   const charter = (cfg.charter as { scope?: string; trust?: { derive?: string } }) || {};
   const gated = charter.trust?.derive === 'gated';
   const sections = Array.isArray(cfg.template) ? cfg.template as Array<Record<string, unknown>> : [];
-  let costUsd = 0, derived = 0;
   const rendered: string[] = [];
+  await checkFit(deps, ownerGaii, plannedPulseWrites(loc, sections, gated));
   // Read with the authority of whoever holds the config, never more (secaudit 2026-10, v51), and of
   // the agent that wrote it last when that agent may read less (pulseReader; secaudit2026oct26).
   const reader = await pulseReader(storage, config, ownerGaii, configKey(loc));
@@ -542,14 +549,11 @@ export async function pulseInstanceServer(
   const foreignWriter = !!latestSpender && spenderOfOtherAccount({ storage, config }, ownerGaii, latestSpender);
   if (foreignWriter) spendHold = await livingSpendHold({ storage, config }, ownerGaii, configKey(loc), String(cfg.title || 'Living document'), cfg);
 
-  // Erased while a section is derived: no further section is asked for and the document is not written back.
-  const account = watchAccount(storage, ownerGaii);
-
   for (const sec of sections) {
     await account.mustBeThere();
     const slot = String(sec.slot);
     if (foreignWriter && spendHold) {
-      await addLedger(storage, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
+      await addLedger(deps, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
       continue;
     }
     if (sec.agent) {
@@ -576,10 +580,14 @@ export async function pulseInstanceServer(
         const seen = new Set(items.map(i => (i.value as { origin?: string })?.origin).filter(Boolean));
         for (const h of hits) {
           if (h.held || h.key === configKey(loc) || seen.has(h.key)) continue;
-          const key = await addSrc(storage, ownerGaii, loc, slot, { text: h.snippet || h.title || h.key, origin: h.key, producer: h.producer || null });
+          const key = await addSrc(deps, ownerGaii, loc, slot, { text: h.snippet || h.title || h.key, origin: h.key, producer: h.producer || null });
           copies.push({ key, sources: [memoryTarget(h.ownerGaii, h.key)] });
         }
-      } catch (err) { logger.warn('charter: gather best-effort', { error: String(err) }); }
+      } catch (err) {
+        // A copy past the holder's limits stops the pulse; the copies written before it are labelled first.
+        if (err instanceof PulseQuotaStop) { await inheritSourceLabels({ storage, config }, ownerGaii, copies); throw err; }
+        logger.warn('charter: gather best-effort', { error: String(err) });
+      }
       // Every copy written above, also when a later write failed, takes the strictest label of what
       // it was copied from (V4). inheritSourceLabels never throws.
       await inheritSourceLabels({ storage, config }, ownerGaii, copies);
@@ -595,7 +603,7 @@ export async function pulseInstanceServer(
     // otherwise the owner is asked once and the section waits (living-pulse-spend.ts).
     if (spendHold === undefined) spendHold = await livingSpendHold({ storage, config }, ownerGaii, configKey(loc), String(cfg.title || 'Living document'), cfg);
     if (spendHold) {
-      await addLedger(storage, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
+      await addLedger(deps, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
       continue;
     }
     try {
@@ -607,21 +615,22 @@ export async function pulseInstanceServer(
       // The node's pulse writes the owner's living document with nobody else asking.
       const r = await completeForOwner(storage, config, ownerGaii, { prompt, systemPrompt: DERIVE_SYSTEM, appId: 'living', caller: OWNER_CALLER.caller, besideRunning: true });
       await account.mustBeThere();
-      costUsd += r.usage.costUsd || 0;
+      progress.costUsd += r.usage.costUsd || 0;
       const md = (r.content || '').trim();
       const der = { slot, markdown: md, derivedFrom: active.map(s => s.id), producedAt: new Date().toISOString(), producedBy: 'pulse', pending: gated };
       // The completion above already minted an observed record (the node watched the model
       // produce these bytes), so it is CARRIED rather than re-derived. `gated` parks the text for
       // a human to approve — and approving is not yet reading the substance, so the record keeps
       // humanInvolvement 'none' until somebody actually reviews it.
-      await upsert(storage, ownerGaii, gated ? pendingKey(loc, slot) : slotKey(loc, slot), der, r.provenance?.id);
-      if (!gated) await appendHistory(storage, ownerGaii, loc, slot, { markdown: md, producedAt: der.producedAt, producedBy: 'pulse', derivedFrom: der.derivedFrom });
-      await addLedger(storage, ownerGaii, loc, { event: gated ? 'pending' : 'slot-derived', slot, sources: active.length });
+      await upsert(deps, ownerGaii, gated ? pendingKey(loc, slot) : slotKey(loc, slot), der, r.provenance?.id);
+      if (!gated) await appendHistory(deps, ownerGaii, loc, slot, { markdown: md, producedAt: der.producedAt, producedBy: 'pulse', derivedFrom: der.derivedFrom });
+      await addLedger(deps, ownerGaii, loc, { event: gated ? 'pending' : 'slot-derived', slot, sources: active.length });
       rendered.push(`## ${sec.section}\n\n${md}`);
-      derived++;
+      progress.derived++;
     } catch (e) {
+      if (e instanceof PulseQuotaStop) throw e;
       await account.mustBeThere();
-      await addLedger(storage, ownerGaii, loc, { event: 'derive-failed', slot, error: String((e as Error).message || e) });
+      await addLedger(deps, ownerGaii, loc, { event: 'derive-failed', slot, error: String((e as Error).message || e) });
       if (e instanceof AiCompletionError && (e.code === 'NO_OPENROUTER_KEY' || e.code === 'NO_API_KEY')) break;  // no key → stop this instance
     }
   }
@@ -630,10 +639,6 @@ export async function pulseInstanceServer(
   const pulses = (Number(((cfg.status as Record<string, unknown>) || {}).pulses) || 0) + 1;
   const stopReason = await evaluateStop(storage, config, ownerGaii, charter as Record<string, unknown>, rendered.join('\n\n'), pulses);
   await account.mustBeThere();
-  // Written on the config as it is stored now, on its version: the owner may have paused it, edited its
-  // sections or published over it while the sections were derived, and the pulse changes only its
-  // status. Written from the copy read at scan time, the config took back the pause, so the document
-  // went on pulsing and spending the owner's AI (F-3d0a615899). A config deleted meanwhile stays deleted.
   const nextStatusOf = (status: Record<string, unknown>): Record<string, unknown> => {
     const next: Record<string, unknown> = {
       ...status,
@@ -641,32 +646,24 @@ export async function pulseInstanceServer(
       pulses: (Number(status.pulses) || 0) + 1,
       last_pulse: new Date().toISOString(),
       health: stopReason || status.health === 'retired' ? 'retired' : 'green',
-      cost: Number(((Number(status.cost) || 0) + costUsd).toFixed(4)),
+      cost: Number(((Number(status.cost) || 0) + progress.costUsd).toFixed(4)),
     };
     if (stopReason) next.retired_reason = stopReason;
     // The question the sections wait on, for the writer and the page to read; gone once the AI may run.
     if (spendHold?.requestId) next.ai_spend_request = spendHold.requestId;
     else if (spendHold === null) delete next.ai_spend_request;
+    // A pulse that fit ends an earlier stop on the holder's limits.
+    delete next.quota_exceeded;
     return next;
   };
-  let before: unknown = cfg;
-  let nextCfg = null as Record<string, unknown> | null;
-  await updateMemoryRecord(storage, ownerGaii, configKey(loc), (rec) => {
-    const cur = rec?.value;
-    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return UNCHANGED;
-    const stored = cur as Record<string, unknown>;
-    before = stored;
-    nextCfg = { ...stored, status: nextStatusOf((stored.status as Record<string, unknown>) || {}) };
-    return { value: nextCfg };
-  });
-  if (nextCfg) await keepDecisionOverNodeWrite({ storage, config }, [{ subject: { kind: 'memory', owner: ownerGaii, key: configKey(loc) }, before, after: nextCfg, own: ['status'] }]);
-  await addLedger(storage, ownerGaii, loc, { event: 'pulse', slots: derived, costUsd: Number(costUsd.toFixed(4)) });
+  await writeStatus(deps, ownerGaii, loc, cfg, nextStatusOf);
+  await addLedger(deps, ownerGaii, loc, { event: 'pulse', slots: progress.derived, costUsd: Number(progress.costUsd.toFixed(4)) });
   await trimLedger(storage, ownerGaii, loc);
   if (stopReason) {
-    await addLedger(storage, ownerGaii, loc, { event: 'retired', reason: stopReason });
+    await addLedger(deps, ownerGaii, loc, { event: 'retired', reason: stopReason });
     await notifyStop(services, storage, ownerGaii, String(cfg.title || 'Living document'), stopReason);
   }
-  return { derived, costUsd, retired: !!stopReason };
+  return { ...progress, retired: !!stopReason };
 }
 
 /** Evaluate the charter's stop conditions after a pulse. Returns a reason string if the document
