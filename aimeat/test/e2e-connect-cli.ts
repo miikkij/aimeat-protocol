@@ -32,6 +32,8 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-cli.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-connect-cli
  * @version-history
+ *   2026-12-27 — `aimeat config` shows no part of the admin password. The case asserted the old mask, which
+ *     printed its first and last two characters: what the security review closed (F-71bbe41e9b).
  *   2026-12-26 — The client sandbox sets LOCALAPPDATA too: on a machine with Claude Desktop installed as a
  *     package the claude-desktop case wrote the real Desktop config and found no file in the sandbox.
  *   2026-12-22 — `skill install` and the second device approval sign the owner in again: under coverage
@@ -786,7 +788,7 @@ await test('aimeat config prints the settings and MASKS the admin password', asy
   exited(r, 0);
   said(r, 'AIMEAT Node Configuration');
   said(r, 'AIMEAT_ADMIN_PASSWORD');
-  said(r, 'te*********pw');
+  assert(/AIMEAT_ADMIN_PASSWORD[^\n]*\n[^\n]*\n\s*Value: \*{4}\s*\n/.test(r.stdout), `no part of the password is shown: ${r.stdout.slice(0, 1500)}`);
   assert(!r.stdout.includes('test-admin-pw'),
     'the display surface printed the admin password in the clear');
 });
