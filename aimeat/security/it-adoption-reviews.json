@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:e904b732c6c34302ab0a8a52"
+      "digest": "sha256:04234d438c7d9133c51b7784"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-26",
@@ -175,7 +175,7 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:dc675fdcbaf47fd3deb9aca6"
+      "digest": "sha256:583f307d951eb59e099e9431"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-26",
@@ -199,7 +199,7 @@
         "aimeat/src/config/runtime.ts",
         "aimeat/src/services/sign-in-policy.ts"
       ],
-      "digest": "sha256:7a05539461228ababbdd60ef"
+      "digest": "sha256:1f2f459abc2116aeb3861d2d"
     },
     "10-logging-monitoring.md": {
       "reviewedOn": "2026-12-26",
@@ -466,7 +466,7 @@
       "aimeat/src/services/federation/network/roles-organism.ts": "ae9068e006ada11a",
       "aimeat/src/services/federation/network/store.ts": "c766476b4e821c45",
       "aimeat/src/services/federation/home-attestation.ts": "b8bed2d552463a18",
-      "aimeat/src/services/external-login.ts": "4f71d0808941a7ee",
+      "aimeat/src/services/external-login.ts": "002f36ed02970730",
       "aimeat/src/services/oidc-providers.ts": "edeb36484413fd7c",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
       "aimeat/src/routes/saml-login.ts": "6f835862608310d8",
@@ -575,7 +575,7 @@
     },
     "09-hardening-guide.md": {
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
-      "aimeat/src/utils/env-validator.ts": "29dd1b5f5d4b423e",
+      "aimeat/src/utils/env-validator.ts": "a947f3b47fb60f61",
       "aimeat/src/config/runtime.ts": "3c81c95df67b94a7",
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108"
     },

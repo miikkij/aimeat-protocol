@@ -34,7 +34,7 @@ import { bindDelegationApp, delegationView, noteDeclined, readDelegationApp } fr
 import { delegationCallerDecision, publisherRefusal } from '../../src/services/connections/delegation-caller.js';
 import { appFilesWriteAsk, keepExtensionFilesWriteOnce } from '../../src/services/extension/files-write-keep.js';
 import { heldForRequest, HOLDER_CHANGE_KEY, type CortexHolderChange } from '../../src/services/cortex/holder-change.js';
-import { applyCortexHolder } from '../../src/services/publish-requests/apply-cortex-holder.js';
+import { applyCortexHolder } from '../../src/services/publish-requests/internal/apply-cortex-holder.js';
 import { readNotificationSettings, updateNotificationSettings } from '../../src/services/notifications/settings.js';
 import { moveApp } from '../../src/services/app/transfer/service.js';
 import { renameAppInItsPermissions } from '../../src/services/app-rename/kept-permissions.js';

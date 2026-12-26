@@ -279,7 +279,7 @@
         "aimeat/src/tool-catalog/definitions/connections.ts",
         "aimeat/src/services/connections/providers.ts"
       ],
-      "digest": "sha256:22d311585209f77bcff367da"
+      "digest": "sha256:ee4f214e66a282d7a1cf6cfa"
     },
     "node:aimeat-app-workstation": {
       "reviewedOn": "2026-12-24",
@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:1ff221b07f073dcf0ab633ea",
+      "digest": "sha256:eb26ecc31e3204c79dd7a944",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -624,7 +624,7 @@
         "aimeat/src/services/mcp-client/invoke.ts",
         "aimeat/src/mcp/mcp-proxy.ts"
       ],
-      "digest": "sha256:d1ec9cfa5d7a8d7a640db7d1"
+      "digest": "sha256:5c783218075ff500cbca525a"
     },
     "node:aimeat-workflow-decisions": {
       "reviewedOn": "2026-12-26",
@@ -791,7 +791,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:5c03047dbf9290b5ff3f262a",
+      "digest": "sha256:f1d381be7c28ce9f62467335",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -910,7 +910,7 @@
       "aimeat/src/services/ai/completion.ts": "a2432ea5d874b678"
     },
     "node:aimeat-mail-to-data": {
-      "aimeat/src/tool-catalog/definitions/connections.ts": "0573ac9851ab9751",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",
       "aimeat/src/services/connections/providers.ts": "24db0bdce0fe0444"
     },
     "node:aimeat-app-workstation": {
@@ -1153,7 +1153,7 @@
     },
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "80ede5f017bfdb8b",
-      "aimeat/src/routes/memory/key.ts": "13ce67b7f9570831",
+      "aimeat/src/routes/memory/key.ts": "e3a64c4aac2fecd5",
       "aimeat/src/services/memory/bin.ts": "805b4f6e1c960cc7",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
@@ -1165,9 +1165,9 @@
     },
     "node:aimeat-mcp-servers": {
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "ee283e89c6d45c4d",
-      "aimeat/src/services/mcp-client/grants.ts": "ed1adf575f7d2caf",
+      "aimeat/src/services/mcp-client/grants.ts": "19785788e55a24d6",
       "aimeat/src/services/mcp-client/registry.ts": "4fbe0477dab87316",
-      "aimeat/src/services/mcp-client/invoke.ts": "c9b03c59cbb00989",
+      "aimeat/src/services/mcp-client/invoke.ts": "c1feb0e6aebe4d61",
       "aimeat/src/mcp/mcp-proxy.ts": "fc273cacf4386193"
     },
     "node:aimeat-workflow-decisions": {

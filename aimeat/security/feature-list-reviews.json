@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:73b3063c308887cfc0540306"
+      "digest": "sha256:c26b392bd56cd79f8820ed5e"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-26",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:ec89eb4a169c11e548aee305"
+      "digest": "sha256:7f408c5edc633ef8525bc76a"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-26",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:c342d34126e9c6423b623f6c"
+      "digest": "sha256:d6a091d769002782d558f4ec"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-26",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:c044e871fa0c156c909c2123"
+      "digest": "sha256:9bf168e8c27d4a082d4f6a5e"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-26",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:beab4c91364136bd02b93cd3"
+      "digest": "sha256:344e8668e4051b20d2081244"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-26",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:9541b6f45a1583c85b7a8841"
+      "digest": "sha256:9455069d8f351e43ad5c5a06"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-26",
@@ -854,7 +854,7 @@
       "aimeat/src/services/mcp-client/cleanup.ts": "52c2d6026df2de23",
       "aimeat/src/services/mcp-client/credential.ts": "f34e198b7fc82481",
       "aimeat/src/services/mcp-client/gateway-view.ts": "7364028c4cdcf359",
-      "aimeat/src/services/mcp-client/grants.ts": "365fba9bb2ce27c6",
+      "aimeat/src/services/mcp-client/grants.ts": "19785788e55a24d6",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
       "aimeat/src/services/mcp-client/internal/call-digest.ts": "6f9113de98a442b1",
       "aimeat/src/services/mcp-client/internal/capability-use-setting.ts": "3e2e3eba0bc04e5e",
@@ -862,7 +862,7 @@
       "aimeat/src/services/mcp-client/internal/registry-only.ts": "5ab14ecc960450d5",
       "aimeat/src/services/mcp-client/internal/stdio-policy.ts": "d59c97ad11e3c770",
       "aimeat/src/services/mcp-client/internal/upstream-error.ts": "40082f5664fa2d42",
-      "aimeat/src/services/mcp-client/invoke.ts": "c9b03c59cbb00989",
+      "aimeat/src/services/mcp-client/invoke.ts": "c1feb0e6aebe4d61",
       "aimeat/src/services/mcp-client/oauth.ts": "2823ca6dbc005746",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "42c6e9f5df9c083c",
       "aimeat/src/services/mcp-client/registry-settings.ts": "0cbd059e282fbcaf",
@@ -1143,7 +1143,7 @@
       "aimeat/src/services/app/fork-gate.ts": "3a377319ef125215",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/app/lineage.ts": "36d8cf9138f5e065",
-      "aimeat/src/services/app/publish-gate.ts": "a8a142184d7ecccf",
+      "aimeat/src/services/app/publish-gate.ts": "e4c0697e676011c5",
       "aimeat/src/services/app/read-gate.ts": "2526bb834bb320a3",
       "aimeat/src/services/app/members.ts": "bc82510213d120bc",
       "aimeat/src/services/app/roadmap.ts": "c9cdc11c71b88343",
@@ -1248,7 +1248,7 @@
       "aimeat/src/services/notifications/push-send.ts": "037686397c11088d",
       "aimeat/src/services/notifications/recipient-words.ts": "be5e735aefd98343",
       "aimeat/src/services/notifications/retention.ts": "20388a33e06b95a2",
-      "aimeat/src/services/notifications/settings.ts": "2322cdc375dfd91c",
+      "aimeat/src/services/notifications/settings.ts": "e7c2b9cc7e9a1f62",
       "aimeat/src/services/notifications/sign-out-devices.ts": "71a41d0ad312405b",
       "aimeat/src/services/notifications/sweeps.ts": "b6e674d6d473c2db",
       "aimeat/src/services/notifications/templates.ts": "8d329af5a9a412d2",
