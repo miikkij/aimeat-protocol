@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-26 -- Add e2e-cortex-memory-ceilings.ts: a cortex activation and a redeploy answer to the memory limits, 413 QUOTA_EXCEEDED (security review portion 71, Q3; U5 decision 17).
  *   2026-12-26 -- Add e2e-offers-record-version.ts: the offers document is written on the version its writer read, on REST and in the CLI handler (security review U7, decision 5, F-2052f2dd7e).
  *   2026-12-26 -- Add e2e-realtime-anonymous-upgrade-count.ts: a realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74, F-6deb2f4833).
  *   2026-12-26 -- Add e2e-cli-dispatch-route-decides.ts: the CLI dispatch handlers leave the storage key and the company fields to the route.
@@ -3004,6 +3005,8 @@ const ALL_SUITES = [
     // those (secaudit2026oct22).
     'test/e2e-cortex-board-ownership.ts',
     'test/e2e-cortex-parts-visibility.ts',
+    // A cortex activation and a redeploy answer to the memory limits (security review portion 71, Q3).
+    'test/e2e-cortex-memory-ceilings.ts',
     'test/openrouter.ts',
     // The audio/speech served libs and their sample files — also registered nowhere until now.
     'test/e2e-audio-speech.ts',

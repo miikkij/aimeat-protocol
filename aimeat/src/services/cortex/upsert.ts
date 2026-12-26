@@ -11,6 +11,9 @@
  *   redeployOneAtATime · redeployCortex
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-26 — A re-activation refused after step 0 asked (ActivationRefusedError: the memory room or a board
+ *     another request took meanwhile) leaves the record inactive and answers the refusal, as a lock limit does.
+ *     Step 0 asks the memory limits through activationRefusal (security review portion 71, Q3; U5 decision 17).
  *   2026-12-26 — Only the lib files the manifest declares are stored, with a warning naming the others
  *     (dropUndeclaredLibs; F-77c7bfbc48, decision 13). The update branch runs one redeploy of a name at a
  *     time (redeployOneAtATime: serialByKey and a held lease) on the record read under it, so two at once
@@ -97,7 +100,7 @@ import {
 } from './lifecycle.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { waitForHeldLease, releaseHeldLease } from '../process-lease.js';
-import { activateExtension, activationRefusal, deactivateExtension, schemaLocksOf, type ActivationLocks } from './activation.js';
+import { ActivationRefusedError, activateExtension, activationRefusal, deactivateExtension, schemaLocksOf, type ActivationLocks } from './activation.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
@@ -455,7 +458,7 @@ async function redeployCortex(
     try {
       artifacts = await activateExtension(reinitBase, config, storage, { ...caller, accounts: forActivation }, false, locks);
     } catch (err) {
-      if (!(err instanceof SchemaLockLimitError) && !(err instanceof AccountGoneError)) throw err;
+      if (!(err instanceof SchemaLockLimitError) && !(err instanceof ActivationRefusedError) && !(err instanceof AccountGoneError)) throw err;
       // Another request took the room since step 0 asked, or the account of the caller or the installer was
       // removed. The old activation is gone, so the record says inactive and activating it is what remains.
       // With the installer gone the record went too, and this answers ACCOUNT_GONE without a write.

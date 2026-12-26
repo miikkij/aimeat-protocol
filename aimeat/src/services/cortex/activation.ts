@@ -6,6 +6,11 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — The ontologies, prompts and seed-data an activation writes answer to the memory limits of
+ *     the principal they are stored under, for the whole set before the first write (activationMemoryCeilings,
+ *     services/memory/ceilings.ts), and a refusal is 413 QUOTA_EXCEEDED; activateExtension takes the room for
+ *     them (services/quota/room.ts) and throws a refusal with its status and code (ActivationRefusedError).
+ *     A redeploy asks the same through activationRefusal (security review portion 71, Q3; U5 decision 17).
  *   2026-12-26 — The size of the schema locks is asked with their number (services/place/lock-room.ts;
  *     security review portion 72, F-8b85baf2ef).
  *   2026-12-26 — A deactivation leaves the lock on an organism's keys when neither its setter nor the
@@ -73,13 +78,15 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, CortexExtensionRecord, CortexActivationArtifacts } from '../../storage/interface.js';
+import type { Storage, CortexExtensionRecord, CortexActivationArtifacts, MemoryRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { accountsNow, type AccountsNow } from '../account/late-write.js';
 import { idStemOf } from '../component/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
-import { keptPartsHolders, partsArePrivate, partsPlace, storeSeed } from './parts.js';
+import { keptPartsHolders, partsArePrivate, partsPlace, seedUntouched, storeSeed, type PartsPlace } from './parts.js';
+import { memoryCeilings, type CeilingResult, type PlannedWrite } from '../memory/ceilings.js';
+import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { accountPrincipals } from '../db/owner-identity.js';
 import { keepsPlaceLock, schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
@@ -160,6 +167,11 @@ export async function activationRefusal(
 
   const boardRefusal = await foreignBoardRefusal(ext, storage, gaii);
   if (boardRefusal) return boardRefusal;
+
+  // The memory the activation writes, asked of the principal it is stored under.
+  const memory = await activationMemoryCeilings(ext, config, storage, memoryHolder(ext, gaii, config.nodeId));
+  if (!memory.ok) return memoryRefusal(memory.refusal);
+
   // Every board of a private cortex opens private, so none counts against the ceiling (parts.ts).
   if (partsArePrivate(ext)) return null;
 
@@ -173,6 +185,96 @@ export async function activationRefusal(
   }
   if (wanted === 0) return null;
   return publicBoardCeiling({ storage, config }, { gaii, roles: isOperator ? ['operator'] : [] }, 'public', wanted, leaving);
+}
+
+type Component = CortexExtensionRecord['components'][number];
+
+/** The memory record an ontology component is stored as. */
+function ontologyValue(ext: Pick<CortexExtensionRecord, 'name'>, comp: Extract<Component, { type: 'ontology' }>) {
+  // Both readings, side by side. `concepts` is byte-for-byte what it has always been, so a cortex
+  // published months ago and anything reading that field are untouched; `skos` is the same content
+  // under the names a SKOS reader knows, which is what lets an app point a cortex's vocabulary at an
+  // outside one.
+  return {
+    name: comp.name,
+    description: comp.description,
+    concepts: comp.concepts,
+    skos: cortexOntologyToSkos(comp, `${ext.name}/${comp.name}`),
+  };
+}
+
+/** The memory record a prompt component is stored as. */
+function promptValue(comp: Extract<Component, { type: 'prompt' }>) {
+  return { name: comp.name, content: comp.content, variables: comp.variables };
+}
+
+/**
+ * The principal an activation by `gaii` stores its memory parts under (parts.ts partsPlace). The resolved
+ * identity is read from `gaii` as routes/cortex/caller.ts resolves it: an agent's GAII as it is, a
+ * person's bare account name as their GHII.
+ */
+function memoryHolder(ext: Parameters<typeof partsPlace>[0], gaii: string, nodeId: string): string {
+  return partsPlace(ext, { gaii, identity: gaii.includes('@') ? gaii : `${gaii}@${nodeId}` }, nodeId).owner;
+}
+
+/**
+ * The memory limits of `holder` for every record an activation of `ext` writes there, all at once
+ * (services/memory/ceilings.ts, the ceilings every memory write answers to): the value size, the key
+ * limit and the byte quota. A later entry of one key replaces an earlier one, as the component walk
+ * does. A private seed row the person changed since is not written (parts.ts storeSeed), so it is not
+ * counted. Measures only.
+ *
+ * The activation wrote straight to storage, so a cortex grew the principal's memory past every limit,
+ * and with each redeploy again (security review portion 71, Q3).
+ */
+async function activationMemoryCeilings(
+  ext: Pick<CortexExtensionRecord, 'name' | 'components' | 'installedBy' | 'visibility' | 'partsFollowVisibility'>,
+  config: AimeatConfig, storage: Storage, holder: string,
+): Promise<CeilingResult> {
+  const byKey = new Map<string, unknown>();
+  const seeds = new Set<string>();
+  for (const comp of ext.components) {
+    if (comp.type === 'ontology') byKey.set(`__cortex__/${ext.name}/ontology/${comp.name}`, ontologyValue(ext, comp));
+    else if (comp.type === 'prompt') byKey.set(`__cortex__/${ext.name}/prompts/${comp.name}`, promptValue(comp));
+    else if (comp.type === 'seed-data') for (const entry of comp.entries) { byKey.set(entry.key, entry.value); seeds.add(entry.key); }
+  }
+  const known = new Map<string, MemoryRecord | null>();
+  const planned: PlannedWrite[] = [];
+  const isPrivate = partsArePrivate(ext);
+  for (const [key, value] of byKey) {
+    const row = await storage.getMemory(holder, key);
+    known.set(key, row);
+    if (isPrivate && seeds.has(key) && row && !seedUntouched(row, ext.name)) continue;
+    planned.push({ key, value });
+  }
+  if (planned.length === 0) return { ok: true, measured: { usedBytes: 0, addedBytes: 0 } };
+  return memoryCeilings({ storage, config }, holder, planned, known);
+}
+
+/** The refusal of an activation whose memory does not fit, with the ceiling's own status and code. */
+function memoryRefusal(refusal: { status: number; code: string; message: string }): BoardWriteRefusal {
+  return {
+    ok: false, status: refusal.status, code: refusal.code,
+    message: `This cortex's ontologies, prompts and seed-data do not fit the memory limits: ${refusal.message.replace(/\.$/, '')}. `
+      + 'Nothing was written. Make them smaller, or free memory first.',
+  };
+}
+
+/**
+ * An activation refused before its first write, with the refusal's status and code. A caller that does
+ * not catch it answers with the refusal: the global error handler (middleware/fallback-handlers.ts) and
+ * the MCP tools read `status` and `answerCode`.
+ */
+export class ActivationRefusedError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly answerCode: string;
+  constructor(readonly refusal: { status: number; code: string; message: string }) {
+    super(refusal.message);
+    this.name = 'ActivationRefusedError';
+    this.status = refusal.status;
+    this.code = this.answerCode = refusal.code;
+  }
 }
 
 /**
@@ -376,9 +478,34 @@ export async function activateExtension(
   //
   // Asked once, for ALL the new public boards together (activationRefusal says why).
   const ceiling = await activationRefusal(ext, config, storage, gaii, isOperator, undefined, locks);
-  if (ceiling) throw new Error(ceiling.message);
-  await storeActivationLocks(ext, config, storage, gaii, locks, now, account);
+  if (ceiling) throw new ActivationRefusedError(ceiling);
+  // The room for the memory records, taken before the first write and held until the last one, so two
+  // activations of one holder at the same moment do not each take the last room (services/quota/room.ts).
+  const memory = await activationMemoryCeilings(ext, config, storage, place.owner);
+  if (!memory.ok) throw new ActivationRefusedError(memoryRefusal(memory.refusal));
+  const room = await reserveRoom({ storage, config }, memoryRoom({ storage, config }, place.owner, memory.measured.addedBytes));
+  if (!room.ok) throw new ActivationRefusedError(memoryRefusal({ status: 413, code: 'QUOTA_EXCEEDED', message: room.reason }));
+  try {
+    await storeActivationLocks(ext, config, storage, gaii, locks, now, account);
+    await writeComponents(ext, config, storage, actor, isOperator, { account, artifacts, place, now });
+  } finally {
+    await room.release();
+  }
 
+  // Whoever tears this activation down (the person after their agent, an agent after its person, an
+  // operator after the owner) deletes the actions where they were published, so that is recorded.
+  if (artifacts.actionIds.length > 0) artifacts.actionProvider = place.provider;
+
+  return artifacts;
+}
+
+/** The component walk of activateExtension, after the locks are stored; it fills `at.artifacts`. */
+async function writeComponents(
+  ext: CortexExtensionRecord, config: AimeatConfig, storage: Storage, actor: CortexActor, isOperator: boolean,
+  at: { account: AccountsNow; artifacts: CortexActivationArtifacts; place: PartsPlace; now: string },
+): Promise<void> {
+  const { gaii } = actor;
+  const { account, artifacts, place, now } = at;
   for (const comp of ext.components) {
     switch (comp.type) {
       // 1. schema: stored above, before the first other write
@@ -395,16 +522,8 @@ export async function activateExtension(
         await storage.setMemory({
           key: ontKey,
           ownerGaii: place.owner,
-          // Both readings, side by side. `concepts` is byte-for-byte what it has always been, so a
-          // cortex published months ago and anything reading that field are untouched; `skos` is
-          // the same content under the names a SKOS reader knows, which is what lets an app point
-          // a cortex's vocabulary at an outside one.
-          value: {
-            name: comp.name,
-            description: comp.description,
-            concepts: comp.concepts,
-            skos: cortexOntologyToSkos(comp, `${ext.name}/${comp.name}`),
-          },
+          // The value activationMemoryCeilings measured.
+          value: ontologyValue(ext, comp),
           visibility: place.level,
           tags: ['cortex', 'ontology', ext.name],
           ttlHours: null,
@@ -424,7 +543,7 @@ export async function activateExtension(
         await storage.setMemory({
           key: promptKey,
           ownerGaii: place.owner,
-          value: { name: comp.name, content: comp.content, variables: comp.variables },
+          value: promptValue(comp),
           visibility: place.level,
           tags: ['cortex', 'prompt', ext.name],
           ttlHours: null,
@@ -550,12 +669,6 @@ export async function activateExtension(
       }
     }
   }
-
-  // Whoever tears this activation down (the person after their agent, an agent after its person, an
-  // operator after the owner) deletes the actions where they were published, so that is recorded.
-  if (artifacts.actionIds.length > 0) artifacts.actionProvider = place.provider;
-
-  return artifacts;
 }
 
 // ── Deactivation Logic ──
