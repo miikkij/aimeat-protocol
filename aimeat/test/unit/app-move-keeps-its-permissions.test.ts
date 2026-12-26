@@ -37,7 +37,7 @@ import { heldForRequest, HOLDER_CHANGE_KEY, type CortexHolderChange } from '../.
 import { applyCortexHolder } from '../../src/services/publish-requests/apply-cortex-holder.js';
 import { readNotificationSettings, updateNotificationSettings } from '../../src/services/notifications/settings.js';
 import { moveApp } from '../../src/services/app/transfer/service.js';
-import { renameAppInItsPermissions } from '../../src/services/app/transfer/kept-permissions.js';
+import { renameAppInItsPermissions } from '../../src/services/app-rename/kept-permissions.js';
 
 const NODE = 'unit-node';
 const at = new Date().toISOString();

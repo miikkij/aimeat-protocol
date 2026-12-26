@@ -66,7 +66,7 @@ import { fileAsk, accountGhii } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState } from '../publish-requests/store.js';
 import { askerKind } from '../approval-standard.js';
 import { emitChange } from '../event-bus.js';
-import { equalAppId } from '../app/record-keys.js';
+import { equalAppId } from '../../utils/app-name-match.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { logger } from '../../utils/logger.js';

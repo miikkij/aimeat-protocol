@@ -41,6 +41,7 @@
  *   cd aimeat && pnpm check:identity-shortening          # the gate
  *   cd aimeat && pnpm check:identity-shortening --list   # every finding, allowed or not
  * @version-history
+ *   2026-12-26 — Seven ALLOWED entries gone: those files read a typed name through one shared helper now (security review portion 76).
  *   v1.0.0 — 2026-09-26 — Initial (secaudit 2026-09, F-1 as a class).
  *   v1.0.1 — 2026-10-25 — ALLOWED: component-address.ts takes a version pin off an extension name (secaudit2026oct22).
  *   v1.0.2 — 2026-11-01 — ALLOWED: parties/contract.ts parses a party identity (plan doc-mvwxcas3dom3, D2).
@@ -329,21 +330,12 @@ export const ALLOWED: Record<string, Record<string, string>> = {
 
   // ── A typed or stored name whose node is checked, or handed on with it ──
   'src/routes/ghii/register-login.ts': {
-    "username.substring(0, atIdx) ← username.indexOf('@')": 'A name typed at registration: a node after the \'@\' other than this one is refused on the next line, so the name before it is always this node\'s.',
     "display_name.split('@')[0]": 'A display name typed at registration: an old front end sent the GHII there, and the text before its \'@\' is the name the person chose. Nothing is looked up by it.',
   },
   'src/routes/ghii/web-verify.ts': {
-    "username.substring(0, atIdx) ← username.indexOf('@')": 'A name typed at registration: a node after the \'@\' other than this one is refused on the next line, so the name before it is always this node\'s.',
     "display_name.split('@')[0]": 'A display name typed at registration: an old front end sent the GHII there, and the text before its \'@\' is the name the person chose. Nothing is looked up by it.',
   },
-  'src/routes/ghii/attach-email.ts': {
-    "loginName.substring(0, atIdx) ← loginName.indexOf('@')": 'A typed login name: a node after the \'@\' other than this one is refused on the next line, so the name before it is always this node\'s.',
-  },
-  'src/services/invitations.ts': {
-    "name.substring(0, atIdx) ← name.indexOf('@')": 'A typed invitee name: a node after the \'@\' other than this one returns null first, so the name before it is always this node\'s.',
-  },
   'src/services/external-login.ts': {
-    "username.substring(0, atIdx) ← username.indexOf('@')": 'Normalizes a typed username and hands another node\'s suffix back as `remoteNode`, so the caller sees that the name is not this node\'s.',
     "email?.split('@')[0]": 'Suggests a name for a NEW account from its email\'s local part; the name is then validated and made unique, and never looks up an existing account.',
   },
   'src/utils/login-identifier.ts': {
@@ -382,12 +374,6 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   },
 
   // ── A name a person types for a new account ──
-  'src/routes/invite-accept.ts': {
-    "username.split('@')[0]": 'The name a person types for the account they are creating; an email-shaped entry is cut to its local part and then validated and checked for uniqueness like any new name.',
-  },
-  'src/routes/organisms/workspace-access.ts': {
-    "uname.split('@')[0]": 'The name a person types for the account they are creating from an email invitation; it is then validated and checked for uniqueness like any new name.',
-  },
 
   // ── The identity is used whole ──
   'src/services/exchange/contract-end.ts': {

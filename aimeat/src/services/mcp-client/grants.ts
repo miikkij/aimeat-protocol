@@ -353,7 +353,7 @@ export function removeMcpGrantsForAccount(storage: Storage, ghii: string): Promi
 /**
  * An app moved to another owner with the grants people gave it: every account's grant for it names it by
  * its new reference, so what an owner lets it do on a server stays the same
- * (services/app/transfer/kept-permissions.ts). `fromRef` and `toRef` are `publisher/file`; `remaining` is the
+ * (services/app-rename/kept-permissions.ts). `fromRef` and `toRef` are `publisher/file`; `remaining` is the
  * former owner's other files. A grant that names one of those too, by the loose comparison of namesApp,
  * stays for it and is copied. The grant with the app's exact name goes first and wins; run again, the
  * records end the same.

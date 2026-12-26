@@ -1,10 +1,10 @@
 /**
- * @file src/services/app/transfer/kept-permissions.ts
+ * @file src/services/app-rename/kept-permissions.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The records that say what an app may do for a person and name it as `owner/filename`,
  *   put under its new name when it moves with the grants people gave it: an organism's app given to
- *   another member (steps.ts, `keepGrants`).
+ *   another member (services/app/transfer/steps.ts, `keepGrants`).
  *
  *   WHY. The app's token carries its new name from the move on. A record under the former one decided
  *   nothing: a grant that narrowed the app on a remote MCP server left the open `*` grant beside it to
@@ -19,23 +19,29 @@
  *     - each person's choice for its notifications (notifications/settings.ts)
  *     - the list of the apps that store files without storage:write (extension/files-write-keep.ts)
  *   The AI settings follow every move (services/app/ai-settings-names.ts), and so does the hold of an app
- *   that waits for its owner's answer about a library's new holder (cortex/holder-change.ts). The grants
- *   themselves are storage's moveAppGrantsForApp.
+ *   that waits for its owner's answer about a library's new holder (renameAppInItsHolds, cortex/holder-change.ts).
+ *   The grants themselves are storage's moveAppGrantsForApp.
+ *
+ *   ITS OWN FOLDER, because it uses many services and none of them uses it: a list inside services/app would
+ *   tie that folder to each of them in both directions (check:service-folder-pairs).
  *
  *   An app that moves without its grants takes none of these: people give the new owner's app theirs
  *   again. Run a second time, also after a run that stopped halfway, the records end the same.
- * @structure AppRename · renameAppInItsPermissions(storage, move)
+ * @structure AppRename · renameAppInItsPermissions(storage, move) · renameAppInItsHolds(storage, config, fromRef, toRef)
  * @usage if (keepGrants) await renameAppInItsPermissions(storage, { nodeId, fromRef, toRef, remaining });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — Moved from services/app/transfer/; renameAppInItsHolds added, so the move imports one folder.
  *   v1.1.0 — 2026-12-26 — The kept file writes, and a channel permission that names the app in full.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 76).
  */
-import type { Storage } from '../../../storage/interface.js';
-import { renameAppInMcpGrants } from '../../mcp-client/grants.js';
-import { renameAppInRequestRecords } from '../../publish-requests/records.js';
-import { renameAppInDelegations } from '../../connections/delegation-binding.js';
-import { renameAppInNotificationSettings } from '../../notifications/settings.js';
-import { renameAppInFilesWriteKeep } from '../../extension/files-write-keep.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { renameAppInMcpGrants } from '../mcp-client/grants.js';
+import { renameAppInRequestRecords } from '../publish-requests/records.js';
+import { renameAppInDelegations } from '../connections/delegation-binding.js';
+import { renameAppInNotificationSettings } from '../notifications/settings.js';
+import { renameAppInFilesWriteKeep } from '../extension/files-write-keep.js';
+import { moveAppInHolderChanges } from '../cortex/holder-change.js';
 
 export interface AppRename {
   nodeId: string;
@@ -53,4 +59,9 @@ export async function renameAppInItsPermissions(storage: Storage, move: AppRenam
   await renameAppInDelegations(storage, nodeId, fromRef, toRef, move.remaining);
   await renameAppInNotificationSettings(storage, fromRef, toRef);
   await renameAppInFilesWriteKeep(storage, nodeId, fromRef, toRef);
+}
+
+/** Where the app waits for its owner's answer about a library's new holder, it waits under its new name: with or without the grants. */
+export async function renameAppInItsHolds(storage: Storage, config: AimeatConfig, fromRef: string, toRef: string): Promise<void> {
+  await moveAppInHolderChanges(storage, config, fromRef, toRef);
 }

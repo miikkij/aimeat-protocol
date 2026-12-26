@@ -38,7 +38,7 @@ import { currentNodeId, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { moveServicePrefixOnce, serviceRecords, type FromOwnNamespace, type ServiceRecords } from '../service-records.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
-import { equalAppId } from '../app/record-keys.js';
+import { equalAppId } from '../../utils/app-name-match.js';
 
 /** What every request record's key starts with; the rest is the request id. */
 export const PUBLISH_REQUEST_PREFIX = 'publish.requests.';
@@ -91,7 +91,7 @@ export async function writeRequestRecord(storage: Storage, ownerGhii: string, id
 /**
  * An app moved to another owner with the grants people gave it: the requests it filed, in every
  * account, name it by its new reference, so it reads them and its next change joins the waiting one
- * (services/app/transfer/kept-permissions.ts). `requested_by.principal` holds no owner and stays.
+ * (services/app-rename/kept-permissions.ts). `requested_by.principal` holds no owner and stays.
  */
 export async function renameAppInRequestRecords(storage: Storage, fromRef: string, toRef: string): Promise<void> {
   const filename = fromRef.slice(fromRef.indexOf('/') + 1);

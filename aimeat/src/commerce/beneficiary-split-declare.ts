@@ -88,7 +88,6 @@ export function describeSplit(s: BeneficiarySplit): string {
     + (s.dynamic ? ', plus any the sale itself names' : '') + '.';
 }
 
-const NONE: ReadonlySet<string> = new Set();
 const PAYEE_FORM = 'the account name in small letters, @ and the node id, for example alice@aimeat-fi-001. An e-mail address and an agent\'s name cannot be paid.';
 
 /**
@@ -101,7 +100,7 @@ function isPayee(ghii: unknown, stored: ReadonlySet<string>): ghii is string {
 }
 
 /** Parse and validate the role rows. A chain that promises more than exists is refused outright. */
-export function parseRoles(raw: unknown, stored: ReadonlySet<string> = NONE): { rows: BeneficiaryRole[] } | { bad: string } {
+export function parseRoles(raw: unknown, stored: ReadonlySet<string> = new Set()): { rows: BeneficiaryRole[] } | { bad: string } {
   if (raw === undefined || raw === null) return { rows: [] };
   if (!Array.isArray(raw)) return { bad: '`roles` must be an array' };
   if (raw.length > BENEFICIARIES_MAX) return { bad: `At most ${BENEFICIARIES_MAX} roles per split` };
@@ -133,7 +132,7 @@ export function parseRoles(raw: unknown, stored: ReadonlySet<string> = NONE): { 
 }
 
 /** Parse and validate the beneficiary rows off a request body. Rejects rather than silently dropping. */
-export function parseBeneficiaries(raw: unknown, stored: ReadonlySet<string> = NONE): { rows: BeneficiaryShare[] } | { bad: string } {
+export function parseBeneficiaries(raw: unknown, stored: ReadonlySet<string> = new Set()): { rows: BeneficiaryShare[] } | { bad: string } {
   if (raw === undefined || raw === null) return { rows: [] };
   if (!Array.isArray(raw)) return { bad: '`beneficiaries` must be an array' };
   if (raw.length > BENEFICIARIES_MAX) return { bad: `At most ${BENEFICIARIES_MAX} beneficiaries per split` };

@@ -49,7 +49,8 @@ describe('the app of a carried publish answer', () => {
   });
 
   it('USE KEPT: an answer signed before the app was recorded, and an agent\'s, are read as before', () => {
-    const { app: _app, ...before } = REQUESTER;
+    const { app, ...before } = REQUESTER;
+    expect(carried(REQUESTER)).toEqual({ kind: 'ask', requester: { ...before, app } });
     expect(carried(before)).toEqual({ kind: 'ask', requester: before });
     const agent = { principal: `claude#${ALICE}`, kind: 'agent', sub: `claude#${ALICE}` };
     expect(carried(agent)).toEqual({ kind: 'ask', requester: agent });

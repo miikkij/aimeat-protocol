@@ -46,7 +46,7 @@ import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { htmlFilenameOf, resolveAppFilename } from '../app/app-ref.js';
-import { equalAppId } from '../app/record-keys.js';
+import { equalAppId } from '../../utils/app-name-match.js';
 import { namesSignedApp } from '../ai/app-id.js';
 
 const SPEC = 'aimeat.delegation-app/v1';
@@ -128,7 +128,7 @@ export async function bindDelegationApp(
 
 /**
  * An app moved to another owner with the grants people gave it: the delegations bound to it, and the
- * ones it is kept out of, name it by its new reference (services/app/transfer/kept-permissions.ts). A
+ * ones it is kept out of, name it by its new reference (services/app-rename/kept-permissions.ts). A
  * delegation whose label names the app in full gets a binding to the new reference, and the label stays,
  * because the app's page sends it (labelledAppOf reads the binding first). A question that waits is not
  * carried over: it named the former author, so the channel owner is asked again about the app as it is

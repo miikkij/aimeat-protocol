@@ -53,7 +53,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
-import { equalAppId } from '../app/record-keys.js';
+import { equalAppId } from '../../utils/app-name-match.js';
 
 /** Under the reserved `notifications.` prefix (utils/reserved-keys.ts): a granted app cannot write it. */
 export const NOTIF_SETTINGS_KEY = 'notifications.settings';
@@ -216,7 +216,7 @@ export function updateNotificationSettings(
 
 /**
  * An app moved to another owner with the grants people gave it: what each person chose for its
- * notifications (muted, no push) is kept under its new name (services/app/transfer/kept-permissions.ts).
+ * notifications (muted, no push) is kept under its new name (services/app-rename/kept-permissions.ts).
  */
 export async function renameAppInNotificationSettings(storage: Storage, fromRef: string, toRef: string): Promise<void> {
   const filename = fromRef.slice(fromRef.indexOf('/') + 1);

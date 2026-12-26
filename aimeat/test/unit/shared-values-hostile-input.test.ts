@@ -28,6 +28,7 @@ import { setCorsList } from '../../src/services/cors-overview.js';
 import { readBodyCapped, readBodyPrefix } from '../../src/utils/read-capped.js';
 import { serveStoredFile } from '../../src/utils/http-range.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { sameJson } from '../helpers/same-json.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
@@ -74,15 +75,15 @@ describe('a field named __proto__ is a field (F-e5c247bab7, F-8424c7f6ed)', () =
   it('ATTACK: a patch with it does not pass a schema lock without the required field', async () => {
     const lock = { findApplicableSchema: async () => ({ keyPattern: 'notes.x', schemaMode: 'open', schemaJson: { type: 'object', required: ['title'], properties: { title: { type: 'string' } } } }), listAllMemory: async () => ({ items: [], total: 0 }) } as unknown as Storage;
     const merged = applyMergePatch({}, parsed('{"__proto__":{"title":"x"}}'));
-    expect(JSON.stringify(merged)).toBe('{"__proto__":{"title":"x"}}');
+    expect(sameJson(merged, parsed('{"__proto__":{"title":"x"}}'))).toBe(true);
     expect((await validateMemoryWrite('notes.x.1', merged, lock)).valid).toBe(false);
     expect((await validateMemoryWrite('notes.x.1', applyMergePatch({}, { title: 'x' }), lock)).valid).toBe(true);
   });
 
   it('a patch merges into it and removes it like any field, and never reads a member of every object', () => {
     const both = applyMergePatch(parsed('{"__proto__":{"a":1},"k":1}'), parsed('{"__proto__":{"b":2}}'));
-    expect(JSON.stringify(both)).toBe('{"__proto__":{"a":1,"b":2},"k":1}');
-    expect(JSON.stringify(applyMergePatch(both, parsed('{"__proto__":null}')))).toBe('{"k":1}');
+    expect(sameJson(both, parsed('{"__proto__":{"a":1,"b":2},"k":1}'))).toBe(true);
+    expect(sameJson(applyMergePatch(both, parsed('{"__proto__":null}')), { k: 1 })).toBe(true);
     expect(applyMergePatch({ a: { b: 1, c: 2 }, d: 1 }, { a: { b: null, e: [1] }, d: 'x' })).toEqual({ a: { c: 2, e: [1] }, d: 'x' });
     expect(({} as Record<string, unknown>).title).toBeUndefined();
   });

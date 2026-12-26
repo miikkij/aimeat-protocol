@@ -36,7 +36,7 @@ import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
 import { allowanceAppId } from '../app/scope-allowance-store.js';
-import { equalAppId } from '../app/record-keys.js';
+import { equalAppId } from '../../utils/app-name-match.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 
 /** The record under `system@<nodeId>` that lists the kept apps. */
@@ -96,7 +96,7 @@ async function firstPublishedBefore(storage: Storage, ownerGaii: string, filenam
 
 /**
  * An app moved to another owner with the grants people gave it: the step lists it under its new address,
- * so it keeps writing (services/app/transfer/kept-permissions.ts). Its versions moved with the times they
+ * so it keeps writing (services/app-rename/kept-permissions.ts). Its versions moved with the times they
  * were published at. A later app of the old address is a new app and is asked.
  */
 export async function renameAppInFilesWriteKeep(storage: Storage, nodeId: string, fromRef: string, toRef: string): Promise<void> {

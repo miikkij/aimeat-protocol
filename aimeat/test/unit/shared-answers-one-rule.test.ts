@@ -163,8 +163,8 @@ describe('a workflow check by a model and the keys the node keeps (C2)', () => {
     const given: string[] = [];
     const recs = Object.entries(store).map(([key, value]) => ({ key, value }));
     const r = await evaluateSignal({ kind: 'llm', key_glob: 'part*', ask: 'Is it done?' } as never, {
-      read: async (key) => recs.find((x) => x.key === key) ?? null,
-      listGlob: async (glob) => { const re = globToRegExp(glob); return recs.filter((x) => re.test(x.key)); },
+      read: async (key: string) => recs.find((x) => x.key === key) ?? null,
+      listGlob: async (glob: string) => { const re = globToRegExp(glob); return recs.filter((x) => re.test(x.key)); },
       vars: {}, llm: async (...a: unknown[]) => { given.push(JSON.stringify(a)); return { ok: true, reason: 'yes' }; },
     } as never);
     return { ok: r.ok, given: given.join() };

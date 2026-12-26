@@ -2,6 +2,7 @@
  * @file src/services/app/record-keys.ts
  * @description Collision-free app record identities and verified legacy migration.
  * @version-history
+ *   2026-12-26 - canonicalAppId and equalAppId moved unchanged to utils/app-name-match.ts and are re-exported here.
  *   2026-12-25 - A record another writer removes while the pages are read leaves none out (security review portion 59, F-bc9dc1a667).
  *   2026-12-22 - listAppRecordsOfAuthor: one app owner's records by the start of their keys, not a scan of the node's (security review portion 34, F-a095120cdf).
  *   2026-11-19 - eraseAppRecordsOfAuthor: an erasure deletes the author's records for good, not to the bin.
@@ -14,14 +15,12 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
+import { canonicalAppId, equalAppId } from '../../utils/app-name-match.js';
 
-export function canonicalAppId(appId: string): string {
-  const slash = appId.indexOf('/');
-  return slash < 0 ? appId : appId.slice(0, slash).toLowerCase() + appId.slice(slash);
-}
+export { canonicalAppId, equalAppId };
+
 export const appKeySegment = (id: string): string => `v2-${Buffer.from(canonicalAppId(id)).toString('hex')}`;
 const legacySegment = (id: string): string => id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-export const equalAppId = (a: string, b: string): boolean => typeof a === 'string' && typeof b === 'string' && canonicalAppId(a) === canonicalAppId(b);
 /** The pre-v2 (lossy) segment, for a caller that must reach a record written before the v2 keys (services/app/delete-sweep.ts). */
 export const legacyAppSegment = legacySegment;
 

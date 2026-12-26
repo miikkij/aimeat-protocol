@@ -23,7 +23,7 @@
  *   its tools with the former owner end, each consumer told.
  *
  *   AN ORGANISM'S APP THAT STAYS IN THE ORGANISM (`keepGrants`) keeps the grants instead, and with them the
- *   other records that say what it may do for a person (kept-permissions.ts).
+ *   other records that say what it may do for a person (services/app-rename/kept-permissions.ts).
  *
  *   WHAT STAYS WITH THE FORMER OWNER. Receipts and sales records (a buyer's access follows the app
  *   through its former names, services/app/transfer/former-names.ts), the usage ledger, the former
@@ -42,11 +42,12 @@
  * @structure MoveCtx · AppGoneError · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-26 — The records that follow a moved app are renamed by services/app-rename/, moved out of this folder.
  *   2026-12-26 — agentFaceKey comes from agent/face-key.ts, which ends an import cycle.
  *   2026-12-26 — Step 'held libraries': an app that waits for its owner's answer about a library's new
  *     holder still waits after the move, for its new owner's (security review portion 76).
  *   2026-12-26 — With `keepGrants`, the MCP grants, publish requests, channel bindings and notification
- *     choices that name the app follow it (kept-permissions.ts; security review portion 76).
+ *     choices that name the app follow it (app-rename/kept-permissions.ts; security review portion 76).
  *   2026-12-25 — Step 'dependency map': what the app loads and calls is recorded under its new reference.
  *     The rows stayed under the former owner's, and the moved app had none until the next start.
  *   2026-12-26 — An app with neither a version nor a draft left, because it is being deleted, is gone: the move
@@ -103,9 +104,8 @@ import { reconcileOwnerOfferings } from '../../exchange/projection.js';
 import { cancelAppInviteLinks } from '../invite-link.js';
 import { putDevGrant, APP_DEV_LEVELS } from '../dev-grant.js';
 import { sendTransferNotice } from './notices.js';
-import { renameAppInItsPermissions } from './kept-permissions.js';
+import { renameAppInItsHolds, renameAppInItsPermissions } from '../../app-rename/kept-permissions.js';
 import { forgetDependencies, refreshAppDependencies } from '../../dependency-map.js';
-import { moveAppInHolderChanges } from '../../cortex/holder-change.js';
 import { moveAppLabels } from '../../held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
@@ -222,7 +222,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
   {
     // Held from a library's new holder until its owner allows it: a hold, so it follows every move, with
     // or without the grants, and the new owner is asked.
-    name: 'held libraries', run: c => moveAppInHolderChanges(c.storage, c.config, c.fromRef, c.toRef),
+    name: 'held libraries', run: c => renameAppInItsHolds(c.storage, c.config, c.fromRef, c.toRef),
   },
   {
     // The owner's records that exist only for this app, keyed by its file name: the holder changes and
