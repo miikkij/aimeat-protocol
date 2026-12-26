@@ -19,6 +19,7 @@
  * @structure ShareTarget · shareTeamDecision
  * @usage const out = await shareTeamDecision(deps, caller, { organismId, decisionId, to, withdraw, dryRun });
  * @version-history
+ *   2026-12-26 — A team in an organism the caller may not know of is answered as no team (consumer accounts phase 3).
  *   v1.1.0 — 2026-12-24 — The copy keeps the decision's classification (copy-label.ts).
  *   2026-12-23 — A decision held from the AI that asks is not shared: 409 CONTENT_HELD, and nothing is
  *     written (security review portion 41).
@@ -32,6 +33,7 @@ import { loadWorkspaceContent } from '../workspace/content.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { emitChange } from '../event-bus.js';
+import { knownOrganism } from '../place/known-to.js';
 import { readTeamRecord, teamDisplayName } from './record.js';
 import { keepLabel } from './copy-label.js';
 import { ProposalRefusal } from './proposals.js';
@@ -120,7 +122,7 @@ export async function shareTeamDecision(deps: Deps, caller: CallerContext, args:
         if (orgId === args.organismId) { targets.push({ organism_id: orgId, team: fromName, result: 'refused', reason: 'the decision is already in this team' }); continue; }
         const m = await storage.getMembership(orgId, caller.owner);
         const team = await readTeamRecord(storage, orgId);
-        const org = team ? await storage.getOrganism(orgId) : null;
+        const org = team ? await knownOrganism(storage, orgId, { principal: caller.principal, owner: caller.owner, auth: caller.auth }) : null;
         if (!team || !org || org.archived) { targets.push({ organism_id: orgId, team: null, result: 'refused', reason: 'not a team' }); continue; }
         const name = teamDisplayName(team, locale, org.name);
         if (m?.status !== 'active') {
