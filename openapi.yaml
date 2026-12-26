@@ -21788,6 +21788,12 @@ paths:
         an offer without one is free. `tollMorsels` is the pacing amount in morsels per use, 0 to 100
         and within the node ceiling. A morsel is pacing, never a price. The old
         `price: { morsels, unit }` is refused with 400 MORSEL_PRICE_REMOVED.
+
+        The list sent replaces the stored one. A caller that read the document, changed it and writes
+        it back sends the `record_version` GET answered as `expected_record_version`: the write lands
+        only on that version, and answers 409 VERSION_CONFLICT when another writer stored the document
+        in between (read it again, apply the change, send again). Without the field the PUT replaces the
+        list whatever is stored, as before.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -21803,6 +21809,13 @@ paths:
               properties:
                 version: { type: integer }
                 updatedAt: { type: string }
+                expected_record_version:
+                  type: integer
+                  minimum: 0
+                  description: >
+                    The `record_version` GET /v1/agents/{name}/offers answered. The write lands only on that
+                    version, else 409 VERSION_CONFLICT; 0 asserts that no document is stored. Left out, the
+                    list replaces the stored one whatever its version.
                 offers:
                   type: array
                   description: See docs/plans/2026-06-12-agent-offers-surface.md §4 for the full descriptor.
@@ -21853,9 +21866,16 @@ paths:
                           sample: {}
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
-        '400': { description: 'INVALID_OFFERS: the descriptor failed validation. MORSEL_PRICE_REMOVED: an offer sent the old `price` field; send `tollMorsels` (pacing) and `priceMoney` (money) instead.' }
+        '400': { description: 'INVALID_OFFERS: the descriptor failed validation. MORSEL_PRICE_REMOVED: an offer sent the old `price` field; send `tollMorsels` (pacing) and `priceMoney` (money) instead. INVALID_INPUT: `expected_record_version` is not a whole number of 0 or more.' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >
+            VERSION_CONFLICT: `expected_record_version` was sent and the stored document is at another
+            version (`details.currentVersion`, `details.expectedVersion`). Nothing was written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '413': { description: 'QUOTA_EXCEEDED: the document is larger than one memory value may be, or the account has no room left.' }
         '422': { $ref: '#/components/responses/OdpsFieldTooLong' }
     get:
@@ -21863,14 +21883,31 @@ paths:
       summary: Read an agent's published offers
       description: >
         The published offers, each with `priceMoney` / `pricesMoney` (money; absent means free) and
-        `tollMorsels` (pacing per use).
+        `tollMorsels` (pacing per use). `record_version` is the version of the stored record (0 when
+        none is stored), which a PUT that writes the document back sends as `expected_record_version`;
+        `version` is the document's own publish counter.
       tags: [Identity]
       security:
         - BearerAuth: []
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '200':
+          description: The agent's offers document.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          record_version: { type: integer, minimum: 0, description: The stored record's version; send it back as `expected_record_version`. }
+                          version: { type: integer, description: The document's publish counter. }
+                          updatedAt: { type: string }
+                          offers: { type: array, items: { type: object } }
 
   /v1/agents/{name}/offers/{offerId}/invoke:
     post:

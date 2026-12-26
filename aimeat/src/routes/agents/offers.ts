@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description Agent offers routes (publish/read per-agent offers, owner aggregate feed, callable-offer invoke with settlement). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — GET /v1/agents/:name/offers answers `record_version`; PUT takes an optional
+ *     `expected_record_version` and answers 409 VERSION_CONFLICT when the stored record moved, so a
+ *     read-change-write caller (aimeat_offer_price_set on the CLI) no longer overwrites a change stored in
+ *     between. A PUT without it replaces the list as before (F-2052f2dd7e; security review U7, decision 5).
  *   2026-12-26 — The invoke of another owner's private offer answers 404 OFFER_NOT_FOUND, as an offer that is
  *     not there does; it was 403 OFFER_PRIVATE (consumer accounts phase 3).
  *   2026-12-25 — The version question on the old price.morsels is gone: PUT refuses it, and the GETs send
@@ -104,7 +108,16 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     // the byte quota, the schema locks, the archive guard, the ODPS refusal and the fan-out (Tracked
     // Responses, workflow triggers, federation sync, the EXCHANGE projection) hold on this route too.
     // This route wrote with storage.setMemory past all of them (security review portion 18, F-7094b52d45).
-    // The whole list replaces the stored one, so no expected version: the last PUT wins, as before.
+    // The whole list replaces the stored one. A caller that read the document, changed it and writes it
+    // back sends the `record_version` its GET answered as `expected_record_version`: the write lands only
+    // on that version and answers 409 VERSION_CONFLICT otherwise, so a change another writer stored in
+    // between is not overwritten. A PUT without the field replaces the list as before: the last PUT
+    // wins (F-2052f2dd7e; security review U7, decision 5).
+    const expectedRaw = (req.body as { expected_record_version?: unknown } | undefined)?.expected_record_version;
+    if (expectedRaw !== undefined && !(typeof expectedRaw === 'number' && Number.isInteger(expectedRaw) && expectedRaw >= 0)) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'expected_record_version must be a whole number of 0 or more: the record_version GET /v1/agents/:name/offers answered.'));
+      return;
+    }
     const caller = callerOf(req, config.nodeId, storage);
     // The gate above admitted the caller under commerce:sell, or as the agent itself on its own record
     // (requireRestScope unlessSelf). The writer asks the same word, so an agent publishing its own
@@ -116,7 +129,8 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
       scopes: admittedAsSelf && !caller.has('commerce:sell') ? [...view.scopes, 'commerce:sell'] : view.scopes,
       pipeline: 'rest.offers',
       authorisingScope: 'commerce:sell',
-    }, identifier, parsed.data.offers.map(o => normalizeOfferPacing(o)));
+    }, identifier, parsed.data.offers.map(o => normalizeOfferPacing(o)),
+      expectedRaw !== undefined ? { expectedRecordVersion: expectedRaw as number } : {});
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
       return;
@@ -147,6 +161,9 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     const isOwnerOfAgent = !!agent && agent.owner === localAccountName(owner);
     res.json(success(config.nodeId, {
       ...doc,
+      // The memory record's version (0 when none is stored), which a PUT sends back as
+      // expected_record_version. `version` is the document's own publish counter (U7, decision 5).
+      record_version: rec?.version ?? 0,
       offers: isOwnerOfAgent ? offers : offers.filter(o => o.visibility === 'public' || o.visibility === 'unlisted'),
     }));
   });

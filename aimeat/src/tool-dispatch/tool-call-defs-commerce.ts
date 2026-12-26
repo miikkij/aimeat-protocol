@@ -13,6 +13,10 @@
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
  *   2026-12-26 — idempotency_key on aimeat_checkout_open and aimeat_checkout_complete (security review portion U4).
+ *   2026-12-26 — aimeat_offer_price_set writes the offers document back on the `record_version` its GET
+ *     read (`expected_record_version`) and reads and patches again after a 409 VERSION_CONFLICT, up to
+ *     OFFER_PATCH_ATTEMPTS times, as the node MCP tool does. It wrote back with no version, so a change
+ *     stored between its read and its write was lost (F-2052f2dd7e; security review U7, decision 5).
  *   2026-12-25 — aimeat_offer_price_set refuses price_morsels and clear_morsels without asking the version.
  *   2026-12-25 — aimeat_checkout_open names expected_price and expected_currency (security review portion 56).
  *   2026-12-14 (round 2b) — aimeat_app_tools_get calls GET /v1/commerce/app-tools/:app_id, the node MCP
@@ -49,6 +53,14 @@ import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.j
 import { query, requiredString, optionalString, optionalNumber, optionalBoolean, requiredArray, optionalRecord } from './tool-call-helpers.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
+
+/**
+ * How many times aimeat_offer_price_set reads and writes the offers document when the PUT answers 409
+ * VERSION_CONFLICT: a conflict needs another write in the same moment every time. The node MCP tool's
+ * number (mcp/commerce.ts OFFER_PATCH_ATTEMPTS); kept here because this table is loaded by the CLI,
+ * which does not load the node's MCP modules.
+ */
+const OFFER_PATCH_ATTEMPTS = 3;
 
 export const commerceCliTools: ConnectCliToolDefinition[] = [
     {
@@ -163,40 +175,53 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             if (priceMorsels !== undefined || optionalBoolean(input, 'clear_morsels')) {
                 return { ok: false as const, error: { code: 'MORSEL_PRICE_REMOVED', message: `price_morsels and clear_morsels were removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}; a morsel is pacing, not a price. Use toll_morsels or clear_toll.` } };
             }
-            const current = await client.get(`/v1/agents/${encodeURIComponent(agentName)}/offers`);
-            if (current.ok === false) return current;
-            const data = current.data as { offers?: Array<Record<string, unknown>> } | undefined;
-            // The GET answers each offer with its pacing amount in tollMorsels. A 3.x node also answers the
-            // old `price`, a mirror of the same number, so every offer goes back without it.
-            const offers = (Array.isArray(data?.offers) ? data!.offers : []).map((o) => {
-                const rest: Record<string, unknown> = { ...o };
-                delete rest.price;
-                return rest;
-            });
-            const offer = offers.find(o => o.id === offerId);
-            if (!offer) return { ok: false as const, error: { code: 'OFFER_NOT_FOUND', message: `No offer "${offerId}" on agent "${agentName}"` } };
-            if (tollIn !== undefined) {
-                const toll = Math.min(Math.max(0, tollIn), 100);
-                if (toll > 0) offer.tollMorsels = toll; else delete offer.tollMorsels;
-            }
-            if (clearToll) delete offer.tollMorsels;
-            const moneyMicros = optionalNumber(input, 'money_amount_micros');
-            if (moneyMicros !== undefined) {
-                // As the node MCP tool: a money amount names its currency, and is a whole number of micro-units.
-                // This handler priced it in EUR when the currency was left out.
-                const currency = optionalString(input, 'money_currency');
-                if (!currency || !isSupportedMoneyCurrency(currency)) {
-                    return { ok: false as const, error: { code: 'CURRENCY_REQUIRED', message: 'money_amount_micros needs money_currency (EUR or USD)' } };
+            const path = `/v1/agents/${encodeURIComponent(agentName)}/offers`;
+            // Read, change one offer, write the whole document back ON THE VERSION READ, as the node MCP
+            // tool does (mcp/commerce.ts, OFFER_PATCH_ATTEMPTS). Another writer of the same owner (the
+            // Offers page, a second agent) may store the document between the read and the write; the PUT
+            // then answers 409 VERSION_CONFLICT and this edit is applied again on what they stored. It
+            // wrote back with no version, and the change in between was lost (F-2052f2dd7e; security
+            // review U7, decision 5). A node that answers no record_version gets the PUT of before.
+            for (let attempt = 0; attempt < OFFER_PATCH_ATTEMPTS; attempt++) {
+                const current = await client.get(path);
+                if (current.ok === false) return current;
+                const data = current.data as { offers?: Array<Record<string, unknown>>; record_version?: unknown } | undefined;
+                // The GET answers each offer with its pacing amount in tollMorsels. A 3.x node also answers the
+                // old `price`, a mirror of the same number, so every offer goes back without it.
+                const offers = (Array.isArray(data?.offers) ? data!.offers : []).map((o) => {
+                    const rest: Record<string, unknown> = { ...o };
+                    delete rest.price;
+                    return rest;
+                });
+                const offer = offers.find(o => o.id === offerId);
+                if (!offer) return { ok: false as const, error: { code: 'OFFER_NOT_FOUND', message: `No offer "${offerId}" on agent "${agentName}"` } };
+                if (tollIn !== undefined) {
+                    const toll = Math.min(Math.max(0, tollIn), 100);
+                    if (toll > 0) offer.tollMorsels = toll; else delete offer.tollMorsels;
                 }
-                offer.priceMoney = { amount: integerMicros(moneyMicros), currency };
+                if (clearToll) delete offer.tollMorsels;
+                const moneyMicros = optionalNumber(input, 'money_amount_micros');
+                if (moneyMicros !== undefined) {
+                    // As the node MCP tool: a money amount names its currency, and is a whole number of micro-units.
+                    // This handler priced it in EUR when the currency was left out.
+                    const currency = optionalString(input, 'money_currency');
+                    if (!currency || !isSupportedMoneyCurrency(currency)) {
+                        return { ok: false as const, error: { code: 'CURRENCY_REQUIRED', message: 'money_amount_micros needs money_currency (EUR or USD)' } };
+                    }
+                    offer.priceMoney = { amount: integerMicros(moneyMicros), currency };
+                }
+                if (optionalBoolean(input, 'clear_money')) offer.priceMoney = null;
+                const visibility = optionalString(input, 'visibility'); if (visibility) offer.visibility = visibility;
+                const strangers = optionalBoolean(input, 'buyers_without_account');
+                if (input.buyers_without_account !== undefined) offer.buyersWithoutAccount = strangers;
+                const perDay = optionalNumber(input, 'per_buyer_daily_limit');
+                if (perDay !== undefined) offer.perBuyerDailyLimit = Math.trunc(perDay);
+                const version = data?.record_version;
+                const versioned = typeof version === 'number' && Number.isInteger(version) && version >= 0;
+                const answer = await client.put(path, versioned ? { offers, expected_record_version: version } : { offers });
+                if (answer.ok !== false || !versioned || answer.error?.code !== 'VERSION_CONFLICT') return answer;
             }
-            if (optionalBoolean(input, 'clear_money')) offer.priceMoney = null;
-            const visibility = optionalString(input, 'visibility'); if (visibility) offer.visibility = visibility;
-            const strangers = optionalBoolean(input, 'buyers_without_account');
-            if (input.buyers_without_account !== undefined) offer.buyersWithoutAccount = strangers;
-            const perDay = optionalNumber(input, 'per_buyer_daily_limit');
-            if (perDay !== undefined) offer.perBuyerDailyLimit = Math.trunc(perDay);
-            return client.put(`/v1/agents/${encodeURIComponent(agentName)}/offers`, { offers });
+            return { ok: false as const, error: { code: 'VERSION_CONFLICT', message: 'The offers document kept changing; read it again and retry.' } };
         },
     },
     {

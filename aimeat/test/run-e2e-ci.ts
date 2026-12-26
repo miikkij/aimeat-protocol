@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-26 -- Add e2e-offers-record-version.ts: the offers document is written on the version its writer read, on REST and in the CLI handler (security review U7, decision 5, F-2052f2dd7e).
  *   2026-12-26 -- Add e2e-realtime-anonymous-upgrade-count.ts: a realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74, F-6deb2f4833).
  *   2026-12-26 -- Add e2e-cli-dispatch-route-decides.ts: the CLI dispatch handlers leave the storage key and the company fields to the route.
  *   2026-12-26 -- Add e2e-consumer-mode.ts: a new account on a consumer node publishes nothing by accident.
@@ -2252,6 +2253,8 @@ const ALL_SUITES = [
     // The answers of selected operations against openapi.yaml: status, schema, no undeclared field.
     'test/e2e-contract.ts',
     'test/e2e-agent-offers.ts',
+    // The offers document is written on the version read: a stale PUT is 409, the CLI handler retries (F-2052f2dd7e).
+    'test/e2e-offers-record-version.ts',
     'test/e2e-commerce.ts',
     // The buyer removes an unfinished checkout session, a completed one is kept, a line input is bounded (secaudit2026nov26).
     'test/e2e-commerce-session-removal.ts',
