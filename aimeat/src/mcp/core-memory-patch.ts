@@ -11,6 +11,7 @@
  * @structure patchFromWriteTool(deps, caller, agentGaii, args)
  * @usage if (mode.mode === 'patch') return patchFromWriteTool({ storage, config, peers }, caller(), agentGaii, args);
  * @version-history
+ *   2026-12-26 — ttl_hours takes null, which keeps the record with no end (security review U8, C4).
  *   v1.1.0 — 2026-12-15 — Takes ai_provenance and ai_provenance_id for the merged value, and the answer
  *     carries the stamp the merged value got, also when nothing was declared (as a value write does).
  *   v1.0.0 — 2026-11-09 — Initial.
@@ -30,7 +31,8 @@ export interface WriteToolPatchArgs {
     patch: unknown;
     visibility?: string;
     tags?: string[];
-    ttl_hours?: number;
+    /** Null keeps the record with no end; left out, it keeps the lifetime it has. */
+    ttl_hours?: number | null;
     owner_scope?: boolean;
     expected_version?: number;
     /** The caller's declaration for the merged value, already parsed (toDeclaredProvenance). */

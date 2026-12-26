@@ -15,6 +15,8 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-26 — A memory write and update take ttl_hours null (no end), 0 (the same) and up to 100 years
+ *     (utils/memory-lifetime.ts); an action's schemas and annotation have a size limit (security review U8).
  *   2026-12-24 — PeerSupportSchema for PUT /v1/federation/peers/:nodeId/support.
  *   2026-12-23 — PeeringDecisionSchema takes `replace_key`, the key of the held peer an approval replaces.
  *   2026-12-23 — OfferAnswerSchema: the number of the partial offer a requester accepts or rejects.
@@ -77,6 +79,7 @@
  */
 import { z } from 'zod';
 import { annotationErrors } from '../utils/onto-context.js';
+import { lifetimeProblem } from '../utils/memory-lifetime.js';
 import { CONSENT_REACH_INPUTS } from '../utils/consent-reach.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
@@ -164,6 +167,12 @@ export const OtkGenerateSchema = z.object({
 
 // ── Memory ──────────────────────────────────────────────────
 
+/** A record's lifetime in hours; null for no end. The sentence of a refusal is the memory service's own. */
+const MemoryLifetimeSchema = z.number().nullable().superRefine((hours, ctx) => {
+    const problem = lifetimeProblem(hours);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+});
+
 export const MemoryWriteSchema = z.object({
     key: z.string().min(1).max(256),
     value: z.unknown(),
@@ -171,7 +180,7 @@ export const MemoryWriteSchema = z.object({
     visibility: memoryWriteVisibilitySchema.optional(),
     group_id: z.string().max(INPUT_LIMITS.id).optional(),
     tags: z.array(z.string().max(64)).max(20).optional(),
-    ttl_hours: z.number().positive().max(8760).optional(), // max 1 year
+    ttl_hours: MemoryLifetimeSchema.optional(),
     // Optimistic lock: the version the caller read; a write over a changed record is refused with
     // VERSION_CONFLICT. aimeat_memory_write publishes it on every surface (secaudit 2026-10 follow-up, Part B).
     expected_version: z.number().int().nonnegative().optional(),
@@ -192,7 +201,7 @@ export const MemoryUpdateSchema = z.object({
     visibility: memoryWriteVisibilitySchema.optional(),
     group_id: z.string().max(INPUT_LIMITS.id).optional(),
     tags: z.array(z.string().max(64)).max(20).optional(),
-    ttl_hours: z.number().positive().max(8760).nullable().optional(),
+    ttl_hours: MemoryLifetimeSchema.optional(),
     version: z.number().int().nonnegative(),
     /** See MemoryWriteSchema.ai_provenance_id. Must belong to the caller's own account. */
     ai_provenance_id: z.string().max(100).optional(),

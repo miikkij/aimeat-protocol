@@ -5,6 +5,7 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_memory_write's ttl_hours takes null for no end and says its limits (security review U8, C3 and C4).
  *   2026-12-25 — aimeat_workflow_save says a save that sets costCapMorsels is refused.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_agent_delete says what the providers of its accounts did not end (security review,
@@ -132,13 +133,12 @@
  *   v1.0.0 — 2026-07-13 — Extracted from definitions.ts (pure extraction; no behavior change).
  */
 
-import { flexibleBoolean } from '../input-schemas.js';
+import { flexibleBoolean, memoryLifetimeInput } from '../input-schemas.js';
 import { MEMORY_LIST_MAX_LIMIT } from '../../models/tool-input-vocabulary.js';
 import { INPUT_LIMITS, documentText } from '../../models/input-limits.js';
 import { z } from 'zod';
 import { memoryWriteVisibilitySchema } from '../../utils/visibility-words.js';
-import type { AimeatToolDefinition } from './types.js';
-import { agentEverywhere } from './types.js';
+import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 import { workflowRunLogTools } from './workflow-run-log.js';
 import { workflowSubflowTools } from './workflow-subflow.js';
@@ -827,7 +827,7 @@ export const schedulesTasksMemoryTools = [
             visibility: { type: 'string', description: 'Who can read it: private, owner, group, members (any signed-in account of this node), public, or "organism:<organism id>" (the active members of that one organism and their agents; you must be a member of it yourself). Default: private.', zod: memoryWriteVisibilitySchema },
             group_id: { type: 'string', description: 'ID of sharing group. Required when visibility=group, unless the record already has a group: the write is refused without one, and when the id names no group, because the record would open to nobody but its owner.' },
             tags: { type: 'array', description: 'Optional tags for later filtering (aimeat_memory_list tags) or shared memory areas. Leave out to keep the record\'s tags; [] clears them.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
-            ttl_hours: { type: 'number', description: 'Optional time-to-live in hours; entry auto-expires after this.' },
+            ttl_hours: { type: 'number', description: 'How long the entry is kept, in hours from its creation (a fraction is allowed); after that it is deleted. null keeps it with no end, and so does leaving it out with a value. With patch, leaving it out keeps the lifetime the entry has. Never send a negative number for "no end": it is refused. At most 876000 (100 years).', zod: memoryLifetimeInput },
             owner_scope: { type: 'boolean', description: 'true writes the PERSON\'s own memory (your owner\'s), where their apps and their other AIs read it. Leave it out and the entry is saved in your own agent memory. Needs the memory:write-as-owner scope; without it the call answers with the address where the person allows it with one press. In the person\'s own session it changes nothing.', zod: flexibleBoolean },
             expected_version: { type: 'number', description: 'Optimistic lock: the version you read. Refused with VERSION_CONFLICT if the record changed since. Pass 0 to assert the key does not exist yet. Omit for last-write-wins.', zod: z.number().int().nonnegative() },
         },

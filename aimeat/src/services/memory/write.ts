@@ -32,6 +32,8 @@
  *   2026-12-26 — A record is not bound to a sharing group the writer neither owns nor is in.
  *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
  *     through this writer now (routes/portal-api.ts; security review portion 64, F-6a14dc1661).
+ *   2026-12-26 — A lifetime that would delete the record at once is refused (utils/memory-lifetime.ts;
+ *     security review U8, C3).
  *   2026-12-25 — A write with visibility "workspace" that names no workspace keeps the record's own (C10),
  *     and the write over a deleted record is ./first-write.ts (security review portion 59).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -273,6 +275,7 @@ import { decisionToolRefusal } from '../app-tools/decision-binding.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
 import { stableIdOfAppRef } from '../app-space/identity.js';
 import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
+import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import type {
     MemoryWriteFanout, MemoryWriteCaller, MemoryWriteInput, MemoryWriteWarning, AfterMemoryWriteReport, MemoryWriteResult,
     ExchangeReconcileReport,
@@ -487,6 +490,9 @@ async function writeOnVersionRead(
             message: 'This record is archived (read-only). Unarchive it before writing.',
         };
     }
+    // A lifetime that would delete the record at once is refused before anything is asked or stored.
+    const badLifetime = lifetimeRefusal(input.ttlHours, existing);
+    if (badLifetime) return { ok: false, ...badLifetime };
 
     // 3a. The publish gate (plan doc-mvcn6c7e4e5q, V4.4). A write that makes the record public, by a
     //     caller the node asks the owner about (an agent without publish:public; an app grant too when

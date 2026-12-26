@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-26 -- aimeat_memory_write forwards ttl_hours null, which keeps the entry with no end (U8, C4).
  *   2026-12-25 -- aimeat_knowledge_list lists the packages of the caller's owner (knowledge-list.ts). It listed the
  *     public catalogue, so an agent did not find its owner's own packages.
  *   2026-12-25 -- The two surface layout tools moved to tool-call-defs-surface-layout.ts (max-file-lines).
@@ -194,7 +195,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 if (v) pbody.visibility = v;
                 const t = optionalArray(input, 'tags');
                 if (t) pbody.tags = t;
-                const ttl = optionalNumber(input, 'ttl_hours');
+                // Null travels as null: it asks for no end, and a field left out keeps the lifetime.
+                const ttl = input.ttl_hours === null ? null : optionalNumber(input, 'ttl_hours');
                 if (ttl !== undefined) pbody.ttl_hours = ttl;
                 if (optionalBoolean(input, 'owner_scope')) pbody.owner_scope = true;
                 const ev = optionalNumber(input, 'expected_version');
@@ -207,7 +209,7 @@ export const coreTools: ConnectCliToolDefinition[] = [
             }
             const body: JsonObject = { key: requiredString(input, 'key'), value: requiredValue(input, 'value') };
             const visibility = optionalString(input, 'visibility');
-            const ttlHours = optionalNumber(input, 'ttl_hours');
+            const ttlHours = input.ttl_hours === null ? null : optionalNumber(input, 'ttl_hours');
             if (visibility) body.visibility = visibility;
             const tags = optionalArray(input, 'tags');
             const groupId = optionalString(input, 'group_id');

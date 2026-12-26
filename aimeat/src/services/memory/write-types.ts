@@ -10,6 +10,7 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-26 — The refusal codes VALIDATION_ERROR (a lifetime) and ODPS_ADDRESS_NOT_WEB (an EXCHANGE listing).
  *   2026-12-23 — The refusal code CONTENT_HELD: a held item given back without its words (services/content/risk-echo.ts).
  *   2026-12-23 — The refusal codes SECRET_IN_CHOICE and UNSAFE_CHOICE of a crew's model choice (security review portion 31, D5).
  *   2026-12-23 — MemoryWriteInput.declaredProvenanceIdFromNode and provenanceOfCopy (security review portion 38).
@@ -209,8 +210,11 @@ export type MemoryWriteResult =
             | 'PERSON_DECIDES'
             // A crew's model choice that holds a key, or sends one to an address it may not (crews/llm-guard.ts).
             | 'SECRET_IN_CHOICE' | 'UNSAFE_CHOICE'
-            // An EXCHANGE listing source whose changed text would break an ODPS length cap.
-            | 'ODPS_FIELD_TOO_LONG'
+            // A lifetime that would delete the record at once, or is not a number (utils/memory-lifetime.ts).
+            | 'VALIDATION_ERROR'
+            // An EXCHANGE listing source whose changed text would break an ODPS length cap, or whose new
+            // address is not http or https.
+            | 'ODPS_FIELD_TOO_LONG' | 'ODPS_ADDRESS_NOT_WEB'
             // The same source carrying the old morsel price on a node at 4.0.0 or later.
             | 'MORSEL_PRICE_REMOVED'
             // An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take

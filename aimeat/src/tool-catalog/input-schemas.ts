@@ -6,10 +6,11 @@
  *   names (secaudit 2026-10, M3). Each one was a constant in the node MCP file that registered the
  *   tool, written there and nowhere else; the catalog is now where a field's exact schema lives, so
  *   they moved here unchanged, without the `.describe()` the catalog field now carries.
- * @structure flexibleBoolean · partsSchema · LinkSchema · itemShape · MAX_WAIT_SECONDS ·
+ * @structure flexibleBoolean · memoryLifetimeInput · partsSchema · LinkSchema · itemShape · MAX_WAIT_SECONDS ·
  *   questionsSchema · boardRulesInput · organismAudienceInput · wsGrantShape · tokenMap
  * @usage import { flexibleBoolean } from '../input-schemas.js';  owner_scope: { …, zod: flexibleBoolean }
  * @version-history
+ *   v1.8.0 — 2026-12-26 — memoryLifetimeInput: aimeat_memory_write's ttl_hours (security review U8, C3 and C4).
  *   v1.7.0 — 2026-12-25 — itemShape takes the price the buyer read (security review portion 56).
  *   v1.6.0 — 2026-11-27 — itemShape takes kind `membership`: one period of a role an app's owner sells.
  *   v1.5.0 — 2026-10-31 — itemShape takes kind `package-account`, a package its author sells to accounts.
@@ -23,6 +24,7 @@
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../models/input-limits.js';
+import { MEMORY_TTL_HOURS_MAX, lifetimeProblem } from '../utils/memory-lifetime.js';
 
 /**
  * A boolean flag that also accepts the strings "true" and "false".
@@ -33,6 +35,12 @@ import { INPUT_LIMITS } from '../models/input-limits.js';
  */
 export const flexibleBoolean = z.union([z.boolean(), z.enum(['true', 'false'])])
     .transform(v => v === true || v === 'true');
+
+/** A memory entry's `ttl_hours`: null for no end. A refusal says so in the memory service's own words (utils/memory-lifetime.ts). */
+export const memoryLifetimeInput = z.number()
+    .min(0, { error: issue => lifetimeProblem(issue.input) ?? undefined })
+    .max(MEMORY_TTL_HOURS_MAX, { error: issue => lifetimeProblem(issue.input) ?? undefined })
+    .nullable();
 
 /** An A2A parts array, as the v2 message and task tools declare it. The model layer behind the ops validates each part. */
 export const partsSchema = z.array(z.record(z.string(), z.unknown()));

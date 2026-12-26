@@ -19,6 +19,8 @@
  *     listOwnerScope / listOwnerScopeMeta / countOwnerScope / searchOwnerScope / deleteRecordFamily
  * @usage const svc = createMemoryDbService(storage, config); await svc.listOwnerScope(owner, opts);
  * @version-history
+ *   2026-12-26 — writeMany fails an entry whose lifetime would delete it at once (utils/memory-lifetime.ts;
+ *     security review U8, C3).
  *   v1.0.0 — 2026-07-15 — Phase 0 scaffolding: owner-scope + core memory ops on the new stack.
  */
 import type { MemoryRecord } from '../../storage/interface.js';
@@ -30,6 +32,7 @@ import type {
   MemoryTextSearchOpts,
 } from '../../storage/adapter/memory-adapter.js';
 import { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
+import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
 
 /** One entry of a bulk write. Shape mirrors the single POST /v1/memory body (minus protocol fields the
  *  route handles: agent targeting, group visibility resolution). */
@@ -136,6 +139,8 @@ export class MemoryDbService {
       // An archived record is read-only (parity with the single POST /v1/memory, which 409s here) — a
       // bulk write must not silently overwrite it.
       if (existing?.archived) { results.push({ key, status: 'failed', reason: 'record is archived (read-only)' }); continue; }
+      const badLifetime = lifetimeRefusal(item.ttlHours, existing);
+      if (badLifetime) { results.push({ key, status: 'failed', reason: badLifetime.message }); continue; }
 
       const valueBytes = Buffer.byteLength(JSON.stringify(item.value ?? null), 'utf8');
       if (valueBytes > opts.quota.maxValueSizeBytes) { results.push({ key, status: 'failed', reason: 'value too large' }); continue; }

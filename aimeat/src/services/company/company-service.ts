@@ -21,6 +21,8 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-26 — A detail over its limit, a country that is no two-letter code and an email that is no address
+ *     are refused (400 INVALID_COMPANY); each was cut and stored with no word (security review U8).
  *   2026-12-25 — A company is stored only while its owner's account stands, 410 ACCOUNT_GONE
  *     (services/account/late-write.ts; security review portion 60).
  *   2026-12-24 — updateCompany tells the owner once when a changed name or business id makes the confirmed
@@ -62,6 +64,7 @@ import type { CompanyRecord, CompanyPatch, NewCompanyInput, CompanyFrontPage } f
 import { VAT_STATUSES, type VatStatus } from '../../models/finance-schemas.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE } from '../subdomain/names.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { isValidEmail } from '../../utils/email-validator.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
 import { AccountGoneError, accountsNow } from '../account/late-write.js';
 import { resolveAppFilename } from '../app/app-ref.js';
@@ -166,10 +169,49 @@ export async function checkSlugAvailable(storage: Storage, slug: string): Promis
   return existing ? { slug: clean, available: false, reason: 'SLUG_TAKEN' } : { slug: clean, available: true };
 }
 
-function trimOrNull(v: string | null | undefined, max: number): string | null {
-  if (typeof v !== 'string') return null;
-  const t = v.trim();
-  return t ? t.slice(0, max) : null;
+/**
+ * The company's text details: the field, its name on REST and in the tools, and the most characters it
+ * takes. A longer value is refused, never cut: a cut IBAN or address goes onto an invoice as if it were
+ * what the person wrote. REST's own schema (routes/companies.ts) has the same limits.
+ */
+const DETAILS = [
+  ['description', 'description', 500], ['organismId', 'organism_id', 80], ['businessId', 'business_id', 35],
+  ['vatId', 'vat_id', 35], ['streetAddress', 'street_address', 70], ['postalCode', 'postal_code', 20],
+  ['city', 'city', 70], ['country', 'country', 2], ['email', 'email', 200], ['phone', 'phone', 40],
+  ['iban', 'iban', 34], ['bic', 'bic', 11], ['einvoiceAddress', 'einvoice_address', 35],
+  ['einvoiceOperator', 'einvoice_operator', 35],
+] as const;
+type DetailKey = (typeof DETAILS)[number][0];
+
+/**
+ * The details the input names, checked, before anything is written. An empty value clears the field, and
+ * a value the company already has passes as it is, so a detail stored before a rule can be sent back
+ * with a change to another field.
+ */
+function detailsOf(input: Partial<NewCompanyInput>, stored?: CompanyRecord): Partial<Record<DetailKey, string | null>> {
+  const out: Partial<Record<DetailKey, string | null>> = {};
+  for (const [key, wire, max] of DETAILS) {
+    const given = input[key];
+    if (given === undefined) continue;
+    const text = typeof given === 'string' ? given.trim() : '';
+    out[key] = !text || text === stored?.[key] ? text || null : checkedDetail(key, wire, max, text);
+  }
+  return out;
+}
+
+function checkedDetail(key: DetailKey, wire: string, max: number, text: string): string {
+  if (key === 'country' && !/^[A-Za-z]{2}$/.test(text)) {
+    throw new CompanyError('INVALID_COMPANY', 400, `country is the two-letter code of the country, such as "FI" for Finland; you sent ${text.length} characters.`);
+  }
+  // The groups of four are a way to write an IBAN; the limit counts the number itself.
+  const value = key === 'iban' && text.length > max ? text.replace(/\s/g, '') : text;
+  if (value.length > max) {
+    throw new CompanyError('INVALID_COMPANY', 400, `${wire} takes at most ${max} characters; you sent ${value.length}. Send a shorter value.`);
+  }
+  if (key === 'email' && !isValidEmail(value)) {
+    throw new CompanyError('INVALID_COMPANY', 400, 'email is one email address, such as info@company.example.');
+  }
+  return value;
 }
 
 /** A Peppol participant id as stored, or null for none. A malformed one is refused (utils/peppol-id.ts). */
@@ -254,31 +296,32 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
   assertSlug(slug);
   const peppolId = peppolIdOrNull(input.peppolId);
   const vatStatus = vatStatusOrNull(input.vatStatus);
+  const details = detailsOf(input);
 
   await refuseDeclaration(storage, provenance);
   const now = new Date().toISOString();
-  const description = trimOrNull(input.description, 500);
+  const description = details.description ?? null;
   const held: AiProvenanceRecordRow[] = [];
   const record: CompanyRecord = {
     id: randomUUID(), slug, ownerGhii, name,
     description,
     descriptionProvenanceId: await descriptionProvenance(storage, description, provenance, held),
-    organismId: trimOrNull(input.organismId, 80),
+    organismId: details.organismId ?? null,
     frontPage: { kind: 'none', target: '' },
     frontPageAccess: null,
-    businessId: trimOrNull(input.businessId, 35),
-    vatId: trimOrNull(input.vatId, 35),
+    businessId: details.businessId ?? null,
+    vatId: details.vatId ?? null,
     vatStatus,
-    streetAddress: trimOrNull(input.streetAddress, 70),
-    postalCode: trimOrNull(input.postalCode, 20),
-    city: trimOrNull(input.city, 70),
-    country: trimOrNull(input.country, 2),
-    email: trimOrNull(input.email, 200),
-    phone: trimOrNull(input.phone, 40),
-    iban: trimOrNull(input.iban, 34),
-    bic: trimOrNull(input.bic, 11),
-    einvoiceAddress: trimOrNull(input.einvoiceAddress, 35),
-    einvoiceOperator: trimOrNull(input.einvoiceOperator, 35),
+    streetAddress: details.streetAddress ?? null,
+    postalCode: details.postalCode ?? null,
+    city: details.city ?? null,
+    country: details.country ?? null,
+    email: details.email ?? null,
+    phone: details.phone ?? null,
+    iban: details.iban ?? null,
+    bic: details.bic ?? null,
+    einvoiceAddress: details.einvoiceAddress ?? null,
+    einvoiceOperator: details.einvoiceOperator ?? null,
     peppolId,
     status: 'active',
     createdAt: now, updatedAt: now,
@@ -303,33 +346,21 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
   const peppolId = input.peppolId !== undefined ? peppolIdOrNull(input.peppolId) : company.peppolId;
   const vatStatus = input.vatStatus !== undefined ? vatStatusOrNull(input.vatStatus) : company.vatStatus;
   // A new description gets its own record; an update that leaves it alone keeps the one it has.
-  const descriptionChanges = input.description !== undefined;
+  const { description: newDescription, ...details } = detailsOf(input, company);
+  const descriptionChanges = newDescription !== undefined;
   if (descriptionChanges) await refuseDeclaration(storage, provenance);
-  const description = descriptionChanges ? trimOrNull(input.description, 500) : company.description;
+  const description = descriptionChanges ? newDescription : company.description;
   const held: AiProvenanceRecordRow[] = [];
   // Only what the input names is written (storage patchCompany). Writing the whole record read
   // above put back any detail another write changed after that read: an agent setting the phone
   // number reverted the IBAN its person had just changed (portion 17).
-  const patch: CompanyPatch = { updatedAt: new Date().toISOString() };
+  const patch: CompanyPatch = { ...details, updatedAt: new Date().toISOString() };
   if (input.name !== undefined) patch.name = newName;
   if (descriptionChanges) {
     patch.description = description;
     patch.descriptionProvenanceId = await descriptionProvenance(storage, description, provenance, held);
   }
-  if (input.organismId !== undefined) patch.organismId = trimOrNull(input.organismId, 80);
-  if (input.businessId !== undefined) patch.businessId = trimOrNull(input.businessId, 35);
-  if (input.vatId !== undefined) patch.vatId = trimOrNull(input.vatId, 35);
   if (input.vatStatus !== undefined) patch.vatStatus = vatStatus;
-  if (input.streetAddress !== undefined) patch.streetAddress = trimOrNull(input.streetAddress, 70);
-  if (input.postalCode !== undefined) patch.postalCode = trimOrNull(input.postalCode, 20);
-  if (input.city !== undefined) patch.city = trimOrNull(input.city, 70);
-  if (input.country !== undefined) patch.country = trimOrNull(input.country, 2);
-  if (input.email !== undefined) patch.email = trimOrNull(input.email, 200);
-  if (input.phone !== undefined) patch.phone = trimOrNull(input.phone, 40);
-  if (input.iban !== undefined) patch.iban = trimOrNull(input.iban, 34);
-  if (input.bic !== undefined) patch.bic = trimOrNull(input.bic, 11);
-  if (input.einvoiceAddress !== undefined) patch.einvoiceAddress = trimOrNull(input.einvoiceAddress, 35);
-  if (input.einvoiceOperator !== undefined) patch.einvoiceOperator = trimOrNull(input.einvoiceOperator, 35);
   if (input.peppolId !== undefined) patch.peppolId = peppolId;
   // The slug is the published address: renaming the company never silently moves it.
   await storage.patchCompany(company.id, patch);

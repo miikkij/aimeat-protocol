@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-26 — `ttl_hours: null` keeps the record with no end, and a lifetime that would delete the record
+ *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4).
  *   2026-12-25 — A patch over a deleted record goes on from its version and keeps its history, as POST
  *     does (security review portion 59, F-a49a7a1ec5).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -78,6 +80,7 @@ import type { PeerInfo } from '../federation.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
+import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { memoryVisibilityDefault } from '../content-defaults.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
@@ -316,6 +319,8 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
                 { current_version: existing?.version ?? 0, your_version: if_version });
         }
         if (existing?.archived) return fail(409, 'ARCHIVED', 'This record is archived (read-only). Unarchive it before writing.');
+        const badLifetime = lifetimeRefusal(input.ttlHours, existing);
+        if (badLifetime) return fail(badLifetime.status, badLifetime.code, badLifetime.message);
         if (existing && existing.ownerGaii !== gaii) return fail(403, 'ACCESS_DENIED', 'You can only modify your own memory records');
         // A record that is not an object is not merged into (see the header).
         if (existing && (typeof existing.value !== 'object' || existing.value === null || Array.isArray(existing.value))) {
@@ -420,7 +425,8 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
 
         // The app whose grant made this merge, by its stable id (MemoryRecord.writtenByApp).
         const writtenByApp = await stableIdOfAppRef(storage, config.nodeId, auth.app);
-        // Metadata is patch-like too: omit visibility/tags/ttl and the record keeps what it had.
+        // Metadata is patch-like too: omit visibility/tags/ttl and the record keeps what it had. A null
+        // ttl_hours is not an omission: it is the caller's "no end".
         const candidate: MemoryRecord = {
             key,
             ownerGaii: gaii,
@@ -429,7 +435,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             ...(writtenByApp ? { writtenByApp } : {}),
             visibility: levelAfter,
             tags: tagsAfter ?? [],
-            ttlHours: ttl_hours ?? (heldBase ? heldBase.ttl_hours ?? null : existing?.ttlHours ?? null),
+            ttlHours: ttl_hours !== undefined ? ttl_hours : (heldBase ? heldBase.ttl_hours ?? null : existing?.ttlHours ?? null),
             version: existing ? existing.version + 1 : 1,
             createdAt: existing?.createdAt ?? now,
             updatedAt: now,

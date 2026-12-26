@@ -13,6 +13,7 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-26 — An IBAN written with spaces is taken when the number itself fits.
  *   2026-12-24 — Deleting a company removes its switch for showing the signatories.
  *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
  *     company in seven days (security review portion 52, F-ff371686bb).
@@ -120,7 +121,8 @@ const IdentitySchema = {
   country: z.string().length(2).nullish(),
   email: z.string().email().max(200).nullish(),
   phone: z.string().max(40).nullish(),
-  iban: z.string().max(34).nullish(),
+  /** Longer than an IBAN, for the spaces people write in it; the service holds the number itself to 34. */
+  iban: z.string().max(64).nullish(),
   bic: z.string().max(11).nullish(),
   einvoice_address: z.string().max(35).nullish(),
   einvoice_operator: z.string().max(35).nullish(),

@@ -6,6 +6,7 @@
  * @version-history
  *   2026-12-26 — A record's origin list has at most 300 origins of 300 characters (utils/origin-list.ts;
  *     security review portion 76).
+ *   2026-12-26 — PUT with `ttl_hours: null` keeps the record with no end; it kept the old lifetime (U8, C4).
  *   2026-12-24 — A read by an operator service's agent as the owner is one line on the person's feed
  *     (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
@@ -606,7 +607,8 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       value: value !== undefined ? value : existing.value,
       visibility: visibility ?? existing.visibility,
       tags: tags ?? existing.tags,
-      ttlHours: ttl_hours ?? existing.ttlHours ?? null,
+      // Null is the caller's own answer (no end); only a field left out keeps the stored lifetime.
+      ttlHours: ttl_hours !== undefined ? ttl_hours : existing.ttlHours ?? null,
       ...((visibility ?? existing.visibility) === 'group' && (group_id ?? existing.groupId) ? { groupId: group_id ?? existing.groupId } : {}),
       ...((visibility ?? existing.visibility) === 'workspace' && existing.workspaceRef !== undefined ? { workspaceRef: existing.workspaceRef } : {}),
       expectedVersion: version,

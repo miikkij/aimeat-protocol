@@ -15,6 +15,7 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-26 — IDENTITY_FIELDS says the limits of the address, the IBAN and the description.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — booking_decision says what booker_mail in the answer means and what to do (item 37.5).
  *   2026-12-24 — aimeat_company_update takes the actions signatories_show and signatories_hide, and
@@ -58,25 +59,26 @@ import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenan
 /**
  * Shared across create and update. All but `organism_id` are the seller-party snapshot an invoice
  * reads; that one is here because the REST route takes it, and a tool missing a field its own route
- * accepts answers "done" while writing nothing.
+ * accepts answers "done" while writing nothing. The service refuses a value over its limit
+ * (services/company/company-service.ts DETAILS), so the limits a value can meet are said here.
  */
 export const IDENTITY_FIELDS = {
     organism_id: { type: 'string', description: 'The organism this company keeps its knowledge in. An empty string unlinks it.' },
     business_id: { type: 'string', description: 'Company registration number (Finnish Y-tunnus, e.g. "1234567-8").' },
     vat_id: { type: 'string', description: 'VAT number (e.g. "FI12345678").' },
     vat_status: { type: 'string', description: 'Whether the company is in the VAT register: "registered" or "not_registered"; an empty string when it is not known. With "not_registered" its invoices and quotes show no VAT rate, no VAT amount and no VAT number, and a line with a VAT rate above zero is refused (use vatCodeId "fi-exempt"). Ask the person; never conclude it from a missing VAT number.' },
-    street_address: { type: 'string', description: 'Street address of the registered office.' },
-    postal_code: { type: 'string', description: 'Postal code.' },
-    city: { type: 'string', description: 'City.' },
+    street_address: { type: 'string', description: 'Street address of the registered office, at most 70 characters. A longer value in any of these fields is refused and nothing is shortened.' },
+    postal_code: { type: 'string', description: 'Postal code, at most 20 characters.' },
+    city: { type: 'string', description: 'City, at most 70 characters.' },
     country: { type: 'string', description: 'ISO 3166-1 alpha-2 country code, exactly two letters (e.g. "FI").' },
     email: { type: 'string', description: 'Contact email shown to customers.' },
     phone: { type: 'string', description: 'Contact phone.' },
-    iban: { type: 'string', description: 'Bank account in IBAN form — this is what an invoice tells the buyer to pay into.' },
+    iban: { type: 'string', description: 'Bank account in IBAN form — this is what an invoice tells the buyer to pay into. At most 34 characters without the spaces.' },
     bic: { type: 'string', description: 'Bank BIC/SWIFT.' },
     einvoice_address: { type: 'string', description: 'E-invoice address (Finnish OVT identifier) if the company receives e-invoices.' },
     einvoice_operator: { type: 'string', description: 'E-invoice operator/intermediary id (often a bank BIC, e.g. "NDEAFIHH").' },
     peppol_id: { type: 'string', description: 'Peppol participant id: the four-digit scheme, a colon and the identifier. A Finnish company uses scheme 0216 and its OVT code, e.g. "0216:003712345671". A malformed id answers INVALID_PEPPOL_ID.' },
-    description: { type: 'string', description: 'One or two sentences about what the company does.' },
+    description: { type: 'string', description: 'One or two sentences about what the company does, at most 500 characters.' },
 } as const satisfies AimeatToolDefinition['input'];
 
 export const companyTools = [
