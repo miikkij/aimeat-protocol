@@ -12,6 +12,8 @@
  *   - registerNode/detachNode/setVisibility: anchor, delete, and update-visibility actions
  *
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The flag is read from `/?format=json`. `GET /` answers a browser with the front
+ *     page, so the read failed after its retries (about 3.5 s) and no personal node was ever listed.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import { apiGet, api } from '/js/api.js';
@@ -23,7 +25,7 @@ let _personalEnabled = null;
 async function isPersonalEnabled() {
   if (_personalEnabled !== null) return _personalEnabled;
   try {
-    const data = await apiGet('/');
+    const data = await apiGet('/?format=json');
     _personalEnabled = !!data?.data?.this_node?.personal_nodes_enabled;
   } catch (err) { swallowed('nodes', err); _personalEnabled = false; }
   return _personalEnabled;

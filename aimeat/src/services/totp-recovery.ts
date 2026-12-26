@@ -31,6 +31,8 @@
  *   - resetTotpByOperator(storage, target, byOwner, byGaii, config): the act, its refusals, and the record
  * @usage const r = await resetTotpByOperator(storage, 'alice', req.auth!.owner, identity, config);
  * @version-history
+ *   v1.1.1 — 2026-12-26 — The notice's link opens the page that holds two-step sign-in and the passkeys (tab=access);
+ *     it opened the page of the allowed web addresses.
  *   v1.1.0 — 2026-12-23 — resetTotpByOperator also writes the operator's usage row and the monitoring
  *     event, as the other acts in a person's account do (security review portion 45).
  *   v1.0.1 — 2026-10-31 — eraseTotp also clears the wrong-code count record and the lock it now
@@ -107,7 +109,7 @@ export async function resetTotpByOperator(
     kind: 'two_factor_reset_by_operator',
     actorGaii: byGaii,
     data: { operator: byOwner },
-    link: '/v1/profile?tab=security',
+    link: '/v1/profile?tab=access',
     subject: 'two-factor',
   }, config);
   // The operator's own usage history and the monitoring export, as deactivating an account writes; the

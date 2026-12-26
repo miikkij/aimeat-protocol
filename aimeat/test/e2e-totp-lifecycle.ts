@@ -17,6 +17,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=totp-lifecycle
  * @version-history
+ *   2026-12-26 — Each notice links to the page that holds two-step sign-in; thirty codes at once are each compared or answered 429.
  *   2026-12-25 — Turning two-step sign-in on signs nobody out, and its answer offers to sign out everywhere.
  *   2026-12-25 — Every test runs its assertions; each returned early when two-step sign-in looked off.
  *   2026-12-24 — A locked account is not deleted with a correct code either; the operator erases the two
@@ -306,6 +307,8 @@ async function main() {
         assert(reset.data?.operator === operatorName, `it names the operator, got ${reset.data?.operator}`);
         assert(rows.some(e => e.kind === 'two_factor_armed'), 'arming it was recorded too');
         assert(rows.some(e => e.kind === 'two_factor_removed'), 'their own removal was recorded too');
+        const links = [...new Set(rows.filter(e => String(e.kind).startsWith('two_factor_')).map(e => e.link))];
+        assert(links.join() === '/v1/profile?tab=access', `each notice opens the page that holds two-step sign-in: ${links.join(', ')}`);
     });
 
     // secaudit2026oct22 (totp-code-check-without-lock-or-replay): removing the factor and replacing
@@ -357,7 +360,7 @@ async function main() {
         })));
         const codes = answers.map(a => `${a.status} ${a.body.error?.code ?? 'ok'}`);
         const compared = codes.filter(c => c === '401 INVALID_TOTP').length;
-        assert(answers.every(a => a.status === 401 || a.status === 429), `every answer is a refusal, no error: ${codes.join(', ')}`);
+        assert(compared + codes.filter(c => c === '429 TOTP_LOCKED').length === codes.length, `every answer is a refusal, no error: ${codes.join(', ')}`);
         // The default limit is 5 wrong codes, and the fifth answers TOTP_LOCKED.
         assert(compared <= 4, `SECURITY: ${compared} codes were compared and answered INVALID_TOTP past the limit of 5: ${codes.join(', ')}`);
         const correct = await json('/v1/ghii/totp/backup-codes', { method: 'POST', headers: auth(bursterToken), body: JSON.stringify({ code: codeNow(burstSecret) }) });

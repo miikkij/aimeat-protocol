@@ -17,6 +17,8 @@
  *   - PresencePill + PresenceDialog — header status pill that opens the availability settings dialog
  *   - LandingPage — main orchestrator (default export)
  * @version-history
+ *   v3.31.1 — 2026-12-26 — An operator's page named in the address, or remembered, opens the overview for
+ *     anybody else on the first load too, as Back and the menu did already.
  *   v3.31.0 — 2026-12-05 — One press on a menu item shows that page at its start, whatever was open
  *     (openStart): a press on the open page no longer closes it to the overview, and a page with a
  *     company or an organism open is drawn again from its list. The words of the path over a page's
@@ -241,9 +243,11 @@ export function tierLevel(tier) {
 /* ───── Main landing page ───── */
 
 export default function LandingPage({ tier, stats, homeUsage, homeAgents, session, showToast, renderTab, getTabLabel }) {
-  // A tab id a page answers: one in the menu, or one the profile's registry names (getTabLabel gives
-  // an unknown id back unchanged).
-  const knownTab = useCallback((id) => !!SIDEBAR_ITEM_BY_ID[id] || (typeof getTabLabel === 'function' && getTabLabel(id) !== id), [getTabLabel]);
+  const isOperator = (session?.roles || []).includes('operator');
+  // A tab id a page answers for this person: one in the menu, or one the profile's registry names
+  // (getTabLabel gives an unknown id back unchanged). An operator's page is one for an operator alone.
+  const knownTab = useCallback((id) => (isOperator || !INFRA_TAB_IDS.has(id))
+    && (!!SIDEBAR_ITEM_BY_ID[id] || (typeof getTabLabel === 'function' && getTabLabel(id) !== id)), [getTabLabel, isOperator]);
   const [apps, setApps] = useState([]);
   const [editOpen, setEditOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -335,8 +339,6 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
   useEffect(() => onLiveUpdate(['apps'], () => loadRef.current()), []);
 
   /* Open a tab inline below a specific slot. Toggle if same tab clicked again. */
-  const isOperator = (session?.roles || []).includes('operator');
-
   const open = useCallback((rawTabId, slot) => {
     // An old id (a link an app still carries, an event from an older component) opens the tab it
     // became, and the URL below is written with the current id.
@@ -489,7 +491,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       const tabId = canonicalTab(new URLSearchParams(window.location.search).get('tab'));
       fromPopRef.current = true;
       try {
-        if (tabId && knownTab(tabId) && !(INFRA_TAB_IDS.has(tabId) && !isOperator)) {
+        if (tabId && knownTab(tabId)) {
           const v = { tabId, slot: 'main' };
           try { sessionStorage.setItem('aimeat-profile-tab', JSON.stringify(v)); } catch { /* noop */ }   // eslint-disable-line aimeat/no-silent-catch -- noop
           setOpenView(v);
@@ -511,7 +513,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('aimeat-navigated', onNavigated);
     };
-  }, [isOperator, knownTab]);
+  }, [knownTab]);
 
   /* On first mount, reflect a sessionStorage/?tab=-restored tab in the URL via
    * replaceState so there is a consistent /v1/profile?tab= entry for Back to return to. The id

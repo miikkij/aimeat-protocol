@@ -56,6 +56,11 @@
  * answers with one `catchup` frame naming the domains that changed in the gap, or null when it cannot
  * tell (a restart, another process, a gap older than it keeps), which reconciles every domain as
  * before. No answer within two seconds reconciles every domain too.
+ * No visitor ticket for a signed-in browser (2026-12-26): the build watch runs before the auth lib has
+ * restored the session, so every page load of a signed-in person asked for a visitor ticket and dropped
+ * its stream a moment later for the signed one. The visitor ticket is limited to 60 a minute from one
+ * address, so people behind one address got 429 and had no live updates until the retry. A browser that
+ * holds the session hint cookie now waits for the session; without one in SESSION_WAIT_MS it is a visitor.
  */
 
 /** This node shows its content to its own accounts only (routes/portal-spa.ts window.__SITE). */
@@ -95,6 +100,11 @@ let hadHiddenUpdate = false;
 let visitorOk = false;
 let streamSigned = false;
 let buildReloadPending = false;
+// The session a page load restores: the cookie the node sets and clears with the refresh cookie
+// (services/owner/session.ts SESSION_HINT_COOKIE) says that one is on its way.
+const SESSION_WAIT_MS = 10000;
+let sessionWaited = false;           // the one wait has been spent
+const sessionExpected = () => /(?:^|;\s*)aimeat_session_hint=1(?:;|$)/.test(document.cookie || '');
 
 // Multi-tab connection sharing
 let started = false;
@@ -119,8 +129,10 @@ export async function connect(getJwt) {
   if (started) {
     // The build watch may hold a visitor stream; a view that has a session needs the signed one.
     // On a signed-in-only node the page opened no stream without the session (_open), so the first
-    // view that has one opens it here.
-    if (isLeader && (es || closedNode()) && !streamSigned && getJwt?.()) {
+    // view that has one opens it here. So does the first view after a wait for the session.
+    if (isLeader && (es || closedNode() || sessionWaited) && !streamSigned && getJwt?.()) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
       if (es) { es.close(); es = null; }
       // The signed stream replaces the visitor one: the views with the session loaded on mount, so
       // its open is a first open, not a reconnect after a gap, and reconciles nothing.
@@ -270,6 +282,12 @@ function relay(domains) {
 async function _open() {
   const jwt = jwtGetter?.();
   if (!jwt && (!visitorOk || closedNode())) return;
+  if (!jwt && !sessionWaited && sessionExpected()) {
+    sessionWaited = true;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => { reconnectTimer = null; if (refCount > 0) _open(); }, SESSION_WAIT_MS);
+    return;
+  }
 
   try {
     streamSigned = !!jwt;
@@ -457,6 +475,7 @@ export function disconnect() {
     reconnectDelay = INITIAL_RECONNECT_DELAY;
     authRetried = false;
     authDead = false;
+    sessionWaited = false;
     jwtGetter = null;
     everOpened = false;
     pendingDomains = new Set();

@@ -28,6 +28,8 @@
  *          <${SideMenuTitle} mark="📚">My Apps<//>
  *          <${SideMenuGroup} role="tablist"><${SideMenuItem} tab tally active count=${12} onClick=${…}>Your apps<//><//><//>`
  * @version-history
+ *   v1.5.2 — 2026-12-26 — The open item of a menu of pages is named to a screen reader (aria-current="page"),
+ *     as it was in the column of marks. The look is unchanged.
  *   v1.5.1 — 2026-12-20 — An item's pin has no role of its own (aria-hidden): a control inside the
  *     row's button was a nested control on every Settings page (WCAG 4.1.2). Look and mouse use unchanged.
  *   v1.5.0 — 2026-11-30 — The column of marks: SideMenuWidth, an item's and the way home's `mark`;
@@ -150,7 +152,7 @@ export function SideMenuItem({ active, onClick, count, tally, small, tab, pin, m
   return html`
     <button type=${tab || tally || small ? 'button' : undefined} class=${cls} onClick=${onClick}
       role=${tab ? 'tab' : undefined} aria-selected=${tab ? String(!!active) : undefined}
-      aria-current=${!tab && tally && active ? 'true' : undefined}>
+      aria-current=${!tab && active ? (tally ? 'true' : 'page') : undefined}>
       <span class="side-menu-label">${children}</span>
       ${tally
         ? (count !== null && count !== undefined ? html`<span class="side-menu-tally">${count}</span>` : null)

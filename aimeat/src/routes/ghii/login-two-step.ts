@@ -25,6 +25,8 @@
  * @structure twoStepSetupAnswer() · twoStepSetupRedirect() · registerLoginTwoStepRoutes(router, config, storage)
  * @usage registerLoginTwoStepRoutes(router, config, storage);
  * @version-history
+ *   2026-12-26 — The notice's link opens the page that holds two-step sign-in and the passkeys (tab=access);
+ *     it opened the page of the allowed web addresses.
  *   2026-12-25 — The finish answer names the call that signs out everywhere (`sign_out_everywhere`,
  *     routes/ghii/sign-out-offer.ts; security review, decisions of portions 53 and 54).
  *   2026-12-25 — The setup token ends when the account's credentials change, an account whose home is
@@ -167,7 +169,7 @@ export function registerLoginTwoStepRoutes(router: Router, config: AimeatConfig,
     });
     void recordAccountEvent(storage, {
       ownerGhii: ghii.ghii, kind: 'two_factor_armed', actorGaii: ghii.ghii,
-      link: '/v1/profile?tab=security', subject: 'two-factor',
+      link: '/v1/profile?tab=access', subject: 'two-factor',
     }, config);
     emitChange('totp');
     await completeOwnerLogin(config, storage, req, res, {

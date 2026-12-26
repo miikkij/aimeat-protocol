@@ -10,6 +10,7 @@
  *   updateStats, navigate, renderTab) rendering LandingPage + a toast pill.
  * @usage Lazy-loaded route component for /v1/profile.
  * @version-history
+ *   2026-12-26 — A tab whose code did not load says so as an alert, so a screen reader reads it.
  *   2026-12-25 — TAB_ALIASES: the page ids that notices already sent carry open the page they meant.
  *   2026-12-25 — The page after an account's deletion names the services that still list this server's access
  *     (security review, decisions of portions 53 and 54).
@@ -239,7 +240,7 @@ function LazyTab({ tab, tabProps }) {
     return () => { current = false; };
   }, [tab, Component]);
   if (Component) return html`<${Component} ...${tabProps} />`;
-  if (failed) return html`<${Note} error>${t('common.loadFailed')}<//>`;
+  if (failed) return html`<div role="alert"><${Note} error>${t('common.loadFailed')}<//></div>`;
   return html`<${LoadingLine} />`;
 }
 

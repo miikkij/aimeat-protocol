@@ -12,6 +12,8 @@
  * @structure SkillsTab() — state (library, apps, orgs, details, filters, editor, picker) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'skills'
  * @version-history
+ *   v2.2.2 — 2026-12-26 — The names of shared places come from organismNames(). The page read
+ *     listOrganisms() as an array, which it is not, so a workspace skill never showed its place's name.
  *   v2.2.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.2.0 — 2026-11-27 — The page's rows that open in place (new, node, ai) keep their state here
  *     (folds, setFold); opening the editor opens its row (usability pass, skills/page.js v1.27.0).
@@ -36,7 +38,7 @@ import { useOpenItem } from '/js/open-item.js';
 import * as skillsService from '/js/services/skills.js';
 import { listApps } from '/js/services/apps.js';
 import { listAgents, agentLabel } from '/js/services/agents.js';
-import { listOrganisms } from '/js/services/organisms.js';
+import { organismNames } from '/js/organism-names.js';
 import { renderPage } from './skills/page.js';
 import { x, splitSkillMd, bindingFile } from './skills/frame.js';
 import { refusalMessage } from '/js/refusal-words.js';
@@ -96,11 +98,8 @@ export default function SkillsTab({ session, showToast }) {
       setApps(map);
     }).catch((e) => swallowed('skills: apps', e));
     listAgents(ownerName).then((list) => setAgentCount((list || []).length)).catch((e) => swallowed('skills: agents', e));
-    listOrganisms().then((list) => {
-      const map = {};
-      for (const o of list || []) map[o.id] = o.name;
-      setOrgs(map);
-    }).catch((e) => swallowed('skills: organisms', e));
+    // Never rejects: a failed read is an empty map, and the row then shows the workspace's id.
+    organismNames().then((names) => setOrgs(Object.fromEntries(names)));
   }, [ownerName]);
 
   const loadDetail = async (s) => {

@@ -12,6 +12,8 @@
  *   - POST /v1/ghii/totp/setup: create encrypted secret, backup codes, and provisioning URI/QR
  *
  * @version-history
+ *   2026-12-26 — The notice's link opens the page that holds two-step sign-in and the passkeys (tab=access);
+ *     it opened the page of the allowed web addresses.
  *   2026-12-25 — The answer that turns two-step sign-in on offers to sign out everywhere
  *     (routes/ghii/sign-out-offer.ts; security review, decisions of portions 53 and 54).
  *   2026-12-03 — TOTP_NOT_SETUP names the Access and security page; it named "Profile → Security",
@@ -149,7 +151,7 @@ export function totpRouter(config: AimeatConfig, storage: Storage): Router {
     // A change to how this account is entered is news on the person's own feed, whoever made it.
     void recordAccountEvent(storage, {
       ownerGhii: ghiiRecord.ghii, kind: 'two_factor_armed', actorGaii: resolveIdentity(req.auth!, config.nodeId),
-      link: '/v1/profile?tab=security', subject: 'two-factor',
+      link: '/v1/profile?tab=access', subject: 'two-factor',
     }, config);
 
     res.json(success(config.nodeId, {
@@ -196,7 +198,7 @@ export function totpRouter(config: AimeatConfig, storage: Storage): Router {
 
     void recordAccountEvent(storage, {
       ownerGhii: ghiiRecord.ghii, kind: 'two_factor_removed', actorGaii: resolveIdentity(req.auth!, config.nodeId),
-      link: '/v1/profile?tab=security', subject: 'two-factor',
+      link: '/v1/profile?tab=access', subject: 'two-factor',
     }, config);
 
     res.json(success(config.nodeId, {

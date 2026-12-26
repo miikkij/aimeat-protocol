@@ -23,6 +23,8 @@
  *   - POST /v1/ghii/login/passkey/options|verify: sign in with a device
  * @usage app.use(passkeysRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The notice's link opens the page that holds two-step sign-in and the passkeys (tab=access);
+ *     it opened the page of the allowed web addresses.
  *   2026-12-25 — The answer of a removal offers to sign out everywhere (routes/ghii/sign-out-offer.ts; security
  *     review, decisions of portions 53 and 54).
  *   2026-12-25 — A refused sign-in to an account whose home is another node names that node (details.home_node).
@@ -111,7 +113,7 @@ export function passkeysRouter(config: AimeatConfig, storage: Storage): Router {
 
     void recordAccountEvent(storage, {
       ownerGhii: ghiiRecord.ghii, kind: 'passkey_added', actorGaii: resolveIdentity(req.auth!, config.nodeId),
-      data: { label: r.data.passkey.label }, link: '/v1/profile?tab=security', subject: 'passkey',
+      data: { label: r.data.passkey.label }, link: '/v1/profile?tab=access', subject: 'passkey',
     }, config);
 
     emitChange('passkeys');
@@ -156,7 +158,7 @@ export function passkeysRouter(config: AimeatConfig, storage: Storage): Router {
     if (ghiiRecord) {
       void recordAccountEvent(storage, {
         ownerGhii: ghiiRecord.ghii, kind: 'passkey_removed', actorGaii: resolveIdentity(req.auth!, config.nodeId),
-        data: { label: key?.label ?? '' }, link: '/v1/profile?tab=security', subject: 'passkey',
+        data: { label: key?.label ?? '' }, link: '/v1/profile?tab=access', subject: 'passkey',
       }, config);
     }
     emitChange('passkeys');
