@@ -14,6 +14,9 @@
  * @structure TeamChanges · parseDependsOn · untilKeyOf · applyTeamChanges
  * @usage out.changes = await applyTeamChanges(deps, caller, organism, teamInput, dryRun);
  * @version-history
+ *   v1.4.0 — 2026-12-26 — Settings the record did not take are answered under `not_stored`, not as made; a
+ *     person is removed by the address they joined with, confirmed or not (security review portion 80,
+ *     F-a0dce41ca0, C2, C5).
  *   v1.3.0 — 2026-12-11 — `approval_gate: false` from anything but a lead in person waits for a lead's
  *     approval (`approval_gate_held`, approval action `team:gate-off`) and runs when the same call is
  *     made after it; a lead in person turns it off at once (secaudit2026nov23, team copies, item 7).
@@ -27,13 +30,14 @@ import type { AimeatConfig } from '../../config.js';
 import { removeOrganismOwner } from '../organism/ownership.js';
 import { organismOwners } from '../place/owners.js';
 import { removeOrganismMember, MemberRemoveError } from '../organism/member-remove.js';
-import { cancelEmailInvitation, cancelNameInvitation, InvitationError, inviteEmailHash } from '../invitations.js';
-import { readTeamRecordWithVersion, writeTeamRecord, teamGateOn } from './record.js';
+import { inviteEmailHash } from '../invitations.js';
+import { readTeamRecordWithVersion, updateTeamRecord, teamGateOn } from './record.js';
 import { teamGateOffGate } from './action-gate.js';
+import { accountEndKey, dropEndDay, emailEndKey, holderOfAddress, settleGivenEndDays, withdrawOpenInvitations } from './end-day.js';
 import { dropKeptToolNames } from './onboarding.js';
 /** The parts of a setup's person and team this file reads (services/team/setup.ts PersonInput, TeamInput). */
-interface PersonInput { email: string | null; account: string | null; who: string }
-interface TeamInput { remove: PersonInput[]; endsOn: string | null | undefined; dependsOn: { organism_id: string; what: string }[] | undefined; approvalGate?: boolean | undefined; aiToolNames?: boolean | undefined }
+interface PersonInput { email: string | null; account: string | null; who: string; until?: string | null }
+interface TeamInput { leads?: PersonInput[]; members?: PersonInput[]; remove: PersonInput[]; endsOn: string | null | undefined; dependsOn: { organism_id: string; what: string }[] | undefined; approvalGate?: boolean | undefined; aiToolNames?: boolean | undefined }
 
 type Deps = { storage: Storage; config: AimeatConfig };
 interface Caller { owner: string; principal: string; locale: string | null; inPerson: boolean }
@@ -50,7 +54,11 @@ export interface TeamChanges {
      */
     approval_gate_held?: { status: 'pending' | 'rejected' | 'would_wait'; approval_id?: string; decide_url?: string; message: string };
     ai_tool_names?: boolean;
+    /** The settings asked for that the team record did not take, because other writes of it kept winning. */
+    not_stored?: { code: 'CONFLICT'; settings: Setting[]; message: string };
 }
+const SETTINGS = ['ends_on', 'depends_on', 'approval_gate', 'ai_tool_names'] as const;
+type Setting = (typeof SETTINGS)[number];
 
 /**
  * Whether turning the team's gate off has to wait for a lead. The gate holds what an AI deletes, sends
@@ -85,13 +93,18 @@ export function parseDependsOn(raw: unknown): { organism_id: string; what: strin
 
 /** How a person's end day is kept in the team record: by account, or by address until they join. */
 export function untilKeyOf(p: Pick<PersonInput, 'account' | 'email'>): string {
-    return p.account ? `account:${p.account}` : `email:${inviteEmailHash(p.email ?? '')}`;
+    return p.account ? accountEndKey(p.account) : emailEndKey(inviteEmailHash(p.email ?? ''));
 }
 
-async function removeOne(deps: Deps, caller: Caller, organism: OrganismRecord, p: PersonInput, dryRun: boolean): Promise<TeamChanges['removed'][number]> {
+/** Take one person out, or withdraw what waits for them. The keys of the last day that goes with it are added to `gone`. */
+async function removeOne(deps: Deps, caller: Caller, organism: OrganismRecord, p: PersonInput, dryRun: boolean, gone: Set<string>): Promise<TeamChanges['removed'][number]> {
     const { storage, config } = deps;
-    const account = p.account ?? (p.email ? (await storage.getGHIIByEmailHash(inviteEmailHash(p.email)))?.username ?? null : null);
+    const hash = p.email ? inviteEmailHash(p.email) : null;
+    // By address: the member who joined with it, whose account may never have confirmed it (end-day.ts).
+    const holder = hash ? await holderOfAddress(storage, organism.id, hash) : null;
+    const account = p.account ?? (holder?.state === 'account' ? holder.account : hash ? (await storage.getGHIIByEmailHash(hash))?.username ?? null : null);
     const membership = account ? await storage.getMembership(organism.id, account) : null;
+    const dropDay = (): void => { gone.add(untilKeyOf(p)); if (account) gone.add(accountEndKey(account)); };
     if (membership?.status === 'active') {
         const owners = organismOwners(organism);
         if (owners.includes(account!) && owners.length === 1) return { who: p.who, result: 'last_lead' };
@@ -104,6 +117,8 @@ async function removeOne(deps: Deps, caller: Caller, organism: OrganismRecord, p
         }
         try {
             await removeOrganismMember(storage, config, { organism: org, callerOwner: caller.owner, targetRaw: account! });
+            if (hash) await withdrawOpenInvitations(storage, config, { organism: org, canceller: caller.owner, emailHash: hash });
+            dropDay();
             return { who: p.who, result: 'removed' };
         } catch (err) {
             if (err instanceof MemberRemoveError) return { who: p.who, result: 'refused', reason: err.message };
@@ -111,22 +126,16 @@ async function removeOne(deps: Deps, caller: Caller, organism: OrganismRecord, p
         }
     }
     // An invitation not yet accepted is cancelled instead.
-    if (membership?.status === 'invited') {
+    if (membership?.status === 'invited' || holder?.state === 'invited') {
         if (dryRun) return { who: p.who, result: 'remove' };
-        await cancelNameInvitation(storage, config, { organism, cancellerGhii: caller.owner, inviteeRaw: account! });
+        const ended = await withdrawOpenInvitations(storage, config, { organism, canceller: caller.owner, account, emailHash: hash });
+        // The last day stays with a person who accepted at the same moment.
+        if (!ended) return { who: p.who, result: 'refused', reason: 'the invitation was answered at this moment; make the same call again' };
+        dropDay();
         return { who: p.who, result: 'invitation_cancelled' };
     }
-    if (p.email) {
-        const open = (await storage.listInvitationsByOrganism(organism.id, { status: 'pending' })).filter(i => i.email.toLowerCase() === p.email);
-        if (open.length) {
-            if (dryRun) return { who: p.who, result: 'remove' };
-            for (const inv of open) {
-                try { await cancelEmailInvitation(storage, { organismId: organism.id, invitationId: inv.id }); }
-                catch (err) { if (!(err instanceof InvitationError)) throw err; }
-            }
-            return { who: p.who, result: 'invitation_cancelled' };
-        }
-    }
+    // A last day that names nobody goes when a lead takes the address out.
+    if (holder?.state === 'unknown' || holder?.state === 'nobody') dropDay();
     return { who: p.who, result: 'not_member' };
 }
 
@@ -148,27 +157,29 @@ export async function applyTeamChanges(deps: Deps, caller: Caller, organism: Org
             approvalGate = undefined;
         }
     }
-    for (const p of t.remove) changes.removed.push(await removeOne(deps, caller, (await storage.getOrganism(organism.id)) ?? organism, p, dryRun));
+    // A last day given by address for a person who is in the team already is their account's (end-day.ts).
+    if (!dryRun) await settleGivenEndDays(storage, config, organism.id, [...(t.leads ?? []), ...(t.members ?? [])].flatMap(p => (p.until && p.email ? [inviteEmailHash(p.email)] : [])));
+    const gone = new Set<string>();
+    for (const p of t.remove) changes.removed.push(await removeOne(deps, caller, (await storage.getOrganism(organism.id)) ?? organism, p, dryRun, gone));
     if (dryRun) return changes;
-    const gone = new Set(t.remove.filter((_, i) => ['removed', 'invitation_cancelled'].includes(changes.removed[i].result)).map(untilKeyOf));
-    if (t.endsOn === undefined && t.dependsOn === undefined && approvalGate === undefined && t.aiToolNames === undefined && !gone.size) return changes;
-    for (let attempt = 0; attempt < 3; attempt++) {
-        const read = await readTeamRecordWithVersion(storage, organism.id);
-        if (!read) break;
-        const until = { ...(read.team.until ?? {}) };
-        for (const key of gone) delete until[key];
-        const team = {
-            ...read.team, until,
-            ...(t.endsOn !== undefined ? { endsOn: t.endsOn ?? undefined } : {}),
-            ...(t.dependsOn !== undefined ? { dependsOn: t.dependsOn } : {}),
-            ...(approvalGate !== undefined ? { approvalGate } : {}),
-            ...(t.aiToolNames !== undefined ? { aiToolNames: t.aiToolNames } : {}),
-        };
-        if (await writeTeamRecord(storage, config, organism.id, team, read, read.team.createdBy)) {
-            // The lead no longer asks for names: the names kept so far go too (onboarding.ts).
-            if (t.aiToolNames === false && read.team.aiToolNames === true) await dropKeptToolNames(storage, read.ownerGaii, organism.id);
-            break;
-        }
+    const settings = SETTINGS.filter(k => changes[k] !== undefined);
+    if (!settings.length && !gone.size) return changes;
+    let namesWereKept = false;
+    const stored = await updateTeamRecord(storage, config, organism.id, team => {
+        namesWereKept = team.aiToolNames === true;
+        for (const key of gone) dropEndDay(team, key);
+        if (t.endsOn !== undefined) team.endsOn = t.endsOn ?? undefined;
+        if (t.dependsOn !== undefined) team.dependsOn = t.dependsOn;
+        if (approvalGate !== undefined) team.approvalGate = approvalGate;
+        if (t.aiToolNames !== undefined) team.aiToolNames = t.aiToolNames;
+    });
+    if (stored) {
+        // The lead no longer asks for names: the names kept so far go too (onboarding.ts).
+        const holder = t.aiToolNames === false && namesWereKept ? (await readTeamRecordWithVersion(storage, organism.id))?.ownerGaii : null;
+        if (holder) await dropKeptToolNames(storage, holder, organism.id);
+    } else if (settings.length) {
+        for (const k of settings) delete changes[k];
+        changes.not_stored = { code: 'CONFLICT', settings, message: `Others changed the team at the same moment, so ${settings.join(', ')} stayed as before. Make the same call again.` };
     }
     return changes;
 }

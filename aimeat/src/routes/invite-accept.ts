@@ -27,6 +27,8 @@
  * @version-history
  *   2026-12-26 — An accept that names a person of another node is refused as registration refuses it, and the
  *     invitation stays open (security review portion 76, coherence C9).
+ *   2026-12-26 — A temporary team member's last day, given for the invited address, becomes the account's at the
+ *     accept (services/team/end-day.ts; security review portion 80, F-0e3f39f6e0).
  *   2026-12-24 — Neither the link's details nor an accept with a wrong code tells that the invited address has
  *     an account here; the right code still answers EMAIL_TAKEN (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-23 — An account made for an outsider gets its last day at once, also when the join is then refused; a
@@ -137,6 +139,7 @@ import { createEmailService } from '../services/email.js';
 import type { InvitationRecord } from '../storage/repositories/invitation.repository.js';
 import { logger } from '../utils/logger.js';
 import { promotePendingLead } from '../services/team/leads.js';
+import { settleEndDayOnJoin } from '../services/team/end-day.js';
 import { sendInvitationCode, checkInvitationCode } from '../services/invitation/code.js';
 import { homeOfMemberAccount } from '../services/federation/member-account/lookup.js';
 import { markExternal, isExternalAccount } from '../services/account/external.js';
@@ -677,6 +680,8 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     const grantedWs = join.workspaces;
     // A team lead's invitation makes its accepter an owner of the team (services/team/leads.ts).
     await promotePendingLead(storage, config, organismId, ownerName, { key: `email:${inv.id}`, sender: inv.invitedBy, role: inv.orgRole });
+    // A temporary member's last day was kept by the invited address until now (services/team/end-day.ts).
+    await settleEndDayOnJoin(storage, config, organismId, ownerName, inv.emailHash);
 
     // An outsider for some days (federation phase D.1): sees only the organisms they are in, and their
     // account closes after the last day (services/account/external.ts). Only an account this invitation

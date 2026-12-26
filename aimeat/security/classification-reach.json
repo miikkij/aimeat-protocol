@@ -5311,6 +5311,12 @@
         "listMemoryKeysByPrefix": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest namespace policy and the latest version for write guards. 2026-12-13 (security review portion 6): the history-number guard reads the record's version keys and its newest copy to decide the highest .version.N a direct write may take; no content is returned."
+    },
+    "src/services/team/record.ts": {
+      "reads": {
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Written 2026-12-26, the node's own read: whether an organism has a team record, for the sweep of last days and the erasure of a person. Only the key is read of each record, and nothing is shown to anyone."
     }
   }
 }

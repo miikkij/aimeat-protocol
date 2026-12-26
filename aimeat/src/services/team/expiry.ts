@@ -11,10 +11,16 @@
  *     who is never removed this way and the other leads are told;
  *   - on the team's day, archives the team (organismArchiveOp, the same operation a lead runs) and
  *     tells the leads.
+ *   An invitation that still waits on a person's day ends with it. A day whose person is not found
+ *   stays in the record and the leads are told once. A day given for an address becomes the member's
+ *   own when they have joined (end-day.ts).
  *   Nothing is deleted: a removed person can be invited again and an archived team brought back.
  * @structure ENDING_NOTICE_DAYS · parseDay · sweepTeamEnds
  * @usage sweepTeamEnds(storage, config).catch(...)   // services: server-bootstrap/service-init.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The day of a member invited by email ends the membership of who joined, whatever
+ *     happened to the address; an invitation still open on the day is withdrawn; a team is swept by its
+ *     record, not by its organism's type (security review portion 80).
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T17).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
@@ -25,8 +31,8 @@ import { removeOrganismOwner } from '../organism/ownership.js';
 import { organismOwners } from '../place/owners.js';
 import { removeOrganismMember, MemberRemoveError } from '../organism/member-remove.js';
 import { organismArchiveOp } from '../organism/operations/archive-op.js';
-import { readTeamRecordWithVersion, writeTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
-
+import { addressOfEndKey, dropEndDay, holderOfAddress, type AddressHolder, moveEndDay, withdrawOpenInvitations } from './end-day.js';
+import { readTeamRecordWithVersion, teamOrganisms, writeTeamRecord, type TeamRecord } from './record.js';
 /** How many days before an end the leads are told. */
 export const ENDING_NOTICE_DAYS = 7;
 const DAY_MS = 86_400_000;
@@ -49,30 +55,70 @@ async function tellLeads(storage: Storage, config: AimeatConfig, organism: Organ
     }
 }
 
-async function accountOf(storage: Storage, key: string): Promise<string | null> {
-    if (key.startsWith('account:')) return key.slice('account:'.length);
-    if (key.startsWith('email:')) return (await storage.getGHIIByEmailHash(key.slice('email:'.length)))?.username ?? null;
-    return null;
-}
-
-/** Take one person out of the team on their day. Answers false when they stay (the last lead). */
-async function endMembership(storage: Storage, config: AimeatConfig, organism: OrganismRecord, account: string): Promise<boolean> {
-    const membership = await storage.getMembership(organism.id, account);
-    if (!membership || membership.status !== 'active') return true;
+/** Take one person out of the team on their day. `stays`: the last lead. `withdrawn`: they had not joined. */
+async function endMembership(storage: Storage, config: AimeatConfig, organism: OrganismRecord, account: string): Promise<'ended' | 'withdrawn' | 'stays'> {
+    let membership = await storage.getMembership(organism.id, account);
+    if (membership?.status === 'invited') {
+        await withdrawOpenInvitations(storage, config, { organism, canceller: organismOwners(organism)[0], account });
+        // Accepted while it was being withdrawn: the person is a member, and their day has passed.
+        membership = await storage.getMembership(organism.id, account);
+        if (membership?.status !== 'active') return 'withdrawn';
+    }
+    if (!membership || membership.status !== 'active') return 'ended';
     let org = organism;
     if (organismOwners(org).includes(account)) {
         const out = await removeOrganismOwner(storage, config, org, account, { performedBy: 'team-end' });
-        if (!out.ok) return false;
+        if (!out.ok) return 'stays';
         org = (await storage.getOrganism(org.id)) ?? org;
     }
     const actor = organismOwners(org)[0];
+    // An emailed invitation to the member's own address would make them a member again with no last day.
+    await withdrawOpenInvitations(storage, config, { organism: org, canceller: actor, emailHash: (await storage.getGHII(`${account}@${config.nodeId}`))?.emailHash });
     try {
         await removeOrganismMember(storage, config, { organism: org, callerOwner: actor, targetRaw: account });
-        return true;
+        return 'ended';
     } catch (err) {
-        if (err instanceof MemberRemoveError && err.code === 'NOT_MEMBER') return true;
+        if (err instanceof MemberRemoveError && err.code === 'NOT_MEMBER') return 'ended';
         throw err;
     }
+}
+
+/** One due day of a person: done, and the leads told. Answers whether the entry changed. */
+async function endPerson(storage: Storage, config: AimeatConfig, organism: OrganismRecord, team: TeamRecord, key: string, who: Subject, now: number): Promise<boolean> {
+    const date = team.until![key];
+    const once = async (mark: string, notice: string, vars: Record<string, string>): Promise<boolean> => {
+        if (team.noticed![mark]) return false;
+        await tellLeads(storage, config, organism, notice, vars);
+        team.noticed![mark] = new Date(now).toISOString();
+        return true;
+    };
+    switch (who.state) {
+        case 'accepting': return false; // the next round finds the member, or the invitation open again
+        case 'unknown': return once(`not-found:${key}`, 'member_not_found', { date });
+        case 'nobody': dropEndDay(team, key); return true;
+        case 'invited': {
+            const ended = await withdrawOpenInvitations(storage, config, { organism, canceller: organismOwners(organism)[0], emailHash: addressOfEndKey(key) });
+            if (!ended) return false; // accepted at the same moment: the next round finds the member
+            await tellLeads(storage, config, organism, 'invitation_ended', { who: who.email, date });
+            dropEndDay(team, key);
+            return true;
+        }
+        case 'account': {
+            const ended = await endMembership(storage, config, organism, who.account);
+            if (ended === 'stays') return once(`last-lead:${key}`, 'member_last_lead', { who: who.account, date });
+            await tellLeads(storage, config, (await storage.getOrganism(organism.id)) ?? organism, ended === 'withdrawn' ? 'invitation_ended' : 'member_ended', { who: who.account, date });
+            dropEndDay(team, key);
+            return true;
+        }
+    }
+}
+
+/** Whom an entry is for: the account in its key, or who the address stands for. */
+type Subject = AddressHolder;
+async function subjectOf(storage: Storage, organismId: string, key: string): Promise<Subject> {
+    const hash = addressOfEndKey(key);
+    if (hash) return holderOfAddress(storage, organismId, hash);
+    return key.startsWith('account:') ? { state: 'account', account: key.slice('account:'.length), member: true } : { state: 'nobody' };
 }
 
 /** One team: what is due, done; what is near, told. Writes the record once, on its version. */
@@ -81,24 +127,20 @@ async function sweepOne(storage: Storage, config: AimeatConfig, organism: Organi
     if (!read) return;
     const team: TeamRecord = { ...read.team, until: { ...(read.team.until ?? {}) }, noticed: { ...(read.team.noticed ?? {}) } };
     let changed = false;
-    for (const [key, day] of Object.entries(team.until ?? {})) {
+    const subjects = new Map<string, Subject>();
+    for (const key of Object.keys(team.until!)) {
+        const who = await subjectOf(storage, organism.id, key);
+        const hash = addressOfEndKey(key);
+        if (hash && who.state === 'account' && who.member) { moveEndDay(team, hash, who.account, 'account'); changed = true; }
+        else subjects.set(key, who);
+    }
+    for (const [key, day] of Object.entries(team.until!)) {
         const end = endOf(day);
-        const account = await accountOf(storage, key);
-        const who = account ?? key.replace(/^email:/, '');
+        const who = subjects.get(key) ?? await subjectOf(storage, organism.id, key);
         if (end <= now) {
-            if (!account) { delete team.until![key]; changed = true; continue; }
-            const ended = await endMembership(storage, config, organism, account);
-            if (ended) {
-                await tellLeads(storage, config, (await storage.getOrganism(organism.id)) ?? organism, 'member_ended', { who, date: day });
-                delete team.until![key];
-                delete team.noticed![key];
-            } else if (!team.noticed![`last-lead:${key}`]) {
-                await tellLeads(storage, config, organism, 'member_last_lead', { who, date: day });
-                team.noticed![`last-lead:${key}`] = new Date(now).toISOString();
-            }
-            changed = true;
-        } else if (end - now <= ENDING_NOTICE_DAYS * DAY_MS && !team.noticed![key]) {
-            await tellLeads(storage, config, organism, 'member_ending', { who, date: day });
+            if (await endPerson(storage, config, organism, team, key, who, now)) changed = true;
+        } else if (end - now <= ENDING_NOTICE_DAYS * DAY_MS && !team.noticed![key] && (who.state === 'account' || who.state === 'invited')) {
+            await tellLeads(storage, config, organism, 'member_ending', { who: who.state === 'account' ? who.account : who.email, date: day });
             team.noticed![key] = new Date(now).toISOString();
             changed = true;
         }
@@ -140,18 +182,10 @@ async function sweepOne(storage: Storage, config: AimeatConfig, organism: Organi
 /** Every team with a person's or the team's end date: run what is due. Never throws per team. */
 export async function sweepTeamEnds(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<{ teams: number }> {
     let teams = 0;
-    const PAGE = 200;
-    for (const type of TEAM_ORGANISM_TYPES) {
-        // A list with no member filter is paged by the storage layer, so every page is read.
-        for (let page = 1; ; page++) {
-            const list = await storage.listOrganisms({ type, archived: 'exclude', page, perPage: PAGE });
-            for (const organism of list) {
-                teams++;
-                try { await sweepOne(storage, config, organism, now); }
-                catch (err) { logger.warn('team: the end sweep failed for one team', { orgId: organism.id, error: String(err) }); }
-            }
-            if (list.length < PAGE) break;
-        }
+    for await (const organism of teamOrganisms(storage, 'exclude')) {
+        teams++;
+        try { await sweepOne(storage, config, organism, now); }
+        catch (err) { logger.warn('team: the end sweep failed for one team', { orgId: organism.id, error: String(err) }); }
     }
     return { teams };
 }

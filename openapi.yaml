@@ -79263,7 +79263,9 @@ paths:
         run unless dry_run is false: the answer says what would be made, person by person. People are
         invited in their own language, never added; a lead invited by address becomes an owner on
         accepting. Inviting people needs organism:invite as well. Whether an address has an account is
-        not told.
+        not told. When others changed the team at the same moment and a setting of a team that exists
+        was not stored, that team's `changes.not_stored` names the settings (code CONFLICT), and the
+        same call may be made again.
       tags: [Organisms]
       security:
         - BearerAuth: []

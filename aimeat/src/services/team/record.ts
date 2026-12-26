@@ -13,11 +13,14 @@
  *   or make itself a lead. The record is owned by the organism's creator, as the README is
  *   (services/organism/operations/readme.ts), and written on its version.
  * @structure TEAM_RECORD_TYPE · TeamRecord · PendingLead · teamRecordKey · readTeamRecord ·
- *   writeTeamRecord · updateTeamRecord · teamDisplayName · teamContextKey
+ *   writeTeamRecord · updateTeamRecord · teamOrganisms · teamDisplayName · teamContextKey
  * @usage
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.4.2 — 2026-12-26 — teamOrganisms lists the teams by their stored record; a record's names are read as
+ *     one line each and its skill only when the ref is one (security review portion 80, F-79ccd60603, F-b10dff3f13).
+ *     A last day kept under a name typed with a capital letter is read by the account's name.
  *   v1.4.1 — 2026-12-24 — moving: the items somebody sends or takes back at this moment (handovers.ts).
  *   v1.4.0 — 2026-12-24 — partOf, parts and forTeams: the unit a team belongs to and what each side
  *     chose to show the other (unit-links.ts); updateTeamRecord changes the live record on its version.
@@ -32,10 +35,11 @@
  *     team in its reader's language. A team made before has its workspace names from the kit.
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n).
  */
-import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_CONTEXT_ID, TEAM_CONTEXT_SPACE, TEAM_KIT, TEAM_LANGS, TEAM_WS, type TeamLang } from '../../data/team-kit.js';
 import { readOrganismMetaCopy } from '../place/record-helpers.js';
+import { parseSkillRef } from '../skill/refs.js';
 
 export const TEAM_RECORD_TYPE = 'aimeat.team/v1';
 
@@ -152,11 +156,47 @@ async function findRecord(storage: Storage, orgId: string): Promise<MemoryRecord
     return readOrganismMetaCopy(storage, orgId, 'meta.team', { writers: 'owners', legacyOldest });
 }
 
+/** The longest team name a setup stores (setup.ts), and the longest one read from any record. */
+export const TEAM_NAME_MAX = 120;
+
+/**
+ * An owner may store this record through memory too, past the setup's checks, and its names and skill
+ * reach the AIs of every member (index-line.ts). So each name is read as one line of the setup's
+ * length, and the skill only when its ref is one (skill/refs.ts).
+ */
 function asTeam(value: unknown): TeamRecord | null {
     if (!value || typeof value !== 'object') return null;
     const v = value as Partial<TeamRecord>;
     if (v.type !== TEAM_RECORD_TYPE || !v.workspaces || !v.language) return null;
-    return { ...v, leadsPending: Array.isArray(v.leadsPending) ? v.leadsPending : [], names: v.names ?? {} } as TeamRecord;
+    const names: TeamRecord['names'] = {};
+    for (const lang of TEAM_LANGS) {
+        const name = oneLine((v.names as Record<string, unknown> | undefined)?.[lang], TEAM_NAME_MAX);
+        if (name) names[lang] = name;
+    }
+    const skill = typeof v.skill?.ref === 'string' && parseSkillRef(v.skill.ref) ? v.skill : null;
+    return {
+        ...v, leadsPending: Array.isArray(v.leadsPending) ? v.leadsPending : [], names, skill,
+        ...(v.until ? { until: byAccountName(v.until) } : {}), ...(v.noticed ? { noticed: byAccountName(v.noticed) } : {}),
+    } as TeamRecord;
+}
+
+/**
+ * The last days with each `account:<name>` in lower case, as an account's name is: a setup once kept the
+ * name as it was typed, and that day then named nobody. A day under the name itself is the later one.
+ */
+function byAccountName(days: Record<string, string>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [key, day] of Object.entries(days)) {
+        const name = key.replace(/(^|:)account:.+$/, m => m.toLowerCase());
+        if (name === key || !(name in days)) out[name] = day;
+    }
+    return out;
+}
+
+/** Text somebody typed as one line of at most `max` characters; empty for anything but text. */
+export function oneLine(raw: unknown, max: number): string {
+    const flat = typeof raw === 'string' ? raw.replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim() : '';
+    return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
 /** The team record of an organism with its version, or null when the organism is not a team. */
@@ -213,6 +253,21 @@ export async function updateTeamRecord(storage: Storage, config: Pick<AimeatConf
 
 /** The organism types a team setup writes (setup.ts); only these are read for a team record. */
 export const TEAM_ORGANISM_TYPES = new Set(['team', 'virtual team']);
+
+/**
+ * Every organism that has a team record, whatever its type says now. The type is a word that any admin
+ * may change, so a duty (a last day, an erasure) finds the teams by the record itself.
+ */
+export async function* teamOrganisms(storage: Storage, archived: 'exclude' | 'include'): AsyncGenerator<OrganismRecord> {
+    const PAGE = 200;
+    // A list with no member filter is paged by the storage layer, so every page is read.
+    for (let page = 1; ; page++) {
+        const list = await storage.listOrganisms({ archived, page, perPage: PAGE });
+        const teams = new Set((await storage.getMemoryByKeysAnyOwner(list.map(o => teamRecordKey(o.id)))).map(r => r.key));
+        for (const organism of list) if (teams.has(teamRecordKey(organism.id))) yield organism;
+        if (list.length < PAGE) return;
+    }
+}
 
 /** The approval gate is on unless a lead turned it off (TeamRecord.approvalGate). */
 export function teamGateOn(team: Pick<TeamRecord, 'approvalGate'>): boolean {

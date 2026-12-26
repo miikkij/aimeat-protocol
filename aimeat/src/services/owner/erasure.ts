@@ -40,6 +40,7 @@
  *   2026-12-26 — Step company_bookings: the bookers' names leave the booking rows of the person's companies
  *     before the records that lead to them go (company-public/retention.ts; security review portion 79, C9).
  *     When the step fails, step service_records leaves those records for the retry.
+ *   2026-12-26 — The teams' records are cleared of the hash of the person's address too (security review portion 80).
  *   2026-12-25 — The account's row is held before the first step (holdAccountForErasure), so a write that
  *     gives a right or stores a credential lands before the erasure reads or is refused after it
  *     (security review portion 58, C1 and C2).
@@ -460,7 +461,7 @@ export async function eraseOwner(
   const heldNotices: string[] = [];
   // Read before the account goes: a member account of another node's person is not announced (notice.ts).
   const managedBy = (await storage.getOwner(name))?.managedBy ?? null;
-  const accountMadeAt = (await storage.getGHII(ghii))?.createdAt ?? null;
+  const { createdAt: accountMadeAt = null, emailHash = null } = (await storage.getGHII(ghii)) ?? {};
   // One pseudonym for the held app addresses and the logs that name the person, so they name one party.
   const logPseudonym = pending?.pseudonym || erasedPartyPseudonym();
   // The other people of the person's shared matters: their open pages are told after the commit.
@@ -867,7 +868,7 @@ export async function eraseOwner(
 
     // The teams' own records name who asked, decided and took work (services/team/erasure.ts).
     await step('team_records', async () => {
-      const n = await forgetPersonInTeams(storage, config, { name, ghii }, logPseudonym);
+      const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, logPseudonym);
       return n ? `team_records:${n}` : null;
     }, deletionLog, storage, failed);
 
