@@ -71,6 +71,9 @@ async function balOf(storage: SqliteStorage, identity: string): Promise<number> 
     return rec?.morselBalance ?? 0;
 }
 
+/** An answer with the two tracking codes masked: a hidden item and a missing one must read the same. */
+const namelessly = (out: unknown) => JSON.parse(JSON.stringify(out).replace(/wk-(lifecycle|nope)/g, '<code>')) as unknown;
+
 describe('work lifecycle (shared by POST /v1/work/:tc/accept and aimeat_work_accept)', () => {
     let storage: SqliteStorage;
     let config: AimeatConfig;
@@ -97,12 +100,11 @@ describe('work lifecycle (shared by POST /v1/work/:tc/accept and aimeat_work_acc
         expect(out.code).toBe('NOT_FOUND');
     });
 
-    it('accept refuses anyone but the provider of record', async () => {
-        const out = await acceptWork({ storage, config }, OUTSIDER, 'wk-lifecycle');
-        expect(out.ok).toBe(false);
-        if (out.ok) return;
-        expect(out.status).toBe(403);
-        expect(out.code).toBe('ACCESS_DENIED');
+    it('accept refuses the requester, and answers an outsider as for a code that names nothing', async () => {
+        expect(await acceptWork({ storage, config }, REQUESTER, 'wk-lifecycle')).toMatchObject({ ok: false, status: 403, code: 'ACCESS_DENIED' });
+        const missing = await acceptWork({ storage, config }, OUTSIDER, 'wk-nope');
+        expect(missing).toMatchObject({ ok: false, status: 404, code: 'NOT_FOUND' });
+        expect(namelessly(await acceptWork({ storage, config }, OUTSIDER, 'wk-lifecycle'))).toEqual(namelessly(missing));
 
         const work = await storage.getWork('wk-lifecycle');
         expect(work!.status).toBe('pending');
@@ -139,13 +141,12 @@ describe('work lifecycle (shared by POST /v1/work/:tc/accept and aimeat_work_acc
         expect(await balOf(storage, PROVIDER)).toBe(0);
     });
 
-    it('deliver refuses anyone but the provider of record', async () => {
+    it('deliver refuses the requester, and answers an outsider as for a code that names nothing', async () => {
         await acceptWork({ storage, config }, PROVIDER, 'wk-lifecycle');
-        const out = await deliverWork({ storage, config }, OUTSIDER, 'wk-lifecycle', { answer: 42 });
-        expect(out.ok).toBe(false);
-        if (out.ok) return;
-        expect(out.status).toBe(403);
-        expect(out.code).toBe('ACCESS_DENIED');
+        expect(await deliverWork({ storage, config }, REQUESTER, 'wk-lifecycle', { answer: 42 })).toMatchObject({ ok: false, status: 403, code: 'ACCESS_DENIED' });
+        const missing = await deliverWork({ storage, config }, OUTSIDER, 'wk-nope', { answer: 42 });
+        expect(missing).toMatchObject({ ok: false, status: 404, code: 'NOT_FOUND' });
+        expect(namelessly(await deliverWork({ storage, config }, OUTSIDER, 'wk-lifecycle', { answer: 42 }))).toEqual(namelessly(missing));
         expect(await balOf(storage, PROVIDER)).toBe(0);
     });
 

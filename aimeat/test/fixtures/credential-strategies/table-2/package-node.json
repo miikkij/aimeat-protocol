@@ -1442,7 +1442,7 @@
       "request_id": "<masked>",
       "error": {
         "code": "CLAIM_NOT_FOUND",
-        "message": "No claim with that code waits for this package."
+        "message": "No claim with that code waits for this package. A code works once and for 30 days."
       },
       "hints": {
         "next_actions": [

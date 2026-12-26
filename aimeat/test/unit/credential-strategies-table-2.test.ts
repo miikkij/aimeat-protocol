@@ -21,6 +21,7 @@
  *   parses bodies. The global auth middleware is not mounted: it is not what changed, and none of
  *   these callers carries a node session.
  * @version-history
+ *   2026-12-26 — The package claim is asked with a code of the right form: any other is refused before the lookup.
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -373,7 +374,7 @@ function packageProbes(): Probe[] {
         ...(d.body !== undefined ? { body: () => d.body } : {}), ...(c.tweak ? { tweak: c.tweak } : {}),
     })));
     const claimPath = '/v1/federation/package-claims/g1';
-    const claimBody = (node: string) => ({ node_id: node, public_key: keys['claimant']!.publicKey, code: 'C-1', url: 'https://claimant.example' });
+    const claimBody = (node: string) => ({ node_id: node, public_key: keys['claimant']!.publicKey, code: 'pkgc_notarealcode', url: 'https://claimant.example' });
     const claim = (name: string, body: () => Record<string, unknown>, headers: (b: Record<string, unknown>) => Promise<Record<string, string>>, tweak?: Probe['tweak']): Probe => {
         let b: Record<string, unknown> | null = null;
         const bodyOnce = () => (b ??= body());

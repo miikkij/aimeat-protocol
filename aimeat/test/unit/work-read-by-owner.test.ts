@@ -9,6 +9,7 @@
  *   answer they had; the two agents read their own item as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/work-read-by-owner.test.ts
  * @version-history
+ *   2026-12-26 — Another account is answered as for a code that names nothing (services/work/known-to.ts).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 62).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -37,8 +38,8 @@ const agent = (name: string, owner: string) => `${name}#${owner}@${config.nodeId
 type Who = { sub: string; owner: string; roles: string[]; scopes: string[] };
 const person = (name: string): Who => ({ sub: name, owner: name, roles: ['owner'], scopes: [] });
 const asAgent = (name: string, owner: string): Who => ({ sub: agent(name, owner), owner, roles: ['agent'], scopes: ['work:read'] });
-async function read(who: Who): Promise<{ status: number; body: any }> {
-  const res = await fetch(`${base}/v1/work/${TC}`, { headers: { 'x-auth': JSON.stringify(who) } });
+async function read(who: Who, code = TC): Promise<{ status: number; body: any }> {
+  const res = await fetch(`${base}/v1/work/${code}`, { headers: { 'x-auth': JSON.stringify(who) } });
   return { status: res.status, body: await res.json() };
 }
 
@@ -75,12 +76,23 @@ describe('who reads one work item', () => {
     }
   });
 
-  it('a sibling agent, an app of the owner and another account are refused as before', async () => {
-    const app: Who = { ...person('alice'), roles: ['app'], scopes: ['work:read'] };
-    for (const who of [asAgent('helper', 'alice'), app, person('dave'), asAgent('writer', 'dave')]) {
+  it('a sibling agent and an app of the owner are refused as before', async () => {
+    // An app's token carries the owner's full identity as `sub` (routes/app-grants.ts issueAccessToken).
+    const app: Who = { sub: `alice@${config.nodeId}`, owner: 'alice', roles: ['app'], scopes: ['work:read'] };
+    for (const who of [asAgent('helper', 'alice'), app]) {
       const { status, body } = await read(who);
       expect([status, body.error.code]).toEqual([403, 'ACCESS_DENIED']);
       expect(JSON.stringify(body)).not.toContain('week 50 report');
+    }
+  });
+
+  it('another account and its agent are answered as for a code that names nothing', async () => {
+    const noSuch = 'tc-week-99';
+    for (const who of [person('dave'), asAgent('writer', 'dave')]) {
+      const [hidden, missing] = [await read(who), await read(who, noSuch)];
+      expect([hidden.status, hidden.body.error.code]).toEqual([404, 'NOT_FOUND']);
+      expect(hidden.body.error.message.replaceAll(TC, '<code>')).toBe(missing.body.error.message.replaceAll(noSuch, '<code>'));
+      expect(missing.status).toBe(404);
     }
   });
 });

@@ -35,6 +35,8 @@
  *   const out = await writeSchemaLock({ storage, config }, caller, key, { schema, apply_to: 'prefix', schema_mode: 'open' });
  *   if (!out.ok) return refuse(out);
  * @version-history
+ *   2026-12-26 — The account that set a lock on an organism's keys knows of it also after it was removed
+ *     from the organism, so it still frees its own area there.
  *   2026-12-26 — The lock on a key of a private organism is read and removed as one that is not there by a
  *     caller with no relation to the organism (lockKnownTo; consumer accounts phase 3).
  *   v1.2.1 — 2026-12-26 — A lock on an organism's keys whose setter left, was removed or lost the admin
@@ -92,11 +94,16 @@ const NEEDS = 'Setting or removing a structure lock needs the account holder, an
 
 const ORGANISM_KEY =/^organism\.([^.*]+)(?:\.w\.([^.*]+))?(?:\.|$)/;
 
-/** Whether the caller may know of this lock: one on a private organism's keys is known to whom the organism is. */
-async function lockKnownTo(storage: Storage, viewer: CallerContext | null, keyPattern: string): Promise<boolean> {
-  const id = ORGANISM_KEY.exec(keyPattern)?.[1];
+/**
+ * Whether the caller may know of this lock: one on a private organism's keys is known to whom the
+ * organism is, and to the account that set it, also after that account was removed from the organism.
+ */
+async function lockKnownTo({ storage, config }: Deps, viewer: CallerContext | null, lock: Pick<SchemaRecord, 'keyPattern' | 'lockedBy'>): Promise<boolean> {
+  const id = ORGANISM_KEY.exec(lock.keyPattern)?.[1];
   if (!id || !(await storage.getOrganism(id))) return true;
   const person = viewer && !viewer.anonymous && !viewer.visitor ? viewer : null;
+  const setter = lockHolderAccount(lock.lockedBy, config.nodeId);
+  if (person && setter !== null && setter === accountOfNamespace(person.owner)) return true;
   return !!(await knownOrganism(storage, id, { principal: person?.principal, owner: person?.owner, auth: person?.auth ?? null }));
 }
 
@@ -296,7 +303,7 @@ export async function removeSchemaLock(
   const own = who.account ? () => storage.getSchema(key, asked, who.account) : async () => null;
   const nodeWide = who.named ? async () => null : () => storage.getSchema(key, asked);
   const record: SchemaRecord | null = isOperator ? await nodeWide() ?? await own() : await own() ?? await nodeWide();
-  if (!record || !(await lockKnownTo(storage, caller, record.keyPattern))) {
+  if (!record || !(await lockKnownTo(deps, caller, record))) {
     // An operator removed any account's lock without naming the account until 2026-12-25.
     const naming = isOperator && !who.named ? ' If one account set the lock on its own records, name that account in `account`.' : '';
     return refuse(404, 'NO_SCHEMA', `Nothing has a set structure under "${key}" yet. Create one first if you want to lock its shape.${naming}`);
@@ -337,7 +344,7 @@ export async function readSchemaLock(
   if ('ok' in who) return who;
   const found = await deps.storage.findApplicableSchema(key, who.account);
   if (!found || !(await csmLockShownTo(deps.storage, found.keyPattern, viewer))
-    || !(await lockKnownTo(deps.storage, viewer, found.keyPattern))) return { ok: true, data: { key, has_schema: false } };
+    || !(await lockKnownTo(deps, viewer, found))) return { ok: true, data: { key, has_schema: false } };
   return { ok: true, data: {
     key,
     has_schema: true,
