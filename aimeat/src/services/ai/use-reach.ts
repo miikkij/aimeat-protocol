@@ -145,7 +145,7 @@ export async function aiFileReplaceRefusal(
   return aiUseRefusal(actor, word, `storage_key "${key}" already holds a file, and the picture would replace it.`, deps.config.baseUrl);
 }
 
-/** A record an AI job (services/ai-jobs/write-result.ts) or an AI schedule wrote, by the tags those writers set. */
+/** A record an AI job (services/ai-jobs/internal/write-result.ts) or an AI schedule wrote, by the tags those writers set. */
 function anAiAnswer(record: Pick<MemoryRecord, 'tags'>): boolean {
   const tags = record.tags ?? [];
   return tags.includes('ai-job-result') || (tags.includes('scheduler') && (tags.includes('ai-output') || tags.includes('ai-function-output')));

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An owner who removes only the key of their own AI provider goes back to the node's key
- *   (services/ai/route-plan.ts). The provider record stays when its key is removed, and until
+ *   (services/ai/internal/route-plan.ts). The provider record stays when its key is removed, and until
  *   2026-12-23 it still counted as the owner's list, so the node's provider was never tried: every
  *   agent run and the chat ended in NO_API_KEY on a node with a key of its own.
  *

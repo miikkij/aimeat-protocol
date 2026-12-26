@@ -97,7 +97,7 @@ The person's apps are handed on before anything is deleted, by the person's choi
 | Question | Answer | Source |
 |---|---|---|
 | Licence | MIT: use, change, fork and redistribute, also internally, with the notice kept | `LICENSE` |
-| Licence keys or activation | None for the node itself. The node calls no service the project runs. By default it asks npm and unpkg for a newer version (`AIMEAT_UPDATE_CHECK`) and refreshes its model catalogue (`AIMEAT_AI_CATALOG_REFRESH`); you can turn both off | `aimeat/src/config/update-check.ts`, `aimeat/src/services/ai/catalog/sources.ts` |
+| Licence keys or activation | None for the node itself. The node calls no service the project runs. By default it asks npm and unpkg for a newer version (`AIMEAT_UPDATE_CHECK`) and refreshes its model catalogue (`AIMEAT_AI_CATALOG_REFRESH`); you can turn both off | `aimeat/src/config/update-check.ts`, `aimeat/src/services/ai/catalog/internal/sources.ts` |
 | Hosted services the node needs | None. The project's demo node is not needed to run your node; AI providers, identity providers and SMTP are ones you choose | [02 Architecture](02-architecture.md) |
 | Building it yourself | `pnpm install` and `pnpm build` in the aimeat folder, or `aimeat/Dockerfile`; the repository's own checks run locally with `pnpm check:fast` | [Upgrading](../operations/upgrading.md#the-update), `aimeat/scripts/check-fast.ts` |
 | Third-party components | Listed in `THIRD-PARTY-NOTICES.md` and in the SBOM (`pnpm sbom`) | `aimeat/scripts/gen-sbom.ts` |

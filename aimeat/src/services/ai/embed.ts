@@ -8,7 +8,7 @@
  *   content anybody reads.
  *
  *   ANOTHER MODEL'S VECTORS ARE NOT COMPARABLE. A fallback to another provider is allowed only for the
- *   same model (services/ai/route-plan.ts), and the answer names the model, so a caller that stores
+ *   same model (services/ai/internal/route-plan.ts), and the answer names the model, so a caller that stores
  *   vectors can store which model made them and embed again when it changes (plan 12, section 4).
  * @structure embedForOwner(storage, config, gaii, opts) · EMBED_LIMITS
  * @usage
@@ -32,7 +32,7 @@ import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
 import { embed as gatewayEmbed } from './gateway.js';
-import type { AiRoute } from './route-run.js';
+import type { AiRoute } from './internal/route-run.js';
 import { providerFailureOf } from './errors.js';
 import { callCost, filledTokens } from './catalog/price.js';
 import type { CallerClass } from './policy.js';

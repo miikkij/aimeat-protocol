@@ -2,7 +2,7 @@
  * @file test/unit/workflow-inspector-task.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The inspection task of a failed step (services/workflow/engine-inspector.ts; security review
+ * @description The inspection task of a failed step (services/workflow/internal/engine-inspector.ts; security review
  *   portion 39, F-ae02104a45): it names each check, its record and how it went, and holds no value a check
  *   read out of the owner's records nor the judge's words, on the task, on the webhook and on the tunnel. The
  *   agent reads the values on the run's route, with the permissions it has.
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { dispatchInspector } from '../../src/services/workflow/engine-inspector.js';
+import { dispatchInspector } from '../../src/services/workflow/internal/engine-inspector.js';
 import type { WorkflowRunStep } from '../../src/models/workflow-schemas.js';
 import { onDeliveryEvent, offDeliveryEvent } from '../../src/services/event-bus.js';
 import { workflowUnit, aiStep, NODE } from '../helpers/workflow-engine-unit.js';

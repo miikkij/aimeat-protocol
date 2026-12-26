@@ -19,8 +19,8 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { renderCampaignEmail, listUnsubscribeHeaders } from '../../src/services/outbound/campaign-email.js';
-import { parseCampaignBody, safeHttpsUrl } from '../../src/services/outbound/campaign-markup.js';
+import { renderCampaignEmail, listUnsubscribeHeaders } from '../../src/services/outbound/internal/campaign-email.js';
+import { parseCampaignBody, safeHttpsUrl } from '../../src/services/outbound/internal/campaign-markup.js';
 import { validateSender, senderKey } from '../../src/services/outbound/sender-identity.js';
 import { BUILT_IN_THEMES } from '../../src/services/outbound/email-theme.js';
 import { graphMessageHeaders } from '../../src/services/connections/send-mail.js';

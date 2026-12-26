@@ -30,15 +30,15 @@ vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undef
 import { notify } from '../../src/services/notify.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { listStoredRuns, saveRun } from '../../src/services/workflow/run-store.js';
-import { paidSteps, paidRepetitions, maxPaidCalls, needsConfirmation, maxAgentTasks, llmLeafCount } from '../../src/services/workflow/cost-paid.js';
-import { costViewOf, tasksViewOf, priceOfCall } from '../../src/services/workflow/cost-estimate.js';
-import { costGuardAtSave } from '../../src/services/workflow/cost-save.js';
-import { watchCost, atCostCap, answerCostCap, hasPaidRepetition, refuseUncappedStart } from '../../src/services/workflow/cost-guards.js';
+import { paidSteps, paidRepetitions, maxPaidCalls, needsConfirmation, maxAgentTasks, llmLeafCount } from '../../src/services/workflow/internal/cost-paid.js';
+import { costViewOf, tasksViewOf, priceOfCall } from '../../src/services/workflow/internal/cost-estimate.js';
+import { costGuardAtSave } from '../../src/services/workflow/internal/cost-save.js';
+import { watchCost, atCostCap, answerCostCap, hasPaidRepetition, refuseUncappedStart } from '../../src/services/workflow/internal/cost-guards.js';
 import { admitAiStep, runCapUsd, aiCallAnswered } from '../../src/services/workflow/run-cost.js';
-import { sameOutput, paidInBlock } from '../../src/services/workflow/loop-progress.js';
-import { answerLoopLimit } from '../../src/services/workflow/engine-loops.js';
-import { agentStepReport } from '../../src/services/workflow/agent-step-report.js';
-import { deriveRunEvents, logMarkOf } from '../../src/services/workflow/run-log.js';
+import { sameOutput, paidInBlock } from '../../src/services/workflow/internal/loop-progress.js';
+import { answerLoopLimit } from '../../src/services/workflow/internal/engine-loops.js';
+import { agentStepReport } from '../../src/services/workflow/internal/agent-step-report.js';
+import { deriveRunEvents, logMarkOf } from '../../src/services/workflow/internal/run-log.js';
 
 const NOW = '2026-12-08T12:00:00.000Z';
 const config = { nodeId: 'n1' } as AimeatConfig;

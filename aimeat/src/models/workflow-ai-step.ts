@@ -68,7 +68,7 @@ export interface WorkflowAiStepAction {
   reasoning?: { enabled?: boolean; effort?: 'low' | 'medium' | 'high'; max_tokens?: number; exclude?: boolean };
   /** The kind of model call. Absent means `text`. */
   op?: 'text' | 'image' | 'transcribe';
-  /** A provider to use, an id or a type. Naming one turns fallback off (services/ai/route-plan.ts). */
+  /** A provider to use, an id or a type. Naming one turns fallback off (services/ai/internal/route-plan.ts). */
   provider?: string;
   /** The AI role the call runs as: one of the owner's role ids (services/ai/roles.ts). A named model
    *  or provider wins over it. */

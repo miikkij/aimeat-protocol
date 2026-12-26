@@ -2,7 +2,7 @@
  * @file test/unit/workflow-end-mail-guard.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The workflow-end mail (services/workflow/engine-steps.ts onRunFinished) goes through the
+ * @description The workflow-end mail (services/workflow/internal/engine-steps.ts onRunFinished) goes through the
  *   one path for a mail that carries a principal's words to the owner (notification-create.ts
  *   mailOwnerFrom): only to a proven address (services/owner/mail-address.ts provenOwnerAddress), and
  *   within the per-sender daily limit (email.reports_per_sender_day). The workflow's name, the stop
@@ -22,7 +22,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
-import { onRunFinished } from '../../src/services/workflow/engine-steps.js';
+import { onRunFinished } from '../../src/services/workflow/internal/engine-steps.js';
 import { readMailLog, updateNotificationSettings } from '../../src/services/notifications/settings.js';
 import { setActiveEmailService } from '../../src/services/email.js';
 

@@ -1114,9 +1114,9 @@
   },
   {
     "type": "cycle",
-    "from": "src/services/connections/providers-mail.ts",
+    "from": "src/services/connections/internal/providers-mail.ts",
     "to": "src/services/connections/providers.ts",
-    "unresolvedTo": "./providers.js",
+    "unresolvedTo": "../providers.js",
     "dependencyTypes": [
       "local",
       "type-only",
@@ -1136,7 +1136,7 @@
         ]
       },
       {
-        "name": "src/services/connections/providers-mail.ts",
+        "name": "src/services/connections/internal/providers-mail.ts",
         "dependencyTypes": [
           "local",
           "import"
@@ -1769,8 +1769,8 @@
   },
   {
     "type": "cycle",
-    "from": "src/services/workflow/engine-ai-step.ts",
-    "to": "src/services/workflow/engine-steps.ts",
+    "from": "src/services/workflow/internal/engine-ai-step.ts",
+    "to": "src/services/workflow/internal/engine-steps.ts",
     "unresolvedTo": "./engine-steps.js",
     "dependencyTypes": [
       "local",
@@ -1783,7 +1783,7 @@
     },
     "cycle": [
       {
-        "name": "src/services/workflow/engine-steps.ts",
+        "name": "src/services/workflow/internal/engine-steps.ts",
         "dependencyTypes": [
           "local",
           "type-only",
@@ -1791,7 +1791,7 @@
         ]
       },
       {
-        "name": "src/services/workflow/engine-ai-step.ts",
+        "name": "src/services/workflow/internal/engine-ai-step.ts",
         "dependencyTypes": [
           "local",
           "import"

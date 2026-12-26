@@ -82,10 +82,10 @@
  *     at dispatch, so an extension step can act on an earlier step's deliverable or a person's
  *     answer (aimeat-soc: the response action after the human decision).
  *   v1.18.0 — 2026-10-05 — WorkflowRun.aiCaller: who the run's AI calls run as, decided at its start
- *     (services/workflow/ai-caller.ts; secaudit 2026-10, AI-3).
+ *     (services/workflow/internal/ai-caller.ts; secaudit 2026-10, AI-3).
  *   v1.20.0 — 2026-10-20 — WorkflowRun.principal, the principal the run answers to, asked again before
  *     every dispatch, and refusal.stoppedBefore for a run refused in flight
- *     (services/workflow/dispatch-authority.ts; secaudit 2026-10, v64).
+ *     (services/workflow/internal/dispatch-authority.ts; secaudit 2026-10, v64).
  *   v1.20.1 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.21.0 — 2026-12-05 — WorkflowStep.when (the step is part of the run only when it holds), the
  *     step state `not-taken`, WorkflowRunStep.whenObserved and ResolvedStepSignals.when.
@@ -421,7 +421,7 @@ export type WorkflowTrigger =
   // `workspace.rows` fires once per append call to a row space the workflow's owner may read;
   // `match` names it with globs: `organism` and `workspace` (both required), `space` (optional).
   // `coalesce`: the events that arrive while a run is in flight start ONE more run when it ends,
-  // instead of starting nothing (services/workflow/engine-coalesce.ts).
+  // instead of starting nothing (services/workflow/internal/engine-coalesce.ts).
   | { kind: 'event'; on: 'memory.write' | 'offer.ordered' | 'workspace.rows'; match: Record<string, string>; coalesce?: boolean }
   // Fires when a bound ecosystem app (GEAI) emits an inbound event. `app` is the bound app name
   // (e.g. 'zendesk'), `on` the inbound event name (e.g. 'ticket.resolved'). `version` pins the
@@ -467,7 +467,7 @@ export interface WorkflowDef {
    * instead of finding a prior run's output already present (which would false-green the step and
    * waste a no-op crew pass). Cleared ONCE up front (not per-step) so parallel steps sharing an output
    * namespace can't wipe each other's fresh output; pure external inputs (produced by no step) are
-   * kept. Each delete answers to a permission (services/workflow/fresh-clear.ts): a key a step writes goes with
+   * kept. Each delete answers to a permission (services/workflow/internal/fresh-clear.ts): a key a step writes goes with
    * the right to write it, any other key asks memory:delete, and what is deleted goes to the bin.
    * Use when a workflow deliberately writes to the SAME (non-run-scoped) keys every run and wants
    * each run to overwrite. DESTRUCTIVE by design — discards the previous run's deliverables. The
@@ -675,9 +675,9 @@ export interface WorkflowRunStep {
   branches?: WorkflowRunBranch[];
   /** Why a `skipped` step was skipped when it is no failure: `empty-list` or `join-cancelled` (workflow-fanout.ts SETTLED_SKIPS). */
   skipReason?: string;
-  /** Why the step failed, or why its last attempt failed when it runs again (services/workflow/step-outcome.ts). */
+  /** Why the step failed, or why its last attempt failed when it runs again (services/workflow/internal/step-outcome.ts). */
   failure?: WorkflowStepFailure;
-  /** A sub-workflow step: the child run of its current attempt (services/workflow/engine-child.ts). */
+  /** A sub-workflow step: the child run of its current attempt (services/workflow/internal/engine-child.ts). */
   child?: WorkflowChildRef;
   /**
    * In a run whose cap is never passed (a paid loop or fan-out, or a tree of sub-workflows): the most the step's next
@@ -759,12 +759,12 @@ export interface WorkflowRun {
   /**
    * The principal the run answers to, asked again before every step is dispatched: the principal that
    * started it, or for a trigger's run the workflow's saver. Absent on a run started before
-   * 2026-10-20, whose saver stands in (services/workflow/dispatch-authority.ts).
+   * 2026-10-20, whose saver stands in (services/workflow/internal/dispatch-authority.ts).
    */
   principal?: WorkflowSaver;
   steps: Record<string, WorkflowRunStep>;
   /**
-   * Who the run's AI calls run as (services/workflow/ai-caller.ts), decided when it starts: the
+   * Who the run's AI calls run as (services/workflow/internal/ai-caller.ts), decided when it starts: the
    * principal that started it, or for a trigger's run the workflow's saver. Absent on a run started
    * before 2026-10-05, whose saver stands in.
    */
@@ -778,21 +778,21 @@ export interface WorkflowRun {
    *  so it is sent once however often the ended run is saved again. */
   opsReported?: boolean;
   /**
-   * Each time the run was continued from a failed step (services/workflow/engine-rerun.ts): the
+   * Each time the run was continued from a failed step (services/workflow/internal/engine-rerun.ts): the
    * step, when, who asked, and the steps that went back to pending with it.
    */
   reruns?: Array<{ stepId: string; at: string; by: string; reset: string[] }>;
   /** A workspace workflow's run: the member who started it by hand; absent when a trigger did. */
   startedBy?: string;
-  /** A workspace workflow's run: what happened, oldest first, at most 200 lines (services/workflow/team-run.ts). */
+  /** A workspace workflow's run: what happened, oldest first, at most 200 lines (services/workflow/internal/team-run.ts). */
   events?: WorkflowRunEvent[];
   /** A workspace workflow's run: what the event lines have already said of the run and of each step, so the next save adds only what changed. */
   journaled?: WorkflowRunJournalMark;
-  /** What the run's log has said so far (services/workflow/run-log.ts), so the next save adds only what changed. */
+  /** What the run's log has said so far (services/workflow/internal/run-log.ts), so the next save adds only what changed. */
   logged?: WorkflowRunLogMark;
-  /** Each loop of the definition: its round and status (services/workflow/engine-loops.ts). */
+  /** Each loop of the definition: its round and status (services/workflow/internal/engine-loops.ts). */
   loops?: Record<string, WorkflowRunLoop>;
-  /** A child run: the run and step that started it, and its tree's root (services/workflow/engine-child.ts). */
+  /** A child run: the run and step that started it, and its tree's root (services/workflow/internal/engine-child.ts). */
   parent?: WorkflowRunParent;
   /** A run in a tree of sub-workflows: what the rest of the tree spent and holds, and the root's cap (run-cost.ts). */
   treeCost?: WorkflowRunTreeCost;

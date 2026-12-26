@@ -151,9 +151,9 @@ export const AI_CLIENT_ALIASES: Readonly<Record<string, AiToolId>> = {
     microsoftcopilotstudio: 'copilot-studio',
 } as const;
 
-import { AI_CLIENT_FAMILIES, AI_FAMILY_ALIASES, VARIANT_BY_ID, normalizeAiClientClaim, type AiClientFamily, type AiClientVariant } from './client-families.js';
+import { AI_CLIENT_FAMILIES, AI_FAMILY_ALIASES, VARIANT_BY_ID, normalizeAiClientClaim, type AiClientFamily, type AiClientVariant } from './internal/client-families.js';
 
-export { AI_CLIENT_FAMILIES, normalizeAiClientClaim, type AiClientFamily, type AiClientVariant } from './client-families.js';
+export { AI_CLIENT_FAMILIES, normalizeAiClientClaim, type AiClientFamily, type AiClientVariant } from './internal/client-families.js';
 
 /** Aliases longest-first, so "claudecode" wins over "claude" in a containment match. */
 const ALIASES_BY_LENGTH: ReadonlyArray<readonly [string, AiToolId]> =

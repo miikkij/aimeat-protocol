@@ -13,7 +13,7 @@
  *   that may finish it. A callback without that cookie consumes the round and connects nothing, so
  *   an authorize address somebody handed on cannot put the approver's account under the starter.
  *
- *   AN INSTANCE HAS AN ADDRESS OF ITS OWN below that path (services/connections/issuer.ts), so an answer
+ *   AN INSTANCE HAS AN ADDRESS OF ITS OWN below that path (services/connections/internal/issuer.ts), so an answer
  *   of one server cannot finish a round that was started with another.
  * @structure answerConnectCallback(config, storage, providers)
  * @usage const answer = answerConnectCallback(config, storage, providers); answer(req, res, { state, code, providerError, iss, callbackTag });

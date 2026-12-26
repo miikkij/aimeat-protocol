@@ -110,7 +110,7 @@ export function findingsByStep(report) {
 
 /**
  * The steps of each loop's block, in definition order: the steps reachable from `first` (along the
- * `after` arrows) that reach `last`, as the engine counts them (services/workflow/loop-validation.ts).
+ * `after` arrows) that reach `last`, as the engine counts them (services/workflow/internal/loop-validation.ts).
  * @param {{ steps?: any[], loops?: any[] }} def
  * @returns {Record<string, string[]>}
  */

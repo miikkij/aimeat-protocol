@@ -9,7 +9,7 @@
  *   it. A personal workflow calls the owner's own personal workflows; a workspace workflow calls a
  *   published workflow of its own workspace or of another workspace of the same organism (`ws`), which
  *   runs there with that workspace's rights and its doers' consent. `vars` gives the child's variables,
- *   templated with the parent's. The save checks the rest (services/workflow/subflow-validation.ts).
+ *   templated with the parent's. The save checks the rest (services/workflow/internal/subflow-validation.ts).
  * @structure SUBFLOW_MAX_DEPTH · SUBFLOW_MAX_VARS · WorkflowChildAction · WorkflowChildActionSchema · WorkflowForkSchema ·
  *   WorkflowChildRef · WorkflowRunParent · WorkflowRunTreeCost · WorkflowTreeLedger · SUBFLOW_TREE_MAX ·
  *   CHILD_STARTS_PER_PASS · CHILD_ENDED
@@ -114,7 +114,7 @@ export interface WorkflowRunTreeCost {
 
 /**
  * The one record of what a tree of sub-workflows spends, kept on its ROOT run's row and written only with
- * compare-and-set (services/workflow/tree-ledger.ts): the root's cap, what the tree spent and holds, each
+ * compare-and-set (services/workflow/internal/tree-ledger.ts): the root's cap, what the tree spent and holds, each
  * hold by its call, the dearest call so far, and the runs that wait for room. Every paid call in the tree is
  * admitted against it, so passes of different runs at the same moment cannot spend past the cap together.
  */

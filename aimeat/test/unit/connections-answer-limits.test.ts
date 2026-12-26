@@ -18,8 +18,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectionNode, endlessBody, installUpstream, jsonAnswer, type ConnectionNode, type Upstream, type UpstreamCall } from '../helpers/connection-fixture.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
-import { splitThread, toDraftBlocks } from '../../src/services/connections/publish-x-long.js';
-import { publishToProvider } from '../../src/services/connections/publish.js';
+import { splitThread, toDraftBlocks } from '../../src/services/connections/internal/publish-x-long.js';
+import { publishToProvider } from '../../src/services/connections/internal/publish.js';
 import { readMetrics } from '../../src/services/connections/metrics.js';
 import { mintSession } from '../../src/services/connections/attach.js';
 import { ensureFreshCredential } from '../../src/services/connections/refresh.js';

@@ -5,7 +5,7 @@
  * @description System 2's AI PROVIDERS are records, not constants (System 2 plan, V3; the precedent is
  *   System 1's services/decide/providers.ts). A provider record says where the provider is, which
  *   capabilities it serves with which model, whether the node may pick it by capability alone, and
- *   where the data goes. The node picks candidates per call from these (services/ai/route-plan.ts).
+ *   where the data goes. The node picks candidates per call from these (services/ai/internal/route-plan.ts).
  *
  *   THREE SOURCES:
  *   - `node`: the operator's. `node-openrouter` when the node has a key of its own
@@ -93,7 +93,7 @@ export interface ProviderCapabilityConfig {
   voice?: string;
   /**
    * Speech only: the PCM the provider sends, for a local or OpenAI-compatible server whose answer
-   * does not say it. The speech answer's `audio` block reports them (services/ai/voice-audio.ts);
+   * does not say it. The speech answer's `audio` block reports them (services/ai/internal/voice-audio.ts);
    * OpenAI and OpenRouter need none (24000 Hz, mono, s16le).
    */
   sampleRate?: number;

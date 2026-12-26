@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AimeatConfig } from '../../src/config.js';
 import { GooseAcpClient } from '../../src/services/goose/acp.js';
-import { ensureChatGooseConfig } from '../../src/services/goose/chat-config.js';
+import { ensureChatGooseConfig } from '../../src/services/goose/internal/chat-config.js';
 
 /**
  * The child: an ACP peer that appends every prompt to a session file under GOOSE_PATH_ROOT and a line

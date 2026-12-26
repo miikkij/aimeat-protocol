@@ -130,27 +130,27 @@ import { assertAppAllowed, assertWithinBudget, AiCompletionError, PROVIDER_KEY_R
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import type { UnattendedWork } from '../ai/budget-hold.js';
 import type { AiUseActor } from '../ai/use-reach.js';
-import { assertNodeMayPay, settleDecideCall } from './settlement.js';
+import { assertNodeMayPay, settleDecideCall } from './internal/settlement.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { decideAppOf, verifiedAppOf } from './asking-app.js';
 import { createScrubber } from './scrub.js';
-import { answersForCaller, optionNamesOf, scrubQuestions, toRecordAnswer } from './answers.js';
-import { holdDecision, readDecisionMoney, type DecisionCall, type DecisionMoney } from './call-hold.js';
+import { answersForCaller, optionNamesOf, scrubQuestions, toRecordAnswer } from './internal/answers.js';
+import { holdDecision, readDecisionMoney, type DecisionCall, type DecisionMoney } from './internal/call-hold.js';
 import { checkDecideRequest, DEFAULT_DECIDE_LIMITS, estimateTokens, type JevQuestion } from './limits.js';
-import { callSystemOne, SystemOneError, type SystemOnePaid } from './systemone-client.js';
+import { callSystemOne, SystemOneError, type SystemOnePaid } from './internal/systemone-client.js';
 import {
   selectProvider, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
   type DecisionProvider, type ProviderChosenBy,
 } from './providers.js';
-import { takeSlot } from './pacer.js';
+import { takeSlot } from './internal/pacer.js';
 import { readDecidePolicy, readOwnDecideKey } from './settings.js';
 import { DecideError } from './errors.js';
 import { agentNameOf, readAgentKey } from '../agent/ai-keys.js';
 import { ruleForCaller, type RuleCallerKind } from './rules.js';
-import { evaluateRule, fieldsOutside, type DecisionRule } from './rule-validate.js';
+import { evaluateRule, fieldsOutside, type DecisionRule } from './internal/rule-validate.js';
 import { gateSettingOf, gateApplies, openGateItem } from './gate.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
 import { noticeBareNameMatch } from '../ai/app-name-notice.js';
@@ -759,4 +759,4 @@ export { DecideError, AiCompletionError };
 // The register of what was decided (register.ts), under the names its callers have always imported here.
 export {
   listDecisions, decisionStats, decisionStatsFor, getDecision, reviewDecision, type DecisionReviewer,
-} from './register.js';
+} from './internal/register.js';

@@ -98,7 +98,7 @@ import { error } from '../../middleware/envelope.js';
 import { paymentChallenge } from '../../commerce/x402.js';
 import { checkExtPayToken, consumeExtPayToken, accrueTokenShare } from '../ext-pay-token.js';
 import type { DynamicDesignation } from '../../commerce/beneficiary-split.js';
-import { settleViaEntitlement, settleMeteredCoordinate } from './entitlement-gate.js';
+import { settleViaEntitlement, settleMeteredCoordinate } from './internal/entitlement-gate.js';
 import { getCarryPlan } from '../app/members.js';
 import { pricedAppToolsFor, type PricedBinding } from './priced-binding.js';
 import { readEntitlementForCall, computeCharge, type MeteredEntitlement } from '../metered/entitlements.js';

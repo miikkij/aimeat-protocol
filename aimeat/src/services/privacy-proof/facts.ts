@@ -11,7 +11,7 @@
  *   record or a file, no name of a bucket, a container or a storage account, no model id (the part
  *   of the id before the slash, the model's maker, is kept), no identity of the account.
  *
- *   WHAT A REGION IS. The node records it when it makes the call (services/ai/call-plan.ts
+ *   WHAT A REGION IS. The node records it when it makes the call (services/ai/internal/call-plan.ts
  *   callRegionOf): the region of an OpenRouter address ('eu', 'us', 'any'), 'local' for a provider on
  *   this machine, and '' for every other provider, whose address names no region, and for every call
  *   made before 2026-12-05. `eu` is OpenRouter's own EU address, which processes in the EU or the

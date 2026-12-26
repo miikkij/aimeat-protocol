@@ -1,6 +1,6 @@
 /**
  * @file test/unit/capability-redaction.test.ts
- * @description The redaction rules of a capability's call log (services/capabilities/redaction.ts).
+ * @description The redaction rules of a capability's call log (services/capabilities/internal/redaction.ts).
  *   A rule is a dotted path the capability's owner writes, and it is applied to another person's
  *   input inside the node's process. The walk follows own properties only, so a path such as
  *   `__proto__.x` never reaches an object every other object inherits from; create and update take a

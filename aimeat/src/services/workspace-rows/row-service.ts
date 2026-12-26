@@ -221,7 +221,7 @@ export interface RowCaller {
    * read from the principal's name: an owner may name an incoming webhook `company-booking` too.
    */
   passesPlaceStop?: 'visitor' | 'in-person' | 'retention';
-  /** True for the workflow engine's write of a run's row (services/workflow/team-run.ts), set only there, never
+  /** True for the workflow engine's write of a run's row (services/workflow/internal/team-run.ts), set only there, never
    *  from a request. The node writes its own record of the run in the holder's name: the rule is at the top of gate(). */
   runMirror?: boolean;
 }

@@ -52,15 +52,15 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { stampAutonomousOutput } from '../ai/provenance.js';
 import { template } from './engine-util.js';
-import { failDownstream } from './engine-readiness.js';
+import { failDownstream } from './internal/engine-readiness.js';
 import type { WorkflowRun, WorkflowStep, WorkflowHumanQuestion } from '../../models/workflow-schemas.js';
 import { logger } from '../../utils/logger.js';
 import { writeStepValue, StepWriteRefused } from './step-write.js';
-import { writeTeamStepValue } from './team-data.js';
-import { reviewedRecord, stillAskedAbout, notMarkedAsReviewed } from './review-ask.js';
-import { askees, tellAskees, pushRunEvent } from './team-doer.js';
+import { writeTeamStepValue } from './internal/team-data.js';
+import { reviewedRecord, stillAskedAbout, notMarkedAsReviewed } from './internal/review-ask.js';
+import { askees, tellAskees, pushRunEvent } from './internal/team-doer.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { setFailure } from './step-outcome.js';
+import { setFailure } from './internal/step-outcome.js';
 
 /** Default wait for a human-input step's answer — humans sleep; 24h, not the agent-step 60 min. */
 export const HUMAN_TIMEOUT_MIN_DEFAULT = 1440;

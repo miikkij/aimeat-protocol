@@ -38,7 +38,7 @@ import { logger } from '../../utils/logger.js';
 import { RECEIVER_KEY_PREFIX, RECEIVER_NAME_RE, receiverPrincipalOf, effectiveState, type ReceiverRecord } from './contract.js';
 import { getReceiver } from './store.js';
 import { noteWrongKey, logDelivery } from './deliveries.js';
-import { receiversModeOf } from './policy.js';
+import { receiversModeOf } from './internal/policy.js';
 import { deactivatedSince } from '../account/deactivated.js';
 
 /** A receiver whose key matched, as the write path reads it. */

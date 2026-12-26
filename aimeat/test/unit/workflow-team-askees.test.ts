@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Who a question of a workspace workflow goes to: a member who reads the workspace. One rule for the
  *   notice, the list of waiting questions and the answer, and the step names those who were not asked
- *   (services/workflow/team-groups.ts, team-doer.ts, lifecycle.ts pendingHumanInputs).
+ *   (services/workflow/internal/team-groups.ts, team-doer.ts, lifecycle.ts pendingHumanInputs).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-team-askees.test.ts
  * @version-history
  *   v1.0.0 -- 2026-12-23 -- Initial (security review portion 40, F-c0afb3d73c).
@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';
 import { pendingHumanInputs } from '../../src/services/workflow/lifecycle.js';
-import { mayAnswer } from '../../src/services/workflow/team-doer.js';
+import { mayAnswer } from '../../src/services/workflow/internal/team-doer.js';
 import { readAboutRecord } from '../../src/services/workflow/about-read.js';
 import type { WorkflowStep } from '../../src/models/workflow-schemas.js';
 import { until } from '../helpers/workflow-engine-unit.js';

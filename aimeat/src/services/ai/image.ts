@@ -74,7 +74,7 @@
  *   v2.2.0 — 2026-09-28 — Takes `role`, the AI role the call runs as (services/ai/roles.ts).
  *   v2.1.0 — 2026-09-28 — Takes caller and verifiedApp for the owner's model policy (V2).
  *   v2.1.0 — 2026-09-28 — Providers (System 2 plan, V3): the owner's candidates are tried by their
- *     rules (services/ai/route-run.ts), a call may name a `provider` and turn `fallback` off, the
+ *     rules (services/ai/internal/route-run.ts), a call may name a `provider` and turn `fallback` off, the
  *     attempts that failed before a fallback are usage rows of their own, and the result has `route`.
  *   v2.0.0 — 2026-09-28 — Through the shared gate (System 2 plan, V1): prepareAiCall with op
  *     `image`, the gateway's image(), settleAiCall. What changes for a person: an agent's own key and
@@ -98,7 +98,7 @@ import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
 import { image as gatewayImage, type MaskMode } from './gateway.js';
 import type { ImageInput } from './call-files.js';
-import type { AiRoute } from './route-run.js';
+import type { AiRoute } from './internal/route-run.js';
 import { providerFailureOf } from './errors.js';
 import { contentHashOf } from './provenance.js';
 import type { CallerClass } from './policy.js';
@@ -107,18 +107,18 @@ import { logger } from '../../utils/logger.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
 import { fileFilePublishRequest, type StoragePublishGate } from '../stored-files/publish.js';
 import type { StoragePublishOutcome } from '../stored-files/write.js';
-import { assertPictureMayBeStored, picturePlace, storePicture, type PictureTarget } from './image-store.js';
+import { assertPictureMayBeStored, picturePlace, storePicture, type PictureTarget } from './internal/image-store.js';
 import { publishAskOf } from '../publish-requests/ask.js';
 import { directiveText, type GenRuleBypass, type GenRuleMark } from './gen-rules.js';
 import { genRulesForCall } from './gen-rules-store.js';
 import type { PublishRequester } from '../publish-requests/store.js';
-import { MAX_IMAGE_PROMPT_CHARS, fitImagePrompt } from './catalog/image-prompt-limits.js';
+import { MAX_IMAGE_PROMPT_CHARS, fitImagePrompt } from './catalog/internal/image-prompt-limits.js';
 
 /**
  * Said when neither the call, the owner nor the node has named an image model. Lives in
- * services/ai/unset-model.ts since the gate refuses it; re-exported so the name stays where it was.
+ * services/ai/internal/unset-model.ts since the gate refuses it; re-exported so the name stays where it was.
  */
-export { IMAGE_UNSET_MESSAGE } from './unset-model.js';
+export { IMAGE_UNSET_MESSAGE } from './internal/unset-model.js';
 
 
 export interface GenerateForOwnerOptions {
@@ -203,7 +203,7 @@ export interface GenerateForOwnerResult {
   provenance?: AiProvenanceRecordRow;
   /** Which pocket paid: the agent's key, the owner's own, or the node's allowance. */
   keySource: 'agent' | 'own' | 'node';
-  /** Who chose the provider, who answered, and every attempt (services/ai/route-run.ts). */
+  /** Who chose the provider, who answered, and every attempt (services/ai/internal/route-run.ts). */
   route: AiRoute;
   /** How many reference pictures the model was given. */
   referenceCount: number;

@@ -2,7 +2,7 @@
  * @file test/unit/connections-replies-html.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description htmlToText (services/connections/replies.ts), which turns a Mastodon reply's HTML into
+ * @description htmlToText (services/connections/internal/replies.ts), which turns a Mastodon reply's HTML into
  *   plain text: entities decode once, and tag stripping runs until nothing changes (CodeQL
  *   js/double-escaping, js/incomplete-multi-character-sanitization, alerts 1738 and 1739).
  * @usage cd aimeat && pnpm exec vitest run test/unit/connections-replies-html.test.ts
@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-10-15 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { htmlToText } from '../../src/services/connections/replies.js';
+import { htmlToText } from '../../src/services/connections/internal/replies.js';
 
 describe('htmlToText', () => {
   it('keeps the words, a line break for <br> and a blank line between paragraphs', () => {

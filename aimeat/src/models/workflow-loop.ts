@@ -6,7 +6,7 @@
  *   or while a condition holds (`while`), always under a round limit of at most LOOP_MAX_ROUNDS. The
  *   steps' `after` dependencies stay acyclic; a loop is its own structure, never a jump to a step. The
  *   block is every step reachable from `first` along the `after` edges from which `last` is reachable,
- *   both included (services/workflow/loop-validation.ts). Workflow pipelines plan, section 5.2, landing L3.
+ *   both included (services/workflow/internal/loop-validation.ts). Workflow pipelines plan, section 5.2, landing L3.
  * @structure LOOP_MAX_ROUNDS · LOOP_ID_RE · WorkflowLoop · WorkflowLoopSchema · WorkflowRunLoop · loopRoundVar
  * @usage import { WorkflowLoopSchema, type WorkflowLoop } from './workflow-loop.js';
  * @version-history

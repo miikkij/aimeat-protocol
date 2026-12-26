@@ -157,7 +157,7 @@
       "evidence": [
         "src/services/owner/erasure.ts",
         "src/services/workflow/run-store.ts",
-        "src/services/workflow/run-log.ts",
+        "src/services/workflow/internal/run-log.ts",
         "src/storage/providers/postgres-kysely/methods/workflow-runs.ts",
         "src/storage/providers/sqlite/methods/workflow-runs.ts"
       ],

@@ -22,7 +22,7 @@ import { getWorkflow } from './store.js';
 import { readTeamEntry, readAllTeamEntries, readTeamDrafts } from './team-registry.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { consentFingerprint, consentKindOf, type TeamWhere } from './team-rules.js';
-import { DAILY_STARTS_MAX, usedToday } from './team-daily-limit.js';
+import { DAILY_STARTS_MAX, usedToday } from './internal/team-daily-limit.js';
 import {
   listMyStepConsents, readStepConsents, consentStateOf, coversStep, allowStepDirect, withdrawStepConsent, setConsentExpiry, setDailyLimit,
   stepAllowedNotice, type ConsentState, type StepConsent,

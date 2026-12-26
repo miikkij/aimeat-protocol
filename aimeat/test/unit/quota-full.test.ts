@@ -18,7 +18,7 @@ import { appSpaceFixture, AGENT, ALICE, ALICE_GHII, NODE, type AppSpaceFixture }
 import { checkMemoryQuota, checkStorageQuota } from '../../src/services/quota.js';
 import { accountsOverQuota } from '../../src/services/quota/over-quota.js';
 import { flipWithinCeilings, memoryCeilings } from '../../src/services/memory/ceilings.js';
-import { resultWriteRefusal } from '../../src/services/ai-jobs/result-precheck.js';
+import { resultWriteRefusal } from '../../src/services/ai-jobs/internal/result-precheck.js';
 import { createMemoryDbService } from '../../src/services/db/index.js';
 import { writeStorageFile } from '../../src/services/stored-files/write.js';
 import { uploadSpaceFile } from '../../src/services/app-space/files.js';

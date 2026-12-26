@@ -20,7 +20,7 @@ import {
   BUILT_IN_THEMES, BUILT_IN_THEME_IDS, DEFAULT_THEME_ID, FONT_NAMES,
   isColor, isThemeId, resolveTheme, validateTheme, fontStack,
 } from '../../src/services/outbound/email-theme.js';
-import { renderCampaignEmail } from '../../src/services/outbound/campaign-email.js';
+import { renderCampaignEmail } from '../../src/services/outbound/internal/campaign-email.js';
 
 const base = { subject: 'Otsikko', body: 'Eka.\n\nToka.', unsubscribeUrl: 'https://n/u/T', theme: BUILT_IN_THEMES.clean! };
 

@@ -18,7 +18,7 @@
  *   healthy. Moving the rules here is what makes them checkable.
  *
  *   Purpose-specific windows deliberately stay where they are: workflow reachability
- *   (services/workflow/engine-reachability.ts) asks "can I dispatch this step right now", presence
+ *   (services/workflow/internal/engine-reachability.ts) asks "can I dispatch this step right now", presence
  *   asks "is there a live socket", trust decay is longitudinal. Those are different questions.
  *   This module answers the account-level one, once.
  * @structure AGENT_ONLINE_WINDOW_MS · AGENT_STALE_MS · AGENT_WEBHOOK_DOWN_THRESHOLD ·
@@ -52,7 +52,7 @@ import { isStopped } from './stop-rules.js';
 /**
  * `lastSeen` within this ⇒ reachable now.
  *
- * Adopted from services/workflow/engine-reachability.ts rather than invented: it is already the
+ * Adopted from services/workflow/internal/engine-reachability.ts rather than invented: it is already the
  * window used by the workflow engine, the onboarding validator, offers and the public stats. It is
  * also the only safe choice — the lastSeen write is throttled to 5 minutes (auth/middleware.ts) and
  * the check-in buffer flushes every 60 s, so a 5-minute window equals the write throttle and a busy

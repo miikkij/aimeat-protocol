@@ -9,7 +9,7 @@
  * @structure functionCoordinate(ownerName, name)
  * @usage const { ext, action } = functionCoordinate('alice', 'summarise');
  * @version-history
- *   v1.0.0 — 2026-12-25 — Moved unchanged from services/ai-functions/sale.ts.
+ *   v1.0.0 — 2026-12-25 — Moved unchanged from services/ai-functions/internal/sale.ts.
  */
 
 /** The metered coordinate of a sold function: `aifn:<owner>/<name>` and the action `run`. */

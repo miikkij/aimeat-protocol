@@ -19,7 +19,7 @@ import type { McpServerRecord, McpTransport } from '../../src/models/mcp-server-
 import {
   sealTransportSecrets, openTransportSecrets, sealServerRowSecrets, sealLegacyTransportSecrets,
 } from '../../src/services/mcp-client/transport-secrets.js';
-import { describeUpstreamError } from '../../src/services/mcp-client/upstream-error.js';
+import { describeUpstreamError } from '../../src/services/mcp-client/internal/upstream-error.js';
 
 const keyHex = randomBytes(32).toString('hex');
 const key = Buffer.from(keyHex, 'hex');

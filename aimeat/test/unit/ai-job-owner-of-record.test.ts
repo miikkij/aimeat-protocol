@@ -21,8 +21,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { memoryRouter } from '../../src/routes/memory.js';
-import { reclaimJobs } from '../../src/services/ai-jobs/reclaim.js';
-import { writeJob, addToActiveIndex, listLiveJobs, readJob } from '../../src/services/ai-jobs/store.js';
+import { reclaimJobs } from '../../src/services/ai-jobs/internal/reclaim.js';
+import { writeJob, addToActiveIndex, listLiveJobs, readJob } from '../../src/services/ai-jobs/internal/store.js';
 import type { AiJobRecord } from '../../src/services/ai-jobs/types.js';
 
 const N = 'aimeat-aijob-test-001';

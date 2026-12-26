@@ -54,16 +54,16 @@ import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowScope, type ResolvedStepSignals,
 } from '../../models/workflow-schemas.js';
-import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
+import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './internal/subflow-validation.js';
 import {
   validateWorkflow, validatorOf, prepareWorkflowSave, writePreparedSave, getWorkflow, deleteWorkflow, listRuns, defKey, type PreparedSave, type SaveResult,
 } from './store.js';
 import { readWorkflow } from './def-versions.js';
 import type { WorkflowCaller } from './step-authority.js';
-import { costGuardAtSave } from './cost-save.js';
-import type { CostView, TasksView } from './cost-estimate.js';
-import { integrityAtSave } from './integrity-graph.js';
-import type { IntegrityFinding } from './integrity.js';
+import { costGuardAtSave } from './internal/cost-save.js';
+import type { CostView, TasksView } from './internal/cost-estimate.js';
+import { integrityAtSave } from './internal/integrity-graph.js';
+import type { IntegrityFinding } from './internal/integrity.js';
 import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './team-rules.js';
 import { allowStepDirect, completeOldConsents, requestStepConsent, stepConsentOf, dropWorkflowConsents, type ConsentState } from './team-consent.js';
 import { endRunsOfGoneHolder } from './erased-holder.js';
@@ -71,7 +71,7 @@ import { holderReads } from './team-holder.js';
 import { draftBindingOfRecord } from '../place/draft-binding.js';
 import { fresherRec } from '../place/record-helpers.js';
 import { requesterOf } from '../publish-requests/ask.js';
-import { groupAskees } from './team-groups.js';
+import { groupAskees } from './internal/team-groups.js';
 import { findGroupNow } from '../organism/groups.js';
 import {
   installedIdOf, readTeamEntry, listTeamEntries, claimTeamEntry, removeTeamEntry, noteTeamDraft, clearTeamDraft, TEAM_ID_MAX, type TeamEntry,

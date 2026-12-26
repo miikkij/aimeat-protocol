@@ -22,7 +22,7 @@ import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-fun
 import { checkDefinition, type AiFunctionDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
 import { runAiFunction, FunctionRunError } from '../../../src/services/ai-functions/run.js';
 import { buildExtensionFnCall } from '../../../src/services/ai-functions/ext-fn.js';
-import { startUpdatePlans } from '../../../src/services/ai-functions/plan.js';
+import { startUpdatePlans } from '../../../src/services/ai-functions/internal/plan.js';
 import { deleteFunctionCapability } from '../../../src/services/ai-functions/ops.js';
 import { serviceRecords } from '../../../src/services/service-records.js';
 import { principalCaller } from '../../../src/services/caller-facts.js';

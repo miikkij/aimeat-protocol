@@ -83,7 +83,7 @@ await test('A missing prompt is refused as INVALID_BODY, before any provider is 
 });
 
 await test('A prompt longer than any image model takes is refused locally rather than sent upstream', async () => {
-    // 32 000 characters is the longest limit of any image model (services/ai/catalog/image-prompt-limits.ts);
+    // 32 000 characters is the longest limit of any image model (services/ai/catalog/internal/image-prompt-limits.ts);
     // a model's own, shorter limit is refused once the model is known (e2e-ai-image-references 2f, 2g).
     const { status, body } = await generate({ prompt: 'x'.repeat(32001) });
     assert(status === 400, `over-long prompt is 400, got ${status}`);

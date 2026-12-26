@@ -103,7 +103,7 @@ async function aiReviewRows(deps: Deps, ownerGhii: string | undefined, span: Spa
     if (!items.length) return;
     for (const d of items) {
       if (!d.record.review) continue;
-      // Every verdict is a row: the one in force, and the others the decision keeps (decide/register.ts).
+      // Every verdict is a row: the one in force, and the others the decision keeps (decide/internal/register.ts).
       const { history = [], ...inForce } = d.record.review;
       for (const review of [inForce, ...history].filter(r => inSpan(r.at, span))) out.rows.push({
         at: review.at, source: 'ai-decision-reviews', verdict: review.outcome,

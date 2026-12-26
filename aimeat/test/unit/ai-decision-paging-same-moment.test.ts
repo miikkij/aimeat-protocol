@@ -17,7 +17,7 @@ import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, type TestStorage } from './erasure-test-kit.js';
-import { listDecisions } from '../../src/services/decide/register.js';
+import { listDecisions } from '../../src/services/decide/internal/register.js';
 import { exportAccountRecords } from '../../src/services/owner-export/export-records.js';
 import type { AiDecisionRow } from '../../src/storage/interface.js';
 

@@ -5,7 +5,7 @@
  * @description `ctx.ai.fn(ref, input, opts)` in an extension: one AI function by its id, run while
  *   the action waits, answered as a decision ({ ok, output, ... } or { ok: false, code, message }).
  *
- *   WHO RUNS IT AND WHO PAYS: the extension's installer, as for ctx.ai.start (ai-jobs/ext-capability.ts):
+ *   WHO RUNS IT AND WHO PAYS: the extension's installer, as for ctx.ai.start (ai-jobs/internal/ext-capability.ts):
  *   an extension's model calls are its installer's, never its caller's. The code's writer invoking its
  *   own extension runs it as itself, as its ctx.ai.start reads as itself. The installer allowed model
  *   calls by installing an extension that declares the capability `ai` (the ctx has no `ai` otherwise),

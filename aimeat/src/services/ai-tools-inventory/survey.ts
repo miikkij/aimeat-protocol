@@ -17,7 +17,7 @@
  */
 import { logger } from '../../utils/logger.js';
 import { programIdOf, programNameOf } from './program-id.js';
-import { addSource, updateInventory, upsertRow, UNCHANGED, type InventoryDeps } from './record.js';
+import { addSource, updateInventory, upsertRow, UNCHANGED, type InventoryDeps } from './internal/record.js';
 
 /** The most tools one answer names. */
 export const MAX_ANSWER_TOOLS = 20;

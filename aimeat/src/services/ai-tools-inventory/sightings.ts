@@ -23,7 +23,7 @@
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import { logger } from '../../utils/logger.js';
-import { addSource, updateInventory, upsertRow, UNCHANGED, type InventoryDeps, type ProgramSource, type ProgramState } from './record.js';
+import { addSource, updateInventory, upsertRow, UNCHANGED, type InventoryDeps, type ProgramSource, type ProgramState } from './internal/record.js';
 import { statedProgramId, type StatedProgram } from './approved-clients.js';
 
 /**

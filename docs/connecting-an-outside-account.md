@@ -121,7 +121,7 @@ produce one refresh, not ten.
 
 A service that runs on many servers, such as Mastodon, gets a callback address for each server:
 `GET /v1/connections/callback/{32 hex characters}`, made from the server's origin
-(`src/services/connections/issuer.ts`). The node registers its application at the server with that
+(`src/services/connections/internal/issuer.ts`). The node registers its application at the server with that
 address, so an answer of one server cannot finish a sign-in that was started with another. When the
 provider names itself in the answer (`iss`, RFC 9207), the node compares that too, before it exchanges
 the code. A server where the node registered its application earlier keeps the plain address.
@@ -207,7 +207,7 @@ POST /v1/connections/:id/read/calendars    {}
 it the read is the default calendar. `page_token` is the `$skip` value of the last answer's
 `@odata.nextLink`. The answer is Graph's own `calendarView` JSON, with `subject`, `start`, `end`,
 `isAllDay`, `location`, `showAs`, `isCancelled`, `organizer` and `webLink`
-(`src/services/connections/providers-calendar.ts`).
+(`src/services/connections/internal/providers-calendar.ts`).
 
 ### Adding an event to a calendar
 
@@ -227,7 +227,7 @@ needs `time_zone` (an IANA name such as `Europe/Helsinki`); a bare date (`2026-1
 event, and `end` is then its last day. A timed event needs `end`. `calendar` names another calendar
 than the account's main one, by its id at the provider. Nothing else reaches the provider: no
 attendee, so nobody is sent an invitation in the person's name, and no recurrence
-(`src/services/connections/calendar-event.ts`).
+(`src/services/connections/internal/calendar-event.ts`).
 
 Every event written is kept in the connection's history (`aimeat_connection_history`) with its link
 at the provider. The same event asked twice is written once: the second call answers

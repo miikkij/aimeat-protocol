@@ -100,7 +100,7 @@
  *   2026-12-22 — Section 4: a record in the bin takes no room in the memory quota (Jouni, 2026-12-22).
  *   2026-12-21 — Section 6: the sweep after the erasure also takes the person's workflow runs and their logs,
  *     and a run that was worked on when the erasure removed it is not saved again and starts no further step
- *     (workflow/run-store.ts, workflow/dispatch-authority.ts).
+ *     (workflow/run-store.ts, workflow/internal/dispatch-authority.ts).
  *   2026-12-17 — Section 6: the terms an erased author sold packages on stay with a pseudonym and without the
  *     support addresses (services/packages/sale/package-erasure.ts; secaudit portion 28, F-88fbe66a7a).
  *   2026-12-21 — Section 6: the sweep after the erasure takes what was made before it ended and leaves

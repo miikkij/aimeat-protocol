@@ -39,7 +39,7 @@ vi.mock('../../src/services/ai/completion.js', () => ({
     },
 }));
 
-const { dispatchAiStep } = await import('../../src/services/workflow/engine-ai-step.js');
+const { dispatchAiStep } = await import('../../src/services/workflow/internal/engine-ai-step.js');
 
 const NODE_ID = 'aimeat-test-001';
 const OWNER = 'alice';

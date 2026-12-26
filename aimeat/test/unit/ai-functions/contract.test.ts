@@ -11,9 +11,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { checkDefinition, type AiFunctionDefinition } from '../../../src/services/ai-functions/definition.js';
-import { payContextFor } from '../../../src/services/ai-functions/pay.js';
+import { payContextFor } from '../../../src/services/ai-functions/internal/pay.js';
 import { FunctionRunError } from '../../../src/services/ai-functions/run-error.js';
-import { periodOf } from '../../../src/services/ai-functions/quota.js';
+import { periodOf } from '../../../src/services/ai-functions/internal/quota.js';
 
 const base = {
   name: 'rate-offer', version: '1.0.0', title: 'T', summary: 'S', prompt: 'Rate it.',

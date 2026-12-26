@@ -249,11 +249,11 @@ describe('drop a label on purpose and the build fails', () => {
       `import { createOpenRouter } from '@openrouter/ai-sdk-provider';\n${src}\nexport const sneak = createOpenRouter;\n`);
     const { code, out } = await runGate();
     expect(code).toBe(1);
-    expect(out).toContain('imports a provider package outside src/services/ai/adapters/');
+    expect(out).toContain('imports a provider package outside src/services/ai/internal/adapters/');
   });
 
   it('[llm-transport] Vercel\'s gateway package imported anywhere, adapters included', async () => {
-    breakFile('src/services/ai/adapters/sdk.ts', (src) =>
+    breakFile('src/services/ai/internal/adapters/sdk.ts', (src) =>
       `import { gateway } from '@ai-sdk/gateway';\n${src}\nexport const sneak = gateway;\n`);
     const { code, out } = await runGate();
     expect(code).toBe(1);

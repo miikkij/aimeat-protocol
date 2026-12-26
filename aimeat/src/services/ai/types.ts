@@ -45,7 +45,7 @@ export type AiCapability = 'text' | 'vision' | 'files' | 'image' | 'speech' | 't
 export type AiAdapterType = 'openrouter' | 'openai' | 'anthropic' | 'mistral' | 'xai' | 'local' | 'openai-compatible' | 'extension';
 
 /**
- * Runs one operation on an extension provider (services/ai/extension-provider.ts): the extension, its
+ * Runs one operation on an extension provider (services/ai/internal/extension-provider.ts): the extension, its
  * owner and the key are bound in when the target is built, so the gateway, which receives no identity,
  * holds only this function.
  */

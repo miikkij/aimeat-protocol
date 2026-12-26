@@ -40,8 +40,8 @@ import type { ConnectionRecord, PublishAttempt, PublishHistoryItem } from '../..
 import { findProvider } from './providers.js';
 import { ensureFreshCredential } from './refresh.js';
 import type { ConnectContext } from './oauth.js';
-import { readReplies, type Reply } from './replies.js';
-import { EVENT_LABEL_PREFIX, parseEventLabel } from './calendar-event.js';
+import { readReplies, type Reply } from './internal/replies.js';
+import { EVENT_LABEL_PREFIX, parseEventLabel } from './internal/calendar-event.js';
 
 /**
  * The history of every holder the caller may read, newest first. `holders[0]` is the caller; a

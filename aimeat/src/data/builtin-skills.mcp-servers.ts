@@ -18,7 +18,7 @@
  *   expiry), services/mcp-client/registry.ts (node and group servers, availability),
  *   services/mcp-client/invoke.ts (refusal codes and statuses, the money price refusal),
  *   services/mcp-client/oauth.ts (the sign-in round), mcp/remote-tools.ts (flatten),
- *   services/mcp-client/stdio-policy.ts (stdio servers), services/mcp-client/personal-sign-in.ts
+ *   services/mcp-client/internal/stdio-policy.ts (stdio servers), services/mcp-client/personal-sign-in.ts
  *   (each person's own sign-in on a shared server).
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';

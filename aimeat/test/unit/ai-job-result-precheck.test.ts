@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What an AI job's start refuses about its result key before the model is paid for
- *   (services/ai-jobs/result-precheck.ts). The answer is written through the shared memory write,
+ *   (services/ai-jobs/internal/result-precheck.ts). The answer is written through the shared memory write,
  *   which refuses an archived record, a schema lock the answer does not fit, a new key past the key
  *   ceiling and an account over its byte quota; each that the start can know is refused there, with
  *   the code the write would answer, and each control lands.
@@ -18,7 +18,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
-import { resultWriteRefusal } from '../../src/services/ai-jobs/result-precheck.js';
+import { resultWriteRefusal } from '../../src/services/ai-jobs/internal/result-precheck.js';
 
 const NODE = 'aimeat-local-001-dev';
 const OWNER = `alice@${NODE}`;

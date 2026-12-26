@@ -80,7 +80,7 @@ import {
 } from '@a2a-js/sdk/errors';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { fromA2APart } from './projection.js';
+import { fromA2APart } from './internal/projection.js';
 import { findSellableOffering, priceForForeignCaller, A2A_X402_EXTENSION } from './offering.js';
 import { foreignPeerPin, type ForeignPeer } from './foreign.js';
 import {

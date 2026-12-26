@@ -30,7 +30,7 @@
  *   2026-12-16 — GET /v1/pub ?filename is listed as a saved file name, not an app.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-12 — The app feedback tools and GET /v1/apps/feedback ?app take the bare name.
- *   v1.0.5 — 2026-12-12 — An AI function's app binding (function.visibility.bindings[].app) resolves in ai-functions/references.ts.
+ *   v1.0.5 — 2026-12-12 — An AI function's app binding (function.visibility.bindings[].app) resolves in ai-functions/internal/references.ts.
  *   v1.0.4 — 2026-12-08 — The organism path and tool name an app by its stable id.
  *   v1.0.3 — 2026-12-08 — The transfer path and tool name an app by its stable id; the erasure's `apps` map is keyed by the person's own file names.
  *   v1.0.2 — 2026-12-08 — The three row tools' app_id is the stable id too.
@@ -375,8 +375,8 @@ const at = (file: string, why: string) => ({ file, why });
 const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'GET /v1/app-grants/authorize ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef before the grant is built.'),
   'GET /v1/apps/feedback ?app': at('src/services/app/feedback-ops.ts', 'myAppsFeedbackFor matches the name by appFilenameCandidates.'),
-  'POST /v1/capabilities function.visibility.bindings': at('src/services/ai-functions/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
-  'POST /v1/capabilities function.visibility.bindings[].app': at('src/services/ai-functions/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
+  'POST /v1/capabilities function.visibility.bindings': at('src/services/ai-functions/internal/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
+  'POST /v1/capabilities function.visibility.bindings[].app': at('src/services/ai-functions/internal/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
   'GET /v1/auth/app-grant-silent ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef for the framing app.'),
   'POST /v1/appdev/templates derived_from.filename': at('src/services/app/template-proposals.ts', 'proposeTemplate, both surfaces.'),
   'POST /v1/teams/{id}/tools app': at('src/services/app/open-to.ts', 'appFromAddress, which every act on a team\'s apps calls (services/team/tools.ts).'),

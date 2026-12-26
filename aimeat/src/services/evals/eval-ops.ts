@@ -28,7 +28,7 @@
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { checkCases, EVAL_TARGET_KINDS, readEvalSet, removeEvalSet, REPEATS_MAX, writeEvalSet, type EvalTarget, type EvalTargetKind } from './eval-sets.js';
-import { finishEvalRun, resolveTarget, startEvalRun, type EvalCaller, type EvalDeps, type EvalRefusal } from './eval-run.js';
+import { finishEvalRun, resolveTarget, startEvalRun, type EvalCaller, type EvalDeps, type EvalRefusal } from './internal/eval-run.js';
 
 type Outcome = { ok: true; status?: number; data: Record<string, unknown> } | EvalRefusal;
 

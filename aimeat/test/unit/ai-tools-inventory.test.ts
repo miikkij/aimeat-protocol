@@ -19,7 +19,7 @@ import { programIdOf } from '../../src/services/ai-tools-inventory/program-id.js
 import { parseToolList, importToolList, IMPORT_MAX_CHARS, IMPORT_MAX_ROWS } from '../../src/services/ai-tools-inventory/import.js';
 import { approvedClientRefusal, programApproved } from '../../src/services/ai-tools-inventory/approved-clients.js';
 import { noteProgram, resetSightingMemo } from '../../src/services/ai-tools-inventory/sightings.js';
-import { INVENTORY_KEY, MAX_PROGRAMS, inventoryOwner, readInventoryRecord, updateInventory, type ProgramRow } from '../../src/services/ai-tools-inventory/record.js';
+import { INVENTORY_KEY, MAX_PROGRAMS, inventoryOwner, readInventoryRecord, updateInventory, type ProgramRow } from '../../src/services/ai-tools-inventory/internal/record.js';
 import { agentPrograms, foldAgents, readInventoryView, MIN_ANSWERS, type InventoryView } from '../../src/services/ai-tools-inventory/view.js';
 import { answeredTools, countToolAnswers } from '../../src/services/ai-tools-inventory/survey.js';
 import { runAiToolsInventorySweep } from '../../src/services/ai-tools-inventory/sweep.js';

@@ -23,8 +23,8 @@ import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { functionRecords } from './store.js';
-import { clearQuotaCountsOf } from './quota.js';
-import { forgetCaller } from './trace.js';
+import { clearQuotaCountsOf } from './internal/quota.js';
+import { forgetCaller } from './internal/trace.js';
 import { grantedAtOf, type AiFunctionRecord } from './definition.js';
 
 const PAGE = 200;

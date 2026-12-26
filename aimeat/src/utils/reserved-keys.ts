@@ -722,7 +722,7 @@ export function writtenKeyRefusal(
  * An AI job's record (`ai.jobs.<id>`) or a day log of finished ones (`ai.jobs.log.<day>`). A job an agent
  * or an ecosystem app starts is kept in its OWN namespace, and the record says who started it, what it
  * may read and which action runs when it is done. So no agent, app or visitor writes one anywhere: the
- * job service writes it straight to storage (services/ai-jobs/store.ts). The account holder in person
+ * job service writes it straight to storage (services/ai-jobs/internal/store.ts). The account holder in person
  * and an agent given `memory:write-reserved` for the owner's space write one as before.
  */
 export function isAiJobRecordKey(key: unknown): boolean {

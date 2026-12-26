@@ -55,7 +55,7 @@ import { StreamableHTTPClientTransport, SSEClientTransport } from '@modelcontext
 import type { Transport, FetchLike } from '@modelcontextprotocol/client';
 import { safeFetch, stripTrailingSlashes } from '../../utils/url-validator.js';
 import { capResponseBody } from '../../utils/read-capped.js';
-import { checkStdioPolicy } from './stdio-policy.js';
+import { checkStdioPolicy } from './internal/stdio-policy.js';
 import { MCP_VIA_HEADER, outgoingVia } from './hops.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';

@@ -41,7 +41,7 @@
  *        isStopped of the record; a record of a stopped place wakes nobody (placeStopOf);
  *     4. a wake over the agent's webhook: webhook-dispatcher.ts → isStopped;
  *     5. a v2 message or task: agent/v2-messaging.ts, agent/v2-tasks-ops.ts → isStopped;
- *     6. a workflow step: workflow/engine-reachability.ts, engine-inspector.ts → isStopped; a
+ *     6. a workflow step: workflow/internal/engine-reachability.ts, engine-inspector.ts → isStopped; a
  *        workflow that rows of a stopped place would start does not start (engine-triggers.ts,
  *        placeStopOf);
  *     7. a goal's work: goals/goals-agents.ts (offer, assign, the coordinator's wake) → isStopped; a

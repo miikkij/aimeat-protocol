@@ -13,7 +13,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { settleAbandonedAttempts } from './abandoned-attempts.js';
+import { settleAbandonedAttempts } from './internal/abandoned-attempts.js';
 import { sendDuePosts } from './waiting-send.js';
 
 export async function runPublishWaitingJob(config: AimeatConfig, storage: Storage): Promise<void> {

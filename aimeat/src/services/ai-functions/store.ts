@@ -31,7 +31,7 @@
 import { createHash } from 'node:crypto';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { serviceRecords } from '../service-records.js';
-import { payerOf } from './contract.js';
+import { payerOf } from './internal/contract.js';
 import { compareSemver, functionRef, parseFunctionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord, type AiFunctionVersion } from './definition.js';
 
 /** The record prefix in the account's service namespace. */

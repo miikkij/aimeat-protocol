@@ -22,7 +22,7 @@
  *   the route and found false on 2026-10-12), services/extension/ctx-contract.ts (what an extension's action is given),
  *   services/connect-tunnel/push.ts onMemoryWrite (a published record wakes a subscribed agent;
  *   services/workspace-rows/row-service.ts does not call it, so a row wakes no agent by itself),
- *   services/workflow/engine-triggers.ts fireWorkspaceRows with workflow-event.ts (a workflow starts
+ *   services/workflow/internal/engine-triggers.ts fireWorkspaceRows with workflow-event.ts (a workflow starts
  *   on an append and its run carries the event as `event_*` variables; `coalesce`),
  *   services/refinery/pipeline.ts (mail arrives as rows), data/library-packs/ (the libraries
  *   named), routes/outbound.ts with services/connections/ (mail sent through a connected

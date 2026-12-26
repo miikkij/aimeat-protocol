@@ -13,7 +13,7 @@
  *   import { transcribeForOwner } from './transcription.js';
  *   const r = await transcribeForOwner(storage, config, gaii, { audio, appId: 'inbox' });
  * @version-history
- *   2026-12-25 — Imports assertAudioSize from ai/audio-size.ts, where it moved; call-files.ts closed an
+ *   2026-12-25 — Imports assertAudioSize from ai/internal/audio-size.ts, where it moved; call-files.ts closed an
  *     import cycle.
  *   2026-12-23 — A transcription on a paid key whose length nobody measured, or whose model has no price
  *     by the second, is priced by its tokens or at what the call held (security review portion 38,
@@ -60,10 +60,10 @@ import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import type { TranscriptionAudio } from '../openrouter.js';
 import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
-import { audioSecondsOf } from './call-estimate.js';
-import { assertAudioSize } from './audio-size.js';
+import { audioSecondsOf } from './internal/call-estimate.js';
+import { assertAudioSize } from './internal/audio-size.js';
 import { transcribeAudio } from './gateway.js';
-import type { AiRoute } from './route-run.js';
+import type { AiRoute } from './internal/route-run.js';
 import { providerFailureOf } from './errors.js';
 import { logger } from '../../utils/logger.js';
 import { resolveSttLanguage } from './model-defaults.js';
@@ -71,9 +71,9 @@ import type { CallerClass } from './policy.js';
 import type { RequestLanguage } from './ai-fix-words.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
 
-/** Shown when the owner has no `sttModel`. Lives in services/ai/unset-model.ts since the gate refuses
+/** Shown when the owner has no `sttModel`. Lives in services/ai/internal/unset-model.ts since the gate refuses
  *  it; re-exported so the route, the message route and the UI copy point at the same instruction. */
-export { STT_UNSET_MESSAGE } from './unset-model.js';
+export { STT_UNSET_MESSAGE } from './internal/unset-model.js';
 
 export interface TranscribeForOwnerOptions {
   audio: TranscriptionAudio;
@@ -121,7 +121,7 @@ export interface TranscribeForOwnerResult {
   provenance?: AiProvenanceRecordRow;
   /** Which pocket paid: the agent's key, the owner's own, or the node's allowance. */
   keySource: 'agent' | 'own' | 'node';
-  /** Who chose the provider, who answered, and every attempt (services/ai/route-run.ts). */
+  /** Who chose the provider, who answered, and every attempt (services/ai/internal/route-run.ts). */
   route: AiRoute;
 }
 

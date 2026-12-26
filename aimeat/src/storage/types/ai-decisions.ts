@@ -63,7 +63,7 @@ export interface AiDecisionQuestion {
 
 /**
  * The verdict on a decision after the fact: the one in force, which the counts and the export read. The
- * owner's own stays in force when an agent or an app reviews later (services/decide/register.ts).
+ * owner's own stays in force when an agent or an app reviews later (services/decide/internal/register.ts).
  */
 export interface AiDecisionReview extends AiDecisionVerdict {
   /** The other verdicts given on this decision, oldest first: the ones this one replaced, and those

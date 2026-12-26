@@ -5,7 +5,7 @@
  * @description One turn of the chat, end to end: the person's identity, the agent process, the
  *   conversation record, and what came back.
  *
- *   WHICH PROCESS RUNS A TURN (services/goose/env.ts, services/chat/agent-pool.ts).
+ *   WHICH PROCESS RUNS A TURN (services/goose/env.ts, services/chat/internal/agent-pool.ts).
  *   - The node route, the default (no AIMEAT_GOOSE_PROVIDER_API_KEY): each person has an agent
  *     process of their own, started on their first turn and closed when idle. Its model calls go to
  *     this node's /v1/llm with that person's chat token, so the owner's model policy, budget and
@@ -41,7 +41,7 @@
  *     that is stopped before the agent is asked, ends there with its session token, and a goose that
  *     does not obey Stop is left behind after 15 s (F-9a53dc25c2).
  *   v1.21.1 -- 2026-11-08 -- The attachments are read with { storage, config }, as every AI input file is (services/ai/inputs.ts; secaudit2026nov08b round 15b).
- *   v1.21.0 -- 2026-11-07 -- A chat agent that does not start answers CHAT_AGENT_DOWN in the person's language and marks the agent down (chat/agent-health.ts); one whose process ends mid-turn answers CHAT_AGENT_STOPPED, and the next turn starts a fresh one; "goose exited (…)" stays in the log (Jouni, 2026-11-07).
+ *   v1.21.0 -- 2026-11-07 -- A chat agent that does not start answers CHAT_AGENT_DOWN in the person's language and marks the agent down (chat/internal/agent-health.ts); one whose process ends mid-turn answers CHAT_AGENT_STOPPED, and the next turn starts a fresh one; "goose exited (…)" stays in the log (Jouni, 2026-11-07).
  *   v1.20.0 -- 2026-11-07 -- chatPayer() moved into services/chat/chat-status.ts chatAiStatus(), which asks the same plan once for the payer, the model and the refusal.
  *   v1.19.0 -- 2026-11-02 -- The turn note carries the person's local date and time (clockLine): their
  *     own time zone, else `opts.timezone`, the one their browser sent with the turn (crew68), which is
@@ -120,11 +120,11 @@ import { GooseAcpClient, McpServerNotLoadedError, aimeatMcpServer, type PromptIm
 import {
     FILES_NOTE, TURN_LIMITS, TurnWatch, stepForTool, turnNote, clockLine, wrapUpPrompt, withTicks, progressText, stoppedText, noAnswerText, appReadyText, publishedAppUrl,
     type GuardReason, type NodeUpdate, type ProgressStep,
-} from './turn-guard.js';
+} from './internal/turn-guard.js';
 import { DEFAULT_LOCALE, createT, type Locale } from '../../i18n.js';
 import { ensureChatAgent, mintChatAgentToken } from './agent.js';
 import { CHAT_AGENT_NAME } from './agent-name.js';
-import { AgentPool, AgentPoolFullError, type AgentLease, type PoolStart } from './agent-pool.js';
+import { AgentPool, AgentPoolFullError, type AgentLease, type PoolStart } from './internal/agent-pool.js';
 import { NameNotReadyError } from '../agents/free-name.js';
 import { chatUsesSharedKey } from '../goose/env.js';
 import { prepareAiCall } from '../ai/completion.js';
@@ -132,13 +132,13 @@ import { AiCompletionError } from '../ai/errors.js';
 import type { BalanceChoice } from '../ai/ai-fix-words.js';
 import { appendTurn, readThread, setGooseSession, type ChatTurn } from './threads.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
-import { readAttachments, MAX_ATTACHMENTS_PER_TURN } from './attachments.js';
+import { readAttachments, MAX_ATTACHMENTS_PER_TURN } from './internal/attachments.js';
 import { pdfReadLimits } from '../file-text/pdf-bounded.js';
 import { systemReader } from '../classification/reader.js';
 import { displayPrefsFor } from '../display-prefs.js';
 import { notePersonZone } from '../person-zone.js';
 import { logger } from '../../utils/logger.js';
-import { chatAgentHealth, noteChatAgentDown, noteChatAgentUp } from './agent-health.js';
+import { chatAgentHealth, noteChatAgentDown, noteChatAgentUp } from './internal/agent-health.js';
 
 export interface ChatDeps { storage: Storage; config: AimeatConfig }
 
@@ -481,7 +481,7 @@ export async function* runChatTurn(
         return;
     }
 
-    // A chat agent that does not start is out of use (chat/agent-health.ts): the person reads that in
+    // A chat agent that does not start is out of use (chat/internal/agent-health.ts): the person reads that in
     // their language, and the page shows the chat as out of use at its next look. The process's own
     // message is for the log and the status's `technical`, never the conversation.
     const agentDown = (): ChatRefusedUpdate => ({ kind: 'error', code: 'CHAT_AGENT_DOWN', message: createT(locale)('chatTurn.agentDown') });
@@ -573,7 +573,7 @@ export async function* runChatTurn(
     /** The address of the app this turn published, from the publish call's own answer. */
     let publishedApp: string | undefined;
 
-    // WHAT THE PERSON SEES BEFORE THE AGENT SPEAKS (services/chat/turn-guard.ts). A reasoning model
+    // WHAT THE PERSON SEES BEFORE THE AGENT SPEAKS (services/chat/internal/turn-guard.ts). A reasoning model
     // spends 15 to 35 s per round and writes its words at the end, so without these lines a turn of
     // several rounds is minutes of nothing. They are progress events, not words: the record keeps
     // only what the agent wrote.

@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-08-24 — With the campaign links and the open counter.
  */
 import { describe, it, expect } from 'vitest';
-import { buildOutboundBody, usableLinks } from '../../src/services/outbound/email-body.js';
+import { buildOutboundBody, usableLinks } from '../../src/services/outbound/internal/email-body.js';
 
 const base = { body: 'Hei!', kind: 'marketing' as const, unsubscribeUrl: 'https://node.test/v1/outbound/unsubscribe?token=abc' };
 

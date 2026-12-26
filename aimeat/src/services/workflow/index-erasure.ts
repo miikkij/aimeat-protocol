@@ -16,7 +16,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { WORKFLOW_INDEX_KEYS } from './lifecycle.js';
-import { WAITING_KEY } from './engine-coalesce.js';
+import { WAITING_KEY } from './internal/engine-coalesce.js';
 
 /** Remove every line of `ghii` from the four indexes. Answers how many lines were removed. */
 export async function forgetWorkflowIndexLinesOf(storage: Storage, nodeId: string, ghii: string): Promise<number> {

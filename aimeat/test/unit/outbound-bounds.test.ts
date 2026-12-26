@@ -22,7 +22,7 @@ import type { CompanyRecord } from '../../src/models/company-schemas.js';
 import type { InvoiceRecord } from '../../src/models/finance-schemas.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { ensureContact, sendOutbound } from '../../src/services/outbound/outbound-service.js';
-import { SHARED_SENDER_ALLOWANCES } from '../../src/services/outbound/daily-limit.js';
+import { SHARED_SENDER_ALLOWANCES } from '../../src/services/outbound/internal/daily-limit.js';
 import { listSendableCompanies, resolveSendingCompany } from '../../src/services/outbound/company-sender-access.js';
 import { cancelContactInvitation, CONTACT_INVITE_MAX_PENDING_PER_INVITER, CONTACT_INVITE_MAX_PER_ADDRESS_DAY, createContactInvitation } from '../../src/services/contact/invitations.js';
 import { InvitationUse } from '../../src/services/invitation/use.js';

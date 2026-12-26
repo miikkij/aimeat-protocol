@@ -18,7 +18,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { onDeliveryEvent, offDeliveryEvent } from '../../src/services/event-bus.js';
-import { dispatchStep, type StepDeps } from '../../src/services/workflow/engine-steps.js';
+import { dispatchStep, type StepDeps } from '../../src/services/workflow/internal/engine-steps.js';
 import type { AgentTaskRecord } from '../../src/storage/interface.js';
 
 interface Seen { target: string; kind: string; id: string }

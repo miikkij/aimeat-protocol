@@ -10,9 +10,9 @@
  *     goes marked unchecked, and a failed check refuses; what the check cannot see (text past
  *     its ceiling, a rule scoped to an organism) goes through, and a rule keyed to `mcp.call.` applies
  *     to these calls alone;
- *   - the keyed digest (services/mcp-client/call-digest.ts): the canonical text is the one
+ *   - the keyed digest (services/mcp-client/internal/call-digest.ts): the canonical text is the one
  *     canonicalJson writes, the ceiling cuts it and says so, the key is made once and kept;
- *   - registry-only (services/mcp-client/registry-only.ts); who changes the three settings is
+ *   - registry-only (services/mcp-client/internal/registry-only.ts); who changes the three settings is
  *     config-operator-answers.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-gateway-egress.test.ts
  * @version-history
@@ -35,8 +35,8 @@ import { NODE_POLICY_KEY } from '../../src/services/classification/policy.js';
 import { DEFAULT_LABELS, DEFAULT_RULES } from '../../src/services/classification/defaults.js';
 import { resetRegexBudgets, runRules } from '../../src/services/classification/detect.js';
 import { canonicalJson } from '../../src/utils/memory-content.js';
-import { canonicalJsonUpTo, callDigestKey, digestOf, DIGEST_MAX_CHARS } from '../../src/services/mcp-client/call-digest.js';
-import { registryOnlyAttachRefusal, registryOnlyCallRefusal } from '../../src/services/mcp-client/registry-only.js';
+import { canonicalJsonUpTo, callDigestKey, digestOf, DIGEST_MAX_CHARS } from '../../src/services/mcp-client/internal/call-digest.js';
+import { registryOnlyAttachRefusal, registryOnlyCallRefusal } from '../../src/services/mcp-client/internal/registry-only.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';
 
 // The real rule runner, wrapped so one case can answer for it: a budget that skipped a rule, or a failure.

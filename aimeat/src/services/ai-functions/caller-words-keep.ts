@@ -44,7 +44,7 @@ import { madeBefore } from '../once-only-step.js';
 import { saverAuthority } from '../workflow/trigger-authority.js';
 import { functionRef, parseFunctionRef, withDefaults, type AiFunctionDefinition, type AiFunctionRecord, type AiFunctionVersion, type KeptWord } from './definition.js';
 import { functionRecords } from './store.js';
-import { readRuns, TRACE_DAYS, TRACE_MAX } from './trace.js';
+import { readRuns, TRACE_DAYS, TRACE_MAX } from './internal/trace.js';
 
 /** What ctx.datapackage.publish asks its caller for (services/extension/caller-scope-ask.ts). */
 const PUBLISH = ['storage:write', 'memory:write'] as const;

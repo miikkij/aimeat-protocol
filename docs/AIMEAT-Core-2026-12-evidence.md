@@ -239,7 +239,7 @@ The first count, on 2026-10-12 at `9902b6287` (node 3.26.1), was 209 requirement
 | PACE-13 | met | No conversion path found | |
 | PACE-14 | met | `requireScope('ai:use')` in 14 places | |
 | PACE-15 | met | `aimeat/src/services/ai/call-guards.ts` (`assertWithinBudget`); `aimeat/src/services/ai/daily-budget.ts` (`DEFAULT_DAILY_BUDGET_USD`); `aimeat/src/services/ai/completion.ts` (`planAiCall`) | |
-| PACE-16 | met | `aimeat/src/services/ai/call-guards.ts` (`assertProviderAllowed`, `decryptOwnerKey`); `aimeat/src/services/ai/route-plan.ts` (`planRoute`) | |
+| PACE-16 | met | `aimeat/src/services/ai/call-guards.ts` (`assertProviderAllowed`, `decryptOwnerKey`); `aimeat/src/services/ai/internal/route-plan.ts` (`planRoute`) | |
 | PACE-17 | n/a | A rule about profile claims | |
 | PACE-18 | met | `aimeat/src/models/offer-schemas.ts` (`priceMoney` and `pricesMoney` in `OfferSchema`) | |
 | PACE-19 | met | `aimeat/src/routes/commerce.ts` (the `POST /v1/commerce/checkout-sessions` route); `PaymentHandler` with collect, payout, refund `aimeat/src/commerce/types.ts` | |

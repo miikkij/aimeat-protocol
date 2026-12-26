@@ -29,7 +29,7 @@ import { refreshMcpOAuth, refreshPersonalMcpOAuth } from '../../src/services/mcp
 import { openMcpCredential, requireEncryptionKey, sealMcpCredential } from '../../src/services/mcp-client/credential.js';
 import { signOutPersonal } from '../../src/services/mcp-client/personal-sign-in.js';
 import { detachMcpServer } from '../../src/services/mcp-client/registry.js';
-import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
+import { mcpClientPool } from '../../src/services/mcp-client/internal/pool.js';
 
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
 requirePostgresWhenAsked('mcp-renewal-replaced-sign-in');

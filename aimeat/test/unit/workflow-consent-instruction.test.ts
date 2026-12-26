@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The instruction a workspace workflow's consent request shows is the one the member's agent or AI
- *   account then gets (services/workflow/team-consent-details.ts): a description in several languages, the workflow's
+ *   account then gets (services/workflow/internal/team-consent-details.ts): a description in several languages, the workflow's
  *   own description (an agent task's description) and a prompt kept in a record. The workflow runs, and what the
  *   agent's task or the model got is compared with the request.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-consent-instruction.test.ts

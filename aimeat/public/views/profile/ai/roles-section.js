@@ -134,7 +134,7 @@ function roleOpen(ctx, role) {
   return html`<${Panel} doors=${doors}><${Facts} rows=${rows} /><//>`;
 }
 
-/** Where the owner's role does not meet the app's need (services/ai/roles-fit.ts), in words. */
+/** Where the owner's role does not meet the app's need (services/ai/internal/roles-fit.ts), in words. */
 function fitWords(fit) {
   if (!fit) return '';
   return [

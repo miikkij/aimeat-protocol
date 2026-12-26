@@ -2,7 +2,7 @@
  * @file test/unit/workflow-run-redaction-fields.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a run holds of the owner's records and who is served it (services/workflow/run-redaction.ts,
+ * @description What a run holds of the owner's records and who is served it (services/workflow/internal/run-redaction.ts,
  *   run-holds.ts; security review portion 39, F-b27ee3f947, F-5fe89d8597): every field of a run and of its
  *   steps is on one list that says what it holds, so a new field is answered for before it is served; what a
  *   `when` condition read is redacted like a step's other checks, for a credential, for a caller that does not
@@ -14,8 +14,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { shownRun, withoutObservedValues, WITHHELD_NOT_AS_OWNER } from '../../src/services/workflow/run-redaction.js';
-import { RUN_HOLDS, RUN_STEP_HOLDS, RUN_LOOP_HOLDS, OBSERVED_FIELDS } from '../../src/services/workflow/run-holds.js';
+import { shownRun, withoutObservedValues, WITHHELD_NOT_AS_OWNER } from '../../src/services/workflow/internal/run-redaction.js';
+import { RUN_HOLDS, RUN_STEP_HOLDS, RUN_LOOP_HOLDS, OBSERVED_FIELDS } from '../../src/services/workflow/internal/run-holds.js';
 import { getRun } from '../../src/services/workflow/store.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowDef } from '../../src/models/workflow-schemas.js';
 import type { ContentReader } from '../../src/services/classification/reader.js';

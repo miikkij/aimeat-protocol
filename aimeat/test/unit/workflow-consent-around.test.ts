@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { consentWords, readStepConsents } from '../../src/services/workflow/team-consent.js';
 import { stepDoersOf } from '../../src/services/workflow/team-store.js';
-import { consentDetails, SHOWN_CHARS } from '../../src/services/workflow/team-consent-details.js';
+import { consentDetails, SHOWN_CHARS } from '../../src/services/workflow/internal/team-consent-details.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { notify } from '../../src/services/notify.js';
 import { notifWords } from '../../src/services/notifications/recipient-words.js';

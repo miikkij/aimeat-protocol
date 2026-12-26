@@ -125,7 +125,7 @@ export interface DatapackageSurface {
 }
 
 /**
- * The sellable surface for a sold AI FUNCTION (services/ai-functions/sale.ts): one run per call, on the
+ * The sellable surface for a sold AI FUNCTION (services/ai-functions/internal/sale.ts): one run per call, on the
  * author's AI. The coordinate is `aifn:{owner}/{name}` + `run`; `version` is the one listed, while a run
  * takes the function's current version, as a caller with no pin does.
  */

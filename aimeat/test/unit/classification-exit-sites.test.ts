@@ -31,7 +31,7 @@ import { buildOfferEvalCtx } from '../../src/services/offer-prereqs.js';
 import { makeExtensionFiles } from '../../src/services/extension/files.js';
 import { runOwnPublish } from '../../src/services/connections/publish-run.js';
 import { createTrackedResponse, getTrackedResponse } from '../../src/services/tracked-response.js';
-import { dispatchDataPackageStep } from '../../src/services/workflow/engine-steps.js';
+import { dispatchDataPackageStep } from '../../src/services/workflow/internal/engine-steps.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import { logger } from '../../src/utils/logger.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';

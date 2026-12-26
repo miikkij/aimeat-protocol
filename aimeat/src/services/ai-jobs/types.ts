@@ -314,7 +314,7 @@ export interface StartAiJobResult {
  * `owner` is resolved server-side through resolveIdentity and is whose key pays; `createdBy` names
  * the principal that asked, for the audit trail and for nothing else. A chain adds its parent and
  * its depth, and `onRefused` is how a refusal of the NEXT job reaches the parent that tried to start
- * it — see services/ai-jobs/on-done.ts for why a chain that could not continue must not be green.
+ * it — see services/ai-jobs/internal/on-done.ts for why a chain that could not continue must not be green.
  */
 export interface StartAiJobContext {
     ownerGhii: string;

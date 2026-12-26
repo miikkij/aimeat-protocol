@@ -2,7 +2,7 @@
  * @file test/unit/workflow-review-mark.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Which content a person's answer marks as reviewed (services/workflow/review-ask.ts; security
+ * @description Which content a person's answer marks as reviewed (services/workflow/internal/review-ask.ts; security
  *   review portion 39, F-a9a850d003). A question that names `reviews_key` is about the record as it was when
  *   the question was asked: the answer is accepted whatever happened since, the record is marked reviewed by a
  *   person only when its content is still the one asked about, and the person is told when it is not.
@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { WorkflowRunStep, WorkflowStep } from '../../src/models/workflow-schemas.js';
-import { WITHHELD_NOT_AS_OWNER, withoutObservedValues } from '../../src/services/workflow/run-redaction.js';
+import { WITHHELD_NOT_AS_OWNER, withoutObservedValues } from '../../src/services/workflow/internal/run-redaction.js';
 import { workflowUnit, NODE } from '../helpers/workflow-engine-unit.js';
 
 const gate = (): WorkflowStep => ({

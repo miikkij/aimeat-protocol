@@ -22,10 +22,10 @@ import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js'
 import { logger } from '../../utils/logger.js';
 import { aiAskerOf } from '../agent/ai-keys.js';
 import { countOnNodeDay, debitAllowance } from './allowance.js';
-import type { AiCallOutcome, AiCallSettlement } from './call-outcome.js';
-import { callRegionOf, type AiCallPlan } from './call-plan.js';
+import type { AiCallOutcome, AiCallSettlement } from './internal/call-outcome.js';
+import { callRegionOf, type AiCallPlan } from './internal/call-plan.js';
 import { mintProvenance } from './provenance.js';
-import type { AiCandidate } from './route-plan.js';
+import type { AiCandidate } from './internal/route-plan.js';
 import { recordAiUsage } from './usage-record.js';
 
 /** One attempt that failed before an answer, or before the final failure. */
@@ -73,7 +73,7 @@ export async function countForGoneAccount(storage: Storage, config: AimeatConfig
     .catch((err: unknown) => logger.warn('[ai] the node\'s total of the day does not count that call', { error: String(err) }));
 }
 
-// What a settlement takes and gives back: ai/call-outcome.ts (types only, re-exported).
+// What a settlement takes and gives back: ai/internal/call-outcome.ts (types only, re-exported).
 export type { AiCallOutcome, AiCallSettlement };
 
 /**

@@ -75,11 +75,11 @@ import {
 } from '@a2a-js/sdk/errors';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord, AgentV2TaskRecord, MessagePart } from '../../storage/interface.js';
-import { toA2ATask, toA2APushConfig, fromA2APart } from './projection.js';
+import { toA2ATask, toA2APushConfig, fromA2APart } from './internal/projection.js';
 import { withOpenToken } from '../agent/outbound-secrets.js';
 import { statusesForA2AState, matchesA2AState } from './task-state.js';
 import { a2aExtendedCardFrom } from './card.js';
-import { streamTask } from './stream.js';
+import { streamTask } from './internal/stream.js';
 import { createTask, getTask, cancelTask, listTasks, mayReadV2Task, readV2Task } from '../agent/v2-tasks-ops.js';
 import {
   sendTurn, setPushTarget, listPushTargets, pushTargetFor, deletePushTarget, turnReadScope, readTurns, type Principal, type OpResult,

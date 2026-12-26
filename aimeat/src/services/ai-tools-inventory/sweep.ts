@@ -20,7 +20,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
-import { DAY_MS, REMOVE_DAYS, updateInventory, UNCHANGED } from './record.js';
+import { DAY_MS, REMOVE_DAYS, updateInventory, UNCHANGED } from './internal/record.js';
 import { readAgentPrograms, foldAgents } from './view.js';
 
 /** Fold the agents' stated programs in and remove the rows past their year. Answers what it did. */

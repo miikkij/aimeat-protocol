@@ -21,7 +21,7 @@ import { aiUnitNode, jsonAnswer, onNodeKey, providerNet, type AiUnitNode } from 
 import { decideForOwner, type DecideCaller, type DecideInput } from '../../src/services/decide/service.js';
 import { testDecideKey } from '../../src/services/decide/key-test.js';
 import { getDecideRun, startDecideRun } from '../../src/services/decide/runs.js';
-import { resetPacer } from '../../src/services/decide/pacer.js';
+import { resetPacer } from '../../src/services/decide/internal/pacer.js';
 
 const QUESTIONS = { sky: { type: 'noul', instructions: 'Clear?' } } as NonNullable<DecideInput['questions']>;
 /** A thousand tokens at 1000 USD a million: one dollar. */

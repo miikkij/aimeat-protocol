@@ -45,7 +45,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
 import { CHAT_AGENT_MAX_LIVE, runChatTurn, shutdownChat } from '../../src/services/chat/session.js';
-import { chatAgentHealth, noteChatAgentUp } from '../../src/services/chat/agent-health.js';
+import { chatAgentHealth, noteChatAgentUp } from '../../src/services/chat/internal/agent-health.js';
 import { createThread, deleteThread, readThread } from '../../src/services/chat/threads.js';
 import { endChatSession } from '../../src/services/chat/session.js';
 import { NameNotReadyError } from '../../src/services/agents/free-name.js';

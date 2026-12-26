@@ -275,7 +275,7 @@ async function stopNode(child: ChildProcess): Promise<void> {
             await refused({ reference_images: [{ data_url: 'https://example.com/sheet.png' }] }, 400, 'INVALID_BODY');
         });
 
-        // The prompt limit per image model (services/ai/catalog/image-prompt-limits.ts): MAI-Image 2.6
+        // The prompt limit per image model (services/ai/catalog/internal/image-prompt-limits.ts): MAI-Image 2.6
         // takes 12 000 characters, a model with no documented limit the default 4 000.
         const promptOf = (req: RecordedRequest | undefined): string => String((req?.json as any)?.prompt ?? '');
         await test('2f. A model\'s own prompt limit: MAI-Image 2.6 refuses 12 001 characters by its limit and sends nothing, and makes the picture from 12 000', async () => {

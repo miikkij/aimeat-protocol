@@ -19,6 +19,6 @@ export {
     type StartAiJobInput, type StartAiJobContext, type StartAiJobResult, type AiJobStarter, type AiJobViewer,
 } from './types.js';
 export { AiJobService, setActiveAiJobService } from './service.js';
-export { buildExtensionAi, maybeExtensionAi, type ExtensionAiDeps } from './ext-capability.js';
-export { AI_JOB_KEY_PREFIX, AI_JOB_LOG_PREFIX } from './store.js';
+export { buildExtensionAi, maybeExtensionAi, type ExtensionAiDeps } from './internal/ext-capability.js';
+export { AI_JOB_KEY_PREFIX, AI_JOB_LOG_PREFIX } from './internal/store.js';
 export { AI_OPS, aiOpOf, aiOpRefusal } from './op.js';

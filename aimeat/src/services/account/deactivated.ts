@@ -7,7 +7,7 @@
  *   start of a workflow run by a trigger (services/workflow/trigger-authority.ts refuseTriggerStart)
  *   and an unattended extension run (services/extension/system-run.ts runExtensionActionAsSystem).
  *   Since 2026-10-27 also before a workflow run in flight dispatches a step
- *   (services/workflow/dispatch-authority.ts waits) and in the goal sweep (services/goals/goals-sweep.ts).
+ *   (services/workflow/internal/dispatch-authority.ts waits) and in the goal sweep (services/goals/goals-sweep.ts).
  *
  *   WHY. Deactivation (POST /v1/admin/owners/:name/disable, SCIM active:false) ends every credential
  *   in the request (services/owner/lifecycle.ts), and the per-request check is reached only from a
@@ -22,7 +22,7 @@
  *
  *   An identity that names no local account (a system job, a federated visitor, an identity of
  *   another node) is never deactivated here, and the answer is null.
- *   Since 2026-11-08 also before an AI job runs (services/ai-jobs/run-gate.ts): the job stays queued
+ *   Since 2026-11-08 also before an AI job runs (services/ai-jobs/internal/run-gate.ts): the job stays queued
  *   and runs after reactivation. Since the same day the credentials that carry no session ask it too,
  *   through deactivatedSince: a receiver key (services/receivers/verify.ts), an outside party's key or
  *   token (services/parties/verify.ts), an app party's sign-in (services/app-parties/service.ts), and
@@ -63,7 +63,7 @@ export async function deactivatedAccountSkip(storage: Pick<Storage, 'getOwner'>,
 }
 
 /**
- * The same read, as facts for a caller that words its own sentence (services/ai-jobs/run-gate.ts):
+ * The same read, as facts for a caller that words its own sentence (services/ai-jobs/internal/run-gate.ts):
  * the account name and the day it was deactivated, or null as above.
  */
 export async function deactivatedAccountOf(

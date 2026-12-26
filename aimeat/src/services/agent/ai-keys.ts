@@ -38,7 +38,7 @@
  *   const key = agent ? await readAgentKey(storage, config, caller.gaii, agent, 'decide', url) : null;
  * @version-history
  *   2026-12-23 — holdAgentCapNow is gone: a decision reads the figures again and holds through
- *     decide/call-hold.ts, with the budget and the allowance; an agent's decision key is stored with the
+ *     decide/internal/call-hold.ts, with the budget and the allowance; an agent's decision key is stored with the
  *     host it is for, as its OpenRouter key is (security review portion 42).
  *   2026-12-22 — holdAgentCapNow: the cap is held on what is spent when the call starts, not when it was
  *     planned (services/ai/spend-mark.ts; security review portion 31, round 12).

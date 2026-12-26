@@ -26,7 +26,7 @@
  *   2026-12-23 — A delete and a restore tell the removal hooks (./removal-hooks.ts), so what the content
  *     pipeline read from a record goes with it (security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — `holder` names the one identity whose copy a delete means, for a workflow's `fresh`
- *     (services/workflow/fresh-clear.ts; security review portion 39, F-540bfd58ab).
+ *     (services/workflow/internal/fresh-clear.ts; security review portion 39, F-540bfd58ab).
  *   2026-12-23 — A restore of a crew's model choice (crews.llm.*) answers to the crew route's check
  *     (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-22 — `onlyIn`: a delete and a restore look in the one namespace the owner named, with no

@@ -8,7 +8,7 @@
  * @structure Semaphore
  * @usage const reads = new Semaphore(2); await reads.run(() => read(file));
  * @version-history
- *   v1.0.0 — 2026-12-24 — Moved from services/decide/pacer.ts, for the table file reader; the place is handed over.
+ *   v1.0.0 — 2026-12-24 — Moved from services/decide/internal/pacer.ts, for the table file reader; the place is handed over.
  */
 export class Semaphore {
     private active = 0;

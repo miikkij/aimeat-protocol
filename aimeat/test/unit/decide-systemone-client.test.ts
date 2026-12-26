@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import { describe, expect, it } from 'vitest';
-import { callSystemOne, SystemOneError, type SystemOneFetch, type SystemOneRequest } from '../../src/services/decide/systemone-client.js';
+import { callSystemOne, SystemOneError, type SystemOneFetch, type SystemOneRequest } from '../../src/services/decide/internal/systemone-client.js';
 
 const KEY = 'ts_live_SECRETKEY_0123456789';
 const ENDPOINT ='https://api.typesafe.ai/v1/systemone';

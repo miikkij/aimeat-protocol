@@ -23,9 +23,9 @@ import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-fun
 import { checkDefinition, type AiFunctionDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
 import { runAiFunction, FunctionRunError } from '../../../src/services/ai-functions/run.js';
 import { buildExtensionFnCall } from '../../../src/services/ai-functions/ext-fn.js';
-import { startUpdatePlans, plansFor } from '../../../src/services/ai-functions/plan.js';
+import { startUpdatePlans, plansFor } from '../../../src/services/ai-functions/internal/plan.js';
 import { principalCaller } from '../../../src/services/caller-facts.js';
-import { writeCached } from '../../../src/services/ai-functions/cache.js';
+import { writeCached } from '../../../src/services/ai-functions/internal/cache.js';
 import { serviceNamespaceOf } from '../../../src/services/service-records.js';
 
 requirePostgresWhenAsked('ai-functions-secreview-phase2');

@@ -2,7 +2,7 @@
  * @file test/unit/workflow-run-log.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The run log of a workflow run (services/workflow/run-log.ts, run-log-chain.ts,
+ * @description The run log of a workflow run (services/workflow/internal/run-log.ts, run-log-chain.ts,
  *   run-log-export.ts), why a step failed (step-outcome.ts) and what a step dispatched again tells its
  *   agent (feedbackScope through dispatchStep):
  *     - the events are derived from what changed in the run, in order, with who acted, in whose name,
@@ -24,17 +24,17 @@ import { createHash } from 'node:crypto';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../src/models/workflow-schemas.js';
-import { appendRunLog, deriveRunEvents, logMarkOf } from '../../src/services/workflow/run-log.js';
-import { verifyChain } from '../../src/services/workflow/run-log-chain.js';
+import { appendRunLog, deriveRunEvents, logMarkOf } from '../../src/services/workflow/internal/run-log.js';
+import { verifyChain } from '../../src/services/workflow/internal/run-log-chain.js';
 import { readRunLog } from '../../src/services/workflow/run-log-export.js';
 import { saveRun, readRun, listStoredRuns } from '../../src/services/workflow/run-store.js';
 import { foldRuns, RETENTION } from '../../src/services/workflow/run-retention.js';
 import {
   cleanFailureMessage, failureOf, checkFailure, setFailure, settleFailures, feedbackScope, FAILURE_MESSAGE_MAX,
-} from '../../src/services/workflow/step-outcome.js';
-import { writeResultFailure } from '../../src/services/workflow/engine-answer.js';
+} from '../../src/services/workflow/internal/step-outcome.js';
+import { writeResultFailure } from '../../src/services/workflow/internal/engine-answer.js';
 import { StepWriteRefused } from '../../src/services/workflow/step-write.js';
-import { dispatchStep } from '../../src/services/workflow/engine-steps.js';
+import { dispatchStep } from '../../src/services/workflow/internal/engine-steps.js';
 import { canonicalJson } from '../../src/utils/memory-content.js';
 
 const NODE = 'runlog-node';

@@ -56,7 +56,7 @@
  */
 import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
-import { freshDeleteKeys } from './fresh-keys.js';
+import { freshDeleteKeys } from './internal/fresh-keys.js';
 import type { WorkflowStep, Signal, WorkflowSaver } from '../../models/workflow-schemas.js';
 
 /** Every kind of step. A step with no `action` is an agent step. */
@@ -113,7 +113,7 @@ export const LLM_SCOPES: readonly string[] = ['ai:use'];
  * on a run.
  *
  * It reads the WHOLE owner scope: the owner GHII first, then every agent and ecosystem app of the
- * owner (services/workflow/eval-context.ts, the same aggregation as GET /v1/memory?owner_scope=true).
+ * owner (services/workflow/internal/eval-context.ts, the same aggregation as GET /v1/memory?owner_scope=true).
  * Since 2026-10-15 that read costs memory:read-as-owner on the memory route for any caller that is
  * not the owner in person and not an app grant, because an agent must not ride the human's ownership
  * (services/owner/scope-read.ts). A step does what its own route does, so it costs the same word:

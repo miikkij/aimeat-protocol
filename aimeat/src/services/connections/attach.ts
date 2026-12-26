@@ -33,7 +33,7 @@ import { sealCredential } from './credential.js';
 import { findProvider } from './providers.js';
 import type { ConnectContext } from './oauth.js';
 import { announceConnectionChange } from './live.js';
-import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';
+import { PROVIDER_ANSWER_MAX_BYTES } from './internal/publish-answers.js';
 import { readJson } from '../../utils/read-capped.js';
 import type {
   ConnectionCredential, ConnectionMode, ConnectionRecord,

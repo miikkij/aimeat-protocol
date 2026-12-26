@@ -44,8 +44,8 @@ import { logger } from '../../utils/logger.js';
 import {
   checkContract, contractDefaults,
   type FunctionFloor, type FunctionOpenness, type FunctionPayers, type FunctionQuota, type FunctionRunAs, type FunctionSale, type FunctionVisibility,
-} from './contract.js';
-import { checkCompliance, type FunctionAiAct, type FunctionDataMap } from './compliance.js';
+} from './internal/contract.js';
+import { checkCompliance, type FunctionAiAct, type FunctionDataMap } from './internal/compliance.js';
 
 /** A function's own name: what its id and its record key are made of. */
 export const FUNCTION_NAME_RE = /^[a-z0-9][a-z0-9-]{1,59}$/;
@@ -88,7 +88,7 @@ const ACTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 /** An output key template: a memory key with `{var}` placeholders. */
 const OUTPUT_KEY_RE = /^[A-Za-z0-9{}][A-Za-z0-9._{}:-]{0,299}$/;
 
-export type { OpennessLevel } from './contract.js';
+export type { OpennessLevel } from './internal/contract.js';
 
 /**
  * What runs. `prompt`: one model call. `workflow`: one run of the owner's workflow at a saved

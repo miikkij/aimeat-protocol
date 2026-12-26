@@ -24,9 +24,9 @@ vi.mock('../../src/services/ai/completion.js', async importOriginal => ({
   }),
 }));
 import { workflowUnit, aiStep, NODE } from '../helpers/workflow-engine-unit.js';
-import { admitPaid, pinCallBound } from '../../src/services/workflow/call-bound.js';
-import { admitJudgeCall } from '../../src/services/workflow/cost-guards.js';
-import { priceOfCall } from '../../src/services/workflow/cost-estimate.js';
+import { admitPaid, pinCallBound } from '../../src/services/workflow/internal/call-bound.js';
+import { admitJudgeCall } from '../../src/services/workflow/internal/cost-guards.js';
+import { priceOfCall } from '../../src/services/workflow/internal/cost-estimate.js';
 import { writeCatalog } from '../../src/services/ai/catalog/store.js';
 import type { WorkflowDef, WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 

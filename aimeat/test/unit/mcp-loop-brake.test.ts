@@ -35,7 +35,7 @@ import {
   MAX_MCP_HOPS, MCP_VIA_HEADER, outgoingVia, parseVia, runWithVia, selfAddressRefusal, viaRefusal,
 } from '../../src/services/mcp-client/hops.js';
 import { callRemoteTool, statusForRemoteRefusal } from '../../src/services/mcp-client/invoke.js';
-import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
+import { mcpClientPool } from '../../src/services/mcp-client/internal/pool.js';
 import { mcpServersRouter } from '../../src/routes/mcp-servers.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';

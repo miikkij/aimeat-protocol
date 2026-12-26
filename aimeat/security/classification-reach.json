@@ -895,13 +895,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Lists task live-trace keys only to delete them on task delete. Moved here from routes/agent-tasks/lifecycle.ts on 2026-11-12 unchanged."
     },
-    "src/services/ai-functions/body-workflow.ts": {
+    "src/services/ai-functions/internal/body-workflow.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-12-12 (AI functions phase 2): the output record of the workflow run this call itself started, read once the run ended, at the body's output key, which must hold {run} (definition.ts checkBody) and so names only a key this run wrote, under its sandbox prefix in a dry run. The run's own steps wrote it as the run's principal, the same caller the value is returned to; no other record is reachable through it."
     },
-    "src/services/ai-functions/cache.ts": {
+    "src/services/ai-functions/internal/cache.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -913,13 +913,13 @@
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the record at the schedule's answer key, read to learn whether the schedule may replace it before the function runs. Its content goes nowhere."
     },
-    "src/services/ai-jobs/result-precheck.ts": {
+    "src/services/ai-jobs/internal/result-precheck.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-21 (secaudit 2026-10), the node's own read: whether the record at an AI job's result_key exists and is archived, before the job's answer is written over it. Nothing read is handed to a caller."
     },
-    "src/services/ai-jobs/run-op.ts": {
+    "src/services/ai-jobs/internal/run-op.ts": {
       "reads": {
         "getStorageFileMeta": 1
       },
@@ -931,14 +931,14 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-10-18: readResult hands a job's answer to the extension that started it, through presentMemory with the job's own reader (starter.ts jobReader). 2026-11-04: the version read before the answer's write moved to write-result.ts."
     },
-    "src/services/ai-jobs/store.ts": {
+    "src/services/ai-jobs/internal/store.ts": {
       "reads": {
         "getMemory": 3,
         "listMemory": 4
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: AI job state records, day logs and the active index: the job state machine."
     },
-    "src/services/ai-jobs/write-result.ts": {
+    "src/services/ai-jobs/internal/write-result.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -963,7 +963,7 @@
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: every account's \"Allow always\" setting, read to bring its agents in line with what the node lets stand. A setting, not content."
     },
-    "src/services/ai-tools-inventory/record.ts": {
+    "src/services/ai-tools-inventory/internal/record.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -1612,7 +1612,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tool manifests and public offer declarations for the capability index."
     },
-    "src/services/chat/attachments.ts": {
+    "src/services/chat/internal/attachments.ts": {
       "reads": {
         "getStorageFileMeta": 1
       },
@@ -4947,7 +4947,7 @@
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), checked: the record a waiting question is about, loaded for a caller who may read it. The one caller (routes/workflows.ts, pending-inputs) shows it through presentMemory with the request's own classification reader."
     },
-    "src/services/workflow/cost-estimate.ts": {
+    "src/services/workflow/internal/cost-estimate.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -4960,26 +4960,26 @@
       },
       "why": "Written 2026-12-05, the node's own read: a workflow definition (workflows.def.<id>) and its kept earlier versions, the owner's own configuration, read to list and restore a version."
     },
-    "src/services/workflow/engine-coalesce.ts": {
+    "src/services/workflow/internal/engine-coalesce.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-13, the node's own read: the system index of events that wait for a workflow's live run to end (workflows.waitingevents). It holds ids, a count and row ids, never record content, and no caller is handed it."
     },
-    "src/services/workflow/engine-steps.ts": {
+    "src/services/workflow/internal/engine-steps.ts": {
       "reads": {
         "getMemory": 3
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Export-out and the data package step pass leave; the other reads are read-to-update (the fresh clear is in fresh-clear.ts). 2026-10-08: the extension step's input_from read passes the system reader's show() before the value enters the owner's own extension, and the saver needs memory:read for it (step-authority.ts)."
     },
-    "src/services/workflow/eval-context.ts": {
+    "src/services/workflow/internal/eval-context.ts": {
       "reads": {
         "getOwnerScopeMemory": 2,
         "listOwnerScopeMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. Reviewed 2026-12-23 (security review portions 31 to 42): the added read is the list that becomes a step's branches; it passes the reader of the principal the run acts for (run-reader.ts)."
     },
-    "src/services/workflow/fresh-clear.ts": {
+    "src/services/workflow/internal/fresh-clear.ts": {
       "reads": {
         "listOwnerScopeMemory": 1,
         "getOwnerScopeMemory": 1,
@@ -4988,7 +4988,7 @@
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the records a fresh start of a run clears, read for their keys and versions. Moved here from engine-steps.ts."
     },
-    "src/services/workflow/integrity-graph.ts": {
+    "src/services/workflow/internal/integrity-graph.ts": {
       "reads": {
         "listMemoryHistory": 1
       },
@@ -5000,13 +5000,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: System active-run and event-trigger indexes."
     },
-    "src/services/workflow/review-ask.ts": {
+    "src/services/workflow/internal/review-ask.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the record a review question is about, read to make a fingerprint of its content and compare it at the answer. The content goes nowhere."
     },
-    "src/services/workflow/run-log.ts": {
+    "src/services/workflow/internal/run-log.ts": {
       "reads": {
         "getOwnerScopeMemory": 1
       },
@@ -5046,7 +5046,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Run observations pass reader.show (withheldFor); definitions are the owner's own configuration. 2026-12-05: one more read of the definition, to save on the version just read."
     },
-    "src/services/workflow/subflow-validation.ts": {
+    "src/services/workflow/internal/subflow-validation.ts": {
       "reads": {
         "listMemoryHistory": 1
       },
@@ -5059,7 +5059,7 @@
       },
       "why": "Written 2026-12-05, the node's own read: a member's own consent records for workspace workflow steps (workflows.consent.*), read to decide whether a step may run and to list them to that member. No workspace content."
     },
-    "src/services/workflow/team-data.ts": {
+    "src/services/workflow/internal/team-data.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 1,
         "listAllMemory": 2

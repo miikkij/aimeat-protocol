@@ -25,7 +25,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
 import { prepareAiCall } from '../../src/services/ai/completion.js';
 import { providerStatusError, isNoCreditFailure } from '../../src/services/ai/errors.js';
-import { classifyFailure } from '../../src/services/ai/route-run.js';
+import { classifyFailure } from '../../src/services/ai/internal/route-run.js';
 import { allowanceShown, markNodeKeySpent, nodeKeySpent, readNodeKeyBalance, resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';
 import { setRouting } from '../../src/services/ai/routing.js';
 import { debitAllowance } from '../../src/services/ai/allowance.js';

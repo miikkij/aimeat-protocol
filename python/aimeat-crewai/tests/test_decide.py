@@ -2,7 +2,7 @@
 Decision-rule client tests (no node, no TypeSafe, no LLM).
 
 Mirror of the node contract -- ``aimeat/src/routes/ai-decide.ts``,
-``aimeat/src/services/decide/rule-validate.ts`` and ``.../service.ts``. Where this file and the node
+``aimeat/src/services/decide/internal/rule-validate.ts`` and ``.../service.ts``. Where this file and the node
 disagree, the node is right and this file is the bug.
 
 Four things are worth testing here and each one earned its place:

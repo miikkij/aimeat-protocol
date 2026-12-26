@@ -25,7 +25,7 @@ import { BINDING_NOTICES } from '../../src/services/app/organism-binding/notices
 import { SEND_NOTICES } from '../../src/services/finance/send-approval.js';
 import { REMINDER_NOTICES } from '../../src/services/payment-reminders/reminders.js';
 import { ACCEPTED_NOTICES } from '../../src/services/quotes/quote-requests.js';
-import { HELD_NOTICE } from '../../src/services/ai-functions/guard.js';
+import { HELD_NOTICE } from '../../src/services/ai-functions/internal/guard.js';
 import { UNUSED_NOTICE } from '../../src/services/app-space/unused-sweep.js';
 import { CALLBACK_WORDS } from '../../src/routes/connections-callback.js';
 

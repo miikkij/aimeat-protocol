@@ -19,7 +19,7 @@ import { WORKFLOW_ID_RE } from '../../src/models/workflow-schemas.js';
 import { teamStepErrors, teamKeyErrors, personalStepErrors, stepFingerprint, wsKeyRoot } from '../../src/services/workflow/team-rules.js';
 import { consentStateOf, type StepConsent } from '../../src/services/workflow/team-consent.js';
 import { installedIdOf, TEAM_ID_MAX } from '../../src/services/workflow/team-registry.js';
-import { journalRun, runRowOf } from '../../src/services/workflow/team-run.js';
+import { journalRun, runRowOf } from '../../src/services/workflow/internal/team-run.js';
 import { sweepHumanStep } from '../../src/services/workflow/engine-human.js';
 
 const where = { organism: 'org-1', ws: 'ws-1' };

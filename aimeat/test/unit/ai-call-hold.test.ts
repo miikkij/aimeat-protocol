@@ -30,7 +30,7 @@ import { streamReply, streamSpeech } from '../../src/services/ai/voice.js';
 import { debitAllowance, readAllowance, remainingOf } from '../../src/services/ai/allowance.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
 import { chatCallInputTokens, textCallInputTokens } from '../../src/services/ai/call-size.js';
-import { clearHealth } from '../../src/services/ai/health.js';
+import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';
 
 let node: AiUnitNode;

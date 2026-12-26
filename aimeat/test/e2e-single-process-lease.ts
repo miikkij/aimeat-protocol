@@ -49,7 +49,7 @@ const BASE_B = `http://127.0.0.1:${PORT_B}`;
 const STUB_BASE = `http://127.0.0.1:${STUB_PORT}`;
 const NODE_ID = 'aimeat-single-process-001';
 const STUB_MODEL = 'stub/single-process-model';
-// Well inside services/process-lease.ts PROCESS_LEASE_MS plus services/ai-jobs/reclaim.ts ADOPT_MS
+// Well inside services/process-lease.ts PROCESS_LEASE_MS plus services/ai-jobs/internal/reclaim.ts ADOPT_MS
 // (30 s + 15 s), and A's lease stands ten minutes: only taking the work at once fits in it.
 const AT_ONCE_MS = 20_000;
 

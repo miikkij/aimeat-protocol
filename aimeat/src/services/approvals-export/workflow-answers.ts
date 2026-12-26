@@ -6,7 +6,7 @@
  *   question.
  *
  *   WHERE AN ANSWER IS. The run log has one `question-answered` event per answer, with who answered, the
- *   option picked and the time (services/workflow/run-log.ts). The run itself keeps the last answer of a
+ *   option picked and the time (services/workflow/internal/run-log.ts). The run itself keeps the last answer of a
  *   step only: a new loop round and a rerun replace the step. So the rows are read from the log, and the
  *   answerer's own words, which the log does not hold, are taken from the run while it still has that
  *   answer. An answer that has no event (a run from before the log) is read from the run.

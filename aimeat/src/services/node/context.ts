@@ -55,7 +55,7 @@ export interface NodeContext {
   readonly mcpSessions: McpSessionCloser | null;
   /**
    * Runs one extension action with nobody present (services/extension/system-run.ts). An extension that
-   * serves as an AI provider is run through this (services/ai/extension-provider.ts): an extension run
+   * serves as an AI provider is run through this (services/ai/internal/extension-provider.ts): an extension run
    * can itself make an AI call, so an import of the runner there closes an import cycle.
    */
   readonly extensionRun: typeof runExtensionActionAsSystem | null;

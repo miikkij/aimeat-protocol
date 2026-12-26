@@ -16,7 +16,7 @@
  *   v1.0.0 — 2026-08-24 — Initial: run vars + assembled deliverable_key on the dispatched task.
  */
 import { describe, it, expect } from 'vitest';
-import { dispatchStep } from '../../src/services/workflow/engine-steps.js';
+import { dispatchStep } from '../../src/services/workflow/internal/engine-steps.js';
 import type { AgentTaskRecord } from '../../src/storage/interface.js';
 import type { WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 

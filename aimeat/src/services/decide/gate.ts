@@ -45,7 +45,7 @@ import { addItem } from '../open-items.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { DecideError } from './errors.js';
-import type { DecisionRule } from './rule-validate.js';
+import type { DecisionRule } from './internal/rule-validate.js';
 
 export const DECIDE_AGENTS_RECORD = 'decide.agents';
 

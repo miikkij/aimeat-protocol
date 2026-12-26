@@ -17,7 +17,7 @@ import { createStorage } from '../../../src/storage/storage-factory.js';
 import type { Storage } from '../../../src/storage/interface.js';
 import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions/store.js';
 import { checkDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
-import { recordRun, readRuns, removeRunsOf } from '../../../src/services/ai-functions/trace.js';
+import { recordRun, readRuns, removeRunsOf } from '../../../src/services/ai-functions/internal/trace.js';
 import { eraseFromFunctions } from '../../../src/services/ai-functions/erasure.js';
 
 requirePostgresWhenAsked('ai-functions-trace-erasure');

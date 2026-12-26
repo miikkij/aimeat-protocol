@@ -268,7 +268,7 @@
       "count": 1,
       "reason": "Calls admitted under a grant's call cap and still in flight, counted until their usage row is written. A second process does not see this process's calls in flight, so calls sent at once to two processes pass the cap by at most one batch per process; the unflushed usage tail the cap counts (pendingUsageCalls) has the same reach."
     },
-    "src/services/mcp-client/call-digest.ts :: let :: cached": {
+    "src/services/mcp-client/internal/call-digest.ts :: let :: cached": {
       "count": 1,
       "reason": "The node's digest key for proxied MCP calls, read once from its record under system@<node>; every process reads the same record, so a second process gets the same key and computes the same digests."
     },
@@ -640,11 +640,11 @@
       "count": 1,
       "reason": "The unattended AI calls that wait for a hold of this process to end (heldUsd in the same file). A hold is this process's own, so only this process can wake them; a call in a second process neither holds nor waits here."
     },
-    "src/services/ai/client-families.ts :: map :: VARIANT_BY_ID": {
+    "src/services/ai/internal/client-families.ts :: map :: VARIANT_BY_ID": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ai/disclosure-author.ts :: set :: traced": {
+    "src/services/ai/internal/disclosure-author.ts :: set :: traced": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -680,11 +680,11 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ai/health.ts :: let :: now": {
+    "src/services/ai/internal/health.ts :: let :: now": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ai/health.ts :: map :: state": {
+    "src/services/ai/internal/health.ts :: map :: state": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -852,15 +852,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/chat/agent-pool.ts :: interval :: ensureTimer": {
+    "src/services/chat/internal/agent-pool.ts :: interval :: ensureTimer": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/chat/agent-health.ts :: let :: reading": {
+    "src/services/chat/internal/agent-health.ts :: let :: reading": {
       "count": 1,
       "reason": "Each process starts its own chat agent; a second process does not see this reading and probes its own agent once on its first look, which is the right answer for it."
     },
-    "src/services/chat/agent-health.ts :: let :: probing": {
+    "src/services/chat/internal/agent-health.ts :: let :: probing": {
       "count": 1,
       "reason": "One probe at a time within this process; a second process runs its own probe, which costs one extra agent start and decides nothing for anybody else."
     },
@@ -1200,7 +1200,7 @@
       "count": 1,
       "reason": "The token ids a caller that passes no storage has used (a unit test, a script), at most 10000 of them. The data space routes pass the node's storage, and there the used ids are rows of the spent assertions, which a restart and a second process read (2026-12-23)."
     },
-    "src/services/decide/pacer.ts :: map :: windows": {
+    "src/services/decide/internal/pacer.ts :: map :: windows": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1436,11 +1436,11 @@
       "count": 1,
       "reason": "Each process ticks; claimedSweep lets one of them run the hourly removal of expired exports."
     },
-    "src/services/goose/chat-config.ts :: let :: warnedOperatorFile": {
+    "src/services/goose/internal/chat-config.ts :: let :: warnedOperatorFile": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/goose/chat-config.ts :: map :: checkedRoots": {
+    "src/services/goose/internal/chat-config.ts :: map :: checkedRoots": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1508,7 +1508,7 @@
       "count": 1,
       "reason": "A short cache (BUILD_INPUTS_TTL_MS) of the context index per connecting principal on the 2026-07-28 MCP path. A second process builds its own from the same storage; a changed context reaches a session through either process within the TTL, and nothing is lost."
     },
-    "src/services/mcp-client/pool.ts :: interval :: startSweeper": {
+    "src/services/mcp-client/internal/pool.ts :: interval :: startSweeper": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2172,7 +2172,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/workflow/engine-coalesce.ts :: map :: chains": {
+    "src/services/workflow/internal/engine-coalesce.ts :: map :: chains": {
       "count": 1,
       "reason": "DEBT"
     },

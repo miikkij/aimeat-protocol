@@ -66,23 +66,23 @@ import { validateValueAgainstSchema } from '../schema-validator.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { functionRef, LIMITS, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
-import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './cache.js';
+import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './internal/cache.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
 import { extensionBodyRunner } from './body-extension-hook.js';
-import { ownerRunsBody } from './contract.js';
+import { ownerRunsBody } from './internal/contract.js';
 import { inputFieldNames } from './log-input.js';
-import { versionForOutsider } from './version-terms.js';
+import { versionForOutsider } from './internal/version-terms.js';
 import { closedError, FunctionRunError } from './run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
-import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js';
-import { giveBackQuotaTurn, takeQuotaTurn } from './quota.js';
+import { assertDataOwnerPolicy, payContextFor, type PayContext } from './internal/pay.js';
+import { giveBackQuotaTurn, takeQuotaTurn } from './internal/quota.js';
 import { principalKindOf, type CallerKind } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { ERASED_CALLER, recordRun, placeOfAnswer, type TraceRun } from './trace.js';
+import { ERASED_CALLER, recordRun, placeOfAnswer, type TraceRun } from './internal/trace.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { BudgetHeldError, inBudgetTurn, mustGoOn } from '../ai/budget-hold.js';
-import { contentVerdict, holdForContent } from './guard.js';
-import { assertMayBuy, chargeSoldRun, type SoldRun, type SpendSession } from './sale.js';
+import { contentVerdict, holdForContent } from './internal/guard.js';
+import { assertMayBuy, chargeSoldRun, type SoldRun, type SpendSession } from './internal/sale.js';
 
 export { FunctionRunError };
 
@@ -580,8 +580,8 @@ export async function runAiFunction(
     } else if (def.body.kind === 'workflow') {
       // Loaded when a workflow or extension body runs: a static import put the workflow engine's and
       // the extension runtime's graph in front of every AI job's model call at load, and that order
-      // gave ai-jobs/run-op.ts the unmocked completeForOwner in classification-ai-warnings.test.ts.
-      const { runWorkflowBody } = await import('./body-workflow.js');
+      // gave ai-jobs/internal/run-op.ts the unmocked completeForOwner in classification-ai-warnings.test.ts.
+      const { runWorkflowBody } = await import('./internal/body-workflow.js');
       const w = await runWorkflowBody(deps, who, ref, def.body, inputObj, inner);
       entry.runId = w.runId;
       out = { output: checkedOutput(def, ref, w.output), model: 'workflow', modelCalls: 0, costUsd: 0, tokens: 0, runId: w.runId };

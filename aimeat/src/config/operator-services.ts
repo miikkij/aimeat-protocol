@@ -124,7 +124,7 @@ export const RESERVED_AGENT_NAMES: Readonly<Record<string, string>> = Object.fre
   shared: 'the shared anonymous agent (services/anonymous-principal-records.ts)',
   concierge: 'a basic agent the node offers every account (data/basic-agents.ts)',
   'workflow-manager': 'a basic agent the node offers every account (data/basic-agents.ts)',
-  'workflow-inspector': 'the workflow engine\'s own reader (services/workflow/engine-inspector.ts)',
+  'workflow-inspector': 'the workflow engine\'s own reader (services/workflow/internal/engine-inspector.ts)',
 });
 
 /** Name prefixes the node gives agents it makes (an access token's sandboxed agent: routes/access-tokens.ts). */

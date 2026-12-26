@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import { checkDefinition, compareSemver, functionRef, parseFunctionRef, LIMITS } from '../../../src/services/ai-functions/definition.js';
 import { parseOutput, pickVersion } from '../../../src/services/ai-functions/run.js';
-import { inputHash, cacheKeyOf } from '../../../src/services/ai-functions/cache.js';
+import { inputHash, cacheKeyOf } from '../../../src/services/ai-functions/internal/cache.js';
 import { fieldNamesOf } from '../../../src/services/ai-functions/log-input.js';
 
 const base = {

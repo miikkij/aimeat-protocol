@@ -41,7 +41,7 @@ import {
   startMcpOAuth, finishMcpOAuth, refreshMcpOAuth, refreshPersonalMcpOAuth, RENEWAL_FAILED_REASON,
 } from '../../src/services/mcp-client/oauth.js';
 import { openMcpCredential, sealMcpCredential, requireEncryptionKey } from '../../src/services/mcp-client/credential.js';
-import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
+import { mcpClientPool } from '../../src/services/mcp-client/internal/pool.js';
 import { bindingHash } from '../../src/services/oauth/round-secrets.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { localAccountName } from '../../src/utils/gaii.js';

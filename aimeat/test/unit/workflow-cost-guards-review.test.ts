@@ -25,8 +25,8 @@ import type { WorkflowLoop } from '../../src/models/workflow-loop.js';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';
 import { admitAiStep, aiCallAnswered, pinCostEstimates, reservedUsd } from '../../src/services/workflow/run-cost.js';
-import { watchCost, admitJudgeCall, noteJudgeCost } from '../../src/services/workflow/cost-guards.js';
-import { costGuardAtSave } from '../../src/services/workflow/cost-save.js';
+import { watchCost, admitJudgeCall, noteJudgeCost } from '../../src/services/workflow/internal/cost-guards.js';
+import { costGuardAtSave } from '../../src/services/workflow/internal/cost-save.js';
 import { evaluateSignal, type SignalEvalCtx } from '../../src/services/workflow/signal-eval.js';
 
 const NOW = '2026-12-08T12:00:00.000Z';

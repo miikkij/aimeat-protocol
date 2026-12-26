@@ -27,7 +27,7 @@
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import { programIdOf, programNameOf } from './program-id.js';
-import { MAX_PROGRAMS, addSource, registrationRowsOverShare, updateInventory, upsertRow, UNCHANGED, type InventoryDeps } from './record.js';
+import { MAX_PROGRAMS, addSource, registrationRowsOverShare, updateInventory, upsertRow, UNCHANGED, type InventoryDeps } from './internal/record.js';
 
 /** The most characters one list holds (about half a megabyte). */
 export const IMPORT_MAX_CHARS = 512_000;

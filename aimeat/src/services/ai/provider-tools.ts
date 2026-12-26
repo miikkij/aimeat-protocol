@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31).
  */
 import { AiCompletionError } from './errors.js';
-import type { AiCallPlan } from './call-plan.js';
+import type { AiCallPlan } from './internal/call-plan.js';
 import { parseModelRef, refOf } from './policy.js';
 
 /** OpenRouter's tools that run a model of their own, and its default when the call names none. */

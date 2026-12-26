@@ -45,19 +45,19 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowEngine } from './engine.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
 import { getWorkflow, validateWorkflow, validatorOf, listRuns } from './store.js';
-import { buildEvalCtx } from './eval-context.js';
+import { buildEvalCtx } from './internal/eval-context.js';
 import { evaluateSignal } from './signal-eval.js';
-import { aiCallerForStart } from './ai-caller.js';
+import { aiCallerForStart } from './internal/ai-caller.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
-import { maxRounds } from './loop-validation.js';
-import { tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
-import { workflowCostView } from './call-model.js';
+import { maxRounds } from './internal/loop-validation.js';
+import { tasksViewOf, type CostView, type TasksView } from './internal/cost-estimate.js';
+import { workflowCostView } from './internal/call-model.js';
 import { logger } from '../../utils/logger.js';
-import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
+import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './internal/subflow-validation.js';
 import { checkWorkflow } from './integrity-check.js';
-import type { IntegrityFinding } from './integrity.js';
+import type { IntegrityFinding } from './internal/integrity.js';
 import type { TeamWhere } from './team-rules.js';
-import { startKeyErrors } from './start-keys.js';
+import { startKeyErrors } from './internal/start-keys.js';
 
 export interface PreflightStep {
   id: string;

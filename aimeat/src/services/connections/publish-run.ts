@@ -53,7 +53,7 @@ import { openOwnPublish, type DailyLimit, type StoredFileRecord } from './publis
 import { tellPostWaits } from './waiting-notices.js';
 import { announceConnectionChange } from './live.js';
 import { ensureFreshCredential } from './refresh.js';
-import { publishToProvider } from './publish.js';
+import { publishToProvider } from './internal/publish.js';
 import type { ConnectContext } from './oauth.js';
 import { systemReader, type ContentReader } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';

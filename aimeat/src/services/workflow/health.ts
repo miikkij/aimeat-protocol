@@ -16,7 +16,7 @@
  */
 import type { WorkflowDef, WorkflowRun } from '../../models/workflow-schemas.js';
 import type { Storage } from '../../storage/interface.js';
-import { readHealthMetrics } from './health-metrics.js';
+import { readHealthMetrics } from './internal/health-metrics.js';
 
 /** How many of the newest runs the trend above reads. */
 export const HEALTH_TREND_RUNS = 20;

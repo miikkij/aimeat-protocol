@@ -37,7 +37,7 @@
  *     2026-11-03, item B4).
  *   v1.4.0 — 2026-11-03 — mcp.capability_use_approval (AIMEAT_MCP_CAPABILITY_USE_APPROVAL: off, operators,
  *     ask; default operators), mutable, read on every call. A change that loosens it is refused to an AI
- *     credential (services/mcp-client/capability-use-setting.ts, asked by config-admin-view.ts).
+ *     credential (services/mcp-client/internal/capability-use-setting.ts, asked by config-admin-view.ts).
  *     secaudit2026nov02d round 13b.
  *   v1.3.0 — 2026-11-02 — auth.sign_in_lockout (AIMEAT_SIGN_IN_LOCKOUT: off, on), off by default (Jouni, 08.02).
  *   v1.2.0 — 2026-11-02 — auth.two_step_required (AIMEAT_TWO_STEP_REQUIRED: off, operators, everyone) and

@@ -1,6 +1,6 @@
 /**
  * @file test/unit/ai-image-prompt-limits.test.ts
- * @description The prompt limit per image model (services/ai/catalog/image-prompt-limits.ts): a model's
+ * @description The prompt limit per image model (services/ai/catalog/internal/image-prompt-limits.ts): a model's
  *   documented limit refuses a prompt above it and takes one at it, a model with no documented limit
  *   gets the default, the generation rules' directive counts against the model's limit, and a fallback
  *   model whose limit is shorter than the prompt is left out of the route.
@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_IMAGE_PROMPT_CHARS, MAX_IMAGE_PROMPT_CHARS, imagePromptLimitFor, fitImagePrompt,
-} from '../../src/services/ai/catalog/image-prompt-limits.js';
+} from '../../src/services/ai/catalog/internal/image-prompt-limits.js';
 import { AiCompletionError } from '../../src/services/ai/errors.js';
 
 const cand = (type: string, model: string) => ({ provider: { type }, model });

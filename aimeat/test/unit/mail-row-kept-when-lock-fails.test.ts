@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A mail that left has its row in the send log, counts in the daily limit and is reported as
  *   sent, also when one database call of the lock or the counter fails after the delivery
- *   (services/outbound/daily-limit.ts, settle). Each of those calls fails once in turn.
+ *   (services/outbound/internal/daily-limit.ts, settle). Each of those calls fails once in turn.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mail-row-kept-when-lock-fails.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial: a lock that failed left a sent mail unlogged and uncounted.

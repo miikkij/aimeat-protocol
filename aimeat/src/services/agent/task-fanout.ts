@@ -288,7 +288,7 @@ export interface CompleteTaskInput {
     pipeline: string;
     /**
      * The model the agent says it did the work on, and its provider: kept on the task as reported, never
-     * verified. A workflow run's log records it for the step the task belonged to (services/workflow/run-log.ts).
+     * verified. A workflow run's log records it for the step the task belonged to (services/workflow/internal/run-log.ts).
      */
     model?: string;
     provider?: string;

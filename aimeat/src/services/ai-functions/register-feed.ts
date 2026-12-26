@@ -20,8 +20,8 @@ import type { Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { loadFunctionForRow } from './store.js';
 import { withDefaults } from './definition.js';
-import { functionFindings, highRiskArea, regionAllowed, type FunctionFinding } from './compliance.js';
-import { findingFacts, readRuns } from './trace.js';
+import { functionFindings, highRiskArea, regionAllowed, type FunctionFinding } from './internal/compliance.js';
+import { findingFacts, readRuns } from './internal/trace.js';
 
 export interface FunctionRegisterRow {
   id: string;

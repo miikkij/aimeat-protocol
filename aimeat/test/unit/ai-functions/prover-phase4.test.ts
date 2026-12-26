@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from '../postgres-arm.js';
 import { createStorage } from '../../../src/storage/storage-factory.js';
 import type { Storage } from '../../../src/storage/interface.js';
-import { recordRun, readRuns } from '../../../src/services/ai-functions/trace.js';
+import { recordRun, readRuns } from '../../../src/services/ai-functions/internal/trace.js';
 
 requirePostgresWhenAsked('ai-functions-prover-phase4');
 

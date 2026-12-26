@@ -15,8 +15,8 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { WorkflowDef, WorkflowStep } from '../../src/models/workflow-schemas.js';
-import { checkSubflowsAtSave } from '../../src/services/workflow/subflow-validation.js';
-import { NO_PRICE_NOTE, ownerChatModel } from '../../src/services/workflow/cost-estimate.js';
+import { checkSubflowsAtSave } from '../../src/services/workflow/internal/subflow-validation.js';
+import { NO_PRICE_NOTE, ownerChatModel } from '../../src/services/workflow/internal/cost-estimate.js';
 import { writeCatalog } from '../../src/services/ai/catalog/store.js';
 
 const OWNER = 'alice@n1';

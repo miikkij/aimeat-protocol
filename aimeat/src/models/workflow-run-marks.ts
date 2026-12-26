@@ -30,7 +30,7 @@ export interface WorkflowStepFailure {
 }
 
 /**
- * What a run's log (services/workflow/run-log.ts) has said so far: the last line's number and hash, the
+ * What a run's log (services/workflow/internal/run-log.ts) has said so far: the last line's number and hash, the
  * run's status and reruns, and per step what a line is written for when it changes.
  */
 export interface WorkflowRunLogMark {

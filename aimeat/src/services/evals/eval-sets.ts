@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A stored eval set for one crew, skill or library pack, and the runs made of it: the
  *   cases (a prompt and what a good answer does), and per run the revision it ran against, the score
- *   and the score of the revision before. services/evals/eval-run.ts runs a set.
+ *   and the score of the revision before. services/evals/internal/eval-run.ts runs a set.
  *
  *   WHY. A crew had a demo (aimeat_crew_try runs one prompt and stores nothing) and no regression
  *   suite; a skill's measurement ran only in this repository and only through one vendor's command

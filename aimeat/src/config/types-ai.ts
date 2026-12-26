@@ -279,7 +279,7 @@ export interface AiCapabilityConfig extends DecideConfig {
    * The memory the prompts of all unfinished jobs may take in this process, at two bytes a character.
    * The queue counts and the size of one prompt do not bound their product (1000 jobs of 2 MB). One
    * account may fill half of it (429 AI_JOB_LIMIT_REACHED); past the whole a start is refused with
-   * AI_JOB_QUEUE_FULL. A job alone always starts (services/ai-jobs/queue-room.ts).
+   * AI_JOB_QUEUE_FULL. A job alone always starts (services/ai-jobs/internal/queue-room.ts).
    */
   aiJobMaxHeldPromptBytes: number;
   /**

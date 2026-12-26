@@ -294,7 +294,7 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
         turnLimit?.unref();
 
         // The owner's candidates in order, moving on only BEFORE the first byte: a provider that
-        // refused or did not answer (services/ai/route-run.ts). Once a stream has started, the
+        // refused or did not answer (services/ai/internal/route-run.ts). Once a stream has started, the
         // client has part of an answer and a second provider would be a different text.
         let call: HeldCall<globalThis.Response>;
         try {

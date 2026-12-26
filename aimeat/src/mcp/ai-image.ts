@@ -16,7 +16,7 @@
  *   registerAiImageTool(mcp, storage, config, () => agentGaii);
  * @version-history
  *   2026-12-22 — A picture for a key that holds a public file, by an agent the publish gate asks the owner
- *     about, waits in the owner's queue and the public file stays (services/ai/image-store.ts; security
+ *     about, waits in the owner's queue and the public file stays (services/ai/internal/image-store.ts; security
  *     review portion 33, F-3b733d9785).
  *   2026-12-22 — A call with input pictures is counted before they are read (countCallBeforeFiles;
  *     security review portion 31, F-6e0370d5a2).

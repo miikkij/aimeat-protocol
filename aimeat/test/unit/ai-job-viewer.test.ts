@@ -19,7 +19,7 @@
  * @version-history
  *   v1.0.0 — 2026-10-20 — Initial (secaudit 2026-10, jobs-keyed-by-owner-ghii).
  *   v1.0.1 — 2026-10-21 — The stub storage and config answer the result-key checks a start makes
- *     before any cost (services/ai-jobs/result-precheck.ts). The suite failed to start because its
+ *     before any cost (services/ai-jobs/internal/result-precheck.ts). The suite failed to start because its
  *     setup no longer matched production; no assertion changed.
  *   v1.0.2 — 2026-11-04 — The stub storage answers createMemoryIfAbsent and setMemoryIfVersion, which
  *     the job index now writes with (codebase analysis 2026-11-03, items D-e and HA 2.5). The suite
@@ -57,7 +57,7 @@ function memoryStorage(): Storage {
     return {
         getMemory: async (owner: string, key: string) => rows.get(`${owner}::${key}`) ?? null,
         setMemory: async (r: MemoryRecord) => { rows.set(`${r.ownerGaii}::${r.key}`, r); return r; },
-        // The conditional writes the job index takes (services/ai-jobs/store.ts through record-cas.ts).
+        // The conditional writes the job index takes (services/ai-jobs/internal/store.ts through record-cas.ts).
         createMemoryIfAbsent: async (r: MemoryRecord) => {
             if (rows.has(`${r.ownerGaii}::${r.key}`)) return null;
             rows.set(`${r.ownerGaii}::${r.key}`, r); return r;
@@ -73,7 +73,7 @@ function memoryStorage(): Storage {
         getAgentsByOwner: async () => [],
         getEcosystemAppsByOwner: async () => [],
         getAgent: async () => null,
-        // What the start reads about the result key before any cost (services/ai-jobs/result-precheck.ts):
+        // What the start reads about the result key before any cost (services/ai-jobs/internal/result-precheck.ts):
         // no schema lock, the key count and the bytes for the ceilings.
         findApplicableSchema: async () => null,
         countMemory: async () => rows.size,

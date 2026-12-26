@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { checkStdioPolicy } from '../../src/services/mcp-client/stdio-policy.js';
+import { checkStdioPolicy } from '../../src/services/mcp-client/internal/stdio-policy.js';
 import { buildTransport } from '../../src/services/mcp-client/transport.js';
 import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
 

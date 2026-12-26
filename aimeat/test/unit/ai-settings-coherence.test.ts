@@ -35,7 +35,7 @@ import { setOwnerAiPolicy } from '../../src/services/ai/policy-store.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
 import { queryModels } from '../../src/services/ai/catalog/query.js';
-import { assertDataOwnerPolicy, type PayContext } from '../../src/services/ai-functions/pay.js';
+import { assertDataOwnerPolicy, type PayContext } from '../../src/services/ai-functions/internal/pay.js';
 import type { AiFunctionDefinition } from '../../src/services/ai-functions/definition.js';
 import { decideForOwner } from '../../src/services/decide/service.js';
 import { OUTSIDE_APP_MAP_KEY } from '../../src/services/data-map/outside-app-map.js';

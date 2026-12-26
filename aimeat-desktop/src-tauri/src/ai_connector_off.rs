@@ -3,7 +3,7 @@
 // stop_local_ai switches every capability off on the signed-in owner's providers whose address is on
 // this computer, and keeps the provider, its address and its models, so choosing it again is one
 // press. The node passes over a capability that is off before every other rule
-// (aimeat/src/services/ai/route-plan.ts), so another provider the owner saved goes on answering, and
+// (aimeat/src/services/ai/internal/route-plan.ts), so another provider the owner saved goes on answering, and
 // a call that names only the local one is refused with the reason. A provider elsewhere is not
 // touched. The node's own copy of the choice (local_ai.rs) is in the .env; the page clears it with
 // remember_local_ai and an empty address. A local provider the operator wrote into the .env stays,

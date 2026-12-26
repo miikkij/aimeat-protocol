@@ -26,7 +26,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 });
 
 import { aiUnitNode, jsonAnswer, providerNet, type AiUnitNode } from '../helpers/ai-unit-node.js';
-import { callSystemOne, type SystemOneRequest } from '../../src/services/decide/systemone-client.js';
+import { callSystemOne, type SystemOneRequest } from '../../src/services/decide/internal/systemone-client.js';
 import { approveRuleProposal, getRule, proposeRule, putRule } from '../../src/services/decide/rules.js';
 import { readProviderChoice, writeProviderChoice } from '../../src/services/decide/providers.js';
 import {

@@ -363,7 +363,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
 
         // A disconnect ends the STREAM, not the turn. The person who reloads, or opens another page
         // while the agent thinks, comes back to the answer: the turn runs to its end within its own
-        // limits (services/chat/turn-guard.ts) and is saved, and the page reads it back (c9's
+        // limits (services/chat/internal/turn-guard.ts) and is saved, and the page reads it back (c9's
         // finding on crew64, 2.11: a question left mid-thought had no answer, no notice and no log
         // row after a reload). Until then a closed stream aborted the turn, so leaving cost the
         // answer. Stop is the person saying so: POST /v1/chat/threads/:id/stop aborts the turn.
@@ -379,7 +379,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
             for await (const update of runChatTurn({ storage, config }, owner(req), threadId, text, turn.signal, attachmentKeys, {
                 locale,
                 // The browser's own time zone, for the person's local time in the turn note; the
-                // service checks it and the person's chosen zone wins (services/chat/turn-guard.ts).
+                // service checks it and the person's chosen zone wins (services/chat/internal/turn-guard.ts).
                 ...(typeof timezone === 'string' && timezone.length <= 64 ? { timezone } : {}),
             })) {
                 if (update.kind === 'done' || update.kind === 'error') turn.finishing();

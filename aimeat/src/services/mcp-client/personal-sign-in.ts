@@ -23,7 +23,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { McpServerRecord, PublicMcpServer } from '../../models/mcp-server-schemas.js';
 import { takesPersonalSignIn } from '../../models/mcp-server-schemas.js';
-import { mcpClientPool } from './pool.js';
+import { mcpClientPool } from './internal/pool.js';
 import { emitChange } from '../event-bus.js';
 
 /**

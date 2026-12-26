@@ -67,8 +67,8 @@ import { openAiChat, speaksOpenAiChat } from './gateway.js';
 import { runHeldCall, type AttemptMoney, type HeldCall } from './call-run.js';
 import { outputCapOf } from './node-key-hold.js';
 import { SseLineReader, SseTooLargeError } from './sse.js';
-import type { AiCandidate } from './route-plan.js';
-import { checkSpeechVoice, speechAudioOf, speechFormatHint, speechTakesNoVoice } from './voice-audio.js';
+import type { AiCandidate } from './internal/route-plan.js';
+import { checkSpeechVoice, speechAudioOf, speechFormatHint, speechTakesNoVoice } from './internal/voice-audio.js';
 import { callCost, filledTokens, type CallPrice } from './catalog/price.js';
 import { isOpenRouterApiUrl } from './types.js';
 import { servedProvenanceOf } from './provenance-marks.js';
@@ -195,7 +195,7 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
     ...(options.provider ? { provider: options.provider, fallback: false } : {}),
     estimate: { promptTokens: inputTokens, inputTokens, ...(options.max_tokens ? { maxTokens: options.max_tokens } : {}) },
   });
-  // The owner's candidates in order, moving on only before the first byte (services/ai/route-run.ts);
+  // The owner's candidates in order, moving on only before the first byte (services/ai/internal/route-run.ts);
   // an Anthropic provider answers through the gateway's converter, in the same SSE shape. A spent own
   // key is tried once on the free router, as /v1/ai/complete does (aiprov plan, A7). The call's money
   // is held until it is settled or failed (services/ai/call-run.ts).

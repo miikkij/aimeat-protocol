@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The readers a mail's own text goes through before a model sees it
  *   (services/refinery/message.ts stripHtml and redact), and the two other places that turned HTML
- *   into text with the same pattern (connections/replies.ts, welcome/mat-parse.ts): each reads a text
+ *   into text with the same pattern (connections/internal/replies.ts, welcome/mat-parse.ts): each reads a text
  *   of openers that nothing closes in one pass, and each answers an ordinary text as it did before.
  *   The old patterns are kept here as the reference the answers are compared with.
  * @usage cd aimeat && pnpm exec vitest run test/unit/refinery-mail-limits.test.ts
@@ -13,7 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { parseMessage, redact, stripHtml } from '../../src/services/refinery/message.js';
-import { htmlToText } from '../../src/services/connections/replies.js';
+import { htmlToText } from '../../src/services/connections/internal/replies.js';
 import { parseWelcomeMat, takeProfileBlock } from '../../src/services/welcome/mat-parse.js';
 
 /** Generous: the old code takes many seconds on these texts, the new one some milliseconds. */

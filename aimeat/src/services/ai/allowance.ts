@@ -15,7 +15,7 @@
  *   handed raw API access. Someone who wants unmetered use brings their own key, which is the
  *   recommended path and bypasses every line of this file.
  *
- *   Which key pays is decided in one place, the AI planner (services/ai/route-plan.ts, reached through
+ *   Which key pays is decided in one place, the AI planner (services/ai/internal/route-plan.ts, reached through
  *   prepareAiCall): the person's own key, then the node's key while nodeKeyStanding says it may pay.
  * @structure
  *   - NodeKeyStanding / nodeKeyStanding() — may the node's key pay one more call: the allowance, then
@@ -104,7 +104,7 @@ export interface AllowanceRecord {
 
 /**
  * Whether the node's key may pay one more call for a person (nodeKeyStanding). One answer for every
- * caller that spends the node's key: the AI planner (services/ai/route-plan.ts) and the decision
+ * caller that spends the node's key: the AI planner (services/ai/internal/route-plan.ts) and the decision
  * service (services/decide/service.ts).
  */
 export interface NodeKeyStanding {

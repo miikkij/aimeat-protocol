@@ -62,11 +62,11 @@ import type {
 import { logger } from '../../utils/logger.js';
 import type { AiTarget } from './types.js';
 import { AiCompletionError, providerReasonFromText, retryAfterHeader } from './errors.js';
-import { adapterFor, openAiChat as adapterOpenAiChat, speaksOpenAiChat } from './adapters/index.js';
-import { COMPATIBLE_OPTIONS_KEY } from './adapters/sdk.js';
-import type { AimeatImageMetadata } from './adapters/image.js';
-import type { AimeatTranscriptionOptions, AimeatTranscriptionModel } from './adapters/audio.js';
-import type { OpenAiChatBody } from './adapters/openai-chat.js';
+import { adapterFor, openAiChat as adapterOpenAiChat, speaksOpenAiChat } from './internal/adapters/index.js';
+import { COMPATIBLE_OPTIONS_KEY } from './internal/adapters/sdk.js';
+import type { AimeatImageMetadata } from './internal/adapters/image.js';
+import type { AimeatTranscriptionOptions, AimeatTranscriptionModel } from './internal/adapters/audio.js';
+import type { OpenAiChatBody } from './internal/adapters/openai-chat.js';
 import type {
   CompletionReasoning, ImageGenerationResult, TranscriptionAudio, TranscriptionResult,
 } from '../openrouter.js';
@@ -196,7 +196,7 @@ export interface TextResult {
   finishReason?: string;
   usage: { promptTokens?: number; completionTokens?: number; totalTokens?: number; costUsd?: number };
   /** The attempts before this one that answered nothing and were asked again: each was a provider
-   *  call, so the caller records and debits them (ai/failed-attempts.ts). Absent when there were none. */
+   *  call, so the caller records and debits them (ai/internal/failed-attempts.ts). Absent when there were none. */
   emptyAttempts?: EmptyAttempt[];
   /**
    * What the AI SDK's provider package said it changed or left out of this call, one sentence each

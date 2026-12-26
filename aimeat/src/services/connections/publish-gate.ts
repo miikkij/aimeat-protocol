@@ -57,7 +57,7 @@ import type {
 } from '../../models/connection-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { takeLock } from '../ephemeral-claims.js';
-import { settleAbandonedAttempts } from './abandoned-attempts.js';
+import { settleAbandonedAttempts } from './internal/abandoned-attempts.js';
 
 /** Window the shared ceiling is measured over. Providers publish daily allowances. */
 const SHARED_WINDOW_HOURS = 24;

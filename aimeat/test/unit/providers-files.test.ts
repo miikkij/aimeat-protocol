@@ -9,7 +9,7 @@
  *   v1.0.0 — 2026-11-02 — Initial (wish-sharepoint-liitin-tiedostot-luettaviksi-ja-kirjoitettaviksi-).
  */
 import { describe, it, expect } from 'vitest';
-import { microsoftFiles, microsoftFilesWrite, safeDriveName, filesScopes } from '../../src/services/connections/providers-files.js';
+import { microsoftFiles, microsoftFilesWrite, safeDriveName, filesScopes } from '../../src/services/connections/internal/providers-files.js';
 
 const read = microsoftFiles('id', 'secret', 'contoso', true);
 const write = microsoftFilesWrite('id', 'secret', 'contoso', true);

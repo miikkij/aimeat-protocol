@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A call on the node's shared AI key is priced before it runs and held against what is
- *   left of the person's allowance (services/ai/node-key-hold.ts, services/ai/route-plan.ts;
+ *   left of the person's allowance (services/ai/node-key-hold.ts, services/ai/internal/route-plan.ts;
  *   secaudit2026oct22, node-key-allowance-precheck-unbounded-call-cost). The planner runs for real
  *   over an in-memory storage with the model catalogue's seed; no provider is called.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-node-key-hold.test.ts

@@ -294,7 +294,7 @@ export async function initializeServices(
   config: AimeatConfig,
   storage: Storage,
 ): Promise<ServiceInitResult> {
-  // Before the first await, so no AI call can start without it (services/ai/extension-provider.ts).
+  // Before the first await, so no AI call can start without it (services/ai/internal/extension-provider.ts).
   provideNodeService('extensionRun', runExtensionActionAsSystem);
   // The usage limits the per-account limiters read without a config in hand (config/usage-limits.ts):
   // the tiers of this node's config, which a saved setting changes in place.

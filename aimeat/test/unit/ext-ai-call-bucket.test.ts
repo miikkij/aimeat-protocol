@@ -17,7 +17,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { buildExtensionAi } from '../../src/services/ai-jobs/ext-capability.js';
+import { buildExtensionAi } from '../../src/services/ai-jobs/internal/ext-capability.js';
 import { takeAiCallOnNode } from '../../src/services/account/limits.js';
 import { useUsageLimits } from '../../src/config/usage-limits.js';
 

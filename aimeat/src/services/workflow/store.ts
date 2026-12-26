@@ -127,9 +127,9 @@ import { buildGAII, parseGEAI } from '../../utils/gaii.js';
 import { isReservedServerKey, RESERVED_OWNER_KEY_PREFIXES, SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES } from '../../utils/reserved-keys.js';
 import { template } from './engine-util.js';
 import { findExtension } from '../component/address.js';
-import { triggerErrors, eventVarNames } from './workflow-event.js';
+import { triggerErrors, eventVarNames } from './internal/workflow-event.js';
 import { missingStepScopes, stepScopeRefusal, saverFromCaller, WORKFLOW_AUTHORITY_VERSION, type WorkflowCaller } from './step-authority.js';
-import { servedRun, withheldFor } from './run-served.js';
+import { servedRun, withheldFor } from './internal/run-served.js';
 import type { ContentReader } from '../classification/reader.js';
 import { scheduleCountRefusal, scheduleIntervalRefusal } from '../schedule/load-limits.js';
 import { cronProblem } from '../schedule/cron-check.js';
@@ -138,16 +138,16 @@ import { readRun, listStoredRuns, deleteRunsOf } from './run-store.js';
 import { DEF_VERSIONS_KEEP } from './def-versions.js';
 import { logger } from '../../utils/logger.js';
 import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } from './team-rules.js';
-import { teamGroupErrors, teamOwnerError } from './team-groups.js';
+import { teamGroupErrors, teamOwnerError } from './internal/team-groups.js';
 import { isKeyPattern } from './signal-eval.js';
-import { loopErrors, loopVarNames } from './loop-validation.js';
-import { fanoutErrors, withBranchVars } from './fanout-validation.js';
-import { costGuardAtSave } from './cost-save.js';
-import type { CostView, TasksView } from './cost-estimate.js';
+import { loopErrors, loopVarNames } from './internal/loop-validation.js';
+import { fanoutErrors, withBranchVars } from './internal/fanout-validation.js';
+import { costGuardAtSave } from './internal/cost-save.js';
+import type { CostView, TasksView } from './internal/cost-estimate.js';
 import { nodeContext } from '../node/context.js';
-import { checkSubflowsAtSave, hasSubflows, type SubflowRefusal, type SubflowSaveArgs, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
-import { integrityAtSave, type MayRead } from './integrity-graph.js';
-import type { IntegrityFinding } from './integrity.js';
+import { checkSubflowsAtSave, hasSubflows, type SubflowRefusal, type SubflowSaveArgs, type SubflowSaveView, type SubflowTreeView } from './internal/subflow-validation.js';
+import { integrityAtSave, type MayRead } from './internal/integrity-graph.js';
+import type { IntegrityFinding } from './internal/integrity.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
@@ -165,8 +165,8 @@ export const BUILTIN_VARS = ['run', 'date'] as const;
 // ── pure validation helpers (exported for unit tests) ──────────────────────────
 
 // collectSignalKeys and collectVarRefs live in signal-keys.ts (moved unchanged, landing L5) and are re-exported here.
-import { collectSignalKeys, collectVarRefs } from './signal-keys.js';
-import { functionStepErrors, pinFunctionStepsAtSave } from './function-step-validation.js';
+import { collectSignalKeys, collectVarRefs } from './internal/signal-keys.js';
+import { functionStepErrors, pinFunctionStepsAtSave } from './internal/function-step-validation.js';
 export { collectSignalKeys, collectVarRefs };
 
 /** `after` ids that don't name an existing step. */
@@ -896,6 +896,6 @@ export async function getRun(
 }
 
 // How a stored run is served (servedRun, withheldFor) lives in run-served.ts since 2026-12-23 (max-file-lines).
-export { WITHHELD_CLASSIFIED } from './run-served.js';
+export { WITHHELD_CLASSIFIED } from './internal/run-served.js';
 
 // The blueprint (buildBlueprint) lives in blueprint.ts since 2026-12-08 (max-file-lines).

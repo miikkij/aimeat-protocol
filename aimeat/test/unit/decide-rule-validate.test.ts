@@ -2,7 +2,7 @@
  * @file test/unit/decide-rule-validate.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The decision rule's validator and evaluator (services/decide/rule-validate.ts): what
+ * @description The decision rule's validator and evaluator (services/decide/internal/rule-validate.ts): what
  *   is refused and with which message, and how thresholds and bands turn answers into act, ask or
  *   stop. Pure functions, no storage.
  * @version-history
@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-09-20 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { validateRule, evaluateRule, fieldsOutside } from '../../src/services/decide/rule-validate.js';
+import { validateRule, evaluateRule, fieldsOutside } from '../../src/services/decide/internal/rule-validate.js';
 import { DEFAULT_DECIDE_LIMITS } from '../../src/services/decide/limits.js';
 
 const GOOD = {

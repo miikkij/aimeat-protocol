@@ -14,7 +14,7 @@
  *
  *   IN USE AS THE OLD SETTING WAS. The node routes a call to an owner's provider only for a capability
  *   in the owner's pool with a model, and, under the rule "only tested providers", only once that
- *   capability was tested (services/ai/route-plan.ts inPool, modelOf and 'untested'). The migration
+ *   capability was tested (services/ai/internal/route-plan.ts inPool, modelOf and 'untested'). The migration
  *   gives a migrated provider all three. A provider written here gets them the same way: each
  *   capability with a model joins the pool, as the AI models page's providers section does; an OpenRouter
  *   connection the person gave no model takes the model the node uses for them now (GET

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The groups of an organism: a named set of its members ("Finance supervisors"). A role
  *   and an organisation unit are both just names of groups. A step of a workspace workflow may name a
- *   group as the doer of a question (services/workflow/team-groups.ts). A group is kept by hand, or
+ *   group as the doer of a question (services/workflow/internal/team-groups.ts). A group is kept by hand, or
  *   linked to a group of the identity provider's directory an operator bound to the organism, and then
  *   its members come from the directory (groups-directory.ts has the three modes).
  *

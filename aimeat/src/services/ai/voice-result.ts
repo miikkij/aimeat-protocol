@@ -35,7 +35,7 @@ export function createVoiceResult() {
       if (!done || !size) throw incomplete('speech');
       signal.throwIfAborted();
       const key = `ai-speech/${randomUUID()}.${format}`;
-      // The type the provider sent (services/ai/voice-audio.ts), so an mp3 that came as audio/mp3 or a
+      // The type the provider sent (services/ai/internal/voice-audio.ts), so an mp3 that came as audio/mp3 or a
       // PCM that came as audio/L16 is stored as what it is.
       const said = (done.audio as { mime?: unknown } | undefined)?.mime;
       const mime = typeof said === 'string' && said.startsWith('audio/') ? said : format === 'mp3' ? 'audio/mpeg' : 'audio/pcm';

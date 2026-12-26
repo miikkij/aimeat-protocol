@@ -146,7 +146,7 @@ export interface AiProvenanceFacet {
   /** Does the record's pre-rendered `disclosure` block say a label was required AT MINT? */
   disclosureRequired: boolean;
   /** The reason recorded at mint (`disclosure.reason`), or null. It carries the publisher's
-   *  declarations a serve-time decision reads back (services/ai/disclosure-served.ts). */
+   *  declarations a serve-time decision reads back (services/ai/internal/disclosure-served.ts). */
   reason: string | null;
   /** The record's `mediaKind`, or null for a record that does not state one. */
   mediaKind: string | null;

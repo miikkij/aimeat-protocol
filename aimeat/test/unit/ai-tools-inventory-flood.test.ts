@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { noteProgram, resetSightingMemo } from '../../src/services/ai-tools-inventory/sightings.js';
-import { MAX_PROGRAMS, readInventoryRecord, updateInventory } from '../../src/services/ai-tools-inventory/record.js';
+import { MAX_PROGRAMS, readInventoryRecord, updateInventory } from '../../src/services/ai-tools-inventory/internal/record.js';
 import { importToolList } from '../../src/services/ai-tools-inventory/import.js';
 
 const NODE = 'aimeat-test-001-inventory-flood';

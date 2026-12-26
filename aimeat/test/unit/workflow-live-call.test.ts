@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A model call of a workflow step is dropped only when the stored run says that its work has
- *   ended (src/services/workflow/step-work.ts). The engine saves a run once at the end of a pass, so a
+ *   ended (src/services/workflow/internal/step-work.ts). The engine saves a run once at the end of a pass, so a
  *   call it dispatched early in a slow pass asks a run that does not show it yet. Proven before the fix:
  *   a branch of a fan-out was failed with WORK_ENDED while the engine still judged another step, and the
  *   run ended `partial`, with no budget pressure at all (security review portion 31, round 6).
@@ -22,7 +22,7 @@ import type { AiUnitNode } from '../helpers/ai-unit-node.js';
 import { answered, busyNode, pause, sentWith, until, type BusyNode } from '../helpers/budget-busy.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
 import { readRun, saveRun } from '../../src/services/workflow/run-store.js';
-import { stepCallEnded } from '../../src/services/workflow/step-work.js';
+import { stepCallEnded } from '../../src/services/workflow/internal/step-work.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../src/models/workflow-schemas.js';
 
 let up: BusyNode;

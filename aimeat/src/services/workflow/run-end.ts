@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Wait for one workflow run to end, for a caller that holds a request open while the
- *   run works: an AI function whose body is a workflow (services/ai-functions/body-workflow.ts).
+ *   run works: an AI function whose body is a workflow (services/ai-functions/internal/body-workflow.ts).
  *
  *   The engine says a run ended when it saves it (engine-child.ts afterPersist calls notifyRunEnded),
  *   so the waiter in this process wakes at once. A run advanced by another process is not heard here,

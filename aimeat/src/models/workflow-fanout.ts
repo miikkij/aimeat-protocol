@@ -9,7 +9,7 @@
  *   ai step once per item of a list, read from a record or a run variable when the step is dispatched:
  *   each branch has the variables `{<as>}` (the item) and `{<as>_index}` (0-based), so its keys and its
  *   success signal are its own. `for_each.join` says how many branches must produce for the step to be
- *   green (all by default). The save checks the rest (services/workflow/fanout-validation.ts); the
+ *   green (all by default). The save checks the rest (services/workflow/internal/fanout-validation.ts); the
  *   schema only bounds the shape, so a wrong count or max is refused there with a sentence.
  * @structure FANOUT_MAX_BRANCHES · FANOUT_MAX_TASKS · BRANCH_VALUE_MAX · FANOUT_VAR_RE · WorkflowJoin ·
  *   WorkflowJoinSchema · WorkflowForEach · WorkflowForEachSchema · BranchState · WorkflowRunBranch ·
@@ -77,7 +77,7 @@ export interface WorkflowRunBranch {
   endedAt?: string;
   failure?: { code: string; message: string; at: string };
   skipReason?: string;
-  /** A sub-workflow step's branch: its child run (services/workflow/engine-child.ts). */
+  /** A sub-workflow step's branch: its child run (services/workflow/internal/engine-child.ts). */
   child?: WorkflowChildRef;
   /** The input keys the model did not get in this branch's latest answer, because their records are held; the step's own list is made of these. */
   heldInputs?: string[];

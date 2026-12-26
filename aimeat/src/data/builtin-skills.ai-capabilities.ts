@@ -34,7 +34,7 @@
  *   v1.6.0 — 2026-11-07 — Section 1 names `main`, `power` and `needs`, what the sign-in pill shows, so an
  *     AI answers "is my AI working" from the same answer.
  *   v1.5.2 — 2026-10-22 — The extension paragraph: ctx.ai.start also answers SCOPE_DENIED for a private
- *     input the run may not read (services/ai-jobs/ext-capability.ts readAs; secaudit 2026-10, v75).
+ *     input the run may not read (services/ai-jobs/internal/ext-capability.ts readAs; secaudit 2026-10, v75).
  *   v1.5.1 — 2026-10-18 — The extension paragraph: the on_done input carries the answer, and
  *     `ctx.ai.result(job_id)` reads it back; the answer is never reached with ctx.memory.get.
  *   v1.5.0 — 2026-10-11 — Sections 0, 2c, 2d and 2e and the extension paragraph of section 3, from

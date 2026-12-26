@@ -3910,10 +3910,10 @@ also scoped only to `aimeat_onboarding_*` -- it did not name
 This release rewrites the canonical SKILL.md body in both runtime
 adapters in positive framework:
 
-- `aimeat/src/services/skill-bundle/generic-adapter.ts` -- the generic
+- `aimeat/src/services/skill-bundle/internal/generic-adapter.ts` -- the generic
   bundle written for `crewai`, `langgraph`, `autogen`, and any
   hand-rolled MCP-capable agent.
-- `aimeat/src/services/skill-bundle/hermes-adapter.ts` -- the hermes
+- `aimeat/src/services/skill-bundle/internal/hermes-adapter.ts` -- the hermes
   bundle used by the Hermes runtime.
 
 Concrete changes in both adapters:

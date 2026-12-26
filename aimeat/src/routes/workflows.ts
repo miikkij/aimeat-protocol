@@ -70,7 +70,7 @@
  *     (services/workflow/def-versions.ts). PUT and the restore share saveAndAnswer.
  *   2026-12-05 — GET /:id/history and POST /:id/history/fold: the summary lines of folded runs and the owner's
  *     own fold (services/workflow/run-retention.ts). POST /:id/runs/:runId/steps/:stepId/rerun continues a
- *     partial run from the step that failed (services/workflow/engine-rerun.ts).
+ *     partial run from the step that failed (services/workflow/internal/engine-rerun.ts).
  *   2026-11-06 — DELETE /:id takes requireLocalSession() as PUT does (decision 13a of 2026-11-05, verb parity).
  *   2026-10-20 — GET /:id/preflight passes the caller: it evaluates every signal and, with
  *     llm.approved, asks the node's model about each llm leaf, so it costs the words a signals-only
@@ -528,7 +528,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // POST /v1/workflows/:id/runs/:runId/steps/:stepId/rerun — continue a run that ended `partial`
   // from the step that failed. The step and the steps that waited for it run again in the SAME run,
   // under the same cost cap; steps that produced are left as they are. The caller answers for the
-  // steps from here on, so it needs what starting the run needs (services/workflow/engine-rerun.ts).
+  // steps from here on, so it needs what starting the run needs (services/workflow/internal/engine-rerun.ts).
   router.post('/v1/workflows/:id/runs/:runId/steps/:stepId/rerun', requireAuth(), requireLocalSession(), requireScope('workflow:write'), async (req: Request, res: Response) => {
     if (!(await team.enter(req, res, team.whereOf(req), 'write'))) return;
     const id = idOf(req);
@@ -587,7 +587,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   });
 
   // GET /v1/workflows/:id/health — run-health trend derived from the last N runs, and `metrics` from their logs
-  // (per step and per doer: durations, rounds, first-pass rate, failures, cost; services/workflow/health-metrics.ts).
+  // (per step and per doer: durations, rounds, first-pass rate, failures, cost; services/workflow/internal/health-metrics.ts).
   router.get('/v1/workflows/:id/health', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
     const id = idOf(req);

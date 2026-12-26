@@ -31,7 +31,7 @@ import { loadPolicyDecision } from '../policy-gate.js';
 import { isAllowed, isModelRef, refOf, type CallerClass } from '../policy.js';
 import type { AiCapability } from '../types.js';
 import { CHAT_AGENT_NAME } from '../../chat/agent-name.js';
-import { imagePromptLimitFor, promptLimitView } from './image-prompt-limits.js';
+import { imagePromptLimitFor, promptLimitView } from './internal/image-prompt-limits.js';
 
 export const MODEL_CAPABILITIES: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];
 export const MAX_MODEL_ROWS = 2000;

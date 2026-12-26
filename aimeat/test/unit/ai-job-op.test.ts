@@ -69,7 +69,7 @@ vi.mock('../../src/services/ai/transcription.js', () => ({
 const { aiOpRefusal } = await import('../../src/services/ai-jobs/op.js');
 const { AiJobService } = await import('../../src/services/ai-jobs/service.js');
 const { WorkflowDefInputSchema } = await import('../../src/models/workflow-schemas.js');
-const { dispatchAiStep } = await import('../../src/services/workflow/engine-ai-step.js');
+const { dispatchAiStep } = await import('../../src/services/workflow/internal/engine-ai-step.js');
 
 const NODE = 'aimeat-local-001-dev';
 const OWNER = `alice@${NODE}`;

@@ -116,7 +116,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   const router = Router();
   const resolve = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
   /** Who is asking, in the shape the shared write expects. */
-  // `aiAllowed`: an AI function's update plan runs its tests as this writer (services/ai-functions/plan.ts).
+  // `aiAllowed`: an AI function's update plan runs its tests as this writer (services/ai-functions/internal/plan.ts).
   const caller = async (req: Request) => {
     const c = callerOf(req, config.nodeId, storage);
     return { gaii: resolve(req), isOperator: await isOperatorCaller(storage, req.auth), aiAllowed: c.has('ai:use'), holds: (word: string) => c.has(word) };
@@ -126,7 +126,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   const functionCallerOf = (req: Request) => {
     const session = callerOf(req, config.nodeId, storage);
     // What a sold function's charge reads of the session: an app grant spends only with contract:spend,
-    // an agent only with exchange:invoke (services/ai-functions/sale.ts).
+    // an agent only with exchange:invoke (services/ai-functions/internal/sale.ts).
     const spend = { kind: session.kind, roles: [...session.roles], scopes: [...session.scopes], appGrantId: req.auth?.app_grant ?? null };
     return { session, ai: aiCallerOf(req, config.nodeId), aiAllowed: session.has('ai:use'), spend };
   };

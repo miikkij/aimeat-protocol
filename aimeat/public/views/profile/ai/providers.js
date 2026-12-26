@@ -330,7 +330,7 @@ function capEditor(pv, p, c) {
     <${Actions}><${Action} small disabled=${pv.busy === 'cap'} onClick=${() => pv.saveCap(p, c, capPatchOf(c, d, p.type))}>${x('save')}<//><//>`;
 }
 
-/** Whether an extension's declared ops serve a capability (services/ai/extension-provider.ts CAPABILITY_OP). */
+/** Whether an extension's declared ops serve a capability (services/ai/internal/extension-provider.ts CAPABILITY_OP). */
 function opServes(ops, c) {
   const op = { text: 'text', vision: 'text', files: 'text', image: 'image', speech: 'speak', transcription: 'transcribe', embed: 'embed' }[c];
   return (ops || []).includes(op);

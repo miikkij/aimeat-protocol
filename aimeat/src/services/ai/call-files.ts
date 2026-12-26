@@ -34,7 +34,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError } from './errors.js';
-import { assertAudioSize } from './audio-size.js';
+import { assertAudioSize } from './internal/audio-size.js';
 import type { TextFile } from './gateway.js';
 import { readAiFile, aiFileDeps, type AiFileSource } from './inputs.js';
 import { fileWordError, type AiReadViewer } from './read-viewer.js';

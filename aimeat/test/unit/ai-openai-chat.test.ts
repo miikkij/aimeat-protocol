@@ -1,7 +1,7 @@
 /**
  * @file test/unit/ai-openai-chat.test.ts
  * @description The OpenAI chat-completions conversion over an AI SDK LanguageModelV4
- *   (services/ai/adapters/openai-chat.ts): an OpenAI request becomes the right V4 call options, and
+ *   (services/ai/internal/adapters/openai-chat.ts): an OpenAI request becomes the right V4 call options, and
  *   the V4 answer becomes the exact bytes an OpenAI-dialect provider would have sent, streamed or
  *   not, so the proxy and the voice reply stream can pass it on as they pass a raw provider answer.
  *
@@ -22,7 +22,7 @@ import type {
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   toCallOptions, openAiChatResponse, v4StreamToOpenAiSse, v4ResultToChatCompletion, mapFinishReason,
-} from '../../src/services/ai/adapters/openai-chat.js';
+} from '../../src/services/ai/internal/adapters/openai-chat.js';
 import { httpStatusField } from '../../src/services/ai/errors.js';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────

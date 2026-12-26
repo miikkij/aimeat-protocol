@@ -34,7 +34,7 @@ import { readsAsOwner } from '../owner/scope-read.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { AiJobError, type AiJobService } from './index.js';
 import type { AiJobLogEntry, AiJobRecord, AiJobState, AiJobViewer } from './types.js';
-import { liveKey } from './store.js';
+import { liveKey } from './internal/store.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 
 type AnyJob = AiJobRecord | AiJobLogEntry;

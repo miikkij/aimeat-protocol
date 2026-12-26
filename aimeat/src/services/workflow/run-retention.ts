@@ -40,7 +40,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { updateRecord } from '../record-cas.js';
 import { ownSpentUsd as spentUsd } from './run-cost.js';
-import { branchesGoOn } from './join-rule.js';
+import { branchesGoOn } from './internal/join-rule.js';
 import { listStoredRuns, deleteRun, keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere } from './run-store.js';
 import { logger } from '../../utils/logger.js';
 

@@ -102,7 +102,7 @@ import {
 } from '../ai/provider-common.js';
 import { DecideError } from './errors.js';
 import { estimateTokens, type JevQuestion, type LimitViolation } from './limits.js';
-import { SYSTEMONE_ADAPTERS } from './systemone-client.js';
+import { SYSTEMONE_ADAPTERS } from './internal/systemone-client.js';
 
 export type ProviderKind = 'hosted' | 'local';
 export type ProviderSource = 'node' | 'builtin' | 'owner';

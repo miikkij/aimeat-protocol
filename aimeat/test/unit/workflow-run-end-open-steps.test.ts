@@ -14,12 +14,12 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { workflowUnit, agentStep, aiStep, NODE } from '../helpers/workflow-engine-unit.js';
 import { stopAtCostCap } from '../../src/services/workflow/run-cost.js';
-import { answerCostCap } from '../../src/services/workflow/cost-guards.js';
-import { answerLoopLimit } from '../../src/services/workflow/engine-loops.js';
-import { stopForFullLog } from '../../src/services/workflow/run-log.js';
-import { dispatchGate } from '../../src/services/workflow/dispatch-authority.js';
-import { settleJoins } from '../../src/services/workflow/engine-join.js';
-import { runRowOf } from '../../src/services/workflow/team-run.js';
+import { answerCostCap } from '../../src/services/workflow/internal/cost-guards.js';
+import { answerLoopLimit } from '../../src/services/workflow/internal/engine-loops.js';
+import { stopForFullLog } from '../../src/services/workflow/internal/run-log.js';
+import { dispatchGate } from '../../src/services/workflow/internal/dispatch-authority.js';
+import { settleJoins } from '../../src/services/workflow/internal/engine-join.js';
+import { runRowOf } from '../../src/services/workflow/internal/team-run.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../src/models/workflow-schemas.js';
 
 const ALICE = `alice@${NODE}`;

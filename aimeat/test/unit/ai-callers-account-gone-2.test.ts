@@ -36,13 +36,13 @@ import { describeItem } from '../../src/services/content/ai-stages.js';
 import { checkDefinition, functionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../src/services/ai-functions/definition.js';
 import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';
 import { runAiFunction } from '../../src/services/ai-functions/run.js';
-import { plansFor, startUpdatePlans } from '../../src/services/ai-functions/plan.js';
+import { plansFor, startUpdatePlans } from '../../src/services/ai-functions/internal/plan.js';
 import { runFunctionScheduleJob } from '../../src/services/ai-functions/schedule-job.js';
 import { readEvalSet, writeEvalSet } from '../../src/services/evals/eval-sets.js';
-import { startEvalRun } from '../../src/services/evals/eval-run.js';
+import { startEvalRun } from '../../src/services/evals/internal/eval-run.js';
 import { invokeCapability } from '../../src/services/capabilities/invoke.js';
-import { dispatchAiStep } from '../../src/services/workflow/engine-ai-step.js';
-import { buildEvalCtx } from '../../src/services/workflow/eval-context.js';
+import { dispatchAiStep } from '../../src/services/workflow/internal/engine-ai-step.js';
+import { buildEvalCtx } from '../../src/services/workflow/internal/eval-context.js';
 import { saveRun } from '../../src/services/workflow/run-store.js';
 
 let node: AiUnitNode;

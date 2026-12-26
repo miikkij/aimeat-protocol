@@ -38,7 +38,7 @@ import { transcribeForOwner } from './transcription.js';
 import { embedForOwner } from './embed.js';
 import { streamSpeech } from './voice.js';
 import { AiCompletionError } from './errors.js';
-import { accountScope, clearHealth } from './health.js';
+import { accountScope, clearHealth } from './internal/health.js';
 import { persistHealth } from './provider-store.js';
 import { providerIdOf } from './provider-common.js';
 import type { CallerClass } from './policy.js';

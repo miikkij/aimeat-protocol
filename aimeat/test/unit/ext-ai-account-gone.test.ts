@@ -33,7 +33,7 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { invokeExtensionAction } from '../../src/services/extension/invoke.js';
 import { registerExtensionFnBuilder } from '../../src/services/extension/ai-fn-hook.js';
 import { AiJobService } from '../../src/services/ai-jobs/service.js';
-import { fireOnDone } from '../../src/services/ai-jobs/on-done.js';
+import { fireOnDone } from '../../src/services/ai-jobs/internal/on-done.js';
 import { buildExtensionFnCall } from '../../src/services/ai-functions/ext-fn.js';
 import { checkDefinition } from '../../src/services/ai-functions/definition.js';
 import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';

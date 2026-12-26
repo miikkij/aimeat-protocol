@@ -2,7 +2,7 @@
  * @file test/unit/workflow-check-bounds.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What one check of a workflow keeps in memory and reads at most (services/workflow/integrity-keys.ts and
+ * @description What one check of a workflow keeps in memory and reads at most (services/workflow/internal/integrity-keys.ts and
  *   integrity-graph.ts). Counted, never measured by filling the memory:
  *   - a pair of record keys that the literal text decides is not kept, and every comparison counts to a limit;
  *   - a sub-workflow used by many steps is validated once for each of its versions, and its agents' offers are read once;
@@ -12,8 +12,8 @@
  *   v1.0.0 -- 2026-12-23 -- Initial (security review portion 40, F-3e8daf6d77 and F-413964c26b).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { KeyMatcher } from '../../src/services/workflow/integrity.js';
-import { workflowIntegrity } from '../../src/services/workflow/integrity-graph.js';
+import { KeyMatcher } from '../../src/services/workflow/internal/integrity.js';
+import { workflowIntegrity } from '../../src/services/workflow/internal/integrity-graph.js';
 import { checkWorkflow } from '../../src/services/workflow/integrity-check.js';
 import { getWorkflow, validateWorkflow } from '../../src/services/workflow/store.js';
 import { buildGAII } from '../../src/utils/gaii.js';

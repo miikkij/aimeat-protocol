@@ -27,7 +27,7 @@ import { emitChange } from '../event-bus.js';
 import { recordAccountEvent } from '../account/events.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from './lifecycle.js';
 import { clearRefusal } from './trigger-authority.js';
-import { teamLink } from './team-groups.js';
+import { teamLink } from './internal/team-groups.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

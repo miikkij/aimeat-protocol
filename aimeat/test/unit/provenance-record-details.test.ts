@@ -21,7 +21,7 @@ import type { MemoryRecord } from '../../src/storage/interface.js';
 import { aiProvenanceRouter } from '../../src/routes/ai-provenance.js';
 import { contentHashOf } from '../../src/services/ai/provenance.js';
 import { readProvenance, readProvenanceMany } from '../../src/services/ai/provenance-result.js';
-import { traceAuthorDisclosure } from '../../src/services/ai/disclosure-author.js';
+import { traceAuthorDisclosure } from '../../src/services/ai/internal/disclosure-author.js';
 import { arrivalGenRuleMarks, bindGenRulesConfig, GEN_RULES_KEY } from '../../src/services/ai/gen-rules-store.js';
 import { readOwnerGenRules } from '../../src/services/ai/gen-rules.js';
 import { logger } from '../../src/utils/logger.js';

@@ -47,12 +47,12 @@ import { sealCredential, openCredential } from './credential.js';
 import { findProvider, tokenRequest } from './providers.js';
 import type { OutboundProvider } from './providers.js';
 import { mintSession } from './attach.js';
-import { renewInstagram } from './social-finish.js';
+import { renewInstagram } from './internal/social-finish.js';
 import type { ConnectContext } from './oauth.js';
 import { renewedElsewhere } from './renewal-wait.js';
 import { markNeedsReauth, announceConnectionChange } from './live.js';
 import { forgetRemovedDelegations } from './delegation-binding.js';
-import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';
+import { PROVIDER_ANSWER_MAX_BYTES } from './internal/publish-answers.js';
 import { readJson } from '../../utils/read-capped.js';
 import type { ConnectionCredential, ConnectionRecord } from '../../models/connection-schemas.js';
 

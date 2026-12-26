@@ -59,7 +59,7 @@ const IPTC_DIGITAL_SOURCE_TYPE = 'http://cv.iptc.org/newscodes/digitalsourcetype
  */
 export type W3cAiDisclosure = 'human-only' | 'ai-assisted' | 'ai-autonomous';
 
-/** The same three, for a reader that checks a value it did not produce (services/ai/disclosure-author.ts). */
+/** The same three, for a reader that checks a value it did not produce (services/ai/internal/disclosure-author.ts). */
 export const W3C_AI_DISCLOSURE_VALUES: readonly W3cAiDisclosure[] = ['human-only', 'ai-assisted', 'ai-autonomous'];
 
 /**

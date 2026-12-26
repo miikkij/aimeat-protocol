@@ -23,7 +23,7 @@ import { provideNodeService } from '../../src/services/node/context.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { withdrawPackage } from '../../src/services/datapackage/withdraw.js';
 import { recordDatapackageAudiencesOnce } from '../../src/services/datapackage/audience-record.js';
-import { endSoldContracts } from '../../src/services/ai-functions/sale.js';
+import { endSoldContracts } from '../../src/services/ai-functions/internal/sale.js';
 import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/steps.js';
 import { deleteParty } from '../../src/services/parties/service.js';
 import { insertParty } from '../../src/services/parties/store.js';

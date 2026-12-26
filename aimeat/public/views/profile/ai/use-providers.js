@@ -229,7 +229,7 @@ export function testableCapOf(p) {
 
 /**
  * The providers in one capability's routing list that the node skips under "Only tested providers":
- * an owner's provider whose capability is on and has never been tested (services/ai/route-plan.ts
+ * an owner's provider whose capability is on and has never been tested (services/ai/internal/route-plan.ts
  * rejects exactly those, 'untested'; a failing one is still tried). Empty when the rule is off.
  * @param {any} pv @param {string[]} list provider ids in routing order @param {string} cap @param {boolean} onlyTested
  * @returns {any[]} the providers, in the list's order
@@ -466,7 +466,7 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
     const cur = caps[c] || { enabled: false };
     const next = { ...cur, ...patch };
     // A capability with a model joins the owner's pool, so routing can pick it by capability alone
-    // (services/ai/route-plan.ts inPool); the server refuses a pool entry with no model.
+    // (services/ai/internal/route-plan.ts inPool); the server refuses a pool entry with no model.
     if (next.model) next.pool = true;
     else { delete next.model; next.pool = false; }
     for (const k of ['voice', 'language', 'parser', 'params']) if (next[k] === undefined) delete next[k];

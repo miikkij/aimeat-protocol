@@ -14,7 +14,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { aiReadViewerOf, AiInputHiddenError } from '../../src/services/ai/read-viewer.js';
 import { readAiRecords } from '../../src/services/ai/inputs.js';
-import { attendedReadAs } from '../../src/services/ai-jobs/ext-capability.js';
+import { attendedReadAs } from '../../src/services/ai-jobs/internal/ext-capability.js';
 import { jobReadViewer } from '../../src/services/ai-jobs/starter.js';
 import type { ContentReader } from '../../src/services/classification/reader.js';
 

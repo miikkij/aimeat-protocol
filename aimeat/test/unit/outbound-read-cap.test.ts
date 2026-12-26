@@ -6,7 +6,7 @@
  *   call, and the three reads that share it (OUTBOUND_READ_MAX_BYTES in utils/read-capped.ts, 4 MB):
  *     - an extension's ctx.fetch (services/extension/ctx.ts), which every road into the sandbox
  *       takes from one builder;
- *     - a decision provider's answer (services/decide/systemone-client.ts);
+ *     - a decision provider's answer (services/decide/internal/systemone-client.ts);
  *     - a read from a connected account (services/connections/read.ts), which had the ceiling first.
  *   Each far side serves a stream ten times the ceiling with no Content-Length, and the test counts
  *   how much of it was read. An answer of exactly the ceiling still arrives whole. The same shape as
@@ -35,7 +35,7 @@ import { loadConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { LIVING_HOOKS } from '../../src/data/builtin-extensions/living-hooks.js';
-import type { SystemOneRequest } from '../../src/services/decide/systemone-client.js';
+import type { SystemOneRequest } from '../../src/services/decide/internal/systemone-client.js';
 
 const CHUNK = 64 * 1024;
 /** The ceiling the three reads share, written out here rather than taken from the code under test. */
@@ -83,7 +83,7 @@ const { OUTBOUND_READ_MAX_BYTES } = await import('../../src/utils/read-capped.js
 const { buildExtensionCtx } = await import('../../src/services/extension/ctx.js');
 const { executeExtensionAction } = await import('../../src/services/extension/runtime.js');
 const { runExtensionActionAsSystem } = await import('../../src/services/extension/system-run.js');
-const { callSystemOne, SystemOneError } = await import('../../src/services/decide/systemone-client.js');
+const { callSystemOne, SystemOneError } = await import('../../src/services/decide/internal/systemone-client.js');
 const { readResource } = await import('../../src/services/connections/read.js');
 const { buildOutboundProviders } = await import('../../src/services/connections/providers.js');
 

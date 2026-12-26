@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:aaaa933f36d954afcec8b6cf"
+      "digest": "sha256:fae7d81dccbfff18f1f3e42f"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-26",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:3474adeda0544a8de629090f"
+      "digest": "sha256:2c527b59ae346752aa241f40"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-26",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:31523678245b742964093038"
+      "digest": "sha256:b0a8a2b6a676a828a2c03fc1"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-26",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:860987ef9d2f94a1f6e06877"
+      "digest": "sha256:cae7bab8ec823573e4d8aaa4"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-26",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:0489db539734f63c649acb68"
+      "digest": "sha256:d79270a5debc687255628657"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-26",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:4cdda52dcf92257de1f1f06a"
+      "digest": "sha256:2f8355c031bdaf31a4cccb59"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-26",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:b58f37a2d5a6537af8b91330"
+      "digest": "sha256:cb2ca0c7e63af5bd2d1bde02"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-26",
@@ -849,26 +849,26 @@
       "aimeat/src/routes/bootstrap.ts": "6a8eb3630a206f23",
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/mcp/tasks-extension.ts": "ef9e3abaac54ea08",
-      "aimeat/src/routes/mcp-servers.ts": "26eb471150306ad7",
-      "aimeat/src/services/mcp-client/call-digest.ts": "a4c87cfa6e15a6a5",
-      "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
-      "aimeat/src/services/mcp-client/capability-use-setting.ts": "82979aecc295e629",
+      "aimeat/src/routes/mcp-servers.ts": "b48ee3624530b49c",
+      "aimeat/src/services/mcp-client/capability-consent.ts": "b3042c1e9e118706",
       "aimeat/src/services/mcp-client/cleanup.ts": "52c2d6026df2de23",
       "aimeat/src/services/mcp-client/credential.ts": "f34e198b7fc82481",
       "aimeat/src/services/mcp-client/gateway-view.ts": "7364028c4cdcf359",
       "aimeat/src/services/mcp-client/grants.ts": "ed1adf575f7d2caf",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
-      "aimeat/src/services/mcp-client/invoke.ts": "81f7cf1d8ad0fd76",
-      "aimeat/src/services/mcp-client/oauth.ts": "fdf8bf59b74799a9",
-      "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
-      "aimeat/src/services/mcp-client/pool.ts": "bc8e7ff176cc1b3d",
-      "aimeat/src/services/mcp-client/registry-only.ts": "85c61a3098267f3e",
-      "aimeat/src/services/mcp-client/registry-settings.ts": "01eeda6901d9f80b",
-      "aimeat/src/services/mcp-client/registry.ts": "c39a7f20faa2e303",
-      "aimeat/src/services/mcp-client/stdio-policy.ts": "66b71b01f90d95d2",
+      "aimeat/src/services/mcp-client/internal/call-digest.ts": "6f9113de98a442b1",
+      "aimeat/src/services/mcp-client/internal/capability-use-setting.ts": "3e2e3eba0bc04e5e",
+      "aimeat/src/services/mcp-client/internal/pool.ts": "9bb6bb353b828297",
+      "aimeat/src/services/mcp-client/internal/registry-only.ts": "5ab14ecc960450d5",
+      "aimeat/src/services/mcp-client/internal/stdio-policy.ts": "d59c97ad11e3c770",
+      "aimeat/src/services/mcp-client/internal/upstream-error.ts": "40082f5664fa2d42",
+      "aimeat/src/services/mcp-client/invoke.ts": "c9b03c59cbb00989",
+      "aimeat/src/services/mcp-client/oauth.ts": "2823ca6dbc005746",
+      "aimeat/src/services/mcp-client/personal-sign-in.ts": "42c6e9f5df9c083c",
+      "aimeat/src/services/mcp-client/registry-settings.ts": "0cbd059e282fbcaf",
+      "aimeat/src/services/mcp-client/registry.ts": "4fbe0477dab87316",
       "aimeat/src/services/mcp-client/transport-secrets.ts": "1480b86d882b3485",
-      "aimeat/src/services/mcp-client/transport.ts": "52b9c870a16f5bbe",
-      "aimeat/src/services/mcp-client/upstream-error.ts": "40082f5664fa2d42",
+      "aimeat/src/services/mcp-client/transport.ts": "f4c553c7d0ecc9d4",
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "ee283e89c6d45c4d",
       "aimeat/src/routes/connect-install.ts": "88e57c7803086b1b"
     },
@@ -1014,7 +1014,7 @@
       "aimeat/src/services/workspace-rows/row-revisions.ts": "d3124c97d7f603e1",
       "aimeat/src/services/workspace-rows/row-risk.ts": "2fb50cc84c36d2aa",
       "aimeat/src/services/workspace-rows/row-schema.ts": "c8a64f7c54e77b0d",
-      "aimeat/src/services/workspace-rows/row-service.ts": "b338ccb9d064beff",
+      "aimeat/src/services/workspace-rows/row-service.ts": "f991a1b4091d73a0",
       "aimeat/src/services/workspace-rows/row-space.ts": "75f64cf959698e07",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "adb0ecd51b069315",
@@ -1098,7 +1098,7 @@
       "aimeat/src/services/schedule/write.ts": "583a9cd3d029c956",
       "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "fd69eff2a0b326d7",
       "aimeat/src/routes/schedules.ts": "f3fde3062489cb7e",
-      "aimeat/src/routes/workflows.ts": "e4c70328a85736d7",
+      "aimeat/src/routes/workflows.ts": "57bffd12075ec167",
       "aimeat/src/routes/cortex.ts": "5b9b5efd55768f02",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "67e5d2ba81d06551",
       "aimeat/src/tool-catalog/definitions/packages.ts": "891e5eb9c6c3c088",
@@ -1114,18 +1114,18 @@
       "aimeat/src/tool-catalog/definitions/calibrator.ts": "8f85ffde341df6c6",
       "aimeat/src/services/calibrator/projects.ts": "d92fff4fbf36899c",
       "aimeat/src/services/calibrator/templates.ts": "448f5fe229c721d1",
-      "aimeat/src/services/ai/routing.ts": "5fb61a2056645294",
+      "aimeat/src/services/ai/routing.ts": "d8d4945d6d6ab846",
       "aimeat/src/services/ai/roles.ts": "149bd0a03fa21da8",
       "aimeat/src/services/ai/policy-store.ts": "176ec9a93287d632",
       "aimeat/src/services/ai/gen-rules-store.ts": "cd9d210a0479a77d",
       "aimeat/src/services/operator/confirm.ts": "0400a9768733cea2",
-      "aimeat/src/services/ai/allowance.ts": "9c818d23e30ee3db",
+      "aimeat/src/services/ai/allowance.ts": "1b847abf0307c609",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "aimeat/src/services/ai/transcription.ts": "724f41522d01993e",
-      "aimeat/src/services/ai/voice.ts": "820a07d4636a7c10",
+      "aimeat/src/services/ai/transcription.ts": "2073fd7b29437ee2",
+      "aimeat/src/services/ai/voice.ts": "1b6c5df38b146122",
       "aimeat/src/routes/ai.ts": "005be372f50bbd12",
-      "aimeat/src/routes/llm-proxy.ts": "b07b437dcdb6e831",
+      "aimeat/src/routes/llm-proxy.ts": "24b9d60d52a81473",
       "aimeat/src/routes/ai-providers.ts": "14a8817635877801",
       "aimeat/src/routes/ai-decide.ts": "c17cf2b4877d4785",
       "aimeat/src/routes/ai-decide-rules.ts": "7b7ec9c3ddb27e04",
@@ -1181,7 +1181,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",
-      "aimeat/src/data/library-packs/sdk.ts": "4593702e9735b610",
+      "aimeat/src/data/library-packs/sdk.ts": "cb99da5870620744",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
       "aimeat/src/data/library-packs/types.ts": "774f237bada7d4ed",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
@@ -1203,7 +1203,7 @@
       "aimeat/src/tool-catalog/definitions/connections.ts": "0573ac9851ab9751",
       "aimeat/src/routes/message-groups.ts": "898a1abff8d44acf",
       "aimeat/src/routes/contacts.ts": "ce9d63758c21a65a",
-      "aimeat/src/routes/connections.ts": "d82b404e89ca5701",
+      "aimeat/src/routes/connections.ts": "3b82234e6e9970ed",
       "aimeat/src/services/mailbox.ts": "875c3ab5d59dccba",
       "aimeat/src/services/refinery/definition-ask.ts": "8c8b0c2522c24f18",
       "aimeat/src/services/refinery/definition-change.ts": "5c343c3aa62f1014",
@@ -1238,7 +1238,7 @@
       "aimeat/src/routes/notifications.ts": "a8d302499ee5a93d",
       "aimeat/src/services/notifications/agent-gone.ts": "122e43b656049773",
       "aimeat/src/services/notifications/answers.ts": "e8bcccb7bd187a61",
-      "aimeat/src/services/notifications/create.ts": "ca25f6ab68912bb3",
+      "aimeat/src/services/notifications/create.ts": "58c18329e667ce80",
       "aimeat/src/services/notifications/links.ts": "9d9fbdd92fab0af7",
       "aimeat/src/services/notifications/localized-notice.ts": "8ce9b50088d2d273",
       "aimeat/src/services/notifications/notice-text.ts": "4174caf5436c0a01",

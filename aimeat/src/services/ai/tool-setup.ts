@@ -113,7 +113,7 @@ import type { AimeatConfig } from '../../config.js';
 import { MODEL_RECOMMENDATION as MODEL } from '../model-recommendation.js';
 import { MCP_INSTALL_SCRIPT_OS, mcpConfigFile, mcpInstallLink, mcpInstallScript, type McpInstallClientId } from '../mcp/install.js';
 import { desktopAppOffer, type DesktopAppOffer } from '../desktop-app-offer.js';
-import { TOOL_SETUP_ES } from './tool-setup.es.js';
+import { TOOL_SETUP_ES } from './internal/tool-setup.es.js';
 
 export interface AiToolParam {
     /** The field label as the tool's own UI spells it. */

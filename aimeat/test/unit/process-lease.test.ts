@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Run-once work with more than one node process on one database (services/process-lease.ts):
  *   which process is alive, who holds a lease, which process runs a sweep's round, and which AI jobs a
- *   process takes over (services/ai-jobs/reclaim.ts). "Another process" is a lease record written under
+ *   process takes over (services/ai-jobs/internal/reclaim.ts). "Another process" is a lease record written under
  *   another process name, which is what a second process leaves in the database; this process is the
  *   test's own. The rule that keeps one process unchanged is asserted beside each: this process's own
  *   name always runs its sweep, its previous start is never alive, and a job no live process holds is
@@ -35,7 +35,7 @@ vi.mock('../../src/services/ai/completion.js', () => {
 });
 
 const lease = await import('../../src/services/process-lease.js');
-const { reclaimJobs } = await import('../../src/services/ai-jobs/reclaim.js');
+const { reclaimJobs } = await import('../../src/services/ai-jobs/internal/reclaim.js');
 const { AiJobService } = await import('../../src/services/ai-jobs/service.js');
 
 const NODE = 'aimeat-lease-unit';

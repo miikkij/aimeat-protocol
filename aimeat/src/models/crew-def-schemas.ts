@@ -38,7 +38,7 @@ import { INPUT_LIMITS } from './input-limits.js';
  * documented in the node's own `aimeat-decide` skill, but the charset here admitted only the
  * first — so a crew-def that reached this schema through an app manifest was refused for using
  * the syntax the node told it to use. The part after the colon is a rule id, whose own charset
- * (RULE_ID_RE, services/decide/rule-validate.ts) is a subset of what is allowed here; the
+ * (RULE_ID_RE, services/decide/internal/rule-validate.ts) is a subset of what is allowed here; the
  * FLEET still resolves the name, and this remains a shape-and-charset check only.
  */
 const CrewAgentSchema = z.object({

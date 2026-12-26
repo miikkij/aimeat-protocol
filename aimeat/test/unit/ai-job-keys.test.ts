@@ -41,7 +41,7 @@ vi.mock('../../src/services/ai/completion.js', () => {
 });
 
 const { AiJobService } = await import('../../src/services/ai-jobs/service.js');
-const { assembleJobPrompt } = await import('../../src/services/ai-jobs/prompt.js');
+const { assembleJobPrompt } = await import('../../src/services/ai-jobs/internal/prompt.js');
 const { createScheduleRecord, updateScheduleRecord } = await import('../../src/services/schedule/write.js');
 const { runAiJob } = await import('../../src/services/schedule/ai-job.js');
 

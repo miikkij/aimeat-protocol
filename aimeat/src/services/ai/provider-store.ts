@@ -97,7 +97,7 @@ import { isValidAgentName, localAccountName } from '../../utils/gaii.js';
 import { findExtension } from '../component/address.js';
 import { isObj, isLoopbackHost, providerIdOf, PROVIDER_ID_PROBLEM } from './provider-common.js';
 import { AiCompletionError } from './errors.js';
-import { clearHealth } from './health.js';
+import { clearHealth } from './internal/health.js';
 import {
   parseAiProvider, nodeAiProviders, ownerProviderRecords, fixedBaseUrlOf, typeAllowed, providerView,
   PROVIDER_PREFIX, MAX_OWNER_PROVIDERS, TYPE_CAPABILITIES, NODE_OPENROUTER_ID, readProviderParams,
@@ -106,7 +106,7 @@ import {
 import { readRouting, type RoutingDefaults, type RoutingRules } from './routing.js';
 import { catalogModel, catalogModels } from './catalog/store.js';
 import { servesCapability } from './catalog/price.js';
-import { assertOwnExtensionProvider } from './extension-provider.js';
+import { assertOwnExtensionProvider } from './internal/extension-provider.js';
 import { aiProviderDeclarationOf } from '../extension/ai-provider-declaration.js';
 import { FIXED_BASE_URLS, isFixedType, type AiCapability } from './types.js';
 import { nodeOpenRouterKey } from './node-openrouter-key.js';

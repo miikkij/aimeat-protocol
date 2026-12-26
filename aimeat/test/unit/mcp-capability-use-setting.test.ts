@@ -1,6 +1,6 @@
 /**
  * @file mcp-capability-use-setting.test.ts
- * @description The node setting mcp.capability_use_approval (services/mcp-client/capability-use-setting.ts),
+ * @description The node setting mcp.capability_use_approval (services/mcp-client/internal/capability-use-setting.ts),
  *   value by value: the values it takes and the environment's parse with its default. The E2E suite
  *   test/e2e-mcp-proxy.ts Phase 5f drives the setting through PUT /v1/admin/config and the invoke
  *   route; who may change it is config-operator-answers.test.ts.
@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-11-03 — Initial (secaudit2026nov02d round 13b).
  */
 import { describe, it, expect } from 'vitest';
-import { CAPABILITY_USE_APPROVAL_LABEL } from '../../src/services/mcp-client/capability-use-setting.js';
+import { CAPABILITY_USE_APPROVAL_LABEL } from '../../src/services/mcp-client/internal/capability-use-setting.js';
 import { mcpCapabilityUseApprovalFrom, MCP_CAPABILITY_USE_APPROVAL_VALUES } from '../../src/config/types-agent-access.js';
 import en from '../../locales/en.json' with { type: 'json' };
 

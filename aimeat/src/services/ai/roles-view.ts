@@ -24,7 +24,7 @@ import { providersForOwner } from './provider-store.js';
 import { accountMayOpenApp, appAiMetaOf } from './policy-store.js';
 import { readRoles, rolesWithLegacy, readRolesUsed, readRoleRequests, bindingKey, type OwnerRole } from './roles.js';
 import type { AppAiRole } from '../app/ai-roles.js';
-import { roleFit, type RoleFit } from './roles-fit.js';
+import { roleFit, type RoleFit } from './internal/roles-fit.js';
 
 export interface AppRoleView extends AppAiRole {
   /** `<app>#<name>`: the key a binding is stored under. */

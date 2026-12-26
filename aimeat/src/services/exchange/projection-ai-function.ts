@@ -3,10 +3,10 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The fifth EXCHANGE source: an owner's sold AI functions (payers buyer, `sale`
- *   { price, currency }; services/ai-functions/contract.ts). Each one projects one money listing,
+ *   { price, currency }; services/ai-functions/internal/contract.ts). Each one projects one money listing,
  *   kind `ai-function`, coordinate `aifn:{owner}/{name}` + `run`, as services/exchange/projection.ts
  *   projects the other kinds. A buyer accepts it with aimeat_exchange_accept, and each run is settled
- *   by the function itself (services/ai-functions/sale.ts) through the shared metered chokepoint.
+ *   by the function itself (services/ai-functions/internal/sale.ts) through the shared metered chokepoint.
  *
  *   SKIPPED, with the reason on the report: a function that is not shown to everyone on the node
  *   (NOT_PUBLIC: its row is private or waits for the operator's review), and one whose record is gone

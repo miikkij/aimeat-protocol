@@ -28,7 +28,7 @@ import { join, posix } from 'node:path';
 export const AI_GATEWAY = 'src/services/ai/gateway.ts';
 /** The gateway's adapters: the only modules that build provider instances, and the only importers of
  *  the raw transport besides the chokepoint, because only the gateway builds and calls them. */
-export const AI_ADAPTERS_DIR = 'src/services/ai/adapters/';
+export const AI_ADAPTERS_DIR = 'src/services/ai/internal/adapters/';
 /** The AI SDK functions that send a model call. */
 const AI_SDK_CALLS = ['generateText', 'streamText', 'generateImage', 'generateSpeech', 'transcribe', 'embed', 'embedMany', 'generateObject', 'streamObject'];
 
@@ -86,7 +86,7 @@ export function createAiSdkBoundaryCheck(context: CheckContext): { check(): void
           const target = resolvedImport(r, mod);
           if (mod === '@ai-sdk/gateway') {
             fail('llm-transport', `${r} imports @ai-sdk/gateway, Vercel's hosted gateway`,
-              'build a model instance through src/services/ai/adapters/ instead; no call from this node goes to a gateway it did not choose.');
+              'build a model instance through src/services/ai/internal/adapters/ instead; no call from this node goes to a gateway it did not choose.');
           } else if (mod === 'ai' && r !== AI_GATEWAY) {
             fail('llm-transport', `${r} imports the AI SDK outside the gateway`,
               `call ${AI_GATEWAY} (text, image, transcribeAudio) after prepareAiCall, so the call is metered and stamped.`);
@@ -101,7 +101,7 @@ export function createAiSdkBoundaryCheck(context: CheckContext): { check(): void
         for (const args of aiSdkCallArguments(src)) {
           if (/\bmodel\s*:\s*['"`]/.test(args)) {
             fail('llm-transport', `${r} passes a string model id to an AI SDK call`,
-              'pass a model INSTANCE from the adapter registry (services/ai/adapters/); a string is resolved by Vercel\'s hosted gateway.');
+              'pass a model INSTANCE from the adapter registry (services/ai/internal/adapters/); a string is resolved by Vercel\'s hosted gateway.');
           }
         }
       }

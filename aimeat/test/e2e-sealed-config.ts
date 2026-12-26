@@ -24,7 +24,7 @@
  *   2026-12-25 -- 2c stores the setting from before providers as its row, the one way left; the 3.x branch is gone.
  *   2026-12-24 -- The sealed secret's seal covers the chat agent's program, folder and provider
  *     (5c, 6c, 13d; security review, item 50.1; Jouni, 2026-12-24), so the sealed list holds those three too.
- *   2026-12-23 -- 2c: a provider with no key no longer stops a call that names none (services/ai/route-plan.ts
+ *   2026-12-23 -- 2c: a provider with no key no longer stops a call that names none (services/ai/internal/route-plan.ts
  *     v1.14.0), so the case asserts that such a call runs on the node's own provider and that a call
  *     naming the saved address is refused for the missing key. Neither sends the node's key there.
  *   2026-12-15 -- Rule 2b: the Config list is read after the refused PUT of the sealed secret, the refused

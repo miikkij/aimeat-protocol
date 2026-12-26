@@ -22,8 +22,8 @@ import type { AimeatConfig } from '../../../src/config.js';
 import { functionRecords, rowFor, upsertRow } from '../../../src/services/ai-functions/store.js';
 import { checkDefinition, type AiFunctionDefinition, type AiFunctionRecord } from '../../../src/services/ai-functions/definition.js';
 import { runAiFunction, FunctionRunError } from '../../../src/services/ai-functions/run.js';
-import { checkReferences } from '../../../src/services/ai-functions/references.js';
-import { payContextFor } from '../../../src/services/ai-functions/pay.js';
+import { checkReferences } from '../../../src/services/ai-functions/internal/references.js';
+import { payContextFor } from '../../../src/services/ai-functions/internal/pay.js';
 import { buildExtensionFnCall } from '../../../src/services/ai-functions/ext-fn.js';
 import { principalCaller } from '../../../src/services/caller-facts.js';
 

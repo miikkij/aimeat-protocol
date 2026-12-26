@@ -51,7 +51,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
-import { chatGooseRoot, defaultChatRootPath, ensureChatGooseConfig } from './chat-config.js';
+import { chatGooseRoot, defaultChatRootPath, ensureChatGooseConfig } from './internal/chat-config.js';
 
 type RootConfig = Pick<AimeatConfig, 'goosePathRoot' | 'nodeId'>;
 

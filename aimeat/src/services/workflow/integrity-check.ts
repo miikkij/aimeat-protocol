@@ -19,7 +19,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDef } from '../../models/workflow-schemas.js';
 import { getWorkflow, validateWorkflow, validatorOf, type ValidationResult } from './store.js';
-import { workflowIntegrity, type IntegrityReport, type MayRead } from './integrity-graph.js';
+import { workflowIntegrity, type IntegrityReport, type MayRead } from './internal/integrity-graph.js';
 
 /**
  * The report of the workflow `id` held under `holderGhii` (a workspace workflow's installed id under its holder),

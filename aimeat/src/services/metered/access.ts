@@ -177,7 +177,7 @@ export type MeteredOutcome =
 function surfaceOfCoordinate(coordExt: string): UsageSurface {
   if (coordExt.startsWith('apptool:')) return 'apptool';
   if (coordExt.startsWith('agentwork:')) return 'exchange';
-  // A sold AI function (services/ai-functions/sale.ts) is an exchange sale like agent work.
+  // A sold AI function (services/ai-functions/internal/sale.ts) is an exchange sale like agent work.
   if (coordExt.startsWith('aifn:')) return 'exchange';
   return 'extension';
 }

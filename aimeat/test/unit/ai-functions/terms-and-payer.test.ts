@@ -26,11 +26,11 @@ vi.mock('../../../src/services/ai/completion.js', async (original) => ({
 
 import { functionNode, defOf, sessionOf, refusalOf, type FunctionNode, NODE } from './function-node.js';
 import { runAiFunction, type RunOptions } from '../../../src/services/ai-functions/run.js';
-import { readRuns } from '../../../src/services/ai-functions/trace.js';
+import { readRuns } from '../../../src/services/ai-functions/internal/trace.js';
 import { functionDetailFor } from '../../../src/services/ai-functions/ops.js';
 import { functionRecords } from '../../../src/services/ai-functions/store.js';
 import { functionAdmits } from '../../../src/services/ai-functions/reach.js';
-import { startUpdatePlans, plansFor } from '../../../src/services/ai-functions/plan.js';
+import { startUpdatePlans, plansFor } from '../../../src/services/ai-functions/internal/plan.js';
 import { functionCoordinate } from '../../../src/services/ai-functions/coordinate.js';
 import { createEntitlement, revokeEntitlement } from '../../../src/services/metered/entitlements.js';
 import { writeEvalSet } from '../../../src/services/evals/eval-sets.js';

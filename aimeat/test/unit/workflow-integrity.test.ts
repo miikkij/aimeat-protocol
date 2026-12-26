@@ -19,18 +19,18 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { cpuMs } from '../helpers/thread-cpu.js';
-import { MATCH_MAX_PAIRS, MATCH_MAX_STATES } from '../../src/services/workflow/integrity-keys.js';
+import { MATCH_MAX_PAIRS, MATCH_MAX_STATES } from '../../src/services/workflow/internal/integrity-keys.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { WorkflowStep, Signal, ResolvedStepSignals } from '../../src/models/workflow-schemas.js';
 import { saveWorkflow, validateWorkflow } from '../../src/services/workflow/store.js';
-import { integrityFindings, keysMayMeet, KeyMatcher, type IntegrityFinding } from '../../src/services/workflow/integrity.js';
-import { unreachableSteps } from '../../src/services/workflow/integrity-reach.js';
+import { integrityFindings, keysMayMeet, KeyMatcher, type IntegrityFinding } from '../../src/services/workflow/internal/integrity.js';
+import { unreachableSteps } from '../../src/services/workflow/internal/integrity-reach.js';
 import { checkWorkflow } from '../../src/services/workflow/integrity-check.js';
-import { loopErrors } from '../../src/services/workflow/loop-validation.js';
-import { metricsFromEvents, p90, type RunEvents } from '../../src/services/workflow/health-metrics.js';
-import { collectSignalKeys } from '../../src/services/workflow/signal-keys.js';
+import { loopErrors } from '../../src/services/workflow/internal/loop-validation.js';
+import { metricsFromEvents, p90, type RunEvents } from '../../src/services/workflow/internal/health-metrics.js';
+import { collectSignalKeys } from '../../src/services/workflow/internal/signal-keys.js';
 
 const OWNER = 'alice@n1';
 const config = { nodeId: 'n1' } as AimeatConfig;

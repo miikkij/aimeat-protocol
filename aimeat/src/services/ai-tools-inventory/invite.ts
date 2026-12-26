@@ -33,7 +33,7 @@ import { serviceRecords } from '../service-records.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { PROGRAM_ID_RE, programIdOf, programNameOf } from './program-id.js';
-import { updateInventory, upsertRow, UNCHANGED } from './record.js';
+import { updateInventory, upsertRow, UNCHANGED } from './internal/record.js';
 import { readFoldedInventory } from './view.js';
 
 /** The most accounts one call invites. */

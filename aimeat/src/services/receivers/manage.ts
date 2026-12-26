@@ -71,8 +71,8 @@ import {
     ReceiverError, listReceivers, getReceiver, createReceiverRecord, updateReceiver, deleteReceiverRecord, listAllReceivers,
 } from './store.js';
 import { flushReceiverLogs, flushAllReceiverLogs, readReceiverLog, deleteReceiverLog, type ReceiverLog } from './deliveries.js';
-import { receiversModeOf } from './policy.js';
-import { applyPending, isApproved, pendingView, splitChange } from './pending-change.js';
+import { receiversModeOf } from './internal/policy.js';
+import { applyPending, isApproved, pendingView, splitChange } from './internal/pending-change.js';
 import { readWorkspaceManifest } from '../workspace/meta.js';
 import { isRowBackedSpace, type WorkspaceManifest } from '../place/meta-read.js';
 import { fencesOf } from '../fenced-space.js';

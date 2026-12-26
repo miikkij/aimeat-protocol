@@ -409,7 +409,7 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/capabilities/redaction.ts": {
+      "src/services/capabilities/internal/redaction.ts": {
         "count": 1,
         "why": "The list holds the names of input fields to blank out in the call log, and * means every field. No permission word is read here."
       },
@@ -449,7 +449,7 @@
         "count": 2,
         "why": "UNREVIEWED"
       },
-      "src/services/workflow/fresh-keys.ts": {
+      "src/services/workflow/internal/fresh-keys.ts": {
         "count": 1,
         "why": "A `*` in a memory key pattern (a step's key_glob), not a held scope: it says whether the template names one key or many. Moved here from engine-steps.ts on 2026-12-23."
       },
@@ -854,11 +854,11 @@
         "count": 1,
         "why": "The work-market bridge's task for an accepted offer; the file sends its own wake (emitDelivery)."
       },
-      "src/services/workflow/engine-inspector.ts": {
+      "src/services/workflow/internal/engine-inspector.ts": {
         "count": 1,
         "why": "The workflow engine's inspector task; the file dispatches its own webhook and wake. The engine's tasks use their own scope, so they must not fire the offer-ordered trigger createTask fires."
       },
-      "src/services/workflow/engine-steps.ts": {
+      "src/services/workflow/internal/engine-steps.ts": {
         "count": 1,
         "why": "A workflow step's dispatched task; the file dispatches its own webhook and wake. Same reason as engine-inspector.ts for not going through createTask."
       }

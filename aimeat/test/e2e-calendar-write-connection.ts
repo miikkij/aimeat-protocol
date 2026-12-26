@@ -2,7 +2,7 @@
  * @file test/e2e-calendar-write-connection.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Calendar writing as a connection of its own (services/connections/providers-calendar.ts,
+ * @description Calendar writing as a connection of its own (services/connections/internal/providers-calendar.ts,
  *   calendar-event.ts, write-history.ts), on a node this suite boots against the calendar stand-in
  *   (scripts/lib/fake-calendar.ts) served from this process. No Google or Microsoft address is called:
  *   AIMEAT_CONNECT_FAKE_BASE_URL points the four calendar providers at the stand-in, which holds the

@@ -112,7 +112,7 @@ import {
 } from '../../models/ai-provenance-schemas.js';
 import { arrivalGenRuleMarks } from './gen-rules-store.js';
 import { disclosureFor, type SurfaceContext, type DisclosureLabelPolicy } from './disclosure.js';
-import { disclosureWording } from './disclosure-served.js';
+import { disclosureWording } from './internal/disclosure-served.js';
 import { isGEAI, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { parseReceiverPrincipal } from '../receivers/contract.js';
 import { createT, LOCALES } from '../../i18n.js';

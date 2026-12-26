@@ -113,8 +113,8 @@ import { isSyntheticMedia, type AiProvenance, type AiDisclosureBlock } from '../
 import { toIetfHeader, toW3cHtml, toIptc, toEuIcon } from './provenance-adapters.js';
 import { projectForDetail, buildDisclosure, publiclyResolvable } from './provenance.js';
 import type { SurfaceContext } from './disclosure.js';
-import { servedContext, type ServedSurface } from './disclosure-served.js';
-import { authorDisclosure, traceAuthorDisclosure } from './disclosure-author.js';
+import { servedContext, type ServedSurface } from './internal/disclosure-served.js';
+import { authorDisclosure, traceAuthorDisclosure } from './internal/disclosure-author.js';
 
 export type { ServedSurface };
 import { createT, type Locale } from '../../i18n.js';
@@ -593,7 +593,7 @@ function visibleLabelMarkup(p: ServedProvenance, config: AimeatConfig, locale: L
  * `doc` is the document as the author wrote it. When its head already carries a
  * `<meta name="ai-disclosure">`, the node adds no meta and returns no `w3c`, so the document element
  * gets no attribute either: under the W3C report the first meta is the page default, and a valid
- * value on `<html>` would override it (services/ai/disclosure-author.ts).
+ * value on `<html>` would override it (services/ai/internal/disclosure-author.ts).
  */
 export function aiDisclosureParts(
   p: ServedProvenance,

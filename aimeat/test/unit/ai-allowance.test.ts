@@ -11,7 +11,7 @@
  *   2026-12-22 — The setup of "yesterday's spend" writes the record where it lives now, the account's
  *     service namespace (F-26de5f11ee). No assertion changed.
  *   v1.3.0 — 2026-11-04 — The resolveAiKey cases are removed with the function, which production had
- *     not called since 2026-09-28; which key pays is the AI planner's (services/ai/route-plan.ts), and
+ *     not called since 2026-09-28; which key pays is the AI planner's (services/ai/internal/route-plan.ts), and
  *     the node key's address rule is proven on the live path by e2e-ai-provider-stub and
  *     e2e-own-key-roads (codebase analysis 2026-11-03, item A10).
  *   v1.2.0 — 2026-10-05 — nodeKeyStanding: refuse pays nothing past the allowance; limits pays up to

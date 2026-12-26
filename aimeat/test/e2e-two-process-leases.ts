@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Two processes of one node on one database: the run-once work (services/process-lease.ts,
- *   services/ai-jobs/reclaim.ts). Process A and process B have the same node id, the same database and
+ *   services/ai-jobs/internal/reclaim.ts). Process A and process B have the same node id, the same database and
  *   different ports, as two processes behind a load balancer would. The suite checks:
  *     1. a queued AI job runs once: B restarting while A runs a job and holds one in its queue fails
  *        neither and runs neither, and B's adoption pass leaves them to A; A finishes both, and the
@@ -15,7 +15,7 @@
  *        node_restarted, as one process does after a crash (test/e2e-ai-jobs.ts case 15), and runs the
  *        queued one to done;
  *     4. A, started again, runs a job and B takes its cancel: the job ends cancelled once and A writes
- *        no answer (services/ai-jobs/run-gate.ts stillHeld; secaudit2026nov08 round 14).
+ *        no answer (services/ai-jobs/internal/run-gate.ts stillHeld; secaudit2026nov08 round 14).
  *
  *   NOTHING INSIDE THE NODES IS MOCKED. A local OpenAI-compatible stub stands in for the provider; it
  *   can hold a request open, so a job stays running for as long as a case needs.
@@ -48,7 +48,7 @@ const STUB_BASE = `http://127.0.0.1:${STUB_PORT}`;
 const NODE_ID = 'aimeat-two-process-001';
 const STUB_MODEL = 'stub/two-process-model';
 const RETRY_MS = 2000;
-// services/process-lease.ts PROCESS_LEASE_MS and services/ai-jobs/reclaim.ts ADOPT_MS, with room.
+// services/process-lease.ts PROCESS_LEASE_MS and services/ai-jobs/internal/reclaim.ts ADOPT_MS, with room.
 const TAKEOVER_BUDGET_MS = 30_000 + 15_000 + 45_000;
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));

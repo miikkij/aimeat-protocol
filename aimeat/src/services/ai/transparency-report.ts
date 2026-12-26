@@ -64,7 +64,7 @@ import { sharePublicInScope, SHARE_SCAN_LIMIT } from '../share/provenance.js';
 import { servedPageProvenanceIn } from '../served-page-provenance.js';
 import { AI_PROVENANCE_SPEC_V1, levelInvolvesModel, type AiProvenance, type AiProvenanceLevel } from '../../models/ai-provenance-schemas.js';
 import { disclosureFor, type DisclosureLabelPolicy } from './disclosure.js';
-import { servedContext } from './disclosure-served.js';
+import { servedContext } from './internal/disclosure-served.js';
 
 /** The most rows the storage listing answers at once (AiProvenanceListQuery.limit). */
 const LIST_PAGE = 500;

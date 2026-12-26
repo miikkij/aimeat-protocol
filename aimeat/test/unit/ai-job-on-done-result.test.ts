@@ -2,14 +2,14 @@
  * @file test/unit/ai-job-on-done-result.test.ts
  * @description The on_done input carries a finished job's answer as `result` up to
  *   ON_DONE_RESULT_MAX_BYTES of UTF-8 JSON, and `result_too_large: true` past it, so the action reads
- *   a larger answer with ctx.ai.result instead (services/ai-jobs/on-done.ts). The bound is counted in
+ *   a larger answer with ctx.ai.result instead (services/ai-jobs/internal/on-done.ts). The bound is counted in
  *   bytes, not characters, because the input crosses into the sandbox as JSON text.
  * @usage pnpm test -- ai-job-on-done-result
  * @version-history
  *   v1.0.0 — 2026-10-18 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { ON_DONE_RESULT_MAX_BYTES, onDoneResultFields } from '../../src/services/ai-jobs/on-done.js';
+import { ON_DONE_RESULT_MAX_BYTES, onDoneResultFields } from '../../src/services/ai-jobs/internal/on-done.js';
 
 describe('the answer in the on_done input', () => {
     it('a text answer that fits is carried as result', () => {

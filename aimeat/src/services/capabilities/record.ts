@@ -96,7 +96,7 @@ import { normalizeCapabilityCost } from '../toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
 import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from './reach.js';
 import { capabilityUnknownTo } from './capability-for.js';
-import { redactInput, redactedFieldsRefusal } from './redaction.js';
+import { redactInput, redactedFieldsRefusal } from './internal/redaction.js';
 import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
 import { isNetworkVisibility } from '../federation/network/visibility-reach.js';
 

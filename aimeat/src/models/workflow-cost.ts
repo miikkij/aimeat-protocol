@@ -5,7 +5,7 @@
  * @description The shapes of a workflow's cost guards for paid loops and fan-outs (workflow pipelines plan,
  *   landing L4b; decision 2026-12-08 "Maksullisten silmukoiden ja haarojen kulusuojat"). A paid step is an ai
  *   step, or a step whose checks have an `llm` leaf; a paid repetition is a loop block that holds one, or a
- *   fan-out (for_each) step that is one. The services that use these are services/workflow/cost-paid.ts,
+ *   fan-out (for_each) step that is one. The services that use these are services/workflow/internal/cost-paid.ts,
  *   cost-estimate.ts and cost-guards.ts.
  *
  *   - WorkflowCostConfirmation: what a definition carries when one paid step may run more than
@@ -60,7 +60,7 @@ export const ON_COST_LIMIT = ['stop', 'ask'] as const;
 /** What a loop does after a round with no progress: end and let the run go on (the default), or pause and ask. */
 export const ON_NO_PROGRESS = ['exit-loop', 'ask'] as const;
 
-/** What a run records of its cost guards (services/workflow/cost-guards.ts). */
+/** What a run records of its cost guards (services/workflow/internal/cost-guards.ts). */
 export interface WorkflowRunCostGuard {
   /** When the run's spend and holds reached 80 % of its cap and its holder was told; set once. */
   warnedAt?: string;

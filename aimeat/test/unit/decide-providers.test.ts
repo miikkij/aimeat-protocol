@@ -22,7 +22,7 @@ import {
   parseProvider, providerViolations, assertProviderReachable, providerAllowOrigins, providerEgressOrigins,
   envKeyOf, takesNoOwnerKey, providerView, BUILTIN_PROVIDERS, type DecisionProvider,
 } from '../../src/services/decide/providers.js';
-import { callSystemOne, type SystemOneFetch, type SystemOneRequest } from '../../src/services/decide/systemone-client.js';
+import { callSystemOne, type SystemOneFetch, type SystemOneRequest } from '../../src/services/decide/internal/systemone-client.js';
 import { decideAvailableFor } from '../../src/services/decide/settings.js';
 import type { Storage } from '../../src/storage/interface.js';
 

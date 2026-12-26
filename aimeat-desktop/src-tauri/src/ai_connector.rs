@@ -249,7 +249,7 @@ fn settings_of(p: Option<&serde_json::Value>) -> AiSettings {
 /// `custom` provider as GET /v1/ai/providers shows it. At the same address its other capabilities
 /// and its key setting stay; at a new address they go, because they belonged to another server.
 /// Text is on and, with a model, in the owner's pool: the node routes a call to an owner's provider
-/// only for a capability in the pool with a model (aimeat/src/services/ai/route-plan.ts inPool).
+/// only for a capability in the pool with a model (aimeat/src/services/ai/internal/route-plan.ts inPool).
 fn provider_body(existing: Option<&serde_json::Value>, base_url: &str, model: &str) -> serde_json::Value {
     let base = trimmed_url(base_url);
     let same = existing.filter(|p| {

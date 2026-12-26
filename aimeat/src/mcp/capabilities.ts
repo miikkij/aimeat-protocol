@@ -121,8 +121,8 @@ export function registerCapabilitiesTools(
     async function caller(): Promise<{ gaii: string; isOperator: boolean; aiAllowed: boolean; holds: (word: string) => boolean }> {
         const gaii = getAgentGaii();
         const session = sessionCaller ? sessionCaller() : agentSessionCaller(gaii, '', scopes, config.nodeId, storage);
-        // aiAllowed: an AI function's update plan runs its tests as this writer (services/ai-functions/plan.ts).
-        // holds: a function in its owner's name takes only the words this session holds (ai-functions/references.ts).
+        // aiAllowed: an AI function's update plan runs its tests as this writer (services/ai-functions/internal/plan.ts).
+        // holds: a function in its owner's name takes only the words this session holds (ai-functions/internal/references.ts).
         return { gaii, isOperator: (await resolveOperatorAgentName(storage, gaii, scopes)) !== null, aiAllowed: session.has('ai:use'), holds: (word: string) => session.has(word) };
     }
 

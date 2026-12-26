@@ -11,7 +11,7 @@
  *   - No permission is asked for: a new key, a file the same app or agent made with an AI call that this
  *     node watched, a record the same app wrote, a record an AI job or an AI schedule wrote.
  *   - A picture meets the account's storage size before the provider is paid, and a file that is public
- *     already is not replaced before its owner answers (services/ai/image-store.ts).
+ *     already is not replaced before its owner answers (services/ai/internal/image-store.ts).
  *   - A provenance statement the writer made itself, or one that names another app, proves nothing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-use-reach.test.ts
  * @version-history
@@ -22,7 +22,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { loadConfig } from '../../src/config.js';
-import { assertPictureMayBeStored, picturePlace, storePicture } from '../../src/services/ai/image-store.js';
+import { assertPictureMayBeStored, picturePlace, storePicture } from '../../src/services/ai/internal/image-store.js';
 import { mintProvenance } from '../../src/services/ai/provenance.js';
 import {
     aiFileReplaceRefusal, aiRecordReplaceRefusal, aiUseMissingWord, madeBySameCaller, type AiUseActor,

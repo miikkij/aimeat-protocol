@@ -15,7 +15,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { McpServerRecord, McpExposure } from '../../models/mcp-server-schemas.js';
-import { mcpClientPool } from './pool.js';
+import { mcpClientPool } from './internal/pool.js';
 import { removeMcpGrantsOfServer } from './grants.js';
 import { emitChange } from '../event-bus.js';
 

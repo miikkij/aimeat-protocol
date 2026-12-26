@@ -25,7 +25,7 @@ import { aiUnitNode, chatAnswer, jsonAnswer, onNodeKey, providerNet, type AiUnit
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { embedForOwner } from '../../src/services/ai/embed.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
-import { clearHealth } from '../../src/services/ai/health.js';
+import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { resetRegionModelsForTests } from '../../src/services/ai/openrouter-region.js';
 import { resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';
 import { NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';

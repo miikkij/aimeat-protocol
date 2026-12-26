@@ -42,7 +42,7 @@
  *   v1.6.0 — 2026-10-15 — Facebook Page, Instagram and Reddit join from ./providers-social.ts, with
  *     four optional descriptor fields they need (scopeSeparator, authorizeParams, tokenHeaders,
  *     refreshSkewMs). `read-replies` and `publish-image` join the capability vocabulary: the first is
- *     reading what people answered to a published item (services/connections/replies.ts), carried by
+ *     reading what people answered to a published item (services/connections/internal/replies.ts), carried by
  *     every provider whose replies reader can succeed; the second is Instagram's, which publishes a
  *     picture or a video and never text alone. The descriptor types moved to providers-types.ts
  *     unchanged and are re-exported here.
@@ -70,18 +70,18 @@
  */
 
 import type { AimeatConfig } from '../../config.js';
-import { googleMail, googleMailSend, microsoftMail, microsoftMailSend, fakeMail } from './providers-mail.js';
-import { microsoftFiles, microsoftFilesWrite } from './providers-files.js';
-import { googleCalendar, googleCalendarWrite, microsoftCalendar, microsoftCalendarWrite } from './providers-calendar.js';
-import { facebook, instagram, reddit } from './providers-social.js';
+import { googleMail, googleMailSend, microsoftMail, microsoftMailSend, fakeMail } from './internal/providers-mail.js';
+import { microsoftFiles, microsoftFilesWrite } from './internal/providers-files.js';
+import { googleCalendar, googleCalendarWrite, microsoftCalendar, microsoftCalendarWrite } from './internal/providers-calendar.js';
+import { facebook, instagram, reddit } from './internal/providers-social.js';
 
 // The descriptor types live in providers-types.ts since 2026-10-15; re-exported so every import
 // of them from this file keeps working.
 export type {
   OutboundProviderId, AttachField, OAuthEndpoints, ProviderResource, ProviderWriteResource, OutboundProvider,
   OutboundProviderMeta,
-} from './providers-types.js';
-import type { OutboundProvider, OutboundProviderMeta } from './providers-types.js';
+} from './internal/providers-types.js';
+import type { OutboundProvider, OutboundProviderMeta } from './internal/providers-types.js';
 
 /**
  * Mastodon. The awkward one, and the reason the store carries an `instance` column at all: the same

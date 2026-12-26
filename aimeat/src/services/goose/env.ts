@@ -18,7 +18,7 @@
  *
  *   TWO ROUTES FOR THE MODEL CALLS (Jouni, 2026-09-28, plan 07 section 6, J6).
  *   - The node route, the default: AIMEAT_GOOSE_PROVIDER_API_KEY is empty. Each person's turns run in
- *     a goose child of their own (services/chat/agent-pool.ts), and that child's OpenAI provider
+ *     a goose child of their own (services/chat/internal/agent-pool.ts), and that child's OpenAI provider
  *     points at this node's POST /v1/llm/chat/completions with that person's own chat agent token as
  *     the API key. Every model call then passes the gate: the owner's model policy (the "the node's
  *     chat" switch), their daily budget, their allowance and the usage record. The token is the only
@@ -49,7 +49,7 @@
  *   v1.0.0 — 2026-09-16 — Initial. The child had the node's whole environment.
  */
 import type { AimeatConfig } from '../../config.js';
-import { chatGooseRoot } from './chat-config.js';
+import { chatGooseRoot } from './internal/chat-config.js';
 
 /** Names every process needs, on Linux, macOS and Windows. None of them holds a credential. */
 export const GOOSE_BASE_ENV = [
@@ -112,7 +112,7 @@ export function gooseChildEnv(
     if (allowed.has(upper) || upper.startsWith('LC_') || upper.startsWith('GOOSE_')) env[name] = value;
   }
   // Always the chat's own root, so goose reads the config the node wrote for it and never a human's
-  // goose profile (services/goose/chat-config.ts). A GOOSE_PATH_ROOT the host passed is overridden.
+  // goose profile (services/goose/internal/chat-config.ts). A GOOSE_PATH_ROOT the host passed is overridden.
   for (const name of Object.keys(env)) if (name.toUpperCase() === 'GOOSE_PATH_ROOT') delete env[name];
   env.GOOSE_PATH_ROOT = chatGooseRoot(config);
 

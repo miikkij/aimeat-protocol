@@ -140,7 +140,7 @@
  *   2026-10-21 -- diagnose-a-workflow, steps 3 and 6, and set-up-content-pipeline: an `extension` fire
  *     needs `ext:invoke` and an `agent_task` fire `task:write` of the maker, and a run in flight ends
  *     `refused` with `refusal.stoppedBefore` when the principal it answers to is gone or narrowed
- *     (secaudit 2026-10, services/schedule-actor.ts, services/workflow/dispatch-authority.ts).
+ *     (secaudit 2026-10, services/schedule-actor.ts, services/workflow/internal/dispatch-authority.ts).
  *   2026-10-20 -- diagnose-a-workflow, step 3: a fire can fail for the maker rather than the work.
  *     The maker is gone, it lost the permission its kind needs (`ai:use`, `work:request`), or the
  *     file a publishing schedule names is one the maker may no longer read (secaudit 2026-10,

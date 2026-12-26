@@ -16,8 +16,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { workflowUnit, agentStep, aiStep, has, llm, until, NODE } from '../helpers/workflow-engine-unit.js';
-import { orphanChildren } from '../../src/services/workflow/engine-child.js';
-import { advanceLoops } from '../../src/services/workflow/engine-loops.js';
+import { orphanChildren } from '../../src/services/workflow/internal/engine-child.js';
+import { advanceLoops } from '../../src/services/workflow/internal/engine-loops.js';
 import { readActiveRuns, readWatchedRuns } from '../../src/services/workflow/lifecycle.js';
 import { planRetention, RETENTION } from '../../src/services/workflow/run-retention.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../src/models/workflow-schemas.js';

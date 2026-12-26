@@ -267,7 +267,7 @@ async function appendAiUsage(
     verifiedApp?: string;
     /** What the ledger cites for `costUsd` when the caller priced it: a catalogue snapshot, `estimate`. */
     priceRef?: string;
-    /** Where the call was processed (ai/call-plan.ts callRegionOf). Omitted: the ledger says ''. */
+    /** Where the call was processed (ai/internal/call-plan.ts callRegionOf). Omitted: the ledger says ''. */
     region?: string;
     /** The highest classification rank of the stored content the call was given; recordAiUsage fills it. */
     labelRank?: number | null;

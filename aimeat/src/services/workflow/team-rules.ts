@@ -24,7 +24,7 @@
 import { createHash } from 'node:crypto';
 import { stableStringify } from '../../utils/stable-json.js';
 import type { WorkflowDef, WorkflowDefInput, WorkflowStep } from '../../models/workflow-schemas.js';
-import { loopRoundLimit, loopsAround } from './loop-validation.js';
+import { loopRoundLimit, loopsAround } from './internal/loop-validation.js';
 
 export interface TeamWhere { organism: string; ws: string }
 

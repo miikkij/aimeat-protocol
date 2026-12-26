@@ -5,7 +5,7 @@
  *   resumable session and the resume query that follows an interruption, Bluesky's createRecord,
  *   LinkedIn's two-step image, X's refusals, and the metric reader behind each one.
  *
- *   WHY IT HAD NEVER BEEN TESTED. Every recipe in services/connections/publish.ts addresses its
+ *   WHY IT HAD NEVER BEEN TESTED. Every recipe in services/connections/internal/publish.ts addresses its
  *   provider with a literal — `https://www.googleapis.com/upload/youtube/v3/videos`,
  *   `https://api.linkedin.com/rest/posts`, `https://bsky.social/xrpc/...` — and the only publish a
  *   suite had ever driven was the stand-in provider's, which has a base-URL knob. So the three

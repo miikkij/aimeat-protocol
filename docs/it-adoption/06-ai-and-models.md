@@ -1,14 +1,14 @@
 # 06 AI and models
 
-> Checked against AIMEAT node 4.9.0 (commit 0bb99a14a) on 2026-12-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 724962f78) on 2026-12-26. Maintained with the code: see the README for how.
 
 This page is for the architect and the security officer who decide which AI model sources the node may use, and for the administrator who connects them. It answers: which provider types exist and what each can do, who holds the keys, how the node limits where a key and a prompt may go, what data reaches a model and when, how data is kept to a local model, how spend is limited and measured, what the node does for EU AI Act transparency, and what IT prepares for each model source.
 
-A new node has no AI provider. Without one the node stores and serves data and every AI feature answers with a refusal that names the missing setting (`aimeat/src/services/ai/unset-model.ts`).
+A new node has no AI provider. Without one the node stores and serves data and every AI feature answers with a refusal that names the missing setting (`aimeat/src/services/ai/internal/unset-model.ts`).
 
 ## Provider types
 
-A provider is a record that says where the model server is, which capabilities it serves with which model, and where the data goes (`aimeat/src/services/ai/providers.ts`). The adapter type decides how the node speaks to it (`aimeat/src/services/ai/adapters/index.ts`).
+A provider is a record that says where the model server is, which capabilities it serves with which model, and where the data goes (`aimeat/src/services/ai/providers.ts`). The adapter type decides how the node speaks to it (`aimeat/src/services/ai/internal/adapters/index.ts`).
 
 | Type | Address | Text | Image | Transcribe | Embed | Speech (TTS) | Key | Data leaves the machine |
 |---|---|---|---|---|---|---|---|---|
@@ -23,15 +23,15 @@ A provider is a record that says where the model server is, which capabilities i
 
 Sources: `aimeat/src/services/ai/types.ts` (`FIXED_BASE_URLS`), `aimeat/src/services/ai/providers.ts` (`TYPE_CAPABILITIES`). A fixed type is reached only at its official address whatever a record says; any other address is `openai-compatible`. Which model at a provider can do what comes from the model catalogue, refreshed from public sources (`AIMEAT_AI_CATALOG_REFRESH`, weekly by default, `off` available).
 
-Every request goes out through the node's own fetch guard, so a provider record cannot reach an address the egress rules refuse (`aimeat/src/services/ai/fetch.ts`, `aimeat/src/services/ai/adapters/sdk.ts`).
+Every request goes out through the node's own fetch guard, so a provider record cannot reach an address the egress rules refuse (`aimeat/src/services/ai/fetch.ts`, `aimeat/src/services/ai/internal/adapters/sdk.ts`).
 
 ### How the node authenticates to a provider
 
 | Type | Header sent | Source |
 |---|---|---|
-| `openrouter`, `openai`, `xai`, `mistral` | the vendor package's own header (`Authorization: Bearer <key>`) | `aimeat/src/services/ai/adapters/sdk.ts` |
-| `anthropic` | the Anthropic package's own header | `aimeat/src/services/ai/adapters/sdk.ts` |
-| `openai-compatible`, `local` | `Authorization: Bearer <key>` when a key is set, nothing when none is | `aimeat/src/services/ai/adapters/sdk.ts`, `aimeat/src/services/openrouter.ts` |
+| `openrouter`, `openai`, `xai`, `mistral` | the vendor package's own header (`Authorization: Bearer <key>`) | `aimeat/src/services/ai/internal/adapters/sdk.ts` |
+| `anthropic` | the Anthropic package's own header | `aimeat/src/services/ai/internal/adapters/sdk.ts` |
+| `openai-compatible`, `local` | `Authorization: Bearer <key>` when a key is set, nothing when none is | `aimeat/src/services/ai/internal/adapters/sdk.ts`, `aimeat/src/services/openrouter.ts` |
 
 A provider record has no field for a custom header, an `api-key` header, a token that refreshes, or request signing (`aimeat/src/services/ai/providers.ts`, `ProviderAuth`). That decides what works for Azure and AWS below.
 
@@ -52,7 +52,7 @@ Which key pays for a call: the person's (or agent's) own key first, then the nod
 | Setting | Default | Effect | Source |
 |---|---|---|---|
 | `AIMEAT_AI_PROVIDER_TYPES` | empty: all five fixed types allowed | which fixed vendor types the node allows (`openrouter,openai,anthropic,mistral,xai`). Set it to keep data to named vendors | `aimeat/src/services/config/schema-ai.ts` |
-| `AIMEAT_AI_PROVIDER_ALLOWLIST` | empty: any public host | the hosts a non-fixed provider address may point at before a key is sent. It applies to every `openai-compatible` and `local` address, loopback included, so list `127.0.0.1` or the internal host too when it is set. The start-up posture check warns on a public node while it is empty | `aimeat/src/services/ai/route-plan.ts`, `aimeat/src/services/ai/call-guards.ts`, `aimeat/src/config/posture.ts` |
+| `AIMEAT_AI_PROVIDER_ALLOWLIST` | empty: any public host | the hosts a non-fixed provider address may point at before a key is sent. It applies to every `openai-compatible` and `local` address, loopback included, so list `127.0.0.1` or the internal host too when it is set. The start-up posture check warns on a public node while it is empty | `aimeat/src/services/ai/internal/route-plan.ts`, `aimeat/src/services/ai/call-guards.ts`, `aimeat/src/config/posture.ts` |
 | `AIMEAT_AI_PROVIDER_EGRESS` | empty | exact origins (scheme, host, port) of the operator's own model servers on a private network. Only the node's own providers reach them; a person's provider never does | `aimeat/src/services/ai/providers.ts` |
 | `AIMEAT_ALLOW_PRIVATE_EGRESS` | `false` on a public profile | whether server-side fetches may reach loopback at all. RFC 1918, link-local and cloud metadata addresses are refused regardless, except an origin listed in an egress list | `aimeat/.env.example` |
 | `AIMEAT_AI_FIXED_BASEURL_OVERRIDES` | empty | tests only; refused on a public node | `aimeat/.env.example` |
@@ -70,17 +70,17 @@ Which key pays for a call: the person's (or agent's) own key first, then the nod
 | Node default models | the model per role when the person set none: `AIMEAT_MODEL_DEFAULT_CHAT`, `_REASONING`, `_EXECUTION`, `_VISION`, `_STT`, `_IMAGE`, `_TTS`, `_EMBED` | operator | `aimeat_admin_config_set` |
 | Daily budget and model settings | the person's daily spend limit in USD, legacy model choices and the list of apps that may use their AI, by propose-then-confirm; the per-app caps on the AI models page and `/v1/ai/settings` | the person | `aimeat_operator_ai_config` |
 
-Sources: `aimeat/src/services/ai/roles.ts`, `aimeat/src/services/ai/policy.ts`, `aimeat/src/services/ai/routing.ts`, `aimeat/src/services/ai/model-defaults.ts`, `aimeat/src/services/ai/node-model-rules.ts`. The node picks providers per call from these records (`aimeat/src/services/ai/route-plan.ts`).
+Sources: `aimeat/src/services/ai/roles.ts`, `aimeat/src/services/ai/policy.ts`, `aimeat/src/services/ai/routing.ts`, `aimeat/src/services/ai/model-defaults.ts`, `aimeat/src/services/ai/node-model-rules.ts`. The node picks providers per call from these records (`aimeat/src/services/ai/internal/route-plan.ts`).
 
 ### Which model roles a node needs
 
 | Role | Used by | When it is missing | Source |
 |---|---|---|---|
-| Text (chat, reasoning, execution) | the chat, apps (`AIMEAT.ai.complete`), agents through `/v1/llm`, classification judgement, refinery extraction | on the node's key, a call that named no model and cannot be paid for gets the free fallback model (`AIMEAT_MODEL_FREE_FALLBACK`, default `openrouter/free`), and the answer says so; set it empty, or `AIMEAT_AI_FREE_MODEL_LAST_RESORT=false`, to refuse instead | `aimeat/src/services/ai/unset-model.ts`, `aimeat/.env.example` |
+| Text (chat, reasoning, execution) | the chat, apps (`AIMEAT.ai.complete`), agents through `/v1/llm`, classification judgement, refinery extraction | on the node's key, a call that named no model and cannot be paid for gets the free fallback model (`AIMEAT_MODEL_FREE_FALLBACK`, default `openrouter/free`), and the answer says so; set it empty, or `AIMEAT_AI_FREE_MODEL_LAST_RESORT=false`, to refuse instead | `aimeat/src/services/ai/internal/unset-model.ts`, `aimeat/.env.example` |
 | Vision | reading images in a call | the node default `AIMEAT_MODEL_DEFAULT_VISION` applies when the person set none; what a call does with neither was not traced for this page | `aimeat/src/services/ai/model-defaults.ts` |
-| Transcription (STT) | the microphone, `aimeat_ai_transcribe` | refused with `NO_STT_MODEL`; a new person cannot use the microphone until a model is set | `aimeat/src/services/ai/unset-model.ts` |
-| Image | `aimeat_image_generate` | refused with `NO_IMAGE_MODEL` | `aimeat/src/services/ai/unset-model.ts` |
-| Speech (TTS) | voice answers | refused with `NO_TTS_MODEL` | `aimeat/src/services/ai/unset-model.ts` |
+| Transcription (STT) | the microphone, `aimeat_ai_transcribe` | refused with `NO_STT_MODEL`; a new person cannot use the microphone until a model is set | `aimeat/src/services/ai/internal/unset-model.ts` |
+| Image | `aimeat_image_generate` | refused with `NO_IMAGE_MODEL` | `aimeat/src/services/ai/internal/unset-model.ts` |
+| Speech (TTS) | voice answers | refused with `NO_TTS_MODEL` | `aimeat/src/services/ai/internal/unset-model.ts` |
 | Embedding | `aimeat_ai_embed`, for apps and agents that store vectors | refused with `NO_EMBED_MODEL`. The node's own memory search does not use embeddings, so search keeps working. Changing the embedding model makes stored vectors incomparable | `aimeat/src/services/ai/embed.ts`, `aimeat/src/services/config/schema-ai.ts` |
 | Decision model (System 1) | typed decisions (`aimeat_decide`), mail classification in the refinery | refused when no decision provider is usable: no hosted key (node or person) and no local decision provider | `aimeat/src/services/decide/service.ts` |
 
@@ -119,7 +119,7 @@ Each provider has a sentence that says where its data goes ("The prompt goes to 
 
 ## Data kept to a local model
 
-When classification is on, content at a level with `externalAi: refused` (every TL, EU and NATO class) goes only into a call whose model reference is `local:<model id>`. Any other model is refused with `CLASSIFIED` (`aimeat/src/services/classification/external-ai.ts`). A role can also require a local provider (`requires-local` in `aimeat/src/services/ai/route-plan.ts`). Detail: [Data classification](../data-classification.md), [05 Data protection](05-data-protection.md).
+When classification is on, content at a level with `externalAi: refused` (every TL, EU and NATO class) goes only into a call whose model reference is `local:<model id>`. Any other model is refused with `CLASSIFIED` (`aimeat/src/services/classification/external-ai.ts`). A role can also require a local provider (`requires-local` in `aimeat/src/services/ai/internal/route-plan.ts`). Detail: [Data classification](../data-classification.md), [05 Data protection](05-data-protection.md).
 
 Content of a regulated data domain (a register of processing names the domain and the organism (a shared group space), workspace or app the content is in) follows the operator's setting `AIMEAT_COMPLIANCE_REGULATED_AI_MODES`, whether classification is on or off. Entries are `domain=mode`, such as `health=local,export-controlled=block`. The default is empty, and that changes nothing for the AI: every domain is `notify`, so the content goes to an outside model as before, and each send writes a `regulated` row to the classification audit.
 
@@ -148,9 +148,9 @@ A register's own `aiMode` can only make its data stricter. A Data Wallet excepti
 | Person's usage report | `aimeat_usage_report` | | `aimeat/src/tool-catalog/definitions/agent-messaging.ts` |
 | Operator's cost report, split by whose key paid | `aimeat_admin_usage` | | `aimeat/src/tool-catalog/definitions/discovery-work-boards.ts` |
 
-Direct providers report no cost in their answer; the node prices them from the model catalogue. A call whose price is unknown is recorded at the node's own estimate and flagged as inexact; only a call to a server that needs no key is recorded as zero (`aimeat/src/services/ai/catalog/price.ts`, `settledCost`). A refresh of the catalogue holds back a price that falls to zero or by more than 90 per cent until a second refresh, at least 20 hours later, says the same; the operator's own correction (`AIMEAT_AI_PRICE_OVERRIDES`) applies at once (`aimeat/src/services/ai/catalog/price-guard.ts`). A call on a key the operator pays that was sent and then cancelled, or that ran out of time, is recorded at the node's own estimate, and its usage row's source ends in `-estimated`; a request the provider answered with an error status gets no estimate (`aimeat/src/services/ai/call-run.ts`). A call answered after its account was erased stores nothing under that account; its cost stays in the node's own total of the day (`aimeat/src/services/ai/account-watch.ts`).
+Direct providers report no cost in their answer; the node prices them from the model catalogue. A call whose price is unknown is recorded at the node's own estimate and flagged as inexact; only a call to a server that needs no key is recorded as zero (`aimeat/src/services/ai/catalog/price.ts`, `settledCost`). A refresh of the catalogue holds back a price that falls to zero or by more than 90 per cent until a second refresh, at least 20 hours later, says the same; the operator's own correction (`AIMEAT_AI_PRICE_OVERRIDES`) applies at once (`aimeat/src/services/ai/catalog/internal/price-guard.ts`). A call on a key the operator pays that was sent and then cancelled, or that ran out of time, is recorded at the node's own estimate, and its usage row's source ends in `-estimated`; a request the provider answered with an error status gets no estimate (`aimeat/src/services/ai/call-run.ts`). A call answered after its account was erased stores nothing under that account; its cost stays in the node's own total of the day (`aimeat/src/services/ai/account-watch.ts`).
 
-From 2026-12-05 each call's usage record also holds where the call was processed and the highest classification of the stored content the node gave the model. The region is `eu`, `us` or `any` for an OpenRouter address, `local` for a provider on the node's machine, and empty for every other provider, whose address names no region, and for every call made before that day (`aimeat/src/services/ai/call-plan.ts`). Text typed into a call has no label and is not counted. The privacy proof reads these records: a person sees on their Data wallet page, or asks with `aimeat_privacy_proof`, where their data is kept (the hosting as the operator's processor list names it, and the node's file stores) and which model services processed it in a period, as totals with no content, key or model id, and may have the node sign it as a public statement in a name they choose, which the node has not checked. The operator's Compliance page shows the same totals for the whole node with no account named (`aimeat/src/services/privacy-proof/facts.ts`, `aimeat/src/services/privacy-proof/proof.ts`). `eu` is OpenRouter's EU address, which processes in the EU or the EEA, the United Kingdom or Switzerland; the proof says so and never "inside the EU".
+From 2026-12-05 each call's usage record also holds where the call was processed and the highest classification of the stored content the node gave the model. The region is `eu`, `us` or `any` for an OpenRouter address, `local` for a provider on the node's machine, and empty for every other provider, whose address names no region, and for every call made before that day (`aimeat/src/services/ai/internal/call-plan.ts`). Text typed into a call has no label and is not counted. The privacy proof reads these records: a person sees on their Data wallet page, or asks with `aimeat_privacy_proof`, where their data is kept (the hosting as the operator's processor list names it, and the node's file stores) and which model services processed it in a period, as totals with no content, key or model id, and may have the node sign it as a public statement in a name they choose, which the node has not checked. The operator's Compliance page shows the same totals for the whole node with no account named (`aimeat/src/services/privacy-proof/facts.ts`, `aimeat/src/services/privacy-proof/proof.ts`). `eu` is OpenRouter's EU address, which processes in the EU or the EEA, the United Kingdom or Switzerland; the proof says so and never "inside the EU".
 
 ## Transparency and the EU AI Act
 

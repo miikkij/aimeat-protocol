@@ -207,52 +207,52 @@ import type { EmailService } from '../email.js';
 import { emitChange, onRowsAppendedEvent, offRowsAppendedEvent, isRemoteEvent, type RowsAppendedEvent } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { runAsNode } from '../../utils/gaii.js';
-import { buildEvalCtx } from './eval-context.js';
+import { buildEvalCtx } from './internal/eval-context.js';
 import type { SignalEvalCtx } from './signal-eval.js';
-import { mayAnswer } from './team-doer.js';
+import { mayAnswer } from './internal/team-doer.js';
 import { refuseHolderStart } from './team-holder.js';
 import { onStepAllowed } from './team-consent.js';
-import { journalRun } from './team-run.js';
+import { journalRun } from './internal/team-run.js';
 import { readTeamEntry } from './team-registry.js';
-import { evalSignal, keyFailure, recordProgress, evalRunSignals } from './engine-observe.js';
+import { evalSignal, keyFailure, recordProgress, evalRunSignals } from './internal/engine-observe.js';
 import { validateWorkflow, listRuns, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
 import { readRun } from './run-store.js';
-import { persistRun } from './engine-persist.js';
+import { persistRun } from './internal/engine-persist.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
-import { eventVars, coalesces } from './workflow-event.js';
+import { eventVars, coalesces } from './internal/workflow-event.js';
 import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, readWatchedRuns, reconcileActiveRun, dropEndedRun, isInFlight } from './lifecycle.js';
 import {
   fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaitingIfFree, type TriggerDeps,
-} from './engine-triggers.js';
+} from './internal/engine-triggers.js';
 import { template, resolveRunVars } from './engine-util.js';
-import { isAgentStep } from './engine-reachability.js';
-import { onStepFail, clearRunOutputs, type StepDeps } from './engine-steps.js';
-import { runPass } from './engine-pass.js';
-import { SweepRound } from './sweep-round.js';
-import { refuseUnbuiltKeys } from './start-keys.js';
-import { writeResultFailure, settleAnswer, type ResultWrite } from './engine-answer.js';
-import { setFailure, checkFailure, noteAnswer, type AnswerInfo } from './step-outcome.js';
-import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
-import { appendRunLog } from './run-log.js';
+import { isAgentStep } from './internal/engine-reachability.js';
+import { onStepFail, clearRunOutputs, type StepDeps } from './internal/engine-steps.js';
+import { runPass } from './internal/engine-pass.js';
+import { SweepRound } from './internal/sweep-round.js';
+import { refuseUnbuiltKeys } from './internal/start-keys.js';
+import { writeResultFailure, settleAnswer, type ResultWrite } from './internal/engine-answer.js';
+import { setFailure, checkFailure, noteAnswer, type AnswerInfo } from './internal/step-outcome.js';
+import { agentStepReport, agentTaskFailure } from './internal/agent-step-report.js';
+import { appendRunLog } from './internal/run-log.js';
 import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
 import { capUsd, pinCostEstimates, aiCallAnswered, callIdOf, staleCall } from './run-cost.js';
-import { answerCostCap, refuseUncappedStart, judgeHeld, tellRaised } from './cost-guards.js';
-import { repeatedStepModels } from './call-model.js';
+import { answerCostCap, refuseUncappedStart, judgeHeld, tellRaised } from './internal/cost-guards.js';
+import { repeatedStepModels } from './internal/call-model.js';
 import { refuseTriggerStart, clearRefusal } from './trigger-authority.js';
-import { runPrincipalAtStart, dispatchGate, askFirst, type DispatchGate } from './dispatch-authority.js';
-import { resumeRuns } from './engine-resume.js';
-import { sweepSteps, sweepWhatGoesOn } from './engine-sweep.js';
-import { branchesGoOn } from './join-rule.js';
-import { initLoops, answerLoopLimit, type LoopDeps } from './engine-loops.js';
-import { branchAnswered, branchTaskEnded, waitsForTasks, type FanDeps } from './engine-fanout.js';
+import { runPrincipalAtStart, dispatchGate, askFirst, type DispatchGate } from './internal/dispatch-authority.js';
+import { resumeRuns } from './internal/engine-resume.js';
+import { sweepSteps, sweepWhatGoesOn } from './internal/engine-sweep.js';
+import { branchesGoOn } from './internal/join-rule.js';
+import { initLoops, answerLoopLimit, type LoopDeps } from './internal/engine-loops.js';
+import { branchAnswered, branchTaskEnded, waitsForTasks, type FanDeps } from './internal/engine-fanout.js';
 import { RunLock } from './engine-lock.js';
 import { claimedSweep, otherProcessAlive } from '../process-lease.js';
-import { aiCallerForStart } from './ai-caller.js';
+import { aiCallerForStart } from './internal/ai-caller.js';
 import type {
   WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowRunParent,
 } from '../../models/workflow-schemas.js';
 
-export { isAgentReachable } from './engine-reachability.js';
+export { isAgentReachable } from './internal/engine-reachability.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -264,22 +264,22 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 
 // The readiness rules live in engine-readiness.ts. Imported for use here AND re-exported, because
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
-import { failDownstream } from './engine-readiness.js';
-import type { RerunReset } from './engine-rerun.js';
-import { rerunRunStep, cancelRunTree, cancelRunsOf, cancelChildRun, forgetAskedAccount, saveAlone, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
-import { startChild, settleChildren, cancelChildren } from './engine-child.js';
-import { treeAnswered, type RootRef } from './tree-ledger.js';
-import { admitPaid } from './call-bound.js';
+import { failDownstream } from './internal/engine-readiness.js';
+import type { RerunReset } from './internal/engine-rerun.js';
+import { rerunRunStep, cancelRunTree, cancelRunsOf, cancelChildRun, forgetAskedAccount, saveAlone, type RunOpsDeps, type RerunDenied } from './internal/engine-ops.js';
+import { startChild, settleChildren, cancelChildren } from './internal/engine-child.js';
+import { treeAnswered, type RootRef } from './internal/tree-ledger.js';
+import { admitPaid } from './internal/call-bound.js';
 import { sweepExpiredLogs } from './run-retention.js';
 import { readWorkflow } from './def-versions.js';
 
 /** What rerunStep answers when it did not continue the run: engine-ops.ts, where rerunStep's body moved. */
-export type { RerunDenied } from './engine-ops.js';
-export { computeReadySteps, runOutcome } from './engine-readiness.js';
+export type { RerunDenied } from './internal/engine-ops.js';
+export { computeReadySteps, runOutcome } from './internal/engine-readiness.js';
 
 // StartRunOpts and StartRunResult live in engine-types.ts (moved 2026-10-13, max-file-lines).
-import type { StartRunOpts, StartRunResult } from './engine-types.js';
-export type { StartRunOpts, StartRunResult } from './engine-types.js';
+import type { StartRunOpts, StartRunResult } from './internal/engine-types.js';
+export type { StartRunOpts, StartRunResult } from './internal/engine-types.js';
 
 export class WorkflowEngine {
   private config: AimeatConfig;
@@ -384,7 +384,7 @@ export class WorkflowEngine {
   // ── start a run ──────────────────────────────────────────────────────────────
   async startRun(ownerGhii: string, ownerName: string, workflowId: string, opts: StartRunOpts): Promise<StartRunResult> {
     // A sub-workflow step's child runs the version its step is bound to, not the stored one (engine-child.ts).
-    const pinned = opts.child ?? opts.pinned; // an AI function's workflow body runs its locked version (ai-functions/body-workflow.ts)
+    const pinned = opts.child ?? opts.pinned; // an AI function's workflow body runs its locked version (ai-functions/internal/body-workflow.ts)
     const stored = pinned ? { def: pinned.def, version: pinned.version } : await readWorkflow(this.storage, ownerGhii, workflowId);
     if (!stored) return { error: [`workflow "${workflowId}" not found`] };
     const def = stored.def;

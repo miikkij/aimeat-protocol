@@ -23,9 +23,9 @@ vi.mock('../../src/services/ai/completion.js', async importOriginal => ({
   }),
 }));
 import { workflowUnit, aiStep } from '../helpers/workflow-engine-unit.js';
-import { costGuardAtSave } from '../../src/services/workflow/cost-save.js';
-import { costViewOf, priceOfCall, ANSWER_TOKENS, NO_PRICE_NOTE, type CostView } from '../../src/services/workflow/cost-estimate.js';
-import { paidSteps, structureOf } from '../../src/services/workflow/cost-paid.js';
+import { costGuardAtSave } from '../../src/services/workflow/internal/cost-save.js';
+import { costViewOf, priceOfCall, ANSWER_TOKENS, NO_PRICE_NOTE, type CostView } from '../../src/services/workflow/internal/cost-estimate.js';
+import { paidSteps, structureOf } from '../../src/services/workflow/internal/cost-paid.js';
 import { writeCatalog } from '../../src/services/ai/catalog/store.js';
 import type { WorkflowDefInput, WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 

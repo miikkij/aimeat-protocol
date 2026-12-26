@@ -43,7 +43,7 @@ import { logger } from '../../utils/logger.js';
 import { ensureFreshCredential } from './refresh.js';
 import { findProvider } from './providers.js';
 import { readResource } from './read.js';
-import { answerWasLost, nothingWasSent, providerSaid } from './publish-answers.js';
+import { answerWasLost, nothingWasSent, providerSaid } from './internal/publish-answers.js';
 import type { ConnectContext } from './oauth.js';
 import type { ConnectionRecord } from '../../models/connection-schemas.js';
 import type { EmailAttachment } from '../email.js';

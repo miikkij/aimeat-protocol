@@ -38,10 +38,10 @@
 import type { Storage, WorkflowRunEventRow } from '../../storage/interface.js';
 import type { ContentReader } from '../classification/reader.js';
 import { readRun, readRunHead } from './run-store.js';
-import { hiddenFailureSteps, saysOnlyTheLabel, WITHHELD_CLASSIFIED } from './run-served.js';
-import { verifyLog, type LogVerdict } from './run-log-chain.js';
-import { MAX_EVENTS_PER_RUN } from './run-log.js';
-import { WITHHELD_NOT_AS_OWNER } from './run-redaction.js';
+import { hiddenFailureSteps, saysOnlyTheLabel, WITHHELD_CLASSIFIED } from './internal/run-served.js';
+import { verifyLog, type LogVerdict } from './internal/run-log-chain.js';
+import { MAX_EVENTS_PER_RUN } from './internal/run-log.js';
+import { WITHHELD_NOT_AS_OWNER } from './internal/run-redaction.js';
 
 export const RUN_LOG_PAGE_DEFAULT = 200;
 export const RUN_LOG_PAGE_MAX = 1000;

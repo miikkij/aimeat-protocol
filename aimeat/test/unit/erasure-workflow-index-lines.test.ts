@@ -13,10 +13,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
 import { readActiveRuns, readEventTriggers, syncWorkflowTriggers } from '../../src/services/workflow/lifecycle.js';
-import { readWaitingEvents } from '../../src/services/workflow/engine-coalesce.js';
+import { readWaitingEvents } from '../../src/services/workflow/internal/engine-coalesce.js';
 import { getWorkflow, saveWorkflow } from '../../src/services/workflow/store.js';
 import { listStoredRuns, readRun, saveRun } from '../../src/services/workflow/run-store.js';
-import { workflowEvent } from '../../src/services/workflow/workflow-event.js';
+import { workflowEvent } from '../../src/services/workflow/internal/workflow-event.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';

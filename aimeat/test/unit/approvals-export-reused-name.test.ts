@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { collectApprovalRows } from '../../src/services/approvals-export/sources.js';
 import { setTeamEntry } from '../../src/services/workflow/team-registry.js';
-import { appendRunLog } from '../../src/services/workflow/run-log.js';
+import { appendRunLog } from '../../src/services/workflow/internal/run-log.js';
 import { saveRun } from '../../src/services/workflow/run-store.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { workflowUnit } from '../helpers/workflow-engine-unit.js';

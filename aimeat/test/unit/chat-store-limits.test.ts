@@ -16,7 +16,7 @@ import {
     accountChatToolCopy, appendTurn, archiveOverflow, createThread, deleteThread, erasedChatNote, listThreads, readThread, setGooseSession,
     type ChatThread,
 } from '../../src/services/chat/threads.js';
-import { readAttachments } from '../../src/services/chat/attachments.js';
+import { readAttachments } from '../../src/services/chat/internal/attachments.js';
 import { systemReader } from '../../src/services/classification/reader.js';
 
 const NODE = 'node-test';

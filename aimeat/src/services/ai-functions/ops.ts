@@ -41,12 +41,12 @@ import { createFunctionRecord, FunctionRecordRefusal, loadFunctionForRow, publis
 import { isCapabilityOwnersSide } from '../capabilities/reach.js';
 import { logger } from '../../utils/logger.js';
 import { accountsNow, type AccountsNow } from '../account/late-write.js';
-import { checkReferences, dependentsOf } from './references.js';
-import { plansFor, removePlansNaming, startUpdatePlans } from './plan.js';
-import { removeQuotaOf } from './quota.js';
-import { payerOf } from './contract.js';
-import { functionFindings, sharingRefusal, versionRefusal } from './compliance.js';
-import { findingFacts, placesOf, readRuns, removeRunsOf } from './trace.js';
+import { checkReferences, dependentsOf } from './internal/references.js';
+import { plansFor, removePlansNaming, startUpdatePlans } from './internal/plan.js';
+import { removeQuotaOf } from './internal/quota.js';
+import { payerOf } from './internal/contract.js';
+import { functionFindings, sharingRefusal, versionRefusal } from './internal/compliance.js';
+import { findingFacts, placesOf, readRuns, removeRunsOf } from './internal/trace.js';
 import { promptTextOf } from './run.js';
 import { withDefaults } from './definition.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -222,7 +222,7 @@ export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: 
   await deps.storage.deleteCapability(cap.id);
   // A removed sold function leaves no listing a buyer could still accept, and its contracts end with it.
   if (parsed && wasSold) {
-    const { endSoldContracts } = await import('./sale.js');
+    const { endSoldContracts } = await import('./internal/sale.js');
     await endSoldContracts(deps.storage, cap.ownerGhii, parsed.ownerName, parsed.name);
     await relist(deps, cap.ownerGhii, parsed.name);
   }
@@ -245,7 +245,7 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
   // exported and run elsewhere. The owner's side sees everything. At Closed the model, the calls and
   // who it is shared with stay the owner's; the floor (section 13) shows to everyone who sees the card.
   const level = def?.openness.level ?? 'open';
-  const forBuyers = !!def?.sale && !ownersSide && level !== 'closed' && !(reader && await (await import('./sale.js')).holdsContract(storage, reader, localAccountOf(rec.ownerGhii) ?? rec.ownerGhii, rec.name));
+  const forBuyers = !!def?.sale && !ownersSide && level !== 'closed' && !(reader && await (await import('./internal/sale.js')).holdsContract(storage, reader, localAccountOf(rec.ownerGhii) ?? rec.ownerGhii, rec.name));
   const showsPrompt = ownersSide || (level !== 'closed' && !forBuyers);
   const closedToReader = !ownersSide && level === 'closed';
   const prompt = def && (ownersSide || level === 'open') ? promptTextOf(def) : null;

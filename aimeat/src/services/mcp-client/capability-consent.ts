@@ -48,7 +48,7 @@ import type { McpServerRecord } from '../../models/mcp-server-schemas.js';
 import type { McpCapabilityUseApproval } from '../../config/types-agent-access.js';
 import { localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
-import { CAPABILITY_USE_APPROVAL_PATH, CAPABILITY_USE_APPROVAL_LABEL } from './capability-use-setting.js';
+import { CAPABILITY_USE_APPROVAL_PATH, CAPABILITY_USE_APPROVAL_LABEL } from './internal/capability-use-setting.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';

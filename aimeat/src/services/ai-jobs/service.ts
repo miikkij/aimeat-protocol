@@ -145,36 +145,36 @@ import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { BudgetHeldError, inBudgetTurn, WORK_ENDED } from '../ai/budget-hold.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { assembleJobPrompt } from './prompt.js';
+import { assembleJobPrompt } from './internal/prompt.js';
 import { jobReader, jobReadViewer, starterMayInvokeExtensions, onDoneScopeRefusal } from './starter.js';
-import { isJobAnswer, writeJobResult } from './write-result.js';
-import { resultWriteRefusal } from './result-precheck.js';
-import { StartPlaces } from './start-places.js';
-import { assertCountRoom, assertPromptRoom, promptMemory } from './queue-room.js';
+import { isJobAnswer, writeJobResult } from './internal/write-result.js';
+import { resultWriteRefusal } from './internal/result-precheck.js';
+import { StartPlaces } from './internal/start-places.js';
+import { assertCountRoom, assertPromptRoom, promptMemory } from './internal/queue-room.js';
 import { warningsNote } from '../classification/reader.js';
 import { withAiContentRank, aiContentRank } from '../classification/ai-use-rank.js';
 import { presentMemory } from '../classification/present-memory.js';
-import { fireOnDone } from './on-done.js';
+import { fireOnDone } from './internal/on-done.js';
 import { aiOpOf } from './op.js';
-import { assertCallbackAllowed, assertKeysInReach, assertOpFields, assertResultKey } from './start-checks.js';
-import { runJobOp, assertAudioInReach, type JobOpOutcome } from './run-op.js';
+import { assertCallbackAllowed, assertKeysInReach, assertOpFields, assertResultKey } from './internal/start-checks.js';
+import { runJobOp, assertAudioInReach, type JobOpOutcome } from './internal/run-op.js';
 import { functionJobPrincipal, startFunctionJob } from '../ai-functions/job.js';
 import { FunctionRunError } from '../ai-functions/run.js';
-import { fileJobPictureRequest } from './picture-request.js';
+import { fileJobPictureRequest } from './internal/picture-request.js';
 import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
 import { emitAiJobFinished } from './finished-listeners.js';
 import { namespacedName } from '../component/address.js';
-import { markStopped } from './restart.js';
-import { reclaimJobs, ADOPT_MS, type ReclaimDeps } from './reclaim.js';
-import { runGate, stillHeld, waitForAccount, waitingForBudget, ACCOUNT_RECHECK_MS } from './run-gate.js';
+import { markStopped } from './internal/restart.js';
+import { reclaimJobs, ADOPT_MS, type ReclaimDeps } from './internal/reclaim.js';
+import { runGate, stillHeld, waitForAccount, waitingForBudget, ACCOUNT_RECHECK_MS } from './internal/run-gate.js';
 import { processLeaseReady, thisProcess } from '../process-lease.js';
 import { provideNodeService } from '../node/context.js';
 import { emitAiJobCancel, onAiJobCancelEvent, isRemoteEvent, type AiJobCancelEvent } from '../event-bus.js';
 import {
     readJob, writeJob, deleteJob, foldInTurn, findInLogs, listLiveJobs, listLogged, pruneLogs,
     addToActiveIndex, removeFromActiveIndex,
-} from './store.js';
-import { dropIndexedJobs, startedAfter } from './account-end.js';
+} from './internal/store.js';
+import { dropIndexedJobs, startedAfter } from './internal/account-end.js';
 import {
     AiJobError,
     type AiJobRecord, type AiJobState, type AiJobLogEntry, type AiJobClassificationWarnings,

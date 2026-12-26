@@ -82,7 +82,7 @@ export interface RunChain {
   /** An update plan's test: these versions run whatever any lock says. */
   override?: Record<string, string>;
   /** Has the work the first function was called for ended (a workflow step, a job, a schedule)? A step of
-   *  a workflow body that waits for the daily budget asks it (workflow/step-work.ts). In this process only. */
+   *  a workflow body that waits for the daily budget asks it (workflow/internal/step-work.ts). In this process only. */
   ended?: () => Promise<boolean>;
 }
 

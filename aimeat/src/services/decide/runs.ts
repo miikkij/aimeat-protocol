@@ -109,7 +109,7 @@ import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { ownerScopeView, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { assertRunFits, decideRunKey, pruneRuns, RUN_PREFIX, saveEvery, saveRun, type DecideRun, type RunItem } from './run-store.js';
-import { runCallerNow } from './run-starter.js';
+import { runCallerNow } from './internal/run-starter.js';
 import { readsEverything, runViewerOf, viewerSees, type RunViewer } from './viewer.js';
 
 // What a run is and who may see it: the routes, the MCP tools and the tests ask for both here.

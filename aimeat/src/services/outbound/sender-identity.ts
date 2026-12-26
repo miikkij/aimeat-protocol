@@ -36,7 +36,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
-import { safeHttpsUrl } from './campaign-markup.js';
+import { safeHttpsUrl } from './internal/campaign-markup.js';
 
 export type FooterLocale = 'fi' | 'en' | 'es';
 export const FOOTER_LOCALES: FooterLocale[] = ['fi', 'en', 'es'];

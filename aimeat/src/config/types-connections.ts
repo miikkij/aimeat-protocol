@@ -74,7 +74,7 @@ export interface ConnectionsConfig {
   /**
    * Which calendar services the node's OWN Microsoft app offers: `microsoft-calendar` (reading) and
    * `microsoft-calendar-write` (adding events), out of MICROSOFT_CALENDAR_SERVICES
-   * (services/connections/providers-calendar.ts). Unset or empty offers neither: the mail and files
+   * (services/connections/internal/providers-calendar.ts). Unset or empty offers neither: the mail and files
    * pairs came on with the client credentials, and a calendar is a new permission the app asks people
    * for, so the operator names it. A service left out still works with a person's own Entra app.
    */

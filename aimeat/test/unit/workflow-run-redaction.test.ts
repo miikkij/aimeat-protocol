@@ -2,14 +2,14 @@
  * @file test/unit/workflow-run-redaction.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A run as the run doors serve it (services/workflow/run-redaction.ts): an observation
+ * @description A run as the run doors serve it (services/workflow/internal/run-redaction.ts): an observation
  *   of a credential record shows what the memory doors show of that record, however deep in the
  *   signal tree it sits, and everything else is served as it was recorded.
  * @version-history
  *   v1.0.0 — 2026-09-24 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { shownRun } from '../../src/services/workflow/run-redaction.js';
+import { shownRun } from '../../src/services/workflow/internal/run-redaction.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 
 const run = (outputObserved: unknown, inputObserved?: unknown) => ({

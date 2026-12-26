@@ -31,10 +31,10 @@ vi.mock('../../../src/services/extension/invoke.js', async (original) => ({
 
 import { functionNode, defOf, sessionOf, refusalOf, type FunctionNode, NODE } from './function-node.js';
 import { runAiFunction, type RunOptions } from '../../../src/services/ai-functions/run.js';
-import { readRuns, recordRun } from '../../../src/services/ai-functions/trace.js';
+import { readRuns, recordRun } from '../../../src/services/ai-functions/internal/trace.js';
 import { functionRegisterRows } from '../../../src/services/ai-functions/register-feed.js';
 import { invokeCapability } from '../../../src/services/capabilities/invoke.js';
-import { pastRuns } from '../../../src/services/workflow/cost-save.js';
+import { pastRuns } from '../../../src/services/workflow/internal/cost-save.js';
 import { readList } from '../../../src/services/open-items.js';
 import { NOTIF_PREFIX } from '../../../src/services/notify.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';

@@ -254,7 +254,7 @@ function toViolations(errors: ValidateFunction['errors']): SchemaViolation[] {
  * violation (path first, then what is wrong and the name it is about), and `violations` with the path,
  * rule and params beside each message, which is what the single-write door has always returned.
  * If the schema itself is invalid, ok:false with the compile error (a bad schema must not pass).
- * Used by the workflow `json_schema` signal leaf — see services/workflow/eval-context.ts.
+ * Used by the workflow `json_schema` signal leaf — see services/workflow/internal/eval-context.ts.
  */
 export function validateValueAgainstSchema(
   value: unknown, schema: Record<string, unknown>,

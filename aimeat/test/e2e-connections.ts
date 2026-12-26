@@ -761,7 +761,7 @@ async function main(): Promise<void> {
       // literals, so the full browser round for an instance-scoped provider is proven in phase 4
       // against a real Mastodon; what is proven HERE is the registration + convergence over a real
       // network call.
-      const { registerAtInstance } = await import('../src/services/connections/instance.js');
+      const { registerAtInstance } = await import('../src/services/connections/internal/instance.js');
       const { SqliteStorage } = await import('../src/storage/providers/sqlite/index.js');
       const storage = new SqliteStorage(':memory:');
       const key = Buffer.from('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', 'hex');
@@ -791,7 +791,7 @@ async function main(): Promise<void> {
       // the file is uploaded and the user believes it worked. Checked against the registry with
       // every provider configured, so it does not depend on which keys this machine happens to have.
       const { buildOutboundProviders } = await import('../src/services/connections/providers.js');
-      const { RECIPES_FOR_TEST } = await import('../src/services/connections/publish.js');
+      const { RECIPES_FOR_TEST } = await import('../src/services/connections/internal/publish.js');
       const all = buildOutboundProviders({
         connectionsEnabled: true,
         connectGoogleClientId: 'x', connectGoogleClientSecret: 'x',

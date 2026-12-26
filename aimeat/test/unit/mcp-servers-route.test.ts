@@ -32,7 +32,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { mcpServersRouter } from '../../src/routes/mcp-servers.js';
-import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
+import { mcpClientPool } from '../../src/services/mcp-client/internal/pool.js';
 import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

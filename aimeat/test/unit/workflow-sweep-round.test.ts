@@ -32,8 +32,8 @@ import { notify } from '../../src/services/notify.js';
 import { workflowUnit, agentStep, aiStep, has, llm, until, pause, NODE } from '../helpers/workflow-engine-unit.js';
 import { preflightWorkflow } from '../../src/services/workflow/preflight.js';
 import { saveRun } from '../../src/services/workflow/run-store.js';
-import { workflowEvent } from '../../src/services/workflow/workflow-event.js';
-import { holdEvent, readWaitingEvents } from '../../src/services/workflow/engine-coalesce.js';
+import { workflowEvent } from '../../src/services/workflow/internal/workflow-event.js';
+import { holdEvent, readWaitingEvents } from '../../src/services/workflow/internal/engine-coalesce.js';
 
 beforeEach(() => { away.on = false; model.calls.length = 0; model.slow = ''; vi.mocked(notify).mockClear(); });
 afterEach(() => { vi.useRealTimers(); });

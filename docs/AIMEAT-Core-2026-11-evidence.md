@@ -226,7 +226,7 @@ Status words: **met** · **met (4.0.0)** (met from the release the requirement i
 | PACE-13 | met | No conversion path found | |
 | PACE-14 | met | `requireScope('ai:use')` in 14 places | |
 | PACE-15 | met | `aimeat/src/services/ai/call-guards.ts` (`assertWithinBudget`); `aimeat/src/services/ai/daily-budget.ts` (`DEFAULT_DAILY_BUDGET_USD`); `aimeat/src/services/ai/completion.ts` (`planAiCall`) | |
-| PACE-16 | met | `aimeat/src/services/ai/call-guards.ts:47-56,75-92`; `aimeat/src/services/ai/route-plan.ts:369` | |
+| PACE-16 | met | `aimeat/src/services/ai/call-guards.ts:47-56,75-92`; `aimeat/src/services/ai/internal/route-plan.ts:369` | |
 | PACE-17 | n/a | A rule about profile claims | |
 | PACE-18 | met | `aimeat/src/models/offer-schemas.ts:175-190` | |
 | PACE-19 | met | `aimeat/src/routes/commerce.ts` (the `POST /v1/commerce/checkout-sessions` route); `PaymentHandler` with collect, payout, refund `aimeat/src/commerce/types.ts` | |

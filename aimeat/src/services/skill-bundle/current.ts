@@ -17,11 +17,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { generateBundle } from './generator.js';
-import { HermesAdapter } from './hermes-adapter.js';
-import { GenericAdapter } from './generic-adapter.js';
+import { generateBundle } from './internal/generator.js';
+import { HermesAdapter } from './internal/hermes-adapter.js';
+import { GenericAdapter } from './internal/generic-adapter.js';
 import { agentRuleLayers } from '../agent/directive-rules.js';
-import type { RuntimeAdapter, BundleContext, BundleContent } from './types.js';
+import type { RuntimeAdapter, BundleContext, BundleContent } from './internal/types.js';
 
 export const ADAPTERS: Record<string, RuntimeAdapter> = {
   hermes: new HermesAdapter(),

@@ -119,8 +119,8 @@
  */
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
 import { stableStringify } from '../../utils/stable-json.js';
-import { paidSteps, paidRepetitions, repeated } from './cost-paid.js';
-import { closeOpenSteps } from './join-rule.js';
+import { paidSteps, paidRepetitions, repeated } from './internal/cost-paid.js';
+import { closeOpenSteps } from './internal/join-rule.js';
 
 /** How many of the workflow's latest finished runs an ai step's estimate is read from. */
 export const COST_HISTORY_RUNS = 10;

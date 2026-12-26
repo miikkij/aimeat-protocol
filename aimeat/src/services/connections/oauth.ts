@@ -75,11 +75,11 @@ import { AccountGoneError, accountsNow, type AccountsNow } from '../account/late
 const OAUTH_ANSWER_MAX_BYTES = 256 * 1024;
 import { sealCredential, openCredential } from './credential.js';
 import { roundBindingHeld, roundApprovalUrl, sealRoundSecret, openRoundSecret, type RoundBindCookie, type RoundCookies } from '../oauth/round-secrets.js';
-import { normalizeInstance, registerAtInstance, type InstanceClient } from './instance.js';
+import { normalizeInstance, registerAtInstance, type InstanceClient } from './internal/instance.js';
 import { findProvider, type OutboundProvider, tokenRequest } from './providers.js';
-import { finishSocialToken, SOCIAL_FINISH_PROVIDERS } from './social-finish.js';
+import { finishSocialToken, SOCIAL_FINISH_PROVIDERS } from './internal/social-finish.js';
 import { announceConnectionChange } from './live.js';
-import { CONNECT_CALLBACK_PATH, callbackAt, issuerIsNot, issuerTagOf } from './issuer.js';
+import { CONNECT_CALLBACK_PATH, callbackAt, issuerIsNot, issuerTagOf } from './internal/issuer.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConnectionMode, ConnectionRecord } from '../../models/connection-schemas.js';
@@ -613,7 +613,7 @@ export async function completeAuthorization(
       : provider.scopes;
 
   // Facebook, Instagram and Reddit turn the exchanged token into the publishing credential and learn
-  // the account in one step (services/connections/social-finish.ts); every other provider's token
+  // the account in one step (services/connections/internal/social-finish.ts); every other provider's token
   // already is the credential and only the identity is asked.
   let identity: AccountIdentity | { error: string };
   let extra: Record<string, string> | undefined;

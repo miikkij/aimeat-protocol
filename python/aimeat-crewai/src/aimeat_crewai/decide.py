@@ -504,7 +504,7 @@ class Decision:
 
 # ── the rule's own arithmetic, ported so a gate can be read offline ────────────────────────────
 #
-# This mirrors aimeat/src/services/decide/rule-validate.ts exactly. It is here so the gate can
+# This mirrors aimeat/src/services/decide/internal/rule-validate.ts exactly. It is here so the gate can
 # explain an outcome, and so direct mode has the same arithmetic as the node -- NOT so a caller can
 # re-judge what the node already judged. In node mode the node's `outcome` is the one that counts.
 

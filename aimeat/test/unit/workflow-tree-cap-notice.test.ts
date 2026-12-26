@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who is told when a run stops because a sub-workflow run of it stopped at the tree's
- *   spending limit (services/workflow/engine-child.ts settleChildren). The child's own stop tells the
+ *   spending limit (services/workflow/internal/engine-child.ts settleChildren). The child's own stop tells the
  *   child's holder. When another account holds the parent run, that account is told of its own run.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-tree-cap-notice.test.ts
  * @version-history
@@ -11,7 +11,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
-import { settleChildren } from '../../src/services/workflow/engine-child.js';
+import { settleChildren } from '../../src/services/workflow/internal/engine-child.js';
 import { saveRun } from '../../src/services/workflow/run-store.js';
 import { workflowUnit } from '../helpers/workflow-engine-unit.js';
 

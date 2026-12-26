@@ -119,7 +119,7 @@ export interface VisibilityConfig extends ContentDefaultsConfig {
   /** The longest an opening lasts before it closes itself, in days (default 90). */
   appInternetOpeningMaxDays: number;
   /**
-   * Who may make a receiver (services/receivers/policy.ts): 'off' (nobody, and every receiver answers
+   * Who may make a receiver (services/receivers/internal/policy.ts): 'off' (nobody, and every receiver answers
    * 503), 'operator' (a new receiver waits for an operator) or 'self' (the owner decides). 'auto', the
    * default, follows the node's content access as it is now: a node with signed-in content access asks
    * the operator, any other node lets the owner decide.

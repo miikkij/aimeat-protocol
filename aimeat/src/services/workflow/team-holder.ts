@@ -37,7 +37,7 @@ import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { readWorkflow } from './def-versions.js';
 import { listStoredRuns } from './run-store.js';
 import { loc } from './engine-util.js';
-import { memberReadsWorkspace, roleHolders, teamLink } from './team-groups.js';
+import { memberReadsWorkspace, roleHolders, teamLink } from './internal/team-groups.js';
 import { listOrganismEntries, markTeamStopped, readTeamEntry, type TeamEntry } from './team-registry.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

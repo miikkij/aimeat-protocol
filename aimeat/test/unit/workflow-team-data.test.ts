@@ -2,7 +2,7 @@
  * @file test/unit/workflow-team-data.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a workspace workflow's checks read (services/workflow/team-data.ts): a record of
+ * @description What a workspace workflow's checks read (services/workflow/internal/team-data.ts): a record of
  *   the workspace, whichever member holds it, by its name without the copy suffix; the published copy
  *   before a record from before versions, and that before the draft; one record per name in a glob;
  *   and nothing outside the workspace.
@@ -16,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { WorkflowRun, WorkflowScope } from '../../src/models/workflow-schemas.js';
-import { resolveTeamKey, buildTeamEvalCtx } from '../../src/services/workflow/team-data.js';
+import { resolveTeamKey, buildTeamEvalCtx } from '../../src/services/workflow/internal/team-data.js';
 
 const NODE = 'node-test';
 const scope: WorkflowScope = { organism: 'org-1', ws: 'ws-1', id: 'lasku', version: 1, publishedBy: `alice@${NODE}` };

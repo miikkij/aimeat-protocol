@@ -57,13 +57,13 @@ export interface McpProxyConfig {
 
   /**
    * Whether the usage row of a proxied call carries a keyed digest of the arguments and of the answer
-   * (services/mcp-client/call-digest.ts). On by default: `!== 'false'`.
+   * (services/mcp-client/internal/call-digest.ts). On by default: `!== 'false'`.
    */
   mcpRemoteDigests: boolean;
 
   /**
    * Whether only the servers in the operator's node registry may be attached and called
-   * (services/mcp-client/registry-only.ts). Off by default: `=== 'true'`.
+   * (services/mcp-client/internal/registry-only.ts). Off by default: `=== 'true'`.
    */
   mcpRemoteRegistryOnly: boolean;
 }

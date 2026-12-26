@@ -18,9 +18,9 @@
  *   services/workflow/store.ts (save validation of on_timeout and default_option),
  *   services/workflow/engine-human.ts (the default timeout, sweepHumanStep, applying an answer and
  *   the provenance rule), services/workflow/lifecycle.ts pendingHumanInputs (the shared walk),
- *   services/workflow/engine-steps.ts askHumanInput (who is told), mcp/workflows.ts and
- *   routes/workflows.ts (the tools and the answer route, byIsHuman), services/workflow/engine-readiness.ts
- *   (`when` and `not-taken`), and for a workspace workflow services/workflow/team-doer.ts (askees, the
+ *   services/workflow/internal/engine-steps.ts askHumanInput (who is told), mcp/workflows.ts and
+ *   routes/workflows.ts (the tools and the answer route, byIsHuman), services/workflow/internal/engine-readiness.ts
+ *   (`when` and `not-taken`), and for a workspace workflow services/workflow/internal/team-doer.ts (askees, the
  *   waiting-doer reasons, mayAnswer), team-rules.ts (what the save refuses) and team-run.ts (the run row).
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
@@ -28,7 +28,7 @@
  *   2026-12-23 — The waiting reasons not-reader and holder-left, human.notAsked, and the draft a publish names (security
  *     review portion 40).
  *   2026-12-23 — reviews_key marks only the content the question was asked about, and the person is told when it
- *     changed (services/workflow/review-ask.ts; security review portion 39, F-a9a850d003).
+ *     changed (services/workflow/internal/review-ask.ts; security review portion 39, F-a9a850d003).
  *   2026-12-09 — A question inside a sub-workflow belongs to the child run and is answered under its ids (landing L5).
  *   2026-12-08 — Section 7: the question at a run's spending limit (raise for this run, or stop) and a loop's
  *     no-progress question (continue, stop), asked only when the definition says `ask`; by default the run stops at
@@ -46,7 +46,7 @@
  *     row), and section 4 names a question's `waiting-doer` reasons.
  *   2026-10-21 — Section 4: a run is asked about its principal before every step, the one after an
  *     answer included, and ends `refused` with `refusal.stoppedBefore` when that principal is gone or
- *     narrowed (secaudit 2026-10, v64, services/workflow/dispatch-authority.ts).
+ *     narrowed (secaudit 2026-10, v64, services/workflow/internal/dispatch-authority.ts).
  *   v1.0.0 — 2026-10-12 — Initial (docs audit phase 5a).
  */
 /** The shape of a BuiltinSkill, named here rather than imported so this file closes no import cycle

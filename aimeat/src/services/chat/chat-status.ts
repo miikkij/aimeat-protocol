@@ -52,7 +52,7 @@ import { regionChoiceFor, regionModelIds, regionModeOf, regionSettingsOf, type O
 import { queryModels, MAX_MODEL_ROWS } from '../ai/catalog/query.js';
 import { nodeOpenRouterKey } from '../ai/node-openrouter-key.js';
 import { parseModelRef } from '../ai/policy.js';
-import { chatAgentHealth } from './agent-health.js';
+import { chatAgentHealth } from './internal/agent-health.js';
 import { logger } from '../../utils/logger.js';
 
 export type ChatAiState = 'ready' | 'no_agent' | 'agent_down' | 'no_ai';

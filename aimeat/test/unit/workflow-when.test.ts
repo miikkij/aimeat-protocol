@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeReadySteps, runOutcome, pruneNotTaken, TERMINAL_STEP_STATES } from '../../src/services/workflow/engine-readiness.js';
+import { computeReadySteps, runOutcome, pruneNotTaken, TERMINAL_STEP_STATES } from '../../src/services/workflow/internal/engine-readiness.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep } from '../../src/models/workflow-schemas.js';
 
 // A step whose `when` did not hold is "not-taken": terminal, never a failure. These cases hold the

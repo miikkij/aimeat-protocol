@@ -24,7 +24,7 @@ import { checkDefinition, type AiFunctionDefinition, type AiFunctionRecord } fro
 import { reachableFunction } from '../../../src/services/ai-functions/job.js';
 import { FunctionRunError } from '../../../src/services/ai-functions/run.js';
 import { deleteFunctionCapability } from '../../../src/services/ai-functions/ops.js';
-import { takeQuotaTurn } from '../../../src/services/ai-functions/quota.js';
+import { takeQuotaTurn } from '../../../src/services/ai-functions/internal/quota.js';
 import { serviceRecords } from '../../../src/services/service-records.js';
 import { eraseOwner } from '../../../src/services/owner/erasure.js';
 

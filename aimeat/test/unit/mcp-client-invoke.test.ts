@@ -43,7 +43,7 @@ import {
   callRemoteTool, listRemoteTools, toolCacheHash, statusForRemoteRefusal,
 } from '../../src/services/mcp-client/invoke.js';
 import { sealMcpCredential } from '../../src/services/mcp-client/credential.js';
-import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
+import { mcpClientPool } from '../../src/services/mcp-client/internal/pool.js';
 import { attachMcpServer } from '../../src/services/mcp-client/registry.js';
 import { invokeCapability } from '../../src/services/capabilities/invoke.js';
 import type { CapabilityRecord } from '../../src/storage/interface.js';

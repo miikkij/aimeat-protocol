@@ -2,7 +2,7 @@
  * @file test/unit/ai-job-run-gate.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What the AI job runner asks before it spends anything (services/ai-jobs/run-gate.ts),
+ * @description What the AI job runner asks before it spends anything (services/ai-jobs/internal/run-gate.ts),
  *   with AiJobService instances on one in-memory storage standing for processes of one node:
  *   - a deactivated account's job waits queued, says why, pays nothing, and runs after reactivation;
  *     the same after a restart that queues a stopped job again (reclaimJobs:restarts-deactivated-account-job);
@@ -21,7 +21,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
-import { claimActiveEntry, readActiveIndex } from '../../src/services/ai-jobs/store.js';
+import { claimActiveEntry, readActiveIndex } from '../../src/services/ai-jobs/internal/store.js';
 import { emitRemote } from '../../src/services/event-bus.js';
 
 /** The model call: held until released while `hold` is on, answered at once otherwise. */

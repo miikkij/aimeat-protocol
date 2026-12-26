@@ -84,7 +84,7 @@ async function extension(name: string, script: string): Promise<void> {
 
 /**
  * The caller a workflow body in the owner's name with these words starts the run as
- * (ai-functions/body-workflow.ts). Every list here holds the words a start asks for a step's check.
+ * (ai-functions/internal/body-workflow.ts). Every list here holds the words a start asks for a step's check.
  */
 const listed = (words: string[]): WorkflowCaller => ({
   roles: ['agent'], scopes: ['memory:read', 'memory:read-as-owner', ...words], principal: alice, narrowedOwner: true,

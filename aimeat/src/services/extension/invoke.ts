@@ -116,7 +116,7 @@
  *     gone. The seller's action runs in-process for the buying extension's GEAI (services/
  *     extension-purchase.ts; secaudit2026oct22, ext-purchase:buy-forwards-outer-caller-bearer).
  *   v1.2.1 -- 2026-10-22 -- ctx.ai is told who wrote the code and who calls: the writer invoking its
- *     own extension starts jobs that read what it may read (ai-jobs/ext-capability.ts attendedReadAs;
+ *     own extension starts jobs that read what it may read (ai-jobs/internal/ext-capability.ts attendedReadAs;
  *     secaudit 2026-10, v75).
  *   v1.2.0 — 2026-10-22 — ctx.files and ctx.datapackage ask the node's publish gate about the caller
  *     before a write or a publish makes something public (secaudit 2026-10, v68 and v69).

@@ -2,7 +2,7 @@
  * @file test/unit/decide-holds.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What decisions sent side by side hold of the money that is left (services/decide/call-hold.ts), and
+ * @description What decisions sent side by side hold of the money that is left (services/decide/internal/call-hold.ts), and
  *   how one key's minute is divided between the accounts that share it (pacer.ts). A decision here costs one
  *   dollar, and the provider answers when the test lets it, so the decisions are in flight together (security
  *   review portion 42).
@@ -23,7 +23,7 @@ import { aiUnitNode, gate, jsonAnswer, onNodeKey, providerNet, type AiUnitNode, 
 import { holdBudget } from '../../src/services/ai/budget-hold.js';
 import { decideForOwner, type DecideCaller, type DecideInput } from '../../src/services/decide/service.js';
 import { getDecideRun, startDecideRun, type DecideRun } from '../../src/services/decide/runs.js';
-import { resetPacer, takeSlot } from '../../src/services/decide/pacer.js';
+import { resetPacer, takeSlot } from '../../src/services/decide/internal/pacer.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 /** A thousand tokens: at 1000 USD a million, one dollar. */

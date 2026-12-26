@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The node's MCP client negotiates the revision with a Streamable HTTP server
- *   (services/mcp-client/pool.ts): 2026-07-28 with a server that serves it, the 2025 handshake with
+ *   (services/mcp-client/internal/pool.ts): 2026-07-28 with a server that serves it, the 2025 handshake with
  *   one that does not, and a reconnect reuses the era it answered instead of probing again. Two real
  *   far sides on loopback, both built from the SDK v2 server package.
  * @version-history
@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { McpServer, createMcpHandler, legacyStatelessFallback } from '@modelcontextprotocol/server';
 import { toNodeHandler, type NodeIncomingMessageLike } from '@modelcontextprotocol/node';
 import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
-import { McpClientPool } from '../../src/services/mcp-client/pool.js';
+import { McpClientPool } from '../../src/services/mcp-client/internal/pool.js';
 
 // Loopback egress is gated, and these far sides are real sockets on loopback.
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';

@@ -31,7 +31,7 @@ import { callCost } from '../../src/services/ai/catalog/price.js';
 import { modelView } from '../../src/services/ai/catalog/query.js';
 import { catalogKey, catalogMeta, catalogModel, catalogModels, catalogSnapshot, loadCatalog, writeCatalog } from '../../src/services/ai/catalog/store.js';
 import type { CatalogModel } from '../../src/services/ai/catalog/types.js';
-import { clearHealth } from '../../src/services/ai/health.js';
+import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { isModelRef } from '../../src/services/ai/policy.js';
 import { NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';
 import { putOwnerAiProvider, setOwnerProviderKey } from '../../src/services/ai/provider-store.js';

@@ -212,7 +212,7 @@ export interface MailOwnerOptions {
  * key the bell's sender settings use), within that sender's daily limit. The one path for a mail a
  * principal's words reach the owner by: the agent's own notice above, the node's delivery of a
  * scheduled task's result (task-result-delivery.ts) and a workflow's end report
- * (workflow/engine-steps.ts, sender `workflow:<id>`), so all count against the same limit. The caller
+ * (workflow/internal/engine-steps.ts, sender `workflow:<id>`), so all count against the same limit. The caller
  * has already honoured the owner's mute (notify() answered `muted`).
  */
 export async function mailOwnerFrom(

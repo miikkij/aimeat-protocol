@@ -52,7 +52,7 @@ import { logger } from '../../utils/logger.js';
 import { DEFAULT_DECIDE_LIMITS } from './limits.js';
 import { DecideError } from './errors.js';
 import { canonicalJson } from '../attestation.js';
-import { validateRule, RULE_ID_RE, type DecisionRule, type DecisionRuleInput, type RuleProblem } from './rule-validate.js';
+import { validateRule, RULE_ID_RE, type DecisionRule, type DecisionRuleInput, type RuleProblem } from './internal/rule-validate.js';
 import { getProvider, providerViolations } from './providers.js';
 
 export const RULE_PREFIX = 'decide.rules.';

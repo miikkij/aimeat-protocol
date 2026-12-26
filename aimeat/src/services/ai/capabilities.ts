@@ -49,7 +49,7 @@ import type { AiCapability, AiOp } from './types.js';
 import { TYPE_CAPABILITIES, typeAllowed, type AiProvider } from './providers.js';
 import { providersForOwner } from './provider-store.js';
 import { catalogMeta, catalogModel } from './catalog/store.js';
-import { imagePromptLimitFor } from './catalog/image-prompt-limits.js';
+import { imagePromptLimitFor } from './catalog/internal/image-prompt-limits.js';
 import { readOwnerAiPolicy, appAiMetaOf } from './policy-store.js';
 import type { CallerClass } from './policy.js';
 import { readRoles, rolesWithLegacy, bindingKey } from './roles.js';
@@ -59,7 +59,7 @@ import type { Locale } from '../../i18n.js';
 import {
   reasonOf, agentFixFor, personFixFor, personLocale, aiSettingsUrl, type CapabilityReason, type RequestLanguage,
 } from './ai-fix-words.js';
-import { mainAiOf, powerOf, appNeedsOf } from './ai-status.js';
+import { mainAiOf, powerOf, appNeedsOf } from './internal/ai-status.js';
 
 export const CAPABILITY_ORDER: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];
 

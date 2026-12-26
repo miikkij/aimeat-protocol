@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Whether one answer meets one eval case's expectations: the words the node reads
  *   itself, and the caller's verdict for a `judge` expectation. Moved out of eval-run.ts unchanged
- *   (pure extraction), so an AI function's update plan (ai-functions/plan.ts) grades an answer
+ *   (pure extraction), so an AI function's update plan (ai-functions/internal/plan.ts) grades an answer
  *   without importing the eval runner, which runs functions and closed an import cycle through it.
  * @structure gradeAnswer(answer, expect, verdicts)
  * @usage import { gradeAnswer } from '../evals/grade.js';

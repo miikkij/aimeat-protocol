@@ -36,7 +36,7 @@ import { runMonthlyAnswerTests } from '../../src/services/visibility/answer-test
 import { Scheduler } from '../../src/services/scheduler.js';
 import { runAiJob } from '../../src/services/schedule/ai-job.js';
 import { WorkflowEngine } from '../../src/services/workflow/engine.js';
-import { buildEvalCtx } from '../../src/services/workflow/eval-context.js';
+import { buildEvalCtx } from '../../src/services/workflow/internal/eval-context.js';
 import { readRun, saveRun } from '../../src/services/workflow/run-store.js';
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 

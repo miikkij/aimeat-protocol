@@ -84,7 +84,7 @@
  *     data is a kind of its own.
  *   2026-12-07 — aimeat-agentface is titled "Description for AIs" in the library list, not the project's own name.
  *   2026-12-02 — aimeat-voice's aiDoc: an OpenRouter speech model OpenRouter lists with no voices is
- *     asked with none instead of NO_TTS_VOICE (services/ai/voice-audio.ts speechTakesNoVoice).
+ *     asked with none instead of NO_TTS_VOICE (services/ai/internal/voice-audio.ts speechTakesNoVoice).
  *   2026-11-27 — aimeat-iam 1.5.0: membership (status, buy, finish, cancel, joinUrl) and the JoinPanel's
  *     buy button, for a role the owner sells (commerce/membership-sale.ts).
  *   2026-11-26 — aimeat-agentface 1.3.0: the aiDoc and the changelog say that publish() writes for

@@ -6,7 +6,7 @@
  *   Reported from an organisation node on 2026-10-08: a public speech clip's record read "This text was
  *   written by AI", because no record could say it was audio, and a record minted while its item
  *   was private kept "no label owed" after the item went public. buildDisclosure() picks the words
- *   by medium (services/ai/disclosure-served.ts disclosureWording) and servedDisclosure()
+ *   by medium (services/ai/internal/disclosure-served.ts disclosureWording) and servedDisclosure()
  *   (services/ai/provenance-marks.ts) decides again for the surface the item is served on.
  * @structure buildDisclosure per medium · servedDisclosure against the served visibility
  * @usage pnpm exec vitest run test/unit/ai-disclosure-medium.test.ts

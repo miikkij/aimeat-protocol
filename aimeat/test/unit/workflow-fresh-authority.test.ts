@@ -2,7 +2,7 @@
  * @file test/unit/workflow-fresh-authority.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What `fresh` may delete, and whose permission it takes (services/workflow/fresh-clear.ts,
+ * @description What `fresh` may delete, and whose permission it takes (services/workflow/internal/fresh-clear.ts,
  *   fresh-keys.ts; security review portion 39, F-540bfd58ab, F-51baf01685): a key the workflow's own steps
  *   write is cleared under the permission that writes it, what a step's agent produced is cleared as that
  *   agent's own, any other key or pattern asks what DELETE /v1/memory/:key asks, and a `*` in a variable is a

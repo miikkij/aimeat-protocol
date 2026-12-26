@@ -39,7 +39,7 @@ import { refusalText, type ApprovedClientsConfig } from './approved-clients.js';
 import {
     DAY_MS, PROGRAM_STATES, STALE_DAYS, REMOVE_DAYS, MAX_PROGRAMS, addSource, readInventoryRecord,
     type InventoryRecord, type ProgramRow, type ProgramState,
-} from './record.js';
+} from './internal/record.js';
 
 /** An answer count under this is not shown; the row says only that it is under it. */
 export const MIN_ANSWERS = 5;

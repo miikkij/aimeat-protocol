@@ -16,7 +16,7 @@
  *     every organism and workspace (services/place/agent-policy.ts).
  *   2026-11-26 — operatorServices (agents.operator_services, config/operator-services.ts).
  *   2026-11-20 — standingEnabled, standingMoney, standingDelete (services/ai-standing/words.ts).
- *   2026-11-04 —CAPABILITY_USE_APPROVAL_LABEL moved here from services/mcp-client/capability-use-setting.ts
+ *   2026-11-04 —CAPABILITY_USE_APPROVAL_LABEL moved here from services/mcp-client/internal/capability-use-setting.ts
  *     unchanged, which re-exports it (codebase analysis 2026-11-03, item B4).
  *   v1.1.0 — 2026-11-03 — mcpCapabilityUseApproval (AIMEAT_MCP_CAPABILITY_USE_APPROVAL: off, operators,
  *     ask; default operators), secaudit2026nov02d round 13b.
@@ -35,7 +35,7 @@ export type McpCapabilityUseApproval = typeof MCP_CAPABILITY_USE_APPROVAL_VALUES
 
 /**
  * The setting's name as the Config tab shows it in English (dashboard.cfg_mcp_capability_use_approval).
- * services/mcp-client/capability-use-setting.ts exports it under the same name.
+ * services/mcp-client/internal/capability-use-setting.ts exports it under the same name.
  */
 export const CAPABILITY_USE_APPROVAL_LABEL = 'Approval for other accounts\' tools';
 

@@ -29,7 +29,7 @@ import { registerAiImageTool } from '../../src/mcp/ai-image.js';
 import { registerAiCapabilityTools } from '../../src/mcp/ai-capabilities.js';
 import { testProvider } from '../../src/services/ai/provider-test.js';
 import { initDownloadTokenKeys } from '../../src/services/download-token.js';
-import { clearHealth } from '../../src/services/ai/health.js';
+import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { NODE_OPENROUTER_ID } from '../../src/services/ai/providers.js';
 
 const MB = 1024 * 1024;

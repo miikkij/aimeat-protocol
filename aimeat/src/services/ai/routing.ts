@@ -45,7 +45,7 @@ import {
 import { isObj } from './provider-common.js';
 import { AiCompletionError } from './errors.js';
 import { recordAiSettingsApplied } from './settings-trail.js';
-import { FALLBACK_CLASSES, type FailureClass } from './health.js';
+import { FALLBACK_CLASSES, type FailureClass } from './internal/health.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import type { AiCapability } from './types.js';
 

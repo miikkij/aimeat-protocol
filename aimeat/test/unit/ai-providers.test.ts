@@ -23,8 +23,8 @@ import type { AimeatConfig } from '../../src/config.js';
 import { parseAiProvider, nodeAiProviders, fixedBaseUrlOf, typeAllowed } from '../../src/services/ai/providers.js';
 import {
   healthKey, recordFailure, recordSuccess, skipReason, clearHealth, setClock,
-} from '../../src/services/ai/health.js';
-import { classifyFailure } from '../../src/services/ai/route-run.js';
+} from '../../src/services/ai/internal/health.js';
+import { classifyFailure } from '../../src/services/ai/internal/route-run.js';
 import { text } from '../../src/services/ai/gateway.js';
 import { startFakeAiProvider, type FakeAiProvider } from '../helpers/fake-ai-provider.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';

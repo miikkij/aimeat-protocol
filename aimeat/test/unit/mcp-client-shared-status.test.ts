@@ -25,7 +25,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
 import { callRemoteTool } from '../../src/services/mcp-client/invoke.js';
-import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
+import { mcpClientPool } from '../../src/services/mcp-client/internal/pool.js';
 
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
 

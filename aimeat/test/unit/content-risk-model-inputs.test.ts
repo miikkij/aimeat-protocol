@@ -27,12 +27,12 @@ vi.mock('../../src/services/ai/completion.js', async (original) => ({
   },
 }));
 
-const { dispatchAiStep } = await import('../../src/services/workflow/engine-ai-step.js');
-const { buildEvalCtx } = await import('../../src/services/workflow/eval-context.js');
-const { prepareBranches } = await import('../../src/services/workflow/engine-fanout.js');
-const { deriveRunEvents } = await import('../../src/services/workflow/run-log.js');
-const { withoutObservedValues } = await import('../../src/services/workflow/run-redaction.js');
-const { noteAnswer } = await import('../../src/services/workflow/step-outcome.js');
+const { dispatchAiStep } = await import('../../src/services/workflow/internal/engine-ai-step.js');
+const { buildEvalCtx } = await import('../../src/services/workflow/internal/eval-context.js');
+const { prepareBranches } = await import('../../src/services/workflow/internal/engine-fanout.js');
+const { deriveRunEvents } = await import('../../src/services/workflow/internal/run-log.js');
+const { withoutObservedValues } = await import('../../src/services/workflow/internal/run-redaction.js');
+const { noteAnswer } = await import('../../src/services/workflow/internal/step-outcome.js');
 const { searchOrganismContent } = await import('../../src/services/organism/operations/search.js');
 const { readerFor, readerForAgent } = await import('../../src/services/classification/reader.js');
 const { flushContentRisk } = await import('../../src/services/content/risk-intake.js');

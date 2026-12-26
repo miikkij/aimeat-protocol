@@ -23,7 +23,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 
 import { aiUnitNode, jsonAnswer, providerNet, sseAnswer, type AiUnitNode, type SentCall } from '../helpers/ai-unit-node.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
-import { clearHealth } from '../../src/services/ai/health.js';
+import { clearHealth } from '../../src/services/ai/internal/health.js';
 import { aiRouter } from '../../src/routes/ai.js';
 
 const PROVIDERS = JSON.stringify(['one', 'two'].map(id => ({

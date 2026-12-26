@@ -16,7 +16,7 @@
  *   v1.1.0 — 2026-09-29 — assembleJobPrompt takes a classification reader (TARGET-082).
  */
 import { describe, it, expect } from 'vitest';
-import { assembleJobPrompt } from '../../src/services/ai-jobs/prompt.js';
+import { assembleJobPrompt } from '../../src/services/ai-jobs/internal/prompt.js';
 import { AiJobError } from '../../src/services/ai-jobs/types.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

@@ -32,7 +32,7 @@
 import type { ConnectContext } from './oauth.js';
 import { ensureFreshCredential } from './refresh.js';
 import { findProvider } from './providers.js';
-import { answerWasLost, nothingWasSent } from './publish-answers.js';
+import { answerWasLost, nothingWasSent } from './internal/publish-answers.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped, readText } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';

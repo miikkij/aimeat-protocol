@@ -36,10 +36,10 @@ import { randomUUID } from 'node:crypto';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { readJson } from '../../utils/read-capped.js';
-import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';
+import { PROVIDER_ANSWER_MAX_BYTES } from './internal/publish-answers.js';
 import type { ConnectionCredential, ConnectionRecord, PublishMetricSample } from '../../models/connection-schemas.js';
 import type { OutboundProvider } from './providers.js';
-import { SOCIAL_METRIC_READERS } from './metrics-social.js';
+import { SOCIAL_METRIC_READERS } from './internal/metrics-social.js';
 
 export interface MetricInput {
   provider: OutboundProvider;

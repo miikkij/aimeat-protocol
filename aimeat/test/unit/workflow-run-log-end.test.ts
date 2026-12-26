@@ -14,8 +14,8 @@
 import { describe, it, expect } from 'vitest';
 import type { WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 import type { WorkflowRunEventRow } from '../../src/storage/interface.js';
-import { appendRunLog } from '../../src/services/workflow/run-log.js';
-import { eventHash } from '../../src/services/workflow/run-log-chain.js';
+import { appendRunLog } from '../../src/services/workflow/internal/run-log.js';
+import { eventHash } from '../../src/services/workflow/internal/run-log-chain.js';
 import { readRunLog } from '../../src/services/workflow/run-log-export.js';
 import { keepLogOnly, saveRun } from '../../src/services/workflow/run-store.js';
 import { workflowUnit, aiStep } from '../helpers/workflow-engine-unit.js';

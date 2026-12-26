@@ -33,7 +33,7 @@
  *   v1.0.0 — 2026-09-19 — TARGET-080 Module A, initial.
  */
 
-import { knownValues, replaceKnown, type KnownValues } from './scrub-known.js';
+import { knownValues, replaceKnown, type KnownValues } from './internal/scrub-known.js';
 
 /** A kind of personal data the scrubber replaces. */
 export type PiiClass = 'email' | 'phone' | 'hetu' | 'iban' | 'address' | 'person';

@@ -80,7 +80,7 @@ import type { AimeatConfig } from '../../config.js';
 import type {
   McpServerRecord, McpServerCredential, RemoteToolSnapshot,
 } from '../../models/mcp-server-schemas.js';
-import { mcpClientPool } from './pool.js';
+import { mcpClientPool } from './internal/pool.js';
 import { openMcpCredential } from './credential.js';
 import { resolveWireAddress, MCP_RESPONSE_MAX_BYTES } from './transport.js';
 import { ResponseTooLargeError } from '../../utils/read-capped.js';
@@ -91,10 +91,10 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { emitChange } from '../event-bus.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { describeUpstreamError } from './upstream-error.js';
+import { describeUpstreamError } from './internal/upstream-error.js';
 import { leaveToMcpServer } from '../classification/index.js';
-import { callDigestKey, digestOf } from './call-digest.js';
-import { registryOnlyCallRefusal } from './registry-only.js';
+import { callDigestKey, digestOf } from './internal/call-digest.js';
+import { registryOnlyCallRefusal } from './internal/registry-only.js';
 import { answerTextChars } from '../../models/answer-budget.js';
 
 /**

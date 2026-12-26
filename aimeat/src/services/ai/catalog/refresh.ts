@@ -34,9 +34,9 @@ import { logger } from '../../../utils/logger.js';
 import { activeOperators } from '../../operators.js';
 import { notify } from '../../notify.js';
 import { recommendedModelsOf } from '../policy-store.js';
-import { fetchSource, sourceUrls, type SourceName } from './sources.js';
-import { fromModelsDev, fromOpenRouter, fromLiteLLM, mergeSources, carryFailed, applyOverrides, applyLifecycle } from './normalize.js';
-import { keepPaidPrices } from './price-guard.js';
+import { fetchSource, sourceUrls, type SourceName } from './internal/sources.js';
+import { fromModelsDev, fromOpenRouter, fromLiteLLM, mergeSources, carryFailed, applyOverrides, applyLifecycle } from './internal/normalize.js';
+import { keepPaidPrices } from './internal/price-guard.js';
 import { catalogMeta, catalogModels, writeCatalog } from './store.js';
 import type { CatalogMeta, CatalogModel, CatalogSource, ModelPrice } from './types.js';
 

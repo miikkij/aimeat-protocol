@@ -31,12 +31,12 @@ import { inBudgetTurn } from '../../src/services/ai/budget-hold.js';
 import { loadCatalog } from '../../src/services/ai/catalog/store.js';
 import { checkDefinition, functionRef, type AiFunctionRecord } from '../../src/services/ai-functions/definition.js';
 import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';
-import { runJobOp } from '../../src/services/ai-jobs/run-op.js';
+import { runJobOp } from '../../src/services/ai-jobs/internal/run-op.js';
 import type { AiJobRecord } from '../../src/services/ai-jobs/types.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
-import { dispatchAiStep } from '../../src/services/workflow/engine-ai-step.js';
-import { dispatchFunctionStep } from '../../src/services/workflow/engine-function-step.js';
-import { buildEvalCtx } from '../../src/services/workflow/eval-context.js';
+import { dispatchAiStep } from '../../src/services/workflow/internal/engine-ai-step.js';
+import { dispatchFunctionStep } from '../../src/services/workflow/internal/engine-function-step.js';
+import { buildEvalCtx } from '../../src/services/workflow/internal/eval-context.js';
 import { saveRun } from '../../src/services/workflow/run-store.js';
 
 let node: AiUnitNode;

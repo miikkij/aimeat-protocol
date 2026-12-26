@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-10-06 — Initial (secaudit 2026-10 follow-up, A5).
  */
 import { describe, it, expect } from 'vitest';
-import { buildExtensionAi } from '../../src/services/ai-jobs/ext-capability.js';
+import { buildExtensionAi } from '../../src/services/ai-jobs/internal/ext-capability.js';
 import type { AiJobStarter, StartAiJobContext } from '../../src/services/ai-jobs/types.js';
 
 function recordingService(): { service: AiJobStarter; seen: StartAiJobContext[] } {

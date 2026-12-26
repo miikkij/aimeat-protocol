@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Whether the agent or the app that started background work may go on with it, asked before
  *   every item. One answer for the work that takes item after item for minutes: a decision run
- *   (decide/run-starter.ts) and a refinery batch (refinery/pipeline.ts). An AI job, which has words of its
- *   own for a stop, asks starterAuthority (ai-jobs/run-gate.ts).
+ *   (decide/internal/run-starter.ts) and a refinery batch (refinery/pipeline.ts). An AI job, which has words of its
+ *   own for a stop, asks starterAuthority (ai-jobs/internal/run-gate.ts).
  *
  *   Such work keeps the caller with the permissions of the start. An agent the owner removed, or took a
  *   permission from, went on to the last item of a decision run (security review portion 42,
@@ -26,7 +26,7 @@
  * @version-history
  *   v1.1.0 — 2026-12-24 — `held`: an app's present permissions beside `scopes`, for work that may go on
  *     without one of them (a content scan without the AI model).
- *   v1.0.0 — 2026-12-23 — Initial: moved from decide/run-starter.ts for the refinery batch too, with the
+ *   v1.0.0 — 2026-12-23 — Initial: moved from decide/internal/run-starter.ts for the refinery batch too, with the
  *     check for a new agent of the same name (coherence review of portion 42, C3).
  */
 import type { Storage } from '../../storage/interface.js';

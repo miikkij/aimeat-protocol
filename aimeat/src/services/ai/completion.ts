@@ -50,7 +50,7 @@
  *   v3.16.0 -- 2026-10-31 -- settleAiCall passes media.genRules to the record; a call with none states none, so a node-observed record never reads as an arrival.
  *   v3.15.1 -- 2026-10-27 -- prepareAiCall tells the owner once when a bare allowlist entry lets another author's app in (ai/app-name-notice.ts; secaudit2026oct26).
  *   v3.15.0 -- 2026-10-27 -- completeForOwner records and debits the text attempts that answered nothing, and prices a node-key
- *     call by its pictures and files too (estimate.inputTokens); AiCallOutcome and AiCallSettlement moved to ai/call-outcome.ts (secaudit2026oct26).
+ *     call by its pictures and files too (estimate.inputTokens); AiCallOutcome and AiCallSettlement moved to ai/internal/call-outcome.ts (secaudit2026oct26).
  *   v3.14.0 -- 2026-10-25 -- completeForOwner holds a node-key call's estimate until it is settled, and its answer is at most ai.node_key_max_output_tokens long (ai/node-key-hold.ts; secaudit2026oct22).
  *   v3.13.1 -- 2026-10-25 -- An app grant's call is checked against the owner's allowlist and per-app cap,
  *     and recorded, under the app the grant names (opts.verifiedApp), not the body's app_id (secaudit2026oct22).
@@ -74,10 +74,10 @@
  *   v3.7.0 — 2026-09-28 — Providers and routing (System 2 plan, V3). prepareAiCall reads the owner's
  *     provider records (the legacy setting migrated on the first read, services/ai/provider-store.ts),
  *     their routing and the policy, and plans an ordered candidate list with a reason for every
- *     provider left out (services/ai/route-plan.ts); the plan's own fields are the first candidate's.
+ *     provider left out (services/ai/internal/route-plan.ts); the plan's own fields are the first candidate's.
  *     The key is per candidate: an agent's own key for that provider, the owner's key for it, and the
  *     node's key only on the node's own OpenRouter provider. completeForOwner tries the candidates
- *     by the owner's rules (services/ai/route-run.ts), records the attempts that failed before a
+ *     by the owner's rules (services/ai/internal/route-run.ts), records the attempts that failed before a
  *     fallback as usage rows of their own, and returns the `route`. The refusals for the situations
  *     that existed before keep their code and wording. nodeKeyPaysFor() moved into the node's
  *     provider record (image and transcription enabled only with a node default model, J4);
@@ -87,7 +87,7 @@
  *     Jouni on 2026-10-02: an own key uses the node's default model, and a free model only when
  *     the key has no money left. The default itself comes from ai-model-defaults.ts, which no longer
  *     reads the free router a key-only save wrote. AiCallPlan, planFor and targetOf moved to
- *     ai/call-plan.ts, verbatim, and are re-exported here (max-file-lines).
+ *     ai/internal/call-plan.ts, verbatim, and are re-exported here (max-file-lines).
  *   v3.6.0 — 2026-09-28 — The owner's model policy (System 2 plan, V2; services/ai/policy-gate.ts): the
  *     model is chosen under it BEFORE the key, a named model the rules leave out is refused 403
  *     AI_MODEL_NOT_ALLOWED, lists with nothing in common 403 AI_MODEL_POLICY_EMPTY, a model the
@@ -190,8 +190,8 @@ import { providersForOwner } from './provider-store.js';
 import { readRouting, rulesFor } from './routing.js';
 import { readRoles, rolesWithLegacy, resolveRole, noteRoleUsed, noteRoleRequest, bindingKey, type ResolvedRole } from './roles.js';
 import { NODE_OPENROUTER_ID, type ProviderParams } from './providers.js';
-import { planRoute, refusalFor, type AiCandidate } from './route-plan.js';
-import type { AiRoute } from './route-run.js';
+import { planRoute, refusalFor, type AiCandidate } from './internal/route-plan.js';
+import type { AiRoute } from './internal/route-run.js';
 import { runHeldCall, type HeldCall } from './call-run.js';
 import { callCost, filledTokens } from './catalog/price.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
@@ -201,9 +201,9 @@ import { outputCapOf } from './node-key-hold.js';
 import { watchAccount } from './account-watch.js';
 import { budgetStandingOf, inBesideTurn, type BesideWork } from './budget-hold.js';
 import { markSpend } from './spend-mark.js';
-import { estimatedCallPrice, type CallEstimate } from './call-estimate.js';
+import { estimatedCallPrice, type CallEstimate } from './internal/call-estimate.js';
 import { freeModelOf } from './openrouter-region.js';
-import { emptyAttemptsCostUsd, withEmptyAttemptsCost } from './failed-attempts.js';
+import { emptyAttemptsCostUsd, withEmptyAttemptsCost } from './internal/failed-attempts.js';
 import { textCallInputTokens } from './call-size.js';
 import { noticeBareNameMatch } from './app-name-notice.js';
 import { todayKey, getTodayUsage, recordAiUsage, parseUsageRecord, type UsageRecord } from './usage-record.js';
@@ -341,7 +341,7 @@ export interface CompleteForOwnerResult {
    * allowed, or nobody chose one. Surfaced like degradedToFreeModel, so an app can say so.
    */
   policyChoseModel?: boolean;
-  /** Who chose the provider, who answered, and every attempt (services/ai/route-run.ts). */
+  /** Who chose the provider, who answered, and every attempt (services/ai/internal/route-run.ts). */
   route: AiRoute;
 }
 
@@ -351,10 +351,10 @@ export interface CompleteForOwnerResult {
  * given), calls the provider, and records usage. Throws AiCompletionError on any
  * gated/failure condition.
  */
-// The plan and its two readers: a pure extraction to ai/call-plan.ts (max-file-lines, 2026-10-02),
+// The plan and its two readers: a pure extraction to ai/internal/call-plan.ts (max-file-lines, 2026-10-02),
 // re-exported here so every importer of this file is untouched.
-export { planFor, targetOf, type AiCallPlan } from './call-plan.js';
-import { planFor, type AiCallPlan } from './call-plan.js';
+export { planFor, targetOf, type AiCallPlan } from './internal/call-plan.js';
+import { planFor, type AiCallPlan } from './internal/call-plan.js';
 
 /** The operations whose model is a role of its own, and never the text model. */
 const OP_ROLE: Partial<Record<AiOp, ModelRole>> = { image: 'image', transcribe: 'stt', speak: 'tts', embed: 'embed' };
@@ -391,7 +391,7 @@ export interface PrepareAiCallOptions {
   /** The call's own word on moving to the next provider; the owner's rules decide when it says nothing. */
   fallback?: boolean;
   /** Only a provider on this machine. */
-  /** `tools`: the call sends tools (ai/route-plan.ts RoutePlanInput.requires). */
+  /** `tools`: the call sends tools (ai/internal/route-plan.ts RoutePlanInput.requires). */
   requires?: { local?: boolean; tools?: boolean };
   /**
    * The AI role the call runs as (services/ai/roles.ts): one of the owner's role ids, or for an app a
@@ -403,7 +403,7 @@ export interface PrepareAiCallOptions {
   /** The call's size, for the owner's price ceiling per call: without it the ceiling assumes 1,024
    *  tokens each way, so a long prompt passed a ceiling it was far over (secaudit 2026-10, AI-4).
    *  `inputTokens`, everything the call sends (ai/call-size.ts), prices a call on the node's key; a
-   *  recording's seconds and a text's characters price the audio operations (ai/call-estimate.ts). */
+   *  recording's seconds and a text's characters price the audio operations (ai/internal/call-estimate.ts). */
   estimate?: CallEstimate;
   /** How completeForOwner plans a call of CompleteForOwnerOptions.besideRunning: `true` beside the others of its kind, `ahead` over them. */
   besideRunning?: true | 'ahead';
@@ -546,7 +546,7 @@ async function planAiCall(
   };
 
   // ── Candidates: the model, the policy and the key, per provider, before anything is spent ──
-  // services/ai/route-plan.ts. Every refusal about the model and the key comes before the budget,
+  // services/ai/internal/route-plan.ts. Every refusal about the model and the key comes before the budget,
   // as it always did (Refuse before you write).
   const route = await planRoute({
     storage, config, gaii, op, capability, providers, routing, rules, policy, policyCtx,
@@ -710,7 +710,7 @@ async function completeOnce(
     call = await runHeldCall({
       storage, config, gaii, plan, appId: opts.appId, source: 'ai-complete', ...(opts.signal ? { signal: opts.signal } : {}),
       // Attempts that answered nothing were provider calls too, and are recorded and debited
-      // (ai/failed-attempts.ts; secaudit2026oct26).
+      // (ai/internal/failed-attempts.ts; secaudit2026oct26).
       paidBeforeAnswer: (r, c) => (r.emptyAttempts?.length
         ? [{ candidate: c, error: 'empty', costUsd: emptyAttemptsCostUsd(c, r.emptyAttempts, uncountedInput(c.keyScope)) }] : []),
     }, (c, money) => {

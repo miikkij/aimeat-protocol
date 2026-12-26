@@ -122,7 +122,7 @@ import { accountGone, sendAccounts, type SendAccounts } from './sender-account.j
 import { accountMark, isSameAccount } from '../account/mark.js';
 import { holdOn, whileAccountStands } from '../account/late-write.js';
 import { attachInvoice } from './invoice-attachment.js';
-import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './daily-limit.js';
+import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './internal/daily-limit.js';
 import { invoiceMailed } from '../finance/invoice-service.js';
 import { FinanceError } from '../finance/errors.js';
 import { CompanyError } from '../company/company-service.js';
@@ -139,8 +139,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import { MAIL_PREFIX } from '../local-identity.js';
 import { getStream } from '../signals/signal-service.js';
 import { SUBJECT_CODE_PARAM, normalSubject, subjectCode } from '../signals/subject-code.js';
-import { renderCampaignEmail, listUnsubscribeHeaders } from './campaign-email.js';
-import { safeHttpsUrl } from './campaign-markup.js';
+import { renderCampaignEmail, listUnsubscribeHeaders } from './internal/campaign-email.js';
+import { safeHttpsUrl } from './internal/campaign-markup.js';
 import { loadSenderIdentity } from './sender-identity.js';
 import { resolveTheme, isThemeId, themeKey } from './email-theme.js';
 import { disclosureHeaders, isDeclared, type AiDisclosure } from './ai-disclosure.js';
@@ -762,7 +762,7 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
       noTransport = true;
     } else {
       const unsubscribeUrl = `${config.baseUrl}/v1/outbound/unsubscribe?token=${contact.optOutToken}`;
-      // The two halves are built by services/outbound/email-body.ts, which is pure and therefore
+      // The two halves are built by services/outbound/internal/email-body.ts, which is pure and therefore
       // testable: the escaping and the scheme check are the parts that must not drift, and they
       // get their own unit test rather than being reachable only through a configured SMTP server.
       // The counter belongs to whoever set it up, which is the caller: they created the stream

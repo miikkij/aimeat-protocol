@@ -304,7 +304,7 @@ export interface StorageFileInput {
     /**
      * The bytes are an answer the account has paid for (a generated picture), so refusing them loses the
      * money: the ceiling for one uploaded file does not apply, and the account's size only asks whether
-     * there is any room, as the caller asked before the payment (services/ai/image-store.ts).
+     * there is any room, as the caller asked before the payment (services/ai/internal/image-store.ts).
      */
     alreadyPaid?: boolean;
     /**

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resetForRerun } from '../../src/services/workflow/engine-rerun.js';
+import { resetForRerun } from '../../src/services/workflow/internal/engine-rerun.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep } from '../../src/models/workflow-schemas.js';
 
 // Continuing a run from the step that failed: the step and everything that waited for it start

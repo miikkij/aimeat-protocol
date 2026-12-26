@@ -40,7 +40,7 @@ import { readPublishRequest, effectiveState, settleRequestsForRemovedAgent, sett
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { consentFingerprint, consentKindOf, consentRounds, type TeamWhere } from './team-rules.js';
-import { consentDetails } from './team-consent-details.js';
+import { consentDetails } from './internal/team-consent-details.js';
 import { recipientLocale } from '../notifications/recipient-words.js';
 import { createT } from '../../i18n.js';
 

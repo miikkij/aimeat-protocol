@@ -21,7 +21,7 @@ vi.mock('../../src/services/ai/completion.js', () => {
     const answer = { content: 'ok', finishReason: 'stop', truncated: false, usage: { costUsd: 0.001, totalTokens: 5 } };
     return { AiCompletionError, completeForOwner: vi.fn(() => (chain.open ? new Promise(() => { /* never answers */ }) : Promise.resolve(answer))) };
 });
-vi.mock('../../src/services/ai-jobs/start-checks.js', async (orig) => ({ ...(await orig<object>()), assertCallbackAllowed: async () => undefined }));
+vi.mock('../../src/services/ai-jobs/internal/start-checks.js', async (orig) => ({ ...(await orig<object>()), assertCallbackAllowed: async () => undefined }));
 vi.mock('../../src/services/extension/system-run.js', () => ({
     runExtensionActionAsSystem: vi.fn(async (_d: unknown, o: { ai: (n?: unknown) => { start: (i: unknown) => Promise<unknown> } }) => {
         chain.next ??= await o.ai(undefined).start({ prompt: chain.prompt, result_key: 'out.second' });

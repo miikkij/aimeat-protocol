@@ -23,7 +23,7 @@ vi.mock('../../src/utils/url-validator.js', async (importOriginal) => {
 import { aiUnitNode, chatAnswer, jsonAnswer, providerNet, type AiUnitNode, type SentCall } from '../helpers/ai-unit-node.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { testProvider } from '../../src/services/ai/provider-test.js';
-import { clearHealth, setClock } from '../../src/services/ai/health.js';
+import { clearHealth, setClock } from '../../src/services/ai/internal/health.js';
 
 const OWN = 'openai-compatible:alice/choice';
 const providers = JSON.stringify(['one', 'two'].map(id => ({

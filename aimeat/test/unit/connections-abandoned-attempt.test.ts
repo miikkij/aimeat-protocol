@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectionNode, installUpstream, jsonAnswer, NODE, type ConnectionNode, type Upstream } from '../helpers/connection-fixture.js';
 import { openOwnPublish } from '../../src/services/connections/publish-gate.js';
 import { runOwnPublish } from '../../src/services/connections/publish-run.js';
-import { settleAbandonedAttempts } from '../../src/services/connections/abandoned-attempts.js';
+import { settleAbandonedAttempts } from '../../src/services/connections/internal/abandoned-attempts.js';
 
 vi.mock('node:dns/promises', async () => (await import('../helpers/connection-fixture.js')).fakeDns);
 

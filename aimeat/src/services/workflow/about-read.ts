@@ -20,7 +20,7 @@ import type { CallerContext } from '../caller-context.js';
 import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import type { PendingHumanInput } from './lifecycle.js';
-import { resolveTeamKey } from './team-data.js';
+import { resolveTeamKey } from './internal/team-data.js';
 import { wsKeyRoot } from './team-rules.js';
 import { readsWorkspace } from './team-store.js';
 

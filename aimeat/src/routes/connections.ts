@@ -477,7 +477,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
   router.get('/v1/connections/callback', (req: Request, res: Response) => answerCallback(req, res, {
     state: str(req.query.state), code: str(req.query.code), providerError: str(req.query.error), iss: str(req.query.iss), callbackTag: '',
   }));
-  // The address of one instance's own answers (services/connections/issuer.ts).
+  // The address of one instance's own answers (services/connections/internal/issuer.ts).
   router.get('/v1/connections/callback/:issuer', (req: Request, res: Response) => answerCallback(req, res, {
     state: str(req.query.state), code: str(req.query.code), providerError: str(req.query.error), iss: str(req.query.iss), callbackTag: str(req.params.issuer),
   }));

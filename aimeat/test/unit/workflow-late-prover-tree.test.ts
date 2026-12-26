@@ -15,7 +15,7 @@ vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undef
 import { workflowUnit, agentStep, until, NODE } from '../helpers/workflow-engine-unit.js';
 import { nodeContext, provideNodeService } from '../../src/services/node/context.js';
 import { deleteWorkflow } from '../../src/services/workflow/store.js';
-import { treeCostOf } from '../../src/services/workflow/tree-ledger.js';
+import { treeCostOf } from '../../src/services/workflow/internal/tree-ledger.js';
 import type { WorkflowRun, WorkflowStep } from '../../src/models/workflow-schemas.js';
 
 const ALICE = `alice@${NODE}`;

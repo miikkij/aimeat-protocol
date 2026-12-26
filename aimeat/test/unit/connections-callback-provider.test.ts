@@ -15,7 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE_URL, KEY, NODE, connectionNode, installUpstream, jsonAnswer, type ConnectionNode, type Upstream } from '../helpers/connection-fixture.js';
 import { completeAuthorization, startAuthorization } from '../../src/services/connections/oauth.js';
-import { registerAtInstance } from '../../src/services/connections/instance.js';
+import { registerAtInstance } from '../../src/services/connections/internal/instance.js';
 import { bindingHash } from '../../src/services/oauth/round-secrets.js';
 import { standingAccount } from '../helpers/standing-account.js';
 

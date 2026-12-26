@@ -2,7 +2,7 @@
  * @file test/unit/route-run-no-credit.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A spent own key gets the free router once (services/ai/route-run.ts noCreditRetry):
+ * @description A spent own key gets the free router once (services/ai/internal/route-run.ts noCreditRetry):
  *   a 402 from OpenRouter on the owner's or the agent's key is retried on the same provider with
  *   the free model, marked degradedToFree; the node's key, another provider type, a call already on
  *   the free model and any other status are not. Ruled by Jouni on 2026-10-02: an own key uses the
@@ -11,8 +11,8 @@
  *   v1.0.0 — 2026-10-02 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { noCreditRetry, runRoute } from '../../src/services/ai/route-run.js';
-import type { AiCandidate } from '../../src/services/ai/route-plan.js';
+import { noCreditRetry, runRoute } from '../../src/services/ai/internal/route-run.js';
+import type { AiCandidate } from '../../src/services/ai/internal/route-plan.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { DEFAULT_RULES } from '../../src/services/ai/routing.js';
 

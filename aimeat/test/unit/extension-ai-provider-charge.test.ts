@@ -2,7 +2,7 @@
  * @file test/unit/extension-ai-provider-charge.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The charge of a call an extension serves (services/ai/extension-provider.ts), with the
+ * @description The charge of a call an extension serves (services/ai/internal/extension-provider.ts), with the
  *   real extension run in its sandbox over a real SQLite storage.
  *   DENIAL: an amount the manifest prices and the action leaves out is not a charge of 0; the answer
  *   carries no charge, so the node prices the call as any other without one.
@@ -17,7 +17,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
-import { extensionRunner } from '../../src/services/ai/extension-provider.js';
+import { extensionRunner } from '../../src/services/ai/internal/extension-provider.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
 import { putOwnerAiProvider } from '../../src/services/ai/provider-store.js';
 import { runExtensionActionAsSystem } from '../../src/services/extension/system-run.js';
