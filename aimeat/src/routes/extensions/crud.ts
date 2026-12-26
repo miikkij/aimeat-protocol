@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — GET :name shows the config values an owner set only to that account and the operator
+ *     (services/extension/config-shown.ts).
  *   2026-12-26 — `used_by` names the apps the app list shows the reader and the cortexes they may see;
  *     the counts stay over everyone (security review portion 63, CB1, F-70907eeaff).
  *   2026-12-26 — GET :name takes `source`, `script` and `offset`: the source inside one tool answer,
@@ -109,6 +111,7 @@ import {
   writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension, scheduleLimitWarning,
 } from '../../services/extension/lifecycle.js';
 import { carriedConfigAnswer } from '../../services/extension/owner-config.js';
+import { shownConfig } from '../../services/extension/config-shown.js';
 import { ExtensionInstallSchema, validateBody } from '../../models/schemas.js';
 import { getExtSecretKeys, maskSecretFields } from '../../services/extension/secrets.js';
 import { usesSecretsOf } from '../../services/extension/secret-uses.js';
@@ -502,8 +505,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           shared_vault_secrets: sharedVaultNames(ext.config),
           // The kept versions, newest first; `/v1/ext/<name>@<version>/<action>` runs one of them.
           versions: (await listVersions(storage, 'extension', name)).map(v => ({ version: v.version, created_at: v.createdAt })),
-          // Never return secret config values (or the internal __secretKeys marker) — masked instead.
-          config: maskSecretFields(ext.config, getExtSecretKeys(ext)),
+          // Secrets masked; what the owner set only to the owner and the operator (config-shown.ts).
+          config: await shownConfig(storage, config, ext, req.auth),
           actions: ext.actions.map(a => ({
             id: a.id,
             method: a.method,

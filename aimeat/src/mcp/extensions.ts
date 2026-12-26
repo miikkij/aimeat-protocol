@@ -11,6 +11,8 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-26 — aimeat_extension_get shows the config values an owner set only to that account and the
+ *     operator (services/extension/config-shown.ts).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller and the cortexes they may see, as
  *     GET /v1/extensions does (security review portion 63, CB1, F-70907eeaff).
  *   2026-12-26 — aimeat_extension_get answers each script once (`scripts`, named by each action's
@@ -142,6 +144,7 @@ import {
     writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension, scheduleLimitWarning,
 } from '../services/extension/lifecycle.js';
 import { carriedConfigAnswer } from '../services/extension/owner-config.js';
+import { shownConfig } from '../services/extension/config-shown.js';
 import { nodeContext } from '../services/node/context.js';
 import { logger } from '../utils/logger.js';
 import { generateUploadToken, buildUploadMeta } from '../services/upload/token.js';
@@ -818,8 +821,8 @@ export function registerExtensionsTools(
                     // The file in `scripts` that holds this action's code.
                     ...(files ? { script: files.get(a.id) } : {}),
                 })),
-                // Masked: an API surface returns the mask for a set secret, never the value.
-                config: maskSecretFields(ext.config, getExtSecretKeys(ext)),
+                // Secrets masked; what the owner set only to the owner and the operator (config-shown.ts).
+                config: await shownConfig(storage, config, ext, resolveCaller()),
                 limits: ext.limits,
                 federation: ext.federation,
                 instances: ext.instances,

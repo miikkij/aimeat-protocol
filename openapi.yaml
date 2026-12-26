@@ -76342,6 +76342,8 @@ paths:
       description: |
         Returns full extension record (without script content).
         No authentication required (Tier 0).
+        `config` holds the values that the installer has set only for the installer's account and an
+        operator. Every other caller reads the values that the extension's manifest declares.
         With `full=true`, for the installer's own sessions holding ext:write or an operator, each
         action also includes its `scriptContent`, and the extension includes `manifest` (YAML) and
         `scripts` (file name to code): the two install the extension again as it is, through
