@@ -73,6 +73,49 @@ describe('the cost of one team\'s list', () => {
   });
 });
 
+describe('a node of two processes', () => {
+  /** The same database seen by another process: it shares the rows, and nothing this process keeps in memory. */
+  const otherProcess = () => ({
+    config: w.config,
+    storage: new Proxy(w.storage, { get: (t, k) => { const v: unknown = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v; } }),
+  });
+  const names = async (deps: TeamWorld['deps'], org = project, who = 'alice') => (await readTeamTools(deps, w.as(who), org)).tools.map(t => t.name);
+
+  it('an app added or taken out through one is so in the team\'s own list in the other at once', async () => {
+    const second = otherProcess();
+    expect(await names(second)).toEqual([]);
+    await useTool(w.deps, w.as('alice'), project, APP);
+    expect(await names(second)).toEqual(['Hour log']);
+    expect((await readTeamTools(second, w.as('alice'), project)).tools).toMatchObject([{ state: 'team', teams: 1 }]);
+    await stopTool(w.deps, w.as('alice'), project, APP);
+    expect(await names(second)).toEqual([]);
+  });
+
+  it('and so is one that the unit took into use for all its teams', async () => {
+    const second = otherProcess();
+    expect(await names(second)).toEqual([]);
+    await useForEveryone(w.deps, w.as('bob'), unit, { ...APP, on: true });
+    expect((await readTeamTools(second, w.as('alice'), project)).tools).toMatchObject([{ name: 'Hour log', state: 'everyone', teams: 3, from_unit: 'Customer work' }]);
+    await useForEveryone(w.deps, w.as('bob'), unit, { ...APP, on: false });
+    expect(await names(second)).toEqual([]);
+  });
+});
+
+describe('the apps a team is offered', () => {
+  it('hold the one that the unit above its unit took into use for all its teams, and not that unit\'s own', async () => {
+    const division = await w.team('carol', 'Division');
+    await askUnit(w.deps, w.as('bob'), unit, { to: division });
+    await answerTeam(w.deps, w.as('carol'), division, unit, { accept: true });
+    await w.app('dave', 'own.html', 'Division log');
+    await useTool(w.deps, w.as('carol'), division, { app: 'dave/own.html' });
+    await useForEveryone(w.deps, w.as('carol'), division, { ...APP, on: true });
+    expect((await readTeamTools(w.deps, w.as('bob'), unit)).tools).toMatchObject([{ name: 'Hour log', teams: 2 }]);
+    const { candidates } = await readTeamTools(w.deps, w.as('alice'), project);
+    expect(candidates).toHaveLength(1);
+    expect(candidates).toMatchObject([{ app: 'dave/hours.html', teams: 2 }]);
+  });
+});
+
 describe('how often the maker hears', () => {
   it('taking an app into use and out again in a loop tells the maker a bounded number of times', async () => {
     for (let i = 0; i < 25; i++) { await useTool(w.deps, w.as('alice'), project, APP); await stopTool(w.deps, w.as('alice'), project, APP); }

@@ -43,7 +43,7 @@ type Deps = { storage: Storage; config: AimeatConfig };
 
 /** Decisions marked for the teams at once. Past this nobody goes through them. */
 export const MAX_FOR_TEAMS = 50;
-/** Answers a team record names: several changes of mind for every decision that can wait at once. */
+/** Decisions whose answer a team record names: four times what one unit can have waiting at once. */
 const MAX_UNIT_ANSWERS = 200;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -196,7 +196,8 @@ export async function answerDecision(deps: Deps, caller: CallerContext, orgId: s
   // The team record says which record is the answer, so it stands when this lead no longer leads the team.
   // When it could not be written, the record's own writer says it as long as they do.
   await updateTeamRecord(storage, deps.config, orgId, t => {
-    t.unitAnswers = [...(t.unitAnswers ?? []).filter(a => a.record !== record), { record, words: answerWords(value) }].slice(-MAX_UNIT_ANSWERS);
+    t.unitAnswers = [...(t.unitAnswers ?? []).filter(a => a.unit !== unitId || a.decision !== id),
+      { unit: unitId, decision: id, adopt: input.adopt, at: now, record, words: answerWords(value) }].slice(-MAX_UNIT_ANSWERS);
   });
   emitChange('organisms');
   return { team: name, title, state, record };

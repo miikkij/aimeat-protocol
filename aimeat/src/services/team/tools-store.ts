@@ -114,9 +114,13 @@ async function readAllUses(storage: Storage): Promise<ToolUse[]> {
  *
  * `of` limits it to the apps a caller asks about, by their ids or as the apps these teams use: the teams
  * and apps of the rest of the node are then not read. The answer for each app is the same either way.
+ * `fresh` is what the caller has just read of some teams, all their uses by team: it stands in for the kept
+ * rows of those teams, so an app that another process added a moment ago is in the answer.
  */
-export async function appUse(storage: Storage, of?: { apps?: Iterable<string>; teams?: Iterable<string> }): Promise<Map<string, AppUse>> {
-  const all = await allUses(storage);
+export async function appUse(storage: Storage, of?: { apps?: Iterable<string>; teams?: Iterable<string>; fresh?: ReadonlyMap<string, ToolUse[]> }): Promise<Map<string, AppUse>> {
+  const rows = await allUses(storage);
+  const fresh = of?.fresh;
+  const all = fresh?.size ? [...rows.filter(u => !fresh.has(u.organism_id)), ...[...fresh.values()].flat()] : rows;
   let uses = all;
   if (of) {
     const teams = new Set(of.teams ?? []);

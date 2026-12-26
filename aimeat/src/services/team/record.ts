@@ -18,7 +18,7 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
- *   v1.5.1 — 2026-12-26 — unitAnswers: which records are the lead's answers to the unit's decisions
+ *   v1.5.1 — 2026-12-26 — unitAnswers: the lead's latest answer to each decision of the unit
  *     (security review portion 80, F-a1e852846d).
  *   v1.5.0 — 2026-12-26 — untilFor: the invitation or the membership a last day was given for (end-day.ts), and
  *     the digest of the work its receivers were told about (handovers.ts).
@@ -110,11 +110,11 @@ export interface TeamRecord {
     /** On a unit: its decisions that the teams in it are asked to adopt, by decision id. */
     forTeams?: { id: string; by: string; at: string }[];
     /**
-     * The records of Decisions that a lead wrote as the team's answer to a decision of its unit, the latest
-     * last (unit-acts.ts), with the hash of what each answered: any member may write a record there, and
-     * change one that is not published.
+     * A lead's latest answer to each decision of the unit, the latest last (unit-acts.ts): yes or no, when,
+     * the record of Decisions that holds it and the hash of what it said. Any member may write a record
+     * there, and change one that is not published.
      */
-    unitAnswers?: { record: string; words: string }[];
+    unitAnswers?: { unit: string; decision: string; adopt: boolean; at: string; record: string; words: string }[];
     /** The work this team takes in from other teams, and on which terms (handovers.ts). Absent: it takes none. */
     intake?: TeamIntake;
     /** Work other teams sent to this one. The work itself is in the sender's workspace until it is taken. */

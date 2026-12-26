@@ -19,6 +19,8 @@
  *   answerRecordId · answerWords · decisionAnswer
  * @usage const view = await readUnitView(deps, caller, orgId);
  * @version-history
+ *   v1.1.1 — 2026-12-26 — Only the lead's latest answer is read: a changed no no longer brought an older yes or
+ *     a shared copy back, and a copy shared again no longer took the lead's yes away.
  *   v1.1.0 — 2026-12-26 — A team's answer to the unit's decision is what a lead of the team wrote; a member's
  *     hand-written no counted as the team's (security review portion 80, F-a1e852846d).
  *   v1.0.1 — 2026-12-24 — A member's own team is read by their right to its workspace, and a blocker whose
@@ -91,39 +93,54 @@ export const answerRecordId = (unitId: string, decisionId: string, adopt: boolea
 
 export type DecisionAnswer = { state: 'open' | 'adopted' | 'not_adopted'; reason: string };
 
-/** What an answer says, as the team record keeps it beside the record's id (TeamRecord.unitAnswers). */
+/** A hash of what an answer says, as the team record keeps it (TeamRecord.unitAnswers). */
 export const answerWords = (value: Record<string, unknown>): string =>
   createHash('sha256').update(JSON.stringify([str(value.status), str(value.why)])).digest('hex').slice(0, 32);
 
-/**
- * Whether a lead of the team wrote this record as it stands: the team record names it with these words, or
- * its writer leads the team now (an answer from before the team record kept them). Every member writes in
- * Decisions, and the text of a record says nothing about who wrote it.
- */
-function byLead(d: TeamMatter, organism: OrganismRecord, team: TeamRecord): boolean {
-  if (team.unitAnswers?.some(a => a.record === d.id && a.words === answerWords(d.value))) return true;
+/** Whether the one who last wrote this record leads the team now. Every member writes in Decisions, and the text of a record says nothing about who wrote it. */
+function writtenByLead(d: TeamMatter, organism: OrganismRecord): boolean {
   const writer = d.rec ? localAccountOf(recordWriter(d.rec)) : null;
   return !!writer && isOrganismOwner(organism, writer);
 }
 
+const OPEN: DecisionAnswer = { state: 'open', reason: '' };
+
+/** What one record answers by its own words. */
+function saidBy(d: TeamMatter | undefined): DecisionAnswer {
+  if (!d || d.value.status === 'withdrawn') return OPEN;
+  return d.value.status === 'not_adopted' ? { state: 'not_adopted', reason: str(d.value.why) } : { state: 'adopted', reason: '' };
+}
+
 /**
- * What a team answered to a decision of its unit. A lead answers for the team: the newest record a lead
- * wrote about it. Without one, a copy shared straight to the team counts as adopted, whoever shared it, and
- * a no by anybody else is no answer.
+ * What a team answered to a decision of its unit. A lead answers for the team, and the lead's latest answer
+ * is the only one that counts: nothing older is read, whatever became of its record.
+ *
+ *   The lead's yes  stands while its record says yes. A copy of the decision that a member shares takes the
+ *                   same record, with the unit's words of that moment, and is a yes too.
+ *   The lead's no   stands in the words the lead gave, because the unit reads them as the team's reason.
+ *   Otherwise       (a member turned the yes, changed the no, or the record is gone) the lead is asked again.
+ *   No answer       a copy shared to the team counts as adopted, whoever shared it; a no by a member does not.
+ *
+ * The team record names the answer (TeamRecord.unitAnswers). A record that a lead wrote by hand after it, or
+ * before the team record kept answers, is an answer as well; a lead who withdrew the share gave none, and a
+ * copy shared after that counts again.
  */
 export function decisionAnswer(decisions: TeamMatter[], unitId: string, decisionId: string, organism: OrganismRecord, team: TeamRecord): DecisionAnswer {
   const about = decisions.filter(d => {
     const from = d.value.from as { organism_id?: unknown; decision_id?: unknown } | undefined;
     return (from?.organism_id === unitId && from.decision_id === decisionId) || d.id === answerRecordId(unitId, decisionId, true);
   }).sort((a, b) => b.created.localeCompare(a.created));
-  const lead = about.find(d => byLead(d, organism, team));
-  // A lead who withdrew the share gave no answer; a copy shared after that is one again. A lead's own record
-  // whose words somebody changed is no copy: the lead is asked again.
-  const copy = (d: TeamMatter) => d.value.status !== 'not_adopted' && !team.unitAnswers?.some(a => a.record === d.id);
-  const last = lead && lead.value.status !== 'withdrawn' ? lead : (lead ? about.slice(0, about.indexOf(lead)) : about).find(copy);
-  const status = last?.value.status;
-  if (!last || status === 'withdrawn') return { state: 'open', reason: '' };
-  return status === 'not_adopted' ? { state: 'not_adopted', reason: str(last.value.why) } : { state: 'adopted', reason: '' };
+  const given = team.unitAnswers?.find(a => a.unit === unitId && a.decision === decisionId);
+  const byHand = about.find(d => writtenByLead(d, organism) && (!given || (d.id !== given.record && d.created > given.at)));
+  if (given && !byHand) {
+    const record = decisions.find(d => d.id === given.record);
+    if (!record) return OPEN;
+    const now = saidBy(record);
+    if (given.adopt && now.state === 'adopted') return now;
+    return answerWords(record.value) === given.words || writtenByLead(record, organism) ? now : OPEN;
+  }
+  if (byHand && byHand.value.status !== 'withdrawn') return saidBy(byHand);
+  return saidBy((byHand ? about.slice(0, about.indexOf(byHand)) : about).find(d => d.value.status !== 'not_adopted'));
 }
 
 export interface Blocker {

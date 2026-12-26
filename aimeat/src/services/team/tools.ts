@@ -108,11 +108,15 @@ async function listTools(deps: Deps, caller: CallerContext, orgId: string): Prom
   const link = team.partOf ? await activeLink(storage, orgId, team.partOf.organism_id) : null;
   const active = (t: TeamRecord) => (t.parts ?? []).filter(p => p.state === 'active').map(p => p.organism_id);
   const around = new Set([...active(team), ...(link ? [link.unitOrg.id, ...active(link.unit)] : [])]);
-  const [own, unitUses] = await Promise.all([
-    usesOfTeam(storage, orgId),
-    link ? usesOfTeam(storage, link.unitOrg.id).then(rows => rows.filter(r => r.everyone)) : Promise.resolve<ToolUse[]>([]),
-  ]);
-  const all = await appUse(storage, { apps: [...own, ...unitUses].map(u => u.app_id), teams: around });
+  // What a unit takes into use for all its teams counts for the teams around too, so the unit above theirs is
+  // read as well: `near` below keeps of its apps only those.
+  const above = link?.unit.partOf?.organism_id;
+  const [own, ofUnit] = await Promise.all([usesOfTeam(storage, orgId), link ? usesOfTeam(storage, link.unitOrg.id) : []]);
+  const unitUses = ofUnit.filter(r => r.everyone);
+  const all = await appUse(storage, {
+    apps: [...own, ...unitUses].map(u => u.app_id), teams: above ? [...around, above] : around,
+    fresh: new Map([[orgId, own], ...(link ? [[link.unitOrg.id, ofUnit] as const] : [])]),
+  });
   const byId = new Map([...all.values()].map(u => [u.app.appId, u]));
   const ids = [...new Set([...own, ...unitUses].map(u => u.app_id))].filter(id => byId.has(id));
   const summaries = await appSummaries(storage, ids.map(id => byId.get(id)!.app));
