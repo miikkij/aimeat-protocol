@@ -20,6 +20,7 @@
  * @structure QUOTE_TO_PAYMENT_SKILL_ENTRY
  * @usage import { QUOTE_TO_PAYMENT_SKILL_ENTRY } from './builtin-skills.quote-to-payment.js';
  * @version-history
+ *   2026-12-26 — A reminder's text written without outbound:send waits for the person (security review portion 73).
  *   2026-12-24 — A reminder written before a credit note is approved again with the new sum (Jouni, 2026-12-24).
  *   2026-12-23 — A quote's send names the draft that was shown (content_hash), and the customer's link works
  *     until the next mail has left (security review portion 44).
@@ -131,7 +132,8 @@ that, the customer signs with an account and a passkey or with an EU Digital Ide
 - A quote or an invoice that is not the person's answers \`NOT_FOUND\`. The customer's email address
   is shown to the person only.
 - Sending a quote or a reminder needs \`outbound:send\` beside \`finance:write\`. When a tool answers
-  that a permission is missing, give the person the address in the answer.
+  that a permission is missing, give the person the address in the answer. A reminder whose text you
+  write without \`outbound:send\` waits for the person, also when they let reminders go out without approval.
 
 ## Report to the person
 

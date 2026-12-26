@@ -12,7 +12,6 @@
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 72).
  */
 import { describe, it, expect } from 'vitest';
-import { performance } from 'node:perf_hooks';
 import { ZipArchive } from 'archiver';
 import { twoProviders, people, NODE } from './erasure-test-kit.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
@@ -86,20 +85,20 @@ describe('the renamer on a text a member wrote', () => {
     id: 'i', type: 'other', code: 'C', actor: `bob@${NODE}`, actor_name: 'bob', detail: '', source: '', quarantine_key: null,
     size_bytes: 0, status: 'open', createdAt: '2026-12-01T00:00:00.000Z', ...over,
   } as SecurityIncidentValue);
-  const took = (over: Partial<SecurityIncidentValue>): number => {
-    const from = performance.now();
-    rename.incident(incident(over));
-    return performance.now() - from;
-  };
 
   it('takes time in proportion to the length of the text', () => {
-    // The longest name an archive entry can have, as the account name repeated. Measured on the pattern
-    // it replaced: seconds. The bound leaves room for a busy machine.
-    const list = 'abc, '.repeat(13_000);
-    expect(took({ detail: `write it, and ${list}` })).toBeLessThan(250);
-    expect(took({ detail: list })).toBeLessThan(250);
-    expect(took({ detail: 'write it, and wrote there as members'.repeat(1800) })).toBeLessThan(250);
-    expect(took({ params: { writers: list } })).toBeLessThan(250);
+    // No clock is read: the texts are so long that reading them in the square of their length takes
+    // minutes, past the limit of this test, and reading them once takes milliseconds on a busy machine too.
+    // The pattern it replaced took 1.9 seconds on 13 000 accounts, and 200 000 are 15 times as many.
+    const many = 200_000;
+    const list = 'abc, '.repeat(many);
+    const sentence = `write it, and ${'abc, '.repeat(many)}bob wrote there as members`;
+    expect(rename.incident(incident({ detail: `write it, and ${list}` })).detail).toBe(`write it, and ${list}`);
+    expect(rename.incident(incident({ detail: list })).detail).toBe(list);
+    expect(rename.incident(incident({ detail: sentence })).detail).toBe(sentence.replaceAll('abc', 'erased:x'));
+    const halves = 'write it, and wrote there as members'.repeat(many / 10);
+    expect(rename.incident(incident({ detail: halves })).detail).toBe(halves);
+    expect(rename.incident(incident({ params: { writers: `${list}bob` } })).params).toEqual({ writers: `${'erased:x, '.repeat(many)}bob` });
   }, 120_000);
 
   it('usage: the members a sentence or a list names are renamed at every place in it', () => {

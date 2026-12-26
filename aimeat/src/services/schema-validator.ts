@@ -238,6 +238,7 @@ function getFirstErrorValidator(schema: Record<string, unknown>): ValidateFuncti
 }
 
 // The schemas getFirstErrorValidator does not compile, so a write under one does not try again each time.
+// process-local: a memo of this process's own compile attempts; a second process finds out for itself.
 const tooWideForFirst = new Map<string, true>();
 
 /**

@@ -121,7 +121,7 @@
         "aimeat/src/services/context/check.ts",
         "aimeat/src/services/memory-versions/history.ts"
       ],
-      "digest": "sha256:a393baf1f329d9e9f457d7c0"
+      "digest": "sha256:a36404c7871e3101b90746bf"
     },
     "node:aimeat-goal-recipes": {
       "reviewedOn": "2026-12-26",
@@ -791,7 +791,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:92afd4cf2ac919488e1cdd97",
+      "digest": "sha256:5e9c27be48bdf4e87bd0f7c1",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -799,7 +799,7 @@
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:1291b16145d89ac07313d27f"
+      "digest": "sha256:bd115a7f8df4cddd3b6c21ac"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-11",
@@ -1081,7 +1081,7 @@
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "33c6e1b34cfb9e1b"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "8e6ceca5ace5d3b6"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "a67b79f918d196ef"
@@ -1153,7 +1153,7 @@
     },
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "88de6096db6a6b93",
-      "aimeat/src/routes/memory/key.ts": "0c1728dfc39490e5",
+      "aimeat/src/routes/memory/key.ts": "05cc94743263072e",
       "aimeat/src/services/memory/bin.ts": "805b4f6e1c960cc7",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
@@ -1233,7 +1233,7 @@
       "aimeat/src/services/mcp/build-inputs.ts": "94c661e4615ecee9",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/context/check.ts": "025bc7760047da08",
-      "aimeat/src/services/memory-versions/history.ts": "ced28492bab2a489"
+      "aimeat/src/services/memory-versions/history.ts": "b8f69a10725725ae"
     },
     "node:aimeat-app-agents": {
       "aimeat/src/models/crew-def-schemas.ts": "2b16b7aed5fe83a1",
@@ -1365,7 +1365,7 @@
     "project:aimeat-coherence-review": {
       "aimeat/src/services/caller-context.ts": "48cd9a7620557606",
       "aimeat/src/utils/gaii.ts": "9241619e6a019d6c",
-      "aimeat/src/services/record-cas.ts": "da4d61e64b0e4f0f",
+      "aimeat/src/services/record-cas.ts": "aca71b3a2528e5a9",
       "aimeat/src/utils/scope-coverage.ts": "97b539208a91fec2",
       "aimeat/.dependency-cruiser.cjs": "693d8645ccf00ee6",
       ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "a47ce8b1298526fb"

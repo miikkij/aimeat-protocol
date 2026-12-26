@@ -17,7 +17,7 @@ import { twoProviders, people, now, NODE, type TestStorage } from './erasure-tes
 import { appendAgentTelemetry } from '../../src/services/agent/telemetry-append.js';
 import { recordUsageEvent } from '../../src/services/usage/metering.js';
 import { getOwnerBudgetStatus } from '../../src/services/ledger/budget.js';
-import { MAX_REPORTED_TOKENS } from '../../src/services/usage/reported-use.js';
+import { MAX_REPORTED_TOKENS } from '../../src/services/usage/internal/reported-use.js';
 
 requirePostgresWhenAsked('reported-tokens-full-counter');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

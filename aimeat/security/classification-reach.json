@@ -755,7 +755,7 @@
     },
     "src/services/account/external-round.ts": {
       "reads": {
-        "listMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-12-16 (federation phase D.1), the node's own read: the outsider marks under the node's own namespace, an account name and an end date each; no content is shown to anyone from here."
     },
@@ -1838,15 +1838,15 @@
     },
     "src/services/component/content.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 4
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Content for a model prompt passes useForAi in fetchComponentContentForAi; the other callers only hash it."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Content for a model prompt passes useForAi in fetchComponentContentForAi; the other callers only hash it. 2026-12-26: the records read for a person's own view pass the caller's view (view.show) before any of them is returned."
     },
-    "src/services/component/registrar.ts": {
+    "src/services/component/internal/memory-part-removal.ts": {
       "reads": {
         "getMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The component's key list, read only to delete those keys."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The component's key list, read only to delete those keys. Moved unchanged from services/component/registrar.ts on 2026-12-26."
     },
     "src/services/connect-tunnel/push.ts": {
       "reads": {
@@ -3462,7 +3462,7 @@
     "src/services/internet-opening/opening-store.ts": {
       "reads": {
         "getMemory": 2,
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Written 2026-10-25, the node's own read: the opening records of apps opened to the internet on a closed node and the list of trusted openers, both under system@<node> (the scan keeps only that owner's rows). They hold app names, reasons and dates, read to decide what the content-access gate passes and to list it for the operators. No content of anyone's is shown from here."
     },
@@ -4313,6 +4313,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The presence config record. 2026-12-26: listMemoryForOwners reads the same presence.config record of many accounts at once, to decide whose agents a list shows without a time; the choice itself is shown to nobody."
     },
+    "src/services/privacy-proof/internal/classification-since.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-26 (security review portion 72), the node's own read: the account's own classification policy record, read for the time its own switch was turned on. Only that time leaves, to the account's own privacy proof."
+    },
     "src/services/private-record.ts": {
       "reads": {
         "getMemory": 1
@@ -5159,10 +5165,11 @@
     },
     "src/services/workspace/operations/decision-archive.ts": {
       "reads": {
+        "getMemory": 1,
         "listMemoryKeysByPrefix": 2,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content."
+      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content. 2026-12-26: getMemory reads the once-only step's own record under system@<node>, for its time only."
     },
     "src/services/workspace/operations/document-purge.ts": {
       "reads": {

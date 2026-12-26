@@ -36,6 +36,9 @@ interface LockIndex {
 /** A list is never changed once it is read, so its index lives as long as the list. */
 const indexes = new WeakMap<readonly SchemaLockHead[], LockIndex>();
 
+/** Whether a lock's key pattern, or one segment of it, holds a wildcard. */
+const isWild = (pattern: string): boolean => pattern.includes('*');
+
 function indexOf(locks: readonly SchemaLockHead[]): LockIndex {
   let index = indexes.get(locks);
   if (index) return index;
@@ -43,9 +46,9 @@ function indexOf(locks: readonly SchemaLockHead[]): LockIndex {
   for (const [at, lock] of locks.entries()) {
     const of = lock.applyTo === 'exact' ? index.exact : index.prefix;
     if (!of.has(lock.keyPattern)) of.set(lock.keyPattern, lock);
-    if (lock.applyTo === 'exact' || !lock.keyPattern.includes('*')) continue;
+    if (lock.applyTo === 'exact' || !isWild(lock.keyPattern)) continue;
     const parts = lock.keyPattern.split('.');
-    const root = parts.length > 2 && !parts[0]!.includes('*') && !parts[1]!.includes('*') ? `${parts[0]}.${parts[1]}` : '';
+    const root = parts.length > 2 && !isWild(parts[0]!) && !isWild(parts[1]!) ? `${parts[0]}.${parts[1]}` : '';
     const group = index.wildcards.get(root);
     const entry = { lock, segments: parts.length, at };
     if (group) group.push(entry); else index.wildcards.set(root, [entry]);

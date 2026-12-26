@@ -30,6 +30,7 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.11 — 2026-12-26 — Section 3: QUOTA_EXCEEDED when the schemas go over a limit (security review portion 72).
  *   v1.2.10 — 2026-12-24 — A lead's agent starts the agents' work in a place again (security review, item 50.5c).
  *   v1.2.9 — 2026-12-24 — Structure changes are free unless a person turned that rule on.
  *   v1.2.8 — 2026-12-21 — The wake report counts `v2` and `reaction` too; those wait on /local/notices/next.
@@ -165,6 +166,7 @@ Changing a workspace's structure is the creator's right:
 2. \`aimeat_workspace_update\` with \`add_spaces\`, one \`{ name, namespace, mode }\` per space, and the
    record schemas in \`schemas\` in the same call. The node adds what is missing, skips what is already
    there, fills the defaults, and answers \`{ added, skipped }\`. Running it again changes nothing.
+   \`QUOTA_EXCEEDED\` means that a schema is too large or the organism has no room for more schemas; the message names the limit.
 3. Give every space of the contract the same \`contract: "<id>"\` and a one-line \`description\`. The
    workspace page then shows them together as one unit, with the description under each space.
 4. Set \`versioned: false\` on a request or queue space. A request whose status moves from requested

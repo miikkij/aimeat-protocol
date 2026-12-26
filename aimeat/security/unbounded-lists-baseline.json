@@ -3,7 +3,7 @@
   "methods": {
     "listAppFormerNames": "BOUNDED IN SQL: AppMoveRepository.listAppFormerNames(appId) reads the names one app had, with LIMIT 100 in both providers; an app moves to another owner a handful of times in its life (services/app/transfer/).",
     "getAllConfigValues": "DEBT: ConfigRepository.getAllConfigValues() reads the whole table, with no limit or cursor",
-    "listAccountSchemas": "Bounded by its writers: the structure locks of ONE account, and the lock rule refuses a new one at MAX_ACCOUNT_LOCKS, 500 (services/schema-lock-rule.ts, rule 6), on PUT, aimeat_csm, a cortex activation and a package install alike. The enforcement needs every row, because the most specific pattern governs. Written 2026-12-25.",
+    "listAccountSchemas": "Bounded by its writers: the structure locks of ONE account, and the lock rule refuses a new one at MAX_ACCOUNT_LOCKS, 5000 (services/schema-lock/limit.ts), on PUT, aimeat_csm, a cortex activation and a package install alike. The enforcement needs every row, because the most specific pattern governs. Written 2026-12-25.",
     "listActions": "DEBT: ActionRepository.listActions(opts) returns every match for its scope, with no limit or cursor",
     "listActionsByProvider": "DEBT: ActionRepository.listActionsByProvider(gaii) returns every match for its scope, with no limit or cursor",
     "listActiveSessions": "DEBT: SessionRepository.listActiveSessions(owner) returns every match for its scope, with no limit or cursor",
@@ -45,6 +45,8 @@
     "listExtensionInstances": "DEBT: ExtensionInstanceRepository.listExtensionInstances(extensionName) returns every match for its scope, with no limit or cursor",
     "listExtensions": "DEBT: NodeRepository.listExtensions(opts) returns every match for its scope, with no limit or cursor",
     "listFederationPeers": "DEBT: FederationRepository.listFederationPeers() reads the whole table, with no limit or cursor",
+    "listFlagsFiledBy": "Read only by the export of ONE account (services/owner-export/account-sections.ts), which owes the person every report they, their agents and their apps filed; at most one report for each reporter and target. Written 2026-12-26 (security review portion 73).",
+    "listFlagsOnContentOf": "Read only by the export of ONE account (services/owner-export/account-sections.ts), which needs every report made on the person's content: a cut list would leave reports out of the person's copy. Written 2026-12-26 (security review portion 73).",
     "listFiscalYears": "DEBT: FinanceRepository.listFiscalYears(ownerGhii) returns every match for its scope, with no limit or cursor",
     "listGenesisPeers": "DEBT: FederationRepository.listGenesisPeers(opts) returns every match for its scope, with no limit or cursor",
     "listGHIIs": "DEBT: IdentityRepository.listGHIIs(opts) returns every match for its scope, with no limit or cursor",

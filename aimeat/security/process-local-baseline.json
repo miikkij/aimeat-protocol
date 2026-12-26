@@ -1041,6 +1041,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/consent/audit-buffer.ts :: set :: writing": {
+      "count": 1,
+      "reason": "The entries of this process's own flush that are not stored yet, so a reader in this process sees them while they are written. A second process reads an entry once it is stored, as it does for the queue."
+    },
     "src/services/consent.ts :: interval :: startConsentExpiryJob": {
       "count": 1,
       "reason": "DEBT"
@@ -1748,6 +1752,10 @@
     "src/services/schema-validator.ts :: map :: firstErrorCache": {
       "count": 1,
       "reason": "DEBT"
+    },
+    "src/services/schema-validator.ts :: map :: tooWideForFirst": {
+      "count": 1,
+      "reason": "A memo of the schemas this process could not compile into a first-violation validator, so it does not try again on every write. A second process tries each such schema once itself and gives the same answer."
     },
     "src/services/schema-validator.ts :: map :: validatorCache": {
       "count": 1,

@@ -34,6 +34,7 @@ import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -447,7 +448,7 @@ await test('15. A question asked in a group: an answer that does not fit it is r
     // that names no conversation gets.
     const outsider = await answer(carol.token, {});
     const nowhere = await answer(carol.token, { conversation_id: '00000000-0000-0000-0000-000000000000' });
-    assert(outsider.status === 400 && nowhere.status === 400 && JSON.stringify(outsider.body.error) === JSON.stringify(nowhere.body.error),
+    assert(outsider.status === 400 && nowhere.status === 400 && sameJson(outsider.body.error, nowhere.body.error),
         `an outsider: ${outsider.status} ${JSON.stringify(outsider.body.error)}, an id that names nothing: ${nowhere.status} ${JSON.stringify(nowhere.body.error)}`);
     // A new support thread holds no question yet, so an answer opens none.
     const threads = async () => ((await get('/v1/messages/conversations', bob.token)).body.data.conversations as any[]).length;
