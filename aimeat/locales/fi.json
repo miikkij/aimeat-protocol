@@ -3495,7 +3495,9 @@
         "nothing": "Tietokannassa ei ole enää tiedostoja.",
         "progress": "Siirretään: {moved} tiedostoa siirretty ({size}), {remaining} vielä entisellä paikallaan.",
         "done": "{moved} tiedostoa siirretty ({size}). {remaining} on vielä entisellä paikallaan.",
-        "failedCount": "{n} tiedostoa ei voitu siirtää. Ne jäävät tietokantaan, ja ne luetaan edelleen sieltä. Paina painiketta uudelleen, niin niitä yritetään uudestaan."
+        "failedCount": "{n} tiedostoa ei voitu siirtää. Ne jäävät tietokantaan, ja ne luetaan edelleen sieltä. Paina painiketta uudelleen, niin niitä yritetään uudestaan.",
+        "tooLarge": "{n} tiedostoa jäi entiseen paikkaansa, koska tietokanta ei ota vastaan niin suuria tiedostoja. Ihmiset voivat edelleen avata ne. Jos haluat siirtää nekin, valitse kohteeksi toinen tallennustila tai nosta tiedostokoon rajaa Asetukset-sivulla (quota.storage_max_file_size_mb).",
+        "tooLargeFile": "Koko: {size}, raja: {max}"
       },
       "owners": {
         "title": "Ihmisten omat tallennustilat",

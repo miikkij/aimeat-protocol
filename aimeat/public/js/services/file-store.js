@@ -17,6 +17,7 @@
  * @usage import { getMyFileStore } from '/js/services/file-store.js';
  *        const r = await getMyFileStore(); r.data.stores
  * @version-history
+ *   v1.3.2 — 2026-12-27 — Comment only: the operator's move answers `too_large` too (security review portion 59).
  *   v1.3.1 — 2026-12-26 — Comment only: a move answers `too_large` (security review, decision U3-14).
  *   v1.3.0 — 2026-10-31 — testMyStore: test one's own store again, for the browser check after a CORS rule
  *     was added.
@@ -100,6 +101,8 @@ export const testNodeFileStore = (name) => apiPost('/v1/admin/file-store/test', 
 /**
  * Move up to `limit` files out of `from` ('database' when not given, or 'node:<name>'), to `to` (a
  * 'node:<name>') or, without it, where each owner's new files go; pass the answer's `next` as `after`.
+ * `too_large: { count, files }` names the files of this batch that stay because the database takes no
+ * file that large; `remaining` counts them.
  */
 export const moveNodeFiles = ({ limit, after, from, to }) => apiPost('/v1/admin/file-store/move', given({ limit, after, from, to }));
 /** Approve, decline or revoke one person's own store; a decline and a revoke name a note the person reads. */

@@ -3450,7 +3450,9 @@
         "nothing": "No files are left in the database.",
         "progress": "Moving: {moved} files moved ({size}), {remaining} still where they were.",
         "done": "{moved} files moved ({size}). {remaining} are still where they were.",
-        "failedCount": "{n} files could not be moved. They stay in the database, and they are still read from there. Press the button again to try them again."
+        "failedCount": "{n} files could not be moved. They stay in the database, and they are still read from there. Press the button again to try them again.",
+        "tooLarge": "{n} files stayed where they were, because they are larger than the database accepts. People can still open them. To move them too, choose another store as the destination, or raise the file size limit on the Config page (quota.storage_max_file_size_mb).",
+        "tooLargeFile": "Size: {size}, limit: {max}"
       },
       "owners": {
         "title": "People's own storage",

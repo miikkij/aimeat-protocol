@@ -16,6 +16,8 @@
  *   views/profile/storage/connect-form.js) · MoveSection (moveBlock) · OwnersSection (WaitingItem, NoteLine)
  * @usage import { PlaceSection, MoveSection, OwnersSection } from './file-stores-tab.parts.js';
  * @version-history
+ *   v1.2.1 — 2026-12-27 — MoveSection lists the files that stay because the database takes no file that large
+ *     (security review portion 59).
  *   v1.2.0 — 2026-10-30 — Named stores (wish-useampi-tiedostos-il-yksi-oletus-ja-tallentaja-voi-valita-s-):
  *     "Where new files go" says where a new file goes now, a named default store included; the move
  *     has a from (the database, the environment's store or a named store) and a to (a named store, or
@@ -184,6 +186,12 @@ export function MoveSection({ number, view, move, onMove, onStop }) {
               <${List} cols="name" dense>
                 ${move.failed.map((f, i) => html`
                   <${Row} key=${i}><${Name} code meta=${f.owner} desc=${f.error}>${f.key}<//><//>`)}
+              <//>` : null}
+            ${move.tooLargeCount ? html`
+              <${Note} kind="message">${F('move.tooLarge', { n: num(move.tooLargeCount) })}<//>
+              <${List} cols="name" dense>
+                ${move.tooLarge.map((f, i) => html`
+                  <${Row} key=${i}><${Name} code meta=${f.owner} desc=${F('move.tooLargeFile', { size: fileSize(f.size), max: fileSize(f.max_bytes) })}>${f.key}<//><//>`)}
               <//>` : null}` : null}
         <//>
       <//>

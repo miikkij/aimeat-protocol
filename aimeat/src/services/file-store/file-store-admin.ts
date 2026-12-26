@@ -9,6 +9,8 @@
  * @structure FileStoreResult · nodeFileStoreStatus · probeStore · testNodeFileStore · checkOf · moveFilesToNodeStore
  * @usage const status = await nodeFileStoreStatus({ storage, config });
  * @version-history
+ *   2026-12-27 — A move into the database holds the size limit of an upload; a larger file stays in its store
+ *     and `too_large` names it (security review portion 59, decision 2).
  *   2026-12-25 — The test reads back at most the bytes it wrote (security review portion 59, F-c0af0b437c).
  *   v1.3.0 — 2026-11-08 — The status shows which files each store takes (`takes`), and a move to where a
  *     new file would go sends a file that store does not take to the database
@@ -28,11 +30,15 @@ import { nodeStoreSpec, storeFor } from './internal/file-store-specs.js';
 import { choiceIdOf, nodeTarget, ownerTarget, resolveChoice } from './file-store-resolver.js';
 import { listOwnerStores, ownerStoreMode, readApprovals, type FileStoreCtx } from './owner-file-store.js';
 import { nodeEntryNamed, nodeEntrySpec, nodeEntryStoreId, nodeStoreView, readNodeStores, updateNodeStores } from './node-file-stores.js';
+import { databaseFileMaxBytes } from './file-limits.js';
 import { envStoreTakes, placeOf, targetOfSpec, whereOf } from './store-target.js';
 import { storeTakesFile, takesOrDefault, takesView } from '../../storage/blob/store-takes.js';
 import { browserAccessView, checkBrowserAccess } from './internal/browser-access.js';
 
 export type FileStoreResult<T> = { ok: true; data: T } | { ok: false; status: number; code: string; message: string };
+
+/** The files of one batch that stay where they are, because the database takes no file of their size. */
+export interface AdminMoveTooLarge { count: number; files: { owner: string; key: string; size: number; store: string; max_bytes: number }[] }
 
 const MB = 1024 * 1024;
 const NONE = { count: 0, bytes: 0 };
@@ -173,10 +179,14 @@ function decodeAfter(raw: unknown): { ownerGaii: string; key: string } | undefin
  * files are the person's to move. Bounded so one call never holds the node for long; the answer says
  * how many remain and gives `next`, the position to go on from, so a file that keeps failing is passed
  * over rather than retried first.
+ *
+ * Into the database a file is moved only up to the size an upload there may have (file-limits.ts). A
+ * larger one stays in its store, where it is read as before, and `too_large` names it. It still counts in
+ * `remaining`, so a caller goes on while there is a `next`, never until `remaining` is 0.
  */
 export async function moveFilesToNodeStore(ctx: FileStoreCtx, opts: { limit?: unknown; after?: unknown; from?: unknown; to?: unknown }): Promise<FileStoreResult<{
-  from: string; to: string | null; moved: number; skipped: number; failed: { owner: string; key: string; error: string }[]; moved_bytes_mb: number;
-  remaining: number; next: string | null;
+  from: string; to: string | null; moved: number; skipped: number; failed: { owner: string; key: string; error: string }[];
+  too_large: AdminMoveTooLarge; moved_bytes_mb: number; remaining: number; next: string | null;
 }>> {
   const from = typeof opts.from === 'string' && opts.from ? opts.from : 'database';
   if (from !== 'database' && !/^node:[a-z0-9][a-z0-9-]{0,39}$/.test(from)) {
@@ -197,13 +207,17 @@ export async function moveFilesToNodeStore(ctx: FileStoreCtx, opts: { limit?: un
   const page = await ctx.storage.listStorageFilesIn({ store: from, limit, after: decodeAfter(opts.after) });
   let moved = 0, skipped = 0, bytes = 0;
   const failed: { owner: string; key: string; error: string }[] = [];
+  const tooLarge: AdminMoveTooLarge['files'] = [];
+  const databaseMax = databaseFileMaxBytes(ctx.config);
   for (const f of page) {
     try {
       const auto = fixed ? null : (await ownerTarget(ctx, f.ownerGaii)) ?? node;
       // Where a new file would go: a file that store does not take goes to the database.
       const to = fixed ?? (auto?.takes && !storeTakesFile(auto.takes, f.size, f.mimeType) ? null : auto);
-      const out = await relocateStorageFile(ctx.storage, f.ownerGaii, f.key, to);
-      if (out === 'moved') { moved++; bytes += f.size; } else skipped++;
+      const out = await relocateStorageFile(ctx.storage, f.ownerGaii, f.key, to, { maxDatabaseBytes: databaseMax });
+      if (out === 'moved') { moved++; bytes += f.size; }
+      else if (out === 'too-large') tooLarge.push({ owner: f.ownerGaii, key: f.key, size: f.size, store: from, max_bytes: databaseMax });
+      else skipped++;
     } catch (err) {
       failed.push({ owner: f.ownerGaii, key: f.key, error: err instanceof Error ? err.message : String(err) });
     }
@@ -213,5 +227,5 @@ export async function moveFilesToNodeStore(ctx: FileStoreCtx, opts: { limit?: un
   // retries what failed.
   const next = page.length === limit ? encodeAfter(page[page.length - 1]) : null;
   if (moved > 0) emitChange('file-store');
-  return { ok: true, data: { from, to: fixed ? fixed.storeId : null, moved, skipped, failed, moved_bytes_mb: Math.round((bytes / MB) * 100) / 100, remaining, next } };
+  return { ok: true, data: { from, to: fixed ? fixed.storeId : null, moved, skipped, failed, too_large: { count: tooLarge.length, files: tooLarge }, moved_bytes_mb: Math.round((bytes / MB) * 100) / 100, remaining, next } };
 }

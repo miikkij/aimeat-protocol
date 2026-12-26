@@ -22,6 +22,8 @@
  *   the writes (test, move, decide)
  * @usage Registered in views/admin.js NAV_GROUPS as { id: 'file-stores', key: 'admin.fileStores.title' }.
  * @version-history
+ *   v1.2.1 — 2026-12-27 — A move shows the files that stay because the database takes no file that large
+ *     (security review portion 59).
  *   v1.2.0 — 2026-10-30 — Named stores (wish-useampi-tiedostos-il-yksi-oletus-ja-tallentaja-voi-valita-s-):
  *     the sections "The server's stores" and "Add a store" (file-stores-tab.named.js); the move takes a
  *     from and a to; a refusal reads in the reader's words.
@@ -127,11 +129,12 @@ export default function FileStoresTab(props) {
 
   /**
    * Move batch after batch until none remain, the operator presses Stop, or a batch was the last page
-   * (`next` null: what is left failed, and the next press tries it again from the start).
+   * (`next` null: what is left failed, and the next press tries it again from the start, or is larger
+   * than the database takes and stays).
    */
   const runMove = async (from, to) => {
     stopRef.current = false;
-    let sum = { running: true, from, moved: 0, mb: 0, remaining: null, failed: [], failedCount: 0, refusal: null };
+    let sum = { running: true, from, moved: 0, mb: 0, remaining: null, failed: [], failedCount: 0, tooLarge: [], tooLargeCount: 0, refusal: null };
     setMove(sum);
     let after;
     try {
@@ -144,6 +147,8 @@ export default function FileStoresTab(props) {
           remaining: r.remaining,
           failed: [...sum.failed, ...r.failed].slice(0, FAILURES_SHOWN),
           failedCount: sum.failedCount + r.failed.length,
+          tooLarge: [...sum.tooLarge, ...(r.too_large?.files || [])].slice(0, FAILURES_SHOWN),
+          tooLargeCount: sum.tooLargeCount + (r.too_large?.count || 0),
         };
         setMove(sum);
         if (stopRef.current || r.remaining === 0 || !r.next) break;

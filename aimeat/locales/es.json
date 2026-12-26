@@ -3495,7 +3495,9 @@
         "nothing": "No quedan archivos en la base de datos.",
         "progress": "Moviendo: {moved} archivos movidos ({size}), {remaining} siguen donde estaban.",
         "done": "{moved} archivos movidos ({size}). {remaining} siguen donde estaban.",
-        "failedCount": "No se pudieron mover {n} archivos. Se quedan en la base de datos y se siguen leyendo desde allí. Presiona el botón otra vez para intentarlo de nuevo."
+        "failedCount": "No se pudieron mover {n} archivos. Se quedan en la base de datos y se siguen leyendo desde allí. Presiona el botón otra vez para intentarlo de nuevo.",
+        "tooLarge": "{n} archivos se quedaron donde estaban, porque la base de datos no acepta archivos tan grandes. Las personas pueden seguir abriéndolos. Para moverlos también, elige otro almacenamiento como destino o sube el límite de tamaño de archivo en la página Configuración (quota.storage_max_file_size_mb).",
+        "tooLargeFile": "Tamaño: {size}, límite: {max}"
       },
       "owners": {
         "title": "Almacenamiento propio de las personas",

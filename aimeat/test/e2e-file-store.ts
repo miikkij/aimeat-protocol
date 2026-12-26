@@ -20,6 +20,8 @@
  * @structure main() — own node on block 30500, fake S3 on block 30900
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store.ts
  * @version-history
+ *   2026-12-27 — The operator's move into the database keeps a file above the upload limit in its store
+ *     (security review portion 59, decision 2).
  *   2026-12-15 — Rule 2b: B's store is read after the refused private-address connect (still none).
  *   v1.2.0 — 2026-12-14 — aimeat_admin_file_store_decide read back: on an operator node C asks, an owner's
  *     agent's approve is refused with C still waiting, and after the decline C reads it with its note and the
@@ -215,6 +217,40 @@ async function main() {
             assert(s.body.data.takes.min_mb === 1 && s.body.data.takes.kinds.join(',') === 'image', JSON.stringify(s.body.data.takes));
             assert((await setConfig('file_store.min_mb', 0)).status === 200, 'min_mb back to 0');
             assert((await setConfig('file_store.kinds', ['video', 'audio'])).status === 200, 'kinds back');
+        });
+
+        await test('the operator\'s move into the database takes files up to the size of an upload; a larger one stays in its store, is named and still reads', async () => {
+            const small = 'small enough for the database';
+            const big = 'M'.repeat(1_200_000);
+            assert((await setConfig('quota.storage_mb', 10)).status === 200, 'quota 10');
+            assert((await upload(A.token, 'limit/small.txt', small)).status === 201, 'small upload');
+            const up = await upload(A.token, 'limit/big.txt', big);
+            assert(up.status === 201 && holding(NODE_BUCKET, big).length === 1, `big upload ${up.status} ${JSON.stringify(up.body.error)}`);
+            assert((await setConfig('quota.storage_max_file_size_mb', 1)).status === 200, 'file limit 1');
+            assert((await setConfig('file_store.kind', 'database')).status === 200, 'kind database');
+            try {
+                const mv = await call('/v1/admin/file-store/move', { token: op.token, body: { from: 'node:s3', limit: 500 } });
+                assert(mv.status === 200 && mv.body.data.moved >= 1 && mv.body.data.next === null, JSON.stringify(mv.body));
+                const stay = mv.body.data.too_large;
+                assert(stay.count === 1 && stay.files.length === 1, JSON.stringify(stay));
+                assert(stay.files[0].key === 'limit/big.txt' && stay.files[0].owner.startsWith(A.name) && stay.files[0].size === big.length
+                    && stay.files[0].store === 'node:s3' && stay.files[0].max_bytes === 1024 * 1024, JSON.stringify(stay.files[0]));
+                assert(mv.body.data.remaining === 1, `remaining ${mv.body.data.remaining}`);
+                assert(holding(NODE_BUCKET, big).length === 1, 'the large file left the bucket');
+                assert(holding(NODE_BUCKET, small).length === 0, 'the small file is still in the bucket');
+                for (const [key, text] of [['limit/big.txt', big], ['limit/small.txt', small]]) {
+                    const read = await fetch(`${BASE}/v1/storage/${key}`, { headers: { Authorization: `Bearer ${A.token}` } });
+                    assert(read.status === 200 && (await read.text()) === text, `${key} reads ${read.status}`);
+                }
+            } finally {
+                await setConfig('file_store.kind', 's3');
+                await setConfig('quota.storage_max_file_size_mb', 50);
+            }
+            // The files the other tests expect in the bucket go back, and A is under the 1 MB quota again.
+            const back = await call('/v1/admin/file-store/move', { token: op.token, body: { limit: 500 } });
+            assert(back.status === 200 && back.body.data.remaining === 0, JSON.stringify(back.body));
+            assert((await call('/v1/storage/limit/big.txt', { token: A.token, method: 'DELETE' })).status === 200, 'delete big');
+            assert((await setConfig('quota.storage_mb', 1)).status === 200, 'quota 1');
         });
 
         await test('FAILURE: a wrong key saves nothing, a private address is refused, a non-operator and a stranger are refused', async () => {

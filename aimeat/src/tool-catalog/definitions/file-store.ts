@@ -14,6 +14,8 @@
  * @structure fileStoreTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-27 — aimeat_admin_file_store_move says the same of a move into the database, and that a caller goes
+ *     on until `next` is null (security review portion 59, decision 2).
  *   2026-12-26 — aimeat_file_store_move says that a file over the upload limit stays (`too_large`;
  *     security review, decision U3-14).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
@@ -162,7 +164,7 @@ export const fileStoreTools = [
     },
     {
         name: 'aimeat_admin_file_store_move',
-        description: 'Operator-only. Move up to `limit` files out of one node place: `from` "database" (the default) or a node store "node:<name>" (the environment\'s store is named by its kind, s3 or azure). With `to` ("node:<name>") every file goes there; without it each goes where a new file of the same owner goes now: their default own store when they have one the node lets them use, else the node\'s store for new files. A person\'s own stores are never a `from`: those files are the person\'s to move. A file keeps its name, owner, visibility, links and creation time; a file changed while it was being moved is left as it is. Answers moved, skipped, failed (with the reason per file), moved_bytes_mb, remaining, and `next`: pass it back as `after` to go on past files that failed. Call again while remaining is above 0. Same as POST /v1/admin/file-store/move.',
+        description: 'Operator-only. Move up to `limit` files out of one node place: `from` "database" (the default) or a node store "node:<name>" (the environment\'s store is named by its kind, s3 or azure). With `to` ("node:<name>") every file goes there; without it each goes where a new file of the same owner goes now: their default own store when they have one the node lets them use, else the node\'s store for new files. A person\'s own stores are never a `from`: those files are the person\'s to move. A file keeps its name, owner, visibility, links and creation time; a file changed while it was being moved is left as it is. Answers moved, skipped, failed (with the reason per file), moved_bytes_mb, remaining, and `next`: pass it back as `after` to go on, until it is null. A file that would go to the database moves only up to the size limit of an upload (quota.storage_max_file_size_mb): a larger one stays in its store, readable as before, `too_large` names it with its size and the limit, and `remaining` still counts it. Same as POST /v1/admin/file-store/move.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Move Files between Node Stores', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

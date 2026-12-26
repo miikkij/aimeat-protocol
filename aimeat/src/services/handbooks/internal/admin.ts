@@ -453,7 +453,8 @@ with \`aimeat_admin_file_store_set\`, whose keys the node keeps encrypted, so no
 \`aimeat_admin_file_store_test\` writes, reads, lists and removes one test object (\`name\` for a named
 store) and says in \`browser_access\` whether a browser may send files straight to the store, with the
 CORS rule to add on the bucket or storage account when it may not; \`aimeat_admin_file_store_move\` moves files out of the database, or with \`from\` and \`to\`
-from one node store to another, in batches (call it again while \`remaining\` is above 0). People may connect storage of their
+from one node store to another, in batches (pass \`next\` back as \`after\` until it is null; a file larger than the upload limit stays in its
+store when it would go to the database, and \`too_large\` names it). People may connect storage of their
 own as \`file_store.owner_stores\` allows (self, operator, off; auto is operator on a signed-in-only
 node); on an operator node \`aimeat_admin_file_store_decide\` approves, declines or revokes, as the
 operator says. A daily sweep removes, inside the store's folder only, objects no file names any more.

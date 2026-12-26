@@ -55703,8 +55703,10 @@ paths:
         node store `node:<name>`), move to `to` (a node store) or, without it, to where a new file of
         the same owner goes now: their own default store when the node lets them use it, else the
         node's store for new files. A person's own stores are never a `from`. Answers from, to, moved,
-        skipped, failed, moved_bytes_mb, remaining and `next`; pass `next` back as `after` to go on past
-        files that failed. Reserved to the node operator.
+        skipped, failed, too_large, moved_bytes_mb, remaining and `next`; pass `next` back as `after` until
+        it is null. A file that would go to the database moves only up to quota.storage_max_file_size_mb: a
+        larger one stays where it is, `too_large` names it, and `remaining` still counts it. Reserved to the
+        node operator.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -55720,7 +55722,7 @@ paths:
                 from: { type: string, maxLength: 100 }
                 to: { type: string, maxLength: 100 }
       responses:
-        '200': { description: The batch result }
+        '200': { description: 'The batch result; too_large is { count, files: [{ owner, key, size, store, max_bytes }] }' }
         '400': { description: A from or to that is not a node place }
         '404': { description: No such store }
         '409': { description: No store set up }
