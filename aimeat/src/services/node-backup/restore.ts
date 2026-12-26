@@ -14,6 +14,7 @@
  * @structure RestoreError · frameSource · peekRestore · checkRestore · restoreNode · runPendingRestore · restoreFromFile
  * @usage const done = await restoreNode(config, { path, password, envFile, writeEnvTo });
  * @version-history
+ *   v1.1.2 — 2026-12-26 — A present secret whose data key the restore writes over gives way to the backup's.
  *   v1.1.1 — 2026-12-25 — A restore on the command line withdraws the one that waits for the next start.
  *   v1.1.0 — 2026-12-25 — Every ended right stays ended, and a waiting restore refuses another file than the checked one.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
@@ -32,7 +33,10 @@ import { createBackup, verifyBackup } from './create.js';
 import { receiveFiles } from './files.js';
 import { historyWith, noteRestore, readRestores } from './history.js';
 import { backupDir, backupFileName, backupPath, clearPending, isMadeHere, keepNewestSafetyCopies, readPending, writeRestoreNote, type RestoreNote } from './folder.js';
-import { applyKeyFile, applySettings, planSettings, type BackupSettings, type SettingsPlan } from './settings.js';
+import { applyKeyFile, applySettings, DATA_KEYS, planSettings, type BackupSettings, type SettingsPlan } from './settings.js';
+import type { Opens } from '../../storage/backup/ended-rights.js';
+import { pushSecretContext, webhookSecretContext } from '../agent/outbound-secrets.js';
+import { opensWithKeysOf } from '../encryption.js';
 
 export type RestoreCode = 'OTHER_STORAGE' | 'NEWER_VERSION' | 'SETTING_LOCKED' | 'NO_STORAGE' | 'PRESENT_DATA_UNREADABLE';
 
@@ -137,6 +141,24 @@ export interface RestoreDone {
   settings: BackupSettings;
 }
 
+/** What a bound value of the replaced database was sealed for; the others are not bound. */
+const contextOf: Record<string, (row: Record<string, unknown>) => string> = {
+  'Agent.webhookSecret': r => webhookSecretContext(String(r.gaii)),
+  'AgentV2PushConfig.token': r => pushSecretContext(String(r.id), 'token'),
+  'AgentV2PushConfig.authCredentials': r => pushSecretContext(String(r.id), 'credentials'),
+};
+
+/**
+ * Whether a sealed value of the replaced database opens with the data keys this server has after the
+ * restore. Undefined when the plan writes none of its present data keys over: then nothing is lost.
+ */
+function presentSecretOpens(plan: SettingsPlan, env: Env): Opens | undefined {
+  if (!DATA_KEYS.some(name => env[name] && plan.write[name] !== undefined)) return undefined;
+  const after = (name: typeof DATA_KEYS[number]) => plan.write[name] ?? env[name] ?? null;
+  const keys = { encryptionKey: after('AIMEAT_ENCRYPTION_KEY'), encryptionKey1: after('AIMEAT_ENCRYPTION_KEY_1'), totpSecretEncryptionKey: after('AIMEAT_TOTP_ENCRYPTION_KEY') };
+  return (value, at) => opensWithKeysOf(value, keys, contextOf[`${at.table}.${at.column}`]?.(at.row) ?? null);
+}
+
 /** Restore. The node must not run on this database. */
 export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): Promise<RestoreDone> {
   const env = opts.env ?? process.env;
@@ -171,7 +193,7 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
     }
   }
 
-  const keep = { nodeId: header.node_id, history: historyWith(readRestores(config), check.past) };
+  const keep = { nodeId: header.node_id, history: historyWith(readRestores(config), check.past), opens: presentSecretOpens(plan, env) };
   const undo: Array<() => void> = [];
   const settingsIn = () => {
     undo.push(applyKeyFile(check.key_file, config, header.node_id));

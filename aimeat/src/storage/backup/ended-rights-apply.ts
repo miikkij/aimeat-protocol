@@ -27,18 +27,23 @@
  *   backup comes from another machine that went on by itself, a right made after the two parted is
  *   missing in the replaced database because it never came there. It is not ended by that. `RestoreHistory`
  *   says when they parted (services/node-backup/history.ts).
+ *
+ *   A SECRET THAT WOULD OPEN WITH NOTHING. The restore writes the backup's data keys over the present
+ *   ones. A present value sealed with a key that is lost by that is not carried: the backup's value, which
+ *   its own key opens, stays with what describes it (`sealed` in ended-rights.ts), and the log counts them.
  * @structure RestoreHistory · SAME_HISTORY · PresentRights · readPresentRights · applyPresentRights
  * @usage
  *   const present = await readPresentRights(db, nodeId);           // before the tables are dropped
  *   await applyPresentRights(db, nodeId, present, SAME_HISTORY);   // after the backup's rows are in
  * @version-history
- *   v1.1.0 — 2026-12-26 — A move to a new machine keeps the agents' connections of an account whose name is taken there.
+ *   v1.2.0 — 2026-12-26 — A move to a new machine keeps the agents' connections of an account whose name is taken there.
+ *   v1.1.0 — 2026-12-26 — A present secret that the restored keys do not open gives way to the backup's.
  *   v1.0.0 — 2026-12-25 — Initial: a restore keeps every ended right ended.
  */
 import { generateKeyPair } from '../../auth/keypair.js';
 import { localAccountName, runAsNode } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { isOn, NODE_ITSELF, RIGHTS, whenMs, type Right, type RightContext } from './ended-rights.js';
+import { isOn, NODE_ITSELF, RIGHTS, whenMs, type Opens, type Right, type RightContext } from './ended-rights.js';
 import type { RightsDb, Row, Value } from './rights-db.js';
 
 /** What the replaced database and the backup have in common, in milliseconds. */
@@ -102,8 +107,11 @@ export function readPresentRights(db: RightsDb, nodeId: string): Promise<Present
 /** same: both databases hold the account. other: the name is another account now. unknown: only the backup has it. */
 type Holder = 'same' | 'other' | 'unknown';
 
-/** Write into the restored database what ended since the backup. Answers how many rights it changed. */
-export function applyPresentRights(db: RightsDb, nodeId: string, present: PresentRights, history: RestoreHistory): Promise<number> {
+/**
+ * Write into the restored database what ended since the backup. Answers how many rights it changed.
+ * `opens` is given when the restore writes a data key over.
+ */
+export function applyPresentRights(db: RightsDb, nodeId: string, present: PresentRights, history: RestoreHistory, opens?: Opens): Promise<number> {
   return runAsNode(nodeId, async () => {
     const restored = await accountsOf(db);
     const at = new Date().toISOString();
@@ -123,8 +131,10 @@ export function applyPresentRights(db: RightsDb, nodeId: string, present: Presen
       return known;
     };
     const goesOn = history.madeAt <= history.commonUntil;
-    const state: State = { c, present, history, goesOn, holder, holders: new Map(), changed: 0 };
+    const state: State = { c, present, history, goesOn, holder, holders: new Map(), changed: 0, opens, lost: {} };
     for (const right of RIGHTS) await carry(right, state);
+    const lost = Object.values(state.lost).reduce((sum, count) => sum + count, 0);
+    if (lost) logger.warn('restore: secrets sealed with a data key that this restore writes over open with no key any more, so the backup\'s are in their place', { rows: lost, kinds: state.lost });
     await endEarlierHolders(state);
     if (state.changed) logger.info('restore: rights that ended after the backup was made stay ended', { changed: state.changed });
     return state.changed;
@@ -141,11 +151,28 @@ interface State {
   /** Per right: whose each row of the backup is, for a right that belongs to another one's row. */
   holders: Map<string, Map<string, Holder>>;
   changed: number;
+  opens?: Opens;
+  /** Per right: rows where the backup's sealed values stand in place of present ones that open with nothing. */
+  lost: Record<string, number>;
 }
 
 const only = (row: Row, cols: Map<string, unknown>): Row => Object.fromEntries(Object.entries(row).filter(([k]) => cols.has(k)));
 const pick = (row: Row, names: string[]): Row => Object.fromEntries(names.filter(n => n in row).map(n => [n, row[n]]));
 const differs = (a: Value | undefined, b: Value) => (a instanceof Buffer && b instanceof Buffer ? !a.equals(b) : a !== b);
+
+/** Take the sealed values out of `set` when the restored keys do not open them and the backup's may stand in their place. */
+function leaveLostSecrets(right: Right, backup: Row, present: Row, set: Row, s: State): void {
+  const { sealed } = right;
+  if (!sealed || !s.opens) return;
+  const [table, opens] = [right.tables[0], s.opens];
+  const lost = sealed.secrets.some(column => {
+    const value = set[column];
+    return typeof value === 'string' && differs(backup[column], value) && !opens(value, { table, column, row: present });
+  });
+  if (!lost || !(sealed.fits?.(backup, present) ?? true)) return;
+  for (const column of [...sealed.secrets, ...sealed.with ?? []]) delete set[column];
+  s.lost[table] = (s.lost[table] ?? 0) + 1;
+}
 
 async function carry(right: Right, s: State): Promise<void> {
   const { db } = s.c;
@@ -176,6 +203,7 @@ async function carry(right: Right, s: State): Promise<void> {
       const inForce = s.goesOn || changedLater;
       set = { ...(inForce ? pick(now, right.now ?? []) : {}), ...(over ? pick(now, right.end ?? []) : {}) };
       if (inForce) right.change?.(row, now, set);
+      leaveLostSecrets(right, row, now, set, s);
     } else if (right.gone !== 'keep' && heldOnce(right, row, s)) {
       if (right.gone === 'delete') { await db.remove(table, pick(row, right.key)); s.changed++; continue; }
       set = await right.gone(row, s.c);

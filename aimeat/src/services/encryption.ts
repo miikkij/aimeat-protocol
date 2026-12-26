@@ -41,7 +41,9 @@
  *   until a second key is added. configureKeyRing() is the step a rotation takes; the runbook is
  *   docs/operations/key-rotation.md. The AES-GCM itself is utils/aes-gcm.ts, shared with the other
  *   four places the node encrypts.
+ *   - opensWithKeysOf(value, config, context) — does a stored value open with keys not yet in force
  * @version-history
+ *   v1.5.0 -- 2026-12-26 -- opensWithKeysOf, for a restore that writes a data key over.
  *   v1.4.0 -- 2026-11-05 -- The second data key: AIMEAT_ENCRYPTION_KEY_1 is key 1 of the ring and
  *     AIMEAT_ENCRYPTION_KEY_CURRENT chooses the key new values are sealed with; the ring is filed under
  *     each of its keys; keyRingOf, sealedKeyIdOf and dataKeysOf for the re-encrypt job
@@ -283,6 +285,25 @@ export function getEncryptionKey(config: DataKeyConfig): Buffer | null {
   }
   const current = config.encryptionKeyCurrent === 1 || !primary ? 1 : 0;
   return configureKeyRing({ current, keys });
+}
+
+/**
+ * Does a stored value open with the keys of `config`, which need not be the keys in force (a restore asks
+ * it of the keys it is about to write)? The keys are chosen as getEncryptionKey() and the readers above
+ * choose them, and nothing is remembered: no ring and no fallback is filed. A value that is not sealed
+ * needs no key. `context` is that of a bound value.
+ */
+export function opensWithKeysOf(value: string, config: DataKeyConfig, context: string | null): boolean {
+  const kid = sealedKeyIdOf(value);
+  if (kid === null) return true;
+  const named = kid === 0 ? [config.encryptionKey, config.totpSecretEncryptionKey] : kid === 1 ? [config.encryptionKey1 ?? null] : [];
+  const parts = partsOf(value.split(':').slice(-3).join(':'));
+  const aad = isBoundCiphertext(value) && context !== null ? Buffer.from(context, 'utf8') : undefined;
+  return named.map(keyOf).some(key => {
+    if (!key) return false;
+    // eslint-disable-next-line aimeat/no-silent-catch -- a tag check that fails is the answer: this key does not open it
+    try { gcmOpen(key, parts, aad); return true; } catch { return false; }
+  });
 }
 
 /** Every key of the ring the configuration describes, current first; empty when it has none. */

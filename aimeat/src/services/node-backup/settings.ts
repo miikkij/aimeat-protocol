@@ -22,6 +22,7 @@
  *   const plan = planSettings(backup.settings, config, process.env, envFile);
  *   if (plan.locked.length) refuse(); else undo = applySettings(plan, envFile, createdAt);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — DATA_KEYS: the keys of KEY_SETTINGS that seal stored secrets.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
@@ -57,8 +58,10 @@ const isProviders = (config: SettingsOwner, name: string): boolean => {
 };
 
 const NODE_ID = 'AIMEAT_NODE_ID';
+/** The keys stored secrets are sealed with (services/encryption.ts). */
+export const DATA_KEYS = ['AIMEAT_ENCRYPTION_KEY', 'AIMEAT_ENCRYPTION_KEY_1', 'AIMEAT_TOTP_ENCRYPTION_KEY'] as const;
 /** The restored data opens only with these. */
-export const KEY_SETTINGS = ['AIMEAT_ENCRYPTION_KEY', 'AIMEAT_ENCRYPTION_KEY_1', 'AIMEAT_ENCRYPTION_KEY_CURRENT', 'AIMEAT_TOTP_ENCRYPTION_KEY', 'AIMEAT_KEY_PASSPHRASE'] as const;
+export const KEY_SETTINGS = [...DATA_KEYS, 'AIMEAT_ENCRYPTION_KEY_CURRENT', 'AIMEAT_KEY_PASSPHRASE'] as const;
 
 /** Where this machine keeps things and what it listens on. */
 const MACHINE_RE = /^(DATABASE_URL|AIMEAT_(DATABASE_URL|DB|DB_PATH|DB_URL|STORAGE|SQLITE_PATH|PORT|BIND_HOST|NODE_PROCESSES|HOME|GOOSE_PATH_ROOT)|AIMEAT_[A-Z0-9_]*_(DIR|PATH|BIN|FILE))$/;

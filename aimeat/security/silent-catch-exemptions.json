@@ -13,6 +13,10 @@
       "count": 1,
       "reason": "2026-12-24: the command waits for the server to come back from a restore. While it restarts it does not answer, and the loop asks again until its time is up, which it then says."
     },
+    "src/services/encryption.ts": {
+      "count": 1,
+      "reason": "2026-12-26: opensWithKeysOf asks whether a key opens a value. The failed tag check is the answer no, and the restore that asks counts the values in the log."
+    },
     "src/storage/backup/ended-rights.ts": {
       "count": 1,
       "reason": "2026-12-25: an outside party's record that does not parse. The party is stopped and its keys are emptied whatever the record said, so nothing is open and nothing is hidden."

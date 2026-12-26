@@ -16,9 +16,10 @@
  *   NOT HERE, BECAUSE IT OPENS NOTHING BY ITSELF: OAuth clients and their approvals, registrations at
  *   outside providers, trusted issuers (no endpoint ends one), pending approvals.
  *   NOT HERE, BECAUSE IT LASTS MINUTES: nonces, one-time keys and claims.
- * @structure NODE_ITSELF · RightContext · Right · isOn · RIGHTS
+ * @structure NODE_ITSELF · RightContext · SealedValues · Opens · Right · isOn · RIGHTS
  * @usage for (const right of RIGHTS) …
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `sealed`: which values are sealed with the data key, for a restore that writes it over.
  *   v1.0.0 — 2026-12-25 — Initial: a restore keeps every ended right ended.
  */
 import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
@@ -34,6 +35,20 @@ export interface RightContext {
   /** A public key whose private key nobody holds. */
   deadKey(): Promise<string>;
 }
+
+/**
+ * Values sealed with the data key. When the restore writes that key over, a present one may open with
+ * nothing afterwards; then the backup's stand in their place, together with what describes them.
+ */
+export interface SealedValues {
+  secrets: string[];
+  with?: string[];
+  /** The backup's belong to what is in force now. When not, the present ones go in and open nothing. */
+  fits?(backup: Row, present: Row): boolean;
+}
+
+/** Does a sealed value of the replaced database open with the keys the server has after the restore. */
+export type Opens = (value: string, at: { table: string; column: string; row: Row }) => boolean;
 
 export interface Right {
   /** The table's name on PostgreSQL and on SQLite. */
@@ -57,6 +72,8 @@ export interface Right {
   end?: string[];
   /** Written over the backup's in every case: the newer value is the one in force. */
   now?: string[];
+  /** Which of `now` are sealed with the data key. */
+  sealed?: SealedValues;
   /** When the values above were last changed. */
   since?: string[];
   /** What becomes of a right that is in the backup and no longer in the replaced database. */
@@ -80,6 +97,9 @@ export function whenMs(v: Value | undefined): number {
   return Date.parse(/^\d{4}-\d\d-\d\d \d\d:/.test(s) ? `${s.replace(' ', 'T').replace(/\+00$/, '')}Z` : s);
 }
 
+/** A secret for an outside address goes to that address only, and only when the backup has one for each of today's. */
+const sameAddress = (url: string, secrets: string[]) => (backup: Row, present: Row): boolean => backup[url] === present[url] && secrets.every(k => !present[k] || !!backup[k]);
+
 /** A session the backup does not know goes in, ended or not: a token whose session has no row counts as signed in. */
 const stillCounts = (r: Row, c: RightContext) => isOn(r.revoked) || whenMs(r.expiresAt) > Date.parse(c.at);
 
@@ -91,6 +111,9 @@ function stoppedParty(r: Row): Row {
   const epoch = Number(r.epoch ?? 0) + 1;
   return { status: 'stopped', epoch, linkHash: null, linkExpiresAt: null, record: JSON.stringify({ ...record, status: 'stopped', epoch, link: null, keys: [] }) };
 }
+
+/** A credential for an outside service, with what is known of it. */
+const CREDENTIAL: SealedValues = { secrets: ['credential'], with: ['credentialShape', 'expiresAt', 'status', 'lastError'] };
 
 /** The records a service keeps for an account that hold a credential's hash or a computer's right. */
 const CREDENTIAL_RECORDS = `(("ownerGaii" LIKE 'svc:%' AND ("key" LIKE 'backup.computer.%' OR "key" LIKE 'home.computer.%' OR "key" LIKE 'receivers.%')) OR "key" = 'parties' OR ("ownerGaii" = '__link_invites__' AND "key" LIKE 'link-invite.%'))`;
@@ -105,6 +128,8 @@ export const RIGHTS: Right[] = [
     tables: ['Ghii', 'ghiis'], key: ['ghii'], ...by('ownerName'), gone: 'keep', since: ['updatedAt'],
     now: ['passwordHash', 'passwordFailedAttempts', 'passwordLockedUntil', 'totpSecret', 'totpEnabled', 'totpBackupCodes', 'totpLastUsedAt', 'totpLastUsedCode', 'totpFailedAttempts',
       'totpLockedUntil', 'emailHash', 'emailVerifiedAt', 'notificationEmail', 'magicLinkEnabled', 'googleSub', 'externalIdentities', 'updatedAt'],
+    // Two-step sign-in that was taken off since stays off, a new setup begun or not.
+    sealed: { secrets: ['totpSecret'], with: ['totpEnabled', 'totpBackupCodes', 'totpLastUsedAt', 'totpLastUsedCode'], fits: (_, now) => isOn(now.totpEnabled) },
   },
   { tables: ['Passkey', 'passkeys'], key: ['id'], ...by('owner'), born: 'createdAt', gone: 'delete', now: ['counter', 'lastUsedAt'], since: ['lastUsedAt'], add: () => true },
   { tables: ['VaultDeviceKey', 'vault_device_keys'], key: ['ownerGhii', 'keyId'], ...by('ownerGhii'), born: 'createdAt', gone: 'delete' },
@@ -129,6 +154,7 @@ export const RIGHTS: Right[] = [
     tables: ['Agent', 'agents'], key: ['gaii'], ...by('owner'), born: 'createdAt', since: ['credentialsValidAfter', 'createdAt'],
     now: ['publicKey', 'pqPublicKey', 'pqPinnedAt', 'credentialsValidAfter', 'identityVersion', 'cardJws', 'cardIssuedAt', 'enrolledAt', 'defaultScopes', 'clearance', 'stoppedAt', 'stoppedBy',
       'webhookUrl', 'webhookSecret', 'webhookEnabled'],
+    sealed: { secrets: ['webhookSecret'], fits: sameAddress('webhookUrl', ['webhookSecret']) },
     // Removed and connected again under its name: a token of the agent that was removed is older than the new one.
     change: (backup, present, set) => {
       const made = whenMs(present.createdAt);
@@ -138,7 +164,10 @@ export const RIGHTS: Right[] = [
     // and its key, its tokens and its sessions open nothing until the owner connects it again.
     gone: async (_, c) => ({ publicKey: await c.deadKey(), pqPublicKey: null, pqPinnedAt: null, credentialsValidAfter: c.at }),
   },
-  { tables: ['AgentV2PushConfig', 'agent_v2_push_configs'], key: ['id'], ...by('owner'), born: 'createdAt', gone: 'delete', now: ['disabledAt', 'url', 'token', 'authSchemes', 'authCredentials'], since: ['updatedAt'] },
+  {
+    tables: ['AgentV2PushConfig', 'agent_v2_push_configs'], key: ['id'], ...by('owner'), born: 'createdAt', gone: 'delete', now: ['disabledAt', 'url', 'token', 'authSchemes', 'authCredentials'], since: ['updatedAt'],
+    sealed: { secrets: ['token', 'authCredentials'], with: ['authSchemes'], fits: sameAddress('url', ['token', 'authCredentials']) },
+  },
   { tables: ['BoardSubscription', 'board_subscriptions'], key: ['id'], ...by('gaii'), born: 'createdAt', gone: 'delete' },
   { tables: ['AgentEnrolmentGrant', 'agent_enrolment_grants'], key: ['id'], ...by('owner'), born: 'createdAt', gone: 'delete', over: r => r.usedAt !== null && r.usedAt !== undefined, end: ['usedAt', 'usedBy'], now: ['expiresAt'] },
   { tables: ['DeviceAuth', 'device_auth'], key: ['deviceCode'], ...by('ownerName'), born: 'createdAt', gone: 'delete', over: r => text(r.status) !== 'pending', end: ['status', 'approvedBy', 'scopes', 'agentCredentials'] },
@@ -178,16 +207,20 @@ export const RIGHTS: Right[] = [
   },
 
   // ── What the server may do elsewhere in a person's name ──
-  { tables: ['Connection', 'connections'], key: ['id'], ...by('principal'), born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['credential', 'credentialShape', 'scopes', 'expiresAt', 'status', 'lastError', 'updatedAt'] },
+  {
+    tables: ['Connection', 'connections'], key: ['id'], ...by('principal'), born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['credential', 'credentialShape', 'scopes', 'expiresAt', 'status', 'lastError', 'updatedAt'],
+    sealed: CREDENTIAL,
+  },
   {
     tables: ['ConnectionDelegation', 'connection_delegations'], key: ['id'], account: () => NODE_ITSELF, through: { column: 'connectionId', table: 'Connection' },
     born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['enabled', 'moderation', 'fixed', 'perUserLimit', 'updatedAt'],
   },
-  { tables: ['McpUserCredential', 'mcp_user_credentials'], key: ['serverId', 'ownerGhii'], ...by('ownerGhii'), born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['credential', 'expiresAt', 'status', 'lastError', 'updatedAt'] },
+  { tables: ['McpUserCredential', 'mcp_user_credentials'], key: ['serverId', 'ownerGhii'], ...by('ownerGhii'), born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['credential', 'expiresAt', 'status', 'lastError', 'updatedAt'], sealed: CREDENTIAL },
   {
     // The record comes back, switched off: its owner switches it on.
     tables: ['McpServer', 'mcp_servers'], key: ['id'], ...by('ownerGhii'), born: 'createdAt', since: ['updatedAt'],
     over: r => !isOn(r.enabled), end: ['enabled'], now: ['credential', 'credentialShape', 'expiresAt', 'status', 'lastError', 'updatedAt'], gone: (_, c) => ({ enabled: c.db.flag(false) }),
+    sealed: CREDENTIAL,
   },
   { tables: ['PersonalNode', 'personal_nodes'], key: ['nodeId'], ...by('ownerName'), born: 'createdAt', since: ['updatedAt'], gone: 'delete', now: ['publicKey'] },
 

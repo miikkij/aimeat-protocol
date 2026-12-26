@@ -67,6 +67,12 @@ with them, who may read a record or a file, the secrets in a person's vault, and
 content (a hidden app is visible again when the backup is older than the hiding). Look at these after a
 restore, and take away again what must not be there.
 
+When the server's [data key](key-rotation.md) was replaced after the backup, the restore writes the
+backup's key over the present one. A two-step secret or a credential for an outside service that only the
+present key opens is then the backup's again, and the server's log says how many. A person who set up
+two-step sign-in after that backup sets it up again, and a webhook or delivery target whose address
+changed since sends nothing until its secret is set again.
+
 A name that was erased and taken again is another account. The earlier account comes back as the backup
 has it, and the later holder's sessions end. So do the tokens of every agent under that name, and the
 earlier holder connects those agents again.
