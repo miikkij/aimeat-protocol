@@ -24521,7 +24521,7 @@ paths:
 
         Requires `memory:read`, which the person in person always holds. Each kind is then read only
         when the caller also holds the word its own route asks (agent proposals `memory:read`,
-        waiting agent tasks `task:read`,
+        waiting agent tasks `task:read` (an agent gets its own; those of the person's other agents need `agent:write` too),
         invitations, teams, an organism's approvals and join requests `organism:read`, publish requests `memory:write` (the posts that wait on connected accounts `connections:write`), workflow questions
         `workflow:read`, help questions `help:ask` or `help:answer`, shared matters `matters:write`, rules for the person's AIs `rules:write`, message rows the owner's mailbox
         read, open items the person in person); a kind it does not hold is named in `withheld` and
@@ -24617,9 +24617,11 @@ paths:
                                 content_risk:
                                   type: object
                                   description: >
-                                    On an agent_sign_in row, for a reader that is not the account holder in
-                                    person: the content risk marks of the request's shown name and description,
-                                    which whoever sent the request wrote. A marked row is prepare-only for an AI.
+                                    For a reader that is not the account holder in person, on a row whose words
+                                    somebody outside the account wrote: the content risk marks of those words.
+                                    On agent_sign_in (the request's shown name and description), reply,
+                                    help_question, join_request, invitation and agent_task rows. A marked row is
+                                    prepare-only for an AI.
                           partial:
                             type: array
                             items: { type: string }
@@ -24627,7 +24629,7 @@ paths:
                           withheld:
                             type: array
                             items: { type: string }
-                            description: Kinds the caller's permissions do not let it read. Absent for the person in person.
+                            description: Kinds the caller's permissions do not let it read, or let it read only in part (an agent without agent:write gets its own waiting tasks, and agent_task is named here). Absent for the person in person.
                           note: { type: string, description: One sentence for an AI on how to act on the items. }
         '401':
           description: No credential
@@ -103250,7 +103252,10 @@ paths:
         along the tie. An agent's line to an app is the tie the app's data map states, with weight
         0, until per-app agent use is counted (partial names it). Owner sessions read it in full;
         an agent, ecosystem or app-grant session needs agent:read, and sees workspace names only
-        with organism:read as well. A session from another node is refused.
+        with organism:read as well. An organism that admits only listed agents is not in the answer
+        to an agent that is not on its list. A workspace that the reader may not read is its name
+        only: its use is 0, its last_at and quiet_days are null, and its writes are not counted in
+        the organism's. A session from another node is refused.
       tags: [Usage]
       security:
         - BearerAuth: []

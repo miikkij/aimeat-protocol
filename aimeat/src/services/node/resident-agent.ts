@@ -7,10 +7,12 @@
  *   their calls and their writes are the node talking to itself, never the person connecting an AI of
  *   their own. The first-MCP-call marker (mcp-agent-admission.ts) and the hello_mcp proof (home-state,
  *   open-items) both ask here. A leaf module, so those services can share it without an import cycle.
- * @structure isNodeResidentAgent(agent) · hasHelloMcpProof(storage, nodeId, owner) ·
+ * @structure isNodeResidentAgent(agent) · isNodeMadeAgentName(name) · hasHelloMcpProof(storage, nodeId, owner) ·
  *   isOutsideMcpAgent(agent) · firstMcpCallBeforeAgentMarks(markerValue)
  * @usage import { isNodeResidentAgent, hasHelloMcpProof } from './resident-agent.js';
  * @version-history
+ *   2026-12-26 — isNodeMadeAgentName: the name half alone, for a decision an agent must not steer with
+ *     its own tags (security review, F-3ccecda0ab).
  *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
  *   v1.2.0 — 2026-11-30 — isOutsideMcpAgent and the first-MCP-call date rule move here from
  *     journey-state.ts, so home/state.ts derives the person's own connection once for the finished
@@ -29,13 +31,18 @@ import { HELLO_MCP_KEY } from '../hello-mcp.js';
 /** The tag of the basic agents created with the account (data/basic-agents.ts). */
 const BASIC_AGENT_TAG = 'crew.basic';
 
+/** The place's own chat or a basic agent, by its name alone: an agent can write its tags and not its name. */
+export function isNodeMadeAgentName(name: string): boolean {
+    return name === CHAT_AGENT_NAME || !!basicAgentByName(name);
+}
+
 /**
  * The place's own chat (services/chat/agent.ts) or a basic agent, by its name in data/basic-agents.ts
  * or by its tag. By name as well, because the agents' runtime rewrites the tags: on crew71 the concierge
  * of guestkoey3wfwk carried ["concierge","chat","vision","web-search",…] and no crew.basic (aimeat-protocol-bb).
  */
 export function isNodeResidentAgent(agent: { name: string; tags?: readonly string[] | null }): boolean {
-    return agent.name === CHAT_AGENT_NAME || !!basicAgentByName(agent.name)
+    return isNodeMadeAgentName(agent.name)
         || (Array.isArray(agent.tags) && agent.tags.includes(BASIC_AGENT_TAG));
 }
 

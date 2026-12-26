@@ -28,6 +28,8 @@
  * @usage
  *   import { readHomeFeed, homeFeedAnswer } from './feed.js';
  * @version-history
+ *   2026-12-26 — Whose joining is left out is known by the agent's name (isNodeMadeAgentName), which the
+ *     agent cannot change, and no longer by a tag it writes itself (security review, F-3ccecda0ab).
  *   v2.5.1 — 2026-11-27 — The pending-agent count leaves out a request for an operator service's name
  *     (services/operator-services/pending.ts).
  *   v2.5.0 — 2026-11-02 — `at_local` is words in the chat's language with the day said relative to today
@@ -50,7 +52,7 @@ import { logger } from '../../utils/logger.js';
 import { ONBOARDING_KEYS } from '../onboarding/funnel.js';
 import { readAccountEvents, recordAccountEvent } from '../account/events.js';
 import { projectAccountEvents, TASK_CONTENT_NOTE, type AccountEventReader } from '../account/event-view.js';
-import { isNodeResidentAgent } from '../node/resident-agent.js';
+import { isNodeMadeAgentName } from '../node/resident-agent.js';
 import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
 import { personZone, personLocale } from '../person-zone.js';
 import { createT, toLocale, type Locale } from '../../i18n.js';
@@ -165,7 +167,8 @@ export async function homeFeedAsShown(
     const shown = new Map(agents.map(a => [a.name, a.displayName?.trim() || a.name]));
     // The agents the node runs itself (the chat, the basic agents) did not join: the person never
     // connected them, and no other page lists them as joined (crew71: "concierge" among the connected).
-    const resident = new Set(agents.filter(isNodeResidentAgent).map(a => a.name));
+    // By name only: an agent writes its own tags, and must not take its own row off the person's record.
+    const resident = new Set(agents.map(a => a.name).filter(isNodeMadeAgentName));
     // Each row's time on the person's clock, in their own format, when the node knows their zone: the
     // one they chose, else the one their browser last sent with a chat turn (services/person-zone.ts).
     // A model asked to convert UTC did not (crew72: "kello 02 : 10" for 04.10).

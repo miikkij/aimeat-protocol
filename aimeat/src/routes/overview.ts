@@ -19,6 +19,7 @@
  * @structure overviewRouter(config, storage)
  * @usage router.use(overviewRouter(config, storage)); (routes/home.ts mounts it)
  * @version-history
+ *   2026-12-26 — The answer follows the calling principal (overviewCallerOf; security review, F-6a098e3305).
  *   v1.0.1 — 2026-11-20 — `focus` takes `app:<name>` and `tools:<name>` without `.html` (services/app/app-ref-inputs.ts).
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
  */
@@ -28,7 +29,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
-import { readOverview, trimOverview } from '../services/overview/overview-read.js';
+import { overviewCallerOf, readOverview, trimOverview } from '../services/overview/overview-read.js';
 import { OVERVIEW_RANGES, type OverviewRange } from '../services/overview/overview-types.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 
@@ -65,11 +66,7 @@ export function overviewRouter(config: AimeatConfig, storage: Storage): Router {
     const askedLimit = Number.parseInt(String(req.query.limit ?? ''), 10);
     const limit = Number.isFinite(askedLimit) && askedLimit > 0 ? Math.min(askedLimit, MAX_LIMIT) : undefined;
 
-    const view = await readOverview({ config, storage }, {
-      owner: caller.owner,
-      ownerGhii: caller.ownerGhii,
-      seeWorkspaces: caller.inPerson || caller.has('organism:read'),
-    }, rawRange as OverviewRange);
+    const view = await readOverview({ config, storage }, overviewCallerOf(caller), rawRange as OverviewRange);
     const answer = trimOverview(view, { focus, limit });
     if (focus && answer.items.length === 0) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No item ${focus} in this account's overview.`));

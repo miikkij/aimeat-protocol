@@ -32,6 +32,10 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-26 — An agent reads the waiting tasks of the person's other agents only when it may read
+ *     those agents' task lists; otherwise its own, and `withheld` names the kind. Questions, join
+ *     requests, invitations and ordered tasks that another account wrote carry their content risk marks
+ *     for an AI reader (security review, F-6672d838f2 and F-bd9609ade1).
  *   2026-12-25 — Kind `publish_request` also names the posts that wait on the person's connected accounts, one
  *     row per account (services/connections/waiting-posts.ts; security review, decisions of portions 53 and 54).
  *   2026-12-24 — Kind `team_handover`: work that came to a team of theirs, and their own work that came back
@@ -104,6 +108,9 @@ import { displayNamesOf } from '../app/member-roster.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { offeredPending } from '../operator-services/pending.js';
 import { riskForRead, withRisk } from '../content/risk-read.js';
+import { withOutsideRisk } from './waiting-risk.js';
+import { organismOwners } from '../organism/ownership.js';
+import { mayManageSiblingTasks } from '../agent/task-rules.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import { signInRiskItems } from '../agent/sign-in-text.js';
 import { isStopped } from '../agent/stop-rules.js';
@@ -171,7 +178,10 @@ export interface HomeWaitingAnswer {
     items: HomeWaitingItem[];
     /** Kinds whose source failed on this read. */
     partial?: WaitingKind[];
-    /** Kinds this caller's permissions do not let it read; the person in person reads every kind. */
+    /**
+     * Kinds this caller's permissions do not let it read, or let it read only in part (an agent's own
+     * waiting tasks and not its siblings'; such a kind is in `by_kind` too). The person in person reads every kind.
+     */
     withheld?: WaitingKind[];
     note: string;
 }
@@ -190,6 +200,8 @@ export interface WaitingSource {
     kind: WaitingKind;
     /** Whether this caller may read the source: the word the source's own route asks. */
     readable(caller: CallerContext, deps: WaitingDeps): boolean;
+    /** Whether this caller gets only a part of the kind, so `withheld` names it beside the rows. */
+    inPart?(caller: CallerContext): boolean;
     read(deps: WaitingDeps, caller: CallerContext): Promise<WaitingRow[]>;
 }
 
@@ -395,7 +407,7 @@ const helpQuestions: WaitingSource = {
         // Switched off on this node, or for members only and the person is in no organism: nothing waits.
         if (!got.ok) return [];
         type Asked = { question_id: string; conversation_id: string; subject: string; question: string; asker: string; asker_name?: string; my_outcome: string; state: string; routed_at: string };
-        return (got.data.asked_of_me as Asked[]).filter(q => q.my_outcome === 'pending' && q.state === 'open').map(q => ({
+        return withOutsideRisk(deps, caller, (got.data.asked_of_me as Asked[]).filter(q => q.my_outcome === 'pending' && q.state === 'open').map(q => ({ row: {
             kind: 'help_question' as const, id: q.question_id, group: 'answer' as const,
             ...(q.asker_name ? { from: q.asker_name } : { fromAccount: q.asker }),
             subject: clip(q.subject, DETAIL_MAX),
@@ -404,7 +416,7 @@ const helpQuestions: WaitingSource = {
             href: conversationPath(q.conversation_id),
             url: conversationAddress(deps.config.baseUrl, q.conversation_id),
             act_with: 'aimeat_help_respond',
-        }));
+        }, writer: q.asker, words: [q.subject, q.question] })));
     },
 };
 
@@ -475,9 +487,9 @@ const invitations: WaitingSource = {
     readable: c => isPersonOrAgent(c) && c.has('organism:read'),
     async read(deps, caller) {
         const invited = await nameInvitationsOf(deps.storage, { owner: caller.owner, principal: caller.principal });
-        return invited.map(({ membership: m, organism: o }) => {
+        return withOutsideRisk(deps, caller, invited.map(({ membership: m, organism: o }) => {
             const base = `/v1/organisms/${encodeURIComponent(o.id)}/invitations`;
-            return {
+            return { writer: m.invitedBy || organismOwners(o)[0], words: [o.name, o.description], row: {
                 kind: 'invitation' as const, id: o.id, group: 'decide' as const,
                 ...(m.invitedBy ? { fromAccount: m.invitedBy } : {}),
                 subject: o.name,
@@ -487,8 +499,8 @@ const invitations: WaitingSource = {
                 // Accepting is the person's own press (an agent is refused); declining an agent may do.
                 decide: { approve: { method: 'POST' as const, url: `${base}/accept` }, decline: { method: 'POST' as const, url: `${base}/decline` } },
                 act_with: 'aimeat_organism_invitation_respond',
-            };
-        });
+            } };
+        }));
     },
 };
 
@@ -527,7 +539,7 @@ const joinRequests: WaitingSource = {
     readable: c => isPersonOrAgent(c) && c.has('organism:read'),
     async read(deps, caller) {
         const managed = await joinRequestsToReviewFor(deps, { owner: caller.owner, principal: caller.principal });
-        return managed.flatMap(({ organism, requests }) => requests.map(r => ({
+        return withOutsideRisk(deps, caller, managed.flatMap(({ organism, requests }) => requests.map(r => ({ row: {
             kind: 'join_request' as const, id: r.id, group: 'decide' as const,
             fromAccount: r.ghii,
             subject: organism.name,
@@ -535,7 +547,7 @@ const joinRequests: WaitingSource = {
             at: r.createdAt,
             href: organismHref(organism.id),
             act_with: 'aimeat_organism_join_request_review',
-        })));
+        }, writer: r.ghii, words: [r.message] }))));
     },
 };
 
@@ -627,22 +639,31 @@ const AGENT_TASKS_READ = 50;
  * waits for its agent, not for the person, and a stopped agent's task waits for the agent to be
  * started, so neither is listed. Until 2026-12-02 no source listed such a task, and the Home said
  * "Nothing waits for you" over a first run that waited all day (Solo purchase walk, item A2).
+ * An agent reads its siblings' tasks here by the rule of the task lists (mayManageSiblingTasks: task:read
+ * with agent:write), because their titles are the person's; without it, it reads its own.
  * The yes is POST .../start, the press the agent's page has; there is no one-press no, because the
  * person's other answers (ask for changes, remove the task) are on the task's page.
  */
+/** An agent that may not read its siblings' tasks. The rule asks for a target, and answers the same for each of them. */
+const ownTasksOnly = (c: CallerContext) => c.kind === 'agent' && !mayManageSiblingTasks(
+    { ownerInPerson: c.inPerson, app: c.roles.includes('app'), principal: c.principal, scopes: c.scopes }, `other-agent#${c.ownerGhii}`, 'task:read');
+
 const agentTasks: WaitingSource = {
     kind: 'agent_task',
     readable: c => isPersonOrAgent(c) && c.has('task:read'),
+    inPart: ownTasksOnly,
     async read(deps, caller) {
-        const { tasks } = await deps.storage.listAgentTasksByOwner(caller.ownerGhii, { status: 'queued', page: 1, perPage: AGENT_TASKS_READ });
+        const { tasks } = await deps.storage.listAgentTasksByOwner(caller.ownerGhii, {
+            status: 'queued', page: 1, perPage: AGENT_TASKS_READ, ...(ownTasksOnly(caller) ? { agentGaii: caller.principal } : {}),
+        });
         const planned = tasks.filter(t => (t.todos ?? []).some(td => td.status !== 'outdated'));
         if (!planned.length) return [];
         const agents = new Map((await loadOwnerAgents(deps.storage, caller.owner)).map(a => [a.gaii, a]));
-        return planned.flatMap(t => {
+        return withOutsideRisk(deps, caller, planned.flatMap(t => {
             const agent = agents.get(t.agentGaii);
             if (!agent || isStopped(agent)) return [];
             const base = `/v1/agents/${encodeURIComponent(agent.name)}/tasks/${encodeURIComponent(t.id)}`;
-            return [{
+            return [{ writer: t.createdBy, words: [t.title, t.description], row: {
                 kind: 'agent_task' as const, id: t.id, group: 'decide' as const,
                 from: agent.displayName?.trim() || agent.name,
                 subject: clip(t.title, DETAIL_MAX) || t.id,
@@ -651,8 +672,8 @@ const agentTasks: WaitingSource = {
                 href: `/v1/home?agent=${encodeURIComponent(agent.name)}&work=${encodeURIComponent(t.id)}`,
                 decide: { approve: { method: 'POST' as const, url: `${base}/start` } },
                 act_with: 'aimeat_task_start',
-            }];
-        });
+            } }];
+        }));
     },
 };
 
@@ -691,7 +712,7 @@ const NOTE = 'Everything that waits for the person you act for, in one read. '
     + 'Group decide is a yes or no, answer is someone waiting for words, look is a count to open. '
     + 'total counts the decide and answer items; to_open sums the look counts, which can repeat those items. '
     + 'Act on an item with the MCP tool its act_with names; an item without act_with is decided by the person on the page at its href. '
-    + 'withheld names kinds your permissions do not let you read; partial names kinds that could not be read this time.';
+    + 'withheld names kinds your permissions do not let you read, or let you read only in part; partial names kinds that could not be read this time.';
 
 /** Newer first; a row without a time after the rows with one. */
 function byGroupThenNewest(a: HomeWaitingItem, b: HomeWaitingItem): number {
@@ -731,9 +752,9 @@ export async function homeWaitingFor(
     const failures: unknown[] = [];
     const by_kind: Partial<Record<WaitingKind, number>> = {};
     const readable = sources.filter(s => {
-        if (s.readable(caller, deps)) return true;
-        withheld.push(s.kind);
-        return false;
+        const reads = s.readable(caller, deps);
+        if (!reads || s.inPart?.(caller)) withheld.push(s.kind);
+        return reads;
     });
     const results = await Promise.all(readable.map(s => s.read(deps, caller).then(
         rows => ({ kind: s.kind, rows }),

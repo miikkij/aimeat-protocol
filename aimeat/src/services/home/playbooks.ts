@@ -21,7 +21,8 @@
  *   PROOF LINKS ARE DATA, NOT CODE. A playbook names CANDIDATE subdomains; the node's own mapping
  *   table decides. On aimeat.io `exchange` and `noste` resolve and become links; on a node that
  *   has neither, the playbook simply renders without proof. No AIMEAT node ever advertises another
- *   node's apps.
+ *   node's apps. A label that a publish took by itself (origin 'publisher') is that account's app and
+ *   not this node's proof, unless the account is an operator; a held label serves nothing.
  *
  *   THE WORDS ARE NOT HERE. Titles, leads and steps are locale keys the client resolves
  *   (`home.playbooks.<id>.title` / `.lead` / `.step1`…), so the node never decides which language
@@ -31,6 +32,8 @@
  *   import { openPlaybooks } from './playbooks.js';
  *   const playbooks = await openPlaybooks(storage, config);
  * @version-history
+ *   v1.2.1 — 2026-12-26 — A proof link is a site the operator mapped or an operator's own app, never
+ *     another account's app that took the label (security review, F-4b120b9d03).
  *   v1.2.0 — 2026-08-23 — The company-brain playbook (TARGET-071), second in the list and
  *     `presence: 'always'`: keeping what a company knows needs no money layer, so a node with
  *     commerce switched off still serves it. No proof candidates yet, on purpose — the first real
@@ -45,7 +48,8 @@
  *     subdomain mappings.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, SubdomainSiteRecord } from '../../storage/interface.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 import { logger } from '../../utils/logger.js';
 import { buildOutboundProviders, listProviderMeta } from '../connections/providers.js';
 
@@ -91,6 +95,16 @@ export const PLAYBOOKS: readonly PlaybookDef[] = [
     { id: 'instance', prompt: 'playbook-instance', steps: 4, presence: 'always' },
 ];
 
+/**
+ * Whether the node itself stands behind this label. A row from before labels carried an origin is
+ * taken as before, by the rule the apex address follows (services/subdomain/site-origin.ts).
+ */
+async function isNodesOwnSite(storage: Storage, site: SubdomainSiteRecord): Promise<boolean> {
+    if (site.heldSince) return false;
+    if (site.origin !== 'publisher') return true;
+    return isOperatorAccount(await storage.getOwner(site.target.split('/')[0] ?? ''));
+}
+
 /** One resolved proof link, or nothing when this node has no such mapping. */
 async function proofLinks(
     storage: Storage, config: AimeatConfig, subs: readonly string[] | undefined,
@@ -101,7 +115,7 @@ async function proofLinks(
         try {
             const site = await storage.getSubdomainSite(sub);
             // A disabled mapping is not proof: it is a link into a page the operator turned off.
-            if (site?.enabled) out.push({ name: sub, url: `https://${sub}.${config.appHost}` });
+            if (site?.enabled && await isNodesOwnSite(storage, site)) out.push({ name: sub, url: `https://${sub}.${config.appHost}` });
         } catch (err) {
             logger.warn('home-playbooks: proof lookup failed, offering the playbook without it', {
                 subdomain: sub, error: String(err),

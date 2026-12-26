@@ -22,15 +22,22 @@
  *   WORKSPACE NAMES NEED organism:read. The owner in person always sees them. An agent reading its
  *   owner's overview sees the organisms (aimeat_organism_list already names them to it) and their
  *   counts, and the workspaces inside only when it holds organism:read, the word every workspace
- *   tool asks.
+ *   tool asks. An organism that admits only listed agents is left out for an agent that is not on
+ *   its list, as aimeat_organism_list leaves it out.
+ *
+ *   A WORKSPACE THE READER MAY NOT READ is its name only: no count, no time, and its writes are not in
+ *   the organism's either (overview-sources.ts dropUnreadable).
  *
  *   NOT YET COUNTED: how much an agent used each app. The usage roll-up has no cut keyed by agent
  *   and app together, and such a cut would also hold people's app visits, which the visit retention
  *   rule (services/usage/visit-retention.ts) has to decide first. The line from an agent to an app is
  *   the tie the app's data map states, with weight 0, and `partial` says so.
- * @structure readOverview · trimOverview · OverviewCaller
+ * @structure readOverview · trimOverview · OverviewCaller · overviewCallerOf
  * @usage const view = await readOverview({ config, storage }, caller, '7d');
  * @version-history
+ *   2026-12-26 — The answer follows the principal that asks: no organism that does not admit it, and no
+ *     write counts of a workspace it may not read; overviewCallerOf for both surfaces (security review,
+ *     F-6a098e3305 and F-2a3bcb0c06).
  *   2026-12-22 — An app's places come from services/data-map/app-places.ts, so a workspace an install
  *     recorded counts as one too.
  *   v1.2.0 — 2026-12-17 — An app's last_at is when its newest day's count was written, never later than now; the day's end read as an open in the future.
@@ -55,15 +62,22 @@ import {
   RANGE_HOURS, QUIET_DAYS,
   type OverviewRange, type OverviewItem, type OverviewEdge, type OverviewView, type OverviewLane,
 } from './overview-types.js';
-import { dayOf, usageByActor, appUse, providerUse, workspaceActivity, ownOfferings } from './overview-sources.js';
+import {
+  dayOf, usageByActor, appUse, providerUse, workspaceActivity, organismsOf, dropUnreadable, ownOfferings, type ActivityReader,
+} from './overview-sources.js';
+import type { CallerContext } from '../caller-context.js';
 import { appPlaces } from '../data-map/app-places.js';
 import { usesFromIn } from '../federation/member-act/use-from.js';
 
-/** Who reads the overview: always an owner's account, and whether workspace names may be shown. */
-export interface OverviewCaller {
-  owner: string;
+/** Who reads the overview: always an owner's account, the principal that asks, and whether workspace names may be shown. */
+export interface OverviewCaller extends ActivityReader {
   ownerGhii: string;
   seeWorkspaces: boolean;
+}
+
+/** The overview's reader for a request: the same for GET /v1/overview and aimeat_overview. */
+export function overviewCallerOf(c: CallerContext): OverviewCaller {
+  return { owner: c.owner, ownerGhii: c.ownerGhii, principal: c.principal, sub: c.auth.sub, seeWorkspaces: c.inPerson || c.has('organism:read') };
 }
 
 const DAY_MS = 86_400_000;
@@ -109,26 +123,32 @@ async function readOverviewNow(
   const today = dayOf(new Date(nowMs).toISOString());
   const partial: string[] = ['agent-app-use'];
 
-  const [agents, connectors, wanted, ties, choices, counts, listed] = await Promise.all([
+  const [agents, connectors, wanted, ties, places, counts, listed] = await Promise.all([
     loadOwnerAgents(storage, owner),
     part('machines', partial, [], () => listConnectors(deps, owner)),
     part('machines', partial, {} as Record<string, string>, () => wantedInstalls(deps, owner)),
     part('agent-ties', partial, { apps: {}, workplaces: {} }, () => readAgentTies(deps, owner)),
-    part('knowledge', partial, { places: [], apps: [] }, () => readTieChoices(deps, owner)),
+    part('knowledge', partial, { listed: [], organisms: new Map() }, async () => {
+      const { places: all } = await readTieChoices(deps, owner);
+      const organisms = await organismsOf(storage, caller, new Set(all.map(p => p.organism_id)));
+      return { listed: all.filter(p => organisms.has(p.organism_id)), organisms };
+    }),
     part('agent-tasks', partial, {} as Awaited<ReturnType<Storage['countTasksByOwner']>>, () => storage.countTasksByOwner(ownerGhii)),
     part('apps', partial, { apps: [], total: 0 }, () => storage.listApps({ ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: 1000 })),
   ]);
 
-  const organismIds = [...new Set(choices.places.map(p => p.organism_id))];
+  const organismIds = [...new Set(places.listed.map(p => p.organism_id))];
   const known = {
     organisms: new Set(organismIds),
-    workspaces: new Set(choices.places.map(p => `${p.organism_id}/${p.workspace_id}`)),
+    workspaces: new Set(places.listed.map(p => `${p.organism_id}/${p.workspace_id}`)),
   };
   const [actorCalls, appsUse, provided, activity, placesOfApps, urls] = await Promise.all([
     part('agent-use', partial, new Map<string, number>(), () => usageByActor(storage, ownerGhii, dayOf(since), today)),
     part('app-use', partial, new Map(), () => appUse(storage, owner, dayOf(windowFrom), dayOf(since), today)),
     part('offering-use', partial, new Map<string, number>(), () => providerUse(storage, ownerGhii, dayOf(since), today)),
-    part('knowledge-writes', partial, new Map(), () => workspaceActivity(storage, organismIds, windowFrom, since)),
+    part('knowledge-writes', partial, new Map(), async () => dropUnreadable(
+      deps, caller, places.organisms, await workspaceActivity(storage, organismIds, windowFrom, since),
+    )),
     part('app-places', partial, new Map(), () => appPlaces(storage, ownerGhii, known)),
     part('apps', partial, {} as Record<string, string>, () => resolveAppUrls(config, storage, listed.apps.map(a => ({ owner, filename: a.filename })))),
   ]);
@@ -213,10 +233,10 @@ async function readOverviewNow(
   }
 
   // ── Knowledge ─────────────────────────────────────────────────────────────────────────────
-  const orgName = new Map(choices.places.map(p => [p.organism_id, p.organism_name]));
+  const orgName = new Map(places.listed.map(p => [p.organism_id, p.organism_name]));
   for (const orgId of organismIds) {
     const act = activity.get(orgId);
-    const wss = choices.places.filter(p => p.organism_id === orgId);
+    const wss = places.listed.filter(p => p.organism_id === orgId);
     let orgUse = 0;
     for (const p of wss) {
       const w = act?.workspaces.get(p.workspace_id);

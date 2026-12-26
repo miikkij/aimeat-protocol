@@ -17,9 +17,14 @@
  *   in 43 organisms costs 43 small reads. The writer of an organism record is the identity it is
  *   stored under, which is how a write by one of the owner's agents is told from anybody else's;
  *   writes by other people are counted, never named.
- * @structure usageByActor · appUse · providerUse · workspaceActivity · ownOfferings · OwnOffering
+ *   A WORKSPACE THE READER MAY NOT READ GIVES NO COUNT. dropUnreadable takes its writes and its times
+ *   out, by the one workspace read rule (decideWorkspaceRead), so its item is its name only, as the
+ *   workspace summary shows it.
+ * @structure usageByActor · appUse · providerUse · workspaceActivity · organismsOf · dropUnreadable · ownOfferings · OwnOffering
  * @usage const calls = await usageByActor(storage, ownerGhii, fromDay, toDay);
  * @version-history
+ *   2026-12-26 — organismsOf and dropUnreadable: the organisms that admit the reader, and no write
+ *     counts of a workspace the reader may not read (security review, F-6a098e3305 and F-2a3bcb0c06).
  *   2026-12-22 — appPlaces moved to services/data-map/app-places.ts, which the links between apps and
  *     data products read too.
  *   2026-12-17 — appUse keeps the newest day's write time (lastAt) beside the day.
@@ -36,6 +41,10 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
+import type { OrganismRecord } from '../../storage/types/organisms-federation.js';
+import { decideWorkspaceRead, managesByMembership } from '../access-guard.js';
+import { organismsAdmitting } from '../organism/agent-access.js';
+import { isGEAI } from '../../utils/gaii.js';
 import { queryUsageRollupLive } from '../usage/usage-read.js';
 import { ownPublicManifests } from '../../commerce/app-tool-catalog.js';
 import { isToolPriced } from '../../models/app-tool-schemas.js';
@@ -107,7 +116,14 @@ export interface WorkspaceActivity {
 }
 
 /** Writes into an organism's workspaces, keyed by workspace id, plus the organism's newest write. */
-export interface OrganismActivity { last: string | null; workspaces: Map<string, WorkspaceActivity>; truncated: boolean }
+export interface OrganismActivity {
+  last: string | null;
+  workspaces: Map<string, WorkspaceActivity>;
+  truncated: boolean;
+  /** The newest write outside every workspace, and the newest of any kind in each: what `last` is made of. */
+  lastOutside: string | null;
+  lastIn: Map<string, string>;
+}
 
 /**
  * Writes per workspace for each organism, from the record keys changed since `windowFrom`
@@ -120,16 +136,19 @@ export async function workspaceActivity(
   const out = new Map<string, OrganismActivity>();
   await Promise.all(organismIds.map(async (orgId) => {
     const root = `organism.${orgId}.`;
-    const act: OrganismActivity = { last: null, workspaces: new Map(), truncated: false };
+    const act: OrganismActivity = { last: null, workspaces: new Map(), truncated: false, lastOutside: null, lastIn: new Map() };
     try {
       const rows = await storage.listKeyActivity(root, windowFromIso, ACTIVITY_ROWS_PER_ORGANISM);
       act.truncated = rows.length >= ACTIVITY_ROWS_PER_ORGANISM;
       for (const r of rows) {
         if (!act.last || r.updatedAt > act.last) act.last = r.updatedAt;
         const rest = r.key.slice(root.length);
-        if (!rest.startsWith('w.')) continue;
-        const [wsId, area] = rest.slice(2).split('.');
-        if (!wsId) continue;
+        const [wsId, area] = rest.startsWith('w.') ? rest.slice(2).split('.') : [];
+        if (!wsId) {
+          if (!act.lastOutside || r.updatedAt > act.lastOutside) act.lastOutside = r.updatedAt;
+          continue;
+        }
+        if (r.updatedAt > (act.lastIn.get(wsId) ?? '')) act.lastIn.set(wsId, r.updatedAt);
         // The workspace's own description (`<root>.meta.manifest`, its readme) is not a record or a
         // document someone wrote into it; it moves the organism's `last` and nothing else.
         if (area === 'meta') continue;
@@ -147,6 +166,46 @@ export async function workspaceActivity(
     out.set(orgId, act);
   }));
   return out;
+}
+
+/** Who reads the counts: the account, and the principal that asks in its name. */
+export interface ActivityReader { owner: string; principal: string; sub: string }
+
+/** The organisms named by `ids` that admit the reader, by id: one read, and one more for a member list that is behind. */
+export async function organismsOf(storage: Storage, reader: ActivityReader, ids: ReadonlySet<string>): Promise<Map<string, OrganismRecord>> {
+  if (!ids.size) return new Map();
+  const found = (await storage.listOrganisms({ member: reader.owner })).filter(o => ids.has(o.id));
+  for (const id of ids) {
+    if (found.some(o => o.id === id)) continue;
+    const o = await storage.getOrganism(id);
+    if (o) found.push(o);
+  }
+  return new Map(organismsAdmitting(found, reader.principal).map(o => [o.id, o]));
+}
+
+/**
+ * Take out what was written in workspaces the reader may not read: their counts, their writers and
+ * their part of the organism's newest write. A manager of the organism reads every workspace in it, so
+ * only the workspaces of other organisms are asked about, and of those only the ones with a write.
+ */
+export async function dropUnreadable(
+  deps: { storage: Storage; config: AimeatConfig }, reader: ActivityReader, organisms: Map<string, OrganismRecord>, activity: Map<string, OrganismActivity>,
+): Promise<Map<string, OrganismActivity>> {
+  const memberships = await deps.storage.listMembershipsByGhii(reader.owner);
+  // An ecosystem app reads only the data areas its person granted, whatever its person manages.
+  const manages = new Set(isGEAI(reader.principal) ? [] : memberships.filter(managesByMembership).map(m => m.organismId));
+  await Promise.all([...activity].map(async ([orgId, act]) => {
+    if (manages.has(orgId)) return;
+    const organism = organisms.get(orgId);
+    for (const wsId of [...act.lastIn.keys()]) {
+      const may = organism && (await decideWorkspaceRead(deps.storage, deps.config, organism, reader.sub, reader.owner, reader.principal, wsId)).canRead;
+      if (may) continue;
+      act.workspaces.delete(wsId);
+      act.lastIn.delete(wsId);
+    }
+    act.last = [act.lastOutside, ...act.lastIn.values()].reduce<string | null>((a, b) => (b && (!a || b > a) ? b : a), null);
+  }));
+  return activity;
 }
 
 /** One offering of the owner's, before it is shaped as an overview item. */

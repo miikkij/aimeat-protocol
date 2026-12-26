@@ -13,6 +13,7 @@
  *   about. `limit` raises it, `focus` follows one item's lines.
  * @structure registerOverviewTools(mcp, storage, config, caller)
  * @version-history
+ *   2026-12-26 — The answer follows the calling principal (overviewCallerOf; security review, F-6a098e3305).
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -23,7 +24,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
-import { readOverview, trimOverview } from '../services/overview/overview-read.js';
+import { overviewCallerOf, readOverview, trimOverview } from '../services/overview/overview-read.js';
 import type { OverviewRange } from '../services/overview/overview-types.js';
 
 /** The lane size an AI gets when it names neither `focus` nor `limit`. */
@@ -36,9 +37,7 @@ export function registerOverviewTools(mcp: McpServer, storage: Storage, config: 
     async ({ range, focus, limit }) => {
       const c = caller();
       if (c.visitor) return toolError('FORBIDDEN', 'The overview is an account of this node; a visitor from another node has none here.');
-      const view = await readOverview({ config, storage }, {
-        owner: c.owner, ownerGhii: c.ownerGhii, seeWorkspaces: c.inPerson || c.has('organism:read'),
-      }, (range ?? '7d') as OverviewRange);
+      const view = await readOverview({ config, storage }, overviewCallerOf(c), (range ?? '7d') as OverviewRange);
       const answer = trimOverview(view, { focus: focus || undefined, limit: focus ? undefined : (limit || DEFAULT_LIMIT) });
       if (focus && answer.items.length === 0) return toolError('NOT_FOUND', `No item ${focus} in this account's overview.`);
       return text(answer);
