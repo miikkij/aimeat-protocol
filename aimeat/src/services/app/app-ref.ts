@@ -25,10 +25,13 @@
  *   WHAT IS SHOWN. appDisplayName() is the name people and AIs read: the filename without `.html` or
  *   `.htm`. Stored keys and records keep the filename; they are not rewritten.
  * @structure APP_FILENAME_RE · appDisplayName · appNotFoundMessage · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName ·
- *   resolveAppFilename · resolveOwnerAppRef · resolveBindingRef · publishFilename · findAppFilename
+ *   nameAsSent · resolveAppFilename · resolveOwnerAppRef · resolveBindingRef · publishFilename · findAppFilename
  * @usage
  *   const filename = await resolveAppFilename(storage, { ownerGaii }, 'lifecycle-central'); // 'lifecycle-central.html'
  * @version-history
+ *   2026-12-26 — nameAsSent: a not-found answer repeats the name as the caller sent it, also after the name
+ *     was resolved. The `.html` that only an existing app's name gets told that a closed app exists
+ *     (consumer accounts phase 3).
  *   2026-12-16 — APP_FILENAME_RE moved here from lifecycle.ts, so the eight services/app files that
  *     held a copy of it read the one rule (security review portion 23, remark 2).
  *   2026-12-07 — appNotFoundMessage: the not-found answer names what the caller sent. Seventeen answers
@@ -63,6 +66,16 @@ export function appDisplayName(filename: string): string {
  */
 export function appNotFoundMessage(name: string): string {
   return `No app named "${String(name ?? '').trim()}".`;
+}
+
+/**
+ * `text` with the stored filename written as the caller sent the name. A name that matches no app is
+ * passed on as sent, so an answer that says `shop.html` to a caller who sent `shop` says that the app
+ * is there. Both may carry an `owner/` part; the filename alone is replaced too.
+ */
+export function nameAsSent(text: string, resolved: string, sent: string): string {
+  const tail = (ref: string) => ref.slice(ref.lastIndexOf('/') + 1);
+  return text.split(resolved).join(sent).split(tail(resolved)).join(tail(sent));
 }
 
 /** Whether a filename is an HTML app's (`.html` or `.htm`): the kind that gets a subdomain and a page. */

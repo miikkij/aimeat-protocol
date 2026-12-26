@@ -25,6 +25,7 @@
  *   myAppsFeedbackFor · stampPendingFixes · feedbackItemView
  * @usage return sendAppOp(res, config.nodeId, await sendFeedbackFor(storage, config, req.auth!, refOf(req), req.body));
  * @version-history
+ *   2026-12-26 — FeedbackRef.sent: a refusal names the app as the caller sent it (consumer accounts phase 3).
  *   2026-12-16 — An answer to feedback names a writer from another account in the line the giver
  *     receives, and takes a send turn of the writer's account before anything is written (429
  *     RATE_LIMITED past the limit); status lines without an answer stay exempt (security review
@@ -71,7 +72,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const dailyTurns = windowCounter('app-feedback');
 
 /** The app an operation addresses: `:owner` (`me` for the caller's own) and `:filename`. */
-export interface FeedbackRef { owner: string; filename: string }
+/** The app an item is about. `sent` is its name as the caller wrote it, for a refusal to repeat. */
+export interface FeedbackRef { owner: string; filename: string; sent?: string }
 
 /** A caller, or null for somebody who is not signed in (the read answers them the switch only). */
 type MaybeCaller = AppOpCaller & { anonymous?: boolean };
@@ -132,14 +134,14 @@ async function feedbackApp(
   if (!FILENAME_RE.test(String(ref.filename ?? ''))) return refuse(400, 'INVALID_INPUT', 'Invalid filename.');
   const owner = ownerOfRef(caller, ref);
   const app = owner ? await storage.getAppByOwnerName(owner, ref.filename) : null;
-  if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
+  if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.sent ?? ref.filename));
   const inside = await insideBuild(storage, config, caller, app);
   if (!inside) {
     // Outside the build: not on a parked app, and only where the hide and the app's audience admit the
     // caller (news.ts appAudienceStanding), with the missing app's 404. The access code is not asked.
-    if (app.parked) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
+    if (app.parked) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.sent ?? ref.filename));
     const standing = await appAudienceStanding(storage, config, signedIn(caller) ? caller : null, app);
-    if (!standing.follow) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
+    if (!standing.follow) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.sent ?? ref.filename));
   }
   return { ok: true, app, appId: `${app.ownerName}/${app.filename}`, inside };
 }

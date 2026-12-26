@@ -19,6 +19,8 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-26 -- GET /v1/apps/:owner/:filename/skills with nothing to list names the app as the caller sent it, so
+ *     it does not say that an app closed to them exists (consumer accounts phase 3).
  *   2026-12-26 -- GET and POST /v1/agents/:name/skills decide with the caller's own accessor (accessorOf),
  *     as the registry reads and the MCP tools do: they decided as the owner, so an agent that the organism
  *     does not admit read a linked workspace skill. POST answers 404 for an agent that does not exist, as
@@ -646,7 +648,8 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       const binding = `app:${owner}/${filename}`;
       if (await boundAppRefused(req, res, binding)) return;
       const skills = await listSkillsByBinding(storage, config, binding, await accessorOf(req));
-      res.json(success(config.nodeId, { binding, skills }));
+      const sent = (res.locals.appNameSent as string | undefined) ?? filename;
+      res.json(success(config.nodeId, { binding: skills.length ? binding : `app:${owner}/${sent}`, skills }));
     } catch (err) {
       sendSkillError(res, err);
     }

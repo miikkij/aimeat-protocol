@@ -9,6 +9,7 @@
  * @structure registerAppFeedbackTools(mcp, storage, config, caller)
  * @usage registerAppFeedbackTools(mcp, storage, config, caller);
  * @version-history
+ *   2026-12-26 — A refusal names the app as the caller sent it (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -43,7 +44,7 @@ export function registerAppFeedbackTools(
   const refOf = async (app: string): Promise<FeedbackRef> => {
     const { owner, name } = splitAppRef(app);
     const ownerName = owner ? appOwnerName(owner) : caller().owner;
-    return { owner: ownerName, filename: await resolveAppFilename(storage, { ownerName }, name) };
+    return { owner: ownerName, filename: await resolveAppFilename(storage, { ownerName }, name), sent: name };
   };
 
   mcp.registerTool('aimeat_app_feedback_send', {

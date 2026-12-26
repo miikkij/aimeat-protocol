@@ -8,13 +8,14 @@
  *   another owner must not be dropped, and a static route of the `/v1/apps/<a>/<b>` shape must never
  *   be rewritten into an owner's app.
  * @version-history
+ *   2026-12-26 — A 404 behind a resolved name repeats the name as sent (consumer accounts phase 3).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  appDisplayName, appFilenameCandidates, splitAppRef, resolveAppFilename, findAppFilename,
+  appDisplayName, appFilenameCandidates, splitAppRef, resolveAppFilename, findAppFilename, nameAsSent,
 } from '../../src/services/app/app-ref.js';
 import {
   appRefPathMiddleware, APP_OWNER_FILENAME_PATHS, RESERVED_APP_OWNER_SEGMENTS,
@@ -93,9 +94,36 @@ describe('resolveAppFilename', () => {
 /** Run the middleware on one URL and return the URL the routers would see. */
 async function through(store: ReturnType<typeof storeOf>, url: string): Promise<string> {
   const req = { url, get path() { const q = this.url.indexOf('?'); return q >= 0 ? this.url.slice(0, q) : this.url; } } as unknown as import('express').Request;
-  await new Promise<void>((resolve) => { void appRefPathMiddleware(store)(req, {} as import('express').Response, () => resolve()); });
+  await new Promise<void>((resolve) => { void appRefPathMiddleware(store)(req, responseStub().res, () => resolve()); });
   return req.url;
 }
+
+/** A response that keeps what the route behind the middleware answers. */
+function responseStub(statusCode = 200) {
+  const said: { body?: any } = {};
+  const res = { statusCode, locals: {}, json(body: unknown) { said.body = body; return this; } } as unknown as import('express').Response;
+  return { res, said };
+}
+
+describe('a refusal names the app as the caller sent it', () => {
+  const store = storeOf({ alice: ['shop.html'] });
+  const answer = async (url: string, status: number, body: unknown) => {
+    const { res, said } = responseStub(status);
+    const req = { url, path: url } as unknown as import('express').Request;
+    await new Promise<void>((resolve) => { void appRefPathMiddleware(store)(req, res, () => resolve()); });
+    res.json(body);
+    return said.body;
+  };
+  it('writes the stored filename back to the name in a 404, and in no other answer', async () => {
+    expect((await answer('/v1/apps/alice/shop', 404, { error: { message: 'No app named "shop.html".' } })).error.message).toBe('No app named "shop".');
+    expect((await answer('/v1/apps/alice/shop.html', 404, { error: { message: 'No app named "shop.html".' } })).error.message).toBe('No app named "shop.html".');
+    expect((await answer('/v1/apps/alice/shop', 200, { data: { filename: 'shop.html' } })).data.filename).toBe('shop.html');
+  });
+  it('takes a name with its owner', () => {
+    expect(nameAsSent('No tools at alice/shop.html.', 'alice/shop.html', 'alice/shop')).toBe('No tools at alice/shop.');
+    expect(nameAsSent('No app named "shop.html".', 'alice/shop.html', 'alice/shop')).toBe('No app named "shop".');
+  });
+});
 
 describe('appRefPathMiddleware', () => {
   const store = storeOf({ alice: ['lifecycle-central.html', 'twin', 'twin.html', 'catalogue.html'], ui: ['catalogue.html'], me: ['x.html'] });

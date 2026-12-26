@@ -33,6 +33,8 @@
  * @structure APP_OWNER_FILENAME_PATHS · RESERVED_APP_OWNER_SEGMENTS · CALLER_OWNER_SEGMENT · appRefPathMiddleware
  * @usage app.use(appRefPathMiddleware(storage)); // before the routers, in mountRoutes()
  * @version-history
+ *   2026-12-26 — A 404 behind a rewritten name repeats the name as the caller sent it, so it does not say
+ *     that an app closed to them exists (nameAsSent; consumer accounts phase 3).
  *   2026-12-12 — /v1/feedback/<owner>/<name>: an app's feedback page resolves the name without `.html`.
  *   v1.1.1 — 2026-12-08 — An app's stable id in the owner's place (`/v1/apps/app_<uuidv7>/space/…`) is passed on as it is.
  *   v1.1.0 — 2026-12-07 — `me` resolves among the caller's own apps; `/v1/cultivar/apps/` is a listed
@@ -41,7 +43,7 @@
  */
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { Storage } from '../storage/interface.js';
-import { findAppFilename, isHtmlAppFile } from '../services/app/app-ref.js';
+import { findAppFilename, isHtmlAppFile, nameAsSent } from '../services/app/app-ref.js';
 import { isForeignPrincipal, localAccountName, localAccountOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { isAppId } from '../utils/app-id.js';
@@ -94,9 +96,23 @@ function decodeSegment(s: string): string | null {
   return Buffer.from(text, 'utf8').equals(raw) ? text : null;
 }
 
+/**
+ * The route's 404 with the app named as the caller sent it. Every other answer goes out as it is; a route
+ * that says "nothing is here" with a 200 reads the name from `res.locals.appNameSent`.
+ */
+function answerWithNameSent(res: Response, stored: string, sent: string): void {
+  res.locals.appNameSent = sent;
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => {
+    const refusal = res.statusCode === 404 ? (body as { error?: { message?: unknown } } | null)?.error : undefined;
+    if (refusal && typeof refusal.message === 'string') refusal.message = nameAsSent(refusal.message, stored, sent);
+    return json(body);
+  };
+}
+
 /** The middleware. Reads only; on a lookup failure it lets the request through unchanged. */
 export function appRefPathMiddleware(storage: Pick<Storage, 'appFilenamesAmong'>): RequestHandler {
-  return async (req: Request, _res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     const prefix = APP_OWNER_FILENAME_PATHS.find(p => req.path.startsWith(p));
     if (!prefix) return next();
     const rest = req.path.slice(prefix.length);
@@ -122,6 +138,7 @@ export function appRefPathMiddleware(storage: Pick<Storage, 'appFilenamesAmong'>
         const query = q >= 0 ? req.url.slice(q) : '';
         parts[1] = encodeURIComponent(found.filename);
         req.url = prefix + parts.join('/') + query;
+        answerWithNameSent(res, found.filename, name);
       }
     } catch (err) {
       logger.warn('app reference in path not resolved; the route sees the name as sent', { path: req.path, error: String(err) });
