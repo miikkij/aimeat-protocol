@@ -14,9 +14,9 @@
  *   v1.0.0 — 2026-12-25 — Initial (security review, item 52.2).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { AgreementSchema, HistorySchema, NoticeSchema, ReviewSchema, SignatureSchema, VersionSchema } from '../../src/services/compliance/agreements-schemas.js';
-import { counterpartyAnswer, sentTo } from '../../src/services/compliance/agreements-counterparty.js';
-import type { Agreement } from '../../src/services/compliance/agreements-schemas.js';
+import { AgreementSchema, HistorySchema, NoticeSchema, ReviewSchema, SignatureSchema, VersionSchema } from '../../src/services/compliance/internal/agreements-schemas.js';
+import { counterpartyAnswer, sentTo } from '../../src/services/compliance/internal/agreements-counterparty.js';
+import type { Agreement } from '../../src/services/compliance/internal/agreements-schemas.js';
 import { A, startAgreementsNode, type AgreementsNode } from './agreements-fixture.js';
 
 let n: AgreementsNode;

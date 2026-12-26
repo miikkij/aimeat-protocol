@@ -17,11 +17,11 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { Storage } from '../../src/storage/interface.js';
-import type { DnsSeen, AppDomainRecord } from '../../src/services/app-domains/contract.js';
+import type { DnsSeen, AppDomainRecord } from '../../src/services/app-domains/internal/contract.js';
 
 /** What the next DNS checks see, by name, and how long each takes. */
 const seen = vi.hoisted(() => ({ answers: new Map<string, Record<string, unknown>>(), delayMs: 0, running: 0, most: 0 }));
-vi.mock('../../src/services/app-domains/dns.js', async (original) => ({
+vi.mock('../../src/services/app-domains/internal/dns.js', async (original) => ({
   ...(await original<object>()),
   checkDns: async (_config: unknown, domain: string) => {
     seen.running++;

@@ -15,7 +15,7 @@
  *   2026-12-22 — aimeat_capabilities_invoke says that an extension action has no dry run, and
  *     aimeat_capabilities_create names the ids the node keeps for its own entries (security review portion 33).
  *   2026-12-25 — aimeat_appdev_overview's `needs` answers part_matches: components, Design Book, Cultivar and
- *     libraries in one list (services/appdev/part-need.ts).
+ *     libraries in one list (services/appdev/internal/part-need.ts).
  *   2026-12-19 — aimeat_appdev_overview takes `needs` (what the app must do) and answers library_matches
  *     (services/appdev/library-need.ts).
  *   2026-12-16 — aimeat_capabilities_create and _update take visibility network and tag:<tag> (federation phase C.2).

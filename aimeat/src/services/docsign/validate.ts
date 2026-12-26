@@ -70,18 +70,18 @@
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import { extractPdfSignatures, PdfExtractError, type PdfSignatureField } from './pdf-extract.js';
-import { verifyCmsSigners, verifyTimestampToken, type CmsCheck, type TimestampCheck } from './cms-verify.js';
-import type { BuiltChain } from './chain.js';
-import type { TrustMatch } from './trust-list.js';
-import { judgeSigner, type Level, type Purpose } from './signer-trust.js';
-import { checkRevocation, type RevocationResult } from './revocation.js';
-import { inForceAt, readCert, holderLabel, OID, type CertInfo } from './x509-info.js';
-import { withOnlineBudget } from './online-budget.js';
-import { breathe, grantWork, ValidationInputError, withCheckBudget } from './check-budget.js';
-import { REASONS, byWeight, type Reason } from './validate-reasons.js';
-import { belowAnchor, judgeIssuers, responderTrust } from './certificate-path.js';
-import { judgeTsa } from './timestamp-authority.js';
+import { extractPdfSignatures, PdfExtractError, type PdfSignatureField } from './internal/pdf-extract.js';
+import { verifyCmsSigners, verifyTimestampToken, type CmsCheck, type TimestampCheck } from './internal/cms-verify.js';
+import type { BuiltChain } from './internal/chain.js';
+import type { TrustMatch } from './internal/trust-list.js';
+import { judgeSigner, type Level, type Purpose } from './internal/signer-trust.js';
+import { checkRevocation, type RevocationResult } from './internal/revocation.js';
+import { inForceAt, readCert, holderLabel, OID, type CertInfo } from './internal/x509-info.js';
+import { withOnlineBudget } from './internal/online-budget.js';
+import { breathe, grantWork, ValidationInputError, withCheckBudget } from './internal/check-budget.js';
+import { REASONS, byWeight, type Reason } from './internal/validate-reasons.js';
+import { belowAnchor, judgeIssuers, responderTrust } from './internal/certificate-path.js';
+import { judgeTsa } from './internal/timestamp-authority.js';
 
 export { REASONS, ValidationInputError, type Reason };
 

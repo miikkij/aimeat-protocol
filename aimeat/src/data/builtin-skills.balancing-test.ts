@@ -5,7 +5,7 @@
  * @description The built-in skill `balancing-test`: how an AI helps the owner of an app write the
  *   balancing test (the legitimate interests assessment of GDPR art. 6(1)(f); in Finnish
  *   tasapainotesti) when the app needs one, and what the AI leaves to the person. The rules it
- *   describes are enforced in services/compliance/lia-need.ts, lia-write.ts and lia-ops.ts; when one
+ *   describes are enforced in services/compliance/internal/lia-need.ts, lia-write.ts and lia-ops.ts; when one
  *   of them changes, this text changes in the same commit.
  * @structure BALANCING_TEST_SKILL_ENTRY
  * @usage import { BALANCING_TEST_SKILL_ENTRY } from './builtin-skills.balancing-test.js';

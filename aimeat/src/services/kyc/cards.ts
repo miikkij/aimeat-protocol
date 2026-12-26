@@ -32,7 +32,7 @@
  *     is kept as stated, one from the identify link is compared with the card's name, and a difference
  *     waits for confirmIdentityName (F-3068854bdf, F-a84057a08d; card-identity.ts).
  *   v1.1.1 — 2026-12-11 — rescreenAll gives other requests a turn between two cards
- *     (secaudit2026nov23 round 1, services/kyc/screening/match.ts:screen:p).
+ *     (secaudit2026nov23 round 1, services/kyc/screening/internal/match.ts:screen:p).
  *   v1.1.0 — 2026-12-05 — readCustomer answers `register` for a company customer: the register checks
  *     and confirmed signatories of the company on this server with the card's business id (NextGen 2026-12 #17).
  *   v1.0.3 — 2026-11-20 — The update schemas are patchOf() schemas (utils/zod-patch.ts), which carry no
@@ -50,16 +50,16 @@ import {
   CustomerInputSchema, IdentityInputSchema, KycSettingsSchema, MAX_DECIDED,
   type CustomerHead, type CustomerInput, type CustomerVersion,
 } from './contract.js';
-import { identityAfterEdit, identityAsStated, nameUndecided, nodeIdentity, provenNameOf } from './card-identity.js';
+import { identityAfterEdit, identityAsStated, nameUndecided, nodeIdentity, provenNameOf } from './internal/card-identity.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
-import { lapsedNames, namedAt, officersNow } from './people.js';
-import { rateRisk, retentionUntil, type RiskFacts } from './risk.js';
-import { sameOutcome, samePerson, screenCard, statusOf } from './card-screening.js';
+import { lapsedNames, namedAt, officersNow } from './internal/people.js';
+import { rateRisk, retentionUntil, type RiskFacts } from './internal/risk.js';
+import { sameOutcome, samePerson, screenCard, statusOf } from './internal/card-screening.js';
 import { currentLists, type CurrentLists } from './screening/store.js';
-import { normaliseName } from './screening/index.js';
+import { normaliseName } from './screening/internal/index.js';
 import { appendVersion, listHeads, newestVersion, noteScreened, readHead, readSettings, readVersions, reviewIsDue, versionAsOf, writeSettings } from './store.js';
 import type { KycSettings } from './contract.js';
 import { patchOf } from '../../utils/zod-patch.js';

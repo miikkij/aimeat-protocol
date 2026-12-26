@@ -41,7 +41,7 @@ import { safeFetch } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
 import { systemGhiiFor } from '../../compliance/register.js';
 import type { ScreeningGap } from '../contract.js';
-import { listOf, type SanctionsEntry, type SanctionsList, type SanctionsSource } from './lists.js';
+import { listOf, type SanctionsEntry, type SanctionsList, type SanctionsSource } from './internal/lists.js';
 
 /** The official addresses (checked 2026-11-19). */
 export const SOURCE_URLS: Readonly<Record<SanctionsSource, string>> = Object.freeze({

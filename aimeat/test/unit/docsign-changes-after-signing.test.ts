@@ -15,9 +15,9 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { deflateSync } from 'node:zlib';
-import { extractPdfSignatures } from '../../src/services/docsign/pdf-extract.js';
+import { extractPdfSignatures } from '../../src/services/docsign/internal/pdf-extract.js';
 import { validatePdf } from '../../src/services/docsign/validate.js';
-import { _setTrustListFetcher } from '../../src/services/docsign/trust-list.js';
+import { _setTrustListFetcher } from '../../src/services/docsign/internal/trust-list.js';
 import { docsignDefaults } from '../../src/config/docsign.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { document, objectStream, offsetOf, pngUp, signOver, stream, withStreamUpdate, withUpdate, type Obj } from '../fixtures/docsign/pdf-update.js';

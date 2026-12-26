@@ -40,7 +40,7 @@ import { emitChange } from '../event-bus.js';
 import { generateUploadToken } from '../upload/token.js';
 import { THEME_FACES, FACE_SLOTS, type FaceSlot } from './tokens.js';
 import { FONT_KINDS, setAddedFaces, addedFaces, stackFor, fontsSheet, type FontKind, type FontFile, type FontRecord } from './font-registry.js';
-import { baseFaces, type BaseFace } from './fonts-base.js';
+import { baseFaces, type BaseFace } from './internal/fonts-base.js';
 
 export const FONT_KEY_PREFIX = 'ui.font.';
 export const FONT_FILE_PREFIX = 'fonts/';

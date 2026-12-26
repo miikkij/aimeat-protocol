@@ -86,20 +86,20 @@ import {
   classifyUseCase, effectiveQuestionnaire, readUseCases, UNCLASSIFIED,
   type ComplianceQuestionnaire, type ComplianceRiskVerdict, type ComplianceUseCase,
 } from './register.js';
-import { buildProcessingSummary, type ProcessingSummary } from './processing.js';
-import { appAiGaps, type AppUnreadGap } from './app-ai-gaps.js';
-import { appsNamed } from './app-scan.js';
-import { managerLookup } from './domain-floor.js';
-import { reportReads } from './report-reads.js';
+import { buildProcessingSummary, type ProcessingSummary } from './internal/processing.js';
+import { appAiGaps, type AppUnreadGap } from './internal/app-ai-gaps.js';
+import { appsNamed } from './internal/app-scan.js';
+import { managerLookup } from './internal/domain-floor.js';
+import { reportReads } from './internal/report-reads.js';
 import type { ScopeGap } from './scope-gaps.js';
 import { buildDataIntermediationSection, type DataIntermediationSection } from '../data-intermediation/report.js';
 import { buildAmlSection, type AmlSection } from '../aml/report.js';
-import { buildRegulatedAiSection, type RegulatedAiSection } from './regulated-ai-report.js';
+import { buildRegulatedAiSection, type RegulatedAiSection } from './internal/regulated-ai-report.js';
 import { buildNodeAiActStatus, type AiActStatus } from './ai-act-status.js';
 import { isAppScope, listDocs, type ComplianceScope } from './docs.js';
-import { friaGaps, type FriaGapKind, type FriaReader } from './assessment-gaps.js';
+import { friaGaps, type FriaGapKind, type FriaReader } from './internal/assessment-gaps.js';
 import type { ComplianceDpia } from './docs-schemas.js';
-import { countOpenItems, type OpenItems } from './open-items.js';
+import { countOpenItems, type OpenItems } from './internal/open-items.js';
 import { appOwnerName, htmlFilenameOf, splitAppRef } from '../app/app-ref.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { listOperatorGhiis } from '../operators.js';

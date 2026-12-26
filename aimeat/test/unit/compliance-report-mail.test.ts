@@ -60,7 +60,7 @@ const {
   MAX_RECIPIENTS, REPORT_MAIL_KEY, isDue, nextPeriod, periodStart, recipientOfStopToken, removeReportMailRecipient, reportMailView, runReportMail,
   setReportMailRecipient, stopReportMail, testReportMail,
 } = await import('../../src/services/compliance/report-mail.js');
-const { composeReportMail, kindWords } = await import('../../src/services/compliance/report-mail-text.js');
+const { composeReportMail, kindWords } = await import('../../src/services/compliance/internal/report-mail-text.js');
 const { createT } = await import('../../src/i18n.js');
 const { extractFileText } = await import('../../src/services/file-text/index.js');
 

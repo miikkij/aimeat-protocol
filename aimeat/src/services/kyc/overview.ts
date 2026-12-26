@@ -24,7 +24,7 @@ import { amlMode, readAmlDeclarations } from '../aml/gate.js';
 import { assuranceOf, readDisclosures, readVerificationHistory, withoutHash } from '../account/verification-history.js';
 import { KycError, reachesOldRecords, serverDoesKyc, type KycDeps } from './access.js';
 import { DEFAULT_MAX_AGE_DAYS, listGaps, listMetas, sanctionsSources } from './screening/store.js';
-import { kycRoleOf, officersNow } from './people.js';
+import { kycRoleOf, officersNow } from './internal/people.js';
 import { runKycLists } from './jobs.js';
 import { listHeads, organismsWithKyc, readSettings, reviewIsDue } from './store.js';
 

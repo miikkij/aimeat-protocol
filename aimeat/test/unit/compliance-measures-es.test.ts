@@ -2,7 +2,7 @@
  * @file test/unit/compliance-measures-es.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The server's safeguards in a Spanish balancing test (services/compliance/measures-es.ts)
+ * @description The server's safeguards in a Spanish balancing test (services/compliance/internal/measures-es.ts)
  *   say the same as the English ones for each setting: the same areas in the same order, the same
  *   numbers, one sentence each, and never the English text.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-measures-es.test.ts
@@ -11,8 +11,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
-import { measuresFromConfig } from '../../src/services/compliance/agreements-generate.js';
-import { measuresInLanguage } from '../../src/services/compliance/measures-es.js';
+import { measuresFromConfig } from '../../src/services/compliance/internal/agreements-generate.js';
+import { measuresInLanguage } from '../../src/services/compliance/internal/measures-es.js';
 
 const BARE = {
   baseUrl: 'http://localhost:40050', registrationMode: 'open', federationAuthPolicy: 'disabled',

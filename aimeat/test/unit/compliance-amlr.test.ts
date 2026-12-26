@@ -18,7 +18,7 @@
 import { describe, it, expect } from 'vitest';
 import { frameworkById } from '../../src/data/compliance-frameworks.js';
 import { frameworkVerdicts, organismRegisterDraft } from '../../src/services/compliance/derived.js';
-import { registerDrafts } from '../../src/services/compliance/register-drafts.js';
+import { registerDrafts } from '../../src/services/compliance/internal/register-drafts.js';
 import { RegisterSchema } from '../../src/services/compliance/docs-schemas.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';

@@ -19,7 +19,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VoucherRecord } from '../../src/models/finance-schemas.js';
 import { amlDocRefusal } from '../../src/services/aml/gate.js';
-import { gatherAmlFacts, readCashVouchers } from '../../src/services/aml/findings.js';
+import { gatherAmlFacts, readCashVouchers } from '../../src/services/aml/internal/findings.js';
 import { buildAmlSection } from '../../src/services/aml/report.js';
 import { writeDoc } from '../../src/services/compliance/docs.js';
 import type { ComplianceDocs } from '../../src/services/compliance/docs-schemas.js';

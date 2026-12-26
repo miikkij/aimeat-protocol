@@ -85,7 +85,7 @@ Classification is off on a new node (`AIMEAT_CLASSIFICATION`, values `off`, `own
 | Finnish security classes (TL IV to TL I) | [ORGANIZATION] *yes or no, and the highest class switched on (upTo).* | Pack `tl` (`aimeat/src/data/classification-packs.ts`) |
 | EU classes (RESTREINT UE / EU RESTRICTED to TRÈS SECRET UE / EU TOP SECRET) | [ORGANIZATION] *yes or no, and the highest class switched on.* | Pack `eu` (`aimeat/src/data/classification-packs.ts`) |
 | NATO classes (NATO RESTRICTED to COSMIC TOP SECRET) | [ORGANIZATION] *yes or no, and the highest class switched on.* | Pack `nato` (`aimeat/src/data/classification-packs.ts`) |
-| Accreditation of this installation | [ORGANIZATION] *Accreditation decision and authority, or "not accredited".* | The packs mark and restrict content; they do not make the node an accredited system (`aimeat/src/services/compliance/processing.ts`, limit `not-accredited`) |
+| Accreditation of this installation | [ORGANIZATION] *Accreditation decision and authority, or "not accredited".* | The packs mark and restrict content; they do not make the node an accredited system (`aimeat/src/services/compliance/internal/processing.ts`, limit `not-accredited`) |
 
 ## 7. Applicable regulations
 

@@ -170,7 +170,7 @@ describe('a whole write of the AI register (F-83690b617c)', () => {
     await addApp(n.storage, 'alice', 'shop.html', {}, { aiPosture: { usesAi: true, generates: ['text'] } });
     await putMap(n.storage, 'alice', 'shop', dataMap([row({ personalData: 'no' })], { machinery: ['ai-generation'] }));
     await writeUseCases(n.storage, NODE, Array.from({ length: 500 }, (_, i) => ({ id: `uc-${i}`, title: `Use ${i}` })), op.sub);
-    const { draftRegisterFromActivity } = await import('../../src/services/compliance/draft.js');
+    const { draftRegisterFromActivity } = await import('../../src/services/compliance/internal/draft.js');
     const id = (await draftRegisterFromActivity(n.storage, n.config)).usecases.find(u => u.apps?.includes('alice/shop.html'))!.id;
     for (const dryRun of [true, false]) {
       expect(await refusal(patchUseCase(n.storage, n.config, { id, by: op.sub, set: { title: 'Shop' }, dryRun }))).toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });

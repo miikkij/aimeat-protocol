@@ -56,12 +56,12 @@ import { notify } from '../notify.js';
 import { actsForSomeone, type OperatorCaller } from '../operator/principal.js';
 import { patchDocItem, readDoc, type ComplianceScope } from './docs.js';
 import { DOC_SCHEMAS, type ComplianceDocs, type ComplianceRegister } from './docs-schemas.js';
-import { factAnswers, liaFacts, nodeLiaFacts } from './lia-draft.js';
+import { factAnswers, liaFacts, nodeLiaFacts } from './internal/lia-draft.js';
 import {
   appLiaReading, isNodeReading, liaStanding, nodeLiaReading, registerDigest, trialState,
   type AppLiaReading, type LiaReading, type LiaStanding, type TrialState,
-} from './lia-need.js';
-import { TRIAL_DEFAULT_DAYS, TRIAL_MAX_DAYS, type ComplianceLia, type ComplianceLiaFacts, type ComplianceTrial } from './lia-schemas.js';
+} from './internal/lia-need.js';
+import { TRIAL_DEFAULT_DAYS, TRIAL_MAX_DAYS, type ComplianceLia, type ComplianceLiaFacts, type ComplianceTrial } from './internal/lia-schemas.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type AppScope = Extract<ComplianceScope, { kind: 'app' }>;

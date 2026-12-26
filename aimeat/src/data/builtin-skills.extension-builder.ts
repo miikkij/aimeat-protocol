@@ -83,7 +83,7 @@
  *   2026-11-08 — "Name a refusal": a script's `CODE: …` error reaches the caller with its code and a
  *     4xx where the code is the caller's doing (services/extension-access/script-refusal.ts).
  *   2026-11-07 — Section 11: when an extension is not enough, a service on a Microservices Central
- *     (services/appdev/microservices.ts names which): the criteria, the access request, the keys per
+ *     (services/appdev/internal/microservices.ts names which): the criteria, the access request, the keys per
  *     scope, the extension that calls the service, and the data map row. Section 5 points to it.
  *   2026-11-01 — Section 4: an extension that gates an app answers the people registered to it
  *     without an account, with ctx.caller.party (WP9d).

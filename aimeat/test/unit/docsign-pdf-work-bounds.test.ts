@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { extractPdfSignatures } from '../../src/services/docsign/pdf-extract.js';
+import { extractPdfSignatures } from '../../src/services/docsign/internal/pdf-extract.js';
 import { markPdf } from '../../src/services/provenance-embed/pdf.js';
 import { signOver, stream, withUpdate, type Obj } from '../fixtures/docsign/pdf-update.js';
 import { cpuMs } from '../helpers/thread-cpu.js';

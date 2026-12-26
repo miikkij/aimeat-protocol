@@ -15,7 +15,7 @@ import {
   approveCustomer, decideHit, extendHold, openCustomer, readCustomer, recordIdentity, rescreenAll, updateCustomer, updateSettings,
 } from '../../src/services/kyc/cards.js';
 import { appendVersion, keys, purgeCustomer } from '../../src/services/kyc/store.js';
-import { screen } from '../../src/services/kyc/screening/index.js';
+import { screen } from '../../src/services/kyc/screening/internal/index.js';
 import { kycFixture, NODE, storeList, type KycFixture } from '../helpers/kyc-fixture.js';
 
 let f: KycFixture;

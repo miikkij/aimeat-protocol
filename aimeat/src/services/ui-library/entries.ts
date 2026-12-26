@@ -18,23 +18,23 @@
  *   v1.0.0 — 2026-09-23 — Initial (UI consolidation phase 1).
  */
 import type { UiEntrySource } from './types.js';
-import { STEP_ENTRIES } from './entries-steps.js';
-import { PAGE_ENTRIES } from './entries-page.js';
-import { CONVERSATION_ENTRIES } from './entries-conversation.js';
-import { SHARED_ENTRIES } from './entries-shared.js';
-import { SHELL_ENTRIES } from './entries-shell.js';
-import { SETTINGS_ENTRIES } from './entries-settings.js';
-import { ORG_SETTINGS_ENTRIES } from './entries-settings-org.js';
-import { KIT_ENTRIES } from './entries-kit.js';
-import { FIELD_ENTRIES } from './entries-fields.js';
-import { PAGE_KIT_ENTRIES } from './entries-page-kit.js';
-import { LIST_ENTRIES } from './entries-list.js';
-import { KNOWLEDGE_VIEW_ENTRIES } from './entries-views-knowledge.js';
-import { WORK_VIEW_ENTRIES } from './entries-views-work.js';
-import { OPERATOR_ENTRIES } from './entries-operator.js';
-import { CATALOGUE_ENTRIES } from './entries-catalogue.js';
-import { SHAPE_ENTRIES } from './entries-shapes.js';
-import { USE_OF } from './entries-use.js';
+import { STEP_ENTRIES } from './internal/entries-steps.js';
+import { PAGE_ENTRIES } from './internal/entries-page.js';
+import { CONVERSATION_ENTRIES } from './internal/entries-conversation.js';
+import { SHARED_ENTRIES } from './internal/entries-shared.js';
+import { SHELL_ENTRIES } from './internal/entries-shell.js';
+import { SETTINGS_ENTRIES } from './internal/entries-settings.js';
+import { ORG_SETTINGS_ENTRIES } from './internal/entries-settings-org.js';
+import { KIT_ENTRIES } from './internal/entries-kit.js';
+import { FIELD_ENTRIES } from './internal/entries-fields.js';
+import { PAGE_KIT_ENTRIES } from './internal/entries-page-kit.js';
+import { LIST_ENTRIES } from './internal/entries-list.js';
+import { KNOWLEDGE_VIEW_ENTRIES } from './internal/entries-views-knowledge.js';
+import { WORK_VIEW_ENTRIES } from './internal/entries-views-work.js';
+import { OPERATOR_ENTRIES } from './internal/entries-operator.js';
+import { CATALOGUE_ENTRIES } from './internal/entries-catalogue.js';
+import { SHAPE_ENTRIES } from './internal/entries-shapes.js';
+import { USE_OF } from './internal/entries-use.js';
 
 export const UI_ENTRY_SOURCES: UiEntrySource[] = [
     ...STEP_ENTRIES,

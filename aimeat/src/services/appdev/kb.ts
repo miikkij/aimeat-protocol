@@ -81,7 +81,7 @@ import { presentMemories, classificationWarningOf } from '../classification/pres
 import { getAppdevPitfalls } from '../../data/appdev-pitfalls.js';
 import { ownerScopeView } from '../owner/scope-read.js';
 import { getSoftwareVersion } from '../../utils/version.js';
-import { needsRecheck } from './kb-quality.js';
+import { needsRecheck } from './internal/kb-quality.js';
 
 /** Who reads an owner-scope listing, for ownerScopeView: the principal and whether it reads as the owner. */
 export interface OwnerScopeViewer {
@@ -631,7 +631,7 @@ export async function setPitfallFlags(
     if (flags.retired_by && value.status === 'outdated') value.retired_by = flags.retired_by;
     if (flags.severity) {
         // A learned entry is stored at most `warn`; critical waits as requested_severity until a curator
-        // raises it (services/appdev/kb-quality.ts, the overview's 25 places went to one app's bugs).
+        // raises it (services/appdev/internal/kb-quality.ts, the overview's 25 places went to one app's bugs).
         if (flags.severity.value === 'critical' && !flags.severity.curator) {
             value.requested_severity = 'critical';
         } else {

@@ -17,7 +17,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-07 — Initial: Luumu, Yösini and Petrooli.
  */
-import type { TokenMap } from './builtin.js';
+import type { TokenMap } from './internal/builtin.js';
 
 /** One dark palette: a name per colour, as SELKEA_COLOURS names the light ones. */
 export interface SelkeaDarkPalette {

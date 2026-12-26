@@ -5,7 +5,7 @@
  * @description GENERATED — do not edit. Every Atelier kit component's call, the options it takes
  *   (the JSDoc above its function, with the types it names) and the parts, slots, variants, tokens,
  *   uses and fork sentence `AIMEAT.atelier.describe(name)` answers, read out of the component
- *   modules by tools/build-atelier-parts.ts. services/builder/atelier-kit.ts serves it as the
+ *   modules by tools/build-atelier-parts.ts. services/builder/internal/atelier-kit.ts serves it as the
  *   specification's sections `kit` and `kit-<name>`, for a builder that has no browser to ask the
  *   library in. Run `pnpm build:atelier-parts` after changing a component's JSDoc; `pnpm
  *   check:atelier-parts` refuses a commit where the two have drifted.

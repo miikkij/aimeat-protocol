@@ -53,7 +53,7 @@
       "count": 3,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/docsign/cms-verify.ts": {
+    "src/services/docsign/internal/cms-verify.ts": {
       "count": 5,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
@@ -65,7 +65,7 @@
       "count": 4,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/docsign/trust-list.ts": {
+    "src/services/docsign/internal/trust-list.ts": {
       "count": 4,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
@@ -237,7 +237,7 @@
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/docsign/chain.ts": {
+    "src/services/docsign/internal/chain.ts": {
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
@@ -245,15 +245,15 @@
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/docsign/verify-signatures.ts": {
+    "src/services/docsign/internal/verify-signatures.ts": {
       "count": 2,
       "reason": "MOVED 2026-10-25 from src/services/docsign/records.ts with verifyRecordSignatures, unchanged (max-file-lines). Re-read: a stored key or signature that will not decode, and a passkey assertion the library throws on, are evidence that does not verify, so false is the answer in both."
     },
-    "src/services/docsign/revocation.ts": {
+    "src/services/docsign/internal/revocation.ts": {
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/docsign/x509-info.ts": {
+    "src/services/docsign/internal/x509-info.ts": {
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },

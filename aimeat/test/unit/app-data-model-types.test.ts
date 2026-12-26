@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { AppToolsDocSchema } from '../../src/models/app-tool-schemas.js';
 import { parseAppModel, modelBlock, diffModels, type AppModel } from '../../src/services/app/data-model.js';
 import { modelReport } from '../../src/services/app/data-model-report.js';
-import { toolsFromModel } from '../../src/services/app-model-tools/tools.js';
+import { toolsFromModel } from '../../src/services/app-model-tools/internal/tools.js';
 import { isModelTool } from '../../src/services/app-model-tools/binding.js';
 import { mapFromModel } from '../../src/services/data-map/data-map-from-model.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';

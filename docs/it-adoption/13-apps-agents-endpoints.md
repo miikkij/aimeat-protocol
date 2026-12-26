@@ -92,10 +92,10 @@ An owner can give an app a domain they hold (`calendar.example.com`). The app th
 
 | Control | Tool or setting | Source |
 |---|---|---|
-| Added by | `AIMEAT_APP_DOMAINS`: `auto` (default: `self` on an open node, `operator` on a signed-in one), `self`, `operator`, `off`; owners trusted to open apps to the internet add on their own | `aimeat/src/services/app-domains/policy.ts` |
+| Added by | `AIMEAT_APP_DOMAINS`: `auto` (default: `self` on an open node, `operator` on a signed-in one), `self`, `operator`, `off`; owners trusted to open apps to the internet add on their own | `aimeat/src/services/app-domains/internal/policy.ts` |
 | Limits | `AIMEAT_APP_DOMAINS_MAX_PER_APP` (5), `AIMEAT_APP_DOMAINS_MAX_PER_OWNER` (20); adds per caller and day: three times the person's limit, at least 60; checks and removals: 30 a minute | `aimeat/.env.example`, `aimeat/src/routes/apps/app-domains.ts` |
-| Who holds a name | the account whose own value stands in the TXT record `_aimeat.<domain>`; an unproven name gets no certificate and goes to the account that proves it | `aimeat/src/services/app-domains/claim.ts` |
-| DNS target | `AIMEAT_APP_DOMAINS_IPV4`, `AIMEAT_APP_DOMAINS_IPV6`, `AIMEAT_APP_DOMAINS_CNAME_TARGET`; a domain resolving to any other address is refused | `aimeat/src/services/app-domains/dns.ts` |
+| Who holds a name | the account whose own value stands in the TXT record `_aimeat.<domain>`; an unproven name gets no certificate and goes to the account that proves it | `aimeat/src/services/app-domains/internal/claim.ts` |
+| DNS target | `AIMEAT_APP_DOMAINS_IPV4`, `AIMEAT_APP_DOMAINS_IPV6`, `AIMEAT_APP_DOMAINS_CNAME_TARGET`; a domain resolving to any other address is refused | `aimeat/src/services/app-domains/internal/dns.ts` |
 | Refused names | the node's own names and every name under them, IP addresses, reserved test names | `aimeat/src/services/app-domains/names.ts` |
 | The certificate task | `AIMEAT_APP_DOMAINS_TASK_TOKEN`; `aimeat/deploy/app-domains-certs.mjs` with its systemd timer; no run for 6 hours opens a Security page incident. It deletes only certificates it made: the node names only domains the task reported a certificate for, and the task keeps its own list (`/var/lib/aimeat-app-domains-certs/made.json`) | `aimeat/src/services/app-domains/cert-task.ts` |
 | The owner's tools | `aimeat_app_domain_status`, `_add`, `_check`, `_set`, `_remove` | `aimeat/src/routes/apps/app-domains.ts` |

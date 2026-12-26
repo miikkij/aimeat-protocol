@@ -92,7 +92,7 @@ import {
   DocsignError, walletSigner, checkWalletSignature, recordWalletSignature, noteWalletAttempt, noteDocumentSource, documentHash, loadRequest,
   type DocsignCtx, type WalletEvidence,
 } from './records.js';
-import { ACCOUNT_GONE, isSameAccount, assertSameAccount } from './account-mark.js';
+import { ACCOUNT_GONE, isSameAccount, assertSameAccount } from './internal/account-mark.js';
 
 // CJS-ESM interop for qrcode, as services/totp.ts does.
 const QRCode = createRequire(import.meta.url)('qrcode') as { toDataURL: (text: string, opts?: Record<string, unknown>) => Promise<string> };

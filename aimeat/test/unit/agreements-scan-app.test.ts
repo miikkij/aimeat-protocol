@@ -22,7 +22,7 @@ import { writeOwnerAiPolicy } from '../../src/services/ai/policy-store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { signedCopyOp } from '../../src/services/compliance/agreements-sign.js';
 import { readAgreement, writeNewAgreement } from '../../src/services/compliance/agreements.js';
-import { AgreementSchema } from '../../src/services/compliance/agreements-schemas.js';
+import { AgreementSchema } from '../../src/services/compliance/internal/agreements-schemas.js';
 
 const ID = 'dpa-abcdef123456';
 const BOOKS = 'bob/books.html';

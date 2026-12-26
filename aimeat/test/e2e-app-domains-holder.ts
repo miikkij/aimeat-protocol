@@ -48,7 +48,7 @@ const call = (path: string, opts: { token?: string; body?: unknown; method?: str
         ...(opts.body === undefined ? {} : { body: JSON.stringify(opts.body) }),
     });
 
-/** Every owner's DNS, as the node's stand-in reads it (src/services/app-domains/dns.ts). */
+/** Every owner's DNS, as the node's stand-in reads it (src/services/app-domains/internal/dns.ts). */
 const dns: Record<string, { a?: string[]; aaaa?: string[]; cname?: string | null; txt?: string[] }> = {};
 const writeDns = () => writeFileSync(DNS_PATH, JSON.stringify(dns));
 

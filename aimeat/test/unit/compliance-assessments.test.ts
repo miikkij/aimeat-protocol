@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The three assessments beside the impact assessment, without a server
- *   (services/compliance/assessment-schemas.ts, assessment-gaps.ts):
+ *   (services/compliance/internal/assessment-schemas.ts, assessment-gaps.ts):
  *     - a transfer on standard contractual clauses or binding corporate rules with no transfer impact
  *       assessment is a gap, one on an adequacy decision or the Data Privacy Framework is not, and a
  *       TIA that names the register and the country closes it; an open, old or negative TIA is a gap;
@@ -26,9 +26,9 @@ import type { AimeatConfig } from '../../src/config.js';
 import { loadConfig } from '../../src/config.js';
 import {
   anonymisationGaps, friaGaps, processorTransferGaps, transferAssessmentGaps,
-} from '../../src/services/compliance/assessment-gaps.js';
+} from '../../src/services/compliance/internal/assessment-gaps.js';
 import { DOC_SCHEMAS, type ComplianceDpia, type ComplianceRegister } from '../../src/services/compliance/docs-schemas.js';
-import type { ComplianceAnonymisation, ComplianceTia } from '../../src/services/compliance/assessment-schemas.js';
+import type { ComplianceAnonymisation, ComplianceTia } from '../../src/services/compliance/internal/assessment-schemas.js';
 import { writeDoc } from '../../src/services/compliance/docs.js';
 import { scopeGaps } from '../../src/services/compliance/scope-gaps.js';
 

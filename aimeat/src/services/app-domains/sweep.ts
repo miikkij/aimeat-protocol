@@ -27,13 +27,13 @@ import { logger } from '../../utils/logger.js';
 import { recordSecurityIncident, securityOwner } from '../security-incident.js';
 import { listAllDomains, updateDomain, UNCHANGED, type DomainCtx } from './store.js';
 import { refreshAppDomains } from './registry.js';
-import { checkDomain } from './check.js';
-import { tellOwner } from './notify.js';
+import { checkDomain } from './internal/check.js';
+import { tellOwner } from './internal/notify.js';
 import { taskHealth, noteTaskIncident } from './cert-task.js';
 import { changed, removeAddress } from './service.js';
 import {
   stateOf, withEvent, cleared, FAIL_SUSPEND_DAYS, FAIL_REMOVE_DAYS, UNVERIFIED_REMOVE_DAYS, type AppDomainRecord,
-} from './contract.js';
+} from './internal/contract.js';
 
 const DAY = 86_400_000;
 const after = (iso: string | undefined, days: number, now: number) => !!iso && Date.parse(iso) + days * DAY <= now;

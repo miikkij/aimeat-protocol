@@ -48,8 +48,8 @@ import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { actsForSomeone } from '../operator/principal.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
-import { draftRegisterFromActivity } from './draft.js';
-import { stampOne, type Entry } from './doc-stamps.js';
+import { draftRegisterFromActivity } from './internal/draft.js';
+import { stampOne, type Entry } from './internal/doc-stamps.js';
 import {
   USECASES_KEY, USE_CASES_MAX, UseCaseSchema, classifyUseCase, effectiveQuestionnaire, readUseCases, systemGhiiFor,
   withStoredAppNames, type ComplianceRiskVerdict, type ComplianceUseCase,

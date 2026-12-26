@@ -216,7 +216,7 @@
      letter case every component sheet reads, so a theme changes them once and a component added
      later follows it. These are the built-in theme's values, today's poster shapes; a theme's own
      come in its sheet (Themes & Styles, aimeat_theme_save `shapes`). The server reads this block
-     for the built-in values (src/services/themes/shapes.ts), so a value changes here and nowhere
+     for the built-in values (src/services/themes/internal/shapes.ts), so a value changes here and nowhere
      else. Colour values name a style's token, so they follow light, dark and every style. */
   --shape-corner: 0;
   --shape-corner-control: 0;

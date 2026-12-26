@@ -36,7 +36,7 @@ import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession as openAgentSession, callTool as callAgentTool, type McpAgent } from './helpers/mcp-session.js';
-import { PITFALL_CATEGORIES } from '../src/services/appdev/kb-quality.js';
+import { PITFALL_CATEGORIES } from '../src/services/appdev/internal/kb-quality.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 const PITFALL_LIST_TEXT = PITFALL_CATEGORIES.join(', ');
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());

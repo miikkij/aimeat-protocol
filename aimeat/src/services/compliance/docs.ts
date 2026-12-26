@@ -69,7 +69,7 @@ import { appSlug } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
-import { DocVersionConflict, keepAuto, stampChanged, stampOne, type Entry } from './doc-stamps.js';
+import { DocVersionConflict, keepAuto, stampChanged, stampOne, type Entry } from './internal/doc-stamps.js';
 import { systemGhiiFor } from './register.js';
 import {
   emptyDoc, isSingleDocKind, COMPLIANCE_DOC_KINDS, type ComplianceDocKind, type ComplianceDocs, type ComplianceRequest,

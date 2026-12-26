@@ -1,6 +1,6 @@
 /**
  * @file test/unit/appdev-kb-similarity.test.ts
- * @description The rules of services/appdev/kb-quality.ts: the similarity score a new pitfall report
+ * @description The rules of services/appdev/internal/kb-quality.ts: the similarity score a new pitfall report
  *   is compared with, read on real pairs of the production knowledge base (2026-11-21); the
  *   staleness window; the fixed category list; the check that a text names one app. And what a
  *   builder reads about it: the finish step's four questions, the verification checklist, and the
@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import {
     similarityScore, SIMILARITY_THRESHOLD, pitfallTokens, needsRecheck, isPitfallCategory, namesOneApp,
     PITFALL_CATEGORIES, platformDefectWish, nearestPitfallCategory,
-} from '../../src/services/appdev/kb-quality.js';
+} from '../../src/services/appdev/internal/kb-quality.js';
 import { getAppdevPitfalls } from '../../src/data/appdev-pitfalls.js';
 import { buildFinishChecklist, PITFALL_FOUR_QUESTIONS } from '../../src/services/appdev/flow-constants.js';
 import { AFTER_PUBLISH_SECTION } from '../../src/data/builtin-skills.app-builder-common.js';

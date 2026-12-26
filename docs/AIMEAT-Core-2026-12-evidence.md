@@ -379,7 +379,7 @@ Read against the code on 2026-12-03. The tests that hold the rows: `aimeat/test/
 | PQ-09 | met | `aimeat/src/services/agent/pq-assertion.ts`; `aimeat/src/routes/agents-v2/token.ts` (checked before the assertion is spent); `aimeat/src/services/agent/key-sign-in.ts` (the other sign-ins with the agent's key, since 2026-12-25) | |
 | PQ-10 | met | `aimeat/src/routes/agents-v2/enrolment.ts` (enrolment, migration and move); `aimeat/src/routes/agents/rekey.ts` (the owner's rekey, since 2026-12-03); `aimeat/src/routes/ghii/web-verify.ts` (the `app` agent's new key at a verified sign-in, since 2026-12-25) | |
 | PQ-11 | met | `aimeat/src/routes/agents-v2/card.ts` (the agent's `jwks.json` lists the AKP key) | |
-| PQ-12 | met | `aimeat/src/services/docsign/statement.ts` (`seal.pq`); `aimeat/src/services/docsign/verify-signatures.ts` (`sealPostQuantum`) | |
+| PQ-12 | met | `aimeat/src/services/docsign/statement.ts` (`seal.pq`); `aimeat/src/services/docsign/internal/verify-signatures.ts` (`sealPostQuantum`) | |
 | PQ-13 | met | `aimeat/src/services/vc-issuer.ts` (`credentialPq`); `aimeat/src/routes/verification.ts` (`credential_pq`) | |
 | PQ-14 | met | `aimeat/src/auth/node-signer.ts` (HS512 with 512-bit keys per purpose) | |
 | PQ-15 | met | `aimeat/src/auth/node-signer.ts` (`LEGACY_NODE_KEY_TOKENS_UNTIL`: tokens without a key id are refused from 2027-02-03) | |

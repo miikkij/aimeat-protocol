@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Stand-ins for the two public registers a company check calls
- *   (src/services/company-verification/registers.ts) and for the model that reads a trade register
+ *   (src/services/company-verification/internal/registers.ts) and for the model that reads a trade register
  *   extract (signatories.ts), so the sandbox and an E2E run walk the whole feature with invented
  *   companies and no outside call. Served by the sandbox's local server (fake-mail-server.ts).
  *

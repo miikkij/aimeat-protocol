@@ -86,8 +86,8 @@ describe('the callers', () => {
         const seen: string[] = [];
         for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
             const text = readFileSync(join(src, file), 'utf8');
-            for (const [, up] of text.matchAll(/resolveAssetDir\('\w+',\s*(join\()?(?:dirname\(fileURLToPath\(import\.meta\.url\)\)|__dirname)/g)) {
-                const base = relative(src, normalize(join(src, dirname(file), up ? '..' : '.')));
+            for (const [, ups] of text.matchAll(/resolveAssetDir\('\w+',\s*(?:join\()?(?:dirname\(fileURLToPath\(import\.meta\.url\)\)|__dirname)((?:, '\.\.')*)/g)) {
+                const base = relative(src, normalize(join(src, dirname(file), ...ups.split(', ').filter(Boolean).map(() => '..'))));
                 seen.push(`${file.split(sep).join('/')}: ${base.split(sep).length}`);
             }
         }

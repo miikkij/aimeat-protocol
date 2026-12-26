@@ -29,7 +29,7 @@ import { createCompany } from '../../src/services/company/company-service.js';
 import { proposeSignatories } from '../../src/services/company-verification/signatories.js';
 import { signedCopyOp } from '../../src/services/compliance/agreements-sign.js';
 import { readAgreement, writeNewAgreement } from '../../src/services/compliance/agreements.js';
-import { AgreementSchema } from '../../src/services/compliance/agreements-schemas.js';
+import { AgreementSchema } from '../../src/services/compliance/internal/agreements-schemas.js';
 import { inspectSource } from '../../src/services/content/pipeline.js';
 import { makeSharedProfile } from '../../src/services/content/shared-profile.js';
 import { describeItem } from '../../src/services/content/ai-stages.js';

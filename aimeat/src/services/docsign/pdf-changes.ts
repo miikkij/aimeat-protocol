@@ -37,10 +37,10 @@
  *     object the DSS and a page both name (F-9477fbe880), and form values, foreign widgets and packed
  *     annotations beside a later signature (F-442f5b2846) are changes. Security review portion 51.
  */
-import { DocumentBudget } from './pdf-budget.js';
+import { DocumentBudget } from './internal/pdf-budget.js';
 import { PdfObjects, sameValue, topLevelRef, typeOf, type Definition, type PdfValue } from './pdf-objects.js';
-import { pdfText } from './pdf-text.js';
-import { PdfRevisions } from './pdf-xref.js';
+import { pdfText } from './internal/pdf-text.js';
+import { PdfRevisions } from './internal/pdf-xref.js';
 
 export interface AppendedContent {
   bytes: number;

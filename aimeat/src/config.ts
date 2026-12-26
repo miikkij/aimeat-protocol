@@ -57,7 +57,7 @@
  *   2026-11-19 —The EUDIW boot refusal (assertEudiwNotHalfBuilt) is no longer called: holder binding, nonce and audience checks exist (config/eudiw-guard.ts).
  *   2026-11-14 — helpDefaults(): the settings of Ask someone who knows (config/help.ts, AIMEAT_HELP_*).
  *   2026-11-08 — memoryMaxArchivedKeysPerAgent (AIMEAT_MEMORY_MAX_ARCHIVED_KEYS, default 10000): archived memory keys get a ceiling of their own (secaudit2026nov08b round 15b).
- *   v1.40.0 — 2026-11-07 — microservicesCentralUrl (AIMEAT_MSC_CENTRAL_URL, default none): a Microservices Central the app-building guidance names (services/appdev/microservices.ts).
+ *   v1.40.0 — 2026-11-07 — microservicesCentralUrl (AIMEAT_MSC_CENTRAL_URL, default none): a Microservices Central the app-building guidance names (services/appdev/internal/microservices.ts).
  *   v1.39.0 — 2026-11-06 — extensionZipMaxFiles (AIMEAT_EXT_ZIP_MAX_FILES, default 1000): files one extension or cortex ZIP may hold (was a fixed 50 in upload-zip.ts).
  *   v1.38.0 — 2026-11-03 — mcpCapabilityUseApproval (AIMEAT_MCP_CAPABILITY_USE_APPROVAL, default operators; secaudit2026nov02d round 13b).
  *   v1.37.0 — 2026-11-01 — buildCode (AIMEAT_SITE_BUILD_CODE, config-site-contacts.ts): the store's build code for a place.
@@ -796,7 +796,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     pacingPackCurrency: process.env.AIMEAT_PACING_PACK_CURRENCY === 'USD' ? 'USD' : 'EUR',
     extensionMaxCodeSizeKb: parseInt(process.env.AIMEAT_EXT_MAX_CODE_SIZE_KB ?? '256', 10),
     extensionZipMaxFiles: parseInt(process.env.AIMEAT_EXT_ZIP_MAX_FILES ?? '1000', 10),
-    // Named to app builders only (services/appdev/microservices.ts); the node never calls it.
+    // Named to app builders only (services/appdev/internal/microservices.ts); the node never calls it.
     microservicesCentralUrl: (process.env.AIMEAT_MSC_CENTRAL_URL ?? '').trim(),
     extensionMaxInstalled: parseInt(process.env.AIMEAT_EXT_MAX_INSTALLED ?? '-1', 10),
     maxExtensionsPerOwner: parseInt(process.env.AIMEAT_MAX_EXTENSIONS_PER_OWNER || '100', 10),

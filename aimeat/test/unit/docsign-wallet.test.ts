@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { X509Certificate, createHash } from 'node:crypto';
 import { parseDocumentWithSignature, walletClient } from '../../src/services/docsign/eudi.js';
-import { isEudiTestRoot } from '../../src/services/docsign/chain.js';
+import { isEudiTestRoot } from '../../src/services/docsign/internal/chain.js';
 import { EUDI_TEST_ROOTS_B64 } from '../../src/data/eudi-test-roots.js';
 
 describe('the signed PDF in a wallet response form', () => {

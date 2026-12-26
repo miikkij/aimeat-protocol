@@ -57,7 +57,7 @@ import { aiAnswersOf } from '../data-map/map-read.js';
 import { appDataMapId } from '../app/app-ref.js';
 import type { DataMap } from '../data-map/data-map-types.js';
 import { appAiSignals, type AppAiSignals } from './app-signals.js';
-import { eachApp, scanApps } from './app-scan.js';
+import { eachApp, scanApps } from './internal/app-scan.js';
 import { systemGhiiFor } from './register.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { requireOwnCompany, CompanyError } from '../company/company-service.js';

@@ -56,20 +56,20 @@ import { NOT_LEGAL_ADVICE } from '../../data/compliance-questionnaire.js';
 import { readNodePolicy } from '../classification/policy.js';
 import { packStatus } from '../classification/packs.js';
 import { actsForSomeone, type OperatorCaller } from '../operator/principal.js';
-import { markDocAnswers } from './doc-answers.js';
-import { DocVersionConflict, keepAuto, type AnswerSender } from './doc-stamps.js';
+import { markDocAnswers } from './internal/doc-answers.js';
+import { DocVersionConflict, keepAuto, type AnswerSender } from './internal/doc-stamps.js';
 import { complianceDocAccess } from './docs-access.js';
 import {
   patchDocItem, readDoc, readDocVersioned, replaceDoc, scopeAllows, settleDoc, SCOPES_OF, type ComplianceScope,
 } from './docs.js';
-import { applyDomainFloors, confirmContainers } from './domain-floor.js';
+import { applyDomainFloors, confirmContainers } from './internal/domain-floor.js';
 import {
   appRegisterDraft, derivedProcessors, frameworkVerdicts, nodeRegistersDraft, organismRegisterDraft, processorsView, transfersOf,
 } from './derived.js';
-import { withAgreementState } from './processor-agreement.js';
+import { withAgreementState } from './internal/processor-agreement.js';
 import { scopeGaps, nodeOnlyGaps } from './scope-gaps.js';
 import { DOC_SCHEMAS, isComplianceDocKind, isSingleDocKind, COMPLIANCE_DOC_KINDS, type ComplianceDocKind, type ComplianceDocs, type ComplianceRegister } from './docs-schemas.js';
-import { appLiaReading, nodeLiaReading } from './lia-need.js';
+import { appLiaReading, nodeLiaReading } from './internal/lia-need.js';
 import { amlDocRefusal } from '../aml/gate.js';
 import { balancingTestStep, liasForRead, prepareContactWrite, prepareLiasWrite, prepareTrialWrite, trialForRead } from './lia-write.js';
 

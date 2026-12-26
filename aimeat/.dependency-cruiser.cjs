@@ -23,6 +23,7 @@
  *   cd aimeat && pnpm deps:graph          # the same graph as an SVG, to look at
  *   cd aimeat && pnpm deps:baseline:shrink   # remove the baseline entries a fix made stale
  * @version-history
+ *   v1.4.1 — 2026-12-26 — internal-files-stay-in-their-folder reads internal/ of a sub-folder too.
  *   v1.4.0 — 2026-12-26 — Folder boundaries inside services/: place-is-below-organism-and-workspace,
  *     workspace-does-not-import-organism, internal-files-stay-in-their-folder and
  *     operations-are-for-the-surfaces. An `import type` counts in all four. The last one has today's
@@ -137,13 +138,14 @@ module.exports = {
         {
             name: 'internal-files-stay-in-their-folder',
             comment:
-                'A file under services/<folder>/internal/ is imported by files of that folder only. A '
+                'A file under services/<folder>/internal/, or internal/ of one of its sub-folders, is imported '
+                + 'by files of that service folder only. A '
                 + 'user outside takes one of the folder\'s public files, and when none answers the need, '
                 + 'the function moves to a public file on purpose. $1 is the importing file\'s own '
                 + 'services/<folder>, or the file itself when it lies directly in services/.',
             severity: 'error',
             from: { path: '^src/(services/[^/]+|[^/]+)' },
-            to: { path: '^src/services/[^/]+/internal/', pathNot: '^src/$1/' },
+            to: { path: '^src/services/.+/internal/', pathNot: '^src/$1/' },
         },
         {
             name: 'operations-are-for-the-surfaces',

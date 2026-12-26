@@ -15,7 +15,7 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 import { createSign } from 'node:crypto';
 import { validateCmsFile } from '../../src/services/docsign/validate.js';
-import { _setRevocationFetcher } from '../../src/services/docsign/revocation.js';
+import { _setRevocationFetcher } from '../../src/services/docsign/internal/revocation.js';
 import { buildCmsX, crl } from '../fixtures/docsign/trust-fixtures.js';
 import { der, parts, putTogether, takeApart } from '../fixtures/docsign/cms-forms.js';
 import { useOwnAnchor, type Party } from '../fixtures/docsign/own-anchor.js';

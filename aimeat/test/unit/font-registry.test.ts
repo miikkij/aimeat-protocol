@@ -16,7 +16,7 @@ import {
     setAddedFaces, themeFaceStacks, themeFaceNames, faceStackOf, fontsSheet, fontsSheetHref, stackFor,
     type FontRecord,
 } from '../../src/services/themes/font-registry.js';
-import { servedFaces } from '../../src/services/themes/sheet.js';
+import { servedFaces } from '../../src/services/themes/internal/sheet.js';
 import { validateSignatureTokens } from '../../src/services/app-ui/validate.js';
 
 const record = (patch: Partial<FontRecord> = {}): FontRecord => ({

@@ -59,17 +59,17 @@
  *     sections from the retired Classic skill (`dates-numbers`, `publish-checks`, `after-publish`).
  */
 import { buildAppPrompt } from './app-prompt.js';
-import { splitBuildAppSpec } from './app-layers.js';
+import { splitBuildAppSpec } from './internal/app-layers.js';
 import { AFTER_PUBLISH_SECTION, DATES_NUMBERS_SECTION, PUBLISH_CHECKS_SECTION, VERIFY_SECTION } from '../../data/builtin-skills.app-builder-common.js';
 import { PAYMENTS_SECTION } from '../../data/builtin-skills.app-payments.js';
 import { buildCapabilityPackLines } from '../../data/library-packs.js';
-import { OTHER_OWNERS_SECTION, OTHER_OWNERS_POINTER } from './atelier-other-owners.js';
-import { AI_PATH_SECTION, APP_TOOLS_SECTION } from './atelier-ai-path.js';
-import { kitComponent, kitIndex } from './atelier-kit.js';
-import { libIndex, libPage } from './lib-reference.js';
+import { OTHER_OWNERS_SECTION, OTHER_OWNERS_POINTER } from './internal/atelier-other-owners.js';
+import { AI_PATH_SECTION, APP_TOOLS_SECTION } from './internal/atelier-ai-path.js';
+import { kitComponent, kitIndex } from './internal/atelier-kit.js';
+import { libIndex, libPage } from './internal/lib-reference.js';
 import { ATELIER_CULTIVAR_PLATFORM_SECTION } from './atelier-cultivar.js';
-import { REUSE_SECTION } from './atelier-reuse.js';
-import { SOURCE_MATERIAL_SECTION } from './atelier-source-material.js';
+import { REUSE_SECTION } from './internal/atelier-reuse.js';
+import { SOURCE_MATERIAL_SECTION } from './internal/atelier-source-material.js';
 
 /** The cut sections that end with the pointer to `other-owners`: the two a shared app is built from. */
 const POINTS_TO_OTHER_OWNERS = new Set(['group', 'row-spaces']);

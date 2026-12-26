@@ -2,7 +2,7 @@
  * @file test/unit/data-intermediation-review-scope.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Whose review decides a data intermediation finding (services/data-intermediation/findings.ts
+ * @description Whose review decides a data intermediation finding (services/data-intermediation/internal/findings.ts
  *   reviewApplies; security audit 2026-12, F-2c6d517517), against SqliteStorage(':memory:') with the
  *   compliance documents written as the route writes them. An organism's creator or admin writes the
  *   organism's `intermediation` document; a review there used to decide any finding id it named, so a
@@ -18,7 +18,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';
 import { writeDoc } from '../../src/services/compliance/docs.js';
-import { buildFindings, gatherFacts } from '../../src/services/data-intermediation/findings.js';
+import { buildFindings, gatherFacts } from '../../src/services/data-intermediation/internal/findings.js';
 import type { IntermediationItem } from '../../src/services/compliance/docs-schemas.js';
 
 const N = 'test-node';

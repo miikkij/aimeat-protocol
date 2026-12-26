@@ -2,7 +2,7 @@
  * @file test/unit/app-domains-dns-bounds.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What one DNS check of an own domain takes and keeps (services/app-domains/dns.ts), with the
+ * @description What one DNS check of an own domain takes and keeps (services/app-domains/internal/dns.ts), with the
  *   operating system's resolver replaced: name servers that never answer end in a failed lookup within
  *   the check's own time, thousands of addresses are kept as a few, an address of an internal network is
  *   not kept, and a failed lookup of the node's own CNAME target does not call a right record wrong
@@ -24,7 +24,7 @@ vi.mock('node:dns/promises', () => ({
     cancel() { dns.cancelled++; }
   },
 }));
-const { checkDns } = await import('../../src/services/app-domains/dns.js');
+const { checkDns } = await import('../../src/services/app-domains/internal/dns.js');
 
 const config = { appDomainsIpv4: ['192.0.2.10'], appDomainsIpv6: [], appDomainsCnameTarget: '', appDomainsDnsFake: '' };
 const absent = () => Promise.reject(Object.assign(new Error('no data'), { code: 'ENODATA' }));

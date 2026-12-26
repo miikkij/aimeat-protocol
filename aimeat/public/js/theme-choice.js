@@ -26,7 +26,7 @@ import { getLocale } from '/js/i18n.js';
 
 /**
  * A theme's or a style's name in the reader's language: a shipped one carries `names` in en, fi
- * and es (services/themes/names.ts); an operator's own keeps the name its maker gave it.
+ * and es (services/themes/internal/names.ts); an operator's own keeps the name its maker gave it.
  */
 export function lookName(x) {
   return (x && x.names && x.names[getLocale()]) || (x && x.name) || '';

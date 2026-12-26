@@ -13,7 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { acceptedCopyLevel, completeIfSigned, signedPdfLevel } from '../../src/services/compliance/agreements-sign.js';
-import { OptionsSchema, ReviewSchema, type Agreement, type AgreementSignature, type AgreementVersion } from '../../src/services/compliance/agreements-schemas.js';
+import { OptionsSchema, ReviewSchema, type Agreement, type AgreementSignature, type AgreementVersion } from '../../src/services/compliance/internal/agreements-schemas.js';
 
 const now = '2026-10-31T10:00:00.000Z';
 const valid = (level: string, source: string | null) => ({ level, trust: { source } });

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description E2E for the three assessments beside the impact assessment
- *   (services/compliance/assessment-schemas.ts, assessment-gaps.ts), over REST and the node MCP:
+ *   (services/compliance/internal/assessment-schemas.ts, assessment-gaps.ts), over REST and the node MCP:
  *     - an organism's register that sends data to the US on standard contractual clauses names the
  *       missing transfer impact assessment (TIA) as a gap; the TIA its creator writes closes it; one
  *       that names neither register nor processor is refused (400); a member and a stranger write none;

@@ -11,8 +11,8 @@
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22 verdict-rule tests).
  */
 import { beforeAll, afterAll } from 'vitest';
-import { _setTrustListFetcher, clearTrustListCache } from '../../../src/services/docsign/trust-list.js';
-import { _setRevocationFetcher } from '../../../src/services/docsign/revocation.js';
+import { _setTrustListFetcher, clearTrustListCache } from '../../../src/services/docsign/internal/trust-list.js';
+import { _setRevocationFetcher } from '../../../src/services/docsign/internal/revocation.js';
 import { docsignDefaults } from '../../../src/config/docsign.js';
 import type { AimeatConfig } from '../../../src/config.js';
 import { buildTrustWorld, type TrustWorld } from './trust-world.js';

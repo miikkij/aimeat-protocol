@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Two accounts that install the same free name at the same moment both get their extension or
  *   cortex: one the plain name, the other `<account>/<name>`, and the second is told so
- *   (services/extension/lifecycle.ts writeExtensionRecord, services/cortex/create-placed.ts).
+ *   (services/extension/lifecycle.ts writeExtensionRecord, services/cortex/internal/create-placed.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-name-race.test.ts (DATABASE_URL adds PostgreSQL)
  * @version-history
  *   v1.0.1 — 2026-12-26 — The setup makes the two accounts an install now holds; no assertion changed.

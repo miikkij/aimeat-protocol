@@ -57,7 +57,7 @@ describe('the one order the decision model is set up in', () => {
   });
 
   it('the agent handbook says them too', () => {
-    const src = readFileSync(join(__dirname, '../../src/services/handbooks/agent.ts'), 'utf8');
+    const src = readFileSync(join(__dirname, '../../src/services/handbooks/internal/agent.ts'), 'utf8');
     const section = src.slice(src.indexOf('Everything is set up in one order'));
     expect(section.length).toBeGreaterThan(100);
     expectInOrder('the agent handbook', section.slice(0, 700));

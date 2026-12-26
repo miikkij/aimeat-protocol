@@ -12,7 +12,7 @@
  */
 import { createSign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { berRoot, timeOf } from '../../src/services/docsign/ber.js';
+import { berRoot, timeOf } from '../../src/services/docsign/internal/ber.js';
 import { validateCmsFile } from '../../src/services/docsign/validate.js';
 import { der, parts, putTogether, signerFields, takeApart } from '../fixtures/docsign/cms-forms.js';
 import { useOwnAnchor, type Party } from '../fixtures/docsign/own-anchor.js';

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The node-wide compliance report and the register draft read the records of every app
- *   in batches (services/compliance/report-reads.ts), and say what they said before.
+ *   in batches (services/compliance/internal/report-reads.ts), and say what they said before.
  *
  *   WHAT GROWS. Apps. The report walked them four times and read each app's records one at a time:
  *   3 376 single-record reads and 373 counts for 373 apps, measured on 2026-11-26. The first test
@@ -24,11 +24,11 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
 import type { DataMap, DataMapRow } from '../../src/services/data-map/data-map-types.js';
 import { buildComplianceReport } from '../../src/services/compliance/report.js';
-import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
-import { appsOverview } from '../../src/services/compliance/apps-overview.js';
-import { appAiGaps } from '../../src/services/compliance/app-ai-gaps.js';
+import { draftRegisterFromActivity } from '../../src/services/compliance/internal/draft.js';
+import { appsOverview } from '../../src/services/compliance/internal/apps-overview.js';
+import { appAiGaps } from '../../src/services/compliance/internal/app-ai-gaps.js';
 import { nodeWideScopeGaps } from '../../src/services/compliance/scope-gaps.js';
-import { registerDrafts } from '../../src/services/compliance/register-drafts.js';
+import { registerDrafts } from '../../src/services/compliance/internal/register-drafts.js';
 import { listDocs, writeDoc } from '../../src/services/compliance/docs.js';
 import { readAllPlacesOp } from '../../src/services/compliance/docs-places.js';
 import type { ComplianceDocs } from '../../src/services/compliance/docs-schemas.js';

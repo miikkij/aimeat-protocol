@@ -29,8 +29,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { AMLR_REFS, type AmlFinding, type AmlObligationRow, type AmlRef } from './contract.js';
-import { buildAmlFindings, gatherAmlFacts, type AmlFacts } from './findings.js';
+import { AMLR_REFS, type AmlFinding, type AmlObligationRow, type AmlRef } from './internal/contract.js';
+import { buildAmlFindings, gatherAmlFacts, type AmlFacts } from './internal/findings.js';
 
 export interface AmlSection {
   /** The section's place on the Compliance page and in the printout. */

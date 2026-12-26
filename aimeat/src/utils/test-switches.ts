@@ -16,7 +16,7 @@
  *   v1.3.0 — 2026-12-23 — x402TestNetworkOnPublicNode: x402 payments on a test network (security review
  *     portion 49, F-fec50be677).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D8-01).
- *   v1.1.0 — 2026-12-01 — AIMEAT_APP_DOMAINS_DNS_FAKE (services/app-domains/dns.ts).
+ *   v1.1.0 — 2026-12-01 — AIMEAT_APP_DOMAINS_DNS_FAKE (services/app-domains/internal/dns.ts).
  *   v1.2.0 — 2026-12-05 — The AIMEAT_CONNECT_FAKE_BASE_URL sentence says the calendar connections are
  *     answered by that address too (services/connections/providers.ts).
  */

@@ -45,7 +45,7 @@ export const ANSWER_SUGGESTIONS = ['fix_source', 'make_findable', 'publish_page'
 export type AnswerSuggestionCode = (typeof ANSWER_SUGGESTIONS)[number];
 
 export interface AnswerTestAnswer {
-  /** The service's id (services/visibility/answer-test-questions.ts ANSWER_SERVICES). */
+  /** The service's id (services/visibility/internal/answer-test-questions.ts ANSWER_SERVICES). */
   service: string;
   verdict: AnswerVerdict;
   /** What the service said, as it came from the provider's API, cut to 600 characters. Null when it could not be asked. */

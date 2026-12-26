@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44).
  */
 import { describe, expect, it } from 'vitest';
-import { screenSubject, type SanctionsList } from '../../src/services/kyc/screening/index.js';
+import { screenSubject, type SanctionsList } from '../../src/services/kyc/screening/internal/index.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 import { finnishNames, nameCount, realShapeList } from '../helpers/sanctions-list-shape.js';
 

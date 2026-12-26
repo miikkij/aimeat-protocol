@@ -90,10 +90,10 @@ const SOURCES: string[] = [
     'aimeat/src/services/prompt-defaults',
     'aimeat/src/services/prompt-defaults.ts',
     'aimeat/src/services/builder/app-prompt.ts',
-    'aimeat/src/services/builder/app-layers.ts',
-    'aimeat/src/services/builder/app-prompt-driven.ts',
+    'aimeat/src/services/builder/internal/app-layers.ts',
+    'aimeat/src/services/builder/internal/app-prompt-driven.ts',
     'aimeat/src/services/builder/atelier-prompt.ts',
-    'aimeat/src/services/builder/data-map-step.ts',
+    'aimeat/src/services/builder/internal/data-map-step.ts',
     'aimeat/src/services/app-build/build-introduction-step.ts',
     'aimeat/src/services/builder/extension-prompt.ts',
     'aimeat/src/services/builder/cortex-prompt.ts',
@@ -268,7 +268,7 @@ function scan(tools: Set<string>, routes: { contract: Set<string>; code: Set<str
     };
     for (const abs of SOURCES.flatMap(filesUnder)) {
         const file = relative(REPO, abs).replace(/\\/g, '/');
-        const handbookRole = /src\/services\/handbooks\/([a-z]+)\.ts$/.exec(file)?.[1];
+        const handbookRole = /src\/services\/handbooks\/(?:internal\/)?([a-z]+)\.ts$/.exec(file)?.[1];
         const surface = handbookRole && handbookRole in MCP_SURFACES ? new Set(MCP_SURFACES[handbookRole as SurfaceRole]) : null;
         readFileSync(abs, 'utf8').split('\n').forEach((text, i) => {
             const line = i + 1;

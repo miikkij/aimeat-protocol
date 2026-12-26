@@ -33,10 +33,10 @@ import { claimedSweep } from '../process-lease.js';
 import { UNCHANGED } from '../record-cas.js';
 import { readDoc } from './docs.js';
 import { derivedProcessors, processorsView } from './derived.js';
-import { MEASURE_AREAS, type Agreement } from './agreements-schemas.js';
+import { MEASURE_AREAS, type Agreement } from './internal/agreements-schemas.js';
 import { finalizeNotices, historyEntry, inForce, listAgreements, listStoredAgreements, newest, updateAgreement, withHistory } from './agreements.js';
-import { subprocessorsFor } from './agreements-generate.js';
-import { tellAgreement } from './agreements-notify.js';
+import { subprocessorsFor } from './internal/agreements-generate.js';
+import { tellAgreement } from './internal/agreements-notify.js';
 import { syncDocsign, tellLapsed } from './agreements-sign.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

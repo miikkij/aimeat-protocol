@@ -99,7 +99,7 @@ export const SPA_PAGE_PATHS: readonly string[] = [
   '/v1/secret-deposit', // A secret request's deposit page, with the link's token after # or signed in (SPA, ?share=#t=; services/secret-shares/)
   '/v1/provenance-open', // An AI label's "how this was made" record, read with the session on a signed-in-only node (SPA, ?id=; middleware/content-access-gate.ts)
   '/v1/file-open', // A file link a new tab opened with no session: the file read with the session (SPA, ?path=; middleware/file-open-redirect.ts)
-  '/v1/booking-confirm', // A booker with no account confirms a booking from the mailed link (SPA, ?token=; services/company-public/booking-mail.ts)
+  '/v1/booking-confirm', // A booker with no account confirms a booking from the mailed link (SPA, ?token=; services/company-public/internal/booking-mail.ts)
   '/v1/report-mail-stop', // A reader of the mailed compliance report stops the mails, with no account (SPA, ?token=; services/compliance/report-mail.ts)
   '/v1/support', // The Support form the header bar's Support item opens (SPA, ?subject=; views/support.js)
   '/v1/attestation-open', // A signed record a person opened by its address: the record, or a privacy proof's document, and whether the signature holds (SPA, ?id=; routes/attestations.ts)

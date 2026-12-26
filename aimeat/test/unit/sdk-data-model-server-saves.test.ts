@@ -12,7 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { installGlobals } from './phaser-stub.mjs';
 import { parseAppModel } from '../../src/services/app/data-model.js';
 import { modelReport } from '../../src/services/app/data-model-report.js';
-import { toolsFromModel } from '../../src/services/app-model-tools/tools.js';
+import { toolsFromModel } from '../../src/services/app-model-tools/internal/tools.js';
 
 declare const document: any;
 

@@ -3,14 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A package install rewrites an app's cortex and extension addresses to the names this
- *   node registered them under (services/component/ref-rewrite.ts). A pinned address
+ *   node registered them under (services/component/internal/ref-rewrite.ts). A pinned address
  *   (`/v1/cortex/<name>@1.2.3/libs/x.js`, also with an owner part) is rewritten too, keeping its
  *   version, so the installed app loads this node's copy at the version it was built against.
  * @version-history
  *   2026-12-20 — Initial: the pinned form was left with the author's name (plan of 2026-12-04, item 1).
  */
 import { describe, it, expect } from 'vitest';
-import { rewriteComponentRefs } from '../../src/services/component/ref-rewrite.js';
+import { rewriteComponentRefs } from '../../src/services/component/internal/ref-rewrite.js';
 
 const cortex = new Map([['grid-cortex', 'grid-cortex-alice-1a2b']]);
 const ext = new Map([['price-data', 'price-data-alice-3c4d']]);

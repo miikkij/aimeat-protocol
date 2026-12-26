@@ -20,7 +20,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { operatorActor, recordOperatorNodeAct } from '../operator/access-audit.js';
-import { draftRegisterFromActivity } from './draft.js';
+import { draftRegisterFromActivity } from './internal/draft.js';
 import { saveComplianceSnapshot, type SnapshotResult } from './monthly-job.js';
 import { readStoredReport } from './register.js';
 import { buildComplianceReport, type ComplianceReport, type ComplianceReportOptions } from './report.js';

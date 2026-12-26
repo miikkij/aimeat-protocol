@@ -47,10 +47,10 @@ import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import {
   ContactSchema, LiaSchema, TrialSchema, type ComplianceContact, type ComplianceLia, type ComplianceTrial,
-} from './lia-schemas.js';
+} from './internal/lia-schemas.js';
 import {
   AnonymisationSchema, FriaSchema, TiaSchema, type ComplianceAnonymisation, type ComplianceTia,
-} from './assessment-schemas.js';
+} from './internal/assessment-schemas.js';
 
 /** The documents, in the order the surfaces list them. */
 export const COMPLIANCE_DOC_KINDS = ['registers', 'processors', 'requests', 'breaches', 'dpias', 'tias', 'anonymisations', 'frameworks', 'intermediation', 'aml', 'lias', 'trial', 'contact'] as const;

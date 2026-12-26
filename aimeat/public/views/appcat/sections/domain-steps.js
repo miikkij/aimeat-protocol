@@ -8,7 +8,7 @@
  *
  *   A STEP IS DONE ONLY WHEN THE RECORD SAYS SO, never because a later step is the current one: a domain
  *   an operator suspended stands at step 5 from the start, whatever has happened before (services/
- *   app-domains/suspensions.ts), and one whose DNS went away stands there with wrong records.
+ *   app-domains/internal/suspensions.ts), and one whose DNS went away stands there with wrong records.
  *   1 and 2 (the records, the check): the last check saw them right. 3 (the approval): an operator
  *   approved, or, where none is needed, the steps before it are done. 4 (the certificate): there is
  *   one and it has not ended. 5: the domain is live.

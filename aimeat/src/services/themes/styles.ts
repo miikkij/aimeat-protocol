@@ -29,9 +29,9 @@ import { fileURLToPath } from 'node:url';
 import { resolveAssetDir } from '../../server-bootstrap/asset-dirs.js';
 import { THEME_TOKENS, FACE_SLOTS, tokenKind, isThemeToken, type FaceSlot } from './tokens.js';
 import { faceStackOf, themeFaceNames } from './font-registry.js';
-import { checkValue, toCss } from './values.js';
-import { builtinThemes, type TokenMap, type ThemeFaces } from './builtin.js';
-import { checkContrast, modeColours, type ContrastResult } from './contrast.js';
+import { checkValue, toCss } from './internal/values.js';
+import { builtinThemes, type TokenMap, type ThemeFaces } from './internal/builtin.js';
+import { checkContrast, modeColours, type ContrastResult } from './internal/contrast.js';
 
 export type OnlyMode = 'light' | 'dark' | null;
 

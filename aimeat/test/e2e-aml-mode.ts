@@ -19,7 +19,7 @@
  *   A's own slice carries neither.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=aml-mode
  * @version-history
- *   2026-11-19 — Cash payments over the art. 80 limit (services/aml/cash.ts).
+ *   2026-11-19 — Cash payments over the art. 80 limit (services/aml/internal/cash.ts).
  *   v1.1.0 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every refusal holds its code.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design, stage A).
  */

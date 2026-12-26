@@ -52,7 +52,7 @@ import { listOperatorGhiis } from '../operators.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { securityOwner } from '../security-incident.js';
 import { buildComplianceReport, type ComplianceReport } from './report.js';
-import { composeReportMail, composeReportWorkbook, type ReportMailEvery } from './report-mail-text.js';
+import { composeReportMail, composeReportWorkbook, type ReportMailEvery } from './internal/report-mail-text.js';
 
 export const REPORT_MAIL_KEY = 'compliance.report_mail';
 export const MAX_RECIPIENTS = 20;

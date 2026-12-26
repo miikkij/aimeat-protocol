@@ -7,7 +7,7 @@
  *   `<label>.apps.<apex>` one. One table on both providers: `AppDomain` / `app_domains`, one row per
  *   domain name, the name unique on the node.
  *
- *   THE RECORD COLUMN is the service's whole domain record as JSON (services/app-domains/contract.ts
+ *   THE RECORD COLUMN is the service's whole domain record as JSON (services/app-domains/internal/contract.ts
  *   AppDomainRecord): the verification token, what the last DNS check saw, the approval, the
  *   certificate and the history. The source of truth. The other columns are copies a lookup needs
  *   (whose, which app, which state), written from it on every insert and update, never on their own.
@@ -29,7 +29,7 @@ export interface AppDomainRow {
   ownerGhii: string;
   /** `owner/filename` of the app, the owner as the bare account name. */
   appId: string;
-  /** The lifecycle state (services/app-domains/contract.ts AppDomainState), copied from the record. */
+  /** The lifecycle state (services/app-domains/internal/contract.ts AppDomainState), copied from the record. */
   state: string;
   /** The service's whole record (see the file header). */
   record: Record<string, unknown>;

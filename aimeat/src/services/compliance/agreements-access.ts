@@ -34,10 +34,10 @@ import { isForeignPrincipal, localAccountName } from '../../utils/gaii.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { actsForSomeone, type OperatorCaller } from '../operator/principal.js';
 import { complianceDocAccess } from './docs-access.js';
-import { AgreementError } from './agreements-error.js';
+import { AgreementError } from './internal/agreements-error.js';
 import { erasedAccounts, viewForAccount } from './agreements.js';
-import { sentTo } from './agreements-counterparty.js';
-import type { Agreement } from './agreements-schemas.js';
+import { sentTo } from './internal/agreements-counterparty.js';
+import type { Agreement } from './internal/agreements-schemas.js';
 import { heldSince } from '../account/instance.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

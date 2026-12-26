@@ -23,9 +23,9 @@
 import { describe, it, expect } from 'vitest';
 import { descriptionFor } from '../../src/tool-catalog/shape.js';
 import { agentTools } from '../../src/tool-dispatch/tool-call-defs-agent.js';
-import { AGENT_HANDBOOK } from '../../src/services/handbooks/agent.js';
-import { FULL_HANDBOOK } from '../../src/services/handbooks/full.js';
-import { ADMIN_HANDBOOK } from '../../src/services/handbooks/admin.js';
+import { AGENT_HANDBOOK } from '../../src/services/handbooks/internal/agent.js';
+import { FULL_HANDBOOK } from '../../src/services/handbooks/internal/full.js';
+import { ADMIN_HANDBOOK } from '../../src/services/handbooks/internal/admin.js';
 import { BUILTIN_SKILLS } from '../../src/data/builtin-skills.js';
 import { proposalApprovalUrl, proposalNextStep } from '../../src/services/agent/proposals.js';
 

@@ -55,9 +55,9 @@ const ROOTS = ['aimeat/src', 'aimeat/public'];
  * sentence that says why. Key: `<repo-relative file>|<the path as written>`.
  */
 const EXEMPT: Record<string, string> = {
-    'aimeat/src/services/ui-library/entries-fields.ts|docs/notes.txt': 'An example storage key in the UI component catalogue (a file a person uploaded under a docs/ folder of their own), not a repository path.',
-    'aimeat/src/services/ui-library/entries-fields.ts|docs/plan.md': 'The same example, a second uploaded file.',
-    'aimeat/src/services/ui-library/entries-settings.ts|docs/notes.txt': 'The title of an example file preview in the UI component catalogue.',
+    'aimeat/src/services/ui-library/internal/entries-fields.ts|docs/notes.txt': 'An example storage key in the UI component catalogue (a file a person uploaded under a docs/ folder of their own), not a repository path.',
+    'aimeat/src/services/ui-library/internal/entries-fields.ts|docs/plan.md': 'The same example, a second uploaded file.',
+    'aimeat/src/services/ui-library/internal/entries-settings.ts|docs/notes.txt': 'The title of an example file preview in the UI component catalogue.',
     'aimeat/public/views/design-lab/demos-fields.js|docs/notes.txt': 'The Design Lab demo of the same component, with the same example key.',
     'aimeat/public/views/design-lab/demos-fields.js|docs/plan.md': 'The same demo, the second example file.',
     'aimeat/public/views/design-lab/demos-views-knowledge.js|docs/notes.txt': 'The Design Lab demo of the file preview, with an example title.',

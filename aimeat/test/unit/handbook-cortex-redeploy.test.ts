@@ -13,7 +13,7 @@
  *   2026-12-20 — Initial (plan of 2026-12-04, item 4).
  */
 import { describe, it, expect } from 'vitest';
-import { APPDEV_HANDBOOK } from '../../src/services/handbooks/appdev.js';
+import { APPDEV_HANDBOOK } from '../../src/services/handbooks/internal/appdev.js';
 import { APPDEV_PITFALLS } from '../../src/data/appdev-pitfalls.js';
 
 /** The handbook's Cortex paragraph, up to the next bold heading. */

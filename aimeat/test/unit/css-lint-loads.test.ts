@@ -1,6 +1,6 @@
 /**
  * @file test/unit/css-lint-loads.test.ts
- * @description The theme and component CSS reader (services/themes/css-lint.ts) warns about every
+ * @description The theme and component CSS reader (services/themes/internal/css-lint.ts) warns about every
  *   form that loads a file, escaped names included, as the browser reads them (secaudit 2026-10, C8).
  *   The warnings stay warnings: the operator may save anyway.
  * @usage pnpm test -- css-lint-loads
@@ -8,7 +8,7 @@
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, C8).
  */
 import { describe, it, expect } from 'vitest';
-import { lintCss } from '../../src/services/themes/css-lint.js';
+import { lintCss } from '../../src/services/themes/internal/css-lint.js';
 
 const loads = (css: string) => lintCss(css).warnings.filter((w) => w.code === 'loads');
 

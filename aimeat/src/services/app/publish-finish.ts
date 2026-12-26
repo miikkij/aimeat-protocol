@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What finishing an Atelier app means, said once: the one size matrix every check is
  *   made at, and which of the four owed items an app owes at its level. The build specification
- *   (builder/atelier-prompt.ts, builder/atelier-screens.ts), the appdev handbook's FINISH, the skills
+ *   (builder/atelier-prompt.ts, builder/internal/atelier-screens.ts), the appdev handbook's FINISH, the skills
  *   aimeat-app-builder-atelier and aimeat-app-workstation, and the publish answer's `next_steps`
  *   (publish-next-steps.ts) read the matrix; FINISH, the skill's step 9 and `next_steps` read the
  *   owed items. The specification's Finishing points at step 9 for them, because its part

@@ -11,7 +11,7 @@
  */
 import { constants, createHash, sign, X509Certificate } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { verifySignature } from '../../src/services/docsign/cms-verify.js';
+import { verifySignature } from '../../src/services/docsign/internal/cms-verify.js';
 import { validateCmsFile, validatePdf, type SignatureReport } from '../../src/services/docsign/validate.js';
 import { plainPdf } from '../fixtures/docsign/pdf-sign.js';
 import { appendDocTimestamp, appendField } from '../fixtures/docsign/signed-updates.js';

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who can see an app's personal data, read from its data map
- *   (services/compliance/app-reach.ts): the four groups Jouni ruled on 2026-10-29, the widest row deciding the app, the other
+ *   (services/compliance/internal/app-reach.ts): the four groups Jouni ruled on 2026-10-29, the widest row deciding the app, the other
  *   spellings measured on aimeat.io's 152 maps, an unsaid row that matters only when others can read
  *   it, and a word the node does not know, which is never guessed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-app-reach.test.ts
@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-10-29 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { appReach } from '../../src/services/compliance/app-reach.js';
+import { appReach } from '../../src/services/compliance/internal/app-reach.js';
 import type { DataMap, DataMapRow } from '../../src/services/data-map/data-map-types.js';
 
 const row = (what: string, where: string, readers: string, personalData: unknown = 'yes'): DataMapRow => ({

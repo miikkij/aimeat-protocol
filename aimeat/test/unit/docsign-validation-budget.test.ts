@@ -17,7 +17,7 @@
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, expect, it } from 'vitest';
-import { extractPdfSignatures } from '../../src/services/docsign/pdf-extract.js';
+import { extractPdfSignatures } from '../../src/services/docsign/internal/pdf-extract.js';
 import { validatePdf, ValidationInputError } from '../../src/services/docsign/validate.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { onlineConfig, useTrustWorld } from '../fixtures/docsign/trust-world-seams.js';

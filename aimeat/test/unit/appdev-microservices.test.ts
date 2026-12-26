@@ -1,6 +1,6 @@
 /**
  * @file test/unit/appdev-microservices.test.ts
- * @description Which Microservices Central aimeat_appdev_overview names (services/appdev/microservices.ts):
+ * @description Which Microservices Central aimeat_appdev_overview names (services/appdev/internal/microservices.ts):
  *   the person's own record wins over the operator's AIMEAT_MSC_CENTRAL_URL, a record the caller's
  *   classification reader hides is not read, an address carrying a user name or a password is never
  *   named, and the criteria carry this node's extension limits. The owner-scope reads over REST and
@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { ContentReader } from '../../src/services/classification/reader.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { centralUrl, microservicesFor, MICROSERVICES_RECORD_KEY } from '../../src/services/appdev/microservices.js';
+import { centralUrl, microservicesFor, MICROSERVICES_RECORD_KEY } from '../../src/services/appdev/internal/microservices.js';
 
 const NODE = 'test-node';
 const ALICE = `alice@${NODE}`;

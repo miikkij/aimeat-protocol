@@ -18,14 +18,14 @@
  *       apptester-<id>#owner, and a connection of an ecosystem app is not always stored here;
  *     - a person of another node, signed in here: this node holds no account of theirs to erase.
  *
- *   Who uses it: the signing requests (services/docsign/account-mark.ts, which adds the email parties)
+ *   Who uses it: the signing requests (services/docsign/internal/account-mark.ts, which adds the email parties)
  *   and the outbound mail (services/outbound/sender-account.ts).
  * @structure accountMark(storage, identity) → string | null; isSameAccount(storage, identity, mark) → boolean
  * @usage const mark = await accountMark(storage, ghii); … if (!await isSameAccount(storage, ghii, mark)) takeBack();
  * @version-history
  *   v1.1.0 — 2026-12-24 — An account without a profile, an access token's identity and a visitor
  *     from another node have a mark (security review portion 51, change-prover).
- *   v1.0.0 — 2026-12-24 — Moved from services/docsign/account-mark.ts unchanged, for the outbound mail
+ *   v1.0.0 — 2026-12-24 — Moved from services/docsign/internal/account-mark.ts unchanged, for the outbound mail
  *     (security review portion 51, change-prover).
  */
 import type { Storage } from '../../storage/interface.js';

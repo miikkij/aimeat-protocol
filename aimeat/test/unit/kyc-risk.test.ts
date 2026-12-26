@@ -2,7 +2,7 @@
  * @file test/unit/kyc-risk.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Unit tests for the AML customer risk rating (src/services/kyc/risk.ts). WHY: the
+ * @description Unit tests for the AML customer risk rating (src/services/kyc/internal/risk.ts). WHY: the
  *   rating decides due diligence depth, senior approval and onboarding blocks, so every rule is
  *   pinned with its reason code, points and legal reference.
  * @structure
@@ -19,7 +19,7 @@ import {
   RISK_REASON_CODES,
   type RiskFacts,
   type RiskRules,
-} from '../../src/services/kyc/risk.js';
+} from '../../src/services/kyc/internal/risk.js';
 
 const NOW = new Date('2026-11-19T10:00:00Z');
 const RULES: RiskRules = { highRiskCountries: ['KP', 'IR'], reviewMonths: { low: 60, medium: 36, high: 12 } };

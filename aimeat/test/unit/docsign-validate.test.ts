@@ -10,10 +10,10 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { extractPdfSignatures, pdfDateToIso } from '../../src/services/docsign/pdf-extract.js';
-import { verifyCms } from '../../src/services/docsign/cms-verify.js';
+import { extractPdfSignatures, pdfDateToIso } from '../../src/services/docsign/internal/pdf-extract.js';
+import { verifyCms } from '../../src/services/docsign/internal/cms-verify.js';
 import { validatePdf } from '../../src/services/docsign/validate.js';
-import { _setTrustListFetcher } from '../../src/services/docsign/trust-list.js';
+import { _setTrustListFetcher } from '../../src/services/docsign/internal/trust-list.js';
 import { docsignDefaults } from '../../src/config/docsign.js';
 import type { AimeatConfig } from '../../src/config.js';
 

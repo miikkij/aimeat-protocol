@@ -45,8 +45,8 @@ import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { systemGhiiFor } from './register.js';
-import { AgreementError } from './agreements-error.js';
-import { AgreementSchema, HISTORY_MAX, type Agreement, type AgreementParty, type AgreementStatus, type AgreementTerms, type AgreementVersion } from './agreements-schemas.js';
+import { AgreementError } from './internal/agreements-error.js';
+import { AgreementSchema, HISTORY_MAX, type Agreement, type AgreementParty, type AgreementStatus, type AgreementTerms, type AgreementVersion } from './internal/agreements-schemas.js';
 
 export const AGREEMENT_PREFIX = 'compliance.agreement.';
 const ID = /^dpa-[a-z0-9]{6,20}$/;

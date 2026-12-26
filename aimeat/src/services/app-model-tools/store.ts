@@ -28,7 +28,7 @@ import { modelBlock, parseAppModel } from '../app/data-model.js';
 import { logger } from '../../utils/logger.js';
 import { PERSON_DECIDES } from '../extension/decision-mark.js';
 import { isModelTool } from './binding.js';
-import { toolsFromModel } from './tools.js';
+import { toolsFromModel } from './internal/tools.js';
 
 /** How often a write starts again on a newer manifest before it gives up. */
 const TRIES = 3;

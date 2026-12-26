@@ -569,7 +569,7 @@ export default function ComplianceTab(props) {
   const period0 = scope.period || {};
   const questions = questionnaire?.questions || [];
   const usecases = report.register.usecases;
-  // The verdict prints the node's count of what waits for the operator (services/compliance/open-items.ts):
+  // The verdict prints the node's count of what waits for the operator (services/compliance/internal/open-items.ts):
   // the AI-use gaps, what the records of processing leave open (section 08), the register drafts and the
   // anti-money-laundering findings, each app once. Apps of other accounts wait for their makers.
   const open = report.open_items || {};

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The actions a person does on the screen, signed in themselves, and why: one text for
- *   the whole-node handbook (services/handbooks/full.ts) and the guided-journey skill
+ *   the whole-node handbook (services/handbooks/internal/full.ts) and the guided-journey skill
  *   (data/builtin-skills.guided-journey.ts), so the two cannot list different things (guided journey
  *   P6, brief doc-mupor242l3cq).
  *

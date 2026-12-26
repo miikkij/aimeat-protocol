@@ -51,7 +51,7 @@
  *     Table Schemas pinned as an interface version (plan doc-mvwxcas3dom3, D5.1). A contract of an
  *     outside party (consumer `party:...`) records no account event for the party, which has no account.
  *   2026-11-01 — listAllEntitlements is exported: the data intermediation findings count the contracts
- *     with outside buyers (services/data-intermediation/findings.ts; plan doc-mvwxcas3dom3, D7.3).
+ *     with outside buyers (services/data-intermediation/internal/findings.ts; plan doc-mvwxcas3dom3, D7.3).
  *   2026-10-27 — The lists read only the service's own namespaces (serviceRows): NS for contracts,
  *     NS_GRANT for grants, NS_HISTORY for past contracts. An entitlement., entgrant. or me-hist. record
  *     any account wrote into its own memory was listed beside the real ones, so a provider's bulk

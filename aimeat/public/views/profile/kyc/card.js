@@ -132,7 +132,7 @@ export function useCard({ org, role, oldCards = false, toast, onChanged }) {
 
 /**
  * Whether a person has still to decide that the verification is this customer's: the risk's own blocking
- * reason (services/kyc/card-identity.ts nameUndecided), so the page never judges the names itself.
+ * reason (services/kyc/internal/card-identity.ts nameUndecided), so the page never judges the names itself.
  * @param {any} v a CustomerVersion
  */
 const nameUndecided = (v) => !!v.risk?.blocking?.includes('identity-name-differs');

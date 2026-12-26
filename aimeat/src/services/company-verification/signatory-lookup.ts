@@ -36,7 +36,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { currentNodeId } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { registerConfirms } from './register-name.js';
+import { registerConfirms } from './internal/register-name.js';
 
 export const SIGNATORY_LOOKUP_PREFIX = 'company-signatory-lookup.';
 export const TELL_SIGNATORIES_SHOWN_KEY = 'migrations.company-signatories-shown-told.v1';

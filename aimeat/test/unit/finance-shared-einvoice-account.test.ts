@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 
 /** What the registers know: a Finnish business id, and a VAT number, each with the names it has there. */
 const register = vi.hoisted(() => ({ ytj: new Map<string, string[]>(), vies: new Map<string, string[]>() }));
-vi.mock('../../src/services/company-verification/registers.js', () => {
+vi.mock('../../src/services/company-verification/internal/registers.js', () => {
   const answer = (names: string[] | undefined) => (names ? { outcome: 'found', registeredName: names[0] ?? null, names } : { outcome: 'not_found' });
   return {
     lookupBusinessId: async (_c: unknown, id: string) => answer(register.ytj.get(id)),

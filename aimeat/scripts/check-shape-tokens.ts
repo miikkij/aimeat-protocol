@@ -2,7 +2,7 @@
  * @file check-shape-tokens.ts
  * @description Ratchet for shape literals in the component sheets (public/css/poster.css and
  *   public/css/components/*.css): a corner, a frame width, a shadow or a letter case written as a
- *   value where a theme's shape value exists (src/services/themes/shapes.ts). A component that
+ *   value where a theme's shape value exists (src/services/themes/internal/shapes.ts). A component that
  *   writes its own corner or shadow keeps the built-in look inside every other theme, which is what
  *   Jouni ruled against on 2026-09-24: a theme such as Pebble must also reach the components that
  *   the Settings & Controls library adds later.
@@ -82,7 +82,7 @@ function main(): void {
     const literals = Object.values(kinds).reduce((a, b) => a + (b ?? 0), 0);
     if (record) {
         const baseline: Baseline = {
-            _note: 'Shape literals in the component sheets where a theme shape value exists (src/services/themes/shapes.ts): recorded debt, not approval. '
+            _note: 'Shape literals in the component sheets where a theme shape value exists (src/services/themes/internal/shapes.ts): recorded debt, not approval. '
                 + 'A count may only go down: after a component reads the shape values, lower its counts or remove the file. '
                 + 'Seeded 2026-09-24 on Jouni\'s word; only his decision permits re-seeding with pnpm check:shape-tokens --record.',
             _measured: { date: new Date().toISOString(), files: Object.keys(files).length, literals, kinds },
@@ -99,7 +99,7 @@ function main(): void {
     if (report) for (const [file, counts] of Object.entries(files)) console.log(`${file}: ${JSON.stringify(counts)}`);
     if (fresh.length) {
         for (const f of fresh) console.error(f);
-        console.error('Read the shape value instead (var(--shape-corner), var(--shape-frame), var(--shape-shadow-…), var(--shape-case-…)); see src/services/themes/shapes.ts.');
+        console.error('Read the shape value instead (var(--shape-corner), var(--shape-frame), var(--shape-shadow-…), var(--shape-case-…)); see src/services/themes/internal/shapes.ts.');
         process.exitCode = 1;
     }
 }

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The page a booker opens from the mailed link, at /v1/booking-confirm?token=<token>
- *   (services/company-public/booking-mail.ts writes the address). The booker has no account, so the
+ *   (services/company-public/internal/booking-mail.ts writes the address). The booker has no account, so the
  *   page asks for no sign-in: the token in the address is the only credential.
  *
  *   It reads the waiting booking (GET /v1/public/bookings/confirm?token=: the company, the service

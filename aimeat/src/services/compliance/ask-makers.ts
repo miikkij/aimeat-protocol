@@ -42,14 +42,14 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appAiSignals } from './app-signals.js';
-import { appReach } from './app-reach.js';
+import { appReach } from './internal/app-reach.js';
 import { effectiveQuestionnaire, openQuestions, readUseCases, systemGhiiFor } from './register.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { aiAnswersOf } from '../data-map/map-read.js';
 import { findOperatorGhii } from '../operators.js';
 import { sendDirectMessage } from '../message/send.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
-import { appsNamed, eachApp, scanApps, type ScannedApp } from './app-scan.js';
+import { appsNamed, eachApp, scanApps, type ScannedApp } from './internal/app-scan.js';
 import { createT, toLocale } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
 import { appDataMapId } from '../app/app-ref.js';

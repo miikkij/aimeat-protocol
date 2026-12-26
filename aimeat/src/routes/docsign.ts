@@ -72,7 +72,7 @@ const CreateSchema = z.object({
   parties: z.array(z.string().min(3).max(300)).min(1).max(10),
   /** Parties with no account on this node: each is mailed a one-time link to accept through. */
   email_parties: z.array(z.object({ email: z.string().email().max(200), name: z.string().max(140).optional() }).strict()).max(9).optional(),
-  /** The document is signed in this company's name (services/docsign/company-signing.ts). */
+  /** The document is signed in this company's name (services/docsign/internal/company-signing.ts). */
   company_id: z.string().max(80).optional(),
   /** With company_id: the parties who sign for the company. Left out: the person the caller acts for. */
   company_signers: z.array(z.string().min(3).max(300)).min(1).max(10).optional(),

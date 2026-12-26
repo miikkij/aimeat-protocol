@@ -7,7 +7,7 @@
  *   signatories.ts). The second change is placed where another connection commits, right after the first
  *   one has read the list. Whichever comes first, both hold: a signatory the owner removed stays removed,
  *   and the link of an erased account is not stored again. Also who may sign by a link from before links
- *   carried a time (services/docsign/company-signing.ts).
+ *   carried a time (services/docsign/internal/company-signing.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-signatories-same-moment.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79, change prover).
@@ -19,7 +19,7 @@ import { loadConfig } from '../../src/config.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { createCompany } from '../../src/services/company/company-service.js';
 import { confirmSignatories, linkSignatoryAccount, releaseSignatoryAccount, removeSignatory } from '../../src/services/company-verification/signatories.js';
-import { companySigningFor } from '../../src/services/docsign/company-signing.js';
+import { companySigningFor } from '../../src/services/docsign/internal/company-signing.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { NODE, now, people, twoProviders } from './erasure-test-kit.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';

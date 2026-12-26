@@ -83,7 +83,7 @@
         "count": 1,
         "why": "request.arrayBuffer() reads the outgoing request this node built, not an answer."
       },
-      "src/services/builder/app-prompt-session.ts": {
+      "src/services/builder/internal/app-prompt-session.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },

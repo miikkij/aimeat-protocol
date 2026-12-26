@@ -18,10 +18,10 @@ import { recordOperatorAction } from '../operator/access-audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeDomain } from './names.js';
-import { dropSuspension, KEPT_BY } from './suspensions.js';
+import { dropSuspension, KEPT_BY } from './internal/suspensions.js';
 import { readDomain, updateDomain, UNCHANGED, type DomainCtx } from './store.js';
-import { stateOf, isServed, withEvent, cleared, requestIdOf, type AppDomainRecord } from './contract.js';
-import { tellOwner } from './notify.js';
+import { stateOf, isServed, withEvent, cleared, requestIdOf, type AppDomainRecord } from './internal/contract.js';
+import { tellOwner } from './internal/notify.js';
 import { fail, changed, audit, type DomainActor, type DomainResult } from './service.js';
 
 async function target(ctx: DomainCtx, domain: unknown): Promise<AppDomainRecord | null> {

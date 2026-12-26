@@ -15,7 +15,7 @@
 import { createSign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { validateCmsFile } from '../../src/services/docsign/validate.js';
-import { outlineAt } from '../../src/services/docsign/ber.js';
+import { outlineAt } from '../../src/services/docsign/internal/ber.js';
 import { cpuMs, cpuMsAsync } from '../helpers/thread-cpu.js';
 import { der, parts, putTogether, signerFields, takeApart } from '../fixtures/docsign/cms-forms.js';
 import { useOwnAnchor } from '../fixtures/docsign/own-anchor.js';

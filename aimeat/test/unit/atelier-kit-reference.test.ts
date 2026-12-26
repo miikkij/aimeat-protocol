@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The Atelier kit's reference as the build specification serves it
- *   (services/builder/atelier-kit.ts, sections `kit` and `kit-<name>`): the index names the
+ *   (services/builder/internal/atelier-kit.ts, sections `kit` and `kit-<name>`): the index names the
  *   functions a builder searched the library's source for, every name it lists has a page, each
  *   fits one tool result, a component's page carries its options with the types they name, and a
  *   name the kit does not have answers nothing.
@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';
 import { atelierPiece, MAX_PART_CHARS } from '../../src/services/builder/atelier-layers.js';
-import { kitComponent, kitComponentNames, kitIndex } from '../../src/services/builder/atelier-kit.js';
+import { kitComponent, kitComponentNames, kitIndex } from '../../src/services/builder/internal/atelier-kit.js';
 
 const NODE = 'https://a-rather-long-organisation-node-address.example.com';
 const full = buildAtelierPrompt({ baseUrl: NODE, nodeId: 'node-example' } as never, { mode: 'new' }).full;

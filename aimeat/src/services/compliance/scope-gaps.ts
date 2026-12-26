@@ -70,26 +70,26 @@ import { complianceDomainById } from '../../data/compliance-domains.js';
 import { readNodePolicy } from '../classification/policy.js';
 import { packStatus } from '../classification/packs.js';
 import { listDocs, readDoc, requestDueAt, type ComplianceScope } from './docs.js';
-import { applyDomainFloors, containersInForce, FLOOR_CONTAINERS_MAX, managerLookup } from './domain-floor.js';
+import { applyDomainFloors, containersInForce, FLOOR_CONTAINERS_MAX, managerLookup } from './internal/domain-floor.js';
 import {
   appRegisterDraft, derivedProcessors, frameworkVerdicts, inEea, processorsView,
 } from './derived.js';
 import { UNCLASSIFIED } from './register.js';
 import { listAgreements } from './agreements.js';
-import { processorAgreement } from './processor-agreement.js';
+import { processorAgreement } from './internal/processor-agreement.js';
 import { appAiSignals } from './app-signals.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { heldRows, personalMarkOf } from '../data-map/map-read.js';
-import { scanApps } from './app-scan.js';
+import { scanApps } from './internal/app-scan.js';
 import { logger } from '../../utils/logger.js';
 import type { ComplianceBreach, ComplianceDpia, ComplianceRegister, ComplianceRequest } from './docs-schemas.js';
-import { appLiaReading, nodeLiaReading, restsOnLegitimateInterests, trialState } from './lia-need.js';
-import type { ComplianceTrial } from './lia-schemas.js';
+import { appLiaReading, nodeLiaReading, restsOnLegitimateInterests, trialState } from './internal/lia-need.js';
+import type { ComplianceTrial } from './internal/lia-schemas.js';
 import { liasForRead } from './lia-write.js';
 import { appDataMapId } from '../app/app-ref.js';
 import {
   anonymisationGaps, processorTransferGaps, transferAssessmentGaps, type AssessmentGapKind,
-} from './assessment-gaps.js';
+} from './internal/assessment-gaps.js';
 
 export type ScopeGapKind =
   | 'register-without-legal-basis' | 'register-without-special-basis' | 'register-without-retention'

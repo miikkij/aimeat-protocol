@@ -17,8 +17,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { modelCalls } from '../src/services/app-model-tools/calls.js';
-import { modelLib } from '../src/services/app-model-tools/lib.js';
+import { modelCalls } from '../src/services/app-model-tools/internal/calls.js';
+import { modelLib } from '../src/services/app-model-tools/internal/lib.js';
 import { assert, BASE, countFailure, finish, json, test } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';

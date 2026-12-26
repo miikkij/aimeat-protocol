@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The sanctions screening's cost on a hostile customer card (services/kyc/screening/
- *   match.ts; secaudit2026nov23 round 1, services/kyc/screening/match.ts:screen:p). A name whose words
+ *   match.ts; secaudit2026nov23 round 1, services/kyc/screening/internal/match.ts:screen:p). A name whose words
  *   start with every letter of the alphabet passed the first-letter prefilter for every listed name,
  *   so Jaro-Winkler ran on every pair: a card with that name, 20 such aliases and 50 such beneficial
  *   owners held the event loop for seconds on each save while the AML mode was on.
@@ -19,8 +19,8 @@
  *   2026-12-11 — Initial (secaudit2026nov23 round 1, node load).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { jaroWinkler, normaliseName, screen, type SanctionsEntry, type SanctionsList } from '../../src/services/kyc/screening/index.js';
-import { _clearScreeningCache } from '../../src/services/kyc/screening/match.js';
+import { jaroWinkler, normaliseName, screen, type SanctionsEntry, type SanctionsList } from '../../src/services/kyc/screening/internal/index.js';
+import { _clearScreeningCache } from '../../src/services/kyc/screening/internal/match.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 beforeEach(() => _clearScreeningCache());

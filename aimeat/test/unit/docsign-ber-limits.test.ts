@@ -13,8 +13,8 @@
  */
 import { createSign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { berRoot, openCertificate, readBer } from '../../src/services/docsign/ber.js';
-import { readCert } from '../../src/services/docsign/x509-info.js';
+import { berRoot, openCertificate, readBer } from '../../src/services/docsign/internal/ber.js';
+import { readCert } from '../../src/services/docsign/internal/x509-info.js';
 import { validateCmsFile } from '../../src/services/docsign/validate.js';
 import { cpuMsAsync } from '../helpers/thread-cpu.js';
 import { der, parts, putTogether, signerFields, takeApart } from '../fixtures/docsign/cms-forms.js';

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description GENERATED — do not edit. The public functions of the sign-in, data, language and
  *   format libraries, each with its call and the comment its source carries, read out of the
- *   libraries by tools/build-lib-reference.ts. services/builder/lib-reference.ts serves it as the
+ *   libraries by tools/build-lib-reference.ts. services/builder/internal/lib-reference.ts serves it as the
  *   specification's sections `lib` and `lib-<name>`. Run `pnpm build:lib-reference` after
  *   changing a public function's comment; `pnpm check:lib-reference` refuses a commit where the
  *   two have drifted.

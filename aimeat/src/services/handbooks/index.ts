@@ -7,20 +7,20 @@
  *   Served via GET /v1/agents/me/handbook/surface/:role and the MCP aimeat_handbook_get(surface=...).
  * @structure SURFACE_HANDBOOKS (role -> markdown) + handbookForRole()
  * @version-history
- *   v1.3.0 -- 2026-10-02 -- The chat surface's handbook (handbooks/chat.ts)
+ *   v1.3.0 -- 2026-10-02 -- The chat surface's handbook (handbooks/internal/chat.ts)
  *   v1.2.0 -- 2026-07-28 -- The enterprise handbook becomes the commerce handbook (edition seam removed)
  *   v1.1.0 -- 2026-07-14 -- Add the enterprise surface handbook (company commerce)
  *   v1.0.0 -- 2026-05-30 -- Aggregate the 4 v2 surface handbooks
  */
 import type { SurfaceRole } from '../../tool-catalog/surfaces.js';
-import { AGENT_HANDBOOK } from './agent.js';
-import { APPDEV_HANDBOOK } from './appdev.js';
-import { SERVICE_HANDBOOK } from './service.js';
-import { ADMIN_HANDBOOK } from './admin.js';
-import { COMMERCE_HANDBOOK } from './commerce.js';
-import { PRIMITIVES_HANDBOOK } from './primitives.js';
-import { FULL_HANDBOOK } from './full.js';
-import { CHAT_HANDBOOK } from './chat.js';
+import { AGENT_HANDBOOK } from './internal/agent.js';
+import { APPDEV_HANDBOOK } from './internal/appdev.js';
+import { SERVICE_HANDBOOK } from './internal/service.js';
+import { ADMIN_HANDBOOK } from './internal/admin.js';
+import { COMMERCE_HANDBOOK } from './internal/commerce.js';
+import { PRIMITIVES_HANDBOOK } from './internal/primitives.js';
+import { FULL_HANDBOOK } from './internal/full.js';
+import { CHAT_HANDBOOK } from './internal/chat.js';
 
 export const SURFACE_HANDBOOKS: Record<SurfaceRole, string> = {
     agent: AGENT_HANDBOOK,

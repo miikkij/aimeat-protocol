@@ -5,7 +5,7 @@
  * @description The `aimeat-msc-applications` built-in skill: how an AI publishes an application on a
  *   Microservices Central's own address and shows it inside an app on this node through the host
  *   bridge msc-host/1, or moves an existing app there. Its own file because builtin-skills.ts is at its
- *   line ceiling. Every claim about this node is read from services/appdev/microservices.ts, the
+ *   line ceiling. Every claim about this node is read from services/appdev/internal/microservices.ts, the
  *   embed library (src/static/sdk-libs/embed/, library-packs/sdk-embed.ts) and utils/app-csp.ts; every
  *   claim about a Central is read from its own msc_guide (applications part) as of 2026-12-15, and the
  *   skill sends the AI to that guide for the Central's details, which the Central owns.

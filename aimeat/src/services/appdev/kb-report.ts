@@ -45,7 +45,7 @@ import {
 import {
     PITFALL_CATEGORIES, isPitfallCategory, nearestPitfallCategory, similarityScore, SIMILARITY_THRESHOLD, namesOneApp,
     APP_NOTES_POINTER, platformDefectWish,
-} from './kb-quality.js';
+} from './internal/kb-quality.js';
 
 export interface PitfallReportInput {
     model: string;

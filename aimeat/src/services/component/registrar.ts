@@ -133,7 +133,7 @@ import { newCortexMark, partsPlace, storePackagePrompts } from '../cortex/parts.
 import { schemaLocksOf } from '../cortex/activation.js';
 import { accountLockLimit, accountLockMax } from '../schema-lock/limit.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
-import { storeCortexPartLocks } from './cortex-part-locks.js';
+import { storeCortexPartLocks } from './internal/cortex-part-locks.js';
 import { shelfRefusal } from '../cortex/library.js';
 import { holdAppLabels } from '../held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
@@ -145,7 +145,7 @@ import { registerFunctionComponent, deleteFunctionComponent } from '../packages/
 import { componentCollision, cortexComponentsOf, packageTag } from '../packages/compose/package-component-collisions.js';
 import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from '../packages/install/package-schema-lock.js';
 import type { SchemaLockCaller } from '../schema-lock-rule.js';
-import { rewriteComponentRefs } from './ref-rewrite.js';
+import { rewriteComponentRefs } from './internal/ref-rewrite.js';
 import { releaseName } from './address.js';
 import { installRoleRefusal } from '../extension/install-role.js';
 import { EXTENSION_CODE_HOLD_KEY, askOperatorsForExtensionCode, requesterFromPrincipal } from '../extension/code-hold.js';

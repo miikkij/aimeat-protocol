@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
-import { ATELIER_DATA_MODEL_SECTION, ATELIER_MODEL_EXAMPLE, ATELIER_RECORD_COMPONENTS } from '../../src/services/builder/atelier-data-model.js';
+import { ATELIER_DATA_MODEL_SECTION, ATELIER_MODEL_EXAMPLE, ATELIER_RECORD_COMPONENTS } from '../../src/services/builder/internal/atelier-data-model.js';
 import { atelierPiece, ATELIER_PARTS } from '../../src/services/builder/atelier-layers.js';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';
 import { KIT_REFERENCE } from '../../src/services/builder/atelier-kit-reference.generated.js';

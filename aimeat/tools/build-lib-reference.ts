@@ -5,7 +5,7 @@
  * @description The reference of the libraries every app calls beside the Atelier kit (sign-in,
  *   data, language and formats), READ OUT OF THEIR SOURCE into
  *   src/services/builder/lib-reference.generated.ts, which the node serves as the build
- *   specification's sections `lib` and `lib-<name>` (services/builder/lib-reference.ts).
+ *   specification's sections `lib` and `lib-<name>` (services/builder/internal/lib-reference.ts).
  *
  *   WHY. A builder that works over MCP from a terminal cannot ask a library in a browser what a
  *   function takes. In measured builds on 2026-11-27 and 28 every builder downloaded
@@ -171,7 +171,7 @@ function emit(libs: Library[]): string {
  * SPDX-License-Identifier: MIT
  * @description GENERATED — do not edit. The public functions of the sign-in, data, language and
  *   format libraries, each with its call and the comment its source carries, read out of the
- *   libraries by tools/build-lib-reference.ts. services/builder/lib-reference.ts serves it as the
+ *   libraries by tools/build-lib-reference.ts. services/builder/internal/lib-reference.ts serves it as the
  *   specification's sections \`lib\` and \`lib-<name>\`. Run \`pnpm build:lib-reference\` after
  *   changing a public function's comment; \`pnpm check:lib-reference\` refuses a commit where the
  *   two have drifted.

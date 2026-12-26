@@ -25,7 +25,7 @@
  *   doc-mvwxcas3dom3, D7.5). This chokepoint decides and settles; the door hands the capability's answer
  *   to the caller that paid for it, and no node-side analytics or AI path reads it on the way. A change
  *   that makes one read it adds that code path to NODE_SIDE_READERS_OF_EXCHANGED_DATA
- *   (services/data-intermediation/art12.ts), which the compliance report's Article 12 row (a) states.
+ *   (services/data-intermediation/internal/art12.ts), which the compliance report's Article 12 row (a) states.
  * @structure MeteredOutcome · authoriseMeteredCall (decideMeteredCall · decideOnce · countAndCharge · chargeCounted) · appSpendRefusal
  * @usage
  *   const outcome = await authoriseMeteredCall({ config, storage, caller, product });

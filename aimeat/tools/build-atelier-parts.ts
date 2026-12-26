@@ -33,7 +33,7 @@
  *   downloaded the kit's bundle and searched it for `function form(spec)` and its like, 110 calls
  *   in all. readReference() takes the JSDoc above each component's function, with the types it
  *   names, into src/services/builder/atelier-kit-reference.generated.ts, which the node serves as
- *   the specification's sections `kit` and `kit-<name>` (services/builder/atelier-kit.ts).
+ *   the specification's sections `kit` and `kit-<name>` (services/builder/internal/atelier-kit.ts).
  * @structure USES · readTags() → per-component records · emit() → the generated module ·
  *   readReference() · emitReference() → the server-side module · main(): write or --check
  * @usage cd aimeat && pnpm exec tsx tools/build-atelier-parts.ts [--check]
@@ -266,7 +266,7 @@ function emitReference(refs: Reference[]): string {
  * @description GENERATED — do not edit. Every Atelier kit component's call, the options it takes
  *   (the JSDoc above its function, with the types it names) and the parts, slots, variants, tokens,
  *   uses and fork sentence \`AIMEAT.atelier.describe(name)\` answers, read out of the component
- *   modules by tools/build-atelier-parts.ts. services/builder/atelier-kit.ts serves it as the
+ *   modules by tools/build-atelier-parts.ts. services/builder/internal/atelier-kit.ts serves it as the
  *   specification's sections \`kit\` and \`kit-<name>\`, for a builder that has no browser to ask the
  *   library in. Run \`pnpm build:atelier-parts\` after changing a component's JSDoc; \`pnpm
  *   check:atelier-parts\` refuses a commit where the two have drifted.

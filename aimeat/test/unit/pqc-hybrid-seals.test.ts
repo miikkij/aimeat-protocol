@@ -21,7 +21,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaJws, mlDsaSign } from '../../src/auth/node-pq-key.js';
 import { canonicalJson, sealStatement, verifySeal, type SealedStatement } from '../../src/services/docsign/statement.js';
-import { verifyRecordSignatures } from '../../src/services/docsign/verify-signatures.js';
+import { verifyRecordSignatures } from '../../src/services/docsign/internal/verify-signatures.js';
 import { createVcIssuerService } from '../../src/services/vc-issuer.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { GHIIRecord } from '../../src/storage/interface.js';

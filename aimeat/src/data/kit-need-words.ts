@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The words a person says when an app needs what a component of the Atelier kit does, in
- *   English, Finnish and Spanish. The need search (services/appdev/part-need.ts) compares them with the
+ *   English, Finnish and Spanish. The need search (services/appdev/internal/part-need.ts) compares them with the
  *   request, as it compares a library's `interviewTriggers`.
  *
  *   A component is here when an app is composed of it. Motion, effects and helper functions are not:

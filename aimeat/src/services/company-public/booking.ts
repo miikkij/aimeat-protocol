@@ -82,13 +82,13 @@ import {
 import { readSettings, type CompanySettings } from './settings.js';
 import {
   freeStarts, slotRefusal, parseStart, isDate, addDays, localDateOf, MAX_SLOT_DAYS, type BusyInterval, type Slot,
-} from './slots.js';
+} from './internal/slots.js';
 import {
   newLinkToken, putPending, takePending, takeRequestSlot, releaseRequestSlot, releaseUnconfirmed, unconfirmedKey,
   withCompanyLock, putContact, changeContact, removeContact, contactsOf,
   type PendingBooking, type BookingContact, type BookingRowRef,
 } from './booking-store.js';
-import { mailEnabled, sendLinkMail, sendBookerMail, tellOwner, type BookingWords } from './booking-mail.js';
+import { mailEnabled, sendLinkMail, sendBookerMail, tellOwner, type BookingWords } from './internal/booking-mail.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

@@ -40,7 +40,7 @@ import { readAmlDeclarations } from '../aml/gate.js';
 import { serverDoesKyc } from './access.js';
 import { rescreenAll } from './cards.js';
 import type { KycSettings } from './contract.js';
-import { cardPeople, namedAt } from './people.js';
+import { cardPeople, namedAt } from './internal/people.js';
 import { listGaps, listMetas, refreshLists, SOURCE_NAMES, type RefreshOutcome } from './screening/store.js';
 import { listHeads, listReports, organismsWithKyc, purgeCustomer, purgeReport, readSettings, reviewIsDue, writeSettings } from './store.js';
 

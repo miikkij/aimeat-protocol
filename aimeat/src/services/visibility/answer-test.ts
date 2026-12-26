@@ -55,7 +55,7 @@ import {
   ANSWER_SERVICES, answerLanguage, buildQuestions, estimateAnswerTest, judgePrompt, parseVerdicts,
   saidOf, saysNoInformation, servicePrompt, sourceOf, suggestionFor,
   type AnswerService, type AnswerTestEstimate, type BuiltQuestion, type JudgeItem,
-} from './answer-test-questions.js';
+} from './internal/answer-test-questions.js';
 import { readPublicFacts, readOwnFacts, type CompanyFacts } from '../company-public/facts.js';
 import { listOwnCompanies } from '../company/company-service.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';

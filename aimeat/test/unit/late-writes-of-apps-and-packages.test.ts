@@ -27,7 +27,7 @@ vi.mock('../../src/auth/keypair.js', async original => ({
   ...(await original<object>()),
   sign: async () => { await signing.during(); return 'signature'; },
 }));
-vi.mock('../../src/services/app-domains/dns.js', async original => ({
+vi.mock('../../src/services/app-domains/internal/dns.js', async original => ({
   ...(await original<object>()),
   checkDns: async () => ({ checkedAt: new Date().toISOString(), txt: true, pointsHere: true, a: ['192.0.2.10'], aaaa: [], cname: null, foreign: [] }),
 }));

@@ -17,7 +17,7 @@ import { callerFromAuth, type CallerContext } from '../../src/services/caller-co
 import { writeDoc } from '../../src/services/compliance/docs.js';
 import { writeSettings } from '../../src/services/kyc/store.js';
 import { saveList } from '../../src/services/kyc/screening/store.js';
-import type { SanctionsEntry, SanctionsSource } from '../../src/services/kyc/screening/index.js';
+import type { SanctionsEntry, SanctionsSource } from '../../src/services/kyc/screening/internal/index.js';
 
 export const NODE = 'node-kyc';
 

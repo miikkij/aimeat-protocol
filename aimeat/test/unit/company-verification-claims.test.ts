@@ -22,15 +22,15 @@ import type { CompanyCheck, CompanySignatory } from '../../src/models/company-ve
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { createCompany, updateCompany } from '../../src/services/company/company-service.js';
 import { verifyCompany } from '../../src/services/company-verification/checks.js';
-import { namesMatch } from '../../src/services/company-verification/register-name.js';
+import { namesMatch } from '../../src/services/company-verification/internal/register-name.js';
 import { confirmSignatories, linkSignatoryAccount, proposeSignatories } from '../../src/services/company-verification/signatories.js';
 import { issueCompanyStatement } from '../../src/services/company-verification/statement.js';
 import { cardView, currentChecks } from '../../src/services/company-verification/view.js';
-import { companySigningFor, signatureRefusal } from '../../src/services/docsign/company-signing.js';
+import { companySigningFor, signatureRefusal } from '../../src/services/docsign/internal/company-signing.js';
 import { erasedPartyPseudonym } from '../../src/storage/erased-party.js';
 
 const register = vi.hoisted(() => ({ answer: { outcome: 'found', registeredName: 'Erin Oy', names: ['Erin Oy'] } as Record<string, unknown> }));
-vi.mock('../../src/services/company-verification/registers.js', () => ({
+vi.mock('../../src/services/company-verification/internal/registers.js', () => ({
   lookupBusinessId: async () => register.answer, lookupVatNumber: async () => ({ outcome: 'unavailable' }),
 }));
 const asked = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[] }));

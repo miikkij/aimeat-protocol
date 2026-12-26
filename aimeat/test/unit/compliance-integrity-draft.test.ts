@@ -2,7 +2,7 @@
  * @file test/unit/compliance-integrity-draft.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The draft of the use-case register (services/compliance/draft.ts): that a person reviewed
+ * @description The draft of the use-case register (services/compliance/internal/draft.ts): that a person reviewed
  *   the public content is stated with how much of it was reviewed, and an agent or an AI function
  *   is left out of the draft by its identity, never by a name its account chose. Security review portion 52
  *   (F-bb44c2fc69, F-5726d50de2).
@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
+import { draftRegisterFromActivity } from '../../src/services/compliance/internal/draft.js';
 import { UseCaseSchema, readUseCases, type ComplianceUseCase } from '../../src/services/compliance/register.js';
 import { replaceUseCases } from '../../src/services/compliance/usecase-write.js';
 import { patchUseCase } from '../../src/services/compliance/usecase-patch.js';

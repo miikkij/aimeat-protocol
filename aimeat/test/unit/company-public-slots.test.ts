@@ -2,7 +2,7 @@
  * @file test/unit/company-public-slots.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The free times of a bookable service (services/company-public/slots.ts) and the
+ * @description The free times of a bookable service (services/company-public/internal/slots.ts) and the
  *   public facts schema (facts.ts), with no storage: the opening hours in the company's time zone,
  *   the busy intervals, the notice time, the furthest day, a closed date, the day a clock change
  *   shortens, and the four reasons a start is refused. Usage cases and refusals side by side.
@@ -11,7 +11,7 @@
  *   2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { describe, it, expect } from 'vitest';
-import { freeStarts, slotRefusal, parseStart, addDays } from '../../src/services/company-public/slots.js';
+import { freeStarts, slotRefusal, parseStart, addDays } from '../../src/services/company-public/internal/slots.js';
 import { parseFactsInput, buildFactsValue, factsOfValue, factsAsText, CompanyPublicError, type CompanyFacts } from '../../src/services/company-public/facts.js';
 import { mergeSettings, DEFAULT_SETTINGS, bookingInfoOf } from '../../src/services/company-public/settings.js';
 import { calendarLib } from '../../src/services/calendar-lib.js';

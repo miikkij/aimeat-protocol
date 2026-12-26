@@ -29,7 +29,7 @@
  */
 import { inflateSync } from 'node:zlib';
 import { logger } from '../../utils/logger.js';
-import { DocumentBudget } from './pdf-budget.js';
+import { DocumentBudget } from './internal/pdf-budget.js';
 
 export type PdfValue =
   | { k: 'dict'; entries: Map<string, PdfValue> }

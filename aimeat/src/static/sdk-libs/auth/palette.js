@@ -48,7 +48,7 @@
 import { escapeHtml } from '../_core/escape.js';
 import { currentModalLang } from './i18n.js';
 
-/** A shipped theme's or style's name in the page's language (`names`, services/themes/names.ts); an operator's own keeps its name. */
+/** A shipped theme's or style's name in the page's language (`names`, services/themes/internal/names.ts); an operator's own keeps its name. */
 function lookName(x) {
   return (x && x.names && x.names[currentModalLang()]) || (x && x.name) || '';
 }

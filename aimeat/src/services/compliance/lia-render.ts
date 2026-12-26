@@ -33,7 +33,7 @@ import { LIA_LABELS, LIA_SECTIONS, type LiaLang } from '../../data/compliance-li
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { renderXlsx, type XlsxCell } from '../../utils/xlsx.js';
 import { aiEvidenceInLanguage } from './app-signals.js';
-import type { ComplianceLia } from './lia-schemas.js';
+import type { ComplianceLia } from './internal/lia-schemas.js';
 
 export interface LiaRenderContext {
   /** The app, or for a test of the node's own register the server's name. */

@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:359958b985e488bad9366eeb"
+      "digest": "sha256:6e60ee6a75cf27f3d03b85f1"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-26",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:3701a8b577ce74494e82ce57"
+      "digest": "sha256:0489db539734f63c649acb68"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-26",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:53ae4a665085beec98d0bc3b"
+      "digest": "sha256:dcee6fb19ee503f5b34db345"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-26",
@@ -333,7 +333,7 @@
       "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/data/compliance-domains.ts",
-        "aimeat/src/services/compliance/domain-floor.ts",
+        "aimeat/src/services/compliance/internal/domain-floor.ts",
         "aimeat/src/tool-catalog/definitions/compliance.ts",
         "aimeat/src/services/owner-export/export-sections.ts",
         "aimeat/src/services/mydata-receipt.ts",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:ff4f4f879caf1f6894995a03"
+      "digest": "sha256:a969eda740aa2088b48c376d"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-26",
@@ -936,7 +936,7 @@
       "aimeat/src/routes/access-tokens.ts": "9993cb763a4e69a4",
       "aimeat/src/routes/attestations.ts": "f11674f3f715a620",
       "aimeat/src/services/attestation.ts": "777befa7fb33bfa5",
-      "aimeat/src/routes/docsign.ts": "bf38137d199a38fe",
+      "aimeat/src/routes/docsign.ts": "3aa93fa91e5f6586",
       "aimeat/src/routes/docsign-wallet.ts": "f6362ddffb061a4c",
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
@@ -1183,7 +1183,7 @@
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",
       "aimeat/src/data/library-packs/sdk.ts": "4593702e9735b610",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
-      "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
+      "aimeat/src/data/library-packs/types.ts": "774f237bada7d4ed",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
       "aimeat/src/data/library-packs/vendored-maps.ts": "2f095deb037c6de9",
       "aimeat/src/data/library-packs/vendored-media.ts": "28ceec528cc4b6e4",
@@ -1278,7 +1278,7 @@
       "aimeat/src/commerce/session-record.ts": "6467bf634bb33c34"
     },
     "15. Bookkeeping and business": {
-      "aimeat/src/routes/finance-ledger.ts": "6fa81e9664dc4f67",
+      "aimeat/src/routes/finance-ledger.ts": "ae72f41969d94747",
       "aimeat/src/tool-catalog/definitions/companies.ts": "b7aebe562aa1d1d7",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "32e65227b0cfddf8",
@@ -1322,7 +1322,7 @@
       "aimeat/src/services/finance/vat-codes.ts": "388ce7ad98e2a48e",
       "aimeat/src/services/finance/vat-report.ts": "076ed5b1def4e067",
       "aimeat/src/services/finance/voucher-requests.ts": "1ae66d89ed587969",
-      "aimeat/src/services/finance/vouchers.ts": "d61e83c715f4005d",
+      "aimeat/src/services/finance/vouchers.ts": "ba51e8d61bc125b7",
       "aimeat/src/tool-catalog/definitions/finance.ts": "8a4f296cca6aa887",
       "aimeat/src/mcp/finance.ts": "2cd9466ef50d5a5f"
     },
@@ -1349,8 +1349,8 @@
       "aimeat/src/tool-catalog/definitions/site-template.ts": "58c7869f4f4950f1"
     },
     "17. AI transparency and compliance": {
-      "aimeat/src/data/compliance-domains.ts": "f922ea0f9f2d6fa1",
-      "aimeat/src/services/compliance/domain-floor.ts": "cd3f5ec92134f38f",
+      "aimeat/src/data/compliance-domains.ts": "3196587017b09409",
+      "aimeat/src/services/compliance/internal/domain-floor.ts": "67317406fb6a648f",
       "aimeat/src/tool-catalog/definitions/compliance.ts": "5f27c9f73876e7c7",
       "aimeat/src/services/owner-export/export-sections.ts": "a6d20d4f4fe82399",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
@@ -1358,11 +1358,11 @@
       "aimeat/src/routes/ai-transparency.ts": "6a18362d82537cd9",
       "aimeat/src/routes/compliance.ts": "0f15d7691dc6f882",
       "aimeat/src/routes/compliance-agreements.ts": "0cc643317172a6c1",
-      "aimeat/src/services/data-intermediation/art12.ts": "2b2b07aa7dde87b1",
       "aimeat/src/services/data-intermediation/contract.ts": "093da0f4f7001619",
-      "aimeat/src/services/data-intermediation/findings.ts": "484357010b1f0e22",
       "aimeat/src/services/data-intermediation/gate.ts": "fbcf84e496a28092",
-      "aimeat/src/services/data-intermediation/report.ts": "a441f5c9b33a920f",
+      "aimeat/src/services/data-intermediation/internal/art12.ts": "8224b6bb4066dcc2",
+      "aimeat/src/services/data-intermediation/internal/findings.ts": "2fe9440fc869f8c8",
+      "aimeat/src/services/data-intermediation/report.ts": "5f5aa4912db14b08",
       "aimeat/src/services/provenance-embed/archive.ts": "841eff7793089dfc",
       "aimeat/src/services/provenance-embed/index.ts": "207af04755c7a3e0",
       "aimeat/src/services/provenance-embed/pdf.ts": "6459ff0b566cb4e2",

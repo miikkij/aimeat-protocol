@@ -15,9 +15,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ratio } from '../../src/services/atelier-color.js';
-import { checkContrast } from '../../src/services/themes/contrast.js';
+import { checkContrast } from '../../src/services/themes/internal/contrast.js';
 import { THEME_TOKENS } from '../../src/services/themes/tokens.js';
-import { checkValue } from '../../src/services/themes/values.js';
+import { checkValue } from '../../src/services/themes/internal/values.js';
 import { SELKEA_DARK, selkeaDarkTokens, type SelkeaDarkName } from '../../src/services/themes/selkea-dark.js';
 import { SELKEA_ID, selkeaTheme } from '../../src/services/themes/selkea.js';
 

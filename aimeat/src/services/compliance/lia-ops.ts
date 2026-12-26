@@ -46,9 +46,9 @@ import { complianceDocAccess } from './docs-access.js';
 import { patchDocItem, type ComplianceScope } from './docs.js';
 import { ComplianceDocError, scopeFrom, type ScopeInput } from './docs-ops.js';
 import { DOC_SCHEMAS } from './docs-schemas.js';
-import type { ComplianceLia } from './lia-schemas.js';
-import { liaDraftItem, nodeLiaDraftItem } from './lia-draft.js';
-import { appLiaReading, isNodeReading, nodeLiaReading } from './lia-need.js';
+import type { ComplianceLia } from './internal/lia-schemas.js';
+import { liaDraftItem, nodeLiaDraftItem } from './internal/lia-draft.js';
+import { appLiaReading, isNodeReading, nodeLiaReading } from './internal/lia-need.js';
 import { renderLiaPdf, renderLiaXlsx, liaMarkdown, type LiaRenderContext } from './lia-render.js';
 import {
   LIA_CHANGED, approveLiaAs, liaDigest, liaIncomplete, liaOff, liasForRead, liaUnfinished, preparedOf, trialForRead, SPECIAL_REFUSAL, type LiaRefusal, type LiaScope,

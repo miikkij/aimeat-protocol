@@ -84,7 +84,7 @@ import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { emitChange } from '../event-bus.js';
 import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
 import { keptPartsHolders } from './parts.js';
-import { createPlacedCortex } from './create-placed.js';
+import { createPlacedCortex } from './internal/create-placed.js';
 import { cortexInstallRefusal } from '../install/quotas.js';
 import {
   accountGoneRefusal, libsWithoutContent, missingLibsMessage, reservedNameRefusal, type CortexCaller,

@@ -41,9 +41,9 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { KycError, knownDay, kycContext, requireCards, requireOfficer, type KycDeps } from './access.js';
 import { SuspicionReportSchema, type CustomerHead, type SuspicionReport } from './contract.js';
-import { officersNow } from './people.js';
+import { officersNow } from './internal/people.js';
 import { patchOf } from '../../utils/zod-patch.js';
-import { retentionUntil } from './risk.js';
+import { retentionUntil } from './internal/risk.js';
 import { UNCHANGED } from '../record-cas.js';
 import { listHeads, listReports, readHead, readReport, readVersions, reportKeptUntil, writeReport } from './store.js';
 

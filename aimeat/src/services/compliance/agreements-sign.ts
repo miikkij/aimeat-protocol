@@ -68,12 +68,12 @@ import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js';
-import type { Agreement, AgreementReview, AgreementSignature, AgreementVersion } from './agreements-schemas.js';
+import type { Agreement, AgreementReview, AgreementSignature, AgreementVersion } from './internal/agreements-schemas.js';
 import { ended, historyEntry, listAgreements, newest, operatorAccountOf, readAgreement, updateAgreement, withHistory, type AgreementWrite } from './agreements.js';
 import { AgreementError, agreementAccess, operatorAccess, ownerGhiiOf, releasedAccounts } from './agreements-access.js';
-import { reviewFor } from './agreements-counterparty.js';
-import { versionTag } from './agreements-render.js';
-import { tellAgreement } from './agreements-notify.js';
+import { reviewFor } from './internal/agreements-counterparty.js';
+import { versionTag } from './internal/agreements-render.js';
+import { tellAgreement } from './internal/agreements-notify.js';
 import { jsonObjectIn } from '../llm-strip.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };

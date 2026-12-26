@@ -41,10 +41,10 @@ import { amlMode, readAmlDeclarations } from '../aml/gate.js';
 import { agentBarred } from '../place/agent-access.js';
 import { holdsRecords, readSettings, safeKeyPart } from './store.js';
 import type { KycSettings } from './contract.js';
-import { kycRoleOf, type KycRole } from './people.js';
+import { kycRoleOf, type KycRole } from './internal/people.js';
 import { knownOrganism } from '../place/known-to.js';
 
-export type { KycRole } from './people.js';
+export type { KycRole } from './internal/people.js';
 
 export class KycError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

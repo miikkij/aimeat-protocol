@@ -20,12 +20,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ratio } from '../../src/services/atelier-color.js';
-import { checkContrast } from '../../src/services/themes/contrast.js';
-import { lintCss } from '../../src/services/themes/css-lint.js';
-import { checkShape } from '../../src/services/themes/shapes.js';
-import { themeSheet } from '../../src/services/themes/sheet.js';
+import { checkContrast } from '../../src/services/themes/internal/contrast.js';
+import { lintCss } from '../../src/services/themes/internal/css-lint.js';
+import { checkShape } from '../../src/services/themes/internal/shapes.js';
+import { themeSheet } from '../../src/services/themes/internal/sheet.js';
 import { THEME_FACES, THEME_TOKENS } from '../../src/services/themes/tokens.js';
-import { checkValue } from '../../src/services/themes/values.js';
+import { checkValue } from '../../src/services/themes/internal/values.js';
 import { SERVED_FONT_FAMILIES } from '../../src/services/app-ui/signature-tokens.js';
 import { SELKEA_COLOURS, SELKEA_ID, selkeaTheme } from '../../src/services/themes/selkea.js';
 import { ThemeService, THEME_KEY_PREFIX } from '../../src/services/themes/service.js';

@@ -12,8 +12,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { parseAmlMode } from '../../src/config/data-access.js';
-import { AML_FINDING_KINDS } from '../../src/services/aml/contract.js';
-import { buildAmlFindings, type AmlFacts } from '../../src/services/aml/findings.js';
+import { AML_FINDING_KINDS } from '../../src/services/aml/internal/contract.js';
+import { buildAmlFindings, type AmlFacts } from '../../src/services/aml/internal/findings.js';
 import { amlObligations } from '../../src/services/aml/report.js';
 import type { AmlDeclaration } from '../../src/services/compliance/docs-schemas.js';
 

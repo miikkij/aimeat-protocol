@@ -19,7 +19,7 @@ import { patchDocItem } from '../../src/services/compliance/docs.js';
 import { DOC_SCHEMAS } from '../../src/services/compliance/docs-schemas.js';
 import { liaApproveOp } from '../../src/services/compliance/lia-ops.js';
 import { liaMarkdown } from '../../src/services/compliance/lia-render.js';
-import type { ComplianceLia } from '../../src/services/compliance/lia-schemas.js';
+import type { ComplianceLia } from '../../src/services/compliance/internal/lia-schemas.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { LIA_QUESTION_IDS } from '../../src/data/compliance-lia.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';

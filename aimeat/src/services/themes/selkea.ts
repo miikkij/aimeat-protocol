@@ -80,10 +80,10 @@
  *   v1.0.0 — 2026-11-25 — Initial.
  */
 import type { Style } from './styles.js';
-import type { TokenMap } from './builtin.js';
+import type { TokenMap } from './internal/builtin.js';
 import type { ShippedTheme } from './tiilitaivas.js';
 import { SELKEA_DARK, selkeaDarkTokens, type SelkeaDarkName } from './selkea-dark.js';
-import { publicCss } from './selkea-public.js';
+import { publicCss } from './internal/selkea-public.js';
 
 export const SELKEA_ID = 'selkea';
 

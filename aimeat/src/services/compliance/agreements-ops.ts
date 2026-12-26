@@ -52,16 +52,16 @@ import { SCC_2021_915_SHA256 } from '../../data/legal/eu-scc-2021-915.js';
 import {
   CreateInputSchema, PatchInputSchema, OptionsSchema,
   type Agreement, type AgreementAnnexes, type AgreementCreateInput, type AgreementPatchInput, type AgreementVersion,
-} from './agreements-schemas.js';
+} from './internal/agreements-schemas.js';
 import {
   asInForce, changedTerms, ended, fixTerms, historyEntry, inForce, listAgreements, newAgreementId, newest, readAgreement, sameParty, statusOf,
   summaryOf, termsOf, updateAgreement, viewForAccount, withHistory, writeNewAgreement,
 } from './agreements.js';
 import { AgreementError, agreementAccess, counterpartyHolds, operatorAccess, ownerGhiiOf, releasedAccounts, type AgreementRole } from './agreements-access.js';
-import { counterpartyAnswer, counterpartySummary } from './agreements-counterparty.js';
-import { generateAnnexes, measuresFromConfig, operatorParty, subprocessorsFor } from './agreements-generate.js';
-import { canonicalText, renderAgreementPdf, textHashOf } from './agreements-render.js';
-import { howReached, reached, tellAgreement, type Told } from './agreements-notify.js';
+import { counterpartyAnswer, counterpartySummary } from './internal/agreements-counterparty.js';
+import { generateAnnexes, measuresFromConfig, operatorParty, subprocessorsFor } from './internal/agreements-generate.js';
+import { canonicalText, renderAgreementPdf, textHashOf } from './internal/agreements-render.js';
+import { howReached, reached, tellAgreement, type Told } from './internal/agreements-notify.js';
 import { storedPdf, syncDocsign, tellLapsed } from './agreements-sign.js';
 import { readDoc } from './docs.js';
 import { derivedProcessors, processorsView } from './derived.js';

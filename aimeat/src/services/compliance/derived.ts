@@ -70,7 +70,7 @@ const REGION_TRANSFER_NOTE: Readonly<Record<OpenRouterRegion, string>> = {
 };
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { appAiSignals } from './app-signals.js';
-import { appReach, type AppReachReading } from './app-reach.js';
+import { appReach, type AppReachReading } from './internal/app-reach.js';
 import { classifyUseCase, type ComplianceRiskVerdict } from './register.js';
 import { COMPLIANCE_FRAMEWORKS } from '../../data/compliance-frameworks.js';
 import { readDoc } from './docs.js';

@@ -14,8 +14,8 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { validateCmsFile, validatePdf } from '../../src/services/docsign/validate.js';
-import { verifyCms, verifyTimestampToken } from '../../src/services/docsign/cms-verify.js';
-import { readCert } from '../../src/services/docsign/x509-info.js';
+import { verifyCms, verifyTimestampToken } from '../../src/services/docsign/internal/cms-verify.js';
+import { readCert } from '../../src/services/docsign/internal/x509-info.js';
 import { der, putTogether, signerFields, takeApart, withKeyIdSigner, withMessageDigest, type CmsParts } from '../fixtures/docsign/cms-forms.js';
 import { buildCmsX, signPdfAs, timestampToken } from '../fixtures/docsign/trust-fixtures.js';
 import { useOwnAnchor } from '../fixtures/docsign/own-anchor.js';

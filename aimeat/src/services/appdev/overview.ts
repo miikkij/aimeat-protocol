@@ -35,7 +35,7 @@
  *     names the Atelier skill for every app and section from-classic for a Classic one.
  *   2026-11-15 — The skills section puts aimeat-app-builder second after the Atelier skill, so the
  *     cap of 25 never drops the Classic builder skill that builder_skill names.
- *   2026-11-07 — `microservices` (appdev/microservices.ts): the Microservices Central of the person or
+ *   2026-11-07 — `microservices` (appdev/internal/microservices.ts): the Microservices Central of the person or
  *     the node, and when an app's server-side work belongs in a service there instead of an extension.
  *   (2026-11-04) A new app is sent to the Atelier track; Classic stays for an app already on it.
  *   2026-10-21 — secrets_note: a key is stored for the host the extension calls, which the extension declares in uses_secrets.
@@ -81,7 +81,7 @@ import { getLibraryPacks } from '../../data/library-packs.js';
 import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { getAppdevPitfalls, getAppdevPitfallIndex, getAppdevPitfallFacets } from '../../data/appdev-pitfalls.js';
 import { filterPitfalls, listLearnedPitfalls, listOwnerScopeShown, type OwnerScopeViewer } from './kb.js';
-import { needsRecheck, STALE_MINOR_WINDOW } from './kb-quality.js';
+import { needsRecheck, STALE_MINOR_WINDOW } from './internal/kb-quality.js';
 import { getSoftwareVersion } from '../../utils/version.js';
 import { ownerScopeView } from '../owner/scope-read.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -90,7 +90,7 @@ import { dependencyIndex, appRef as depAppRef } from '../dependency-map.js';
 import { decideAvailableFor } from '../decide/settings.js';
 import { rulesRunnableBy } from '../decide/rules.js';
 import { decideSetupOrderText } from '../decide/setup-order.js';
-import { microservicesFor } from './microservices.js';
+import { microservicesFor } from './internal/microservices.js';
 import { logger } from '../../utils/logger.js';
 
 const CAP = 25;
@@ -98,7 +98,7 @@ const CAP = 25;
 // In models/ since 2026-10-05: the tool catalog states them (secaudit 2026-10, M3).
 import { OVERVIEW_SECTIONS } from '../../models/tool-input-vocabulary.js';
 import { librariesForNeed } from './library-need.js';
-import { partsForNeed } from './part-need.js';
+import { partsForNeed } from './internal/part-need.js';
 import type { CallerContext } from '../caller-context.js';
 import { similarApps, SIMILAR_NOTE } from '../app/similar.js';
 import type { AudienceAuth } from '../audience.js';

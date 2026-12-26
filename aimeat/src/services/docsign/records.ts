@@ -96,17 +96,17 @@ import {
   canonicalJson, intentChallenge, keyMessage, evidenceHash, sealStatement,
   type SignIntent, type SealedStatement, type SignMethod, type Assurance,
 } from './statement.js';
-import { verifyRecordSignatures } from './verify-signatures.js';
-import { companySigningFor, signatureRefusal, CompanySigningRefusal } from './company-signing.js';
+import { verifyRecordSignatures } from './internal/verify-signatures.js';
+import { companySigningFor, signatureRefusal, CompanySigningRefusal } from './internal/company-signing.js';
 import { emailIdentity, maskEmailSigner } from './email-party.js';
 import {
   DocsignError, type DocsignCtx, type DocSignRecord, type PasskeyEvidence, type KeyEvidence, type WalletEvidence, type LinkEvidence,
-} from './request-types.js';
+} from './internal/request-types.js';
 import {
   NS, reqKey, hashKey, partyKey, addToIndex, removeFromIndex, readIndex, createRequestRecord, readRequest, loadRequest, changeRequest, takeOpenPlace, purgeRequest,
   identitiesOf, listKeysOf, takeBackEntries,
-} from './request-store.js';
-import { accountMark, requireAccount, isSameAccount, assertSameAccount } from './account-mark.js';
+} from './internal/request-store.js';
+import { accountMark, requireAccount, isSameAccount, assertSameAccount } from './internal/account-mark.js';
 import { noteSigned, forgetSigned } from './public-lookup.js';
 
 const MAX_PARTIES = 10;
@@ -115,7 +115,7 @@ const INTENT_TTL_MS = 5 * 60_000;
 export { DocsignError, loadRequest, changeRequest };
 export type {
   DocsignCtx, DocSignRecord, DocSignature, PasskeyEvidence, KeyEvidence, WalletEvidence, LinkEvidence, SigningLink,
-} from './request-types.js';
+} from './internal/request-types.js';
 
 // ── identities ──
 
@@ -761,10 +761,10 @@ async function registeredKey(storage: Storage, identity: string): Promise<string
   return ghii ? (await storage.getOwner(ghii.username))?.publicKey ?? null : null;
 }
 
-// ── verification: services/docsign/verify-signatures.ts (moved 2026-10-25, max-file-lines) ──
+// ── verification: services/docsign/internal/verify-signatures.ts (moved 2026-10-25, max-file-lines) ──
 
 export { verifyRecordSignatures };
-export type { SignatureCheck } from './verify-signatures.js';
+export type { SignatureCheck } from './internal/verify-signatures.js';
 
 // ── public lookup: services/docsign/public-lookup.ts (moved 2026-12-23, max-file-lines) ──
 

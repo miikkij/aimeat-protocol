@@ -15,11 +15,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import { validatePdf } from '../../src/services/docsign/validate.js';
-import { checkRevocation, _setRevocationFetcher } from '../../src/services/docsign/revocation.js';
-import { extractPdfSignatures } from '../../src/services/docsign/pdf-extract.js';
-import { verifyCms } from '../../src/services/docsign/cms-verify.js';
-import { readCert } from '../../src/services/docsign/x509-info.js';
-import { withOnlineBudget, takeOnlineFetch } from '../../src/services/docsign/online-budget.js';
+import { checkRevocation, _setRevocationFetcher } from '../../src/services/docsign/internal/revocation.js';
+import { extractPdfSignatures } from '../../src/services/docsign/internal/pdf-extract.js';
+import { verifyCms } from '../../src/services/docsign/internal/cms-verify.js';
+import { readCert } from '../../src/services/docsign/internal/x509-info.js';
+import { withOnlineBudget, takeOnlineFetch } from '../../src/services/docsign/internal/online-budget.js';
 import { useTrustWorld, onlineConfig, TRUST_BASE } from '../fixtures/docsign/trust-world-seams.js';
 
 const tw = useTrustWorld();

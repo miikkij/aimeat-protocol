@@ -21,7 +21,7 @@ import { emitChange } from '../event-bus.js';
 import type { AppDomainRow } from '../../storage/interface.js';
 import { removeRow, type DomainCtx } from './store.js';
 import { refreshAppDomains } from './registry.js';
-import { appIdOf, type AppDomainRecord } from './contract.js';
+import { appIdOf, type AppDomainRecord } from './internal/contract.js';
 
 /** Read the served addresses again and tell the pages. */
 export async function changed(ctx: DomainCtx): Promise<void> {

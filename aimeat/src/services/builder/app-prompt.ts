@@ -196,14 +196,14 @@ import { APP_GRANTABLE_PATTERNS, APP_GRANTABLE_SCOPES } from '../app/grant-vocab
 // lists can never drift from /v1/libs, /v1/library-packs, bootstrap or llms.txt (Phase 1
 // of the Library Acceleration Program killed the 4-way hardcoded-list drift).
 import { buildPromptLibrarySections } from '../../data/library-packs.js';
-import { buildPromptSessionSections } from './app-prompt-session.js';
-import { buildPromptDrivenSection } from './app-prompt-driven.js';
-import { buildDecideSection } from './app-prompt-decide.js';
-import { buildRenderedContentParagraphs, buildAgentDataSection, buildOutsideUsersParagraph } from './app-prompt-content.js';
+import { buildPromptSessionSections } from './internal/app-prompt-session.js';
+import { buildPromptDrivenSection } from './internal/app-prompt-driven.js';
+import { buildDecideSection } from './internal/app-prompt-decide.js';
+import { buildRenderedContentParagraphs, buildAgentDataSection, buildOutsideUsersParagraph } from './internal/app-prompt-content.js';
 import { buildResearchStep, buildFinishChecklist } from '../appdev/flow-constants.js';
-import { classicLiveUpdatesSection } from './events-first.js';
-import { buildDataMapStep } from './data-map-step.js';
-import { publishWalkthrough } from './app-publish-walkthrough.js';
+import { classicLiveUpdatesSection } from './internal/events-first.js';
+import { buildDataMapStep } from './internal/data-map-step.js';
+import { publishWalkthrough } from './internal/app-publish-walkthrough.js';
 import { MAX_INDEX_ON } from '../workspace/meta.js';
 import { MAX_APPEND_BATCH } from '../workspace-rows/row-service.js';
 
@@ -257,7 +257,7 @@ function composeAppPrompt(
   body += buildPromptLibrarySections(nodeUrl);
 
   // The session: signing a person in, and calling the node once they are. Both sections moved to
-  // services/builder/app-prompt-session.ts verbatim when this file passed 800 lines.
+  // services/builder/internal/app-prompt-session.ts verbatim when this file passed 800 lines.
   body += buildPromptSessionSections(nodeUrl);
 
   // App permissions — the scope vocabulary, generated from the authorize endpoint's own constant
@@ -424,7 +424,7 @@ function composeAppPrompt(
   body += '```\n';
   body += 'A space that does not name the app answers 403 and says so — show that sentence, and tell the person which organism admin can open it. Nothing else on the organism opens through this scope: no other space, no records, no documents. Put the space in the data map as `where: "organism-rows"`, and write `rowId` for anything that may be sent twice, so a retry replaces instead of duplicating.\n\n';
 
-  // Reading what the owner's AGENTS produced: services/builder/app-prompt-content.ts (moved verbatim).
+  // Reading what the owner's AGENTS produced: services/builder/internal/app-prompt-content.ts (moved verbatim).
   body += buildAgentDataSection() + buildOutsideUsersParagraph();
 
   // Public Intake — the ONLY way an anonymous (not-logged-in) visitor can submit data into an owner's
@@ -461,7 +461,7 @@ function composeAppPrompt(
   body += "The same rule covers the app's OWN pictures — logo, background, samples. An asset inlined as a data URI stays in the source forever and re-uploaded on every publish; one app on this node reached 3.18 MB that way, of which 477 kB was base64 and one line was 294 490 characters long, and its author's small changes went from five minutes to forty. Past roughly 300 kB, keep the sources split behind a build step on your own machine that assembles the one HTML file: skill `node:aimeat-app-workstation`, starter `GET /v1/app-templates/workstation-project`. A file that an agent uploads over MCP (aimeat_storage_upload) is stored under the agent's GAII, not the owner's: use the `embed_url` the upload returns, and never build a `/v1/pub/<owner>/<key>` address for that file by hand.\n\n";
 
   // The prompt-driven workflow (aimeat-prompt.js): AI work done in the person's own chat. Its own
-  // file, services/builder/app-prompt-driven.ts, because this one is at the 800-line limit.
+  // file, services/builder/internal/app-prompt-driven.ts, because this one is at the 800-line limit.
   body += buildPromptDrivenSection(nodeUrl);
 
   // AI

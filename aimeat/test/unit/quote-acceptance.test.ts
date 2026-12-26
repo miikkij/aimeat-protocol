@@ -196,7 +196,7 @@ describe.each(names)('%s: a quote from its draft to the acceptance', provider =>
   describe('the link', () => {
     it('ATTACK: a quote whose link was not made gets one when it is mailed again', async () => {
       const id = (await draft()).quote.id as string;
-      // The method the signing request is written with (docsign/request-store.ts), on both backends.
+      // The method the signing request is written with (docsign/internal/request-store.ts), on both backends.
       const real = storage.createMemoryIfAbsent.bind(storage);
       const spy = vi.spyOn(storage, 'createMemoryIfAbsent').mockImplementation(async (rec) => {
         if (rec.key.startsWith('docsign.')) throw new Error('no room');

@@ -13,9 +13,9 @@
  */
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { extractPdfSignatures } from '../../src/services/docsign/pdf-extract.js';
+import { extractPdfSignatures } from '../../src/services/docsign/internal/pdf-extract.js';
 import { validateCmsFile, validatePdf } from '../../src/services/docsign/validate.js';
-import { OID, readCert, verifyCost } from '../../src/services/docsign/x509-info.js';
+import { OID, readCert, verifyCost } from '../../src/services/docsign/internal/x509-info.js';
 import { putTogether, takeApart } from '../fixtures/docsign/cms-forms.js';
 import { plainPdf } from '../fixtures/docsign/pdf-sign.js';
 import { appendField } from '../fixtures/docsign/signed-updates.js';

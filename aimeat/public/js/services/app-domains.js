@@ -31,7 +31,7 @@ export function seenWords(dns) {
   return `${txt} ${where}`;
 }
 
-/** An address as the node answers it: one of an internal network has no address in it, only this mark (services/app-domains/dns.ts). */
+/** An address as the node answers it: one of an internal network has no address in it, only this mark (services/app-domains/internal/dns.ts). */
 const addressWords = (a) => (a === 'private address' ? W('seen.privateAddress') : a);
 
 /** Whose turn it is and what happens next, in the page's language: the server's `turn` composed from its data. */
@@ -46,7 +46,7 @@ export function turnWords(dom) {
         : W('turn.waiting_certificate');
     case 'live': return W('turn.live', { url: dom.url });
     case 'failing': return W('turn.failing', { seen, since: date(dom.failing_since) });
-    // Suspended before it was added here (services/app-domains/suspensions.ts): nobody wrote this owner a reason.
+    // Suspended before it was added here (services/app-domains/internal/suspensions.ts): nobody wrote this owner a reason.
     case 'suspended': if (dom.suspended && dom.suspended.by === 'operator') return W('turn.suspendedEarlier');
       return W(dom.suspended && dom.suspended.by === 'node' ? 'turn.suspendedByNode' : 'turn.suspended', { reason: (dom.suspended && dom.suspended.reason) || '' });
     case 'declined': return W('turn.declined', { note: dom.approval.note || '' });

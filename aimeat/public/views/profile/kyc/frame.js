@@ -128,7 +128,7 @@ export function reasonDetail(code, text) {
   return '';
 }
 
-/** The words a screening hit's reasons come in (services/kyc/screening/match.ts). */
+/** The words a screening hit's reasons come in (services/kyc/screening/internal/match.ts). */
 const HIT_REASONS = {
   'name exact': 'nameExact', 'name tokens reordered': 'nameReordered', 'birth date equal': 'birthDateEqual',
   'birth year differs': 'birthYearDiffers', 'birth year equal': 'birthYearEqual', 'country listed': 'countryListed',

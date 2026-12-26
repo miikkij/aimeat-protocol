@@ -24,7 +24,7 @@ import type { Storage, SubdomainSiteRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { stateOf, isServed, hasCertificate, type AppDomainRecord } from './contract.js';
+import { stateOf, isServed, hasCertificate, type AppDomainRecord } from './internal/contract.js';
 import { listAllDomains, readRetired } from './store.js';
 
 /** Subdomain mappings read at a time. */

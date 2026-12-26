@@ -2,7 +2,7 @@
  * @file compliance-open-items-count.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The number of the operator's compliance report (services/compliance/open-items.ts),
+ * @description The number of the operator's compliance report (services/compliance/internal/open-items.ts),
  *   and the one line that replaces a gap per container when classification is off.
  *
  *   The first half counts by hand-made gaps. The second half builds the whole report from a store
@@ -20,7 +20,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
 import { buildComplianceReport, type ComplianceReport } from '../../src/services/compliance/report.js';
-import { countOpenItems } from '../../src/services/compliance/open-items.js';
+import { countOpenItems } from '../../src/services/compliance/internal/open-items.js';
 import { writeDoc } from '../../src/services/compliance/docs.js';
 import { OWNER_POLICY_KEY } from '../../src/services/classification/policy.js';
 

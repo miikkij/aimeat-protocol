@@ -58,7 +58,7 @@ import { logger } from '../../utils/logger.js';
 import { accountsNow, type AccountsNow } from '../account/late-write.js';
 import { CAS_ATTEMPTS, casPause, UNCHANGED } from '../record-cas.js';
 import { readFields, type VerificationDeps } from './checks.js';
-import { comparableName } from './register-name.js';
+import { comparableName } from './internal/register-name.js';
 import { switchSignatoryLookup, tellSignatoriesShown } from './signatory-lookup.js';
 
 const MAX_SIGNATORIES = 20;
@@ -284,7 +284,7 @@ export async function linkSignatoryAccount(deps: VerificationDeps, caller: Calle
  * released for reuse, so the entry would name its next holder. Runs inside the erasure's transaction and
  * waits for no lock there. The owner's change of the same list at the same moment holds too, whichever
  * comes first (changeSignatories), and a link counts at its use only for the account that was there when
- * it was made (docsign/company-signing.ts).
+ * it was made (docsign/internal/company-signing.ts).
  */
 export async function releaseSignatoryAccount(storage: Storage, ghii: string): Promise<number> {
   const PAGE = 500;

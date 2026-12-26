@@ -126,7 +126,7 @@ export interface FinanceRepository {
   findVoucherByExternalRef(ownerGhii: string, externalRef: string): Promise<VoucherRecord | undefined>;
   /**
    * NODE-WIDE, every owner: the vouchers booked with this payment method, oldest date first. For the
-   * operator's compliance report only (services/aml/findings.ts); never behind an owner's route.
+   * operator's compliance report only (services/aml/internal/findings.ts); never behind an owner's route.
    */
   listVouchersByPaymentMethod(paymentMethod: VoucherPaymentMethod, opts: { since: string; limit: number }): Promise<VoucherRecord[]>;
   /** NODE-WIDE: how many vouchers record any payment method at all. */

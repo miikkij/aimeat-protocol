@@ -37,7 +37,7 @@ import { createCompany } from '../../src/services/company/company-service.js';
 import { buildFactsValue, publicFactsKey } from '../../src/services/company-public/facts.js';
 import { VISIBILITY_SETTINGS_KEY } from '../../src/models/visibility-schemas.js';
 import { runAnswerTest } from '../../src/services/visibility/answer-test.js';
-import { buildQuestions, estimateAnswerTest } from '../../src/services/visibility/answer-test-questions.js';
+import { buildQuestions, estimateAnswerTest } from '../../src/services/visibility/internal/answer-test-questions.js';
 import { Scheduler } from '../../src/services/scheduler.js';
 import { runAiJob } from '../../src/services/schedule/ai-job.js';
 import { triggerScheduleRecord } from '../../src/services/schedule/write.js';

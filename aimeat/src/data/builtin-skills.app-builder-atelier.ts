@@ -45,7 +45,7 @@
  *   2026-12-03 — Step 1, ADDITIVE: the name is the address, chosen once: clear, descriptive English,
  *     a valid subdomain label, refused otherwise with APP_NAME_INVALID (services/app/new-app-name.ts).
  *   2026-11-28 — Step 4 names the sections `lib-auth`, `lib-data`, `lib-i18n` and `lib-fmt`
- *     (services/builder/lib-reference.ts): every builder searched aimeat-auth.js for the session's shape.
+ *     (services/builder/internal/lib-reference.ts): every builder searched aimeat-auth.js for the session's shape.
  *   2026-11-28 — Step 9: terms and privacy pages by who the app is offered to, never for an app
  *     only its owner opens, and written on the owner's yes (services/app-build/legal-readiness.ts).
  *   2026-11-28 — Step 4: the kit's reference over MCP (the sections `kit` and `kit-<name>`), read

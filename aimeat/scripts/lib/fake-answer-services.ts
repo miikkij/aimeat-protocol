@@ -20,7 +20,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
  */
-import { ANSWER_SERVICE_MARK, ANSWER_JUDGE_MARK, NO_INFORMATION } from '../../src/services/visibility/answer-test-questions.js';
+import { ANSWER_SERVICE_MARK, ANSWER_JUDGE_MARK, NO_INFORMATION } from '../../src/services/visibility/internal/answer-test-questions.js';
 
 /** The invented company the stand-in answers about: what the sandbox's seed writes as its public facts. */
 export const ANSWER_TEST_SAMPLE = {

@@ -20,7 +20,7 @@
  *     is reversed once; the VAT parts of a voucher entered by hand are checked (security review portion
  *     44: F-b460e58002, F-cee4e6a716, F-ebcc76c4c1).
  *   2026-11-19 — VoucherInput.paymentMethod (cash, card, transfer, other), checked and stored; a reversal
- *     carries the original's, so the AML cash rule (services/aml/cash.ts) can pair the two and drop both.
+ *     carries the original's, so the AML cash rule (services/aml/internal/cash.ts) can pair the two and drop both.
  *   2026-11-13 — fiscalYearForDate comes from fiscal-years.ts, not from invoice-service.ts, which imports
  *     this file (structure programme 2026-11, unit 4).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.

@@ -81,15 +81,15 @@ function storageWith(opts: {
     listAllMemoryMeta: async (q: { prefix: string }) => ({ items: Object.keys(memory).filter(k => k.startsWith(q.prefix)).map(key => ({ key })) }),
     // The records of processing the report's `processing` half lists (services/compliance/docs.ts): none here.
     listAllMemory: async () => ({ items: [], total: 0 }),
-    // The parties records the data intermediation section reads by key (services/data-intermediation/findings.ts): none here.
+    // The parties records the data intermediation section reads by key (services/data-intermediation/internal/findings.ts): none here.
     getMemoryByKeysAnyOwner: async () => [],
     queryUsageDailyAllOwners: async () => usageRows,
     queryUsageDaily: async () => usageRows,
     consentFacets: async () => [],
-    // The data intermediation section's owner slice counts the account's consents (services/data-intermediation/findings.ts): none here.
+    // The data intermediation section's owner slice counts the account's consents (services/data-intermediation/internal/findings.ts): none here.
     listConsents: async () => [],
     getOrganism: async () => null,
-    // The apps overview names an app's organism (services/compliance/apps-overview.ts): none here.
+    // The apps overview names an app's organism (services/compliance/internal/apps-overview.ts): none here.
     getAppIdentityByApp: async () => null,
     aiProvenanceFacets: async () => [],
     listAiProvenance: async () => ({ items: [], total: 0 }),
@@ -108,7 +108,7 @@ function storageWith(opts: {
     }),
     getMemory: async (_owner: string, key: string) =>
       (key in memory ? { value: memory[key], version: 1, createdAt: '', updatedAt: '' } : null),
-    // The report reads every app's compliance documents in one batch (services/compliance/report-reads.ts).
+    // The report reads every app's compliance documents in one batch (services/compliance/internal/report-reads.ts).
     getMemoryByKeys: async (ownerGaii: string, keys: string[]) =>
       keys.filter(key => key in memory).map(key => ({ ownerGaii, key, value: memory[key], version: 1, createdAt: '', updatedAt: '' })),
     // The share scan starts from the stored share records (services/share/provenance.ts): none here.
@@ -118,10 +118,10 @@ function storageWith(opts: {
     countAppPartiesByApp: async () => ({}),
     // Section 13 reads the customer due diligence state (services/kyc/): no lists and no cards here.
     listMemory: async () => [],
-    // The count of open items asks which accounts run the node (services/compliance/open-items.ts): none here.
+    // The count of open items asks which accounts run the node (services/compliance/internal/open-items.ts): none here.
     listOwners: async () => [],
     listMemoryMeta: async () => [],
-    // Section 13 reads the cash vouchers across the node (services/aml/cash.ts): none here.
+    // Section 13 reads the cash vouchers across the node (services/aml/internal/cash.ts): none here.
     listVouchersByPaymentMethod: async () => [],
     countVouchersWithPaymentMethod: async () => 0,
     // The AI Act status's AI literacy row counts the people and the teams (services/compliance/ai-act-status.ts): none here.

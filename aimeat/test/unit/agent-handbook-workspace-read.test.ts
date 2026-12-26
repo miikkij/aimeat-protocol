@@ -15,7 +15,7 @@
  *   v1.0.0 — 2026-11-25 — Initial (wish-agentti-saa-nykyiset-aimeat-ohjeet-ja-tekee-sovitun-ty-n-lop, item 2).
  */
 import { describe, it, expect } from 'vitest';
-import { AGENT_HANDBOOK } from '../../src/services/handbooks/agent.js';
+import { AGENT_HANDBOOK } from '../../src/services/handbooks/internal/agent.js';
 import { descriptionFor } from '../../src/tool-catalog/shape.js';
 
 /** The handbook's line on organism workspaces. */

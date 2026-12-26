@@ -15,7 +15,7 @@ import {
   nodeTemplateAnswer, nodeTemplateIndex, unknownTemplateMessage, splitAtLines, MAX_TEMPLATE_CONTENT_CHARS,
 } from '../../src/services/node/templates.js';
 import { getAppTemplates, demonstratesOnlyDeprecated } from '../../src/data/app-templates.js';
-import { HARD_PART_CHARS } from '../../src/services/builder/app-layers.js';
+import { HARD_PART_CHARS } from '../../src/services/builder/internal/app-layers.js';
 
 describe('node templates', () => {
   it('returns the shell every build text names, with its file and how to start from it', () => {

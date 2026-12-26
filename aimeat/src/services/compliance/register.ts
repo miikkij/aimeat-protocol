@@ -70,7 +70,7 @@ import type { MemoryMetaRow } from '../../storage/repositories/memory.repository
 import { emitChange } from '../event-bus.js';
 import { updateMemoryRecord } from '../record-cas.js';
 import { resolveOwnerAppRef } from '../app/app-ref.js';
-import { DocVersionConflict, stampChanged, type Entry } from './doc-stamps.js';
+import { DocVersionConflict, stampChanged, type Entry } from './internal/doc-stamps.js';
 
 export const QUESTIONNAIRE_KEY = 'compliance.questionnaire';
 export const USECASES_KEY = 'compliance.usecases';

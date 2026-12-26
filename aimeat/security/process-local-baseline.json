@@ -1,7 +1,7 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
-    "src/services/app-model-tools/lib.ts :: let :: lib": {"count": 1, "reason": "The code of the served data library, a file shipped with the node, loaded once per process at the first app tool call; every process loads the same file and no request leaves anything in it (2026-12-26)."},
+    "src/services/app-model-tools/internal/lib.ts :: let :: lib": {"count": 1, "reason": "The code of the served data library, a file shipped with the node, loaded once per process at the first app tool call; every process loads the same file and no request leaves anything in it (2026-12-26)."},
     "src/services/node-backup/desk.ts :: let :: running": {"count": 1, "reason": "The backup or upload check under way, in the process that has the backup folder on its disk (2026-12-24). A second process of the node does not see it and could start its own; each writes a file of its own name, so neither harms the other. A restore from the page is refused when AIMEAT_NODE_PROCESSES is multiple."},
     "src/services/node-backup/desk.ts :: let :: problem": {"count": 1, "reason": "The last job's problem, shown on the Maintenance page until the next job starts (2026-12-24). A second process answers without it; the list of files is read from the disk."},
     "src/services/goose/process-store.ts :: map :: openStores": {
@@ -1252,15 +1252,15 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/chain.ts :: let :: anchorCache": {
+    "src/services/docsign/internal/chain.ts :: let :: anchorCache": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/chain.ts :: let :: caFetcher": {
+    "src/services/docsign/internal/chain.ts :: let :: caFetcher": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/chain.ts :: let :: testRoots": {
+    "src/services/docsign/internal/chain.ts :: let :: testRoots": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1276,23 +1276,23 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/revocation.ts :: let :: fetchBytes": {
+    "src/services/docsign/internal/revocation.ts :: let :: fetchBytes": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/revocation.ts :: map :: crlCache": {
+    "src/services/docsign/internal/revocation.ts :: map :: crlCache": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/trust-list.ts :: let :: fetcher": {
+    "src/services/docsign/internal/trust-list.ts :: let :: fetcher": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/trust-list.ts :: let :: lotlCache": {
+    "src/services/docsign/internal/trust-list.ts :: let :: lotlCache": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/docsign/trust-list.ts :: map :: territories": {
+    "src/services/docsign/internal/trust-list.ts :: map :: territories": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1968,7 +1968,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/themes/fonts-base.ts :: let :: cache": {
+    "src/services/themes/internal/fonts-base.ts :: let :: cache": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1984,11 +1984,11 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/themes/shapes.ts :: let :: builtinCache": {
+    "src/services/themes/internal/shapes.ts :: let :: builtinCache": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/themes/shapes.ts :: set :: SHAPE_NAMES": {
+    "src/services/themes/internal/shapes.ts :: set :: SHAPE_NAMES": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2020,7 +2020,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/ui-library/entries-shapes.ts :: set :: UNUSED_SHAPES": {
+    "src/services/ui-library/internal/entries-shapes.ts :: set :: UNUSED_SHAPES": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2272,7 +2272,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/kyc/screening/match.ts :: map :: preparedCache": {
+    "src/services/kyc/screening/internal/match.ts :: map :: preparedCache": {
       "count": 1,
       "reason": "The sanctions lists prepared for screening, by list version: a second process prepares its own from the same stored list; nothing differs but the time of the first screen."
     },

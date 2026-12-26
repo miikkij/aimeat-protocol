@@ -33,10 +33,10 @@ import { logger } from '../../utils/logger.js';
 import { withInProcessFetch, type InProcessFetch } from '../request/injector.js';
 import { liveAppGrantFor } from '../app/grant-author.js';
 import { modelBlock, parseAppModel, type AppModel, type ModelKind, type ModelTool } from '../app/data-model.js';
-import { modelCalls, ToolCallError, type ModelIo } from './calls.js';
-import { modelLib, type ModelBy, type ModelCollection, type ModelRecord } from './lib.js';
+import { modelCalls, ToolCallError, type ModelIo } from './internal/calls.js';
+import { modelLib, type ModelBy, type ModelCollection, type ModelRecord } from './internal/lib.js';
 import { parseBinding } from './binding.js';
-import { LIST_DEFAULT, LIST_MAX, inMany } from './tools.js';
+import { LIST_DEFAULT, LIST_MAX, inMany } from './internal/tools.js';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);

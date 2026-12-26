@@ -38,8 +38,8 @@ import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { AccountsNow } from '../account/late-write.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { keepSuspension, dropSuspension } from './suspensions.js';
-import { parseRecord, stateOf, appIdOf, hasCertificate, suspendedByOperator, type AppDomainRecord } from './contract.js';
+import { keepSuspension, dropSuspension } from './internal/suspensions.js';
+import { parseRecord, stateOf, appIdOf, hasCertificate, suspendedByOperator, type AppDomainRecord } from './internal/contract.js';
 
 export interface DomainCtx { storage: Storage; config: AimeatConfig }
 

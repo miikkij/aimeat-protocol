@@ -127,8 +127,8 @@ import { SIGNATURE_TOKENS } from './signature-tokens.js';
 export { SIGNATURE_TOKENS };
 // The two types and the prop helpers live in registry-defs.ts, and the library-drawn components in
 // registry-library-blocks.ts, since 2026-10-02 (a pure move under the 800-line cap).
-import { text, requiredText, type AppUiPropDef, type AppUiComponentDef } from './registry-defs.js';
-import { LIBRARY_BLOCK_COMPONENTS } from './registry-library-blocks.js';
+import { text, requiredText, type AppUiPropDef, type AppUiComponentDef } from './internal/registry-defs.js';
+import { LIBRARY_BLOCK_COMPONENTS } from './internal/registry-library-blocks.js';
 export type { AppUiPropDef, AppUiComponentDef };
 
 /** Every navigation projection a layout may ask for — all supported on every screen size

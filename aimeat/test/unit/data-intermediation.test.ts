@@ -9,8 +9,8 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D7.3, D7.4, D7.6).
  */
 import { describe, it, expect } from 'vitest';
-import { art12Rows, type Art12Input } from '../../src/services/data-intermediation/art12.js';
-import { buildFindings, type IntermediationFacts } from '../../src/services/data-intermediation/findings.js';
+import { art12Rows, type Art12Input } from '../../src/services/data-intermediation/internal/art12.js';
+import { buildFindings, type IntermediationFacts } from '../../src/services/data-intermediation/internal/findings.js';
 import { offeringDeliversData } from '../../src/services/data-intermediation/contract.js';
 
 const base: Art12Input = {

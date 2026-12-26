@@ -10,7 +10,7 @@
  *   appended bytes and counted an all-zero placeholder /ByteRange as a later signature, and either
  *   one switched off its check for changed content. A page whose content stream was redefined after
  *   signing then read NOT_WHOLE_FILE ("which is normal") and the signature stayed valid. The attack
- *   cases fail on src/services/docsign/pdf-extract.ts as of 2026-10-27; the usage cases pass before
+ *   cases fail on src/services/docsign/internal/pdf-extract.ts as of 2026-10-27; the usage cases pass before
  *   and after.
  *
  *   The PDFs are built here from test/fixtures/docsign/signed.pdf with incremental updates, and the
@@ -28,9 +28,9 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { extractPdfSignatures } from '../../src/services/docsign/pdf-extract.js';
+import { extractPdfSignatures } from '../../src/services/docsign/internal/pdf-extract.js';
 import { validatePdf } from '../../src/services/docsign/validate.js';
-import { _setTrustListFetcher } from '../../src/services/docsign/trust-list.js';
+import { _setTrustListFetcher } from '../../src/services/docsign/internal/trust-list.js';
 import { docsignDefaults } from '../../src/config/docsign.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { appendSignature, makeCert, name, newRsa } from '../fixtures/docsign/pdf-sign.js';

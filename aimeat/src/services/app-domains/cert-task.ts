@@ -32,8 +32,8 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
 import { listAllDomains, readDomain, updateDomain, readRetired, forgetRetired, retireIssued, type DomainCtx } from './store.js';
-import { stateOf, isServed, withEvent, hasCertificate, TASK_LATE_HOURS, type AppDomainRecord } from './contract.js';
-import { tellOwner, tellOperators } from './notify.js';
+import { stateOf, isServed, withEvent, hasCertificate, TASK_LATE_HOURS, type AppDomainRecord } from './internal/contract.js';
+import { tellOwner, tellOperators } from './internal/notify.js';
 import { changed } from './service.js';
 import { emitChange } from '../event-bus.js';
 

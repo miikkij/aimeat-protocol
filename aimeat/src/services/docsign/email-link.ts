@@ -50,7 +50,7 @@ import { isValidEmail } from '../../utils/email-validator.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { UNCHANGED } from '../record-cas.js';
 import { sha256Hex, type Assurance } from './statement.js';
-import { requireAccount, assertSameAccount } from './account-mark.js';
+import { requireAccount, assertSameAccount } from './internal/account-mark.js';
 import {
   DocsignError, storeRequest, loadRequest, changeRequest, storeSignature, sealInto, emailIdentity,
   type DocsignCtx, type DocSignRecord, type CreateInput, type SigningLink,

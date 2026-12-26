@@ -554,7 +554,7 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   partyPurchasesPerHour: number;
   /** Whether this node runs a data intermediation service and who provides it (services/data-intermediation/). */
   dataIntermediation: DataIntermediationMode;
-  /** Whether the node asks for the balancing test of an app on legitimate interests (services/compliance/lia-need.ts). */
+  /** Whether the node asks for the balancing test of an app on legitimate interests (services/compliance/internal/lia-need.ts). */
   balancingTest: BalancingTestMode;
   /** The operator's mode per regulated domain for an outside AI model, as `domain=mode` entries (services/compliance/regulated-ai.ts). */
   regulatedAiModes: string[];
@@ -825,7 +825,7 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   extensionZipMaxFiles: number;
   /**
    * A Microservices Central this node offers its people, named to app builders when server-side work
-   * outgrows an extension (services/appdev/microservices.ts); '' for none. The node contacts a Central
+   * outgrows an extension (services/appdev/internal/microservices.ts); '' for none. The node contacts a Central
    * only for an app: its extension's calls and a service's roles. AIMEAT_MSC_CENTRAL_URL.
    */
   microservicesCentralUrl: string;

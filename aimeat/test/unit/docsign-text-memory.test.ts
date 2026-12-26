@@ -12,7 +12,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { readBer } from '../../src/services/docsign/ber.js';
+import { readBer } from '../../src/services/docsign/internal/ber.js';
 import { der } from '../fixtures/docsign/cms-forms.js';
 
 const from = (p: string) => JSON.stringify(new URL(p, import.meta.url).href);

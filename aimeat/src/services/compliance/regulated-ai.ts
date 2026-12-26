@@ -64,7 +64,7 @@ import { appTarget, containersOf, isContainerKind } from '../classification/cont
 import { targetId } from '../classification/label-rows.js';
 import { setRegulatedSource, type RegulatedFact } from '../classification/regulated-gate.js';
 import { listDocs } from './docs.js';
-import { containersInForce, managerLookup } from './domain-floor.js';
+import { containersInForce, managerLookup } from './internal/domain-floor.js';
 
 export interface RegulatedDeps {
   storage: Storage;

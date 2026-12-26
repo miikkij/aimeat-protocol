@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The reference of the libraries beside the Atelier kit as the build specification
- *   serves it (services/builder/lib-reference.ts, sections `lib` and `lib-<name>`): the index names
+ *   serves it (services/builder/internal/lib-reference.ts, sections `lib` and `lib-<name>`): the index names
  *   each library and its functions, each library's page carries what builders searched its source
  *   for, every page fits one tool result, and a name with no reference answers nothing.
  * @version-history
@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';
 import { atelierPiece, MAX_PART_CHARS } from '../../src/services/builder/atelier-layers.js';
-import { libIndex, libNames, libPage } from '../../src/services/builder/lib-reference.js';
+import { libIndex, libNames, libPage } from '../../src/services/builder/internal/lib-reference.js';
 
 const NODE = 'https://a-rather-long-organisation-node-address.example.com';
 const full = buildAtelierPrompt({ baseUrl: NODE, nodeId: 'node-example' } as never, { mode: 'new' }).full;

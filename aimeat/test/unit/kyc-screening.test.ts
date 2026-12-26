@@ -17,8 +17,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   jaroWinkler, listOf, listVersion, normaliseName, parseEuFsf, parseUnConsolidated, screen,
   type SanctionsEntry, type SanctionsList,
-} from '../../src/services/kyc/screening/index.js';
-import { _clearScreeningCache } from '../../src/services/kyc/screening/match.js';
+} from '../../src/services/kyc/screening/internal/index.js';
+import { _clearScreeningCache } from '../../src/services/kyc/screening/internal/match.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const fixture = (name: string): string =>

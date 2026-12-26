@@ -17,11 +17,11 @@
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { domainToUnicode } from 'node:url';
-import { listKeptSuspensions, KEPT_BY } from './suspensions.js';
-import { stateOf, isServed, requestIdOf, FAIL_SUSPEND_DAYS, FAIL_REMOVE_DAYS, type AppDomainRecord, type AppDomainState } from './contract.js';
-import { domainsMode, attachUnder, readiness } from './policy.js';
+import { listKeptSuspensions, KEPT_BY } from './internal/suspensions.js';
+import { stateOf, isServed, requestIdOf, FAIL_SUSPEND_DAYS, FAIL_REMOVE_DAYS, type AppDomainRecord, type AppDomainState } from './internal/contract.js';
+import { domainsMode, attachUnder, readiness } from './internal/policy.js';
 import { listDomainsOfApp, listAllDomains, type DomainCtx } from './store.js';
-import { seenText } from './check.js';
+import { seenText } from './internal/check.js';
 import { taskHealth } from './cert-task.js';
 import { resolveAppUrls } from '../app/urls.js';
 

@@ -2,7 +2,7 @@
  * @file test/unit/appdev-part-need.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The one search over what an app can be composed of (src/services/appdev/part-need.ts): a
+ * @description The one search over what an app can be composed of (src/services/appdev/internal/part-need.ts): a
  *   sentence in English, Finnish or Spanish finds the component that does it, a source that cannot be read
  *   does not silence the others, and a caller nobody named reads no Cultivar parts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appdev-part-need.test.ts
@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
-import { kitForNeed, partsForNeed, PARTS_MAX } from '../../src/services/appdev/part-need.js';
+import { kitForNeed, partsForNeed, PARTS_MAX } from '../../src/services/appdev/internal/part-need.js';
 import { KIT_DOES, KIT_NEED_WORDS } from '../../src/data/kit-need-words.js';
 import { KIT_REFERENCE } from '../../src/services/builder/atelier-kit-reference.generated.js';
 import { buildAppdevOverview } from '../../src/services/appdev/overview.js';

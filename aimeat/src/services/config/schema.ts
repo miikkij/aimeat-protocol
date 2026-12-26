@@ -74,7 +74,7 @@
  *     round 15b, storage/memory-totals:postgres-archived-rows-count-no-bytes).
  *   2026-12-15 — extensions.microservices_central_url's description names applications too (skill aimeat-msc-applications).
  *   2026-11-07 — extensions.microservices_central_url (AIMEAT_MSC_CENTRAL_URL), mutable, empty by default:
- *     the Microservices Central aimeat_appdev_overview names (services/appdev/microservices.ts).
+ *     the Microservices Central aimeat_appdev_overview names (services/appdev/internal/microservices.ts).
  *   2026-11-06 — extensions.zip_max_files (AIMEAT_EXT_ZIP_MAX_FILES, 1-10000), the ZIP file cap 5e367ec01
  *     added to config.ts, so the Config tab shows it.
  *   2026-10-29 — The file_store rows (config-schema-file-store.ts) after the storage quota; the marketplace

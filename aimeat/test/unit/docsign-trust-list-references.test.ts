@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { validatePdf } from '../../src/services/docsign/validate.js';
-import { clearTrustListCache } from '../../src/services/docsign/trust-list.js';
+import { clearTrustListCache } from '../../src/services/docsign/internal/trust-list.js';
 import { useTrustWorld, onlineConfig } from '../fixtures/docsign/trust-world-seams.js';
 import { makeCertX, signPdfAs, trustedList, signXmlById } from '../fixtures/docsign/trust-fixtures.js';
 import { name, newRsa } from '../fixtures/docsign/pdf-sign.js';

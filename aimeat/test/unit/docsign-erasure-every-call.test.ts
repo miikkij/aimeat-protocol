@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The erasure of an account at EVERY storage call of a signing operation (security review
- *   portion 51; services/docsign/account-mark.ts). A test that picks one moment proves that moment. This
+ *   portion 51; services/docsign/internal/account-mark.ts). A test that picks one moment proves that moment. This
  *   one runs each operation once to count its storage calls, then once per call with the erasure
  *   committed just before that call, and reads every table: nothing may stand under the erased name
  *   except a request another person made, which names its parties and stays with its maker.

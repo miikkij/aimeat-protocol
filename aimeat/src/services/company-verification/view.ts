@@ -38,7 +38,7 @@ import type {
 import { isErasedPartyPseudonym } from '../../storage/erased-party.js';
 import { businessIdForms } from '../../utils/business-id.js';
 import { readFields } from './checks.js';
-import { nameMatchesNow } from './register-name.js';
+import { nameMatchesNow } from './internal/register-name.js';
 import { lookupWire, signatoriesShown, signatoryLookup } from './signatory-lookup.js';
 import { localAccountName } from '../../utils/gaii.js';
 

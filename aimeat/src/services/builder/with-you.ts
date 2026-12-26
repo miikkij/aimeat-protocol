@@ -77,7 +77,7 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { BUILD_CODE } from '../../utils/build-code.js';
 import { logger } from '../../utils/logger.js';
 import { callRemoteTool, statusForRemoteRefusal } from '../mcp-client/invoke.js';
-import { attachedQueueServer, queueAnswerOf, answerText } from './with-you-send.js';
+import { attachedQueueServer, queueAnswerOf, answerText } from './internal/with-you-send.js';
 import { htmlFilenameOf } from '../app/app-ref.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 

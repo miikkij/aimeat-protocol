@@ -30,7 +30,7 @@ import { toLocale } from '../../i18n.js';
 import { calendarDayText } from '../../utils/calendar-day.js';
 import type { CallerContext } from '../caller-context.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
-import { requireAccount, ACCOUNT_GONE } from './account-mark.js';
+import { requireAccount, ACCOUNT_GONE } from './internal/account-mark.js';
 import { mintSigningLink, checkedEmail } from './email-link.js';
 import { createRequest, readRequestRecord, DocsignError, type DocSignRecord, type CreateInput } from './records.js';
 

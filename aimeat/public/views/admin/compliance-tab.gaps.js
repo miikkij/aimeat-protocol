@@ -22,7 +22,7 @@
  * @version-history
  *   v1.7.1 — 2026-12-24 — An answer its question does not know counts as open, as the server counts it
  *     (isAnswered; security review portion 52, F-95aec2a29d).
- *   v1.7.0 — 2026-12-23 — The total is the node's (report.open_items, services/compliance/open-items.ts),
+ *   v1.7.0 — 2026-12-23 — The total is the node's (report.open_items, services/compliance/internal/open-items.ts),
  *     so the page, the notification and the e-mailed report print one number; openItems is gone. ownGaps
  *     leaves out the apps of other accounts, which wait for their makers.
  *   v1.6.0 — 2026-12-16 — openItems: the page's total counts one app once. An app with personal data and

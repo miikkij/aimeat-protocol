@@ -1102,7 +1102,7 @@
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the metadata of the file a picture would replace, read to learn who made it before the write. Nothing of it is answered."
     },
-    "src/services/aml/findings.ts": {
+    "src/services/aml/internal/findings.ts": {
       "reads": {
         "listAllMemoryPages": 4
       },
@@ -1127,7 +1127,7 @@
       },
       "why": "Reviewed 2026-12-01, the node's own read: the list of removed own domains whose certificates the server task deletes (app-domains.retired) under system@<node>. Domain names only, no content."
     },
-    "src/services/app-domains/suspensions.ts": {
+    "src/services/app-domains/internal/suspensions.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -1512,7 +1512,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Owner-scope and shared entries reach callers through presentMemories; findOwnEntry is read-to-update."
     },
-    "src/services/appdev/microservices.ts": {
+    "src/services/appdev/internal/microservices.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -1816,7 +1816,7 @@
       },
       "why": "Written 2026-12-23, the node's own read: the list of addresses that get the compliance report by email (compliance.report_mail, a record of the node's system identity), read to send the report and to show the list to the operator. It holds addresses and send times, no content of a person, and no key or token is shown to anybody."
     },
-    "src/services/compliance/report-reads.ts": {
+    "src/services/compliance/internal/report-reads.ts": {
       "reads": {
         "getMemory": 1,
         "getMemoryByKeysAnyOwner": 1,
@@ -2192,7 +2192,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Source records pass reader.show before titles and refs become findings; the archived rows and the registry give ids only."
     },
-    "src/services/data-intermediation/findings.ts": {
+    "src/services/data-intermediation/internal/findings.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 1,
         "listAllMemory": 1,
@@ -2658,7 +2658,7 @@
       },
       "why": "Reviewed 2026-10-09, the node's own read: signing requests and their index keys under the reserved owner sys:docsign, which no principal writes. Who may read a request is decided in records.ts (its parties, its creator, a person whose agent is a party); the public lookup shows only the signatures given. Reviewed 2026-10-10 (wish-allekirjoitus-eudi-lompakolla): signedDocument() reads the wallet-signed PDF a signer stored for this request, for a party who may read the request; the metadata goes through readerFor(...).show() first, as GET /v1/storage/{key} does, and the bytes are read only when the reader let the caller see the file. 2026-11-08 (secaudit2026nov08b round 15b): that ask goes through storedFileShownTo, which adds the labels a data package version keeps when the request's document is a package file."
     },
-    "src/services/docsign/request-store.ts": {
+    "src/services/docsign/internal/request-store.ts": {
       "reads": {
         "getMemory": 3,
         "listAllMemoryByKeyShape": 1,

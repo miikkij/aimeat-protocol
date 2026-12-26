@@ -24,7 +24,7 @@
  *   v1.0.0 — 2026-10-24 — Initial (secaudit2026oct22, subdomains.ts app-label-served-on-apex-namespace).
  */
 import type { AimeatConfig } from '../../config.js';
-import { readsLikeAny } from './lookalike.js';
+import { readsLikeAny } from './internal/lookalike.js';
 
 /**
  * Names a visitor takes for the node's own sign-in, account, payment or support pages. A page on

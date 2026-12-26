@@ -117,7 +117,7 @@ export interface SealedStatement {
   certificate?: { subject: string; issuer: string | null };
   /**
    * The company this signer signs for, when the request names one and the signer is on its confirmed
-   * list of signatories (services/docsign/company-signing.ts). Absent on every other statement, so a
+   * list of signatories (services/docsign/internal/company-signing.ts). Absent on every other statement, so a
    * statement sealed before the field existed keeps its canonical JSON and its seal.
    */
   forCompany?: { name: string; businessId: string | null };

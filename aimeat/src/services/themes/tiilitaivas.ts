@@ -32,7 +32,7 @@
  *   v1.0.0 — 2026-11-04 — Initial, from tiilitaivas.json v1.0.
  */
 import type { Style } from './styles.js';
-import type { TokenMap } from './builtin.js';
+import type { TokenMap } from './internal/builtin.js';
 
 export const TIILITAIVAS_ID = 'tiilitaivas';
 

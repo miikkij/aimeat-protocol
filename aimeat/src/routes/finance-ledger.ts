@@ -21,7 +21,7 @@
  *   2026-12-05 — The voucher list, one voucher and the VAT codes read through services/finance/ledger-reads.ts,
  *     which the MCP tool aimeat_finance_report calls too (NextGen 2026-12 #5). No behaviour change.
  *   2026-11-19 — POST /v1/finance/vouchers takes payment_method (cash, card, transfer, other), so a cash
- *     payment is told apart for AMLR art. 80 (services/aml/cash.ts).
+ *     payment is told apart for AMLR art. 80 (services/aml/internal/cash.ts).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-15 — POST /v1/finance/fiscal-years checks overlap within the same company (organism_id) only (feature-list audit #148).
  *   v1.1.0 — 2026-10-11 — The voucher list's source filter no longer names 'morsel': a morsel is

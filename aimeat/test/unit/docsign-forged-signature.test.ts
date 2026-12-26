@@ -22,7 +22,7 @@ import { Certificate, Extension, Extensions } from '@peculiar/asn1-x509';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { validateCmsFile, validatePdf } from '../../src/services/docsign/validate.js';
-import { readCert } from '../../src/services/docsign/x509-info.js';
+import { readCert } from '../../src/services/docsign/internal/x509-info.js';
 import { appendSignature, name, newRsa, pem, signPdf } from '../fixtures/docsign/pdf-sign.js';
 import { buildCmsX, docTimestampPdf, makeCertX, timestampToken, EKU_TIMESTAMPING, type CertOpts } from '../fixtures/docsign/trust-fixtures.js';
 

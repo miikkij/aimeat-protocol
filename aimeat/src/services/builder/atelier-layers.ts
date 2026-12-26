@@ -59,7 +59,7 @@
  *     against the 24 000 a result holds, and the section is about a library (AIMEAT.ai, the aide block).
  *   v1.0.0 — 2026-09-19 — Initial.
  */
-import { MAX_PART_CHARS, HARD_PART_CHARS } from './app-layers.js';
+import { MAX_PART_CHARS, HARD_PART_CHARS } from './internal/app-layers.js';
 import { ATELIER_PLATFORM_PART_LINE, atelierPlatformIds, atelierPlatformPiece } from './atelier-platform.js';
 
 export type AtelierPartId = 'start' | 'genre' | 'libraries' | 'book' | 'patterns' | 'screens' | 'look' | 'motion';

@@ -41,7 +41,7 @@
         "aimeat/src/services/finance/finvoice-operator.ts",
         "aimeat/src/services/finance/finvoice-operator-maventa.ts",
         "aimeat/src/services/company/company-einvoice-account.ts",
-        "aimeat/src/services/company-verification/registers.ts",
+        "aimeat/src/services/company-verification/internal/registers.ts",
         "aimeat/src/services/mandate/check.ts",
         "aimeat/src/utils/app-csp.ts",
         "aimeat/src/services/html-page.ts",
@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:a6a2c5f5028c65eaf8a81b70"
+      "digest": "sha256:f5249ed17c5590962f479ea8"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-25",
@@ -270,7 +270,7 @@
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/admin-view.ts"
       ],
-      "digest": "sha256:353d69422f12a5c16ad85637"
+      "digest": "sha256:c13f9c2dbde2c1d6223ed5ea"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-24",
@@ -340,7 +340,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:15288d22b51019df019399c7"
+      "digest": "sha256:a1c98ba7aa2868285a62dd7e"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -373,19 +373,19 @@
       "digest": "sha256:052ffef10b856ac2e2ed1e4b"
     },
     "templates/processing-record.md": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/compliance/derived.ts"
       ],
-      "digest": "sha256:1a411c52783339fd8bf23853"
+      "digest": "sha256:fe16ac7b8f7d133b16f31a19"
     },
     "templates/regulated-sector-addendum.md": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/docsign/statement.ts",
         "aimeat/src/services/agent/lifecycle-events.ts"
       ],
-      "digest": "sha256:8b8c219f8d841e4142b70c8f"
+      "digest": "sha256:76da2a282f210eaa35270666"
     },
     "templates/risk-assessment.md": {
       "reviewedOn": "2026-11-19",
@@ -439,7 +439,7 @@
       "aimeat/src/services/finance/finvoice-operator.ts": "2f35cad6d14ae416",
       "aimeat/src/services/finance/finvoice-operator-maventa.ts": "d8977accc131a1ef",
       "aimeat/src/services/company/company-einvoice-account.ts": "7699adfe0c1b8d50",
-      "aimeat/src/services/company-verification/registers.ts": "49482f68469add58",
+      "aimeat/src/services/company-verification/internal/registers.ts": "bf4b970c8d2d57d3",
       "aimeat/src/services/mandate/check.ts": "233fe2f13e2b0b95",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
@@ -640,9 +640,9 @@
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "14-compliance-mapping.md": {
-      "aimeat/src/services/compliance/derived.ts": "e46a1190ef81526a",
+      "aimeat/src/services/compliance/derived.ts": "e5d33abb8e9edd64",
       "aimeat/src/tool-catalog/definitions/compliance.ts": "5f27c9f73876e7c7",
-      "aimeat/src/services/compliance/ai-act-status.ts": "420c07311b1347cd",
+      "aimeat/src/services/compliance/ai-act-status.ts": "6561f069cc924dbd",
       "aimeat/src/services/config/admin-view.ts": "7b626374b69fe3a8"
     },
     "15-operations-runbook.md": {
@@ -685,10 +685,10 @@
       "aimeat/src/data/classification-packs.ts": "867f50da2922eb61"
     },
     "templates/processing-record.md": {
-      "aimeat/src/services/compliance/derived.ts": "e46a1190ef81526a"
+      "aimeat/src/services/compliance/derived.ts": "e5d33abb8e9edd64"
     },
     "templates/regulated-sector-addendum.md": {
-      "aimeat/src/services/docsign/statement.ts": "491e551b8b354fb9",
+      "aimeat/src/services/docsign/statement.ts": "fb077afdc9bd26d4",
       "aimeat/src/services/agent/lifecycle-events.ts": "a8fe9d90f7aaa902"
     },
     "templates/risk-assessment.md": {
@@ -709,7 +709,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "5952473a46026164",
       "docs/coding-guidelines/environment-configs.md": "ec9e482ed4765e61",
-      "aimeat/security/process-local-baseline.json": "5292374e03015b9b",
+      "aimeat/security/process-local-baseline.json": "c0c50380fcf4a401",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

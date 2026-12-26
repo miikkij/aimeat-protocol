@@ -25,7 +25,7 @@ import { COMP_PAID_ONCE } from '../../src/data/app-templates/components.js';
 import { getAppTemplates } from '../../src/data/app-templates.js';
 import { BUILTIN_SKILLS } from '../../src/data/builtin-skills.js';
 import { atelierPlatformPiece, ATELIER_PLATFORM } from '../../src/services/builder/atelier-platform.js';
-import { HARD_PART_CHARS } from '../../src/services/builder/app-layers.js';
+import { HARD_PART_CHARS } from '../../src/services/builder/internal/app-layers.js';
 import { APP_MANAGE_ACTIONS } from '../../src/tool-catalog/definitions/app-manage.js';
 import { sellerKeyMode } from '../../src/commerce/psp-secrets.js';
 

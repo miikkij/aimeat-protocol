@@ -35,12 +35,12 @@ import type {
 } from '../../models/company-verification-schemas.js';
 import { CompanyError, requireOwnCompany } from '../company/company-service.js';
 import { finnishBusinessId, euVatNumber } from '../../utils/business-id.js';
-import { lookupBusinessId, lookupVatNumber, type RegisterAnswer } from './registers.js';
+import { lookupBusinessId, lookupVatNumber, type RegisterAnswer } from './internal/registers.js';
 import { usageLimitOf } from '../../config/usage-limits.js';
-import { namesMatch } from './register-name.js';
+import { namesMatch } from './internal/register-name.js';
 import { tellSignatoriesShown } from './signatory-lookup.js';
 
-export { namesMatch } from './register-name.js';
+export { namesMatch } from './internal/register-name.js';
 
 export interface VerificationDeps { storage: Storage; config: AimeatConfig }
 
@@ -67,7 +67,7 @@ export async function readFields(storage: Storage, companyId: string): Promise<C
   return { verification: f?.verification ?? null, signatories: f?.signatories ?? null };
 }
 
-/** The confirmed signatories of a company; the signature check reads them (services/docsign/company-signing.ts). */
+/** The confirmed signatories of a company; the signature check reads them (services/docsign/internal/company-signing.ts). */
 export async function confirmedSignatories(storage: Storage, companyId: string): Promise<CompanySignatory[]> {
   return (await readFields(storage, companyId)).signatories?.list ?? [];
 }

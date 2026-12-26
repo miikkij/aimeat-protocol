@@ -42,7 +42,7 @@ import { patchDocItem, putDocItem, readDoc, type ComplianceScope } from '../comp
 import { DOC_SCHEMAS, DpiaSchema, type AmlDeclaration, type ComplianceDocs, type ComplianceDpia } from '../compliance/docs-schemas.js';
 import { KycError, kycContext, requireInPerson, type KycContext, type KycDeps } from './access.js';
 import type { CustomerVersion } from './contract.js';
-import { countryCode } from './country.js';
+import { countryCode } from './internal/country.js';
 import { listHeads, readVersion, reviewIsDue } from './store.js';
 
 /** The numbers the draft states, all from the organism's own open cards. */

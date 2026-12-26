@@ -15,7 +15,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44).
  */
-import type { SanctionsEntry, SanctionsList } from '../../src/services/kyc/screening/index.js';
+import type { SanctionsEntry, SanctionsList } from '../../src/services/kyc/screening/internal/index.js';
 
 function random(seed: number): (n: number) => number {
   let s = seed;

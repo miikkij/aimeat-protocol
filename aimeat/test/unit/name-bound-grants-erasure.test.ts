@@ -26,7 +26,7 @@ import { beneficiaryEligibility, putApproval } from '../../src/commerce/benefici
 import { grantAccountant, listAccountants, resolveFinanceOwner } from '../../src/services/finance/accountant-access.js';
 import { writeNewAgreement } from '../../src/services/compliance/agreements.js';
 import { counterpartyHolds } from '../../src/services/compliance/agreements-access.js';
-import { OptionsSchema, type Agreement } from '../../src/services/compliance/agreements-schemas.js';
+import { OptionsSchema, type Agreement } from '../../src/services/compliance/internal/agreements-schemas.js';
 
 requirePostgresWhenAsked('name-bound-grants-erasure');
 

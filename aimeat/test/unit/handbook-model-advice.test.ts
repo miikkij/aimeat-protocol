@@ -13,8 +13,8 @@
  *   v1.0.0 — 2026-10-01 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { FULL_HANDBOOK } from '../../src/services/handbooks/full.js';
-import { APPDEV_HANDBOOK } from '../../src/services/handbooks/appdev.js';
+import { FULL_HANDBOOK } from '../../src/services/handbooks/internal/full.js';
+import { APPDEV_HANDBOOK } from '../../src/services/handbooks/internal/appdev.js';
 import { MODEL_QUALITY_ADVICE } from '../../src/services/model-recommendation.js';
 import { buildAtelierPrompt } from '../../src/services/builder/atelier-prompt.js';
 import { APP_BUILDER_ATELIER_SKILL_ENTRY } from '../../src/data/builtin-skills.app-builder-atelier.js';

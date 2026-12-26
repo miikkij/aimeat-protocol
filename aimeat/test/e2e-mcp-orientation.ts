@@ -59,7 +59,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
-import { HARD_PART_CHARS as HARD_PART } from '../src/services/builder/app-layers.js';
+import { HARD_PART_CHARS as HARD_PART } from '../src/services/builder/internal/app-layers.js';
 import { assert, finishWhenIdle, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -617,7 +617,7 @@ async function main() {
                 'the paste delivery wraps the whole text with the preface and the publish-by-hand section');
         });
 
-        // The kit's reference (services/builder/atelier-kit.ts): what a builder with no browser reads
+        // The kit's reference (services/builder/internal/atelier-kit.ts): what a builder with no browser reads
         // in place of the library's source. The index names every function, `kit-<name>` answers one.
         await test('17q. the kit reference: the index and one function arrive the same over MCP and REST', async () => {
             const index = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'build-app-atelier/kit' } }, 483)).body);
@@ -633,7 +633,7 @@ async function main() {
             assert(platform.includes('- `kit` —'), 'the platform index names the kit reference');
         });
 
-        // The libraries beside the kit (services/builder/lib-reference.ts): sign-in, data, words, formats.
+        // The libraries beside the kit (services/builder/internal/lib-reference.ts): sign-in, data, words, formats.
         await test('17r. the library reference: the index and the sign-in library arrive the same over MCP and REST', async () => {
             const index = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'build-app-atelier/lib' } }, 487)).body);
             assert(index.startsWith('## The libraries beside the kit') && index.includes('`lib-auth`') && index.includes('`lib-data`'), `the index names the libraries: ${index.slice(0, 160)}`);

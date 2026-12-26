@@ -912,7 +912,7 @@ describe('storage providers agree on what they do, not just on their signatures'
     }, 60_000);
 
     // The register draft reads who generated, who published and which app ran which model as counts
-    // over the whole period (services/compliance/draft.ts readActivity).
+    // over the whole period (services/compliance/internal/draft.ts readActivity).
     it('aiProvenanceActivity groups by principal, pipeline, model, public and reviewed', async () => {
         for (const { name, storage } of provs) {
             const tag = `${Date.now()}${Math.floor(Math.random() * 1000)}`;

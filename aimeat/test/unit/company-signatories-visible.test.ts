@@ -34,7 +34,7 @@ import es from '../../locales/es.json' with { type: 'json' };
 
 /** What the trade register answers in a test. */
 const register = vi.hoisted(() => ({ answer: { outcome: 'found', registeredName: 'Erin Oy', names: ['Erin Oy'] } as Record<string, unknown> }));
-vi.mock('../../src/services/company-verification/registers.js', () => ({
+vi.mock('../../src/services/company-verification/internal/registers.js', () => ({
   lookupBusinessId: async () => register.answer, lookupVatNumber: async () => ({ outcome: 'unavailable' }),
 }));
 

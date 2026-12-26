@@ -54,7 +54,7 @@ export function useSettings({ org, role }) {
   const editor = role === 'manager' || role === 'officer';
   const reader = editor;
   const [settings, setSettings] = useState(null);
-  // Names on the stored lists whose role is not in force (services/kyc/people.ts): an admin names them again.
+  // Names on the stored lists whose role is not in force (services/kyc/internal/people.ts): an admin names them again.
   const [lapsed, setLapsed] = useState([]);
   const [form, setFormState] = useState(null);
   const [err, setErr] = useState('');

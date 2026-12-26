@@ -1,6 +1,6 @@
 /**
  * @file test/unit/aml-cash.test.ts
- * @description cashOverLimit (services/aml/cash.ts), the cash payment limit of AMLR 2024/1624 art. 80:
+ * @description cashOverLimit (services/aml/internal/cash.ts), the cash payment limit of AMLR 2024/1624 art. 80:
  *   one cash payment of more than EUR 10 000 (exactly 10 000 is allowed), linked cash payments to the same
  *   counterparty within 30 days that sum to more, the same spread over 31 days that does not link, a
  *   cash voucher in another currency that is not summed, a card payment that is not cash, a transfer that
@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import { describe, it, expect } from 'vitest';
-import { CASH_LIMIT_MINOR, cashOverLimit } from '../../src/services/aml/cash.js';
+import { CASH_LIMIT_MINOR, cashOverLimit } from '../../src/services/aml/internal/cash.js';
 import type { VoucherRecord } from '../../src/models/finance-schemas.js';
 
 let seq = 0;

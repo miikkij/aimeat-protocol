@@ -41,13 +41,13 @@ import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { changed } from './remove-all.js';
 import { normalizeDomain } from './names.js';
-import { domainsMode, attachUnder, readiness } from './policy.js';
+import { domainsMode, attachUnder, readiness } from './internal/policy.js';
 import { readDomain, recordOf, listDomainsOfApp, insertDomain, updateDomain, removeRow, UNCHANGED, type DomainCtx } from './store.js';
-import { claimToken, holdsNameNow, proofRecord, takenMessage } from './claim.js';
-import { keptSuspension, KEPT_BY } from './suspensions.js';
-import { checkDomain, checkChanged } from './check.js';
-import { tellOperators, tellOwner } from './notify.js';
-import { APP_DOMAIN_SPEC, withEvent, cleared, suspendedByOperator, type AppDomainRecord, type AppDomainApproval } from './contract.js';
+import { claimToken, holdsNameNow, proofRecord, takenMessage } from './internal/claim.js';
+import { keptSuspension, KEPT_BY } from './internal/suspensions.js';
+import { checkDomain, checkChanged } from './internal/check.js';
+import { tellOperators, tellOwner } from './internal/notify.js';
+import { APP_DOMAIN_SPEC, withEvent, cleared, suspendedByOperator, type AppDomainRecord, type AppDomainApproval } from './internal/contract.js';
 
 /** Who acts: the principal, the account it acts for, and whether that account is an operator's. */
 export interface DomainActor {

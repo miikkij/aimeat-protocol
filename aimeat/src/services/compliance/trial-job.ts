@@ -26,7 +26,7 @@ import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { UNCHANGED } from '../record-cas.js';
 import { changeDoc, isAppScope, listDocs } from './docs.js';
-import { trialState } from './lia-need.js';
+import { trialState } from './internal/lia-need.js';
 
 /** Days before the owner of the same app is asked again. */
 export const TRIAL_REASK_DAYS = 14;

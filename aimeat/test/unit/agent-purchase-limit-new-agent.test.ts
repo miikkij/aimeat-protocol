@@ -15,7 +15,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AgentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { agentPurchaseRefusal, LIMITS_KEY, readPurchaseLimit, reserveAgentPurchase, setPurchaseLimit } from '../../src/commerce/agent-purchase-limit.js';
-import { gatherAmlFacts } from '../../src/services/aml/findings.js';
+import { gatherAmlFacts } from '../../src/services/aml/internal/findings.js';
 
 const OWNER = 'alice@test-node';
 const AGENT = 'shopper#alice@test-node';

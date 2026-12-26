@@ -149,7 +149,7 @@ import { accountPrincipals } from '../db/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
 import { keptPartsHolders, seedUntouched } from './parts.js';
-import { createPlacedCortex } from './create-placed.js';
+import { createPlacedCortex } from './internal/create-placed.js';
 import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';

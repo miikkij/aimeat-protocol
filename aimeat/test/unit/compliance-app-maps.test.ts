@@ -12,15 +12,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { complianceStore, ghii, NODE, personalRow, type ComplianceStore } from './compliance-apps-fixture.js';
 import { buildComplianceReport } from '../../src/services/compliance/report.js';
-import { appsOverview } from '../../src/services/compliance/apps-overview.js';
-import { appAiGaps } from '../../src/services/compliance/app-ai-gaps.js';
+import { appsOverview } from '../../src/services/compliance/internal/apps-overview.js';
+import { appAiGaps } from '../../src/services/compliance/internal/app-ai-gaps.js';
 import { unansweredApps } from '../../src/services/compliance/ask-makers.js';
-import { appReach } from '../../src/services/compliance/app-reach.js';
+import { appReach } from '../../src/services/compliance/internal/app-reach.js';
 import { appAiSignals } from '../../src/services/compliance/app-signals.js';
 import { inEea, transfersOf } from '../../src/services/compliance/derived.js';
-import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
+import { draftRegisterFromActivity } from '../../src/services/compliance/internal/draft.js';
 import { USECASES_KEY } from '../../src/services/compliance/register.js';
-import { liaFacts } from '../../src/services/compliance/lia-draft.js';
+import { liaFacts } from '../../src/services/compliance/internal/lia-draft.js';
 import type { DataMap } from '../../src/services/data-map/data-map-types.js';
 import type { Storage } from '../../src/storage/interface.js';
 

@@ -34,7 +34,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { systemGhiiFor } from '../compliance/register.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { cardPeople, officersNow } from './people.js';
+import { cardPeople, officersNow } from './internal/people.js';
 import {
   CustomerHeadSchema, CustomerVersionSchema, KycSettingsSchema, SuspicionReportSchema,
   type CustomerHead, type CustomerVersion, type KycSettings, type PurgeReceipt, type SuspicionReport,

@@ -37,7 +37,7 @@ import {
 import { answersOf, bookingInfoOf, deleteSettings, mergeSettings, readSettings, writeSettings, type CompanySettings } from './settings.js';
 import { bookingCaller } from './booking.js';
 import { deleteCompanyContacts, withSettingsLock } from './booking-store.js';
-import { mailEnabled } from './booking-mail.js';
+import { mailEnabled } from './internal/booking-mail.js';
 
 /** The row space a booking is written to, as the workspace tools take it. */
 export const BOOKING_SPACE_MANIFEST = {

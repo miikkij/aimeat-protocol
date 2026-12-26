@@ -9,7 +9,7 @@
  *   /v1/datamap/apps/{owner}/{file}, the same read sections/datamap.js makes: a held row whose `what`
  *   is `embed.<application host>` is an application the app shows, and a held row with `where:
  *   "external-service"` whose `whereExactly` is `<central>/s/<service>` is a backend service
- *   (services/appdev/microservices.ts names both rows to the builder). An outside service at any
+ *   (services/appdev/internal/microservices.ts names both rows to the builder). An outside service at any
  *   other address is not a Central's and stays out of this section.
  *
  *   HIDING. The listing row carries only whether a map exists (spec_check / data_map.missing), not the
