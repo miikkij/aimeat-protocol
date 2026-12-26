@@ -25,6 +25,14 @@
  *   runtime applies the same rules when it reads a choice, which also covers a record saved before
  *   this guard existed.
  *
+ *   WHOSE KEY THE VARIABLE HOLDS. The rule decides a variable by the shape of its name, not by whose
+ *   key it is, so it holds for a machine whose environment holds one owner's keys: that owner's
+ *   choice can only send that owner's own key. A runtime that runs agents of more than one owner in
+ *   one environment (a hosted fleet) must not honour a `model` choice that names a variable it did
+ *   not receive from that agent's owner, or one owner's choice sends another's key, or the
+ *   machine's, to an address the chooser picked. The node cannot see the machine, so that half is
+ *   the runtime's (security review portion 71, F-17b46b3a0f).
+ *
  *   ONE CHECK FOR EVERY WRITE PATH. A choice is a memory record, so PUT /v1/agents/:name/crew/llm is
  *   one way to write it and the memory writes are the others (POST, PUT, PATCH, the bulk write, the
  *   import, the copy, the restore from the bin, MCP). modelProviderRefusal() decides for all of them;
@@ -34,6 +42,8 @@
  *   crewModelWriteRefusal()
  * @usage const problem = await crewChoiceProblem(choice.provider); if (problem) refuse(problem);
  * @version-history
+ *   2026-12-26 — The header says the rule holds for a machine with one owner's keys, and what a
+ *     runtime of several owners must do (security review portion 71, F-17b46b3a0f). No behaviour changed.
  *   v1.2.0 — 2026-12-23 — modelProviderRefusal() and crewModelWriteRefusal(): a memory write of a
  *     choice passes the check the crew route applies (security review portion 31, D5). looksLikeASecret
  *     moved here from crews/menu.ts unchanged.

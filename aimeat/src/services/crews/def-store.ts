@@ -29,6 +29,9 @@
  *   const state = await readCrewState(storage, agent);
  *   const out = await publishCrewDef({ storage, config }, caller, agent, doc);
  * @version-history
+ *   2026-12-26 — publishCrewDef `firstOnly`: the seed paths create the live key and answer 409
+ *     ALREADY_DEFINED when a definition is there, removing their own history copy (security review
+ *     portion 71, F-4fbba3817d).
  *   2026-11-13 — The envelope (CrewDefEnvelope, unwrapEnvelope), misdirectedCrewKey and
  *     crewSitesWriteRefusal moved unchanged to crews/def-envelope.ts and are re-exported here, which
  *     ends the import cycle with memory-write.ts (structure programme 2026-11, unit 4).
@@ -154,7 +157,9 @@ export async function readCrewRevision(storage: Storage, agent: AgentRecord, rev
 
 export type CrewPublishResult =
   | { ok: true; revision: number; publishedAt: string; key: string }
-  | Extract<MemoryWriteResult, { ok: false }>;
+  | Extract<MemoryWriteResult, { ok: false }>
+  /** Only with `firstOnly`: the agent already has a definition. */
+  | { ok: false; status: 409; code: 'ALREADY_DEFINED'; message: string };
 
 /**
  * Publish a definition the fleet's validator has ALREADY accepted (the route asks it first; this
@@ -167,9 +172,19 @@ export async function publishCrewDef(
   deps: CrewWriteDeps, caller: CrewWriteCaller, agent: AgentRecord, doc: Record<string, unknown>,
   /** Only the seed path passes this: the sibling whose runtime validated, when the agent had none. */
   validatedBy?: string,
+  /**
+   * The seed paths pass this: write the live key only while it is absent, and answer 409
+   * ALREADY_DEFINED when a definition is there, so a seed can only ever add a first one. The caller's
+   * own check happens before a round trip to a runtime, which a publish can land in.
+   */
+  firstOnly = false,
 ): Promise<CrewPublishResult> {
   const { storage } = deps;
   const keys = crewKeysFor(agent.name);
+  const alreadyDefined = (): CrewPublishResult => ({
+    ok: false, status: 409, code: 'ALREADY_DEFINED',
+    message: `${agent.name} already has a definition, so this is not a first one. Change it with publish, which asks ${agent.name}'s own runtime first.`,
+  });
   const publishedAt = new Date().toISOString();
   // The revision is claimed by creating its history copy (expectedVersion 0), so two publishes at
   // the same moment cannot both take one number: the loser reads again and takes the next one. The
@@ -181,6 +196,7 @@ export async function publishCrewDef(
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS && !envelope; attempt++) {
     refs = (await listVersionRefs(storage, keys.base)).filter(r => r.ownerGaii === agent.gaii);
     const live = await readLive();
+    if (firstOnly && live) return alreadyDefined();
     const liveRev = live ? (unwrapEnvelope(live.value, agent.name)?.revision ?? 0) : 0;
     revision = Math.max(liveRev, ...refs.map(r => r.n), 0) + 1;
     const candidate: CrewDefEnvelope = {
@@ -200,7 +216,18 @@ export async function publishCrewDef(
     envelope = candidate;
   }
   if (!envelope) return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: `${agent.name}'s crew definition was published by someone else at every attempt. Publish again.` };
-  let liveWritten = false;
+  if (firstOnly) {
+    // One create of the live key: present now, or created by another writer between the read and
+    // this write, is a definition this path never replaces. The history copy claimed above is this
+    // write's own revision, so it goes with it.
+    const written = await writeInto(deps, caller, agent, keys.base, envelope, ['crew-def'], 0);
+    if (!written.ok) {
+      try { await storage.deleteMemory(agent.gaii, `${keys.base}.version.${revision}`); }
+      catch (err) { logger.warn('crew-def: seed history copy removal failed', { agent: agent.gaii, revision, error: String(err) }); }
+      return written.code === 'VERSION_CONFLICT' ? alreadyDefined() : written;
+    }
+  }
+  let liveWritten = firstOnly;
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS && !liveWritten; attempt++) {
     const live = await readLive();
     if ((live ? (unwrapEnvelope(live.value, agent.name)?.revision ?? 0) : 0) > revision) { liveWritten = true; break; }

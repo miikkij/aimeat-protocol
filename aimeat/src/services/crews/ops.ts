@@ -26,6 +26,11 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-26 — A trial asks browserListRefusal as every publishing path does, so an agent's trial
+ *     with a site list other than the live one is refused OWNER_APPROVES_SITES (F-c041a4bfb6). crewSeed
+ *     and crewSeedAuthored write the live key only while it is absent (publishCrewDef firstOnly), so a
+ *     definition published during the validator's round trip is never replaced (F-4fbba3817d).
+ *     Security review portion 71.
  *   2026-12-22 — crewState answers `node_features`: the node sends the tool-limit notice
  *     (tool-limit-notice.ts; wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   2026-12-20 — crewState answers `consumption`: the last runs' tokens, model calls, median and the
@@ -322,6 +327,11 @@ export async function crewTryStart(deps: CrewDeps, caller: CrewCaller, identifie
   if (isStopped(agent)) {
     return { ok: false, status: 409, code: 'AGENT_STOPPED', message: `${agent.displayName ?? agent.name} is stopped, so it does not run a trial. Start the agent, then try again.` };
   }
+  // A trial runs the given document on the owner's computer, its browser and its site list
+  // included, so the list is held to the rule every publishing path applies: a list other than the
+  // live one runs only for the owner in person (security review portion 71, F-c041a4bfb6).
+  const sitesRefusal = await browserListRefusal(deps, caller, agent, doc, undefined, 'try');
+  if (sitesRefusal) return sitesRefusal;
   // Refused before the trial is started: a 202 for a trial no crew runtime can run would only fail later.
   const reach = await reachRuntime(deps, agent, 'run a trial', callerSeesComputers(caller.roles));
   if (!reach.ok) return reach;
@@ -394,7 +404,9 @@ export async function crewDraftDiscard(deps: CrewDeps, caller: CrewCaller, ident
  * the shape a proposal asks for, and a list that differs from the live definition's is published only
  * by the owner in person.
  */
-async function browserListRefusal(deps: CrewDeps, caller: CrewCaller, agent: AgentRecord, doc: Doc, live?: CrewState): Promise<CrewRefusal | null> {
+async function browserListRefusal(
+  deps: CrewDeps, caller: CrewCaller, agent: AgentRecord, doc: Doc, live?: CrewState, act: 'publish' | 'try' = 'publish',
+): Promise<CrewRefusal | null> {
   const shape = browserDomainsError(doc);
   if (shape) return { ok: false, status: 400, code: 'INVALID_CREW_DEF', message: shape };
   const sites = (d: unknown) => JSON.stringify([...(((d as { browser_domains?: unknown } | null)?.browser_domains as string[] | undefined) ?? [])].sort());
@@ -403,7 +415,9 @@ async function browserListRefusal(deps: CrewDeps, caller: CrewCaller, agent: Age
   if (isOwnerInPerson({ roles: caller.roles })) return null;
   return {
     ok: false, status: 403, code: 'OWNER_APPROVES_SITES',
-    message: `This changes the sites ${agent.displayName ?? agent.name}'s browser may open, and the owner approves that list. Ask your owner to publish it from the Crew tab in Settings & Controls > Agents.`,
+    message: act === 'try'
+      ? `This trial lets ${agent.displayName ?? agent.name}'s browser open sites other than the ones its published definition names, and the owner approves that list. Try it with the published site list, or ask your owner to run the trial or publish the list from the Crew tab in Settings & Controls > Agents.`
+      : `This changes the sites ${agent.displayName ?? agent.name}'s browser may open, and the owner approves that list. Ask your owner to publish it from the Crew tab in Settings & Controls > Agents.`,
   };
 }
 
@@ -495,7 +509,8 @@ export async function crewSeed(
   }
 
   const validatedBy = chosen.validator.gaii === agent.gaii ? undefined : chosen.validator.gaii;
-  const out = await publishCrewDef(deps, caller, agent, doc, validatedBy);
+  // The check above ran before the validator's round trip; the write itself only adds a first one.
+  const out = await publishCrewDef(deps, caller, agent, doc, validatedBy, true);
   if (!out.ok) return out;
   return { ok: true, seeded: true, revision: out.revision, publishedAt: out.publishedAt, key: out.key, validatedBy: chosen.validator.gaii, warnings: crewDefWarnings(doc) };
 }
@@ -542,7 +557,7 @@ export async function crewSeedAuthored(
       message: `${agent.name} already has a definition, so this is not a first one.`,
     };
   }
-  const out = await publishCrewDef(deps, caller, agent, doc);
+  const out = await publishCrewDef(deps, caller, agent, doc, undefined, true);
   if (!out.ok) return out;
   return { ok: true, seeded: true, revision: out.revision, key: out.key };
 }
