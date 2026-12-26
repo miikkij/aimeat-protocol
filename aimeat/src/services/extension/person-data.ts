@@ -29,6 +29,7 @@
  * @structure PersonCaller · AttachPersonArgs · attachExtensionPerson (ExtensionPersonApi is in ./person-bridge.ts)
  * @usage person: attachExtensionPerson({ config, storage, ext, actionId, caller, purchased, trail }),
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The question a purchased run leaves names the buying extension by its stored name.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -92,12 +93,23 @@ export function attachExtensionPerson(args: AttachPersonArgs): ExtensionPersonAp
     const install = (): Promise<ExtensionInstall> => (installOnce ??= installOf(storage, ext));
     const allowedNow = async () => permissionFor(storage, ghii, ext.name, await install());
 
+    /** The extension that bought this run, by its stored name: its identity carries a slug of the name alone. */
+    const buyerName = async (): Promise<string> => {
+        const slug = parseGEAI(caller.gaii)?.app;
+        if (!slug) return caller.gaii;
+        const short = slug.startsWith(`${ownerName}-`) ? slug.slice(ownerName.length + 1) : slug;
+        for (const name of [slug, `${ownerName}/${slug}`, `${ownerName}/${short}`]) {
+            if ((await storage.getExtension(name))?.installedBy === ownerName) return name;
+        }
+        return slug;
+    };
+
     /** Refuse for a missing permission: keep what asked, so the page says it, and name the address. */
     const notAllowed = async (what: string): Promise<Error> => {
         const { installer, installedAt } = await install();
         await recordPersonAsk(storage, ghii, {
             extension: ext.name, installer, installedAt, action: actionId, via: purchased ? 'purchase' : 'call',
-            ...(purchased ? { buyer: parseGEAI(caller.gaii)?.app ?? caller.gaii } : {}),
+            ...(purchased ? { buyer: await buyerName() } : {}),
             at: new Date().toISOString(),
         });
         return refuse('PERSON_PERMISSION', `${ownerName} has not allowed the extension ${ext.name} ${what}. ${ownerName} sees what it asks for and why, and allows it, at ${allowUrl} . Nothing was read or stored.`);

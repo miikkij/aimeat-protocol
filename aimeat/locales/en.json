@@ -10453,6 +10453,7 @@
   "extpage.codeBySub.self": "You published this extension's code yourself.",
   "extpage.codeBySub.agent": "One of your agents published this extension's code.",
   "extpage.codeBySub.ecosystem": "An outside app published this extension's code.",
+  "extpage.codeBySub.other": "This is who published the extension's code.",
   "extpage.codeBySub.unknown": "The extension was installed before the writer of the code was kept.",
   "extpage.unattended": "Unattended runs",
   "extpage.unattendedWhen": "A schedule, an activation or a step of a workflow runs the extension when nobody is present.",

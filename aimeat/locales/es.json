@@ -11238,6 +11238,7 @@
   "extpage.codeBySub.self": "Tú publicaste el código de esta extensión.",
   "extpage.codeBySub.agent": "Uno de tus agentes publicó el código de esta extensión.",
   "extpage.codeBySub.ecosystem": "Una aplicación externa publicó el código de esta extensión.",
+  "extpage.codeBySub.other": "Quien publicó el código de la extensión.",
   "extpage.codeBySub.unknown": "La extensión se instaló antes de que se guardara quién escribió el código.",
   "extpage.unattended": "Ejecución desatendida",
   "extpage.unattendedWhen": "Una programación, una activación o un paso de un flujo de trabajo ejecuta la extensión cuando no hay nadie presente.",

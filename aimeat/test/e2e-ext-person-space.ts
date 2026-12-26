@@ -25,6 +25,7 @@
  *   that reads or changes them reach the one that is named.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ext-person-space
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The buying extension is stored under its account's name, and the question names it so.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25).
  */
 import { randomBytes } from 'node:crypto';
@@ -270,14 +271,18 @@ await test('12. A purchased action works with the BUYER\'s data on the same perm
   assert(!!offer, 'the action is on sale');
   const contract = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ offering_id: offer.offeringId, cap_units: 50 }) });
   assert(contract.status === 201, `the contract: ${contract.status} ${JSON.stringify(contract.body?.error)}`);
-  const inst = await install(alice.token, BUYER, JSON.stringify({
+  const buyer = `${alice.name}/${BUYER}`;
+  const buyerAt = `/v1/extensions/${encodeURIComponent(buyer)}`;
+  const inst = await json(buyerAt, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ manifest: JSON.stringify({
     metadata: { name: BUYER, version: '1.0.0', description: 'buys the trip helper', author: 'e2e' },
     actions: [{ id: 'buy', method: 'POST', path: '/buy', script: 'buy' }],
     config: { public_access: { default: true } }, limits: { timeout_ms: 8000, max_api_calls: 5 },
-  }), { buy: BUY });
+  }), scripts: { buy: BUY } }) });
+  const on = await json(`${buyerAt}/activate`, { method: 'POST', headers: auth(alice.token) });
+  assert(on.status === 200, `activate the buying extension: ${on.status} ${JSON.stringify(on.body?.error)}`);
   assert(inst.status === 201, `the buying extension: ${inst.status} ${JSON.stringify(inst.body?.error)}`);
   const buy = async (op: string, ...args: unknown[]): Promise<Ran> => {
-    const r = await json(`/v1/ext/${BUYER}/buy`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ref: `${carol.name}/${SHOP}`, input: { op, args } }) });
+    const r = await json(`/v1/ext/${encodeURIComponent(buyer)}/buy`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ ref: `${carol.name}/${SHOP}`, input: { op, args } }) });
     assert(r.status === 200 && r.body.data.ok === true, `buy ${op}: ${r.status} ${JSON.stringify(r.body?.error ?? r.body.data)}`);
     return r.body.data.result as Ran;
   };
@@ -285,7 +290,7 @@ await test('12. A purchased action works with the BUYER\'s data on the same perm
   assert((await buy('get', 'city')).ok, 'and so is the space');
   refused(await buy('readFile', 'receipts/coffee.txt'), 'PERSON_PERMISSION');
   const v = (await page(alice.token)).body.data;
-  assert(v.waiting?.via === 'purchase' && String(v.waiting.buyer).endsWith(BUYER), `the page says a purchase asks: ${JSON.stringify(v.waiting)}`);
+  assert(v.waiting?.via === 'purchase' && v.waiting.buyer === buyer, `the page says a purchase asks: ${JSON.stringify(v.waiting)}`);
   assert((await allow(alice.token, [SPACE, TRIPS, RECEIPTS])).status === 200, 'alice allows the receipts too');
   const file = await buy('readFile', 'receipts/coffee.txt');
   assert(file.ok && file.value.size === Buffer.from(RECEIPT, 'base64').length, `the receipt in a purchased run: ${JSON.stringify(file).slice(0, 300)}`);

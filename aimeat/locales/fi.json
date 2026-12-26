@@ -11238,6 +11238,7 @@
   "extpage.codeBySub.self": "Julkaisit tämän laajennuksen koodin itse.",
   "extpage.codeBySub.agent": "Yksi agenteistasi julkaisi tämän laajennuksen koodin.",
   "extpage.codeBySub.ecosystem": "Ulkoinen sovellus julkaisi tämän laajennuksen koodin.",
+  "extpage.codeBySub.other": "Laajennuksen koodin julkaisija.",
   "extpage.codeBySub.unknown": "Laajennus asennettiin, ennen kuin koodin kirjoittaja alettiin tallentaa.",
   "extpage.unattended": "Ajo ilman käyttäjää",
   "extpage.unattendedWhen": "Ajastus, käyttöönotto tai työnkulun vaihe käynnistää laajennuksen silloin, kun kukaan ei ole paikalla.",

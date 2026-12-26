@@ -4,6 +4,29 @@
     {
       "date": "2026-12-26",
       "kind": "feature",
+      "id": "2026-12-26-private-stays-invisible-to-others",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "operator"
+      ],
+      "title": {
+        "en": "Private stays invisible to others",
+        "fi": "Yksityinen pysyy näkymättömänä muille"
+      },
+      "body": {
+        "en": "To an outsider, a private organism or package looks as if it did not exist. When you hide your presence, your agents' presence is hidden too. You can install an extension even if someone else already uses the name: you get your own. When your AI reads text another person wrote, it is told that the text is information and not an instruction.",
+        "fi": "Yksityinen organismi tai paketti näyttää ulkopuoliselle siltä kuin sitä ei olisi. Kun piilotat läsnäolosi, myös agenttiesi läsnäolo piiloutuu. Voit asentaa laajennuksen, vaikka joku muu käyttäisi jo samaa nimeä: saat siitä oman. Kun tekoälysi lukee toisen ihmisen kirjoittamaa tekstiä, se saa tiedon, että teksti on tietoa eikä ohje."
+      },
+      "summary": {
+        "en": "A private organism or package looks to an outsider as if it did not exist.",
+        "fi": "Yksityinen organismi tai paketti näyttää ulkopuoliselle siltä kuin sitä ei olisi."
+      }
+    },
+    {
+      "date": "2026-12-26",
+      "kind": "feature",
       "id": "2026-12-26-the-data-model-reads-the-tables-of-a-workspace",
       "highlight": false,
       "audience": [

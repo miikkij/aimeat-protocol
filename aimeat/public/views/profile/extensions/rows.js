@@ -14,10 +14,10 @@
  * @structure extRow · codeByRow · unattendedRow · sharedRow · extOpen · cortexRow · cortexOpen
  * @usage import { extRow, cortexRow } from './rows.js';
  * @version-history
+ *   v2.4.1 -- 2026-12-26 -- The developer of another account's extension is that account, not "You".
  *   v2.4.0 -- 2026-12-26 -- An opened extension says what it keeps about the person and reads of theirs,
  *     or that it does not declare it (personDataRow). Its link uses the full name, because a short name
  *     can be several accounts' extensions.
- *     or that it does not declare it (personDataRow).
  *   v2.3.1 -- 2026-12-26 -- A row's state is kept under the exact address, the memory area and the last
  *     runs under the stored name, and the address, the example and the script tag name the account when
  *     two have one short name (js/component-address.js).
@@ -152,11 +152,13 @@ function testBox(ctx, ext, test) {
  * outside app, the account holder in person, or nobody, for a record written before the node kept
  * the name. `view` is the answer of /v1/extensions/:name/unattended-reader.
  */
-function codeByRow(view) {
+function codeByRow(view, ext, own) {
   const named = view.installedByKind === 'agent' || view.installedByKind === 'ecosystem';
+  const self = view.installedByKind === 'self';
   const value = named ? view.installedByPrincipal
-    : view.installedByKind === 'self' ? x('codeByYou') : x('codeByNotRecorded');
-  const sub = x('codeBySub.' + view.installedByKind);
+    : self ? (own ? x('codeByYou') : ext.owner || ext.installedBy) : x('codeByNotRecorded');
+  // An operator reads another account's extension here too, and "you" and "your agents" are then not true.
+  const sub = x('codeBySub.' + (own || !(named || self) ? view.installedByKind : 'other'));
   return { key: 'codeBy', k: x('codeBy'), v: value, mono: named, missing: view.installedByKind === 'unknown', sub };
 }
 
@@ -271,7 +273,7 @@ function extOpen(ctx, ext, own) {
           : { k: x('usedBy'), v: x('usedNone'), sub: x('usedNoneSub') },
         { k: x('memoryArea'), v: `ext:${storedNameOf(ext)}`, mono: true, sub: x(d.person_data?.space ? 'memoryAreaSubPerson' : 'memoryAreaSub') },
         personDataRow(ext, d),
-        reader && codeByRow(reader),
+        reader && codeByRow(reader, ext, own),
         reader && unattendedRow(ctx, ext, reader),
         own && sharedRow(ctx, ext, d),
         ext.instances?.supported
