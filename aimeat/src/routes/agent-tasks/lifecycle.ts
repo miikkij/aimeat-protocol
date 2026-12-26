@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-25 — /queue, /pause and /request-changes call services/task/manage-op.ts, which also admits
  *     another of the owner's agents holding task:write and agent:write, as /start does for a paused or
  *     stalled task (security review, item E1.4; Jouni, 2026-12-25).
@@ -80,6 +81,7 @@ import { resolveTaskFileInputs } from '../../services/task/files.js';
 import { requireReadiness } from '../../middleware/readiness-gate.js';
 import { startCallerOf, refuseTaskAccess, taskAgentResource, type TaskRouteHelpers } from './helpers.js';
 import { taskToActOn } from '../../services/agent/task-access.js';
+import { knownTask } from '../../services/task/known-to.js';
 import { logger } from '../../utils/logger.js';
 
 export function registerTaskLifecycleRoutes(
@@ -99,7 +101,7 @@ export function registerTaskLifecycleRoutes(
   router.patch('/v1/agents/:name/tasks/:id', requireAuth(), requireReadiness('standard', config, storage), async (req, res) => {
     const id = req.params.id as string;
 
-    const task = await storage.getAgentTask(id);
+    const task = await knownTask(storage, config.nodeId, { principal: resolve(req), owner: req.auth!.owner, auth: req.auth }, id);
     if (!task) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
       return;

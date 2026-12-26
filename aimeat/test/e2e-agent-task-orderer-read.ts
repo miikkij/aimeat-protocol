@@ -12,6 +12,7 @@
  *   start it, since 2026-10-02), so it is not asserted here.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-task-orderer-read
  * @version-history
+ *   2026-12-26 — Another account's task reads as missing: 404, was 403 (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-13 — Initial (wish-teht-v-n-luonut-agentti-lukee-teht-v-n-my-s-rest-rajapinnall).
  */
 import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -78,9 +79,9 @@ await test('a sibling that did not order the task reads neither the task nor its
 await test('another owner\'s agent reads neither the task nor its events', async () => {
     const whole = encodeURIComponent(`${worker}#${alice.ghii}`);
     const detail = await json(`/v1/agents/${whole}/tasks/${taskId}`, auth(bobAgent));
-    expectRefusal(detail, 403);
+    expectRefusal(detail, 404);
     assert(detail.body?.data?.task === undefined, 'the refused read carried the task');
-    expectRefusal(await json(`/v1/agents/${whole}/tasks/${taskId}/events`, auth(bobAgent)), 403);
+    expectRefusal(await json(`/v1/agents/${whole}/tasks/${taskId}/events`, auth(bobAgent)), 404);
 });
 
 finish();

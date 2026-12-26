@@ -27,6 +27,7 @@
  *   const found = await taskToActOn({ storage, config }, req.auth!, id);   // a tool: caller().auth
  *   if (!found.ok) refuse(found.code);
  * @version-history
+ *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-16 — mayRateTask: the owner in person or a same-owner agent other than the task's own
  *     rates a finished task; an app grant and an ecosystem app no longer do (security review portion
  *     20, F-97c8086f67).
@@ -49,6 +50,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { ownWaitingTaskHeld, ownWaitsRefusal } from './own-work-reads.js';
 import { mayManageSiblingTasks } from './task-rules.js';
 import { credentialKind } from '../caller-facts.js';
+import { knownTask } from '../task/known-to.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 
@@ -110,11 +112,11 @@ export function mayRateTask(
     return { ok: true };
 }
 
-/** The task a caller may act on, or why not: it does not exist, or it is not the caller's. */
+/** The task a caller may act on, or why not: it does not exist as far as they may know, or it is not theirs. */
 export async function taskToActOn(
     deps: Deps, auth: TaskAuth, taskId: string,
 ): Promise<{ ok: true; task: AgentTaskRecord } | { ok: false; code: 'NOT_FOUND' | 'NOT_YOURS' }> {
-    const task = await deps.storage.getAgentTask(taskId);
+    const task = await knownTask(deps.storage, deps.config.nodeId, { principal: auth.sub, owner: auth.owner, auth }, taskId);
     if (!task) return { ok: false, code: 'NOT_FOUND' };
     if (!mayActOnTask(auth, task, deps.config.nodeId)) return { ok: false, code: 'NOT_YOURS' };
     return { ok: true, task };
@@ -130,7 +132,7 @@ export async function taskToRead(
     deps: Deps, auth: TaskAuth, taskId: string,
 ): Promise<{ ok: true; task: AgentTaskRecord } | { ok: false; code: 'NOT_FOUND' } | { ok: false; code: 'NOT_YOURS' }
     | ({ ok: false } & ReturnType<typeof ownWaitsRefusal>)> {
-    const task = await deps.storage.getAgentTask(taskId);
+    const task = await knownTask(deps.storage, deps.config.nodeId, { principal: auth.sub, owner: auth.owner, auth }, taskId);
     if (!task) return { ok: false, code: 'NOT_FOUND' };
     if (!mayReadTask(auth, task, deps.config.nodeId)) return { ok: false, code: 'NOT_YOURS' };
     if (await ownWaitingTaskHeld(deps.storage, auth.sub, task)) return { ok: false, ...ownWaitsRefusal('task') };

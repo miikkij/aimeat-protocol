@@ -20,6 +20,7 @@
  *        where the owner manages the place (organism:write); the organism's agent policy still holds it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-acts-alone-work
  * @version-history
+ *   2026-12-26 — Another account's task reads as missing: 404, was 403 (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-25 — Initial (security review, items E1.1 to E1.7).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -230,7 +231,7 @@ await test('4c. REFUSED: the agent on its own task, a sibling with task:write al
     expectRefusal(await call('POST', taskPath(id, '/pause'), token, {}), 403, code);
   }
   const foreign = await call('POST', taskPath(id, '/pause'), bobs.token, {});
-  assert(foreign.status === 403, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
+  assert(foreign.status === 404, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
   await refusedTool(workerMcp, 'aimeat_task_start', { task_id: id, action: 'pause' }, 'FORBIDDEN');
   assert(await statusOf(id) === 'active', `a refused pause moved it: ${await statusOf(id)}`);
   await ok('POST', taskPath(id, '/pause'), alice.token, {});
@@ -295,7 +296,7 @@ await test('5d. REFUSED: the held task\'s own agent, siblings without the permis
     expectRefusal(await call('POST', heldPath(id, '/start'), token, {}), 403, 'OWNER_MUST_START');
   }
   const foreign = await call('POST', heldPath(id, '/start'), bobs.token, {});
-  assert(foreign.status === 403, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
+  assert(foreign.status === 404, `another owner's agent: ${foreign.status} ${short(foreign.body)}`);
   await refusedTool(workerMcp, 'aimeat_task_start', { task_id: id }, 'OWNER_MUST_START');
   assert(await heldStatus(id) === 'queued', `a refused start moved it: ${await heldStatus(id)}`);
   await ok('POST', heldPath(id, '/start'), alice.token, {});

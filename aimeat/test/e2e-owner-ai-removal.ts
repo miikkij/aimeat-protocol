@@ -23,6 +23,7 @@
  *     5. a skill is removed with aimeat_skill_delete, and only the caller's owner's own.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-ai-removal
  * @version-history
+ *   2026-12-26 — Another account's task reads as missing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-15 — 1b: another account's agent naming `worker` by bare name gets 404 NOT_FOUND from
  *     GET /v1/agents/:name/tasks, as aimeat_task_list answers in 1d (aefae5ab9, CLI parity; the
  *     developer kept the 404 on 2026-12-15). It asserted the empty list the route answered before.
@@ -219,11 +220,11 @@ await test('2a. FAILURE: a sibling without agent:write and another account\'s ag
   const noWord = await json(`/v1/agents/worker/tasks/${waitingId}`, { method: 'DELETE', headers: auth(plain.token) });
   assert(noWord.status === 403, `no agent:write ${noWord.status}`);
   const cross = await json(`/v1/agents/worker/tasks/${waitingId}`, { method: 'DELETE', headers: auth(stranger.token) });
-  assert(cross.status === 403, `another account ${cross.status}`);
+  assert(cross.status === 404, `another account ${cross.status}`);
   const overMcp = await callTool(plainMcp, 'aimeat_task_delete', { task_id: waitingId });
   assert(overMcp.isError && overMcp.text.startsWith('FORBIDDEN'), `no agent:write over MCP: ${overMcp.text.slice(0, 160)}`);
   const crossMcp = await callTool(strangerMcp, 'aimeat_task_delete', { task_id: waitingId });
-  assert(crossMcp.isError && crossMcp.text.startsWith('FORBIDDEN'), `another account over MCP: ${crossMcp.text.slice(0, 160)}`);
+  assert(crossMcp.isError && crossMcp.text.startsWith('NOT_FOUND'), `another account over MCP: ${crossMcp.text.slice(0, 160)}`);
   assert((await ownerTasks(owner.token, 'worker')).some(t => t.id === waitingId), 'the task is still there');
 });
 

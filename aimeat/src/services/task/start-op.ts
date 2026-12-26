@@ -26,6 +26,7 @@
  *   const out = await startWaitingTask({ storage, config, webhook }, caller, req.auth!.owner, id);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-25 — `by`: an agent of the owner that may steer the task starts a paused or stalled one
  *     again, and the owner's feed names it (security review, item E1.4). One that holds the
  *     permissions a task is held for starts the held task too (item E1.8), and a delegate's start
@@ -51,6 +52,7 @@ import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import {
     decideTaskStart, mayStartWaitingTask, appStartWaits, taskWakeId, mayMoveFrom, TASK_START_FLOOR, type StartCaller, type TaskStartDecision,
 } from '../agent/task-rules.js';
+import { knownTask } from './known-to.js';
 import { moveTask } from './move.js';
 import { waitReason } from './start-notice.js';
 import { isStopped } from '../agent/stop-rules.js';
@@ -85,7 +87,7 @@ export async function startWaitingTask(
     by?: CallerContext,
 ): Promise<{ ok: true; task: AgentTaskRecord; appStartNoted?: boolean } | TaskStartRefusal> {
     const { storage, config } = deps;
-    const task = await storage.getAgentTask(taskId);
+    const task = await knownTask(storage, config.nodeId, { principal: caller.principal, owner: callerOwner }, taskId);
     if (!task) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Task not found' };
 
     // The owner's own task, whoever asks. A visitor from another node carries its home identity as

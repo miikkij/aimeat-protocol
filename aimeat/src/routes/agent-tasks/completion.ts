@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task completion + review routes (event, complete, fail, rate, triage, todos, events, deliverables). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-16 — POST …/rate asks services/agent/task-access.ts mayRateTask: an app grant or an
  *     ecosystem app of the owner is refused 403, as the agent-tasks.ts header said; the owner in person
  *     and the owner's other agents rate as before (security review portion 20, F-97c8086f67).
@@ -66,6 +67,7 @@ import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input
 import { loadServedProvenance, provenanceItemBlock } from '../../services/ai/provenance-marks.js';
 import type { TaskRouteHelpers } from './helpers.js';
 import { refuseTaskAccess } from './helpers.js';
+import { knownTask } from '../../services/task/known-to.js';
 import { taskToActOn, taskToRead, mayRateTask } from '../../services/agent/task-access.js';
 
 export function registerTaskCompletionRoutes(
@@ -234,7 +236,7 @@ export function registerTaskCompletionRoutes(
   router.post('/v1/agents/:name/tasks/:id/rate', requireAuth(), requireScope('task:write'), async (req, res) => {
     const id = req.params.id as string;
 
-    const task = await storage.getAgentTask(id);
+    const task = await knownTask(storage, config.nodeId, { principal: resolve(req), owner: req.auth!.owner, auth: req.auth }, id);
     if (!task) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
       return;
@@ -330,7 +332,7 @@ export function registerTaskCompletionRoutes(
   router.patch('/v1/agents/:name/tasks/:id/triage', requireAuth(), requireRole('owner'), async (req, res) => {
     const id = req.params.id as string;
 
-    const task = await storage.getAgentTask(id);
+    const task = await knownTask(storage, config.nodeId, { principal: resolve(req), owner: req.auth!.owner, auth: req.auth }, id);
     if (!task) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
       return;

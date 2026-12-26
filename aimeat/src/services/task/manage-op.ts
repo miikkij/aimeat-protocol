@@ -16,6 +16,7 @@
  *   const out = await pauseTask({ storage, config, webhook }, callerOf(req, config.nodeId, storage), id);
  *   if (!out.ok) return refuse(res, out);
  * @version-history
+ *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   v1.0.1 — 2026-12-26 — Request changes writes only on the version of the task it read, so a plan the
  *     agent proposed meanwhile answers 409 instead of being marked outdated unseen (security review
  *     portion 70, F-eb34792410).
@@ -36,6 +37,7 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { parseGAII } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { knownTask } from './known-to.js';
 import { moveTask } from './move.js';
 import { taskManageRefusal } from './manage-rule.js';
 
@@ -55,7 +57,7 @@ const nameOf = (gaii: string): string => parseGAII(gaii)?.agent ?? gaii;
 async function taskToManage(
   deps: TaskManageDeps, by: CallerContext, taskId: string, what: string, app = false,
 ): Promise<{ ok: true; task: AgentTaskRecord } | TaskManageRefusal> {
-  const task = await deps.storage.getAgentTask(taskId);
+  const task = await knownTask(deps.storage, deps.config.nodeId, { principal: by.principal, owner: by.owner, auth: by.auth }, taskId);
   if (!task) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Task not found' };
   if (by.visitor || task.ownerGaii !== by.ownerGhii) {
     return { ok: false, status: 403, code: 'NOT_YOURS', message: 'This task belongs to another account.' };

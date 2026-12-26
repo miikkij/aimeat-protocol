@@ -49,7 +49,8 @@ export function startCallerOf(
 }
 /**
  * The answer to a taskToActOn refusal (services/agent/task-access.ts): 404 for a task that does not
- * exist, the not-yours 403 for one the caller may not act on. The bodies are the ones each route wrote.
+ * exist or belongs to an account the caller has no relation to, the not-yours 403 for one of their own
+ * account they may not act on. The bodies are the ones each route wrote.
  */
 export function refuseTaskAccess(
   res: Response, config: AimeatConfig, code: 'NOT_FOUND' | 'NOT_YOURS',

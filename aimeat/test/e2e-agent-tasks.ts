@@ -3,6 +3,7 @@
  * @description E2E for the agent task surface: create, list, detail, start, complete, fail, todos,
  *   triage, buckets, search, and the live-trace reclaim that runs on completion.
  * @version-history
+ *   2026-12-26 — Another account's task reads as missing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-25 — Rule 2b: the deleted draft reads 404, and a refused release leaves the task a draft.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: the dedupe and idempotency tests read the owner's task list (one task per
@@ -432,7 +433,7 @@ await test('10e. A second owner and its own agent exist', async () => {
     otherAgentToken = await getToken(ag.body.data.agent.gaii, ag.body.data.private_key);
 });
 
-await test('10f. Owner B and B\'s agent are refused every write door on A\'s task, and no credential too', async () => {
+await test('10f. Owner B and B\'s agent are answered as for no task on every write door of A\'s task, and no credential is refused', async () => {
     // A task of its own, created for this case. The doors under test include DELETE and complete, so
     // aiming them at a task the rest of the file depends on would take five later tests down with it
     // whenever the gate is broken, and the redness would then say nothing about which hole it found.
@@ -481,17 +482,16 @@ await test('10f. Owner B and B\'s agent are refused every write door on A\'s tas
     const refused: string[] = [];
     for (const d of doors) {
         const asOwnerB = await call(otherOwnerToken, d);
-        if (asOwnerB.status !== 403) refused.push(`owner B ${d.label} → ${asOwnerB.status}`);
+        if (asOwnerB.status !== 404) refused.push(`owner B ${d.label} → ${asOwnerB.status}`);
         const asAgentB = await call(otherAgentToken, d);
-        // The agent arm answers 403 on the doors that gate on the task, and 403 on the owner-only
-        // ones too, so both are the same expectation here.
-        if (asAgentB.status !== 403) refused.push(`B's agent ${d.label} → ${asAgentB.status}`);
+        // Triage is the owner's alone: an agent is refused by its role, before any task is looked up.
+        if (asAgentB.status !== (d.label === 'triage' ? 403 : 404)) refused.push(`B's agent ${d.label} → ${asAgentB.status}`);
         const anon = await call(null, d);
         if (anon.status !== 401) refused.push(`no credential ${d.label} → ${anon.status}`);
     }
     assert(refused.length === 0, `these doors did not refuse a stranger: ${refused.join(', ')}`);
 
-    // A 403 that had already written would still be a defect, so the task is read back.
+    // A refusal that had already written would still be a defect, so the task is read back.
     const after = await json(`/v1/agents/${agentName}/tasks/${fixtureTaskId}`, {
         headers: { Authorization: `Bearer ${ownerToken}` },
     });

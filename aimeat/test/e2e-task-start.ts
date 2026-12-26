@@ -17,6 +17,7 @@
  *   The wake on Start is held by e2e-connect-tunnel-delivery (test 8).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=task-start
  * @version-history
+ *   2026-12-26 — Another account's task reads as missing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: refused own task-start changes read back unchanged on the agent list; refused
  *     starts (REST, MCP) read the task still queued; a proposed plan's task status read back on REST.
  *   v1.4.0 — 2026-12-14 — 5a: the start over aimeat_task_start read back active by the owner and the worker on REST.
@@ -241,7 +242,7 @@ await test('3b. An agent never starts its own task; another account\'s agent nev
   const own = await startTask(worker.token, 'worker', r.body.data.task.id);
   assert(own.status === 403 && own.body.error?.code === 'OWNER_MUST_START', `own ${own.status} ${own.body.error?.code}`);
   const x = await startTask(stranger.token, 'worker', r.body.data.task.id);
-  assert(x.status === 403, `cross-owner ${x.status}`);
+  assert(x.status === 404, `cross-owner ${x.status}`);
   const stored = await taskStatus(owner.token, 'worker', r.body.data.task.id);
   assert(stored === 'queued', `the refused starts changed the task: ${stored}`);
 });

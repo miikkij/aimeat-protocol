@@ -20,12 +20,14 @@
  *   const out = await removeTask({ storage, config }, startCallerOf(req.auth!, resolve(req)), req.auth!.owner, id);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   v1.0.0 — 2026-11-12 — Extracted from routes/agent-tasks/lifecycle.ts, with the sibling agent
  *     added (wish-the-owner-s-ai-can-remove-an-agent-end-its-task-and-delete-a).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import { mayManageSiblingTasks, type StartCaller } from '../agent/task-rules.js';
+import { knownTask } from '../task/known-to.js';
 import { emitChange } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { logger } from '../../utils/logger.js';
@@ -45,7 +47,7 @@ export async function removeTask(
     taskId: string,
 ): Promise<{ ok: true; task: AgentTaskRecord } | TaskRemoveRefusal> {
     const { storage, config } = deps;
-    const task = await storage.getAgentTask(taskId);
+    const task = await knownTask(storage, config.nodeId, { principal: caller.principal, owner: callerOwner }, taskId);
     if (!task) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Task not found' };
 
     // The owner's own task, whoever asks. A visitor from another node carries its home identity as

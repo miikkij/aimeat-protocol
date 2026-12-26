@@ -8,6 +8,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-app-grants-tasks
  * @version-history
+ *   2026-12-26 — Another account's task reads as missing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: after the refused create the owner's task list holds no such task.
  *   v1.3.0 — 2026-11-15 — Audit M122: an app with workflow:read and the step words but not
  *     workflow:write is refused PUT and DELETE, and the owner's read-back is unchanged.
@@ -267,7 +268,7 @@ async function main() {
         assert(seenByOwner1.status === 200, `owner1 sees its task: ${seenByOwner1.status}`);
         if (owner2Token) {
             const seenByOther = await json(`/v1/agents/${AGENT}/tasks/${id}`, { headers: { Authorization: `Bearer ${owner2Token}` } });
-            assert(seenByOther.status === 403, `another owner cannot read it: ${seenByOther.status}`);
+            assert(seenByOther.status === 404, `another owner cannot read it: ${seenByOther.status}`);
         }
     });
 

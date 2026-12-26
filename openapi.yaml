@@ -93047,7 +93047,9 @@ paths:
         Who reads it: the owner in person, the agent the task is for, the agent of the same account
         that ordered the task (the task's `createdBy`, read only, as aimeat_task_get allows), an app
         grant of the same owner holding `task:read`, and another agent of the same owner holding
-        `task:read` and `agent:write` (the words that list the agent's tasks). Anyone else gets 403. A queued
+        `task:read` and `agent:write` (the words that list the agent's tasks). Anyone else of the account
+        gets 403. On every route with a task id, a caller of another account gets the 404 of a task that
+        is not there. A queued
         task read by its own agent while that agent is stopped answers 409 AGENT_STOPPED.
       tags: [Agent Tasks]
       security:
