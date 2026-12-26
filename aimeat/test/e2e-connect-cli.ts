@@ -32,6 +32,8 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-cli.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-connect-cli
  * @version-history
+ *   2026-12-26 — The client sandbox sets LOCALAPPDATA too: on a machine with Claude Desktop installed as a
+ *     package the claude-desktop case wrote the real Desktop config and found no file in the sandbox.
  *   2026-12-22 — `skill install` and the second device approval sign the owner in again: under coverage
  *     the suite runs 1123 s, and the setup's 900 s token had expired at `skill install`.
  *   2026-12-24 — `aimeat backup --url` answers a missing token and password and a refused token; the backup it
@@ -122,9 +124,12 @@ const AGENT = 'clibot';
 const OWNER = `cliowner${stamp}`;
 let acc: NodeAccount;
 
-/** The four env vars every per-platform client config path is built from. */
+/** The env vars every per-platform client config path is built from. */
 const clientEnv = {
   APPDATA: join(clientSandbox, 'AppData'),
+  // The Claude Desktop adapter writes into a packaged install under LOCALAPPDATA\Packages when one
+  // exists, so the sandbox has its own: without it the test wrote the developer's real Desktop config.
+  LOCALAPPDATA: join(clientSandbox, 'LocalAppData'),
   XDG_CONFIG_HOME: join(clientSandbox, 'xdg'),
   HOME: clientSandbox,
   USERPROFILE: clientSandbox,
