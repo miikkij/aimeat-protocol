@@ -34,12 +34,18 @@
  * @usage
  *   import { VOCAB_FINTO } from '../data/builtin-extensions/index.js';
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The cache record is trimmed, oldest first, to a byte budget (384 kB) under
+ *     the value ceiling, and a cache write that fails leaves the answer standing: past 1024 kB every
+ *     lookup not yet cached failed for everybody (F-07c4835a28). Search and concept answer without
+ *     `cached`, which told a caller what others on the node had looked up (F-9811fe47db); search
+ *     still answers `stale` while Finto is down. The version moves so the seeder replaces an
+ *     installed copy. Security review portion 71.
  *   v1.0.0 — 2026-09-08 — Initial: search, concept, scheme.
  */
 import type { BuiltinExtension } from './living-hooks.js';
 
 /** The version the node ships. The seeder compares this against what is installed. */
-export const VOCAB_FINTO_VERSION = '1.0.0';
+export const VOCAB_FINTO_VERSION = '1.1.0';
 
 export const VOCAB_FINTO_MANIFEST = `extension: "1.0"
 
@@ -90,9 +96,9 @@ actions:
       results:
         type: array
         description: "The matches: uri, prefLabel, lang, vocab."
-      cached:
+      stale:
         type: boolean
-        description: "True when this answer came from the stored copy rather than from Finto."
+        description: "True when Finto could not be reached and this is an older stored answer."
       error:
         type: object
         description: "Present instead of results when the lookup was refused or Finto could not be reached."
@@ -117,9 +123,6 @@ actions:
       concept:
         type: object
         description: "The concept: uri, prefLabel per language, altLabel per language, broader and narrower as uri+label pairs."
-      cached:
-        type: boolean
-        description: "True when this came from the stored copy."
       error:
         type: object
         description: "Present instead of concept when the lookup was refused or Finto could not be reached."
@@ -178,6 +181,9 @@ var MAX_SEARCHES = 200;
 // A search result is a ranking and rankings move; a concept's meaning does not. So searches expire
 // in a day and concepts are kept until they are pushed out by newer ones.
 var SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
+// The bytes the one cache record may hold: well under the 1024 kB a value may hold by default, so a
+// node whose operator lowered that ceiling somewhat still stores it.
+var CACHE_BYTE_BUDGET = 384 * 1024;
 
 function fintoRefuse(code, message) {
   return { error: { code: code, message: message } };
@@ -229,13 +235,59 @@ async function fintoCache(ctx) {
   };
 }
 
-/** Trim a map to its ceiling, oldest \`at\` first, and write the whole cache back. */
+/**
+ * Trim the cache and write the whole of it back: each map to its count ceiling, then the oldest
+ * entries of both until the record fits CACHE_BYTE_BUDGET. The count alone did not bound the bytes:
+ * about ten broad searches with long labels passed the 1024 kB a value may hold, the write threw, and
+ * every lookup not yet cached failed for everybody on the node. An expired search is kept until it is
+ * the oldest: it is the stale answer a search gives while Finto is down.
+ */
 async function fintoSaveCache(ctx, cache) {
   cache.concepts = fintoTrim(cache.concepts, MAX_CONCEPTS);
   cache.searches = fintoTrim(cache.searches, MAX_SEARCHES);
+  fintoFit(cache, CACHE_BYTE_BUDGET);
   // PRIVATE, although an ext namespace is world-readable by default and YSO is a public
   // vocabulary. What is not public is WHICH terms the people on this node looked up.
-  await ctx.memory.set('cache', cache, { visibility: 'private' });
+  // A cache write that fails (an operator who set the value ceiling under the budget) leaves the
+  // answer standing: the lookup did not depend on it.
+  try {
+    await ctx.memory.set('cache', cache, { visibility: 'private' });
+  } catch (e) {
+    return false;
+  }
+  return true;
+}
+
+/** The UTF-8 length of a string, as the node measures a stored value. */
+function fintoBytes(s) {
+  var n = 0;
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xD800 && c <= 0xDBFF) { n += 4; i++; }
+    else n += 3;
+  }
+  return n;
+}
+
+/** Drop the oldest entries of both maps until the whole record is at most \`budget\` bytes. */
+function fintoFit(cache, budget) {
+  var entries = [];
+  var total = fintoBytes(JSON.stringify({ concepts: {}, searches: {} }));
+  ['concepts', 'searches'].forEach(function (half) {
+    Object.keys(cache[half]).forEach(function (k) {
+      var size = fintoBytes(JSON.stringify(k)) + fintoBytes(JSON.stringify(cache[half][k])) + 2;
+      total += size;
+      entries.push({ half: half, key: k, at: cache[half][k].at || 0, size: size });
+    });
+  });
+  if (total <= budget) return;
+  entries.sort(function (a, b) { return a.at - b.at; });
+  for (var i = 0; i < entries.length && total > budget; i++) {
+    delete cache[entries[i].half][entries[i].key];
+    total -= entries[i].size;
+  }
 }
 
 function fintoTrim(map, max) {
@@ -260,8 +312,10 @@ export default async function (ctx, input) {
   var cacheKey = vocab + '|' + lang + '|' + query.toLowerCase();
   var cache = await fintoCache(ctx);
   var hit = cache.searches[cacheKey];
+  // NO CACHED FLAG. The cache is one record for the whole node, so a flag on the answer would tell
+  // any caller whether somebody else here searched this term in the last day.
   if (hit && (now - (hit.at || 0)) < SEARCH_TTL_MS) {
-    return { results: (hit.results || []).slice(0, limit), cached: true };
+    return { results: (hit.results || []).slice(0, limit) };
   }
 
   // The trailing star is Finto's own prefix wildcard. Added here rather than asked of the caller,
@@ -275,7 +329,8 @@ export default async function (ctx, input) {
   var got = await fintoGet(ctx, path);
   if (!got.ok) {
     // A stale answer beats no answer when the service is down, and the caller is told which it got.
-    if (hit) return { results: (hit.results || []).slice(0, limit), cached: true, stale: true };
+    // A stale flag comes only while Finto is down, which no caller chooses, and says the answer may be old.
+    if (hit) return { results: (hit.results || []).slice(0, limit), stale: true };
     return fintoRefuse(got.code, got.message);
   }
 
@@ -294,7 +349,7 @@ export default async function (ctx, input) {
 
   cache.searches[cacheKey] = { at: now, results: results };
   await fintoSaveCache(ctx, cache);
-  return { results: results.slice(0, limit), cached: false };
+  return { results: results.slice(0, limit) };
 }
 `;
 
@@ -311,7 +366,8 @@ export default async function (ctx, input) {
 
   var cacheKey = vocab + '|' + uri + '|' + langs.join(',');
   var cache = await fintoCache(ctx);
-  if (cache.concepts[cacheKey]) return { concept: cache.concepts[cacheKey].value, cached: true };
+  // No cached flag, as in search: it would tell a caller that somebody here read this concept.
+  if (cache.concepts[cacheKey]) return { concept: cache.concepts[cacheKey].value };
 
   var concept = { uri: uri, prefLabel: {}, altLabel: {}, broader: [], narrower: [] };
 
@@ -339,7 +395,7 @@ export default async function (ctx, input) {
 
   cache.concepts[cacheKey] = { at: now, value: concept };
   await fintoSaveCache(ctx, cache);
-  return { concept: concept, cached: false };
+  return { concept: concept };
 }
 `;
 

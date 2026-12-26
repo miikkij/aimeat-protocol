@@ -25,6 +25,12 @@
  * @usage
  *   import { LIVING_HOOKS } from '../data/builtin-extensions/index.js';
  * @version-history
+ *   v1.2.0 — 2026-12-26 — send and read move the pacer on the record's version (livingSpend) and keep
+ *     a read in the cache the same way (livingKeep), so calls that arrive together cannot pass 60
+ *     sends or 120 reads a minute; a call that loses every attempt answers RATE_LIMITED with `busy`.
+ *     A visitor's record has its own key (livingAccountKey). max_api_calls 30 for the extra reads.
+ *     The version moves so the seeder replaces an installed copy. Security review portion 71,
+ *     F-1f25e3fa13 and F-101037c414.
  *   v1.1.2 — 2026-09-26 — send and read answer TOO_LARGE for an answer past the 4 MB the node reads,
  *     the code a read over 1 MB answers as well, so a caller gets one code for an answer that was
  *     too large whatever its size. What a ctx.fetch failure answers is written once, in
@@ -47,7 +53,7 @@ import { LIVING_HOOKS_LIB_JS } from './living-hooks-lib.js';
 import { LIVING_HOOKS_GATE_JS } from './living-hooks-gate.js';
 
 /** The version the node ships. The seeder compares this against what is installed. */
-export const LIVING_HOOKS_VERSION = '1.1.2';
+export const LIVING_HOOKS_VERSION = '1.2.0';
 
 /**
  * The manifest, in the same YAML the install route reads from anybody else. It goes through
@@ -91,7 +97,9 @@ limits:
   # so a document waiting on a value that is not coming gives up in about five.
   memory_mb: 64
   timeout_ms: 6000
-  max_api_calls: 20
+  # Room for the versioned writes of the pacing record: a call that loses to another one reads the
+  # record again, at most six times for the count and three for the read cache.
+  max_api_calls: 30
 
 actions:
   - id: send
@@ -191,13 +199,10 @@ export default async function (ctx, input) {
   if (head.refusal) return head.refusal;
 
   // The pacer moves here, after every refusal and before the call goes out — and it is written
-  // before the fetch, so a receiver that hangs or fails still costs the sender its share.
-  if (!livingCount(open.state, 'sends', 60, open.now)) {
-    return livingRefuse('RATE_LIMITED',
-      'This account has sent 60 times in the last minute, which is the ceiling. The next one goes '
-      + 'when the minute turns.', { limit: 60, per: 'minute' });
-  }
-  await ctx.memory.set(open.stateKey, open.state, { visibility: 'private' });
+  // before the fetch, so a receiver that hangs or fails still costs the sender its share. On the
+  // version it was read at (livingSpend), so calls that arrive together cannot pass the ceiling.
+  var spent = await livingSpend(ctx, open, 'sends', 60);
+  if (spent !== 'ok') return livingPaceRefusal(spent, 'sent', 60);
 
   var startedAt = Date.now();
   var res;
@@ -249,12 +254,8 @@ export default async function (ctx, input) {
     { Accept: 'application/json, text/plain;q=0.9, */*;q=0.8' });
   if (head.refusal) return head.refusal;
 
-  if (!livingCount(open.state, 'reads', 120, open.now)) {
-    return livingRefuse('RATE_LIMITED',
-      'This account has read 120 times in the last minute, which is the ceiling. The next one goes '
-      + 'when the minute turns.', { limit: 120, per: 'minute' });
-  }
-  await ctx.memory.set(open.stateKey, open.state, { visibility: 'private' });
+  var spent = await livingSpend(ctx, open, 'reads', 120);
+  if (spent !== 'ok') return livingPaceRefusal(spent, 'read', 120);
 
   var res;
   try {
@@ -288,10 +289,10 @@ export default async function (ctx, input) {
   // Cache the BODY, not the shaped value, so a second node reading a different path out of the same
   // answer within the window reuses the one call. A large body is not cached at all: this record is
   // one memory key and it has a ceiling.
+  // Written on the record's version too (livingKeep), so it cannot undo another call's count; an
+  // answer that loses every attempt is simply not cached.
   if (bytes <= 32768) {
-    open.state.cache = livingPrune(open.state.cache, open.now);
-    open.state.cache[cacheKey] = { at: open.now, body: res.text, fetchedAt: fetchedAt, contentType: contentType };
-    await ctx.memory.set(open.stateKey, open.state, { visibility: 'private' });
+    await livingKeep(ctx, open, cacheKey, { at: open.now, body: res.text, fetchedAt: fetchedAt, contentType: contentType });
   }
 
   if (!shaped.ok) return livingRefuse(shaped.code, shaped.message);

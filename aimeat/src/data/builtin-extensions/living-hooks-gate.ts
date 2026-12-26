@@ -16,10 +16,16 @@
  *   only when a call is actually about to go out — a refused call must not spend the owner's
  *   minute, and a cached read makes no outbound call at all, so it does not count either.
  * @structure
- *   - LIVING_HOOKS_GATE_JS — livingOpen (async, needs ctx), livingCount, livingStateKey
+ *   - LIVING_HOOKS_GATE_JS — livingOpen (async, needs ctx), livingCount, livingStateKey,
+ *     livingAccountKey, livingSpend and livingKeep (async, the versioned writes), livingPaceRefusal
  * @usage
  *   const script = LIVING_HOOKS_LIB_JS + LIVING_HOOKS_GATE_JS + '\n\n' + SEND_ACTION_JS;
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The pacing record is read with its version and written on it (livingSpend,
+ *     livingKeep), so calls that arrive together cannot pass the ceiling (F-1f25e3fa13). Its key comes
+ *     from livingAccountKey: a local name keeps state.<name>, and a visitor's home identity is spelled
+ *     out without loss, so it no longer shares a record with a local account of a similar name
+ *     (F-101037c414). Security review portion 71.
  *   v1.1.0 — 2026-09-06 — livingHeaders no longer resolves {{secret:NAME}}; it validates which
  *     headers may be sent and passes the placeholder through for ctx.fetch to fill from the owner's
  *     vault. Two things follow: the credential never enters this VM, and a person's own vault entry
@@ -43,6 +49,83 @@ function livingStateKey(account) {
   var a = String(account === null || account === undefined ? '' : account).toLowerCase();
   a = a.replace(/[^a-z0-9_-]/g, '-');
   return 'state.' + (a || 'unknown');
+}
+
+/**
+ * The record's key for the account the node resolved. A local account name (letters, digits and
+ * dashes) keeps state.<name>, the key it has always had. Any other identity, a visitor's home identity
+ * such as alice@corp-node above all, is spelled out without loss: each other character becomes '_'
+ * and its four hex digits. No local name holds '_', so a visitor and the local account
+ * alice-corp-node can never share one record, which livingStateKey's flattening let them do.
+ */
+function livingAccountKey(account) {
+  var a = String(account === null || account === undefined ? '' : account);
+  if (/^[a-z0-9-]+$/.test(a)) return livingStateKey(a);
+  var out = '';
+  for (var i = 0; i < a.length; i++) {
+    var ch = a.charAt(i);
+    if (/[a-z0-9-]/.test(ch)) out += ch;
+    else out += '_' + ('0000' + a.charCodeAt(i).toString(16)).slice(-4);
+  }
+  return 'state.' + (out || 'unknown');
+}
+
+/** A stored pacing record, or a fresh one. */
+function livingStateOf(value) {
+  var state = value && typeof value === 'object' ? value : { w: 0, sends: 0, reads: 0, cache: {} };
+  if (!state.cache || typeof state.cache !== 'object') state.cache = {};
+  return state;
+}
+
+/** How many times a write of the pacing record reads again after another call wrote it first. */
+var LIVING_WRITE_ATTEMPTS = 6;
+
+/** Read the pacing record again, with the version a write must name. */
+async function livingReload(ctx, open) {
+  var again = await ctx.memory.getVersioned(open.stateKey);
+  open.state = livingStateOf(again ? again.value : null);
+  open.version = again ? again.version : 0;
+}
+
+/**
+ * Move this call's counter and store the record on the version it was read at. A read then a write
+ * with no version let calls that arrived together each write their own count, so the ceiling was
+ * passed by as many calls as came at once; a call that loses here reads the record again and counts
+ * once more. Answers 'ok', 'limit' (the minute's ceiling is reached) or 'busy' (other calls won every
+ * attempt).
+ */
+async function livingSpend(ctx, open, field, limit) {
+  for (var attempt = 0; attempt < LIVING_WRITE_ATTEMPTS; attempt++) {
+    if (attempt > 0) await livingReload(ctx, open);
+    if (!livingCount(open.state, field, limit, open.now)) return 'limit';
+    var wrote = await ctx.memory.set(open.stateKey, open.state, { visibility: 'private', ifVersion: open.version });
+    if (wrote && wrote.ok) { open.version = wrote.version; return 'ok'; }
+  }
+  return 'busy';
+}
+
+/** Keep one read's answer in the record's cache, on the version it was read at. False when it was not kept. */
+async function livingKeep(ctx, open, cacheKey, entry) {
+  for (var attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await livingReload(ctx, open);
+    open.state.cache = livingPrune(open.state.cache, open.now);
+    open.state.cache[cacheKey] = entry;
+    var wrote = await ctx.memory.set(open.stateKey, open.state, { visibility: 'private', ifVersion: open.version });
+    if (wrote && wrote.ok) { open.version = wrote.version; return true; }
+  }
+  return false;
+}
+
+/** The refusal for a call the pacer did not let out. */
+function livingPaceRefusal(outcome, what, limit) {
+  if (outcome === 'busy') {
+    return livingRefuse('RATE_LIMITED',
+      'Too many calls from this account arrived at the same moment. Try again in a second.',
+      { limit: limit, per: 'minute', busy: true });
+  }
+  return livingRefuse('RATE_LIMITED',
+    'This account has ' + what + ' ' + limit + ' times in the last minute, which is the ceiling. The next one goes '
+    + 'when the minute turns.', { limit: limit, per: 'minute' });
 }
 
 /**
@@ -111,10 +194,9 @@ async function livingOpen(ctx, input, needScope) {
       + (hosts.length ? hosts.join(', ') : 'nothing') + '.');
   }
 
-  var stateKey = livingStateKey(account);
-  var state = await ctx.memory.get(stateKey);
-  if (!state || typeof state !== 'object') state = { w: 0, sends: 0, reads: 0, cache: {} };
-  if (!state.cache || typeof state.cache !== 'object') state.cache = {};
+  // Read with its version: every write of the record names it (livingSpend, livingKeep).
+  var stateKey = livingAccountKey(account);
+  var stored = await ctx.memory.getVersioned(stateKey);
 
   return {
     host: host,
@@ -122,7 +204,8 @@ async function livingOpen(ctx, input, needScope) {
     ownerGhii: ownerGhii,
     account: account,
     stateKey: stateKey,
-    state: state,
+    state: livingStateOf(stored ? stored.value : null),
+    version: stored ? stored.version : 0,
     now: Date.parse(ctx.now()),
   };
 }
