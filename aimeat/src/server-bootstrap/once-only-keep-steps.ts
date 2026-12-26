@@ -29,6 +29,8 @@
  *     (services/workspace/operations/decision-archive.ts; security review portion 72, F-b74534863d).
  *   2026-12-26 -- keepPlaceNameReadersOnce, after keepBoardReadersOnce: the callers from before the notebook AI
  *     calls asked organism:read (services/notebook/place-names-scope.ts; security review U4-4).
+ *   2026-12-26 -- closeLayoutRecordsOnce, last: the node's page layouts, and the texts of blocks that left the
+ *     front page, are no longer public memory records (services/surface-layout/close-records-once.ts; security review U9).
  *   2026-12-26 -- The two steps of the 4.0.0 gate words get scopeStepsBegan, as the third one does (security
  *     review portion 66, F-72d073e6fb).
  *   2026-12-26 -- closeVersionsOfNarrowedSkillsOnce, last: the older versions of a skill that was made
@@ -265,6 +267,7 @@ import { dropTemplatePolicyOnce } from '../services/workspace/operations/templat
 import { CLOSED_APP_MAPS_KEY, closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
 import { CLOSED_SKILL_VERSIONS_KEY, closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
 import { markDecisionRowsOnce } from '../services/workspace/operations/decision-archive.js';
+import { CLOSED_LAYOUT_RECORDS_KEY, closeLayoutRecordsOnce } from '../services/surface-layout/close-records-once.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -614,5 +617,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // Awaited, so no decision written while the node serves is taken for one from before.
   await markDecisionRowsOnce(storage, config)
     .catch(err => logger.error('Failed to record from when the approval gate writes its own decision keys; the next boot tries again', { error: String(err) }));
+  // The page layouts were stored as public records before 2026-12-26, and the text of a block that left
+  // the front page stayed public (services/surface-layout/close-records-once.ts). Awaited, so no memory
+  // read meets such a record first.
+  await closing.run({ key: CLOSED_LAYOUT_RECORDS_KEY, what: 'close the page layouts and the texts the front page does not show to the plain memory reads', run: () => closeLayoutRecordsOnce(storage, config) });
   await closing.settle();
 }

@@ -7,6 +7,8 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-26 — GET /v1/site/sync leaves out who changed a page layout and their message (security review
+ *     U9, F-843bbd433b).
  *   2026-12-23 — The config provenance is not handed to themesRouter: a settings write finds the registry of
  *     its own config (services/config/apply.ts; security review portion 50, C2).
  *   2026-12-22 — GET /v1/site/sync leaves out a system board post that flags have hidden (security review
@@ -51,7 +53,7 @@ import { SiteError, nodeSiteService, type SiteService } from '../services/site.j
 import { readTemplateOp, storeTemplateOp, removeTemplateOp, type TemplateOpRefusal } from '../services/site/template-ops.js';
 import { siteLayoutRouter } from './site-layout.js';
 import { themesRouter } from './themes.js';
-import { isReservedSurfaceKey } from '../services/surface-layout/keys.js';
+import { isReservedSurfaceKey, syncValueOf } from '../services/surface-layout/keys.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
@@ -388,7 +390,7 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
         const allMemory = await storage.listMemory('__site__', { prefix: 'portal/' });
         const memoryKeys = allMemory
             .filter(r => new Date(r.updatedAt) > sinceDate)
-            .map(r => ({ key: r.key, value: r.value, updated_at: r.updatedAt }));
+            .map(r => ({ key: r.key, value: syncValueOf(r.key, r.value), updated_at: r.updatedAt }));
 
         // System board posts
         const boards = await storage.listBoards({ visibility: 'system' });

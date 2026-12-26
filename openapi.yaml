@@ -2439,11 +2439,15 @@ components:
           type: object
           properties:
             updatedAt: { type: string, format: date-time }
-            updatedBy: { type: string }
+            updatedBy:
+              type: string
+              description: Who changed the layout. In the operator's answers only.
             source:
               type: string
               enum: [admin, import, mcp, default]
-            note: { type: string }
+            note:
+              type: string
+              description: The message left with the change. In the operator's answers only.
 
     SurfaceLayoutSubmission:
       type: object
@@ -76012,8 +76016,9 @@ paths:
         `source: "default"`. A stored layout that could not be read is repaired or replaced
         by the built-in one rather than failing, so this route always returns a page.
 
-        A hidden block is left out, with its heading and its passage. The operator who
-        reads this with their session gets the whole layout.
+        A hidden block is left out, with its heading and its passage, and so are
+        `meta.updatedBy` and `meta.note`. The operator who reads this with their session
+        gets the whole layout.
       tags: [Site]
       responses:
         '200':
@@ -76042,7 +76047,7 @@ paths:
       description: |
         The layout for one surface. A member surface needs a session: it is what this node
         shows its own people on their own home page. Hidden blocks, their headings and
-        their passages are in the operator's answer only.
+        their passages, `meta.updatedBy` and `meta.note` are in the operator's answer only.
       tags: [Site]
       security:
         - BearerAuth: []
@@ -76078,9 +76083,11 @@ paths:
         `ai_provenance_id` in the body, else the node's stamp when an agent writes it (a person
         writing says nothing and is not stamped). A portal passage is stored public, because the
         portal serves it without a session, so its record resolves for anyone; a member surface's
-        passage is stored for the owner. A block that does not parse is 400; a declaration the
-        writer may not make (provenance:write) is 403 SCOPE_DENIED, and one `ai_provenance_id` for
-        more than one passage is 422 PROVENANCE_ID_AMBIGUOUS, both before anything is stored.
+        passage is stored for the owner. A passage whose block is hidden or left the page is not
+        public until a shown block of the portal names it again. A block that does not parse
+        is 400; a declaration the writer may not make (provenance:write) is 403 SCOPE_DENIED,
+        and one `ai_provenance_id` for more than one passage is 422 PROVENANCE_ID_AMBIGUOUS,
+        both before anything is stored.
 
         Needs the node operator, in person or as an agent holding `site:layout-write` — a
         scope no wildcard grants, because this changes what everyone sees on arrival.
@@ -76128,8 +76135,8 @@ paths:
       summary: Go back to the built-in layout
       description: |
         Remove the stored layout so the surface renders the layout this node ships. The
-        operator's free-form passages are left where they are. Operator-only. Blocked in
-        load-balancer mode.
+        operator's free-form passages keep their words and their history; one that the front
+        page does not show any more is no longer public. Operator-only. Blocked in load-balancer mode.
       tags: [Site]
       security:
         - BearerAuth: []
@@ -109980,6 +109987,9 @@ paths:
         a turn the agent sent stays with its recipient. A new agent created
         later under the same name starts with none of them.
 
+        When the owner's welcome page is stored under the agent, the page moves to the account before
+        the delete, with its settings: it stays open, limited or switched off as it was.
+
         Two callers. An **owner session** may delete any of its own agents.
 
         An **agent** may delete another agent only when all three hold: same owner, it is the
@@ -110833,7 +110843,9 @@ paths:
         Stored under the owner's first agent when they have one, and under their GHII when they
         do not. An agent is NOT required: the introduction page is the portfolio's first version and is
         made before any agent exists, so the old `400 NO_AGENT` refusal is gone. Reads try every
-        identity, so a portfolio made before an agent stays visible after one arrives.
+        identity, so a portfolio made before an agent stays visible after one arrives. A new page
+        removes an earlier one stored under another identity of the owner. When the agent it is
+        stored under is deleted, the page moves to the owner's GHII with its settings.
       security:
         - BearerAuth: []
       requestBody:
@@ -113701,7 +113713,9 @@ paths:
       description: |
         Return portal content changed since `?since=` (ISO timestamp) for LB nodes to mirror: the
         site template and its language versions, portal memory keys, node KV, and system board
-        posts. No auth — portal content is public.
+        posts. No auth — portal content is public. A stored page layout (`portal/layout.*`) comes
+        without `meta.updatedBy` and `meta.note`: who changed it and the message they left are for
+        the operator, who reads them on `/v1/site/layout/{surface}` of this node.
       parameters:
         - name: since
           in: query

@@ -29,6 +29,8 @@
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — The welcome page the agent stored becomes the account's before the delete and stays as open
+ *     as it was (services/portfolio/one-page.ts; security review U9).
  *   2026-12-25 — The providers of the accounts the agent connected are asked to end its access, after the
  *     delete, and `provider_access_left` names those that did not (security review, decisions of portions
  *     53 and 54).
@@ -79,6 +81,7 @@ import { emitChange } from '../event-bus.js';
 import { noteAgentRemoved } from '../operator-services/agent-removed.js';
 import { requiredAgentRefusal } from '../operator-services/required.js';
 import { placeKeepsRemovedAgentContent } from '../workspace/place-held.js';
+import { keepPageOfRemovedAgent } from '../portfolio/one-page.js';
 import { announceTasksCancelled } from '../agent/v2-tasks-ops.js';
 import { logger } from '../../utils/logger.js';
 import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
@@ -199,6 +202,10 @@ export async function removeAgent(
     // The accounts it connected elsewhere: the requests that end their access are made while the credentials
     // are stored, and sent after the delete (services/connections/end-at-provider.ts).
     const accounts = await accountsToEnd({ storage, config: deps.config }, [agent.gaii]);
+
+    // The person's welcome page, when it is this agent's file: the account takes it over with its settings, so
+    // the page stays as it is and no earlier page comes back in its place (services/portfolio/one-page.ts).
+    await keepPageOfRemovedAgent({ storage, config: deps.config }, agent.gaii);
 
     const ended = { sessions: 0, mcp: 0, schedules: [] as ScheduleTurnedOff[], accessLeft: [] as AccessLeft[] };
     const done = (): AgentRemoveResult => ({

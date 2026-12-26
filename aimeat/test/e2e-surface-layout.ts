@@ -13,6 +13,9 @@
  *   pressing the delete cross beside a JSON blob they did not recognise.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=surface-layout
  * @version-history
+ *   v1.4.0 — 2026-12-26 — The sync feed, and the layout reads of a member and a visitor, say neither
+ *     who changed a layout nor their message; the plain memory read answers a stored layout as absent
+ *     (security review U9).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.1 — 2026-12-15 — Rule 2b: the stored home layout is read after the refused unknown block, portal
  *     block and wrong-type setting, and is as GOOD_HOME stored it.
@@ -387,6 +390,54 @@ await test('The passage is NOT in the unauthenticated /v1/site/sync feed', async
     const dumped = JSON.stringify(body.data.memory_keys ?? []);
     assert(!dumped.includes('Anna Virtanen'), 'a department passage must not be readable without a session');
     assert(!dumped.includes('site/free.'), 'the passage key is outside the mirrored prefix');
+});
+
+await test('The sync feed carries the layout without who changed it and without their message', async () => {
+    const { body } = await json('/v1/site/sync');
+    const layout = (body.data.memory_keys ?? []).find((k: any) => k.key === 'portal/layout.home');
+    assert(layout, 'the home layout is in the feed');
+    const value = typeof layout.value === 'string' ? JSON.parse(layout.value) : layout.value;
+    assert(value.blocks.some((b: any) => b.key === 'freeform.helpdesk'), `the blocks came: ${JSON.stringify(value.blocks)}`);
+    assert(value.meta.updatedAt && !('updatedBy' in value.meta) && !('note' in value.meta), `meta: ${JSON.stringify(value.meta)}`);
+    const own = await json('/v1/site/layout/home', op());
+    assert(own.body.data.layout.meta.note === 'Department home' && own.body.data.layout.meta.updatedBy, `the operator reads both here: ${JSON.stringify(own.body.data.layout.meta)}`);
+});
+
+await test('The layout reads tell a member and a visitor neither who changed it nor their message', async () => {
+    const asMember = await json('/v1/site/layout/home', member());
+    assert(asMember.status === 200, `status ${asMember.status}`);
+    const data = asMember.body.data;
+    assert(data.freeform['freeform.helpdesk']?.includes('Anna Virtanen'), 'the member still reads the passage');
+    assert(data.layout.meta.updatedAt && !('updatedBy' in data.layout.meta) && !('note' in data.layout.meta), `member: ${JSON.stringify(data.layout.meta)}`);
+
+    // The public front page: stored with a message, read by all three, and put back to the built-in one.
+    const built = (await json('/v1/site/layout/portal')).body.data.layout.blocks;
+    const put = await json('/v1/site/layout/portal', op({ method: 'PUT', body: JSON.stringify({ v: 1, blocks: built, meta: { note: 'Front page for the spring' } }) }));
+    assert(put.status === 200, `status ${put.status}: ${JSON.stringify(put.body.error)}`);
+    const seen = await Promise.all([{}, member(), op()].map(async o => (await json('/v1/site/layout/portal', o)).body.data.layout));
+    const back = await json('/v1/site/layout/portal', op({ method: 'DELETE' }));
+    assert(back.status === 200, `the built-in front page is back: ${back.status}`);
+    for (const [who, layout] of [['visitor', seen[0]], ['member', seen[1]]] as const) {
+        assert(!('updatedBy' in layout.meta) && !('note' in layout.meta), `${who}: ${JSON.stringify(layout.meta)}`);
+        assert(sameJson(layout.blocks, seen[2].blocks), `${who} reads the same blocks`);
+    }
+    assert(seen[2].meta.note === 'Front page for the spring' && seen[2].meta.updatedBy, `operator: ${JSON.stringify(seen[2].meta)}`);
+});
+
+await test('GET /v1/memory/__site__/:key answers a stored layout as a record that does not exist', async () => {
+    const read = (key: string, o: RequestInit = {}) => json(`/v1/memory/__site__/${encodeURIComponent(key)}`, o);
+    for (const [who, o] of [['visitor', {}], ['member', member()]] as const) {
+        const none = await read('portal/layout.no-such-page', o);
+        const layout = await read('portal/layout.home', o);
+        assert(layout.status === 404 && none.status === 404, `${who}: ${layout.status} beside ${none.status}`);
+        assert(layout.body.error?.code === none.body.error?.code, `${who}: ${layout.body.error?.code} beside ${none.body.error?.code}`);
+    }
+    // The operator reads the whole record among the portal records, and the member's page is as it was.
+    const keys = await json('/v1/site/memory-keys', op());
+    const kept = (keys.body.data?.keys ?? []).find((k: any) => k.key === 'portal/layout.home');
+    assert(kept && JSON.stringify(kept.value).includes('Department home'), `the operator reads it: ${keys.status}`);
+    const page = await json('/v1/site/layout/home', member());
+    assert(page.body.data.source === 'stored' && page.body.data.layout.blocks.some((b: any) => b.key === 'freeform.helpdesk'), 'the member page has the same blocks');
 });
 
 await test('A passage carrying a script tag → 422, named, and nothing stored', async () => {

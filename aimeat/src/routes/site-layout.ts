@@ -26,6 +26,8 @@
  * @structure siteLayoutRouter(config, storage)
  * @usage Mounted from siteRouter() so it inherits the site family's LB guard.
  * @version-history
+ *   v1.5.1 — 2026-12-26 — The layout reads give who changed the layout and their message to the
+ *     operator only (readFor, once resolveFor; security review U9).
  *   v1.5.0 — 2026-12-26 — The layout reads leave a hidden block, its heading and its passage out for
  *     everyone but the operator (resolveFor; security review portion 80).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
@@ -54,6 +56,7 @@ import { loadServedProvenanceMany, provenanceItemBlock } from '../services/ai/pr
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { blocksForSurface, defaultLayout, operatorLabelKey } from '../services/surface-layout/registry.js';
+import { withoutChanger } from '../services/surface-layout/keys.js';
 import type { SurfaceId } from '../services/surface-layout/types.js';
 import { SURFACE_LAYOUT_WRITE_SCOPE } from '../utils/scope-coverage.js';
 
@@ -136,26 +139,27 @@ export function siteLayoutRouter(config: AimeatConfig, storage: Storage, require
 
     /**
      * The surface as this caller may read it. A block the operator hid is on no page, so its heading
-     * and its passage go to the operator only; the page itself never drew it.
+     * and its passage go to the operator only; the page itself never drew it. Who changed the layout
+     * and the message they left go to the operator only as well: no page shows them.
      */
-    async function resolveFor(req: Parameters<RequestHandler>[0], surface: SurfaceId) {
+    async function readFor(req: Parameters<RequestHandler>[0], surface: SurfaceId) {
         const resolved = await svc.resolve(surface);
-        if (req.auth && await svc.callerIsOperator(req.auth)) return resolved;
-        return { ...resolved, layout: SurfaceLayoutService.withoutHidden(resolved.layout) };
+        if (req.auth && await svc.callerIsOperator(req.auth)) return readLayoutBody(resolved);
+        const body = await readLayoutBody({ ...resolved, layout: SurfaceLayoutService.withoutHidden(resolved.layout) });
+        return { ...body, layout: withoutChanger(body.layout) };
     }
 
     // GET /v1/site/layout/portal — public: the SPA reads this before anyone has signed in.
     router.get('/v1/site/layout/portal', async (req, res) => {
-        const resolved = await resolveFor(req, 'portal');
         // A visitor is not the audience for a repair note; the operator reads those in the admin tab.
-        res.json(success(config.nodeId, { ...await readLayoutBody(resolved), problems: [] }));
+        res.json(success(config.nodeId, { ...await readFor(req, 'portal'), problems: [] }));
     });
 
     // GET /v1/site/layout/:surface — a member surface, for a signed-in reader.
     router.get('/v1/site/layout/:surface', requireAuth(), async (req, res) => {
         const surface = surfaceOf(req, res);
         if (!surface) return;
-        res.json(success(config.nodeId, await readLayoutBody(await resolveFor(req, surface))));
+        res.json(success(config.nodeId, await readFor(req, surface)));
     });
 
     // PUT /v1/site/layout/:surface — store a layout. Refuses in full or writes in full.

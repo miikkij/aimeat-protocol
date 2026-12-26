@@ -12,6 +12,8 @@
  *   - doSync(config, storage, siteService): fetch origin /v1/site/sync?since=... and apply template/memory/KV/posts
  *
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A page layout is stored at visibility 'owner'; every other record stays public
+ *     (security review U9).
  *   v1.1.0 — 2026-11-12 — The template's language versions are synced: changed ones stored, and one
  *     the origin no longer has dropped (SiteService.applySyncedVersions).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
@@ -19,6 +21,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { SiteService } from './site.js';
+import { LAYOUT_KEY_PREFIX } from './surface-layout/keys.js';
 import { logger } from '../utils/logger.js';
 
 export interface SiteSyncState {
@@ -90,7 +93,8 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
             key: mem.key,
             ownerGaii: '__site__',
             value: mem.value,
-            visibility: 'public',
+            // A page layout is stored as this node's own layouts are (services/surface-layout/service.ts).
+            visibility: mem.key.startsWith(LAYOUT_KEY_PREFIX) ? 'owner' : 'public',
             tags: ['site'],
             ttlHours: null,
             version: 1,

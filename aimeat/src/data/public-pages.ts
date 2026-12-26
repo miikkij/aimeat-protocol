@@ -434,8 +434,9 @@ Each card shows a name, the AIMEAT identifier that name resolves to, and a link 
 page. Browse them at [{{BASE_URL}}/v1/members]({{BASE_URL}}/v1/members).
 
 A portfolio is published by its owner and by nobody else, so this list is the people who chose to
-appear on it, not everyone who holds an account here. Any account can have one — written by hand,
-or by the owner's own AI from what they have actually done on this node.
+appear on it, not everyone who holds an account here. It names a person only to those who may open
+their page: one that opens for signed-in people is listed when you are signed in. Any account can
+have one — written by hand, or by the owner's own AI from what they have actually done on this node.
 
 For a machine reading this: the list is \`GET {{BASE_URL}}/v1/portfolio/members\`, and one person's
 page is \`{{BASE_URL}}/v1/portfolio/<name>\`.

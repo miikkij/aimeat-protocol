@@ -9,10 +9,14 @@
  *   TWO PREFIXES, BECAUSE THEY ARE NOT THE SAME KIND OF THING. The layout goes under `portal/`,
  *   which the LB mirror already syncs and the import bundle already understands; it is a list of
  *   block names, and on the portal it describes a public page anyway. The free-form BODIES do not:
- *   GET /v1/site/sync has no auth and returns every `portal/*` key WITH its value, and site writes
- *   are visibility 'public', so a department's internal note on its members' home would have been
- *   world-readable. Those go under `site/` at visibility 'owner' and are read only through the
- *   routes here. The cost is that they do not mirror yet; that is a known trade and its own work.
+ *   GET /v1/site/sync has no auth and returns every `portal/*` key WITH its value, so a department's
+ *   internal note on its members' home would have been world-readable. Those go under `site/` at
+ *   visibility 'owner' and are read only through the routes here. The cost is that they do not mirror
+ *   yet; that is a known trade and its own work.
+ *
+ *   THE LAYOUT RECORD IS 'owner' TOO. It holds the hidden blocks, who changed it and their message, which
+ *   the layout reads give to the operator only; as a public record the plain memory read gave them to
+ *   anyone. The reads here and the sync feed take the record whatever its visibility is.
  *
  *   THE LAYOUT IS ONE VALUE, WRITTEN WHOLE. Never a key per block: the mirror never propagates a
  *   deletion (the origin ships an empty deleted_memory_keys on every sync), so a per-block key
@@ -27,6 +31,9 @@
  *   const svc = new SurfaceLayoutService(config, storage);
  *   const { layout, degraded } = await svc.resolve('home');
  * @version-history
+ *   v1.6.1 — 2026-12-26 — A layout is stored at visibility 'owner', by a save and by a restore (security
+ *     review U9; the older records: close-records-once.ts). A passage whose block left the front page, or
+ *     whose page was reverted, is no longer public (followPortalBlocks; condition u008 of portion 80).
  *   v1.6.0 — 2026-12-26 — A passage named by the node belongs to one surface (ownPassages): two surfaces
  *     with a block of the same key wrote and read one record. withoutHidden(): the layout as its readers
  *     get it; the record of a passage in no shown portal block is stored 'owner' (followPortalBlocks), on
@@ -61,7 +68,7 @@ import { defaultLayout } from './registry.js';
 import type { ResolvedLayout, SurfaceBlockInstance, SurfaceId, SurfaceLayout } from './types.js';
 import { SURFACE_IDS } from './types.js';
 import { MAX_FREEFORM_BYTES, SLUG_RE, parseLayout, refuseMarkup, validateLayout } from './validate.js';
-import { freeformKey, layoutKey } from './keys.js';
+import { FREEFORM_KEY_PREFIX, freeformKey, layoutKey } from './keys.js';
 import { operatorName, type OperatorCaller } from '../operator/principal.js';
 import { SURFACE_LAYOUT_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 
@@ -111,6 +118,9 @@ export interface LayoutSubmission {
     contentsMenu?: boolean;
     meta?: { note?: string };
 }
+
+/** The storage names of the passages that may have left the portal, or all that the node has. */
+type PassagesToCheck = readonly string[] | 'all';
 
 export class SurfaceLayoutService {
     constructor(
@@ -193,6 +203,16 @@ export class SurfaceLayoutService {
     /** The passages that a shown block names. Two blocks may name one passage, and one of them may be hidden. */
     private static shownRefs(layout: SurfaceLayout): Set<string> {
         return new Set(Object.values(SurfaceLayoutService.withoutHidden(layout).freeform ?? {}).map(e => e.ref));
+    }
+
+    /** The passages the page shows: those of its free-form blocks, and one that a portal.text block names, which reads the record itself. */
+    private static usedRefs(layout: SurfaceLayout): Set<string> {
+        const used = SurfaceLayoutService.shownRefs(layout);
+        for (const block of SurfaceLayoutService.withoutHidden(layout).blocks.flatMap(b => [b, ...(b.children ?? [])])) {
+            const key = block.id === 'portal.text' && typeof block.props?.key === 'string' ? block.props.key.trim() : '';
+            if (key.startsWith(FREEFORM_KEY_PREFIX)) used.add(key.slice(FREEFORM_KEY_PREFIX.length));
+        }
+        return used;
     }
 
     /** The words behind the free-form blocks in a layout, keyed by the block's own key. */
@@ -325,8 +345,9 @@ export class SurfaceLayoutService {
             const visibility = surface === 'portal' && shown.has(ref) ? 'public' : 'owner';
             await this.putMemory(freeformKey(ref), body, visibility, ['site', 'freeform'], await provenanceOf(blockKey, visibility));
         }
-        const replacedVersion = await this.putMemory(layoutKey(surface), JSON.stringify(layout), 'public', ['site', 'layout']);
-        await this.followPortalBlocks();
+        // 'owner', so the plain memory reads do not hand out what the layout reads leave out.
+        const replacedVersion = await this.putMemory(layoutKey(surface), JSON.stringify(layout), 'owner', ['site', 'layout']);
+        await this.followPortalBlocks(SurfaceLayoutService.passagesOf(surface));
         await this.log('layout_set', `Set the ${surface} layout (${layout.blocks.length} blocks)`, changedBy);
         emitChange('site');
         return { layout, degraded: false, problems: [], source: 'stored', replacedVersion };
@@ -342,18 +363,22 @@ export class SurfaceLayoutService {
         await this.refuseProvenance(1, provenance);
         // Public when the portal, which anyone reads without a session, shows this passage.
         const portal = await this.resolve('portal');
-        const visibility = portal.source === 'stored' && SurfaceLayoutService.shownRefs(portal.layout).has(slug) ? 'public' : 'owner';
+        const visibility = portal.source === 'stored' && SurfaceLayoutService.usedRefs(portal.layout).has(slug) ? 'public' : 'owner';
         await this.putMemory(freeformKey(slug), body, visibility, ['site', 'freeform'],
             await this.provenanceIdFor(body, provenance, visibility));
-        // The block may have been hidden or shown since the layout was read.
-        await this.followPortalBlocks();
+        // The block may have been hidden, shown or removed since the layout was read.
+        await this.followPortalBlocks([slug]);
         await this.log('layout_set', `Set the passage ${slug} (${Buffer.byteLength(body, 'utf-8')} bytes)`, changedBy);
         emitChange('site');
     }
 
-    /** Go back to the built-in layout for a surface. The free-form passages are left where they are. */
+    /**
+     * Go back to the built-in layout for a surface. The free-form passages keep their words and their
+     * history; one that the front page does not show any more is no longer public.
+     */
     async remove(surface: SurfaceId, changedBy: string): Promise<void> {
         await this.storage.deleteMemory(SITE_OWNER_GAII, layoutKey(surface));
+        await this.followPortalBlocks(SurfaceLayoutService.passagesOf(surface));
         await this.log('layout_delete', `Reverted the ${surface} surface to the built-in layout`, changedBy);
         emitChange('site');
     }
@@ -389,8 +414,8 @@ export class SurfaceLayoutService {
             surface,
             this.config,
         );
-        await this.putMemory(layoutKey(surface), JSON.stringify(candidate), 'public', ['site', 'layout']);
-        await this.followPortalBlocks();
+        await this.putMemory(layoutKey(surface), JSON.stringify(candidate), 'owner', ['site', 'layout']);
+        await this.followPortalBlocks(SurfaceLayoutService.passagesOf(surface));
         await this.log('layout_restore', `Restored the ${surface} layout to version ${version}`, changedBy);
         emitChange('site');
         return { layout: candidate, degraded: false, problems: [], source: 'stored' };
@@ -399,20 +424,48 @@ export class SurfaceLayoutService {
     // ── Internal ──
 
     /**
-     * The record of every passage the stored portal names is public while a shown block has it, and
-     * 'owner' otherwise. Called after each write that may change either, and it reads the portal again,
-     * so of two writes at the same moment the last one leaves it right. Only the visibility changes:
-     * words that somebody saves meanwhile stay.
+     * A passage's record is public while a shown block of the portal names it, and 'owner' otherwise: the
+     * portal is read without a session, and a member page gets its words from this service whatever the
+     * visibility is. `check` holds the passages to look at beside those the stored portal names. Called
+     * after each write that may change this and once at start (close-records-once.ts). When the portal was
+     * saved meanwhile it goes again, so of two writes at the same moment the last one leaves it right.
+     * Only the visibility changes: words that somebody saves meanwhile stay.
      */
-    private async followPortalBlocks(): Promise<void> {
-        const { layout, source } = await this.resolve('portal');
-        if (source !== 'stored') return;
-        const shown = SurfaceLayoutService.shownRefs(layout);
-        for (const ref of new Set(Object.values(layout.freeform ?? {}).map(e => e.ref))) {
-            const visibility = shown.has(ref) ? 'public' : 'owner';
-            await updateMemoryRecord(this.storage, SITE_OWNER_GAII, freeformKey(ref),
-                kept => (!kept || kept.visibility === visibility ? UNCHANGED : { visibility }));
+    async followPortalBlocks(check: PassagesToCheck = 'all'): Promise<void> {
+        for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+            const portal = await this.portalStamp();
+            await this.settlePassages(check);
+            if (await this.portalStamp() === portal) return;
         }
+    }
+
+    /**
+     * What a write of this page may take off the portal. A save of a member page looks at none of the
+     * rest: the portal may be storing a new passage at the same moment, before the layout that names it.
+     */
+    private static passagesOf(surface: SurfaceId): PassagesToCheck {
+        return surface === 'portal' ? 'all' : [];
+    }
+
+    /** Which record of the portal is stored now; another text when it was saved or reverted. */
+    private async portalStamp(): Promise<string> {
+        const row = await this.storage.getMemoryMeta(SITE_OWNER_GAII, layoutKey('portal'));
+        return row ? `${row.version}@${row.updatedAt}` : 'none';
+    }
+
+    private async settlePassages(check: PassagesToCheck): Promise<void> {
+        const settle = (ref: string, visibility: 'public' | 'owner') => updateMemoryRecord(this.storage, SITE_OWNER_GAII, freeformKey(ref),
+            kept => (!kept || kept.visibility === visibility ? UNCHANGED : { visibility }));
+        const portal = await this.resolve('portal');
+        // A stored portal that cannot be read does not say which passages it shows.
+        if (portal.source === 'default' && portal.degraded) return;
+        const shown = SurfaceLayoutService.usedRefs(portal.layout);
+        const refs = new Set([...shown, ...Object.values(portal.layout.freeform ?? {}).map(e => e.ref)]);
+        const rest = check !== 'all' ? check
+            : (await this.storage.listMemoryMeta(SITE_OWNER_GAII, { prefix: FREEFORM_KEY_PREFIX }))
+                .filter(r => r.visibility === 'public').map(r => r.key.slice(FREEFORM_KEY_PREFIX.length));
+        for (const ref of rest) refs.add(ref);
+        for (const ref of refs) await settle(ref, shown.has(ref) ? 'public' : 'owner');
     }
 
     /**

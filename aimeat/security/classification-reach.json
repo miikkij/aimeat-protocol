@@ -4778,13 +4778,20 @@
       },
       "why": "Reviewed 2026-12-25, the node's own read: the daily sweep of the records that say which holder each served app address had last (a hash and two times, under the system identity __origin_holders__), to remove those nobody visited in 400 days. No content of an account."
     },
+    "src/services/surface-layout/close-records-once.ts": {
+      "reads": {
+        "listMemoryMeta": 1
+      },
+      "why": "Written 2026-12-26 (security review U9), the node's own read: the once-only step that finds the node's own page layout records that are still public. Rows without values; it shows nothing."
+    },
     "src/services/surface-layout/service.ts": {
       "reads": {
         "getMemory": 3,
         "listDeletedMemory": 2,
-        "listMemoryHistory": 1
+        "listMemoryHistory": 1,
+        "listMemoryMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 review), the node's own read: the node's layout records and their earlier versions. 2026-12-25: a layout write reads the node's own bin for the version number of a removed layout of the same page, so the history's numbers go on; no value is used or shown. 2026-12-26: a new text on a page reads the names in the same bin, so it does not take the name of a removed one; only the keys are used."
+      "why": "Reviewed 2026-09-29 (TARGET-082 review), the node's own read: the node's layout records and their earlier versions. 2026-12-26: the names and levels of the node's own passages (listMemoryMeta, no value), to close those the front page does not show; nothing is shown. 2026-12-25: a layout write reads the node's own bin for the version number of a removed layout of the same page, so the history's numbers go on; no value is used or shown. 2026-12-26: a new text on a page reads the names in the same bin, so it does not take the name of a removed one; only the keys are used."
     },
     "src/services/task/outcome.ts": {
       "reads": {

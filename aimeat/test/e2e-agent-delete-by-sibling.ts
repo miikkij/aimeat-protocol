@@ -14,6 +14,7 @@
  *   whole fleet. The pair is the narrow thing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-delete-by-sibling
  * @version-history
+ *   2026-12-26 — The welcome page an agent published stays open under the account (security review U9).
  *   2026-12-22 — A new agent of a removed one's name has neither the agent it proposed nor its goal
  *     (security review portion 31).
  *   2026-12-15 — Rule 2b: the owner's agent list is read after the owner's delete.
@@ -268,6 +269,32 @@ async function run() {
         assert(named.status === 200, `name a new coordinator: ${named.status} ${JSON.stringify(named.body?.error)}`);
         const after = await read();
         assert(after.coordinator === 'concierge' && after.title === 'The week', `the goal: ${JSON.stringify({ c: after.coordinator, t: after.title })}`);
+    });
+
+    await test('the welcome page an agent published stays open under the account when the agent is removed', async () => {
+        const p = await setupOwner('p');
+        const own = { Authorization: `Bearer ${p.ownerToken}` };
+        const page = (word: string) => `<!doctype html><html><head><title>P</title></head><body><h1>${word}</h1></body></html>`;
+        const publish = (token: string, word: string) => json('/v1/portfolio/upload', {
+            method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ html: page(word) }),
+        });
+        const visitor = () => json(`/v1/portfolio/data/${p.owner}`);
+        const first = await publish(p.ownerToken, 'before the agent');
+        assert(first.status === 200, `the owner's page: ${first.status} ${JSON.stringify(first.body?.error)}`);
+        const on = await json('/v1/portfolio/config', { method: 'PUT', headers: own, body: JSON.stringify({ enabled: true }) });
+        assert(on.status === 200, `switch the page on: ${on.status}`);
+        const agent = await ownerRegisters(p.owner, p.ownerToken, 'writer', ['memory:read', 'memory:write', 'storage:write', 'publish:public']);
+        const up = await publish(agent.token, 'the present page');
+        assert(up.status === 200, `the agent's page: ${up.status} ${JSON.stringify(up.body?.error)}`);
+        const gone = await json('/v1/agents/writer', { method: 'DELETE', headers: own });
+        assert(gone.status === 200, `remove the agent: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+        const seen = await visitor();
+        assert(seen.status === 200 && seen.body.data.portfolio_html?.includes('the present page'), `after the removal: ${seen.status} ${JSON.stringify(seen.body?.data?.portfolio_html ?? seen.body?.error)}`);
+        // The switch is the account's now: off is off for everybody.
+        const off = await json('/v1/portfolio/config', { method: 'PUT', headers: own, body: JSON.stringify({ enabled: false }) });
+        assert(off.status === 200, `switch the page off: ${off.status}`);
+        assert((await visitor()).status === 404, 'the page is off');
+        await json(`/v1/owners/${encodeURIComponent(p.owner)}`, { method: 'DELETE', headers: own });
     });
 
     console.log('\nCleanup');

@@ -10,6 +10,7 @@
  * @structure writePortfolioHtml
  * @usage const stored = await writePortfolioHtml({ storage, config }, target, data, { principal, pipeline }); if (!stored.ok) refuse;
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A new page removes the account's earlier ones (one-page.ts; security review U9).
  *   v1.1.0 — 2026-12-26 — The page takes room of the account's file quota (security review U9).
  *   v1.0.0 — 2026-11-13 — Moved out of routes/portfolio.ts unchanged (structure programme unit 2).
  */
@@ -20,6 +21,8 @@ import { staysInDatabase } from '../app-space/file-write.js';
 import { checkStorageQuota } from '../quota.js';
 import { fileRoom, writeInRoom } from '../quota/room.js';
 import { PORTFOLIO_HTML_KEY } from './config.js';
+import { dropEarlierPages } from './one-page.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Store one owner's welcome page, replacing whatever was there.
@@ -75,6 +78,9 @@ export async function writePortfolioHtml(
     return storage.createStorageFile(page);
   }, () => staysInDatabase(storage, page));
   if (!landed.ok) return landed;
+  // The new page is stored and served. An earlier one that could not be removed is served by nobody, and
+  // the next publish or the agent's removal takes it away.
+  await dropEarlierPages(deps, target).catch(err => logger.warn('portfolio: an earlier page was not removed', { target, error: String(err) }));
   await storeHeldProvenance(storage, held);
   return { ok: true };
 }
