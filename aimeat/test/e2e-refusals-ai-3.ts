@@ -13,6 +13,8 @@
  *   a refused write shows the stored state as it was.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-ai-3
  * @version-history
+ *   2026-12-26 — The listing's status is read as its publisher: one that waits for the review is closed to
+ *     anybody else since security review portion 63, and a refused write is still followed by a read.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — The theme's style is compared as values: PostgreSQL's JSONB stores the keys in its own
  *     order, so the same style differed as text and the suite was red on that backend (nightly 2026-12-16).
@@ -35,7 +37,8 @@ let B: RegisteredOwner;          // an owner who is not the operator
 let quiet: McpAgent;             // B's agent without social:write
 let social: McpAgent;            // B's agent holding social:write
 
-const listingStatus = async (id: string): Promise<string> => (await json(`/v1/templates/${id}`)).body?.data?.listing?.status;
+/** As B, the publisher: a listing that is not listed is open to its publisher and the operator only. */
+const listingStatus = async (id: string): Promise<string> => (await json(`/v1/templates/${id}`, { headers: auth(B.token) })).body?.data?.listing?.status;
 const themeOf = async (id: string): Promise<any> => (await json(`/v1/themes/${id}`)).body?.data;
 
 /** B publishes a package and proposes it to the gallery: a listing waiting for the operator's review. */
