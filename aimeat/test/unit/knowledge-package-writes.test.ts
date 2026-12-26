@@ -157,7 +157,18 @@ describe('knowledge package writes and reads (secaudit2026nov26)', () => {
   });
 
   describe('F2: overrides.organism_share', () => {
-    it('is refused 403 NOT_MEMBER for an organism the caller is not in, before anything is written', async () => {
+    it('answers a private organism the caller is not in as a missing one, before anything is written', async () => {
+      const out = await call('POST', '/v1/knowledge/import', 'agent', { package: pkg(), overrides: { organism_share: ORG } });
+      const missing = await call('POST', '/v1/knowledge/import', 'agent', { package: pkg(), overrides: { organism_share: 'no-such-org' } });
+      expect(out.status).toBe(404);
+      expect(out.body.error.code).toBe(missing.body.error.code);
+      expect(out.body.error.message.replace(ORG, 'x')).toBe(missing.body.error.message.replace('no-such-org', 'x'));
+      expect(await keysOf(AGENT)).toEqual([]);
+      expect((await storage.listConsents(AGENT)).length).toBe(0);
+    });
+
+    it('is refused 403 NOT_MEMBER for a public organism the caller is not in, before anything is written', async () => {
+      await storage.updateOrganism(ORG, { visibility: 'public' });
       const out = await call('POST', '/v1/knowledge/import', 'agent', { package: pkg(), overrides: { organism_share: ORG } });
       expect(out.status).toBe(403);
       expect(out.body.error.code).toBe('NOT_MEMBER');

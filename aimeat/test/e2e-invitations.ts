@@ -572,6 +572,8 @@ await test('C6b. Mint with a username that is already registered → 409 NAME_TA
     assert(r.status === 409 && r.body?.error?.code === 'NAME_TAKEN', `taken username: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const lg = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: A.name, password: 'InvPass1234' }) });
     assert(lg.status === 200, `the existing account's own password stopped working: ${lg.status}`);
+    const own = await json(`/v1/organisms/${orgId}`, { headers: auth(lg.body.data.token) });
+    assert(own.status === 200, `the new session does not read its own organism: ${own.status}`);
 });
 
 await test('C7. A non-member cannot mint a key (404, as for a missing organism)', async () => {

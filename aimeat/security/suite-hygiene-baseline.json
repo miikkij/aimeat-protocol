@@ -853,11 +853,11 @@
    "eitherStatus": 3
   },
   "test/e2e-federated-session.ts": {
-   "lines": 973
+   "lines": 972
   },
   "test/e2e-federation-contact-link.ts": {
    "eitherStatus": 1,
-   "lines": 810
+   "lines": 808
   },
   "test/e2e-federation-home-move.ts": {
    "eitherStatus": 4
@@ -873,7 +873,7 @@
   },
   "test/e2e-federation.ts": {
    "eitherStatus": 5,
-   "lines": 1282
+   "lines": 1278
   },
   "test/e2e-file-store-direct.ts": {
    "eitherStatus": 4
@@ -1457,7 +1457,7 @@
    "eitherStatus": 2
   },
   "test/e2e-upsert.ts": {
-   "eitherStatus": 2
+   "eitherStatus": 1
   },
   "test/e2e-usage-watch.ts": {
    "eitherStatus": 1

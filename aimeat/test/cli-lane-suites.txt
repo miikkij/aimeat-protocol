@@ -6,6 +6,7 @@ e2e-access-token-presets
 e2e-admin-acts-recorded
 e2e-agent-field-adds
 e2e-agent-policy
+e2e-agent-presence-choice
 e2e-agent-scope-add
 e2e-ai-act-status
 e2e-ai-tools-inventory
@@ -86,6 +87,7 @@ e2e-calibrator-mcp
 e2e-classification-clearance
 e2e-consent-read-as-owner
 e2e-contacts-invite-accept
+e2e-cortex-parts-visibility
 e2e-csm
 e2e-data-share
 e2e-datapackage-trusted-reads
@@ -207,11 +209,13 @@ e2e-html-pages
 e2e-iam-parties
 e2e-incident-operator-trail
 e2e-input-validation
+e2e-install-limits
 e2e-invitation-rights
 e2e-invite-email-preview
 e2e-key-reencrypt
 e2e-knowledge-create-mcp
 e2e-knowledge-link-owner
+e2e-knowledge-package-rules
 e2e-kyc
 e2e-learned-rules
 e2e-living-author-mcp
@@ -307,6 +311,7 @@ e2e-schedule-ai-input-reach
 e2e-schedule-edit-checks
 e2e-schedule-sibling-instruction
 e2e-scheduled-ext-files
+e2e-schema-lock-list
 e2e-schema-lock-own-account
 e2e-schema-pattern-safety
 e2e-search-visibility

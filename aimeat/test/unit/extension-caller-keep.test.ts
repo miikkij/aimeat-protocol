@@ -98,7 +98,7 @@ describe.each(names)('the callers of an extension that reads files or publishes 
       entitlementId: '', runId: '', meta: surface === 'http' ? { target: what } : {}, ...over,
     }]);
   }
-  const agentScopes = async (name: string) => (await storage.getAgent(gaii(name)))!.defaultScopes;
+  const agentScopes = async (name: string) => (await storage.getAgent(gaii(name)))!.defaultScopes!;
 
   beforeAll(async () => {
     setThisNodeId(null);

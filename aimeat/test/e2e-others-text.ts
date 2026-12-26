@@ -20,7 +20,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { buildMcpServer } from '../src/cli/connect/mcp/server.js';
 import { buildRegistry } from '../src/cli/connect/agent-registry.js';
 import type { LoadedAgent } from '../src/cli/connect/config.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, mcpRpc, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { nodeMcpOnly } from './helpers/surface.js';
@@ -47,7 +48,7 @@ function reading(name: string, result: any): Read {
     let data: any = joined;
     if (/^\s*[[{]/.test(joined)) {
         data = JSON.parse(blocks[0].text!);
-        assert(JSON.stringify(JSON.parse(joined)) === JSON.stringify(data), `${name}: the first block and the joined text parse the same`);
+        assert(sameJson(JSON.parse(joined), data), `${name}: the first block and the joined text parse the same`);
     }
     return { marked: at !== -1, blocks, data, structured: result.structuredContent, isError: result.isError === true };
 }
@@ -127,6 +128,12 @@ await test('a public record is marked when a stranger wrote it, and not when her
     assert(theirs.marked && JSON.stringify(theirs.data).includes(HOSTILE), 'bob\'s record is marked');
     const ours = await read(ai, 'aimeat_memory_read_public', { gaii: writer.gaii, key: `open.${stamp}` });
     assert(!ours.marked && JSON.stringify(ours.data).includes(HOSTILE), 'her own agent\'s record is not');
+    // A record bob keeps private stays his: the answer has none of its words.
+    const kept = await post('/v1/memory', bob.token, { key: `kept.${stamp}`, value: HOSTILE, visibility: 'private' });
+    assert(kept.status === 201, `bob keeps one: ${kept.status}`);
+    const path = `/v1/memory/${encodeURIComponent(bob.ghii)}/${encodeURIComponent(`kept.${stamp}`)}`;
+    expectHiddenFromOther(await json(path, { headers: auth(reader.token) }), 'alice\'s agent at bob\'s private record');
+    assert((await json(path, { headers: auth(bob.token) })).status === 200, 'bob reads it at the same address');
 });
 
 await test('a direct message from a stranger is marked in the thread', async () => {

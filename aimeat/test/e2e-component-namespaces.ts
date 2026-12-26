@@ -127,6 +127,8 @@ await test('a name the owner freed never goes to another account: the next insta
     await json(`/v1/extensions/${SHORT}/activate`, as(alice.token, { method: 'POST' }));
     const back = await call(carol.token, SHORT);
     assert(back.status === 200 && said(back).includes('"alice"'), `the bare address is alice's again: ${back.status} ${short(back.body)}`);
+    const detail = await json(`/v1/extensions/${SHORT}`);
+    assert(detail.body.data?.extension?.full_name === `${alice.name}/${SHORT}`, `and so is its detail: ${detail.status} ${short(detail.body)}`);
 });
 
 await test('a name one account holds in its namespace answers to the bare name, and goes on doing so when a second account installs it', async () => {

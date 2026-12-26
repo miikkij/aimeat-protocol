@@ -18,7 +18,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-time-limit
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { BASE, test, assert, expectRefusal, json, finish } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -28,8 +28,7 @@ console.log('\n=== Extension time limit E2E ===\n');
 // A far side that answers after the action's limit has passed.
 const far = http.createServer((_req, res) => { setTimeout(() => { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('late'); }, 700); });
 
-async function signedInOwner(label: string): Promise<{ Authorization: string }> {
-    const username = `exlim${label}${Date.now()}`;
+async function signedInOwner(label: string, username = `exlim${label}${Date.now()}`): Promise<{ Authorization: string }> {
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username, display_name: 'Ext Limit', password: 'ExtLimit12345' }) });
     assert(reg.status === 201, `ghii ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
     return { Authorization: `Bearer ${(await ownerSignIn(BASE, username, 'ExtLimit12345')).body.data.token as string}` };
@@ -40,7 +39,8 @@ async function run() {
     const farUrl = `http://127.0.0.1:${(far.address() as AddressInfo).port}/`;
     // The first account on a fresh node becomes its operator, so neither party of the refusal below is it.
     await signedInOwner('seed');
-    const headers = await signedInOwner('a');
+    const installer = `exlima${Date.now()}`;
+    const headers = await signedInOwner('a', installer);
     const other = await signedInOwner('b');
     const name = `time-limit-${Date.now()}`;
     const call = (action: string, input: Record<string, unknown> = {}) =>
@@ -100,6 +100,8 @@ async function run() {
         const take = await json(`/v1/extensions/${name}`, { method: 'PUT', headers: other, body: extension(5000) });
         // The other owner gets an extension of their own under their account's name.
         assert(take.status === 201 && String(take.body.data.extension.full_name).endsWith(`/${name}`), `the other owner's PUT: ${take.status}`);
+        const exact = await json(`/v1/extensions/${encodeURIComponent(`${installer}/${name}`)}`, { method: 'PUT', headers: other, body: extension(5000) });
+        expectRefusal(exact, 403);
         const kept = await json(`/v1/extensions/${name}`, { headers });
         assert(kept.body.data.extension.limits.timeoutMs === 1000, `the limit reads ${JSON.stringify(kept.body.data.extension.limits)}`);
     });

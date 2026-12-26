@@ -63,7 +63,7 @@ await test('Setup: the operator, alice with an organism that carol is in, and bo
   assert(made.status === 201, `the organism: ${show(made)}`);
   org = made.body.data.organism?.id ?? made.body.data.id;
   const joined = await json(`/v1/organisms/${org}/join`, { method: 'POST', headers: auth(carol.token), body: '{}' });
-  assert(joined.status === 200 || joined.status === 201, `carol joins: ${show(joined)}`);
+  assert(joined.status === 201, `carol joins: ${show(joined)}`);
 
   orgKey = `organism.${org}.shared.sll`;
   for (const [who, key] of [[op, NODE_KEY], [alice, ALICE_KEY], [bob, BOB_KEY], [alice, orgKey]] as const) {
@@ -102,6 +102,9 @@ await test('bob and his agent see no lock, name or organism of alice\'s', async 
     assert(!JSON.stringify(rows).includes(org), `${who} sees the id of alice's organism`);
     assert(rows.every(r => !r.locked_by.includes(alice.name) || r.key === publicCsm), `${who} sees a lock alice holds: ${JSON.stringify(rows.filter(r => r.locked_by.includes(alice.name)))}`);
   }
+  const his = await lock(bob.token, orgKey);
+  expectRefusal(his, 403);
+  assert((await keysFor(alice.token)).includes(orgKey), 'the organism\'s lock is there after bob\'s attempt');
 });
 
 console.log('\nThe designed use');

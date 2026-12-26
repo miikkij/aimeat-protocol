@@ -99,6 +99,11 @@ await test('0 refuses every new cortex, and alice updates one she has', async ()
   for (const [who, n] of [[alice, name('a', 4)], [bob, name('b', 1)], [op, name('o', 1)]] as const) expectRefusal(await install(who, n), 413, 'QUOTA_EXCEEDED');
   const updated = await put(alice, name('a', 1), '1.0.1');
   assert(updated.status === 200, `alice's update: ${show(updated)}`);
+  expectRefusal(await json(`/v1/cortex/${encodeURIComponent(`${alice.name}/${name('a', 1)}`)}`, {
+    method: 'PUT', headers: auth(bob.token), body: JSON.stringify({ manifest: manifest(name('a', 1), '9.9.9') }), retry429: false,
+  }), 403);
+  const kept = await json(`/v1/cortex/${name('a', 1)}`, { headers: auth(alice.token) });
+  assert(kept.body.data?.version === '1.0.1', `alice's version after bob's attempt: ${show(kept)}`);
 });
 
 console.log('\nOne account cannot fill the node');
@@ -129,7 +134,10 @@ await test('the limit becomes two: alice updates and activates the three she has
   expectRefusal(await put(alice, name('a', 4), '1.0.0'), 429, 'CORTEX_LIMIT');
   const bot = await makeAgent(BASE, alice, ['cortex:write', 'memory:read', 'memory:write']);
   const viaTool = await callTool(await openSession(BASE, bot.token), 'aimeat_cortex_install', { manifest: manifest(name('a', 4)) });
-  assert(JSON.stringify(viaTool).includes('Maximum 2 cortex extensions per owner'), `the tool: ${JSON.stringify(viaTool).slice(0, 300)}`);
+  assert(viaTool.isError && JSON.stringify(viaTool).includes('Maximum 2 cortex extensions per owner'), `the tool: ${JSON.stringify(viaTool).slice(0, 300)}`);
+  const list = await json('/v1/cortex', { headers: auth(alice.token) });
+  const hers = (list.body.data.extensions as Array<{ name: string }>).filter(x => x.name.startsWith('ilima') && x.name.endsWith(stamp)).length;
+  assert(hers === 3, `alice still has three, and the list shows ${hers}`);
   const gone = await json(`/v1/cortex/${name('a', 4)}`, { headers: auth(alice.token) });
   assert(gone.status === 404, `the refused one was stored: ${show(gone)}`);
 });
@@ -237,6 +245,8 @@ await test('a number the operator sets is the limit as it is; back at -1 there i
   await setSetting('extensions.max_installed', -1);
   const now = await installExt(carol, name('xc', 1));
   assert(now.status === 201, `carol, once the number is -1: ${show(now)}`);
+  const hers = await json(`/v1/extensions/${name('xc', 1)}`, { headers: auth(carol.token) });
+  assert(hers.status === 200 && hers.body.data?.extension?.name === name('xc', 1), `carol reads it: ${show(hers)}`);
   await setSetting('extensions.max_per_owner', 100);
 });
 

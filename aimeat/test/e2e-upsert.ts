@@ -437,6 +437,8 @@ await test('PUT extension v2 — endpoint never 404s, new code live, ext memory 
   assert(call.status === 200, `v2 call status ${call.status}: ${JSON.stringify(call.body)}`);
   assert(call.body.data.marker === 'v2', `new code live: ${JSON.stringify(call.body)}`);
   assert(call.body.data.persist === 'kept', `ext memory preserved: ${JSON.stringify(call.body)}`);
+  const detail = await json(`/v1/extensions/${EXT}`);
+  assert(detail.body.data.extension.version === '1.0.1', `the version reads ${detail.body.data.extension.version}`);
 });
 
 await test('PUT extension again with identical v2 → 200 no-op (action: unchanged)', async () => {
@@ -447,6 +449,8 @@ await test('PUT extension again with identical v2 → 200 no-op (action: unchang
   });
   assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.data.action === 'unchanged', `action: ${body.data.action}`);
+  const detail = await json(`/v1/extensions/${EXT}`);
+  assert(detail.body.data.extension.version === '1.0.1', `the version reads ${detail.body.data.extension.version}`);
 });
 
 await test('PUT a never-seen extension name → 201 created (create-via-PUT)', async () => {
@@ -499,6 +503,8 @@ await test('another owner cannot PUT over this cortex, or this extension', async
   // The stranger gets an extension of their own under their account's name, and the owner's stays.
   assert(putExt.status === 201 && putExt.body.data.extension.full_name === `${strangerName}/${EXT}`,
     `the stranger's PUT to a name another owner holds: ${putExt.status} ${JSON.stringify(putExt.body).slice(0, 200)}`);
+  const theirs = await json(`/v1/extensions/${encodeURIComponent(`${strangerName}/${EXT}`)}`, { headers: strangerHdr });
+  assert(theirs.body.data?.extension?.full_name === `${strangerName}/${EXT}`, `the stranger's own reads back: ${theirs.status}`);
   const still = await json(`/v1/ext/${EXT}/echo`, { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: '{}' });
   assert(still.status === 200 && still.body.data.marker === 'v2', `the refused replacement changed the owner's code: ${JSON.stringify(still.body).slice(0, 200)}`);
 

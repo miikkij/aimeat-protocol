@@ -21,7 +21,7 @@
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
 const EXT = `ownercfg-${stamp}`;
@@ -121,6 +121,8 @@ await test('an update to 2.0.0 keeps the value the owner set, follows the manife
   // LIMIT was never set by the owner, so the author's new default reaches this install.
   assert(seen.limit === 9, `a value nobody set must follow the new manifest: ${JSON.stringify(seen)}`);
   assert(seen.old === null && seen.added === 'n', `the new manifest's fields: ${JSON.stringify(seen)}`);
+  const read = await json(`/v1/extensions/${EXT}`, { headers: ownerAuth() });
+  assert(read.body.data?.extension?.version === '2.0.0', `the version reads ${JSON.stringify(read.body.data?.extension?.version)}`);
 });
 
 await test('the same manifest again is unchanged, and the owner\'s value is still there', async () => {
@@ -140,6 +142,11 @@ await test('FAILURE: a second owner cannot set the config or update the extensio
   const put = await json(`/v1/extensions/${EXT}`, { method: 'PUT', headers: strangerAuth(), body: JSON.stringify({ manifest: V2, scripts }) });
   // The second owner gets an extension of their own under their account's name.
   assert(put.status === 201 && String(put.body.data.extension.full_name).endsWith(`/${EXT}`), `a second owner's update: ${put.status}`);
+  // By its exact address the owner's extension refuses them.
+  const exact = await json(`/v1/extensions/${encodeURIComponent(`cfgowner${stamp}/${EXT}`)}`, { method: 'PUT', headers: strangerAuth(), body: JSON.stringify({ manifest: V1, scripts }) });
+  expectRefusal(exact, 403);
+  const kept = await json(`/v1/extensions/${EXT}`, { headers: ownerAuth() });
+  assert(kept.body.data?.extension?.version === '2.0.0', `the owner's version after it: ${JSON.stringify(kept.body.data?.extension?.version)}`);
   const seen = await seenByRun();
   assert(seen.greeting === 'Moi', `a refused write changed the value: ${JSON.stringify(seen)}`);
 });

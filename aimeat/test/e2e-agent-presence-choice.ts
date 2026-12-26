@@ -17,7 +17,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial.
  */
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 
@@ -141,6 +141,10 @@ await test('nobody: no other account sees the agent\'s state or time on any surf
         const seen = await presenceOf(target, bob.token);
         assert(seen.status === 'unknown' && seen.since === null, `bob asks for ${target}: ${JSON.stringify(seen)}`);
     }
+    // What she chose is hers to read.
+    const choice = `/v1/memory/${encodeURIComponent(alice.ghii)}/presence.config`;
+    assert((await json(choice, as(alice.token))).status === 200, 'alice reads her choice');
+    expectHiddenFromOther(await json(choice, as(bob.token)), 'bob at alice\'s choice');
     await ownSideSeesAll();
 });
 

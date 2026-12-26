@@ -171,7 +171,14 @@ async function part(mode: Mode): Promise<void> {
             assert(!JSON.stringify(got).includes(other.name), `the answer names ${other.name}`);
             const lib = await installLib(who, OLDLIB);
             assert(!JSON.stringify(lib).includes(other.name), `the library's answer names ${other.name}`);
+            const reads = await send(who, 'GET', `/v1/extensions/${q(`${who.name}/${OLD}`)}`);
+            assert(reads.body.data?.extension?.full_name === `${who.name}/${OLD}`, `${who.name} reads their own: ${reads.status}`);
         }
+        // By its exact address one account's extension refuses the other.
+        const exact = await send(bea, 'PUT', `/v1/extensions/${q(`${ann.name}/${OLD}`)}`, { manifest: extManifest(OLD, '9.9.9'), scripts: extScripts('bea') });
+        expectRefusal(exact, 403);
+        const kept = await send(ann, 'GET', `/v1/extensions/${q(`${ann.name}/${OLD}`)}`);
+        assert(kept.body.data.extension.version === '1.0.0', `ann's version after it: ${kept.body.data.extension.version}`);
     });
 
     await test('the old extension goes on answering its own app, another account\'s app and an installed package, for everybody', async () => {

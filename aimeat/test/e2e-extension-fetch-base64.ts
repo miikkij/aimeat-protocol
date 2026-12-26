@@ -134,6 +134,10 @@ await test('Signed out, the action is refused; another owner cannot replace its 
     const take = await json(`/v1/extensions/${EXT}`, { method: 'PUT', headers: auth(X.token), body: JSON.stringify({ manifest, scripts: other }) });
     // The other owner gets an extension of their own under their account's name; this one keeps its script.
     assert(take.status === 201 && String(take.body.data.extension.full_name).endsWith(`/${EXT}`), `other owner update: ${take.status}: ${JSON.stringify(take.body?.error)}`);
+    const exact = await json(`/v1/extensions/${encodeURIComponent(`${A.name}/${EXT}`)}`, { method: 'PUT', headers: auth(X.token), body: JSON.stringify({ manifest, scripts: other }) });
+    expectRefusal(exact, 403);
+    const theirs = await json(`/v1/extensions/${encodeURIComponent(`${X.name}/${EXT}`)}`, { headers: auth(X.token) });
+    assert(theirs.body.data?.extension?.full_name === `${X.name}/${EXT}`, `the other owner's own reads back: ${theirs.status}`);
     const r = await invoke({ file: 'parkano.img', responseType: 'base64' });
     assert(r.status === 200 && Buffer.from(r.body.data.base64 ?? '', 'base64').equals(IMG), `after the other owner's attempt: ${JSON.stringify(r.body).slice(0, 200)}`);
 });

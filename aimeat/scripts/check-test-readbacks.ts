@@ -46,6 +46,7 @@
  *   cd aimeat && pnpm check:test-readbacks --update  # lower the list after rows were fixed
  *   cd aimeat && pnpm check:test-readbacks --proofs  # each proof further away than the next test, to read by hand
  * @version-history
+ *   v1.2.1 — 2026-12-26 — aimeat_csm lock_get only reads a lock.
  *   v1.2.0 — 2026-12-25 — Two widenings: WRITES_ALL_THE_SAME (approvals, second factors, keys, revokes), and a call
  *     bound as `{ status }` is a row. They added 39 and 217 rows; the note of the list says so.
  *   v1.1.0 — 2026-12-25 — The reader sees a proof further away than the next test, linked by resource; more POSTs and
@@ -86,7 +87,7 @@ export const WRITES_ALL_THE_SAME = new RegExp('^/v1/(?:' + [
     'tracked-responses/\\{id\\}/evaluate',
 ].join('|') + ')$');
 /** An action of a multi-action tool that only reads, and the other inputs that make a write tool a read. */
-const READ_ACTION = /\baction\s*:\s*['"](?:list|get|read|show|status|versions|buyers|reminders|state|catalogue|templates|explorer)['"]/;
+const READ_ACTION = /\baction\s*:\s*['"](?:list|get|read|show|status|versions|buyers|reminders|state|catalogue|templates|explorer|lock_get)['"]/;
 /** The first step of propose-then-confirm: the input is written out in the call and holds no token, so nothing is applied. */
 const proposes = (tool: string, call: string): boolean => /^aimeat_operator_(?:agent_configure|ai_config)$/.test(tool)
     && /_(?:configure|config)['"]\s*,\s*(?:arguments\s*:\s*)?\{/.test(call) && !/confirm_token|purchase_limit|\.\.\./.test(call);

@@ -24,7 +24,7 @@
  *     and package update and restore with it off and on.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent } from './helpers/mcp-session.js';
 
@@ -375,7 +375,7 @@ await test('Alice\'s agent installs and activates a private cortex: its parts ar
     assert(hers.status === 200, `alice at ${key} of her agent: ${show(hers)}`);
     for (const [who, token] of STRANGERS()) {
       const got = await readAt(key, token, holder);
-      assert(got.status === 404, `${who} at ${key}: ${show(got)}`);
+      expectHiddenFromOther(got, `${who} at ${key}`);
     }
   }
   const action = `/v1/actions/${enc(holder)}/${enc(actionId(BY_AGENT))}`;
@@ -468,4 +468,4 @@ await test('Alice uninstalls them: the parts go, and the record she edited stays
   for (const who of [alice, bob, carol]) await json(`/v1/owners/${who.name}`, { method: 'DELETE', headers: auth(who.token) });
 });
 
-finish('Cortex parts visibility');
+finish();

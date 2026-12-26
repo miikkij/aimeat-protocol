@@ -980,10 +980,9 @@ await test('28. update:true without a manifest is refused instead of answering w
     assert(!r.text.includes('upload_url'), 'no upload URL is handed out for a redeploy the ZIP road cannot do');
 });
 
-await test('29. Another owner\'s agent holding cortex:write cannot replace the cortex, and the lib stays', async () => {
+await test('29. Another owner\'s agent holding cortex:write gets a cortex of their own under the name, and the lib stays', async () => {
     assert(strangerCall !== null, 'the stranger session from test 22 exists');
     const r = await strangerCall!('aimeat_cortex_install', { manifest: cxManifest('9.9.9'), libs: { 'greeter.js': 'window.__cxProbe = "hijack";' }, update: true });
-    // The other owner gets a cortex of their own under their account's name; this one keeps its bytes.
     assert(!r.isError && JSON.parse(r.text).action === 'created' && JSON.parse(r.text).name.endsWith(`/${cxName}`), `the other owner's install: ${r.text.slice(0, 200)}`);
     const served = await servedLib();
     assert(served.text === cxLibV2, `the served lib is untouched: ${served.text.slice(0, 80)}`);

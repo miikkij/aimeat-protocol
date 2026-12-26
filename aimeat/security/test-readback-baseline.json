@@ -847,13 +847,6 @@
         "write-no-readback :: PUT /v1/admin/compliance/usecases": 1
       }
     },
-    "e2e-component-namespaces": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ext/{extName}/{actionId} (2); W-run: POST /v1/ext/{extName}/{actionId} (2).",
-      "rows": {
-        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 2,
-        "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 2
-      }
-    },
     "e2e-component-versions": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ext/{extName}/{actionId}.",
       "rows": {
@@ -1108,8 +1101,7 @@
     "e2e-extension-fetch-base64": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: PUT /v1/extensions/{name}; R-run: POST /v1/ext/{extName}/{actionId} (3).",
       "rows": {
-        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 3,
-        "refusal-no-read :: PUT /v1/extensions/{name}": 1
+        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 1
       }
     },
     "e2e-extension-fetch-gunzip": {
@@ -1121,12 +1113,8 @@
     "e2e-extension-owner-config": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: PATCH /v1/extensions/{name}/config; R-right: PUT /v1/extensions/{name}; W-answer: PUT /v1/extensions/{name}; W-status: PATCH /v1/extensions/{name}/config, POST /v1/extensions, POST /v1/extensions/{name}/activate.",
       "rows": {
-        "refusal-no-read :: PATCH /v1/extensions/{name}/config": 1,
-        "refusal-no-read :: PUT /v1/extensions/{name}": 1,
-        "write-no-readback :: PATCH /v1/extensions/{name}/config": 1,
         "write-no-readback :: POST /v1/extensions": 1,
-        "write-no-readback :: POST /v1/extensions/{name}/activate": 1,
-        "write-no-readback :: PUT /v1/extensions/{name}": 1
+        "write-no-readback :: POST /v1/extensions/{name}/activate": 1
       }
     },
     "e2e-extension-secrets": {
@@ -1339,8 +1327,7 @@
     "e2e-invitations": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: POST /v1/ghii/login; R-state: POST /v1/organisms/{id}/invitations/code.",
       "rows": {
-        "refusal-no-read :: POST /v1/ghii/login": 1,
-        "refusal-no-read :: POST /v1/organisms/{id}/invitations/code": 1
+        "refusal-no-read :: POST /v1/ghii/login": 1
       }
     },
     "e2e-invoke-routes": {
@@ -2391,12 +2378,8 @@
     "e2e-upsert": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: PUT /v1/extensions/{name}; W-answer: PUT /v1/cortex/{name}, PUT /v1/extensions/{name} (2); W-run: POST /v1/ext/{extName}/{actionId} (3); W-status: POST /v1/extensions, POST /v1/extensions/{name}/activate.",
       "rows": {
-        "refusal-no-read :: PUT /v1/extensions/{name}": 1,
-        "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 3,
-        "write-no-readback :: POST /v1/extensions": 1,
-        "write-no-readback :: POST /v1/extensions/{name}/activate": 1,
-        "write-no-readback :: PUT /v1/cortex/{name}": 1,
-        "write-no-readback :: PUT /v1/extensions/{name}": 2
+        "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 1,
+        "write-no-readback :: PUT /v1/cortex/{name}": 1
       }
     },
     "e2e-voice": {

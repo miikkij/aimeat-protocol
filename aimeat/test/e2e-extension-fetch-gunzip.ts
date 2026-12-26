@@ -151,6 +151,8 @@ await test('Signed out, the action is refused; another owner cannot re-install i
     assert(again.status === 201 && String(own).endsWith(`/${EXT_WIDE}`), `other owner install: ${again.status}: ${JSON.stringify(again.body?.error)}`);
     const take = await json(`/v1/extensions/${EXT_WIDE}`, { method: 'PUT', headers: auth(X.token), body: JSON.stringify({ manifest: manifestFor(EXT_WIDE, { limits: { fetch_max_mb: 32 } }), scripts: SCRIPTS }) });
     assert(take.status === 200 && take.body.data?.extension?.full_name === own, `other owner update: ${take.status}: ${JSON.stringify(take.body).slice(0, 200)}`);
+    const exact = await json(`/v1/extensions/${encodeURIComponent(`${A.name}/${EXT_WIDE}`)}`, { method: 'PUT', headers: auth(X.token), body: JSON.stringify({ manifest: manifestFor(EXT_WIDE, { limits: { fetch_max_mb: 32 } }), scripts: SCRIPTS }) });
+    expectRefusal(exact, 403);
     const rec = await json(`/v1/extensions/${EXT_WIDE}`, { headers: auth(A.token) });
     const limits = rec.body.data?.extension?.limits ?? rec.body.data?.limits;
     assert(limits?.fetchMaxBytes === 8 * MB, `ceiling after the other owner's attempt: ${JSON.stringify(limits)}`);

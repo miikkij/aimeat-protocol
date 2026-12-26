@@ -30,7 +30,7 @@
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const owner = `pmowner${Date.now() % 1000000}`;
 const EXT = `pmext${Date.now() % 100000}`;
@@ -341,6 +341,12 @@ async function main() {
         const r = await putZip(url, makeZip({ 'manifest.yaml': manifest('9.9.9'), 'scripts/ping.js': PING_JS }));
         // The other owner gets an extension of their own under their account's name.
         assert(r.status === 200 && r.body.name === `${other}/${EXT}`, `the cross-owner ZIP: ${r.status} ${JSON.stringify(r.body)}`);
+
+        // By its exact address the first owner's extension refuses them.
+        const exact = await json(`/v1/extensions/${encodeURIComponent(`${owner}/${EXT}`)}`, {
+            method: 'PUT', headers: { Authorization: `Bearer ${otherToken}` }, body: JSON.stringify({ manifest: manifest('9.9.9'), scripts: { 'scripts/ping.js': PING_JS } }),
+        });
+        expectRefusal(exact, 403);
 
         // And the first owner's extension is untouched.
         const g = await json(`/v1/extensions/${EXT}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
