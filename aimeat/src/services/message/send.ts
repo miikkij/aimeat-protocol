@@ -11,6 +11,8 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-26 -- The recipient's copy can land in another thread than the sender's (thread-binding.ts), so a
+ *     sender is not told that the recipient holds a thread under the id they named.
  *   2026-12-26 -- The question-thread check (help/thread-reply.ts) is a plain import; it was loaded on use to
  *     avoid an import cycle that is gone. Same behaviour.
  *   2026-12-25 -- With visibility.hide_unlisted_agents, a message to an unlisted agent the sender has no
@@ -376,12 +378,14 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   // a `subject` with no id opens a NEW thread (fresh minted id). Both nodes share the id via the payload.
   // A named id lands in that thread only when the sender holds it or nobody else's thread is under it;
   // otherwise the message goes to the pair's own thread (services/message/thread-binding.ts, secaudit2026oct26).
-  const conversationId = input.conversationId
+  // The recipient's copy can land in another thread than the sender's, which the sender is not told.
+  const minted = subject ? randomUUID() : conversationIdFor(senderGhii, recipientGhii);
+  const { sender: conversationId, recipient: recipientThread } = input.conversationId
     ? await boundConversationId(storage, {
       requested: input.conversationId, senderGhii, recipientGhii,
       recipientMailbox: isLocal ? deliveryGhii : null, senderReadsOwnerMailbox: input.senderReadsOwnerMailbox,
     })
-    : (subject ? randomUUID() : conversationIdFor(senderGhii, recipientGhii));
+    : { sender: minted, recipient: minted };
 
   // For a local recipient, refuse before writing: the recipient has to exist, and it has to be the
   // one that was ADDRESSED. This checked the owner only, and an agent's or an app's mail is delivered
@@ -492,7 +496,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     // Recipient's inbound copy. recipientGhii names the agent/eco the thread is with; ownerGhii is the
     // mailbox it lands in (the owner, or the agent itself for your own agent — see above).
     const arrived = await storage.createDirectMessage({
-      id, ownerGhii: inboundOwner, conversationId, subject, senderGhii, recipientGhii,
+      id, ownerGhii: inboundOwner, conversationId: recipientThread, subject, senderGhii, recipientGhii,
       body, attachments, interactive, broadcastId, respondable, kind, status: 'delivered', direction: 'inbound',
       replyToId, origin: 'local', originNodeId: config.nodeId, aiProvenanceId, ...sentBy,
       createdAt: now, deliveredAt: now,
@@ -531,11 +535,11 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
         // Request → 'req:<conversationId>': while pending it lands on the inbox requests list, but once
         // the request is accepted the same notification opens the now-existing thread (see inbox-tab
         // consumeDeepLink). A delivered DM deep-links straight to its conversation.
-        link: isRequest ? `/v1/profile#inbox/req:${conversationId}` : `/v1/profile#inbox/${conversationId}`,
+        link: isRequest ? `/v1/profile#inbox/req:${recipientThread}` : `/v1/profile#inbox/${recipientThread}`,
         // A delivered DM gets an inline reply box in the bell (POST /v1/messages back to the sender).
         // A pending request has no thread to reply into yet — it keeps its navigate-to-requests link.
         actions: isRequest ? undefined : [
-          { id: 'reply', label: 'Reply', kind: 'reply', to: senderGhii, conversationId, subject: subject || undefined, replyTo: id },
+          { id: 'reply', label: 'Reply', kind: 'reply', to: senderGhii, conversationId: recipientThread, subject: subject || undefined, replyTo: id },
         ],
       });
     }
@@ -546,10 +550,10 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     // it. Only a reply into a named thread can be one, and the help service's own sends say so and
     // are skipped.
     if (!kind && !input.helpHandled && input.conversationId) {
-      await noteThreadReply({ storage, config }, conversationId, senderGhii, body, {
+      await noteThreadReply({ storage, config }, recipientThread, senderGhii, body, {
         sentByAgent: input.sentByAgent, inPerson: input.senderInPerson === true && !input.sentByAgent, scopes: input.senderScopes ?? [],
       })
-        .catch((err: unknown) => logger.warn('help: a reply in a question thread was not recorded', { conversationId, error: String(err) }));
+        .catch((err: unknown) => logger.warn('help: a reply in a question thread was not recorded', { conversationId: recipientThread, error: String(err) }));
     }
 
     // Event-based push: if the actual recipient is an agent/eco (delivery routed to its owner), wake it
@@ -559,7 +563,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     if (recipientGhii !== deliveryGhii) {
       // The one dm.inbound builder (./dm-inbound.ts): the record's shape, a preview and the question role.
       emitDmInbound(recipientGhii, {
-        id, conversationId, subject, senderGhii, body, attachments, createdAt: now, interactiveRole: interactive?.role ?? null,
+        id, conversationId: recipientThread, subject, senderGhii, body, attachments, createdAt: now, interactiveRole: interactive?.role ?? null,
       });
     }
   } else {

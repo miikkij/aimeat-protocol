@@ -27,6 +27,8 @@
  *       thread, and an agent with messages:read-as-owner reads the owner's thread.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-own-reach-oct26
  * @version-history
+ *   2026-12-26 — A sender who names a thread between others is answered with the id they named, as for an
+ *     id nobody uses; the recipient's copy still lands in the pair's own thread.
  *   2026-12-24 — Security review, item 50.5d: the refused review of a raise answers SCOPE_DENIED for an
  *     agent without classification:decide; it was PERSON_REQUIRED.
  *   2026-12-15 — Rule 2b: the workspace roster is read after the refused and the accepted access
@@ -481,7 +483,10 @@ await test('ATTACK: the agent names its owner\'s thread with dan on a send and t
 await test('ATTACK: carol names the thread between alice and dan, and her message lands in her own thread with dan', async () => {
     const s = await send(carol.token, `${dan.name}@${NODE}`, `carol inside ${stamp}`, ownerThread);
     assert(s.status === 201, `carol's send: ${s.status} ${JSON.stringify(s.body?.error)}`);
-    assert(s.body.data.message.conversationId !== ownerThread, `carol's message is in the thread of alice and dan: ${s.body.data.message.conversationId}`);
+    // She is answered as for an id nobody uses, so the answer does not say that dan has a thread under it.
+    assert(s.body.data.message.conversationId === ownerThread, `the answer names another thread than an unused id would: ${s.body.data.message.conversationId}`);
+    const pairView = await threadBodies(dan.token, `/v1/messages/conversations/${conversationIdFor(`${carol.name}@${NODE}`, `${dan.name}@${NODE}`)}`);
+    assert(pairView.includes(`carol inside ${stamp}`), `dan's thread with carol: ${JSON.stringify(pairView)}`);
     const danView = await threadBodies(dan.token, `/v1/messages/conversations/${ownerThread}`);
     assert(danView.includes(`alice to dan ${stamp}`) && !danView.includes(`carol inside ${stamp}`), `dan's thread with alice: ${JSON.stringify(danView)}`);
 });
@@ -493,7 +498,7 @@ await test('ATTACK: carol first sends the thread of alice and dan to bob, and he
     assert(seed.status === 201, `carol to bob: ${seed.status} ${JSON.stringify(seed.body?.error)}`);
     const s = await send(carol.token, `${dan.name}@${NODE}`, `carol inside again ${stamp}`, ownerThread);
     assert(s.status === 201, `carol to dan: ${s.status} ${JSON.stringify(s.body?.error)}`);
-    assert(s.body.data.message.conversationId !== ownerThread, `carol's message is in the thread of alice and dan: ${s.body.data.message.conversationId}`);
+    assert(s.body.data.message.conversationId === ownerThread, `the answer names another thread than an unused id would: ${s.body.data.message.conversationId}`);
     const danView = await threadBodies(dan.token, `/v1/messages/conversations/${ownerThread}`);
     assert(!danView.includes(`carol inside again ${stamp}`), `dan's thread with alice holds carol's message: ${JSON.stringify(danView)}`);
 });

@@ -11,17 +11,20 @@
  *   recipient's existing thread with a third party and place a message inside it, and an agent could
  *   place a row under its owner's thread with somebody else.
  *
- *   THE RULE. A named id is kept when it is the pair's own id, or when the sender holds a row under it
- *   that the recipient's account is a party of (the two already share the thread). Otherwise it is
- *   never kept when the recipient's mailbox holds a thread under it that the sender's account is not
- *   part of. Otherwise it is kept when the sender already holds the thread (its own rows; for an agent
- *   its own sends and the messages addressed to it, and its owner's mailbox when it may read that
- *   mailbox), or when it is a fresh id, such as a new subject thread. Otherwise the message is sent
- *   all the same, in the pair's own thread. Group threads are routed before this and never reach it.
+ *   THE RULE. The recipient's copy keeps a named id when it is the pair's own id, when the two already
+ *   share the thread, or when the recipient holds nothing under it, such as a new subject thread. When
+ *   the recipient's mailbox holds a thread under it that the sender's account is not part of, the
+ *   recipient's copy goes to the pair's own thread. The sender's copy keeps the named id in both cases,
+ *   so the answer is the one an unused id gets. An agent that names a thread of its owner's that it may
+ *   not read is the one exception: both copies go to the pair's own thread. Group threads are routed
+ *   before this and never reach it.
  * @structure boundConversationId(storage, input) · boundInboundConversationId(storage, input)
  * @usage
- *   const conversationId = await boundConversationId(storage, { requested, senderGhii, recipientGhii, recipientMailbox, senderReadsOwnerMailbox });
+ *   const { sender, recipient } = await boundConversationId(storage, { requested, senderGhii, recipientGhii, recipientMailbox, senderReadsOwnerMailbox });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — boundConversationId answers a thread for each copy. The sender's copy keeps the id
+ *     it named also when the recipient's copy goes to the pair's thread: the answer named the pair's
+ *     thread then, and so said that the recipient holds a thread under the id (consumer accounts phase 3).
  *   v1.1.2 — 2026-12-23 — The rows an agent holds are the ones newer than itself: a thread of a removed
  *     agent of its name is not its thread (services/agent/dm-since.ts; security review portion 31, D6).
  *   v1.1.1 — 2026-12-12 — The recipient's mailbox is asked before the sender's own rows. A sender who
@@ -57,24 +60,38 @@ async function holdsThreadWithout(storage: ThreadStorage, mailbox: string, id: s
   return messages.some(m => !theirs(m.senderGhii) && !theirs(m.recipientGhii));
 }
 
+/** True when `mailbox` holds a thread under `id` and no row of it names the account `account`. */
+async function holdsOnlyOthers(storage: ThreadStorage, mailbox: string, id: string, account: string): Promise<boolean> {
+  const { messages } = await storage.listConversation(mailbox, id, { page: 1, perPage: 200 });
+  return messages.length > 0 && !messages.some(m => deliveryTargetFor(m.senderGhii) === account || deliveryTargetFor(m.recipientGhii) === account);
+}
+
 /** True when `mailbox` holds any row under `id`. */
 async function holdsAny(storage: ThreadStorage, mailbox: string, id: string): Promise<boolean> {
   return (await storage.listConversation(mailbox, id, { page: 1, perPage: 1 })).messages.length > 0;
 }
+
+/** The thread of each copy of one message: the sender's own, and the recipient's. */
+export interface BoundThread { sender: string; recipient: string }
+const both = (id: string): BoundThread => ({ sender: id, recipient: id });
 
 /**
  * The thread id a locally sent 1:1 message lands in. `recipientMailbox` is the recipient's mailbox on
  * this node, or null when the recipient is on another node. `senderReadsOwnerMailbox` is true for an
  * agent that may read its owner's mailbox (messages:read-as-owner); a sender that is not an agent
  * reads its own mailbox anyway.
+ *
+ * The two ids differ in one case: the recipient holds a thread under the named id that the sender's
+ * account is not part of. The recipient's copy goes to the pair's thread, and the sender's copy keeps
+ * the id it was given, as for an id nobody has, so the answer does not say that the thread exists.
  */
 export async function boundConversationId(storage: ThreadStorage & Pick<Storage, 'getAgent'>, input: {
   requested: string; senderGhii: string; recipientGhii: string; recipientMailbox: string | null;
   senderReadsOwnerMailbox?: boolean;
-}): Promise<string> {
+}): Promise<BoundThread> {
   const { requested, senderGhii, recipientGhii } = input;
   const pair = conversationIdFor(senderGhii, recipientGhii);
-  if (requested === pair) return requested;
+  if (requested === pair) return both(requested);
   const senderMailbox = deliveryTargetFor(senderGhii);
   const isAgent = senderMailbox !== senderGhii;
   // The rows the sender holds under this id: its own; for an agent its own sends and the messages
@@ -87,20 +104,20 @@ export async function boundConversationId(storage: ThreadStorage & Pick<Storage,
       ...(input.senderReadsOwnerMailbox ? (await storage.listConversation(senderMailbox, requested, page)).messages : []),
     ]
     : (await storage.listConversation(senderGhii, requested, page)).messages;
-  // The sender and the recipient already share this thread (one wrote to the other under it): kept.
-  // A subject thread its opener also sent to a third person is answered in that thread.
-  const recipientAccount = deliveryTargetFor(recipientGhii);
-  if (held.some(m => deliveryTargetFor(m.senderGhii) === recipientAccount || deliveryTargetFor(m.recipientGhii) === recipientAccount)) return requested;
-  // A thread under this id that the sender's account is not part of, in the recipient's mailbox: the
-  // pair's own thread, whatever else the sender holds. Asked before the sender's other rows, because
-  // holding the id proves nothing: one send to anybody else with the computed id of two others'
-  // thread gives the sender a row under it.
-  if (input.recipientMailbox && await holdsThreadWithout(storage, input.recipientMailbox, requested, senderMailbox)) return pair;
-  // The sender already holds the thread.
-  if (held.length > 0) return requested;
   // For an agent, its owner's thread it may not read: the pair's own thread instead.
-  if (isAgent && await holdsAny(storage, senderMailbox, requested)) return pair;
-  return requested;
+  if (!held.length && isAgent && await holdsAny(storage, senderMailbox, requested)) return both(pair);
+  // The sender and the recipient already share this thread (one wrote to the other under it): kept.
+  // A subject thread its opener also sent to a third person is answered in that thread. What the sender
+  // wrote counts only when the recipient's mailbox holds it under this id too, because the sender's copy
+  // keeps an id that the recipient's copy did not get.
+  const recipientAccount = deliveryTargetFor(recipientGhii);
+  if (held.some(m => deliveryTargetFor(m.senderGhii) === recipientAccount)) return both(requested);
+  // A thread under this id that the sender's account is not part of, in the recipient's mailbox: the
+  // recipient's copy goes to the pair's own thread, whatever else the sender holds. Holding the id proves
+  // nothing: one send to anybody else with the computed id of two others' thread gives the sender a row
+  // under it.
+  const recipient = input.recipientMailbox && await holdsOnlyOthers(storage, input.recipientMailbox, requested, senderMailbox) ? pair : requested;
+  return { sender: requested, recipient };
 }
 
 /**
