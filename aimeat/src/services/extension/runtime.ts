@@ -14,6 +14,8 @@
  * @structure transformScript · buildSandboxScript · isEngineAbort · executeExtensionAction(script, ctx, input, limits, opts?) ·
  *   hostFunctions(ctx, limits, teardown, signal)
  * @version-history
+ *   2026-12-26 — transformScript reads a comment as a comment: the statement end it adds is on a line of
+ *     its own, and `export default` named in a comment or a string is not rewritten.
  *   2026-12-26 — ctx.person: its guest object and host functions come from person-bridge.ts.
  *   2026-12-22 — The engine runs in a thread of its own, so guest code no longer holds the node's event
  *     loop, and a run past its time limit ends also inside a built-in call the engine cannot interrupt.
@@ -129,15 +131,37 @@ export { EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs } 
 
 // ── Internal helpers ─────────────────────────────────────────
 
+/**
+ * A comment, a string, a template, or the `export default` of the script, whichever comes first. The
+ * first three match only so that the search steps over them. Each ends at its closing mark or, when
+ * that is missing, at the end of the line or the text, so no match is tried twice over the same text
+ * and the time stays linear in the length of the script.
+ */
+const EXPORT_DEFAULT_OR_TEXT =
+    /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^'\\\n]+|\\[\s\S])*'?|"(?:[^"\\\n]+|\\[\s\S])*"?|`(?:[^`\\]+|\\[\s\S])*`?|(export\s+default\s+)/g;
+
+/** Where the script's own `export default` starts and ends. */
+function exportDefaultSpan(script: string): [number, number] | null {
+    for (const m of script.matchAll(EXPORT_DEFAULT_OR_TEXT)) {
+        if (m[1]) return [m.index, m.index + m[1].length];
+    }
+    // The search does not know a regular expression literal, and a quote inside one can hide the rest
+    // of its line. The first occurrence is the answer then, as it was for every script before.
+    const first = /export\s+default\s+/.exec(script);
+    return first ? [first.index, first.index + first[0].length] : null;
+}
+
 function transformScript(scriptContent: string): string {
     // Turn the action's `export default <fn>` into `const __userFn = <fn>` IN PLACE, so any
     // top-level helper declarations (const/function) that precede the export are preserved.
     // The extension prompt explicitly tells authors to "define a HELPER FUNCTION above the
     // action exports"; the old version wrapped the WHOLE script as `const __userFn = <script>`,
     // which produced `const __userFn = const BASE_URL = …` → QuickJS "unexpected token 'const'".
-    // For a script that starts directly with `export default` the output is byte-identical to before.
-    const transformed = scriptContent.replace(/export\s+default\s+/, 'const __userFn = ').trim();
-    return transformed.endsWith(';') ? transformed : `${transformed};`;
+    const span = exportDefaultSpan(scriptContent);
+    const transformed = span ? `${scriptContent.slice(0, span[0])}const __userFn = ${scriptContent.slice(span[1])}` : scriptContent;
+    // On a line of its own: the script's last line can be a comment, which would take the semicolon in,
+    // and the call that follows would then read as a call of the author's function.
+    return `${transformed}\n;`;
 }
 
 /**

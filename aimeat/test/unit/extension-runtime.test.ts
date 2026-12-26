@@ -2,6 +2,8 @@
  * @file extension-runtime.test.ts
  * @description The QuickJS sandbox runtime: results, limits, isolation and teardown.
  * @version-history
+ *   2026-12-26 — A comment in a script never changes how it runs: after the function, with or without a
+ *     semicolon of its own, and one above the function that names `export default`.
  *   2026-12-22 — A run whose WASM memory grows during a guest job tears down clean, and a guest promise
  *     is created while that memory grows.
  *   2026-12-14 — The never-settling run no longer races a real 5 s timer or bounds the elapsed time: it
@@ -514,5 +516,32 @@ describe('executeExtensionAction', () => {
         expect(logInfo).toHaveBeenCalledWith('hello info', { key: 'val' });
         expect(logWarn).toHaveBeenCalledWith('hello warn', undefined);
         expect(logError).toHaveBeenCalledWith('hello error', undefined);
+    });
+});
+
+// The node adds a statement end after the author's script and rewrites its `export default`. Until
+// 2026-12-26 both read a comment as code: a last line in a comment took the semicolon in, and the run
+// failed with "not a function"; a comment that named `export default` was rewritten in its place.
+describe('a comment in an extension script does not change how it runs', () => {
+    const FN = 'export default async function(ctx, input) { return { got: input.n }; }';
+    const cases: [string, string][] = [
+        ['a line comment after the function', `${FN} // the end`],
+        ['a line comment on a line of its own at the end', `${FN}\n// the end`],
+        ['a line comment that ends in a semicolon', `${FN} // done;`],
+        ['a commented-out statement at the end', `${FN}\n// module.exports = handler;\n`],
+        ['a block comment at the end', `${FN} /* the end; */`],
+        ['an arrow function with a comment after it', 'export default async (ctx, input) => ({ got: input.n }) // the end'],
+        ['a line comment above that names export default', `// The export default function answers n.\n${FN}`],
+        ['a block comment above that names export default', `/**\n * One export default per file.\n */\n${FN}`],
+        ['Windows line ends', `// One export default per file.\r\n${FN}\r\n// the end\r\n`],
+        ['a helper and the export on one line', `const one = 1; ${FN}`],
+        ['a string with // before the export on its line', `const url = 'https://example.test'; ${FN}`],
+        ['a string that names export default', `const text = "write export default once";\n${FN}`],
+        ['a template that names export default', `const text = \`write\n export default once\`;\n${FN}`],
+        ['a regular expression with a quote before the export on its line', `const quote = /'/g; ${FN}`],
+        ['a block comment before the export on its line', `/* n */ ${FN}`],
+    ];
+    it.each(cases)('%s', async (_name, script) => {
+        expect(await executeExtensionAction(script, makeCtx(), { n: 7 }, defaultLimits())).toEqual({ got: 7 });
     });
 });
