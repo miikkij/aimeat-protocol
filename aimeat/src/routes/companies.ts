@@ -95,7 +95,7 @@ import { listSendableCompanies } from '../services/outbound/company-sender-acces
 import {
   getCompanyPortfolio, deleteCompanyPortfolio,
 } from '../services/company/company-portfolio.js';
-import { companyAtAddress } from '../services/company/served.js';
+import { companyAtAddress } from '../utils/company-served.js';
 import { COMPANY_PAGE_WRITERS_PREFIX } from '../services/company/company-page-key.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { resolveIdentity, isForeignPrincipal, localAccountName } from '../utils/gaii.js';

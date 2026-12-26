@@ -27,7 +27,6 @@
  * @version-history
  *   2026-12-26 — An accept that names a person of another node is refused as registration refuses it, and the
  *     invitation stays open (security review portion 76, coherence C9).
- *   2026-12-26 — A temporary team member's last day, given for the invited address, becomes the account's at the
  *   2026-12-26 — A temporary team member's last day, given for this invitation, becomes the account's at the
  *     accept (services/team/end-day.ts; security review portion 80, F-0e3f39f6e0).
  *   2026-12-24 — Neither the link's details nor an accept with a wrong code tells that the invited address has

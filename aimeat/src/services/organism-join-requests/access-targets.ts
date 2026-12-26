@@ -17,7 +17,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appIsOwnerOnly } from '../app/access.js';
 import { isNodeAccount } from '../audience.js';
-import { companyAtAddress } from '../company/served.js';
+import { companyAtAddress } from '../../utils/company-served.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { resolvePublishedPortfolio } from '../portfolio/published.js';
 import { isSameAccount } from '../../utils/same-account.js';
@@ -62,7 +62,7 @@ export async function portfolioAccessTarget(storage: Storage, username: string):
 
 /**
  * The front page of a company. Null where its open route answers 404: no company at the address
- * (services/company/served.ts), or one that serves nothing. The label is the company's name.
+ * (utils/company-served.ts), or one that serves nothing. The label is the company's name.
  */
 export async function companyAccessTarget(storage: Storage, id: string): Promise<AccessRequestTarget | null> {
   const company = await storage.getCompany(id);

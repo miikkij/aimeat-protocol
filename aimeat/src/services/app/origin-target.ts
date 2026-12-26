@@ -17,7 +17,7 @@
  *   resolveAppOriginTarget · appAtRedirect · resolveFrameAppTarget · appRecordForAuthorize
  * @usage const resolved = await resolveAppOriginTarget(config, storage, req.query.origin);
  * @version-history
- *   2026-12-26 — The company of an erased account is no principal (services/company/served.ts, security
+ *   2026-12-26 — The company of an erased account is no principal (utils/company-served.ts, security
  *     review portion 79, lead 1).
  *   2026-12-26 — The frame's target says when only its owner opens the app (`ownerOnly`).
  *   2026-12-22 — An own domain binds to its own app only, whatever its label serves now (security review
@@ -56,7 +56,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppManifest } from '../../storage/types/apps.js';
 import { resolvePublishedPortfolio } from '../portfolio/published.js';
-import { companyAtAddress } from '../company/served.js';
+import { companyAtAddress } from '../../utils/company-served.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE, draftBaseLabel, DRAFT_LABEL_SUFFIX } from '../subdomain/names.js';
 import { servedDomain } from '../app-domains/registry.js';
 import { siteOfOrigin, type OriginRequest } from '../subdomain/origin-site.js';

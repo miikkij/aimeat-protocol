@@ -19,7 +19,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { actionsRouter } from '../../src/routes/actions.js';
-import { movedRecordRefusal } from '../../src/services/identity/moved-record.js';
+import { movedRecordRefusal } from '../../src/services/identity/internal/moved-record.js';
 import { listByHand } from '../../src/services/exchange/hand-listing.js';
 import { listAllOfferings, putOffering } from '../../src/services/exchange/market.js';
 import { validateExchangeTerms } from '../../src/services/exchange/datapackage.js';

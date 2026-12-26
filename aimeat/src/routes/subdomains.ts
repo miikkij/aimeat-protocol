@@ -15,7 +15,7 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
- *   2026-12-26 — The company of an erased account is not found at its address (services/company/served.ts,
+ *   2026-12-26 — The company of an erased account is not found at its address (utils/company-served.ts,
  *     security review portion 79, lead 1).
  *   2026-12-26 — An app only its owner opens is private to the content label, as an app behind a code is.
  *   2026-12-26 — Copy protection is awaited: an app's scripts are obfuscated outside this thread.
@@ -216,7 +216,7 @@ import { applyAppProtection, hasAnyProtection } from '../utils/app-protect.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import { error } from '../middleware/envelope.js';
 import { sendNotFound } from '../middleware/not-found-page.js';
-import { companyAtAddress } from '../services/company/served.js';
+import { companyAtAddress } from '../utils/company-served.js';
 import { readCompanyPortfolioPage } from '../services/company/company-portfolio.js';
 import { registerCompanyOriginDocs } from './company/public.js';
 import {

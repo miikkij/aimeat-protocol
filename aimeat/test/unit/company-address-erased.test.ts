@@ -2,7 +2,7 @@
  * @file test/unit/company-address-erased.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The address of a company whose owner's account was erased (services/company/served.ts):
+ * @description The address of a company whose owner's account was erased (utils/company-served.ts):
  *   the row stays for the bookkeeping, and every path that answers for the address says "not found", also
  *   when the next holder of the account name publishes an app under the same file name. The address of an
  *   active company works as before: a redirect, an app and the sign-in target. The erasure is the real one

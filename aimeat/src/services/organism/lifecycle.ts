@@ -234,7 +234,7 @@ export interface CreateOrganismInput {
   type?: unknown;
   location?: unknown;
   interests?: unknown;
-  /** The interests are an exported organism's (services/organism/import.ts), which read and bounded them. Never from a request. */
+  /** The interests are an exported organism's (services/organism/operations/import.ts), which read and bounded them. Never from a request. */
   restoredInterests?: boolean;
   joinPolicy?: unknown;
   maxMembers?: unknown;
