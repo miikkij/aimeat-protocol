@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:dce93d3192ffe23c1af4fb71"
+      "digest": "sha256:310c84bcb2c19f8bb68342fa"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-26",
