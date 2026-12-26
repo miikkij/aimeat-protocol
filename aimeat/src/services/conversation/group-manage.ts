@@ -35,6 +35,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.4.4 — 2026-12-26 — An unlisted agent hidden from the one who adds it answers as one that does not
+ *     exist (agent/known-to.ts).
  *   v1.4.3 — 2026-12-25 — A removed agent's invitations are read page by page to the end (security review
  *     portion 59, F-735a81df22).
  *   v1.4.2 — 2026-12-23 — readGroupFor writes the owner's feed line for an agent that reaches the group
@@ -67,6 +69,7 @@ import type { DeliveryCtx } from '../message/delivery.js';
 import {
   MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, readsGroupThread, sendGroupMessage,
 } from './group.js';
+import { agentAddressHidden } from '../agent/known-to.js';
 import { acceptedAlready } from '../contact/acceptance.js';
 import { blockedSenderAccount } from '../contact/same-account.js';
 import { normalizeContactId } from '../contacts.js';
@@ -186,7 +189,7 @@ export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: strin
     }
     identity = account;
   }
-  if (!(await localIdentityExists(storage, config, identity))) {
+  if (!(await localIdentityExists(storage, config, identity)) || await agentAddressHidden(storage, config, identity, { principal: actor })) {
     return { identity, result: 'refused', code: 'NOT_FOUND', message: missingIdentityReason(identity) };
   }
   if (isSameOwner(identity, actor)) return { identity, result: 'added' };

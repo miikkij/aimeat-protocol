@@ -358,6 +358,13 @@ async function whatGoesOn(): Promise<void> {
             assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `${who}: ${show(r)}`);
         }
         assert((await get(at, dave.token)).body.data.organism.name === `Team ${S}`, 'nobody changed it');
+        // The operator knows it is there: the refusal is the organism's own, and shows no content.
+        const { ws } = await post(`${at}/workspaces`, alice.token, { name: 'Closed work' });
+        for (const part of ['workspace', 'workspace/index', 'workspace/overview']) {
+            const seen = await get(`${at}/${part}?ws=${ws}`, operator.token);
+            assert(seen.status === 403 && seen.body.error?.code === 'ACCESS_DENIED', `the operator at ${part}: ${show(seen)}`);
+            assert((await get(`${at}/${part}?ws=${ws}`, bob.token)).status === 404, `bob at ${part}`);
+        }
     });
 
     await test('A public organism shows itself, and says who may do what', async () => {
@@ -399,6 +406,12 @@ async function whatGoesOn(): Promise<void> {
         const card = `/v1/a2a/${alice.name}/${aliceAgent.name}/agent-card.json`;
         assert((await get(at, bob.token)).status === 404 && (await get(card)).status === 404, 'hidden from bob and from a caller signed out');
         assert((await get(at, alice.token)).status === 200, 'its owner reads it');
+        // Saving it tells nothing and opens nothing, and its presence is that of an address nobody has.
+        const saved = await send('/v1/contacts', bob.token, { contact_id: aliceAgent.gaii });
+        assert(saved.status === 404 && (await get(at, bob.token)).status === 404, `bob saves it: ${show(saved)}`);
+        assert((await get('/v1/contacts', bob.token)).body.data.contacts.every((c: any) => c.contact_id !== aliceAgent.gaii), 'and it is not in his book');
+        const near = (await get(`/v1/presence/${encodeURIComponent(aliceAgent.gaii)}`, bob.token)).body.data;
+        assert(near.status === 'offline' && near.since === null, `its presence: ${JSON.stringify(near)}`);
         await post('/v1/contacts', alice.token, { contact_id: `${bob.name}@${nodeId}` });
         assert((await get(at, bob.token)).status === 200, 'a contact of the owner reads it');
         assert((await get(at, carolAgent.token)).status === 404, 'carol does not');

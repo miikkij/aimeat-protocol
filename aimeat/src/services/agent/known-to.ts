@@ -11,21 +11,24 @@
  *   `unlisted` answers a caller who has no relation to it exactly as an agent that does not exist
  *   (Jouni, 2026-12-25).
  *
- *   A RELATION is: the agent's own account and everything acting for it, the node's operator, an account
- *   that has the agent's owner or the agent in its contacts (or is in theirs), an account that is an
- *   active member of one organism with the owner, and anybody at all when the agent has a published
- *   offering, because its owner put it up for hire.
+ *   A RELATION is: the agent's own account and everything acting for it, the node's operator and what
+ *   acts for them, an account the agent's owner or the agent accepted as a contact (a message the agent
+ *   sends accepts its recipient), an account that is an active member of one organism with the owner, and
+ *   anybody at all when the agent has a published offering, because its owner put it up for hire. The
+ *   caller's own contacts give none: anybody can save an address.
  * @structure AgentAsker · agentHiddenFrom(storage, config, agent, who) → boolean ·
  *   agentAddressHidden(storage, config, gaii, who) → boolean
  * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
  * @version-history
- *   2026-12-26 — agentAddressHidden: the same question by an agent's address, for the MCP tools.
+ *   2026-12-26 — agentAddressHidden: the same question by an agent's address, for the MCP tools, a saved or
+ *     blocked contact, a group's member and presence. A contact counts only on the agent's side, and the
+ *     operator is recognised by identity where the caller passes no session.
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
-import { isOperatorCaller, type OperatorAuth } from '../operator/override.js';
+import { actsForOperatorAccount, type OperatorAuth } from '../operator/override.js';
 import { offeringsForAgent } from '../a2a/offering.js';
 
 /** Who asks, or null for a caller signed out or holding the shared anonymous identity. */
@@ -50,14 +53,12 @@ export async function agentHiddenFrom(
   if (!who) return true;
   const holder = `${localAccountName(agent.owner)}@${config.nodeId}`;
   const asker = ownerGhiiOf(who.principal);
-  if (asker === holder || await isOperatorCaller(storage, who.auth)) return false;
-  const contacts = await Promise.all([
-    storage.getContact(asker, holder), storage.getContact(asker, agent.gaii),
-    storage.getContact(holder, asker), storage.getContact(holder, who.principal),
-  ]);
-  if (contacts.some(Boolean)) return false;
-  // An account of another node keeps its node part, so it never names a local membership.
-  return !(await shareOrganism(storage, localAccountName(asker), localAccountName(holder)));
+  // An account of another node keeps its node part here, so it is never taken for the local one.
+  const account = asker.endsWith(`@${config.nodeId}`) ? localAccountName(asker) : asker;
+  if (asker === holder || await actsForOperatorAccount(storage, who.auth, { principal: who.principal, owner: account })) return false;
+  const contacts = await Promise.all([holder, agent.gaii].flatMap(by => [...new Set([asker, who.principal])].map(id => storage.getContact(by, id))));
+  if (contacts.some(c => c?.state === 'accepted')) return false;
+  return !(await shareOrganism(storage, account, localAccountName(holder)));
 }
 
 /** agentHiddenFrom for a caller that has the address only. False when no agent has it: the read then says so. */

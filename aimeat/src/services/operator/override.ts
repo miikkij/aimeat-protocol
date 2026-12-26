@@ -28,6 +28,8 @@
  *   if (board.ownerGaii !== gaii && !(await operatorOverride(storage, config, req.auth,
  *     { ownerOf: board.ownerGaii, area: 'board', action: 'delete', subject: board.name }))) return refuse();
  * @version-history
+ *   v1.1.1 — 2026-12-26 — actsForOperatorAccount takes a caller known by its identity alone, for a service
+ *     that is given no session.
  *   v1.1.0 — 2026-12-25 — actsForOperatorAccount, for who may know of a private thing (consumer accounts
  *     phase 1, row 7).
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, C2).
@@ -95,9 +97,15 @@ export async function isOperatorCaller(
  * tool needs is told which one, and an operator tool with a word of its own (operator:organism-repair,
  * compliance:read) reaches its own check.
  */
-export async function actsForOperatorAccount(storage: Storage, auth: OperatorAuth | null | undefined): Promise<boolean> {
-  if (!auth?.sub || auth.anonymous) return false;
-  const answer = await askOperator(storage, callerOf(auth));
+export async function actsForOperatorAccount(
+  storage: Storage, auth: OperatorAuth | null | undefined, known?: { principal: string | null | undefined; owner: string | null | undefined },
+): Promise<boolean> {
+  // Without a session the identity answers: the word an agent holds does not matter to this question. An
+  // account name with a node part is another node's person, never the local account of that name.
+  const caller = auth ?? (auth === undefined && known?.principal && known.owner && !known.owner.includes('@')
+    ? { sub: known.principal, owner: known.owner } : null);
+  if (!caller?.sub || caller.anonymous) return false;
+  const answer = await askOperator(storage, callerOf(caller));
   return answer.ok || answer.why === 'needs-word';
 }
 

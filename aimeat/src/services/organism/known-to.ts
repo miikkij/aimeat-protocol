@@ -24,6 +24,8 @@
  * @usage const organism = await knownOrganism(storage, id, { principal, owner, auth: req.auth });
  *   if (!organism) return notFound();   // hidden and missing are one answer
  * @version-history
+ *   2026-12-26 — A caller given without its session is asked for the operator by its identity: the
+ *     operator who reads another account's workspace meets the organism's own refusal again.
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
@@ -38,6 +40,7 @@ export const ORGANISM_NOT_FOUND = 'Organism not found';
 export interface OrganismAsker {
   principal: string | null | undefined;
   owner: string | null | undefined;
+  /** The session. Left out, the operator is recognised by `principal` and `owner`; null says there is none. */
   auth?: OperatorAuth | null | undefined;
 }
 
@@ -57,7 +60,7 @@ export async function knownOrganism(storage: Storage, organismId: string, who: O
     owner ? storage.listJoinRequests(organismId) : [],
   ]);
   const related = !!membership || requests.some(r => r.ghii === owner);
-  if (related || await actsForOperatorAccount(storage, who.auth)) return organism;
+  if (related || await actsForOperatorAccount(storage, who.auth, who)) return organism;
   return null;
 }
 

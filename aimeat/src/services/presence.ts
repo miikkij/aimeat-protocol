@@ -42,6 +42,8 @@
  *   v1.4.0 — 2026-10-06 — A presence push names the peer it is for (audienceProof; secaudit 2026-10 follow-up, A7).
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: applyRemoteUpdates keeps an update only for a person homed
  *     on the pushing peer and only with a defined status; the others are ignored and logged once.
+ *   2026-12-26 — With visibility.hide_unlisted_agents, an unlisted agent hidden from the viewer looks as an
+ *     address nobody has (agent/known-to.ts).
  *   2026-12-25 — An agent's presence follows its owner's choice: getVisible answers it as it answers the
  *     owner's own, and hiddenAgents says which agents a list shows without a last_seen (Jouni, 2026-12-25).
  *   2026-12-23 — applyRemoteUpdates keeps at most REMOTE_MAX people of one peer, reads at most that many
@@ -56,6 +58,7 @@ import { sign } from '../auth/keypair.js';
 import { audienceProof } from './signed-node-request.js';
 import { validateOutboundUrl } from '../utils/url-validator.js';
 import { peerFetch } from '../utils/peer-fetch.js';
+import { agentAddressHidden } from './agent/known-to.js';
 import { emitChange } from './event-bus.js';
 import { ownerGhiiOf, parseGaiiLoose, resolveIdentity } from '../utils/gaii.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -292,6 +295,10 @@ export class PresenceTracker {
         const cfg = (await this.choicesOf([owner])).get(owner);
         if (!cfg || !(await this.choiceAdmits(viewerGhii, owner, cfg))) return { ghii: targetGhii, status: 'unknown', since: null };
         if (cfg.status === 'invisible') return { ghii: targetGhii, status: 'offline', since: null };
+      }
+      // An unlisted agent hidden from this viewer looks as an address nobody has (agent/known-to.ts).
+      if (this.config && this.storage && await agentAddressHidden(this.storage, this.config, targetGhii, { principal: viewerGhii })) {
+        return { ghii: targetGhii, status: 'offline', since: null };
       }
       return this.getAgentStatus(targetGhii);
     }

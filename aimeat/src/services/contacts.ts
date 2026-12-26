@@ -26,6 +26,8 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-26 — An unlisted agent hidden from the caller (visibility.hide_unlisted_agents) is refused as
+ *     one that does not exist (agent/known-to.ts).
  *   2026-12-25 — An identity whose account is gone is not saved, a contact the book already has included
  *     (security review, item E2).
  *   2026-12-25 — A contact is accepted only while both accounts stand; one erased meanwhile answers
@@ -82,6 +84,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, ContactConsentRecord } from '../storage/interface.js';
 import type { OutboundContactRecord, OutboundContactLink } from '../models/outbound-schemas.js';
 import { conversationIdFor } from '../utils/messaging.js';
+import { agentAddressHidden } from './agent/known-to.js';
 import { emitChange } from './event-bus.js';
 import { inviteEmailHash } from './invitations.js';
 import { nodeContext } from './node/context.js';
@@ -526,7 +529,7 @@ async function addIdentityContact(
   }
   // The target exists when it is a LOCAL identity of any kind, one the gate already knows too: a saved
   // name whose account was erased would let the next holder of the name through.
-  if (await localIdentityExists(storage, config, contactId) === false) {
+  if (await localIdentityExists(storage, config, contactId) === false || await agentAddressHidden(storage, config, contactId, { principal: ownerGhii })) {
     const kind = identityKind(contactId);
     const what = kind === 'gaii' ? 'agent' : kind === 'geai' ? 'app' : 'owner';
     throw new ContactsError(404, kind === 'ghii' ? 'OWNER_NOT_FOUND' : 'CONTACT_NOT_FOUND', existing

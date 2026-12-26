@@ -8,12 +8,14 @@
  * @structure MAX_BLOCKED_CONTACTS · blockContact(deps, ownerGhii, asked)
  * @usage const r = await blockContact({ storage, config }, ghii, 'bob');   // blocks bob@this-node
  * @version-history
+ *   v1.0.1 — 2026-12-26 — An unlisted agent hidden from the caller answers as one that does not exist.
  *   v1.0.0 — 2026-12-22 — Moved out of routes/messages.ts, with the address check and the limit
  *     (security review portion 32, F-0b28f73b62).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { ContactConsentRecord, Storage } from '../../storage/interface.js';
 import { isAddressableRecipient } from '../../utils/messaging.js';
+import { agentAddressHidden } from '../agent/known-to.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
 
 /** Blocked senders of one account. The mailbox reads the account's contacts whole, so their number has an end. */
@@ -36,7 +38,7 @@ export async function blockContact(deps: { storage: Storage; config: AimeatConfi
       ? await nodePartRefusal(storage, config, contactId)
       : 'Name who to block: a person (name@node), an agent (agent#name@node) or an app (eco:app#name@node).';
     if (refusal) return { ok: false, status: 400, code: 'INVALID_INPUT', message: refusal };
-    if (await localIdentityExists(storage, config, contactId) === false) {
+    if (await localIdentityExists(storage, config, contactId) === false || await agentAddressHidden(storage, config, contactId, { principal: ownerGhii })) {
       return { ok: false, status: 404, code: 'RECIPIENT_NOT_FOUND', message: `${missingIdentityReason(contactId)} Nobody was blocked.` };
     }
     if ((await storage.listContacts(ownerGhii, { state: 'blocked' })).length >= MAX_BLOCKED_CONTACTS) {
