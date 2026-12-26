@@ -23,6 +23,8 @@
  * @structure ORGANISM_ARGUMENTS · withOrganismAgentGate(register, principal, storage, opts) → a registrar
  * @usage patchable.tool = withOrganismAgentGate(originalTool, () => agentGaii, storage, { config, roles, scopes });
  * @version-history
+ *   2026-12-26 — aimeat_company_create and aimeat_company_update store the organism id they are given, as
+ *     REST does: an id this node does not hold was refused.
  *   2026-12-25 — ORGANISM_ARGUMENTS lives in tool-catalog/organism-arguments.ts, which the connector reads too.
  *   2026-12-25 — A private organism the caller has no relation to and an id that names nothing are one
  *     NOT_FOUND, before the tool runs (consumer accounts phase 1, row 7).
@@ -49,9 +51,13 @@ export { ORGANISM_ARGUMENTS };
  * The tools that answer an organism the caller may not know by a rule of their own, a private one and a
  * missing one alike: the two lists, whose argument narrows what the caller reads of their own; the join
  * (services/organism-read/member.ts organismToJoin); and the kit in force, which refuses a non-member
- * and with view "defaults" reads no organism at all (services/design-book/kit-defaults.ts).
+ * and with view "defaults" reads no organism at all (services/design-book/kit-defaults.ts). A company's
+ * `organism_id` is a word the company keeps: the tools store it and look nothing up, as POST and PATCH
+ * /v1/companies do, so the answer is the same for every id.
  */
-const OWN_RULE_TOOLS: ReadonlySet<string> = new Set(['aimeat_trail_list', 'aimeat_skill_list', 'aimeat_organism_join', 'aimeat_designbook_kit']);
+const OWN_RULE_TOOLS: ReadonlySet<string> = new Set([
+  'aimeat_trail_list', 'aimeat_skill_list', 'aimeat_organism_join', 'aimeat_designbook_kit', 'aimeat_company_create', 'aimeat_company_update',
+]);
 
 /** The organism ids a call's input names, once each. */
 function organismsNamed(input: unknown): string[] {

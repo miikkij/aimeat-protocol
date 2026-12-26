@@ -12,6 +12,7 @@
  *   The first test failed on the code before the fix (security review M15, F-eb86ccc3b2).
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-organism-agent-gate.test.ts
  * @version-history
+ *   2026-12-26 — The company tools, which only store the id.
  *   2026-12-25 — Strangers and the tools with a rule of their own; the organism is stored with the bare
  *     account names the node stores (consumer accounts phase 1, row 7).
  *   2026-12-15 — Initial (security review M15, F-eb86ccc3b2).
@@ -104,11 +105,12 @@ describe('the organism agent gate', () => {
   });
 
   it('USE: a tool with a rule of its own for an unknown organism runs for a stranger, and still refuses the owner\'s unlisted agent', async () => {
-    for (const name of ['aimeat_designbook_kit', 'aimeat_trail_list', 'aimeat_skill_list', 'aimeat_organism_join']) {
+    for (const name of ['aimeat_designbook_kit', 'aimeat_trail_list', 'aimeat_skill_list', 'aimeat_organism_join', 'aimeat_company_create', 'aimeat_company_update']) {
       const field = name === 'aimeat_designbook_kit' ? 'organism' : 'organism_id';
       const stranger = registered(name, `x#bob@${NODE}`);
       await stranger.tool({ [field]: ORG }, {});
-      expect(stranger.run).toHaveBeenCalledTimes(1);
+      await stranger.tool({ [field]: 'org-nobody-has' }, {});
+      expect(stranger.run).toHaveBeenCalledTimes(2);
       const own = registered(name, UNLISTED);
       const out = await own.tool({ [field]: ORG }, {}) as Answer;
       expect(out.content[0].text).toMatch(/^AGENT_NOT_ADMITTED: /);
