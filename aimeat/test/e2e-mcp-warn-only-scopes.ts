@@ -19,6 +19,7 @@
  *   what the mode is for.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-warn-only-scopes
  * @version-history
+ *   2026-12-26 — The last test asks about the owner's own organism: an unknown one now answers 404 first.
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, warn-only-drops-sole-gate-on-outside-wildcard-tools).
  *   2026-12-13 — The row tools on a warn-only node: organism:write without memory:purge removes no row and
@@ -171,8 +172,15 @@ try {
         // aimeat_workspace_members declares organism:invite, which the narrow agent lacks and '*'
         // carries; its handler asks no word, so on a warn-only node the call reaches it and is
         // answered by the workspace rule, not by SCOPE_DENIED.
+        // The organism is the owner's own: one the caller has no relation to answers 404 before the
+        // route asks its word (middleware/organism-known.ts).
+        const made = await json('/v1/organisms', { method: 'POST', headers: bearer(owner.token), body: JSON.stringify({ name: `Warn members ${TAG}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' }) });
+        assert(made.status === 201, `organism: ${made.status} ${JSON.stringify(made.body?.error)}`);
+        const org = made.body.data.organism.id as string;
+        const kept = await json(`/v1/organisms/${org}`, { headers: bearer(owner.token) });
+        assert(kept.status === 200 && JSON.stringify(kept.body.data).includes(`Warn members ${TAG}`), `the organism read back: ${kept.status}`);
         const s = await openSession(BASE, narrow.token, 'warn-narrow-members');
-        const r = await callTool(s, 'aimeat_workspace_members', { organism_id: `org-${TAG}`, ws: 'ws-none' });
+        const r = await callTool(s, 'aimeat_workspace_members', { organism_id: org, ws: 'ws-none' });
         // Warn-only is a setting of the node MCP's own check; a route holds its word on every node.
         assert(/SCOPE_DENIED/.test(r.text) === onSurface({ mcp: false, cli: true }), `warn-only and a wildcard word: ${r.text.slice(0, 300)}`);
     });
