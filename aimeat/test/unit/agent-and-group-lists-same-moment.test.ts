@@ -14,6 +14,8 @@
  *   Runs SQLite always and PostgreSQL when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-and-group-lists-same-moment.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Two members added at the same moment are expected in either order; the fixed order failed
+ *     now and then on PostgreSQL.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -201,9 +203,11 @@ describe.each(names)('the member list of a sharing group: %s', which => {
       s.changeSharingGroupMembers(id, list => [...list, member('dave@far')]),
     ]);
     expect(added!.id).toBe(id);
-    expect(await membersOf(id)).toEqual(['carol@far', 'dave@far']);
+    // The two additions run at the same moment, so either can be first on the list.
+    const both = await membersOf(id);
+    expect([...both].sort()).toEqual(['carol@far', 'dave@far']);
     expect(await s.changeSharingGroupMembers(id, () => null)).toBeNull();
-    expect(await membersOf(id)).toEqual(['carol@far', 'dave@far']);
+    expect(await membersOf(id)).toEqual(both);
     expect(await s.changeSharingGroupMembers('no-such-group', list => list)).toBeNull();
   });
 
