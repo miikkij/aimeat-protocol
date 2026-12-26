@@ -10,6 +10,9 @@
  *   unlinkSkillFromAgent · resolveAgentSkills
  * @usage import { getAgentSkillLinks, linkSkillToAgent } from './agent-links.js';
  * @version-history
+ *   2026-12-26 — A link to another account's skill whose account name a later account holds now is
+ *     reported unresolved (OWNER_CHANGED) and its text is not read; linking it again accepts the new
+ *     holder (security review portion 70, F-2cf1c28a29).
  *   2026-12-16 — A link and an unlink change the links record on the version they read
  *     (updateAgentSkillLinks), so two at the same moment keep both changes (security review portion 16).
  *   v1.0.0 — 2026-10-26 — Extracted from skills.ts (pure extraction; no behaviour change).
@@ -19,7 +22,9 @@ import type { Storage } from '../../storage/interface.js';
 import { recordAccountEvent } from '../account/events.js';
 import { resolveSkillRef } from '../skills.js';
 import type { ResolvedSkill, SkillAccessor } from './types.js';
-import { getAgentSkillLinks, updateAgentSkillLinks, type AgentSkillLink } from './agent-link-records.js';
+import {
+  getAgentSkillLinks, updateAgentSkillLinks, linkHolderChanged, linkOwnerChangedMessage, type AgentSkillLink,
+} from './agent-link-records.js';
 import { UNCHANGED } from '../record-cas.js';
 
 export { getAgentSkillLinks, type AgentSkillLink } from './agent-link-records.js';
@@ -36,19 +41,25 @@ export async function linkSkillToAgent(
   accessor?: SkillAccessor,
 ): Promise<AgentSkillLink[]> {
   const resolved = await resolveSkillRef(storage, config, refStr, accessor ?? { ownerName }, { manifestOnly: true });
+  // A link held from before the account its ref names was replaced is made again, on the account
+  // that holds the name now: linking it is the owner accepting the new holder (linkHolderChanged).
+  const held = (await getAgentSkillLinks(storage, config, ownerName, agentName)).find(l => l.ref === resolved.ref);
+  const relink = held !== undefined && await linkHolderChanged(storage, ownerName, held);
   // Written on the version that was read, so a concurrent link or unlink is kept (record-cas.ts).
   let added = false;
   const links = await updateAgentSkillLinks(storage, config, ownerName, agentName, cur => {
     added = false;
-    if (cur.some(l => l.ref === resolved.ref)) return UNCHANGED;
-    added = true;
-    return [...cur, {
+    const fresh: AgentSkillLink = {
       ref: resolved.ref,
       name: resolved.name,
       description: resolved.description,
       linkedAt: new Date().toISOString(),
       linkedBy,
-    }];
+    };
+    const at = cur.findIndex(l => l.ref === resolved.ref);
+    if (at >= 0 && !(relink && cur[at].linkedAt === held?.linkedAt)) return UNCHANGED;
+    added = true;
+    return at >= 0 ? cur.map((l, i) => (i === at ? fresh : l)) : [...cur, fresh];
   });
   if (added) {
     // Inside the `if`, so re-linking a skill an agent already has says nothing. The event is the
@@ -86,6 +97,10 @@ export async function resolveAgentSkills(
   const skills: ResolvedSkill[] = [];
   const unresolved: Array<{ ref: string; error: string }> = [];
   for (const link of links) {
+    if (await linkHolderChanged(storage, ownerName, link)) {
+      unresolved.push({ ref: link.ref, error: linkOwnerChangedMessage(link.ref) });
+      continue;
+    }
     try {
       skills.push(await resolveSkillRef(storage, config, link.ref, opts.accessor ?? { ownerName }, opts));
     } catch (err) {

@@ -6,9 +6,12 @@
  *   owner-GHII-owned array of link entries (refs, never copies). Read and written here only, so
  *   services/skills.ts (the library's `linkedBy`) and skill-agent-links.ts (link, unlink, resolve)
  *   share it without importing each other. Moved out of services/skills.ts (max-file-lines).
- * @structure AgentSkillLink · getAgentSkillLinks · updateAgentSkillLinks
+ * @structure AgentSkillLink · getAgentSkillLinks · updateAgentSkillLinks · linkHolderChanged ·
+ *   linkOwnerChangedMessage
  * @usage import { getAgentSkillLinks } from './agent-link-records.js';
  * @version-history
+ *   2026-12-26 — linkHolderChanged: a link to another account's skill no longer follows the name to the
+ *     next account that registers it after an erasure (security review portion 70, F-2cf1c28a29).
  *   2026-12-22 — agentSkillsKey is exported: the record goes with the agent (agent/forget-owner-records.ts).
  *   2026-12-16 — updateAgentSkillLinks in place of writeAgentSkillLinks: the record is written on the
  *     version that was read, so two links at the same moment keep both (security review portion 16).
@@ -17,6 +20,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { nameHeldSince } from '../account/instance.js';
+import { parseSkillRef } from './refs.js';
 
 export interface AgentSkillLink {
   ref: string;
@@ -27,6 +32,31 @@ export interface AgentSkillLink {
 }
 
 export const agentSkillsKey = (agentName: string): string => `agents.${agentName}.skills`;
+
+/** The refusal a link answers when the account its ref names was replaced (linkHolderChanged). */
+export const LINK_OWNER_CHANGED = 'OWNER_CHANGED';
+
+/**
+ * True when a link names another account's skill (`user:<name>/…`) and the account that holds that
+ * name now was registered after the link was made: the account the owner linked was erased and a
+ * new person took the name, so the skill under it is that person's text, not the one linked
+ * (F-2cf1c28a29). The link's `linkedAt` and the account's creation time decide it, the check the
+ * node makes for every record that names an account by its bare name (services/account/instance.ts),
+ * so a link made while the same account held the name keeps working. A name no account holds is
+ * left to the skill read, which answers that the skill is not found.
+ */
+export async function linkHolderChanged(storage: Storage, ownerName: string, link: Pick<AgentSkillLink, 'ref' | 'linkedAt'>): Promise<boolean> {
+  const ref = parseSkillRef(link.ref);
+  if (!ref || ref.scope !== 'user' || !ref.owner || ref.owner === ownerName) return false;
+  if (await nameHeldSince(storage, ref.owner, link.linkedAt)) return false;
+  return (await storage.getOwner(ref.owner)) !== null;
+}
+
+/** The sentence an unresolved link with a replaced holder answers with. */
+export function linkOwnerChangedMessage(ref: string): string {
+  return `${LINK_OWNER_CHANGED}: the account that published ${ref} when it was linked is gone, and another account `
+    + 'holds its name now. Its skill is not given to this agent. Link the skill again to accept the new holder, or unlink it.';
+}
 
 export async function getAgentSkillLinks(
   storage: Storage, config: AimeatConfig, ownerName: string, agentName: string,

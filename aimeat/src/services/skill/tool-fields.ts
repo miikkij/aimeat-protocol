@@ -25,6 +25,10 @@
  * @usage
  *   summary.toolFieldIssues = await skillToolFieldIssues(storage, config, storedBinding, fileTexts);
  * @version-history
+ *   v1.0.2 — 2026-12-26 — The braces of a file are matched in one forward pass (closingBraces), and a
+ *     call inside another call's braces is not read again: a file of nested or unclosed openings made
+ *     the read take time with the square of its size, on the publish and the freshness request path
+ *     (security review portion 70, F-8d8f6180fd).
  *   2026-12-26 — The check takes who reads: the tools of an app only its owner opens are named to the owner alone.
  *   v1.0.1 — 2026-12-07 — The manifest read takes the node config (closed node: signed-in level).
  *   v1.0.0 — 2026-11-21 — Initial (wish-app-ty-kalujen-skeemavirheet-ly-korjaa-kutsun-yhdell-yrityks).
@@ -50,15 +54,21 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** The text inside the braces that open at `open`, or null when they never close. */
-function braced(text: string, open: number): string | null {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    const c = text[i];
-    if (c === '{') depth++;
-    else if (c === '}') { depth--; if (depth === 0) return text.slice(open + 1, i); }
+/**
+ * For each `{` in `text` that closes, the index of the `}` that closes it, found in one forward pass.
+ * An opening that never closes has no entry. Quotes are not read, as the brace count never read them.
+ * One pass per file instead of one scan to the end per call: a file of `a{a{a{…` openings made the
+ * old scan take time with the square of its size on the request path (F-8d8f6180fd).
+ */
+export function closingBraces(text: string): Map<number, number> {
+  const closes = new Map<number, number>();
+  const open: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 123) open.push(i);
+    else if (c === 125) { const at = open.pop(); if (at !== undefined) closes.set(at, i); }
   }
-  return null;
+  return closes;
 }
 
 /** Split on the commas that are not inside brackets, braces or quotes. */
@@ -79,17 +89,25 @@ function topLevelParts(body: string): string[] {
 
 /**
  * The top-level field names in every `<tool> { … }` call written in `text`, with no repeats. A part
- * that does not start with a name (a spread `...`, a placeholder `<input>`) is skipped.
+ * that does not start with a name (a spread `...`, a placeholder `<input>`) is skipped. A call of the
+ * same tool written inside another call's braces is part of that call's input and is not read as a
+ * call of its own, so each character is split once and the read stays linear in the text's size.
+ * `closes` is `closingBraces(text)`, passed in when one text is read for several tools.
  */
-export function callFieldsIn(text: string, tool: string): string[] {
+export function callFieldsIn(text: string, tool: string, closes: Map<number, number> = closingBraces(text)): string[] {
   const found = new Set<string>();
   const re = new RegExp(`(?<![A-Za-z0-9_])${escapeRe(tool)}\`?\\s*\\{`, 'g');
+  let readTo = -1;
   for (const m of text.matchAll(re)) {
     const open = (m.index ?? 0) + m[0].length - 1;
-    const body = braced(text, open);
-    if (body === null) continue;
-    for (const part of topLevelParts(body)) {
-      const key = /^\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*\??\s*(?::|$)/.exec(part)?.[1];
+    if (open < readTo) continue;
+    const close = closes.get(open);
+    if (close === undefined) continue;
+    readTo = close;
+    for (const part of topLevelParts(text.slice(open + 1, close))) {
+      // `\s*(?:\?\s*)?`, not `\s*\??\s*`: the two runs of spaces in the old form backtracked with
+      // the square of a long run of spaces; both forms read the same names.
+      const key = /^\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*(?:\?\s*)?(?::|$)/.exec(part)?.[1];
       if (key) found.add(key);
     }
   }
@@ -119,6 +137,8 @@ export async function skillToolFieldIssues(
     return [];
   }
   const issues: SkillToolFieldIssue[] = [];
+  // Each file's braces are matched once, whatever the number of tools read against it.
+  const closesOf = new Map<string, Map<number, number>>();
   for (const tool of tools) {
     const name = typeof tool.name === 'string' ? tool.name : '';
     const schema = tool.inputSchema;
@@ -127,7 +147,9 @@ export async function skillToolFieldIssues(
     const accepted = Object.keys((schema.properties as Record<string, unknown> | undefined) ?? {}).sort();
     for (const [path, text] of Object.entries(fileTexts)) {
       if (!/\.md$/i.test(path)) continue;
-      for (const field of callFieldsIn(text, name)) {
+      let closes = closesOf.get(path);
+      if (!closes) { closes = closingBraces(text); closesOf.set(path, closes); }
+      for (const field of callFieldsIn(text, name, closes)) {
         if (accepted.includes(field)) continue;
         issues.push({
           path, tool: name, field, accepted,

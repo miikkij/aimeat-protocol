@@ -32,6 +32,8 @@
  *   const skills = await listedSkills(storage, config, accessor, { agentName, canList });
  *   const { ref, path } = parseSkillUri('skill://node/aimeat-writing/SKILL.md')!;
  * @version-history
+ *   v1.0.1 — 2026-12-26 — listedSkills leaves out a link whose account name a later account holds now
+ *     (security review portion 70, F-2cf1c28a29).
  *   v1.0.0 — 2026-11-29 — Initial (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -41,6 +43,7 @@ import { entryPointSkills } from '../skills-by-situation.js';
 import { parseSkillRef, formatSkillRef, type SkillRef } from './refs.js';
 import type { SkillAccessor, SkillSummary } from './types.js';
 import { getAgentSkillLinks } from './agent-links.js';
+import { linkHolderChanged } from './agent-link-records.js';
 
 /** The scheme every skill address starts with. */
 export const SKILL_URI_SCHEME = 'skill://';
@@ -156,6 +159,9 @@ export async function listedSkills(
     if (accessor.ownerName && opts.agentName) {
         const links = await getAgentSkillLinks(storage, config, accessor.ownerName, opts.agentName);
         for (const link of links) {
+            // A link to an account whose name a later account holds now names that account's skill,
+            // not the one linked: left out, as resolveAgentSkills reports it (F-2cf1c28a29).
+            if (await linkHolderChanged(storage, accessor.ownerName, link)) continue;
             const ref = unpinned(link.ref);
             const known = byRef.get(ref);
             if (known) { linked.push(known); continue; }
