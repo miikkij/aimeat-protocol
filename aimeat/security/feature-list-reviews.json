@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:49d121a1804f1a1fce1d5a20"
+      "digest": "sha256:b68d97eca80303c5831b529a"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-26",
