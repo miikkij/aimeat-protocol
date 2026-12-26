@@ -47,7 +47,8 @@ SQLite and on PostgreSQL.
 
 **Going back.** Restore the backup you took in step 1 and start the old version. An older version
 does not undo the database changes a newer one made, so going back without that backup is not
-supported.
+supported. One case opens content: a version up to 4.9.0 does not know the app access `owner` and
+serves such an app to anyone with its address.
 
 ## From 3.x to 4.0.0
 
