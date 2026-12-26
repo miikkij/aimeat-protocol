@@ -23,7 +23,8 @@
  *   v1.9.0 - 2026-12-26 - Only the owner's account changes ownerGhii and subject; an admin role keeps every
  *     other operation. The settings and the assignments are written on the version that was read, and
  *     tried again when another request was first, and so are the default roles and levels of a new
- *     installation, which replaced a list set at the same moment. Extension manifest 1.7.0, app manifest 1.4.0; an
+ *     installation, which replaced a list set at the same moment. The dashboard starts from the beginning at
+ *     sign-out, so the role list does not stay on the page. Extension manifest 1.7.0, app manifest 1.4.0; an
  *     installed copy gets it through the package update.
  *   v1.8.1 - 2026-12-26 - The dashboard asks for ext:invoke, which every call to the extension needs since
  *     node 4.0. App manifest 1.3.1.
@@ -723,7 +724,10 @@ entry: index.html
     words();
     var booted = false;
     function tryBoot() { if (booted) return; var s = AIMEAT.auth.getSession && AIMEAT.auth.getSession(); if (s && s.jwt) { booted = true; boot(s); } }
-    AIMEAT.auth.mountLoginButton('#login', { onLogin: function () { tryBoot(); }, onLogout: function () { booted = false; setStatus('signIn', 'alert-warning'); } });
+    AIMEAT.auth.mountLoginButton('#login', { onLogin: function () { tryBoot(); }, onLogout: function () {
+      // The role list and the assignments are the person's who signed out, so the page starts from the beginning.
+      if (booted) location.reload(); else setStatus('signIn', 'alert-warning');
+    } });
     // Poll until a session is available — the app-origin grant/silent login resolves async and
     // may take a while (and does not reliably call onLogin), so don't time the poll out early.
     var _biv = setInterval(function () { tryBoot(); if (booted) clearInterval(_biv); }, 300);

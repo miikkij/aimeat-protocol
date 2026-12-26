@@ -8,9 +8,10 @@
  *   code; a person removes what their own agent posted and the installer removes any; only the owner of
  *   a role list says whose it is; two writes at the same moment both count.
  * @structure marketplace: room for everybody · who removes · two at once · the page
- *   · aimeat-iam: whose list it is · two at once
+ *   · aimeat-iam: whose list it is · two at once · the dashboard when the person changes · the first request
  * @usage pnpm exec vitest run test/unit/package-store-accounts.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-27 - The first request of a new installation, and the dashboard at sign-out.
  *   v1.0.0 - 2026-12-26 - Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -260,6 +261,35 @@ describe('aimeat-iam: two writes at the same moment', () => {
     it('two settings changed at once both stand', async () => {
         await admin(ALICE, { op: 'setConfig', config: { defaultRole: 'editor' } }, { meanwhile: () => admin(ALICE, { op: 'setSubject', subject: 'both' }) });
         expect(await stored('iam.config')).toMatchObject({ defaultRole: 'editor', subject: 'both' });
+    });
+});
+
+describe('aimeat-iam: the dashboard when the person changes', () => {
+    /** The dashboard's own start code, with the login button's two calls and how often the page was loaded again. */
+    function start() {
+        const html = String(aimeatIamPackage().components.find((c) => c.id === 'app-dashboard')?.content);
+        const from = html.indexOf('\n    var booted = false;');
+        const page = { session: null as null | { jwt: string; ghii: string }, booted: [] as string[], loads: 0, status: '', on: {} as { onLogin: () => void; onLogout: () => void } };
+        vm.runInNewContext(html.slice(from, html.indexOf('</script>', from)), {
+            AIMEAT: { auth: { getSession: () => page.session, mountLoginButton: (_at: string, on: typeof page.on) => { page.on = on; } } },
+            boot: (s: { ghii: string }) => { page.booted.push(s.ghii); },
+            setStatus: (key: string) => { page.status = key; },
+            location: { reload: () => { page.loads++; } }, setInterval: () => 0, clearInterval: () => undefined,
+        });
+        return page;
+    }
+
+    it('loads the page again at sign-out, so the role list does not stay for the next person', () => {
+        const page = start();
+        // A sign-out before anybody was in, as at the start of a page, loads nothing again.
+        page.on.onLogout();
+        expect(page).toMatchObject({ loads: 0, status: 'signIn' });
+        page.session = { jwt: 'j', ghii: ALICE };
+        page.on.onLogin();
+        expect(page.booted).toEqual([ALICE]);
+        page.session = null;
+        page.on.onLogout();
+        expect(page.loads).toBe(1);
     });
 });
 

@@ -188,7 +188,7 @@ export function MoveSection({ number, view, move, onMove, onStop }) {
                   <${Row} key=${i}><${Name} code meta=${f.owner} desc=${f.error}>${f.key}<//><//>`)}
               <//>` : null}
             ${move.tooLargeCount ? html`
-              <${Note} kind="message">${F('move.tooLarge', { n: num(move.tooLargeCount) })}<//>
+              <${Note} kind="quiet">${F('move.tooLarge', { n: num(move.tooLargeCount) })}<//>
               <${List} cols="name" dense>
                 ${move.tooLarge.map((f, i) => html`
                   <${Row} key=${i}><${Name} code meta=${f.owner} desc=${F('move.tooLargeFile', { size: fileSize(f.size), max: fileSize(f.max_bytes) })}>${f.key}<//><//>`)}
