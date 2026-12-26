@@ -164,6 +164,10 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
   'aimeat-atelier': [
     { at: 'RECORDS OF THE DATA MODEL (0.78.0', title: 'Records of the data model', what: 'Rows, cards, a timeline or a table of the app\'s own records, the record view and the form, bound to the data model.' },
     { at: 'FILES, MESSAGES AND THE ROWS OF ONE RECORD (0.83.0)', title: 'Files, messages, line items', what: 'Import records from a file, write a message with merge fields, and edit the rows inside one record.' },
+    { at: 'FIELDS WITH PARTS (0.84.0)', title: 'Fields with parts', what: 'Forms for several choices, several languages, months, time zones and lines inside a record.' },
+    { at: 'THE FULL CHART (0.84.0)', title: 'A chart for budgets and forecasts', what: 'Costs and income side by side, a balance line with its range, numbered events, a legend that hides a series and the figures as a table.' },
+    { at: 'MANY ROWS AS IN A SPREADSHEET (0.84.0)', title: 'An editable grid', what: 'Edit many rows as in a spreadsheet, with paste from Excel, sums and Undo, stored as the person types.' },
+    { at: 'EVENTS WITH HOURS AND REPEATS (0.84.0)', title: 'Events on a week and a month', what: 'Draw repeating events in a time zone, several kinds together, drag them, and show a list on a phone.' },
     { at: 'MOTION IS THE KIT\'S, AND IT IS ALREADY ON', title: 'Motion and ambient layer', what: 'What the kit animates by itself, how to switch motion off, and the moving background behind the frame.' },
     { at: 'I18N: the kit ships EN + FI + ES', title: 'App strings and helpers', what: 'Add the app\'s own words in several languages, and the small DOM and button helpers.' },
     { at: 'THEMING: never write a colour in JavaScript', title: 'Theming and effects', what: 'Choose a look, set colours and type with the --ak-* variables, name fonts, and apply picture filters.' },

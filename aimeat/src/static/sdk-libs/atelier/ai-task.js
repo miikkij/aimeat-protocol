@@ -59,6 +59,8 @@
  *     onResult: (r) => AIMEAT.data.set('my-app.analyses.' + id, r) });
  *   task.show(await AIMEAT.data.get('my-app.analyses.' + id));
  * @version-history
+ *   v0.84.0 — 2026-12-26 — `input.value` and `input.onInput`: the text the box starts with, and each change of it. An answer
+ *     that the app's own `render` cannot draw is shown as it came, with a line that says so.
  *   v0.83.0 — 2026-12-25 — `title: false` draws no title, for a place that already has one.
  *   2026-11-28 — Comment only: AiResult's JSDoc says the app passes it to show() again.
  *   v0.64.0 — 2026-10-02 — The way to the fix: with the AI off, the notice carries an Open AI
@@ -292,8 +294,8 @@ export function errorWords(e) {
  * @property {string} appId  the app_id the call is made under (and the person's allowlist reads)
  * @property {string|false} [title]  without one the kit writes its own; `false` draws none
  * @property {string} [hint]  one line under the title
- * @property {{ placeholder?: string, minChars?: number, multiline?: boolean, label?: string }|null} [input]
- *   the prompt box; null draws a run button only, and prompt() gets ''
+ * @property {{ placeholder?: string, minChars?: number, multiline?: boolean, label?: string, value?: string, onInput?: (text: string) => void }|null} [input]
+ *   the prompt box, which starts with `value`; null draws a run button only, and prompt() gets ''
  * @property {(text: string) => string} prompt  the full prompt from what the person wrote
  * @property {string} [systemPrompt]
  * @property {any} [schema]  ask for JSON through completeJson(); the answer's object is `parsed`
@@ -347,7 +349,7 @@ export function aiTask(spec) {
     avail: 'checking',
     fix: '',
     settingsUrl: '',
-    text: '',
+    text: (s.input && s.input.value) || '',
     busy: false,
     /** @type {any} */
     answer: s.result || null,
@@ -446,7 +448,7 @@ export function aiTask(spec) {
         placeholder: cfg.placeholder || null, 'aria-describedby': reasonId, autocomplete: 'off',
       }));
       box.value = state.text;
-      box.addEventListener('input', function () { state.text = box.value; paint(); });
+      box.addEventListener('input', function () { state.text = box.value; paint(); if (cfg.onInput) cfg.onInput(box.value); });
       root.appendChild(el('div', { class: 'ak-form__field ak-aitask__field', 'data-ak-part': 'field' }, [
         el('label', { class: 'ak-form__label', 'data-ak-part': 'label', for: id }, cfg.label || tai('aiTask.inputLabel')),
         box,
@@ -574,7 +576,12 @@ export function aiTask(spec) {
       ? JSON.stringify(r.parsed, null, 2)
       : String(r.content == null ? '' : r.content);
     if (typeof s.render === 'function') {
-      try { s.render(r, body); } catch (e) { clear(body); body.textContent = json; console.debug('aimeat-atelier: aiTask render failed', e); }
+      try { s.render(r, body); } catch (e) {
+        clear(body);
+        body.appendChild(el('p', { class: 'ak-aitask__truncated', role: 'alert' }, tai('aiTask.notDrawn')));
+        body.appendChild(el('pre', { class: 'ak-aitask__json' }, json));
+        console.warn('[aimeat-atelier] aiTask: the render of the app failed, so the answer is shown as it came:', e);
+      }
       return;
     }
     if (s.schema || (r.parsed !== undefined && r.content == null)) { body.appendChild(el('pre', { class: 'ak-aitask__json' }, json)); return; }

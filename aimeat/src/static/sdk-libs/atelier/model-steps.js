@@ -17,6 +17,7 @@
  *   AIMEAT.atelier.steps({ target: head, from: model.order, id, actions: ['moves'] });
  *   AIMEAT.atelier.checklist({ target: box, from: model.task, where: { trip: id }, add: true });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A choice of several values is no stage.
  *   v0.81.0 — 2026-12-25 — steps() without `id` and checklist() with `id: 'selected'` show the record chosen in the view;
  *     `onPick: 'select'` chooses one.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -34,7 +35,7 @@ import { tb } from './model-i18n.js';
 export function stageField(col, asked) {
   if (asked && col.fields[asked]) return asked;
   const moved = col.moves()[0];
-  return moved ? moved.field : Object.keys(col.fields).find(function (n) { return col.fields[n].type === 'choice'; }) || '';
+  return moved ? moved.field : Object.keys(col.fields).find(function (n) { return col.fields[n].type === 'choice' && !col.fields[n].many; }) || '';
 }
 
 const openers = function (/** @type {any} */ col) {

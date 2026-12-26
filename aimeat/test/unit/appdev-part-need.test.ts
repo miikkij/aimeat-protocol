@@ -7,6 +7,7 @@
  *   does not silence the others, and a caller nobody named reads no Cultivar parts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appdev-part-need.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — table() is not offered as a component that takes the data model.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -56,6 +57,10 @@ describe('the one list', () => {
     expect(answer.note).toContain('choose_from');
     expect((await partsForNeed({ storage: new SqliteStorage(':memory:'), config }, 'places on a map')).choose_from).toBeUndefined();
     expect(Object.keys(KIT_DOES).sort()).toEqual(Object.entries(KIT_NEED_WORDS).filter(([, e]) => e.model).map(([id]) => id).sort());
+  });
+  it('marks as taking the data model only what does', () => {
+    expect(KIT_NEED_WORDS.table!.model).toBeUndefined();
+    expect(KIT_NEED_WORDS.records!.model).toBe(true);
   });
   it('says what to try when nothing matches', async () => {
     const answer = await partsForNeed({ storage: new SqliteStorage(':memory:'), config }, 'xyzzy frobnicate quux');

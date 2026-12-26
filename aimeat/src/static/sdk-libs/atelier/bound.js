@@ -4,9 +4,12 @@
  *   Each name is one call: `chart({ data })` as before, `chart({ from: model.sale, by: 'month' })` from the
  *   model. A spec without a collection goes to the plain component unchanged.
  * @structure form · calendar · plan · schedule · kanban · steps · statRow · chart · statusBand · callout ·
- *   queue · notices · map · graph · listDetail
+ *   queue · notices · map · graph · listDetail · sheetGrid
  * @usage import { chart } from './bound.js'; chart({ target: box, from: model.item, by: 'kind' });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — sheetGrid. schedule and calendar with `kinds`, `events`, `zone` or `repeats` draw events:
+ *     repeats, a zone, several kinds, moving, and a day list when the box is narrow (events-week.js, events-month.js). A
+ *     plain schedule({ data }) with `view`, `onMove`, `onResize`, `data.points` or `data.dayNames` takes the same body.
  *   v0.80.0 — 2026-12-25 — Initial; form, calendar and plan moved from index.js
  *     (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -17,6 +20,8 @@ import { calendar as plainCalendar } from './anime-parts.js';
 import { kanban as plainKanban, plan as plainPlan, schedule as plainSchedule, steps as plainSteps } from './planner.js';
 import { boundCalendar, boundPlan } from './model-dates.js';
 import { boundSchedule } from './model-week.js';
+import { asksBody, asksEvents, eventWeek, plainWeek } from './events-week.js';
+import { eventMonth } from './events-month.js';
 import { boundKanban } from './model-board.js';
 import { boundSteps } from './model-steps.js';
 import { statRow as plainStatRow } from './hero.js';
@@ -32,18 +37,24 @@ import { graph as plainGraph } from './graph.js';
 import { boundGraph } from './model-graph.js';
 import { listDetail as plainListDetail } from './list.js';
 import { boundListDetail } from './model-side.js';
+import { sheetGrid as plainSheetGrid } from './sheet-grid.js';
+import { boundSheetGrid } from './model-sheet.js';
 
 /** Whether a spec names a collection of the data model. @param {any} spec */
 const reads = (spec) => isCollection(spec && spec.from);
 
 /** The declared form; with `from`, a record of the data model, which it stores itself (model-form.js). @param {any} spec */
 export function form(spec) { return reads(spec) ? boundForm(spec) : plainForm(spec); }
-/** The month grid; with `from`, the records on their days (model-dates.js). @param {any} spec */
-export function calendar(spec) { return reads(spec) ? boundCalendar(spec, plainCalendar) : plainCalendar(spec); }
+/** The month grid; with `from`, the records on their days (model-dates.js), and with `kinds`, `events`, `zone` or `repeats` the events' month (events-month.js). @param {any} spec */
+export function calendar(spec) { return asksEvents(spec) ? eventMonth(spec) : reads(spec) ? boundCalendar(spec, plainCalendar) : plainCalendar(spec); }
 /** The time axis; with `from`, the records as stretches (model-dates.js). @param {any} spec */
 export function plan(spec) { return reads(spec) ? boundPlan(spec, plainPlan) : plainPlan(spec); }
-/** The week; with `from`, the records at their hours, and `by` gives a row to each room or person (model-week.js). @param {any} spec */
-export function schedule(spec) { return reads(spec) ? boundSchedule(spec, plainSchedule) : plainSchedule(spec); }
+/** The week; with `from`, the records at their hours, and `by` gives a row to each room or person (model-week.js); with `kinds`, `events`, `zone` or `repeats` the events' week (events-week.js). @param {any} spec */
+export function schedule(spec) {
+  if (asksEvents(spec)) return eventWeek(spec);
+  if (reads(spec)) return boundSchedule(spec, plainSchedule);
+  return asksBody(spec) ? plainWeek(spec) : plainSchedule(spec);
+}
 /** The board; with `from`, a column for each state and a move that saves itself (model-board.js). @param {any} spec */
 export function kanban(spec) { return reads(spec) ? boundKanban(spec, plainKanban) : plainKanban(spec); }
 /** The stages; with `from` and `id`, where one record is and its next step (model-steps.js). @param {any} spec */
@@ -66,3 +77,5 @@ export function map(spec) { return reads(spec) ? boundMap(spec, plainMap) : plai
 export function graph(spec) { return sourcesOf(spec) ? boundGraph(spec, plainGraph) : plainGraph(spec); }
 /** The list with its detail; with `from`, the records and the opened one beside them (model-side.js). @param {any} spec */
 export function listDetail(spec) { return reads(spec) ? boundListDetail(spec, plainListDetail) : plainListDetail(spec); }
+/** The editable grid; with `from`, the records as its rows, or with `id` and `list` the lines of one (model-sheet.js). @param {any} spec */
+export function sheetGrid(spec) { return reads(spec) ? boundSheetGrid(spec, plainSheetGrid) : plainSheetGrid(spec); }

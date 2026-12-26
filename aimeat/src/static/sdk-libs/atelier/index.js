@@ -57,6 +57,12 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — THE CHART A FINANCE PAGE NEEDS. chart() has a full form: named stacks beside each other,
+ *     line styles, gaps, bands, numbered marks, steps of unequal length, a visible title and caption, a legend that
+ *     hides and shows a series, onPick, reading with the arrow keys, the figures as a table, fixed light colours on
+ *     paper and picture() for a print page. Every call without one of those options draws as before.
+ *   v0.84.0 — 2026-12-26 — sheetGrid: an editable grid for many rows, with paste from Excel, fill, undo, groups and
+ *     cards on a phone. A menu opened at a point gives the keyboard back to where it was.
  *   v0.83.0 — 2026-12-25 — WHAT A WHOLE WORKING APP STILL WROTE BY HAND. importer and exportRecords (records in from
  *     a file, and out), composer (a message with merge fields, templates and a preview), lineItems (the rows of a
  *     quote or an invoice with their sums), conditionEditor and savedFilters (a filter a person builds and keeps),
@@ -515,6 +521,7 @@ import { editRecord, formDialog } from './model-form.js';
 import { detail, openRecord } from './detail.js';
 import {
   form, calendar, plan, schedule, kanban, steps, statRow, chart, statusBand, callout, queue, notices, map, graph, listDetail,
+  sheetGrid,
 } from './bound.js';
 import { filters } from './filters.js';
 import { savedFilters } from './saved-filters.js';
@@ -597,7 +604,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.83.0',
+  version: '0.84.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -767,6 +774,8 @@ const atelier = {
   // ── A filter a person builds and keeps, records in from a file and out, a message with merge fields,
   //    rows with their sums, and speech into a text field ──
   savedFilters, conditionEditor, importer, exportRecords, composer, lineItems, dictateInto,
+  // ── Many rows that a person edits as in a spreadsheet; with `from`, a kind of the data model ──
+  sheetGrid,
 
   // ── Designed states ──
   emptyState, skeleton,

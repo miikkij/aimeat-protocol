@@ -15,6 +15,8 @@
  * @structure KIT_NEED_WORDS — component → { words, model } · KIT_DOES — component of the data model → what it does
  * @usage KIT_NEED_WORDS.kanban.words // ['kanban', 'board', …]
  * @version-history
+ *   v1.0.1 — 2026-12-26 — sheetGrid. table() takes rows and no collection of the data model, so it is not marked as one
+ *     that does and is not offered for a need of the model: records() with a table layout is.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-perusta-koosteille).
  */
 
@@ -48,7 +50,6 @@ export const KIT_DOES: Record<string, string> = {
   meter: 'how much of a limit or a goal is used',
   statusBand: 'one sentence that says how things stand',
   callout: 'a warning that stands while something is wrong',
-  table: 'many fields compared row by row',
   facts: 'names and values of one record',
   badge: 'a state in one word',
   actionBar: 'the buttons of one record',
@@ -56,6 +57,7 @@ export const KIT_DOES: Record<string, string> = {
   savedFilters: 'a filter with several conditions that a person builds and keeps',
   composer: 'writing a message to one or many people, from a template',
   lineItems: 'the rows inside one record with their sums, such as a quote or an invoice',
+  sheetGrid: 'many rows that a person edits as in a spreadsheet, with paste from Excel, such as a budget or a price list',
   proposals: 'what an AI or an agent read or suggests, for a person to accept, correct or reject',
 };
 
@@ -125,6 +127,7 @@ export const KIT_NEED_WORDS: Record<string, KitNeed> = {
   schedule: { words: ['reservations', 'time slots', 'appointments', 'opening hours', 'lesson', 'lessons', 'ajanvaraus', 'ajat', 'aukioloajat', 'harjoitukset', 'treenit', 'citas', 'week view', 'this week', 'next week', 'by the hour', 'room', 'viikolla', 'viikolle', 'huone', 'tunneittain', 'esta semana', 'sala de reuniones', 'for an hour', 'book a room', 'tunniksi', 'por una hora', 'weekly schedule', 'timetable', 'shifts', 'room booking', 'viikkonäkymä', 'viikkokalenteri', 'lukujärjestys', 'työvuorot', 'vuorolista', 'huonevaraus', 'horario', 'turnos'], model: true },
   searchBar: { words: ['search field', 'search box', 'hakukenttä', 'campo de búsqueda'] },
   settingsGroup: { words: ['settings', 'preferences', 'asetukset', 'ajustes', 'configuración'] },
+  sheetGrid: { words: ['spreadsheet', 'editable table', 'edit many rows', 'paste from excel', 'budget rows', 'price list', 'taulukkolaskenta', 'muokattava taulukko', 'liitä excelistä', 'excelistä', 'budjetin rivit', 'hinnasto', 'hoja de cálculo', 'tabla editable', 'pegar desde excel', 'lista de precios'], model: true },
   shelf: { words: ['catalogue', 'catalog', 'katalogi', 'catálogo'] },
   sideNav: { words: ['side navigation', 'sidebar', 'sivupalkki', 'barra lateral'] },
   sortable: { words: ['reorder', 'drag to order', 'järjestä raahaamalla', 'vaihda järjestystä', 'reordenar'] },
@@ -132,7 +135,7 @@ export const KIT_NEED_WORDS: Record<string, KitNeed> = {
   statusBand: { words: ['where things stand', 'situation in a sentence', 'tilannekuva', 'resumen de situación'], model: true },
   steps: { words: ['stages', 'order status', 'where it is on its way', 'progress steps', 'vaiheet', 'tilauksen tila', 'etapas'], model: true },
   swipeStack: { words: ['swipe', 'swipe cards', 'pyyhkäise', 'deslizar'] },
-  table: { words: ['table', 'spreadsheet', 'compare rows', 'taulukko', 'tabla'], model: true },
+  table: { words: ['table', 'spreadsheet', 'compare rows', 'taulukko', 'tabla'] },
   tabs: { words: ['tabs', 'välilehdet', 'pestañas'] },
   thread: { words: ['comment on', 'talk about', 'kommentoida', 'keskustella', 'keskustelu', 'comments', 'discussion', 'conversation thread', 'kommentit', 'keskusteluketju', 'comentar', 'discusión'] },
   timeline: { words: ['timeline', 'history of events', 'tapahtumahistoria', 'línea de tiempo'] },

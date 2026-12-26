@@ -15,6 +15,8 @@
  * @structure spanOf(rec, fields) · boundCalendar(spec, draw) · boundPlan(spec, draw)
  * @usage calendar(spec) { return isCollection(spec.from) ? boundCalendar(spec, plainCalendar) : plainCalendar(spec); }
  * @version-history
+ *   v0.84.0 — 2026-12-26 — calendar takes `today` and `picked`. A calendar with `kinds`, `events`, `zone` or `repeats` is
+ *     drawn by events-month.js.
  *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen record; what cannot be read is said in its place.
  *   v0.80.0 — 2026-12-25 — `tone` also names the conditions and fields of the model that give a day its colour.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -98,7 +100,7 @@ export function boundCalendar(spec, draw) {
         events.push({ id: s.rec.id + ' ' + d, date: dayAt(d), title: now.name(s.rec), tone: now.tone(s.rec), rec: s.rec, chosen: chosenId(now.col) === String(s.rec.id) });
       }
     });
-    return { month: month, events: events };
+    return Object.assign({ month: month, events: events }, spec.today ? { today: spec.today } : {}, spec.picked !== undefined ? { picked: spec.picked } : {});
   };
   const handle = draw(Object.assign({}, spec, {
     data: data(),

@@ -21,6 +21,7 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A place takes one field of an object by `cash.date`; Undo puts back one language or one value of an object.
  *   v0.83.0 — 2026-12-25 — A step that the app's server code refuses for a missing field opens a form for it and is then taken.
  *   v0.82.0 — 2026-12-25 — An action's `when` is a function, a condition's name or `{ field: value }`, as everywhere else; a
  *     place knows the type of its field.
@@ -35,6 +36,8 @@
  */
 import { holds } from '../_core/condition.js';
 import { tb } from './model-i18n.js';
+import { fieldAt, valueAt } from '../data/model-fields.js';
+import { backTo } from '../data/model-types.js';
 
 export { standIn, follow, cover } from './model-states.js';
 
@@ -80,7 +83,7 @@ export function byMachine(rec) {
 
 /** @param {any} col @param {string} name @param {string} place @returns {boolean} */
 function known(col, name, place) {
-  if (col.fields[name]) return true;
+  if (fieldAt(col.fields, name)) return true;
   console.warn('aimeat-atelier: "' + place + '" asks for "' + name + '", which ' + col.name + ' does not have. It has: ' + Object.keys(col.fields).join(', '));
   return false;
 }
@@ -106,14 +109,14 @@ function boundState(col, field) {
   const names = typeof field === 'string' ? [field] : field;
   if (!Array.isArray(names) || !names.every(function (n) { return typeof n === 'string'; }) || typeof col.sign !== 'function') return null;
   const conditions = col.conditions || [];
-  const only = names.length === 1 && col.fields[names[0]];
+  const only = names.length === 1 && fieldAt(col.fields, names[0]);
   // One plain field stays a named field, so its label heads the table's column and uses() answers its name.
   if (only) return Object.assign(boundField(col, names[0], 'state-field'), { tone: function (/** @type {any} */ rec) { const s = col.sign(rec, names); return s && s.tone; } });
   const right = names.every(function (/** @type {string} */ n) { return conditions.some(function (/** @type {any} */ c) { return c.id === n; }) || known(col, n, 'state'); });
   if (!right) return null;
-  const first = names.find(function (/** @type {string} */ n) { return col.fields[n]; });
+  const first = names.find(function (/** @type {string} */ n) { return fieldAt(col.fields, n); });
   return {
-    label: first ? function () { return col.fields[first].label; } : null,
+    label: first ? function () { return /** @type {any} */ (fieldAt(col.fields, first)).label; } : null,
     show: function (/** @type {any} */ rec) { const s = col.sign(rec, names); return s ? s.text : ''; },
     tone: function (/** @type {any} */ rec) { const s = col.sign(rec, names); return s && s.tone; },
   };
@@ -126,8 +129,9 @@ function boundField(col, field, place) {
   const from = b.from == null ? [] : [].concat(b.from);
   if (!from.length || !from.every(function (/** @type {string} */ n) { return known(col, n, place); })) return field;
   const first = from[0];
-  if (b.label == null) b.label = function () { return col.fields[first].label; };
-  if (b.type == null && from.length === 1) b.type = col.fields[first].type;
+  const def = function () { return /** @type {any} */ (fieldAt(col.fields, first)); };
+  if (b.label == null) b.label = function () { return def().label; };
+  if (b.type == null && from.length === 1) b.type = def().type;
   if (place === 'picture') {
     if (!b.load && typeof col.pictureUrl === 'function') b.load = function (/** @type {any} */ v) { return col.pictureUrl(v); };
   } else if (!b.show && DAY_PLACES.indexOf(place) < 0) {
@@ -158,7 +162,7 @@ export function autoFields(col) {
   const names = Object.keys(col.fields);
   const used = [col.title];
   const take = function (/** @type {string[]} */ types) {
-    const n = names.find(function (x) { return used.indexOf(x) < 0 && types.indexOf(col.fields[x].type) >= 0; });
+    const n = names.find(function (x) { return used.indexOf(x) < 0 && types.indexOf(col.fields[x].type) >= 0 && !col.fields[x].many; });
     if (n) used.push(n);
     return n;
   };
@@ -173,8 +177,8 @@ export function autoFields(col) {
   const end = day && take(['date']);
   if (end) { put('start', day); put('end', end); } else put('when', day);
   put('note', take(['longtext']));
-  // A document's text belongs to its opened view, not to a row.
-  out.more = names.filter(function (n) { return used.indexOf(n) < 0 && col.fields[n].type !== 'markdown'; }).slice(0, MORE_SHOWN);
+  // A document's text and a list of lines belong to the opened view, not to a row.
+  out.more = names.filter(function (n) { return used.indexOf(n) < 0 && ['markdown', 'lines'].indexOf(col.fields[n].type) < 0; }).slice(0, MORE_SHOWN);
   return out;
 }
 
@@ -194,10 +198,10 @@ export function boundFields(col, fields) {
 }
 
 /** The earlier values of the fields an action changes; null empties one that held nothing. */
-function earlier(/** @type {any} */ rec, /** @type {Record<string, any>} */ set) {
+function earlier(/** @type {any} */ col, /** @type {any} */ rec, /** @type {Record<string, any>} */ set) {
   /** @type {any} */
   const out = { id: rec.id };
-  Object.keys(set).forEach(function (k) { out[k] = rec[k] === undefined ? null : rec[k]; });
+  Object.keys(set).forEach(function (k) { out[k] = backTo(fieldAt(col.fields, k) || undefined, valueAt(rec, k)); });
   return out;
 }
 
@@ -253,7 +257,7 @@ function askingAction(col, a, mine, change, ask) {
     out.undo = function (/** @type {any} */ rec) {
       const held = Object.assign({}, change(rec));
       names(rec).forEach(function (/** @type {string} */ n) { held[n] = null; });
-      return col.save(earlier(rec, held));
+      return col.save(earlier(col, rec, held));
     };
   }
   delete out.fields;
@@ -378,7 +382,7 @@ export function boundActions(col, actions, openers) {
       undo: function (/** @type {any} */ rec) {
         const held = Object.assign({}, change(rec));
         (extra.get(String(rec.id)) || []).forEach(function (n) { held[n] = null; });
-        return col.save(earlier(rec, held));
+        return col.save(earlier(col, rec, held));
       },
     }, a, { when: mine });
   });

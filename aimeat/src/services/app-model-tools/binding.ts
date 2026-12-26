@@ -7,6 +7,7 @@
  * @structure MODEL_BINDING · bindingOf(filename, kind, verb) · parseBinding(actionId) · isModelTool(tool)
  * @usage parseBinding('model:deals.html:deal:list');   // { filename: 'deals.html', kind: 'deal', verb: 'list' }
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A tool the model binds to an action of the app's own extension carries `fromModel`.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { ModelTool } from '../app/data-model.js';
@@ -25,8 +26,9 @@ export function parseBinding(actionId: string): ModelBinding | null {
   return m ? { filename: m[1]!, kind: m[2]!, verb: m[3] as ModelTool } : null;
 }
 
-/** Whether a tool of a manifest was made from the app's data model. */
+/** Whether a tool of a manifest was made from the app's data model: by its binding, or by the mark of one bound to an extension's action. */
 export const isModelTool = (tool: unknown): boolean => {
-  const id = (tool as { action_id?: unknown } | null)?.action_id;
+  const { action_id: id, fromModel } = (tool ?? {}) as { action_id?: unknown; fromModel?: unknown };
+  if (fromModel === true) return true;
   return typeof id === 'string' && id.startsWith(MODEL_BINDING);
 };

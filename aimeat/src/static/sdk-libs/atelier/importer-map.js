@@ -15,10 +15,12 @@
  *   const kind = kinds[guessKind(table, kinds)];
  *   const plan = plan({ table, kind, map: guessMap(table, kind), settings: { twice: 'skip' } });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Texts in several languages are compared as they read; lines and objects are not in a table.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 import { nameOnly } from '../data/model-rules.js';
 import { problemOf, words } from '../data/model-fields.js';
+import { backTo, langText } from '../data/model-types.js';
 import { decimalComma } from '../datafile/write.js';
 import { calendar } from '../_core/format.js';
 import { evidence, readCell, currencyIn } from './importer-values.js';
@@ -85,13 +87,16 @@ export function kindsOf(kinds) {
 /** @param {ImportKind} kind */
 export const labelOf = (kind) => words(kind.label) || kind.from.label || kind.from.name;
 
-/** The fields an import may fill. A picture is a stored file, which a cell cannot hold. @param {ImportKind} kind @returns {string[]} */
+/** What one cell cannot hold: a stored file, a list and an object. */
+const NO_CELL = ['picture', 'lines', 'object'];
+
+/** The fields an import may fill. @param {ImportKind} kind @returns {string[]} */
 export function fieldsOf(kind) {
   const all = kind.from.fields;
-  if (!kind.fields) return Object.keys(all).filter(function (n) { return !all[n].readonly && all[n].type !== 'picture'; });
+  if (!kind.fields) return Object.keys(all).filter(function (n) { return !all[n].readonly && NO_CELL.indexOf(all[n].type) < 0; });
   return kind.fields.filter(function (n) {
-    if (all[n] && all[n].type !== 'picture') return true;
-    console.warn('aimeat-atelier: the importer cannot fill "' + n + '": ' + (all[n] ? 'a picture is not in a table' : kind.from.name + ' has no such field'));
+    if (all[n] && NO_CELL.indexOf(all[n].type) < 0) return true;
+    console.warn('aimeat-atelier: the importer cannot fill "' + n + '": ' + (all[n] ? 'a ' + all[n].type + ' is not in a table' : kind.from.name + ' has no such field'));
     return false;
   });
 }
@@ -230,7 +235,8 @@ export function readBy(kind, settings) {
       const put = function (/** @type {any} */ word, /** @type {string} */ value) { const w = nameOnly(word); if (w && !map.has(w)) map.set(w, value); };
       f.options.forEach(function (/** @type {any} */ o) { put(o.value, o.value); });
       f.options.forEach(function (/** @type {any} */ o) {
-        const own = raw && !Array.isArray(raw) && typeof raw === 'object' && Object.hasOwn(raw, o.value) ? raw[o.value] : null;
+        const own = Array.isArray(raw) ? raw.find(function (/** @type {any} */ r) { return r && typeof r === 'object' && String(r.value) === String(o.value); })
+          : raw && typeof raw === 'object' && Object.hasOwn(raw, o.value) ? raw[o.value] : null;
         [o.label].concat(everyLanguage(own && own.label !== undefined ? own.label : own)).forEach(function (w) { put(w, o.value); });
       });
     }
@@ -279,6 +285,8 @@ export function fieldReport(table, kind, field, column, by) {
 
 /** Whether a field already holds the value. A time in a file has no milliseconds. @param {any} f @param {any} a @param {any} b */
 function same(f, a, b) {
+  // What another language stands in for is no value of its own, so a file with it changes nothing.
+  if (f.languages && typeof a === 'string') return a === langText(f, b);
   if (f.type === 'datetime' && a && b) return Math.floor(new Date(a).getTime() / 1000) === Math.floor(new Date(b).getTime() / 1000);
   return JSON.stringify(blank(a) ? null : a) === JSON.stringify(blank(b) ? null : b);
 }
@@ -290,7 +298,7 @@ function keyOf(kind) {
   if (typeof key === 'function') return function (rec) { const k = key(rec); return blank(k) ? '' : nameOnly(k); };
   const names = /** @type {string[]} */ ([]).concat(key);
   return function (rec) {
-    const parts = names.map(function (n) { return nameOnly(rec[n]); });
+    const parts = names.map(function (n) { const f = kind.from.fields[n]; return nameOnly(f && f.languages ? langText(f, rec[n]) : rec[n]); });
     return parts.some(Boolean) ? parts.join('\n') : '';
   };
 }
@@ -396,7 +404,7 @@ export function plan(spec) {
       Object.keys(rec).forEach(function (n) {
         if (n === 'id' || (fields[n] ? same(fields[n], rec[n], old[n]) : JSON.stringify(rec[n]) === JSON.stringify(old[n]))) return;
         change[n] = rec[n];
-        held[n] = old[n] === undefined ? null : old[n];
+        held[n] = backTo(fields[n], old[n]);
       });
       out.id = String(old.id);
       if (!Object.keys(change).length) { mark(); out.state = 'skip'; out.reason = tm('noChange'); return out; }

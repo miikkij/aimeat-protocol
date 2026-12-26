@@ -16,6 +16,7 @@
  * @usage
  *   AIMEAT.atelier.detail({ target: '#loan', from: loans, id, actions: ['edit', 'remove'] });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — `fields` takes one field of an object by `cash.date`.
  *   v0.83.0 — 2026-12-25 — The title of a `related` list may be a function, which gets how many there are.
  *   v0.83.0 — 2026-12-25 — `related` takes a part of the app's own (`draw`) and a match of its own.
  *   v0.81.0 — 2026-12-25 — Without `id`, the record chosen in the view; who wrote the record and who checked it.
@@ -30,6 +31,7 @@ import { aimed, boundActions, follow, standIn } from './model-bind.js';
 import { editRecord } from './model-form.js';
 import { factLine, factNode, actButton, mainAt } from './fact-parts.js';
 import { tb } from './model-i18n.js';
+import { fieldAt } from '../data/model-fields.js';
 
 /** @type {((spec: any) => any)|null} */
 let drawList = null;
@@ -143,7 +145,7 @@ export function detail(spec) {
     });
     if (conf.title !== false) slotInto(own, conf, 'title', col.text(rec, col.title), { tag: 'h3', cls: 'ak-detail__title', args: [rec] });
     const facts = partEl('dl', 'ak-detail__facts', 'facts');
-    names.filter(function (n) { return n !== col.title && col.fields[n] && col.fields[n].type !== 'picture'; }).forEach(function (n) {
+    names.filter(function (n) { const def = fieldAt(col.fields, n); return n !== col.title && def && def.type !== 'picture'; }).forEach(function (n) {
       const row = factNode(col, rec, n, conf);
       if (row) facts.appendChild(row);
     });

@@ -12,6 +12,7 @@
  *   const off = follow(col, paint, conf.with, root);
  *   const over = cover([col], handle.el, conf);   // for a component that has no place for these states
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A kind in a place of its own says whether that place is not chosen, missing or closed.
  *   v0.82.0 — 2026-12-25 — A component whose code names a field the model does not have says so in its
  *     place, instead of standing at its loading rows.
  *   v0.81.0 — 2026-12-25 — Initial; standIn() and follow() moved from model-bind.js. New: no right and no
@@ -23,6 +24,9 @@ import { emptyState, skeleton } from './state.js';
 import { i18n, t } from './i18n.js';
 import { refusal } from './members-shared.js';
 import { tb } from './model-i18n.js';
+
+/** The words for a place of the model that has no records to give. @type {Record<string, string>} */
+const PLACE = { unset: 'placeUnset', missing: 'placeMissing', closed: 'placeClosed' };
 
 /** The sign-in button's work, when the page has the library. */
 function signIn() {
@@ -42,6 +46,8 @@ function signIn() {
 export function standIn(col, host, empty) {
   if (col.state === 'idle' || col.state === 'loading') return skeleton({ target: host, rows: 3 });
   if (col.state === 'signedOut') return emptyState({ target: host, title: tb('signedOut'), action: signIn() });
+  const at = col.state === 'unset' && col.place ? PLACE[col.place.state] : null;
+  if (at) return emptyState({ target: host, title: tb(at, { place: col.place.label }), hint: tb(at + 'Hint') });
   if (col.state === 'unset') return emptyState({ target: host, title: tb('unset'), hint: tb('unsetHint') });
   if (col.state === 'failed') {
     const kind = col.trouble ? col.trouble.kind : 'failed';

@@ -14,11 +14,13 @@
  * @structure mapFromModel(model, at) · followsModel(map)
  * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
  * @version-history
+ *   v1.3.0 — 2026-12-26 — A kind with a memory key of its own, a kind in a place beside the main workspace, and the
+ *     fields inside a field.
  *   v1.2.0 — 2026-12-25 — A kind kept in a row table, and a kind whose space has another name.
  *   v1.1.0 — 2026-12-25 — The writers column follows the kind's own `writers`.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
-import type { AppModel, ModelKind, ModelStore, ModelText, ModelWriter } from '../app/data-model.js';
+import type { AppModel, ModelField, ModelKind, ModelStore, ModelText, ModelWriter } from '../app/data-model.js';
 import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow } from './data-map-types.js';
 
 const wordsOf = (t: ModelText): string => (typeof t === 'string' ? t : t.en ?? Object.values(t)[0] ?? '');
@@ -41,20 +43,25 @@ function writersOf(kind: ModelKind): DataMapRow['writers'] {
   return kind.store === 'app' ? [...BY_STORE.app.writers, ...named] : named;
 }
 
+/** The fields by their names, those inside a field in brackets after it: "Cash (Day, Amount)". */
+const fieldsText = (fields: Record<string, ModelField>): string => Object.values(fields).map((f) => wordsOf(f.label) + (f.fields ? ` (${fieldsText(f.fields)})` : '')).join(', ');
+
 function rowOf(model: AppModel, name: string, kind: ModelKind): DataMapRow {
+  const place = kind.place ? model.places?.[kind.place] : undefined;
   return {
-    what: kind.store === 'team' ? kind.space ?? name : `${model.app}.${name}`,
-    holds: `${wordsOf(kind.label)}: ${Object.values(kind.fields).map((f) => wordsOf(f.label)).join(', ')}`,
+    what: kind.store === 'team' ? kind.space ?? name : kind.key ?? `${model.app}.${name}`,
+    holds: `${wordsOf(kind.label)}: ${fieldsText(kind.fields)}`,
     kind: 'register',
     usedFor: 'app-cannot-run-without',
     ...BY_STORE[kind.store],
     ...(kind.rows ? { where: 'organism-rows' as const } : {}),
+    ...(kind.key?.includes('<id>') ? { shape: 'one-per-thing' as const } : kind.key ? { shape: 'one-record' as const } : {}),
     writers: writersOf(kind),
     keptFor: 'until-deleted',
     lossRisk: 'only-copy',
     personalData: kind.personal === undefined ? 'unstated' : kind.personal ? 'yes' : 'no',
     ...(kind.domains ? { domains: kind.domains } : {}),
-    why: wordsOf(kind.why),
+    why: place ? `${wordsOf(kind.why).replace(/([^.!?])$/, '$1.')} Kept in ${place.many ? 'every workspace' : 'the workspace'} "${wordsOf(place.label)}".` : wordsOf(kind.why),
   };
 }
 
@@ -69,13 +76,14 @@ function formOf(model: AppModel): DataMapForm {
 
 export function mapFromModel(model: AppModel, at: string): DataMap {
   const kinds = Object.entries(model.kinds);
+  const byExtension = kinds.some(([, k]) => k.store === 'app' || k.actions);
   return {
     spec: DATA_MAP_SPEC,
     what: model.what,
     usedFor: model.usedFor,
     form: formOf(model),
     arrangement: kinds.map(([, k]) => `${wordsOf(k.label)}: ${wordsOf(k.why)}`).join(' '),
-    machinery: kinds.some(([, k]) => k.store === 'app') ? ['extensions'] : [],
+    machinery: byExtension ? ['extensions'] : [],
     leaves: [],
     held: kinds.map(([name, k]) => rowOf(model, name, k)),
     elsewhere: [],

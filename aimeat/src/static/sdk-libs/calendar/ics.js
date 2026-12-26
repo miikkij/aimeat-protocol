@@ -7,16 +7,38 @@
  *   2026-10-27 - toICS checks a changed occurrence for its own fields and does not normalise the
  *     master's additions, exclusions and other changed occurrences again for each one, so one stored
  *     event no longer makes the public ICS feed quadratic (secaudit2026oct26).
+ *   v1.1.0 - 2026-12-26 - fromICS({ partial: true }) gives the events that can be read and a list of the others, each
+ *     with its reason. The zone names of Outlook and other programs are read (zones.js).
  */
 import { Temporal, local, zoned, fromInstant, wallMs, wallString } from './time.js';
 import { normalize, ruleOptions } from './events.js';
+import { zoneName } from './zones.js';
+
+/** The reasons an event of a file cannot be read, as one plain sentence each. */
+const WHY = {
+  zone: v => 'The time zone "' + v + '" is not known.',
+  time: v => 'The time "' + v + '" cannot be read, or the clock change skips it on that day.',
+  end: () => 'The event ends before it starts.',
+  rule: () => 'The rule of the repeat cannot be read.',
+  uid: () => 'The event has no id of its own in the file.',
+  override: () => 'It changes one time of a repeating event that is not in the file or could not be read.',
+  unsupported: v => 'The file uses ' + v + ', which is not supported.',
+  line: () => 'A line of the event cannot be read.',
+};
+/** An error that knows which kind of reason it is, for the list of a partial read. */
+const refusal = (code, message, value = '') => Object.assign(new RangeError(message), {code,value});
+/** Run one step of the read; a failure without a kind of its own is of this kind. */
+function step(code, value, work) {
+  try { return work(); }
+  catch (error) { throw error.code && WHY[error.code] ? error : Object.assign(error,{code,value}); }
+}
 
 const textEscape = value => String(value ?? '').replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
 const textRead = value => value.replace(/\\([nN,;\\])/g,(_,s)=>s.toLowerCase()==='n'?'\n':s);
 const compact = value => value.replace(/[-:]/g,'');
 function expanded(value) {
   const m=/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value);
-  if(!m) throw new RangeError('Unsupported ICS date: '+value);
+  if(!m) throw refusal('time','Unsupported ICS date: '+value,value);
   return m[1]+'-'+m[2]+'-'+m[3]+(m[4]?'T'+m[4]+':'+m[5]+':'+m[6]:'');
 }
 function fold(line) {
@@ -39,72 +61,108 @@ function property(line) {
   return {name,params,value:line.slice(colon+1)};
 }
 
-/** Parse VEVENTs. Floating times require a caller-selected defaultTimeZone (UTC by default). */
+/**
+ * Parse VEVENTs. Floating times require a caller-selected defaultTimeZone (UTC by default). The whole file is refused
+ * when one event cannot be read; with `partial` the others come in and the answer lists the ones left out.
+ * @param {string} input @param {{ defaultTimeZone?: string, partial?: boolean }} [options]
+ * @returns {any} the events, or with partial { events, failed: [{ uid, title, code, why, value }] }; code is one of
+ *   zone, time, end, rule, uid, override, unsupported and line
+ */
 export function fromICS(input, options = {}) {
   if(typeof input!=='string' || input.length>5000000) throw new RangeError('ICS must be text below 5 MB');
   const lines=input.replace(/^\uFEFF/,'').replace(/\r?\n[ \t]/g,'').split(/\r?\n/).filter(Boolean);
   if(lines[0]!=='BEGIN:VCALENDAR' || lines.at(-1)!=='END:VCALENDAR') throw new RangeError('Expected a complete VCALENDAR');
-  const raw=[], stack=[]; let event=null;
+  /** @type {any[]} */ const raw=[];
+  /** @type {any} */ let event=null;
+  /** @type {any} */ let zone=null;
+  const stack=[], failed=[], locations=new Map();
+  /** Leave an event out of a partial read and say why; a whole read is refused. */
+  const leaveOut = (properties, error) => {
+    if(!options.partial) throw error;
+    const read=name=>textRead(properties.find(p=>p.name===name)?.value || ''), code=WHY[error.code]?error.code:'line';
+    failed.push({uid:read('UID'),title:read('SUMMARY'),code,why:WHY[code](error.value || ''),value:String(error.value || '')});
+  };
   for(const line of lines) {
-    const p=property(line);
+    let p;
+    try { p=property(line); }
+    catch(error) {
+      if(!options.partial) throw error;
+      if(event) event.broken=event.broken || refusal('line',error.message,line.slice(0,80));
+      continue;
+    }
     if(p.name==='BEGIN') {
       stack.push(p.value);
+      if(p.value==='VTIMEZONE') zone={};
       if(p.value==='VEVENT') {if(event) throw new RangeError('Nested VEVENT');event=[];}
     } else if(p.name==='END') {
       if(stack.pop()!==p.value) throw new RangeError('Unbalanced ICS components');
       if(p.value==='VEVENT') {raw.push(event);event=null;}
+      if(p.value==='VTIMEZONE') {if(zone?.id && zone.at) locations.set(zone.id,zone.at);zone=null;}
     } else if(event && stack.at(-1)==='VEVENT') event.push(p);
+    else if(zone && p.name==='TZID') zone.id=p.value;
+    else if(zone && p.name==='X-LIC-LOCATION') zone.at=p.value;
   }
   if(stack.length) throw new RangeError('Unclosed ICS component');
   if(raw.length>10000) throw new RangeError('ICS event limit exceeded');
+  const named=tzid=>{
+    const name=zoneName(tzid,locations);
+    if(!name) throw refusal('zone','Unknown time zone: '+tzid,tzid);
+    return name;
+  };
   const records=[], exceptions=[];
-  for(const properties of raw) {
+  function readEvent(properties) {
+    if(properties.broken) throw properties.broken;
     const get=name=>properties.find(p=>p.name===name);
     const uid=get('UID')?.value;
-    if(!uid) throw new RangeError('VEVENT needs UID');
+    if(!uid) throw refusal('uid','VEVENT needs UID');
     const rid=get('RECURRENCE-ID');
-    if(rid?.params.RANGE) throw new RangeError('RECURRENCE-ID RANGE is unsupported; use individual overrides');
-    if(get('EXRULE')) throw new RangeError('EXRULE is unsupported; use EXDATE');
-    if(properties.filter(p=>p.name==='RRULE').length>1) throw new RangeError('One RRULE per event is supported');
+    if(rid?.params.RANGE) throw refusal('unsupported','RECURRENCE-ID RANGE is unsupported; use individual overrides','RECURRENCE-ID;RANGE');
+    if(get('EXRULE')) throw refusal('unsupported','EXRULE is unsupported; use EXDATE','EXRULE');
+    if(properties.filter(p=>p.name==='RRULE').length>1) throw refusal('unsupported','One RRULE per event is supported','more than one RRULE in an event');
     const ds=get('DTSTART') || (get('STATUS')?.value==='CANCELLED' ? rid : null);
-    if(!ds) throw new RangeError('VEVENT needs DTSTART');
-    const timeZone=ds.value.endsWith('Z')?'UTC':(ds.params.TZID || options.defaultTimeZone || 'UTC');
+    if(!ds) throw refusal('time','VEVENT needs DTSTART');
+    const timeZone=ds.value.endsWith('Z')?'UTC':named(ds.params.TZID || options.defaultTimeZone || 'UTC');
     const start=expanded(ds.value), allDay=start.length===10;
-    zoned(start,timeZone); // Refuses unknown TZID instead of interpreting it as UTC.
+    if(!allDay) step('time',ds.value,()=>zoned(start,timeZone));
     const readDate=p=>{
-      if(p.params.VALUE==='PERIOD') throw new RangeError('RDATE PERIOD is unsupported; use an override');
+      if(p.params.VALUE==='PERIOD') throw refusal('unsupported','RDATE PERIOD is unsupported; use an override','RDATE;VALUE=PERIOD');
       const s=expanded(p.value);
-      if(s.length===10) return local(s,true);
-      const tz=p.value.endsWith('Z')?'UTC':p.params.TZID || timeZone;
-      return tz===timeZone ? local(s) : fromInstant(zoned(s,tz).toInstant().toString(),timeZone);
+      return step('time',p.value,()=>{
+        if(s.length===10) return local(s,true);
+        const tz=p.value.endsWith('Z')?'UTC':p.params.TZID ? named(p.params.TZID) : timeZone;
+        return tz===timeZone ? local(s) : fromInstant(zoned(s,tz).toInstant().toString(),timeZone);
+      });
     };
     let end=get('DTEND')?readDate(get('DTEND')):null;
     if(!end && get('DURATION')) {
-      const duration=Temporal.Duration.from(get('DURATION').value);
+      const duration=step('end',get('DURATION').value,()=>Temporal.Duration.from(get('DURATION').value));
       end=allDay?Temporal.PlainDate.from(start).add(duration).toString():Temporal.PlainDateTime.from(start).add(duration).toString({smallestUnit:'second'});
     }
     if(!end) end=allDay?Temporal.PlainDate.from(start).add({days:1}).toString():start;
     const e={id:textRead(uid),title:textRead(get('SUMMARY')?.value || ''),description:textRead(get('DESCRIPTION')?.value || ''),location:textRead(get('LOCATION')?.value || ''),start,end,timeZone,allDay,transparent:get('TRANSP')?.value==='TRANSPARENT',cancelled:get('STATUS')?.value==='CANCELLED'};
-    if(rid) {exceptions.push({id:e.id,original:rid,event:e});continue;}
+    if(rid) {exceptions.push({id:e.id,original:rid,event:e,properties});return;}
     const record={...e,rrule:get('RRULE')?.value,rdates:[],exdates:[],overrides:{}};
-    if(record.rrule) ruleOptions(record.rrule);
+    if(record.rrule) step('rule',record.rrule,()=>ruleOptions(record.rrule));
     for(const p of properties) if(p.name==='RDATE'||p.name==='EXDATE') {
       for(const value of p.value.split(',')) record[p.name==='RDATE'?'rdates':'exdates'].push(readDate({...p,value}));
     }
-    records.push(normalize(record));
+    if(options.partial && records.some(r=>r.id===record.id)) throw refusal('uid','Duplicate master UID',record.id);
+    records.push(step(wallMs(end)<=wallMs(start)?'end':'time',end,()=>normalize(record)));
   }
+  for(const properties of raw) try { readEvent(properties); } catch(error) { leaveOut(properties,error); }
   const byId=new Map(records.map(e=>[e.id,e]));
   if(byId.size!==records.length) throw new RangeError('Duplicate master UID');
-  for(const x of exceptions) {
+  function readException(x) {
     const master=byId.get(x.id);
-    if(!master) throw new RangeError('Override has no master event: '+x.id);
+    if(!master) throw refusal('override','Override has no master event: '+x.id);
     let key=expanded(x.original.value);
-    const tz=x.original.value.endsWith('Z')?'UTC':x.original.params.TZID || master.timeZone;
-    if(!master.allDay && tz!==master.timeZone) key=fromInstant(zoned(key,tz).toInstant().toString(),master.timeZone);
-    if(master.overrides[key]) throw new RangeError('Duplicate RECURRENCE-ID');
+    const tz=x.original.value.endsWith('Z')?'UTC':x.original.params.TZID ? named(x.original.params.TZID) : master.timeZone;
+    if(!master.allDay && tz!==master.timeZone) key=step('time',x.original.value,()=>fromInstant(zoned(key,tz).toInstant().toString(),master.timeZone));
+    if(master.overrides[key]) throw refusal('override','Duplicate RECURRENCE-ID');
     master.overrides[key]=x.event.cancelled?{cancelled:true}:x.event;
   }
-  return records;
+  for(const x of exceptions) try { readException(x); } catch(error) { leaveOut(x.properties,error); }
+  return options.partial ? {events:records,failed} : records;
 }
 
 function dateProperty(name,value,event) {

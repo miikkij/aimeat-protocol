@@ -14,6 +14,7 @@
  * @usage import { schemaFromFields } from './form-check.js';
  *        const checker = compile(schemaFromFields(spec.fields, spec.schema));
  * @version-history
+ *   v1.2.0 - 2026-12-26 - A value of several parts (several choices, languages, lines) has no type of its own here.
  *   v1.1.0 - 2026-12-25 - A field the form does not show now has no rule (form.js, `when`).
  *   v1.0.0 - 2026-10-05 - Initial (wish-sy-tteiden-validointi-sovelluksiin-yksi-json-schema-ui-lle-a).
  */
@@ -23,6 +24,9 @@ export const FIELD_FORMAT = { email: 'email', url: 'uri', tel: 'phone' };
 
 /** The types whose value is a number rather than text. */
 const NUMERIC = ['number', 'range'];
+
+/** The types whose value is a list or an object: the form asks whether there is one, and the control its shape. */
+const PARTED = ['many', 'languages', 'lines'];
 
 /**
  * One schema from a form's fields and the host's own schema. The host's schema is the base; a
@@ -45,7 +49,7 @@ export function schemaFromFields(fields, schema, hidden) {
     if (p.type == null) {
       if (NUMERIC.indexOf(type) >= 0) p.type = 'number';
       else if (type === 'checkbox' || type === 'toggle') p.type = 'boolean';
-      else p.type = 'string';
+      else if (PARTED.indexOf(type) < 0) p.type = 'string';
     }
     const fmt = f.format || FIELD_FORMAT[/** @type {keyof typeof FIELD_FORMAT} */ (type)];
     if (fmt && p.format == null) p.format = fmt;

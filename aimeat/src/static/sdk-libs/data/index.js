@@ -618,7 +618,7 @@ const data = {
    * @param {import('./model.js').ModelOptions} [opts]
    * @returns {any}
    */
-  model(opts) { return appModel(data, opts); },
+  model(opts) { return appModel(data, opts, isCaller); },
 };
 
 // ── Expose globally ──

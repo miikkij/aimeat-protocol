@@ -714,6 +714,7 @@
  *   2026-10-08 -- e2e-extension-rows.ts joins the list (ctx.workspace.appendRows on a row space that
  *     names the extension, also on a schedule; manifest network.hosts).
  *   2026-10-08 -- e2e-behaviour.ts joins the list: on-page behaviour and the fixing agent's draft.
+ *   2026-12-26 -- e2e-app-model-tools-kinds.ts joins the list: the tools of kinds with a key, parts, places and an extension.
  *   2026-12-25 -- e2e-app-model-tools.ts joins the list: the app tools made from an app's data model.
  *   2026-10-08 -- e2e-agent-checkout.ts joins the list: the product feeds for AI shopping agents.
  *   2026-10-08 -- e2e-ai-visibility.ts joins the list: channels, AI fetches, discovery files and
@@ -2683,6 +2684,9 @@ const ALL_SUITES = [
     // The app tools a data model gives: list, save, move, remove and propose on the caller's own rights
     // (services/app-model-tools/), on REST, the node MCP and the CLI.
     'test/e2e-app-model-tools.ts',
+    // The same tools for a kind with a memory record per record, fields with parts, a workspace beside the
+    // main one, and an action of the app's own extension.
+    'test/e2e-app-model-tools-kinds.ts',
     // The app-tool invoke asks exchange:write of an agent or ecosystem app, as its MCP twin (secaudit 2026-10, v72).
     'test/e2e-app-tool-invoke-scope.ts',
     // A schema's pattern runs under a time limit and a backtracking one is refused where it is

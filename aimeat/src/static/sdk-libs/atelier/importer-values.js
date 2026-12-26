@@ -11,12 +11,14 @@
  * @structure evidence(values, separator) → what the values show · readCell(field, raw, by) → { value } | { unknown } | { error, vars }
  * @usage readCell(col.fields.price, '1 234,50 €', { decimal: ',', dates: 'dmy' });   // { value: 1234.5 }
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Several choices, a text per language, a time, a month, a day of the month, a time zone and a local time.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 import { parseAmount } from '../commerce/amount.js';
 import { toValue } from '../datafile/values.js';
 import { toStored } from '../data/model-fields.js';
 import { nameOnly } from '../data/model-rules.js';
+import { isZone } from '../data/model-types.js';
 import { sanitizeHref } from '../_core/safe-href.js';
 
 /**
@@ -187,13 +189,29 @@ export function readCell(f, raw, by) {
     const kept = all.filter(function (/** @type {any} */ v) { return typeof v !== 'object'; }).map(function (/** @type {any} */ v) { return String(v).trim(); }).filter(Boolean);
     return { value: kept.length ? kept : null };
   }
-  if (typeof raw === 'object') return { error: 'shape', vars: {} };
+  if (f.many) {
+    const cells = (Array.isArray(raw) ? raw : /[;\n]/.test(textOf(raw)) ? textOf(raw).split(/[;\n]/) : textOf(raw).split(',')).filter(function (/** @type {any} */ v) { return !blank(v); })
+      .map(function (/** @type {any} */ v) { return readCell(Object.assign({}, f, { many: false }), v, by); });
+    return cells.find(function (/** @type {Cell} */ c) { return c.error; }) || { value: cells.map(function (/** @type {Cell} */ c) { return c.value; }) };
+  }
+  if (typeof raw === 'object') return f.languages && !Array.isArray(raw) ? { value: raw } : { error: 'shape', vars: {} };
   const text = textOf(raw);
   const words = nameOnly(text);
   switch (f.type) {
     case 'number': return readNumber(f, raw, by);
     case 'money': return readMoney(f, raw, by);
     case 'date': case 'datetime': return readDay(f, raw, by);
+    case 'time': {
+      const m = /^(\d{1,2})[:.](\d{2})$/.exec(text);
+      return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? { value: two(m[1]) + ':' + m[2] } : { error: 'time', vars: { value: text } };
+    }
+    case 'month': {
+      const iso = /^\d{4}-(0[1-9]|1[0-2])$/.test(text) ? text : (dayIn(text, by.dates) || '').slice(0, 7);
+      return iso ? { value: iso } : { error: 'date', vars: { value: text } };
+    }
+    case 'monthday': { const n = Number(text); return Number.isInteger(n) && n >= 1 && n <= 31 ? { value: n } : { error: 'number', vars: { value: text } }; }
+    case 'zone': return isZone(text) ? { value: text } : { error: 'zone', vars: { value: text } };
+    case 'localtime': { const iso = dayIn(text, by.dates); return iso ? { value: iso.slice(0, 16) } : { error: 'date', vars: { value: text } }; }
     case 'email': return readEmail(text);
     case 'phone': return readPhone(text);
     case 'url': return readUrl(text);

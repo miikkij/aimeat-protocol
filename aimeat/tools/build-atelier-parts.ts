@@ -39,6 +39,9 @@
  * @usage cd aimeat && pnpm exec tsx tools/build-atelier-parts.ts [--check]
  *   (or: pnpm build:atelier-parts / pnpm check:atelier-parts)
  * @version-history
+ *   v1.6.0 — 2026-12-26 — A public function's reference comes from the module index.js imports it from. The first
+ *     documented function of the same name was taken before: plan() showed the importer's own plan, and `parts`, which
+ *     is data, showed a function of the importer.
  *   v1.5.0 — 2026-12-25 — A line of the public object that also has a renamed member (`console: konsole`) is read:
  *     the whole line was passed over, and with it the reference of map().
  *   v1.4.0 — 2026-12-25 — bound.js is read last: its one-line comments hid what the plain component takes.
@@ -162,8 +165,9 @@ const unframe = (block: string): string => block.split(/\r?\n/)
   .join('\n').trim();
 
 /**
- * The JSDoc block above `function <id>(` and the parameter list, from the component's own file
- * first and any other atelier module after it (a component's function can live beside its parts).
+ * The JSDoc block above `function <id>(` and the parameter list, from the module the public object takes the
+ * function from. A name index.js does not import is looked for in the component's own file first and any other
+ * atelier module after it (a component's function can live beside its parts).
  * The `@typedef` blocks of that file whose names the block uses follow it, so `fields: FormField[]`
  * comes with what a FormField is.
  */
@@ -187,8 +191,9 @@ export function readReference(records: Record_[]): Reference[] {
     return '';
   };
   return all.map((r) => {
-    const fn = blockOf(r.id);
-    for (const file of [...(r.file ? [r.file] : []), ...files.filter((f) => f !== r.file)]) {
+    const home = homeOf(r.id, text);
+    const fn = blockOf(home?.name ?? r.id);
+    for (const file of home ? [home.file] : [...(r.file ? [r.file] : []), ...files.filter((f) => f !== r.file)]) {
       const m = fn.exec(text.get(file) ?? '');
       if (!m || !/@param|@returns/.test(m[1])) continue;
       let doc = unframe(m[1]);
@@ -201,6 +206,33 @@ export function readReference(records: Record_[]): Reference[] {
     return { ...r, call: '', doc: '' };
     // A public name with no documented function and no parts has nothing to say: it is left out.
   }).filter((r) => r.doc || r.parts.length > 0);
+}
+
+/** The local names a module takes from its neighbours (an import, or an export passed on), each with the file and the name it has there. */
+function importsOf(source: string): Map<string, { file: string; name: string }> {
+  const out = new Map<string, { file: string; name: string }>();
+  for (const [, names, file] of source.matchAll(/^(?:import|export)\s*\{([^}]*)\}\s*from\s*'\.\/([^']+)'/gm)) {
+    for (const one of names.split(',').map((s) => s.trim()).filter(Boolean)) {
+      const [name, local] = one.split(/\s+as\s+/);
+      out.set(local ?? name, { file, name });
+    }
+  }
+  return out;
+}
+
+/** Where a member of the public object is written, through the modules that only pass it on (shell.js, and bound.js with its `plain…` calls). */
+function homeOf(id: string, text: Map<string, string>): { file: string; name: string } | undefined {
+  const index = text.get('index.js') ?? '';
+  const members = index.slice(index.indexOf("version: '"));
+  const local = new RegExp(String.raw`^\s{2}(?:[^/*\n]*,\s*)?` + id.replace(/\$/g, String.raw`\$`) + String.raw`:\s*([A-Za-z_$][\w$]*)\s*,`, 'm').exec(members)?.[1] ?? id;
+  let home = importsOf(index).get(local);
+  for (let step = home; step; ) {
+    home = step;
+    const source = text.get(home.file) ?? '';
+    const passedTo = new RegExp(String.raw`^export function ${home.name.replace(/\$/g, String.raw`\$`)}\(spec\) \{.*:\s*(plain\w+)\(spec\)`, 'm').exec(source)?.[1];
+    step = importsOf(source).get(passedTo ?? home.name);
+  }
+  return home;
 }
 
 /**
@@ -216,7 +248,10 @@ function publicNames(index: string): string[] {
     const method = /^\s{2}([A-Za-z_$][\w$]*)\(spec\) \{/.exec(line);
     if (method) names.add(method[1]);
     if (!/^\s{2}(?:[A-Za-z_$][\w$]*(?::\s*[A-Za-z_$][\w$]*)?\s*,\s*)+$/.test(line)) continue;
-    for (const n of line.split(',').map((s) => s.split(':')[0].trim()).filter(Boolean)) if (!/^[A-Z0-9_]+$/.test(n)) names.add(n);
+    for (const member of line.split(',').map((s) => s.trim()).filter(Boolean)) {
+      const [name, from = name] = member.split(':').map((s) => s.trim());
+      if (!/^[A-Z0-9_]+$/.test(from)) names.add(name);
+    }
   }
   return [...names];
 }

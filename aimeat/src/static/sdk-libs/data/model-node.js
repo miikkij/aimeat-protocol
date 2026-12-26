@@ -16,10 +16,13 @@
  *   await model.deal.load();
  *   await model.deal.save({ name: 'A new deal' }, { by: 'agent', who: 'claude#alice@node' });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Kinds in the places beside the main workspace, and kinds with a memory record per record.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { Collection } from './model.js';
 import { mineStore, publicStore, teamPlace, teamStore } from './model-stores.js';
+import { placesOf, placedStore } from './model-places.js';
+import { keyStore } from './model-keys.js';
 import { rowStore } from './model-rows.js';
 
 /**
@@ -33,6 +36,7 @@ import { rowStore } from './model-rows.js';
 export function nodeModel(block, calls, at, dropped) {
   const place = teamPlace(calls.organism, block.app);
   if (at) place.choose(at);
+  const places = placesOf(block, calls.organism, place);
   const kinds = Object.keys(block.kinds).filter(function (name) { return block.kinds[name].store !== 'app'; });
   /** @type {Record<string, Collection>} */
   const model = {};
@@ -40,17 +44,21 @@ export function nodeModel(block, calls, at, dropped) {
   const drop = function (/** @type {any} */ value) { if (dropped) dropped.add(String(value)); };
   /** @type {any} */
   const inner = Object.assign(Object.create(null), {
-    app: block.app, kinds: kinds, signedIn: function () { return true; }, pictures: { dropped: drop, unsaved: none, later: none },
+    app: block.app, kinds: kinds, signedIn: function () { return true; },
+    // Who may delete a record is asked where it is deleted: the node's own write decides.
+    isCaller: function () { return true; }, pictures: { dropped: drop, unsaved: none, later: none },
     follow: none, followStore: none, reload: async function () {}, inOwnWords: function (/** @type {any} */ e) { return e; },
   });
   const lookup = new Proxy(inner, { get: function (t, k) { return k in t ? t[k] : model[String(k)]; } });
   kinds.forEach(function (name) {
     const raw = block.kinds[name];
-    const store = raw.store === 'mine' ? mineStore(calls.data, block.app, name)
+    const inWorkspace = function (/** @type {any} */ w) { return raw.rows ? rowStore(calls.rows, w, raw.space || name, raw.rows === true ? {} : raw.rows) : teamStore(calls.organism, w, raw.space || name); };
+    const beside = raw.place ? places.get(raw.place) : null;
+    const store = raw.store === 'mine' ? (raw.key ? keyStore(calls.data, raw.key, { tags: raw.tags }) : mineStore(calls.data, block.app, name))
       : raw.store === 'public' ? publicStore(calls.data, block.app, name)
-        : raw.rows ? rowStore(calls.rows, place, raw.space || name, raw.rows === true ? {} : raw.rows)
-          : teamStore(calls.organism, place, raw.space || name);
+        : beside ? placedStore(beside, inWorkspace) : inWorkspace(place);
     model[name] = new Collection(lookup, name, raw, store);
+    model[name].place = beside;
   });
   return model;
 }

@@ -35,7 +35,7 @@
   color: var(--ak-ink-dim);
   vertical-align: middle;
 }
-.ak-mem__title { margin: 0 0 4px; font-size: 1.05rem; color: var(--ak-ink); }
+.ak-mem__title { margin: 0 0 4px; font-family: var(--ak-font-display); font-size: 1.05rem; color: var(--ak-ink); }
 .ak-mem__intro, .ak-mem__hint, .ak-mem__stranger, .ak-mem__none {
   margin: 0 0 10px; font-size: var(--ak-text-fine, 0.85rem); color: var(--ak-ink-dim); max-width: 70ch;
 }
@@ -93,7 +93,7 @@
 
 /* ── Rows and the person cell ─────────────────────────────────────────────────────────────── */
 .ak-mem__group { margin: 0 0 14px; }
-.ak-mem__group-title { margin: 0 0 6px; font-size: var(--ak-text-fine, 0.85rem); font-weight: 700; color: var(--ak-ink-dim); }
+.ak-mem__group-title { margin: 0 0 6px; font-family: var(--ak-font-body); font-size: var(--ak-text-fine, 0.85rem); font-weight: 700; color: var(--ak-ink-dim); }
 .ak-mem__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ak-mem__row {
   display: flex;

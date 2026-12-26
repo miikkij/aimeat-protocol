@@ -12,7 +12,8 @@
  *
  *   Keyboard: the arrow keys walk the rows, Home and End jump, a letter jumps to the next row that
  *   starts with it, Enter or Space picks, Escape closes and gives focus back to the button, Tab
- *   closes. A pointer down anywhere outside closes. Nothing here fetches.
+ *   closes and goes on from there. A menu without an anchor gives the focus back to what had it
+ *   before the menu opened. A pointer down anywhere outside closes. Nothing here fetches.
  * @structure placeAt · openMotion · closeMotion · menu · contextMenu · popover · tooltip
  * @parts menu root · item · label · hint · separator · ink
  * @parts popover root · body
@@ -28,6 +29,8 @@
  *   AIMEAT.atelier.contextMenu(row, { items: [...], onPick(id) {} });
  *   AIMEAT.atelier.tooltip(button, 'Copy link');
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A menu opened at a point gives the focus back to where it was, and wears the look of
+ *     that place; Tab goes on from the button or the place. The menu scrolls only when the window is too low for it.
  *   v0.70.0 — 2026-11-21 — `onPick` runs only for an entry without its own `run`; a menu that gave
  *     both ran the chosen action twice. `pickAlways: true` keeps the old behaviour.
  *   v0.59.0 — 2026-09-29 — A menu, a popover and a tooltip wear the look of what opened them
@@ -134,6 +137,8 @@ export function menu(spec) {
   const anchor = s.anchor ? /** @type {HTMLElement} */ (resolve(s.anchor)) : null;
   let items = s.items || [];
   let box = null;
+  /** What had the keyboard before the menu opened. @type {HTMLElement|null} */
+  let before = null;
   let mark = null;
   let unhook = null;
   let cursor = -1;
@@ -181,7 +186,7 @@ export function menu(spec) {
     else if (e.key === 'Home') { e.preventDefault(); focusRow(0); }
     else if (e.key === 'End') { e.preventDefault(); focusRow(list.length - 1); }
     else if (e.key === 'Escape') { e.preventDefault(); close(true); }
-    else if (e.key === 'Tab') { close(false); }
+    else if (e.key === 'Tab') { close(true); }
     else if (e.key.length === 1 && /\S/.test(e.key)) {
       const ch = e.key.toLowerCase();
       for (let k = 1; k <= list.length; k++) {
@@ -216,8 +221,9 @@ export function menu(spec) {
   /** @param {{ x: number, y: number }} [at] @param {boolean} [fromKeys] a keyboard opened it: the first row takes focus */
   function open(at, fromKeys) {
     if (box) return;
+    before = anchor || /** @type {HTMLElement|null} */ (document.activeElement);
     box = build();
-    document.body.appendChild(wearLook(box, anchor));
+    document.body.appendChild(wearLook(box, before));
     const r = at ? { left: at.x, right: at.x, top: at.y, bottom: at.y }
       : anchor ? anchor.getBoundingClientRect() : { left: EDGE, right: EDGE, top: EDGE, bottom: EDGE };
     const origin = placeAt(box, r, { align: s.align });
@@ -247,7 +253,8 @@ export function menu(spec) {
     if (unhook) { unhook(); unhook = null; }
     if (anchor) anchor.setAttribute('aria-expanded', 'false');
     closeMotion(gone, function () { if (gone.parentNode) gone.parentNode.removeChild(gone); });
-    if (focusBack && anchor) anchor.focus({ preventScroll: true });
+    if (focusBack && before && before.isConnected && typeof before.focus === 'function') before.focus({ preventScroll: true });
+    before = null;
   }
   // A click with detail 0 came from Enter or Space on the button, not from a pointer.
   const onAnchor = function (e) { if (box) close(true); else open(undefined, !!e && e.detail === 0); };

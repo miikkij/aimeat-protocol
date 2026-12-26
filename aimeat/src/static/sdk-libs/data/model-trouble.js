@@ -6,6 +6,7 @@
  * @structure isOffline(error) · troubleOf(error, readAt) · saveError(error)
  * @usage troubleOf(col.error, col.readAt);   // { kind: 'offline', since: 1766652000000 }
  * @version-history
+ *   v1.1.0 — 2026-12-26 — isDenied(error).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { say } from './model-fields.js';
@@ -14,6 +15,9 @@ import { StoreWaits } from './model-stores.js';
 /** The node's refusals that say the person may not read this, whatever the reason. */
 const DENIED = new Set(['ACCESS_DENIED', 'FORBIDDEN', 'SCOPE_DENIED', 'DATA_AREA_DENIED', 'POLICY_DENIED', 'NOT_A_MEMBER', 'NOT_MEMBER',
   'NOT_ORGANISM_MEMBER', 'INSUFFICIENT_ROLE', 'NAMESPACE_DENIED', 'MEMBERS_ONLY', 'AGENT_NOT_ADMITTED', 'CROSS_OWNER_FORBIDDEN', 'CLASSIFIED']);
+
+/** Whether the node refused the person, and not the request. @param {any} e */
+export const isDenied = (e) => !!e && DENIED.has(e.code);
 
 /** Whether a request never reached the node: fetch throws a TypeError without a code of the node's. @param {any} e */
 export function isOffline(e) {

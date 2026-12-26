@@ -10,6 +10,7 @@
  * @version-history
  *   2026-12-26 — A built node finds the static tree: it was looked for one folder too deep, so every tool
  *     of a data model answered 502 there.
+ *   v1.1.0 — 2026-12-26 — The place of a kind, with its workspaces.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { dirname, join } from 'node:path';
@@ -25,7 +26,9 @@ export interface LibField {
   label: string;
   required: boolean;
   readonly: boolean;
-  options?: Array<{ value: string; label: string }>;
+  options?: Array<{ value: string | number; label: string }>;
+  languages?: string[];
+  fields?: Record<string, LibField>;
   to?: string;
 }
 
@@ -51,6 +54,9 @@ export interface ModelCollection {
   readonly fields: Record<string, LibField>;
   readonly title: string;
   readonly proposals: ModelCollection;
+  /** The place a kind lives in beside the app's main workspace; null for every other kind. */
+  readonly place: { name: string; many: boolean; state: string } | null;
+  readonly workspaces: Array<{ orgId: string; wsId: string; name: string }>;
   load(): Promise<ModelCollection>;
   items(opts?: { where?: unknown; sort?: string }): ModelRecord[];
   get(id: string): ModelRecord | null;

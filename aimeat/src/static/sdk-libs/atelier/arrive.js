@@ -32,6 +32,7 @@
  *   import { settle, keyedRows } from './arrive.js';
  *   keyedRows(tbody, rows, { key: r => r.id, build: r => rowEl(r), update: (el, r) => fill(el, r) });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — viewSwap inside an open modal dialog is the plain swap: the window's move drew the dialog twice.
  *   v0.82.0 — 2026-12-25 — keyedRows takes `move: false`: rows that a new arrangement puts elsewhere do not travel there.
  *   v0.59.0 — 2026-09-29 — A leaving row's ghost wears the look of the list it left (wearLook): it
  *     fades on the body, outside the frame that carries the look's tokens.
@@ -292,7 +293,8 @@ export function keyedRows(container, items, spec) {
  */
 export function viewSwap(run, opts) {
   const o = opts || {};
-  if (o.node && motionOff(o.node)) return Promise.resolve(run()).then(function () { /* swapped */ });
+  // The browser's move is of the whole window, and a dialog that changes its height would stand there twice.
+  if ((o.node && motionOff(o.node)) || (o.node && o.node.closest('dialog[open]'))) return Promise.resolve(run()).then(function () { /* swapped */ });
   return screenTransition(o.kind || 'fade', run, { from: o.from, direction: o.direction });
 }
 

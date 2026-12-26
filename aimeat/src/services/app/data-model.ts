@@ -28,6 +28,10 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.7.0 — 2026-12-26 — A field may hold fields of its own (`lines`, `object`), a text in several `languages`, several
+ *     choices (`many`), a time, a month, a day of the month, a time zone and a local time with its zone. `places` of
+ *     the block and `place` of a kind: a workspace beside the app's main one. `key` of a kind: a memory record for each
+ *     of its records. An object in `tools`: a tool bound to an action of the app's own extension (data-model-types.ts).
  *   v1.6.0 — 2026-12-25 — `"options": "app"` of a choice: the app gives the values while it runs, from its own
  *     settings. `in` of a field: the object of the record that holds it. `of` of a text: the fields it is put together from.
  *   v1.5.0 — 2026-12-25 — `rows` of a team kind (its records are the rows of a workspace row table) and
@@ -46,6 +50,12 @@
  */
 import { scriptBlockById } from '../../utils/html-blocks.js';
 import { DATA_MAP_FORMS, type DataMapForm } from '../data-map/data-map-types.js';
+import {
+    NAME_RE, isObject, oneOf, textOf, optionsOf, moreOf, timeProblem, hasParts, valueProblem, beforeProblem, placesOf, keyProblem, keysClash, actionOf,
+    type FieldMore, type Json, type ModelAction, type ModelPlace, type ModelText,
+} from './data-model-types.js';
+
+export type { ModelAction, ModelPlace, ModelText } from './data-model-types.js';
 
 /** The id of the declaring script element. */
 export const MODEL_BLOCK_ID = 'aimeat-model';
@@ -57,13 +67,11 @@ export type ModelStore = typeof MODEL_STORES[number];
 export const FIELD_TYPES = [
     'text', 'longtext', 'markdown', 'number', 'money', 'date', 'datetime', 'yesno', 'choice',
     'person', 'picture', 'email', 'url', 'phone', 'list', 'ref',
+    'time', 'month', 'monthday', 'zone', 'localtime', 'lines', 'object',
 ] as const;
 export type ModelFieldType = typeof FIELD_TYPES[number];
 
-/** One text, or one per language. */
-export type ModelText = string | Record<string, string>;
-
-export interface ModelField {
+export interface ModelField extends FieldMore {
     type: ModelFieldType;
     label: ModelText;
     required?: boolean;
@@ -82,10 +90,15 @@ export interface ModelField {
     currency?: string;
     /** A `money` field the record keeps as `{ minor, currency }`, `minor` in the currency's smallest unit. */
     minor?: boolean;
+    /** The fields inside `lines` (a list of things) or an `object` (one thing), and the inner field that names a line. */
+    fields?: Record<string, ModelField>;
+    title?: string;
+    /** false: the lines are stored without an id of their own. */
+    ids?: false;
     /** The field's earlier name, so a stored record still reads. */
     was?: string;
     /** What a new record holds in this field when nobody gave it a value; "today" and "now" are read as such. */
-    default?: string | number | boolean | string[];
+    default?: string | number | boolean | (string | number)[] | Record<string, string>;
     /** The field applies only while these fields of the kind hold these values: a value, a list of them, true for filled in. */
     when?: Record<string, ModelWhen>;
     /** The steps between the values of a `choice`. */
@@ -150,6 +163,13 @@ export interface ModelKind {
     writers?: ModelWriter[];
     /** What an agent may do with the records through the app's tools; absent, the app offers none for this kind. */
     tools?: ModelTool[];
+    /** Tools of the kind that an action of the app's own extension answers. */
+    actions?: ModelAction[];
+    /** The place of the block (`places`) a `team` kind lives in; absent, the app's main workspace. */
+    place?: string;
+    /** The memory key of each record of a `mine` kind, such as "budget.plans.<id>", and the tags it gets. */
+    key?: string;
+    tags?: string[];
     /** The name or namespace of the workspace space that holds a `team` kind; absent, the kind's own name. */
     space?: string;
     /** The `team` kind's records are the rows of a row table: the shape for thousands that a group gathers. */
@@ -170,53 +190,47 @@ export interface AppModel {
     usedFor: string;
     /** Who the app is for, in the data map's words, when its stores do not say it. */
     form?: DataMapForm;
+    /** The workspaces the app uses beside its main one, by the name a kind's `place` gives. */
+    places?: Record<string, ModelPlace>;
     kinds: Record<string, ModelKind>;
 }
 
 const MAX_BLOCK_BYTES = 64 * 1024;
 const MAX_KINDS = 30;
 const MAX_FIELDS = 80;
+/** How deep a field may hold fields: a record's object may hold an object. */
+const MAX_DEPTH = 2;
 const MAX_CONDITIONS = 40;
 const MAX_MOVES = 60;
 const MAX_ROW_INDEXES = 3;
 const MAX_ROW_DAYS = 3650;
 const SPACE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const APP_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
-const NAME_RE = /^[a-z][A-Za-z0-9_]{0,39}$/;
 /** Words a collection or a record already uses for itself, so no kind or field may take them. */
 const RESERVED_KINDS = new Set(['kinds', 'app', 'problems', 'then', 'workspace', 'today', 'reload', 'loaded', 'pictures', 'follow', 'followStore', 'inOwnWords', 'signedIn']);
 const RESERVED_FIELDS = new Set(['id']);
 
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
-const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
-
-/** One non-empty text, or one per language; trimmed, each at most `max` characters. */
-function textOf(v: unknown, max = 200): ModelText | null {
-    if (typeof v === 'string') return v.trim() && v.length <= max ? v.trim() : null;
-    if (!isObject(v)) return null;
-    const rows = Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim() && e[1].length <= max);
-    return rows.length ? Object.fromEntries(rows.map(([l, t]) => [l, t.trim()])) : null;
-}
-
-/** The values of a choice: a list of values, or an object of value: label. */
-function optionsOf(v: unknown): string[] | null {
-    const list = Array.isArray(v) ? v : isObject(v) ? Object.keys(v) : null;
-    if (!list || !list.length || list.length > 200 || list.some((o) => typeof o !== 'string' || !o)) return null;
-    return list as string[];
-}
-
-function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | string {
+/** One field, `depth` levels inside the record. */
+function fieldOf(at: string, raw: unknown, kinds: Set<string>, depth: number): ModelField | string {
     if (!isObject(raw)) return `${at} is an object such as { "type": "text", "label": "Name" }`;
     if (!oneOf(FIELD_TYPES, raw.type)) return `${at}.type is one of ${FIELD_TYPES.join(', ')}`;
     const label = textOf(raw.label);
     if (!label) return `${at}.label is the words a person sees: a text, or one per language ({ "en": "Due", "fi": "Palautus" })`;
     const out: ModelField = { type: raw.type, label };
+    const outer = depth ? ['in', 'moves', 'of', 'or'].find((w) => raw[w] !== undefined) : undefined;
+    if (outer) return `${at}.${outer} is for a field of the record itself, not for one inside another field`;
+    if (depth && (oneOf(['lines', 'picture', 'ref'], raw.type) || (raw.type === 'object' && depth >= MAX_DEPTH))) return `${at}.type "${raw.type}" cannot be inside another field${raw.type === 'object' ? ` ${MAX_DEPTH} levels deep` : ''}`;
+    const more = moreOf(at, raw, out);
+    if (more) return more;
+    if (raw.type === 'lines' || raw.type === 'object') {
+        const problem = innerOf(at, raw, out, kinds, depth);
+        if (problem) return problem;
+    }
     if (raw.required === true) out.required = true;
     if (raw.readonly === true) out.readonly = true;
     if (raw.type === 'choice') {
-        const options = raw.options === 'app' ? undefined : optionsOf(raw.options);
-        if (options === null) return `${at}.options lists the choices: { "out": "Lent", "back": "Returned" }, or is "app" when the app gives them with model.<kind>.extend()`;
+        const options = raw.options === 'app' && !depth ? undefined : optionsOf(raw.options, !!out.numbers);
+        if (options === null) return `${at}.options lists the choices: { "out": "Lent", "back": "Returned" }${out.numbers ? ', or [{ "value": 1, "label": "Monday" }] with "numbers"' : ''}${depth ? '' : ', or is "app" when the app gives them with model.<kind>.extend()'}`;
         if (options) out.options = options;
     }
     if (raw.type === 'ref') {
@@ -247,8 +261,49 @@ function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | str
     return out;
 }
 
+/** Reads the fields inside a `lines` or an `object` field into it; the problem as a text, or null. */
+function innerOf(at: string, raw: Json, out: ModelField, kinds: Set<string>, depth: number): string | null {
+    const fields = fieldsOf(at, raw.fields, kinds, depth + 1);
+    if (typeof fields === 'string') return fields;
+    out.fields = fields;
+    if (raw.type === 'object') return null;
+    const names = Object.keys(fields);
+    const title = raw.title === undefined ? names[0]! : raw.title;
+    if (typeof title !== 'string' || !Object.hasOwn(fields, title)) return `${at}.title names the inner field that names one line, one of ${names.join(', ')}`;
+    out.title = title;
+    if (raw.ids !== undefined && typeof raw.ids !== 'boolean') return `${at}.ids is false when the lines are stored without an id of their own`;
+    if (raw.ids === false) out.ids = false;
+    return null;
+}
+
+/** The fields of a kind, or of a field that holds fields, checked with what one says of another; or the problem as a text. */
+function fieldsOf(at: string, raw: unknown, kinds: Set<string>, depth: number): Record<string, ModelField> | string {
+    if (!isObject(raw) || !Object.keys(raw).length) return `${at}.fields names at least one field`;
+    const names = Object.keys(raw);
+    if (names.length > MAX_FIELDS) return `${at} has over ${MAX_FIELDS} fields`;
+    const fields: Record<string, ModelField> = {};
+    for (const f of names) {
+        if (!NAME_RE.test(f) || RESERVED_FIELDS.has(f)) return `${at}.fields."${f}" is not a usable name: a small letter first, then letters, digits or _, and not "id", which every ${depth ? 'line' : 'record'} has`;
+        const field = fieldOf(`${at}.fields.${f}`, raw[f], kinds, depth);
+        if (typeof field === 'string') return field;
+        fields[f] = field;
+    }
+    for (const f of names) {
+        const time = timeProblem(at, f, fields);
+        if (time) return time;
+        const when = (raw[f] as Json).when;
+        if (when === undefined) continue;
+        const problem = whenProblem(`${at}.fields.${f}`, f, when, fields);
+        if (problem) return problem;
+        fields[f]!.when = when as Record<string, ModelWhen>;
+    }
+    return fields;
+}
+
 /** What is wrong with the value a new record starts with, or null. */
 function defaultProblem(field: ModelField, value: unknown): string | null {
+    const own = valueProblem(field, value);
+    if (own !== undefined) return own;
     switch (field.type) {
         case 'choice': return typeof value === 'string' && (field.options?.includes(value) ?? true) ? null : `is one of ${(field.options ?? []).join(', ') || 'the values the app gives'}`;
         case 'yesno': return typeof value === 'boolean' ? null : 'is true or false';
@@ -271,6 +326,9 @@ function rangeProblem(at: string, raw: Json, field: ModelField, fields: Record<s
         if (isObject(to)) {
             if (typeof to.field !== 'string' || !Object.hasOwn(fields, to.field)) return `${at}.${word}.field names another field of the kind`;
         } else if (word === 'before' || word === 'after') {
+            const other = beforeProblem(field.type, to);
+            if (other) return `${at}.${word} ${other}`;
+            if (other === null) continue;
             if (field.type !== 'date' && field.type !== 'datetime') return `${at}.${word} is for a date field`;
             if (typeof to !== 'string' || !/^(now|today([+-]\d{1,5})?|\d{4}-\d{2}-\d{2}.{0,20})$/.test(to)) return `${at}.${word} is a day: "today", "today+7", "now" or "2026-12-31"`;
         } else if (word === 'not') {
@@ -278,7 +336,7 @@ function rangeProblem(at: string, raw: Json, field: ModelField, fields: Record<s
             if (!list.length || list.some((v) => typeof v !== 'string' && typeof v !== 'number')) return `${at}.not is a value or a list of them`;
             const other = field.options && list.find((v) => !field.options!.includes(String(v)));
             if (other !== undefined) return `${at}.not says "${String(other)}", which is not one of ${field.options!.join(', ')}`;
-        } else if (typeof to !== 'number' || (field.type !== 'number' && field.type !== 'money')) {
+        } else if (typeof to !== 'number' || !oneOf(['number', 'money', 'monthday'], field.type)) {
             return `${at}.${word} is a number, for a number or money field`;
         }
     }
@@ -298,6 +356,7 @@ function whenProblem(at: string, own: string | null, raw: unknown, fields: Recor
         }
         const list: unknown[] = Array.isArray(want) ? want : [want];
         if (typeof want === 'boolean') continue;
+        if (other.fields) return `${at}.when.${name} is true for filled in or false for empty: the field holds fields of its own`;
         if (!list.length || list.some((v) => typeof v !== 'string' && typeof v !== 'number') || other.type === 'yesno') {
             return `${at}.when.${name} is ${other.type === 'yesno' ? 'true or false' : 'a value, a list of values, or true for filled in'}`;
         }
@@ -368,7 +427,7 @@ function rowsOf(at: string, raw: unknown, fields: Record<string, ModelField>): M
     const { by, at: when, days, gone } = raw;
     if (gone !== undefined && (typeof gone !== 'string' || !NAME_RE.test(gone) || Object.hasOwn(fields, gone))) return `${at}.rows.gone names the field that is filled in a deleted row, and the kind does not declare it`;
     if (by !== undefined) {
-        if (!Array.isArray(by) || !by.length || by.length > MAX_ROW_INDEXES || by.some((f) => typeof f !== 'string' || !Object.hasOwn(fields, f))) return `${at}.rows.by lists at most ${MAX_ROW_INDEXES} fields of the kind`;
+        if (!Array.isArray(by) || !by.length || by.length > MAX_ROW_INDEXES || by.some((f) => typeof f !== 'string' || !Object.hasOwn(fields, f) || hasParts(fields[f]!))) return `${at}.rows.by lists at most ${MAX_ROW_INDEXES} fields of the kind, each with one plain value`;
     }
     if (when !== undefined) {
         const type = typeof when === 'string' && Object.hasOwn(fields, when) ? fields[when]!.type : undefined;
@@ -378,8 +437,22 @@ function rowsOf(at: string, raw: unknown, fields: Record<string, ModelField>): M
     return { ...(by ? { by: by as string[] } : {}), ...(when ? { at: when as string } : {}), ...(days ? { days: days as number } : {}), ...(gone ? { gone: gone as string } : {}) };
 }
 
+/** Where a kind's records are, checked: the place, the space of the workspace or the memory key; or the problem as a text. */
+function placeOf(at: string, raw: Json, fields: Record<string, ModelField>, places: Record<string, ModelPlace>): Pick<ModelKind, 'place' | 'key' | 'tags' | 'space' | 'rows' | 'documents'> | string {
+    const problem = keyProblem(at, raw);
+    if (problem) return problem;
+    if (raw.place !== undefined) {
+        if (raw.store !== 'team') return `${at}.place is for "store": "team", whose records are in a workspace`;
+        if (typeof raw.place !== 'string' || !Object.hasOwn(places, raw.place)) return `${at}.place names one of the block's "places"${Object.keys(places).length ? `: ${Object.keys(places).join(', ')}` : ', and the block has none'}`;
+        if (places[raw.place]!.many && fields.workspace) return `${at}.fields.workspace takes the name under which a kind in many workspaces says which one a record is in; give the field another name`;
+    }
+    const space = spaceOf(at, raw, fields);
+    if (typeof space === 'string') return space;
+    return { ...(raw.place ? { place: raw.place as string } : {}), ...(raw.key ? { key: raw.key as string } : {}), ...(raw.tags ? { tags: raw.tags as string[] } : {}), ...space };
+}
+
 /** Where in the workspace a kind's records are, checked; or the problem as a text. */
-function placeOf(at: string, raw: Json, fields: Record<string, ModelField>): Pick<ModelKind, 'space' | 'rows' | 'documents'> | string {
+function spaceOf(at: string, raw: Json, fields: Record<string, ModelField>): Pick<ModelKind, 'space' | 'rows' | 'documents'> | string {
     const said = raw.space !== undefined ? 'space' : raw.rows ? 'rows' : raw.documents ? 'documents' : null;
     if (!said) return {};
     if (raw.store !== 'team') return `${at}.${said} is for "store": "team", whose records are in a workspace`;
@@ -388,24 +461,34 @@ function placeOf(at: string, raw: Json, fields: Record<string, ModelField>): Pic
     if (typeof rows === 'string') return rows;
     if (raw.documents) {
         if (rows) return `${at} is kept in rows or as documents, not both`;
-        if (raw.documents !== true || fields.title?.type !== 'text' || fields.markdown?.type !== 'markdown') return `${at}.documents is true, and a document has the fields "title" (text) and "markdown" (markdown), beside those of your own`;
+        if (raw.documents !== true || fields.title?.type !== 'text' || fields.markdown?.type !== 'markdown' || fields.title.languages || fields.markdown.languages) return `${at}.documents is true, and a document has the fields "title" (text) and "markdown" (markdown), beside those of your own`;
     }
     return { ...(raw.space ? { space: raw.space } : {}), ...(rows ? { rows } : {}), ...(raw.documents ? { documents: true } : {}) };
 }
 
 /** The tools of a kind, checked against what the kind can do; or the problem as a text. */
-function toolsOf(at: string, raw: Json, fields: Record<string, ModelField>): ModelTool[] | string | undefined {
-    const tools: unknown = raw.tools;
-    if (tools === undefined) return undefined;
-    if (!Array.isArray(tools) || !tools.length || tools.some((t) => !oneOf(MODEL_TOOLS, t))) return `${at}.tools lists what an agent may do with the records: ${MODEL_TOOLS.join(', ')}`;
-    if (raw.store === 'app') return `${at}.tools is not for "store": "app": the app's own server code keeps these records, so its extension actions are bound as tools with aimeat_app_tools_publish`;
+function toolsOf(at: string, raw: Json, fields: Record<string, ModelField>): Pick<ModelKind, 'tools' | 'actions'> | string {
+    const all: unknown = raw.tools;
+    if (all === undefined) return {};
+    const tools: unknown[] = Array.isArray(all) ? all.filter((t) => !isObject(t)) : [];
+    if (!Array.isArray(all) || !all.length || tools.some((t) => !oneOf(MODEL_TOOLS, t))) return `${at}.tools lists what an agent may do with the records: ${MODEL_TOOLS.join(', ')}, or { "name", "action", "description", "input" } for an action of the app's own extension`;
+    const actions: ModelAction[] = [];
+    for (const [i, t] of all.entries()) {
+        if (!isObject(t)) continue;
+        const made = actionOf(`${at}.tools[${i}]`, t, [...MODEL_TOOLS, ...actions.map((a) => a.name)]);
+        if (typeof made === 'string') return made;
+        actions.push(made);
+    }
+    const bound = actions.length ? { actions } : {};
+    if (!tools.length) return bound;
+    if (raw.store === 'app') return `${at}.tools is not for "store": "app": the app's own server code keeps these records, so bind its extension's actions instead: { "name": "book", "action": "ext:<extension>:<action>", "description": "…", "input": { … } }`;
     if (tools.includes('move') && !Object.values(fields).some((f) => f.moves)) return `${at}.tools has "move", and no choice of the kind has "moves"`;
     const writers: unknown[] = Array.isArray(raw.writers) ? raw.writers : [];
     if (tools.includes('propose') && !writers.includes('agent') && !writers.includes('ai')) return `${at}.tools has "propose", which needs "writers" with "agent" or "ai"`;
-    return MODEL_TOOLS.filter((t) => tools.includes(t));
+    return { tools: MODEL_TOOLS.filter((t) => tools.includes(t)), ...bound };
 }
 
-function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | string {
+function kindOf(name: string, raw: unknown, kinds: Set<string>, places: Record<string, ModelPlace>): ModelKind | string {
     const at = `kinds.${name}`;
     if (!isObject(raw)) return `${at} is an object with label, store, why and fields`;
     const label = textOf(raw.label);
@@ -413,28 +496,15 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
     if (!oneOf(MODEL_STORES, raw.store)) return `${at}.store is one of ${MODEL_STORES.join(', ')}`;
     const why = textOf(raw.why, 500);
     if (!why) return `${at}.why is one sentence saying why the records are kept there: a text, or one per language`;
-    if (!isObject(raw.fields) || !Object.keys(raw.fields).length) return `${at}.fields names at least one field`;
-    const names = Object.keys(raw.fields);
-    if (names.length > MAX_FIELDS) return `${at} has over ${MAX_FIELDS} fields`;
-    const fields: Record<string, ModelField> = {};
+    const fields = fieldsOf(at, raw.fields, kinds, 0);
+    if (typeof fields === 'string') return fields;
+    const said = raw.fields as Record<string, Json>;
+    const names = Object.keys(fields);
     for (const f of names) {
-        if (!NAME_RE.test(f) || RESERVED_FIELDS.has(f)) return `${at}.fields."${f}" is not a usable name: a small letter first, then letters, digits or _, and not "id", which every record has`;
-        const field = fieldOf(`${at}.fields.${f}`, raw.fields[f], kinds);
-        if (typeof field === 'string') return field;
-        fields[f] = field;
-    }
-    for (const f of names) {
-        const when = (raw.fields[f] as Json).when;
-        if (when === undefined) continue;
-        const problem = whenProblem(`${at}.fields.${f}`, f, when, fields);
-        if (problem) return problem;
-        fields[f]!.when = when as Record<string, ModelWhen>;
-    }
-    for (const f of names) {
-        const { of: parts, or } = raw.fields[f] as Json;
+        const { of: parts, or } = said[f]!;
         if (parts === undefined && or === undefined) continue;
-        const other = (v: unknown): v is string => typeof v === 'string' && v !== f && !!fields[v];
-        if (fields[f]!.type !== 'text' || !Array.isArray(parts) || !parts.length || !parts.every(other)) return `${at}.fields.${f}.of lists the other fields a text is put together from, such as ["first", "last"]`;
+        const other = (v: unknown): v is string => typeof v === 'string' && v !== f && !!fields[v] && !hasParts(fields[v]);
+        if (fields[f]!.type !== 'text' || fields[f]!.languages || !Array.isArray(parts) || !parts.length || !parts.every(other)) return `${at}.fields.${f}.of lists the other fields a text is put together from, such as ["first", "last"]`;
         if (or !== undefined && !other(or)) return `${at}.fields.${f}.or names the field that is shown when those are empty`;
         Object.assign(fields[f]!, { of: parts, readonly: true }, or ? { or } : {});
     }
@@ -442,7 +512,7 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
     const conditions = raw.conditions === undefined ? undefined : conditionsOf(at, raw.conditions, fields);
     if (typeof conditions === 'string') return conditions;
     for (const f of names) {
-        const steps = (raw.fields[f] as Json).moves;
+        const steps = said[f]!.moves;
         if (steps === undefined) continue;
         const moves = movesOf(`${at}.fields.${f}`, steps, fields[f]!, fields, conditions ?? {});
         if (typeof moves === 'string') return moves;
@@ -450,6 +520,7 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
     }
     const title = raw.title === undefined ? names[0]! : raw.title;
     if (typeof title !== 'string' || !fields[title]) return `${at}.title names the field that names a record, one of ${names.join(', ')}`;
+    if (fields[title].fields) return `${at}.title names the field that names a record, and "${title}" holds fields of its own`;
     const writers = raw.writers;
     if (writers !== undefined) {
         if (!Array.isArray(writers) || !writers.length || writers.some((w) => !oneOf(MODEL_WRITERS, w))) return `${at}.writers lists who writes the records: ${MODEL_WRITERS.join(', ')}`;
@@ -457,14 +528,14 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
     }
     if (raw.personal !== undefined && typeof raw.personal !== 'boolean') return `${at}.personal is true when the records are about people, else false`;
     if (raw.domains !== undefined && !(Array.isArray(raw.domains) && raw.domains.every((d) => typeof d === 'string'))) return `${at}.domains is a list, [] when none applies`;
-    const place = placeOf(at, raw, fields);
+    const place = placeOf(at, raw, fields, places);
     if (typeof place === 'string') return place;
     const tools = toolsOf(at, raw, fields);
     if (typeof tools === 'string') return tools;
     return {
         label, store: raw.store, why, ...place, title, fields, ...(conditions ? { conditions } : {}),
         ...(writers ? { writers: MODEL_WRITERS.filter((w) => (writers as unknown[]).includes(w)) } : {}),
-        ...(tools ? { tools } : {}),
+        ...tools,
         ...(raw.personal !== undefined ? { personal: raw.personal } : {}), ...(raw.domains ? { domains: raw.domains as string[] } : {}),
     };
 }
@@ -493,14 +564,19 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
     const names = Object.keys(raw.kinds);
     if (names.length > MAX_KINDS) return { error: `a model has at most ${MAX_KINDS} kinds` };
     const known = new Set(names);
+    const places = raw.places === undefined ? undefined : placesOf(raw.places);
+    if (typeof places === 'string') return { error: places };
+    if (places && known.has('places')) return { error: 'kinds."places" takes the name under which the model answers its "places"; give the kind another name' };
     const kinds: Record<string, ModelKind> = {};
     for (const name of names) {
         if (!NAME_RE.test(name) || RESERVED_KINDS.has(name)) return { error: `kinds."${name}" is not a usable name: a small letter first, then letters, digits or _` };
-        const kind = kindOf(name, raw.kinds[name], known);
+        const kind = kindOf(name, raw.kinds[name], known, places ?? {});
         if (typeof kind === 'string') return { error: kind };
         kinds[name] = kind;
     }
-    return { model: { app: raw.app, what: (raw.what as string).trim(), usedFor: (raw.usedFor as string).trim(), ...(raw.form ? { form: raw.form as DataMapForm } : {}), kinds } };
+    const clash = keysClash(kinds, raw.app);
+    if (clash) return { error: clash };
+    return { model: { app: raw.app, what: (raw.what as string).trim(), usedFor: (raw.usedFor as string).trim(), ...(raw.form ? { form: raw.form as DataMapForm } : {}), ...(places ? { places } : {}), kinds } };
 }
 
 /**
@@ -516,7 +592,7 @@ export function modelBlock(html: string): Record<string, unknown> | null {
 export interface ModelChange {
     /** `loan.due`, `loan.?late` for a named condition, or `loan` for a whole kind. */
     what: string;
-    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'moves' | 'condition' | 'label' | 'store' | 'space' | 'rows' | 'in' | 'writers' | 'tools';
+    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'moves' | 'condition' | 'label' | 'store' | 'space' | 'rows' | 'in' | 'writers' | 'tools' | 'place' | 'key' | 'languages' | 'many' | 'stored';
     /** The old and the new value where the change has one. */
     from?: string;
     to?: string;
@@ -526,12 +602,23 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 function diffField(what: string, a: ModelField, b: ModelField, out: ModelChange[]): void {
     if (a.type !== b.type || a.to !== b.to) out.push({ what, change: 'type', from: a.to ? `${a.type} ${a.to}` : a.type, to: b.to ? `${b.type} ${b.to}` : b.type });
+    if (a.fields && b.fields) diffFields(what, a.fields, b.fields, out);
+    if (!same(a.languages, b.languages)) out.push({ what, change: 'languages', from: (a.languages ?? []).join(', ') || 'one text', to: (b.languages ?? []).join(', ') || 'one text' });
+    if (!!a.many !== !!b.many) out.push({ what, change: 'many', from: a.many ? 'several' : 'one', to: b.many ? 'several' : 'one' });
+    for (const word of ['numbers', 'zone', 'allDay', 'dayAfter', 'ids'] as const) if (a.type === b.type && a[word] !== b[word]) out.push({ what, change: 'stored', from: `${word}: ${a[word] ?? 'none'}`, to: `${word}: ${b[word] ?? 'none'}` });
     if (a.in !== b.in) out.push({ what, change: 'in', from: a.in ?? 'the record', to: b.in ?? 'the record' });
     if (!!a.required !== !!b.required) out.push({ what, change: 'required', from: String(!!a.required), to: String(!!b.required) });
     if (!same(a.options, b.options) && a.type === b.type) out.push({ what, change: 'options', from: (a.options ?? []).join(', '), to: (b.options ?? []).join(', ') });
     if (!same(a.when, b.when)) out.push({ what, change: 'when', from: JSON.stringify(a.when ?? null), to: JSON.stringify(b.when ?? null) });
     if (!same(a.moves, b.moves)) out.push({ what, change: 'moves', from: stepsText(a.moves), to: stepsText(b.moves) });
     if (!same(a.label, b.label)) out.push({ what, change: 'label' });
+}
+
+/** How the workspace of a kind is found, so that a place that is found another way is another place. */
+function placeText(model: AppModel, kind: ModelKind): string {
+    const p = kind.place ? model.places?.[kind.place] : undefined;
+    if (!p) return 'the main workspace';
+    return p.kind ? `${p.many ? 'every workspace' : 'the workspace'} of the kind ${p.kind}` : `${kind.place}, which the person picks`;
 }
 
 const stepsText = (moves: ModelMove[] | undefined): string => (moves ?? []).map((m) => `${m.from?.join('|') ?? '*'} → ${m.to}`).join(', ');
@@ -546,6 +633,27 @@ function diffConditions(kind: string, a: ModelKind, b: ModelKind, out: ModelChan
     }
 }
 
+/** The fields of a kind, or of a field that holds fields (`plan.cash`), one by one. */
+function diffFields(at: string, old: Record<string, ModelField>, now: Record<string, ModelField>, out: ModelChange[]): void {
+    const moved = new Set<string>();
+    for (const [name, f] of Object.entries(now)) {
+        const was = f.was;
+        if (!old[name] && was && old[was]) {
+            moved.add(was);
+            out.push({ what: `${at}.${was}`, change: 'renamed', from: was, to: name });
+            diffField(`${at}.${name}`, old[was], f, out);
+        }
+    }
+    for (const name of Object.keys(old)) if (!now[name] && !moved.has(name)) out.push({ what: `${at}.${name}`, change: 'removed' });
+    for (const [name, f] of Object.entries(now)) {
+        if (old[name]) diffField(`${at}.${name}`, old[name], f, out);
+        else if (!f.was || !moved.has(f.was)) out.push({ what: `${at}.${name}`, change: 'added' });
+    }
+}
+
+/** The tools of a kind as one text: its words, and the actions with what they are bound to. */
+const toolsText = (k: ModelKind): string => [...(k.tools ?? []), ...(k.actions ?? []).map((t) => `${t.name} (${t.action})`)].join(', ');
+
 /** What the new model changes, in the order a builder deals with it: what went away first. */
 export function diffModels(before: AppModel | null, after: AppModel | null): ModelChange[] {
     const out: ModelChange[] = [];
@@ -559,21 +667,10 @@ export function diffModels(before: AppModel | null, after: AppModel | null): Mod
         else if (!same(old.space, now.space)) out.push({ what: kind, change: 'space', from: old.space ?? kind, to: now.space ?? kind });
         if (!same(old.rows, now.rows)) out.push({ what: kind, change: 'rows', from: JSON.stringify(old.rows ?? null), to: JSON.stringify(now.rows ?? null) });
         if (!same(old.writers, now.writers)) out.push({ what: kind, change: 'writers', from: (old.writers ?? []).join(', '), to: (now.writers ?? []).join(', ') });
-        if (!same(old.tools, now.tools)) out.push({ what: kind, change: 'tools', from: (old.tools ?? []).join(', '), to: (now.tools ?? []).join(', ') });
-        const moved = new Set<string>();
-        for (const [name, f] of Object.entries(now.fields)) {
-            const was = f.was;
-            if (!old.fields[name] && was && old.fields[was]) {
-                moved.add(was);
-                out.push({ what: `${kind}.${was}`, change: 'renamed', from: was, to: name });
-                diffField(`${kind}.${name}`, old.fields[was]!, f, out);
-            }
-        }
-        for (const name of Object.keys(old.fields)) if (!now.fields[name] && !moved.has(name)) out.push({ what: `${kind}.${name}`, change: 'removed' });
-        for (const [name, f] of Object.entries(now.fields)) {
-            if (old.fields[name]) diffField(`${kind}.${name}`, old.fields[name]!, f, out);
-            else if (!f.was || !moved.has(f.was)) out.push({ what: `${kind}.${name}`, change: 'added' });
-        }
+        if (!same([old.tools, old.actions], [now.tools, now.actions])) out.push({ what: kind, change: 'tools', from: toolsText(old), to: toolsText(now) });
+        if (old.store === now.store && placeText(before!, old) !== placeText(after!, now)) out.push({ what: kind, change: 'place', from: placeText(before!, old), to: placeText(after!, now) });
+        if (old.store === now.store && old.key !== now.key) out.push({ what: kind, change: 'key', from: old.key ?? `${before!.app}.${kind}`, to: now.key ?? `${after!.app}.${kind}` });
+        diffFields(kind, old.fields, now.fields, out);
         diffConditions(kind, old, now, out);
     }
     return out;

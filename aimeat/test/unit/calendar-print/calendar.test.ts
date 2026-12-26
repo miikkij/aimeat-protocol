@@ -5,6 +5,8 @@
  *   v1.1.0 - 2026-10-25 - Rules that held the recurrence engine without end, or walked it to the year
  *     9999, end with no occurrence or a refusal; reachable sub-daily rules expand as before
  *     (secaudit2026oct22).
+ *   v1.2.0 - 2026-12-26 - A rule without COUNT no longer walks from its first day, so the refusal of a walk
+ *     from the year 1 is asked of a rule with COUNT, and the same rule without it ends with no occurrence.
  */
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -112,7 +114,8 @@ describe('calendar', () => {
       expect('ms' in out && out.ms).toBeLessThan(1500);
     });
   it('refuses an impossible rule that would walk from the year 1, instead of walking it', () => {
-    expect(probe('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', '0001-01-01T00:00:00')).toMatchObject({ ok: false, error: 'Recurrence iteration limit exceeded; shorten the series' });
+    expect(probe('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30;COUNT=1', '0001-01-01T00:00:00')).toMatchObject({ ok: false, error: 'Recurrence iteration limit exceeded; shorten the series' });
+    expect(probe('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', '0001-01-01T00:00:00')).toMatchObject({ ok: true, starts: [] });
   });
   it.each([
     ['FREQ=HOURLY;INTERVAL=3;BYHOUR=9,12,15', '2026-01-01T00:00:00', '2026-01-03T00:00:00Z', ['2026-01-01T09:00:00','2026-01-01T12:00:00','2026-01-01T15:00:00','2026-01-02T09:00:00','2026-01-02T12:00:00','2026-01-02T15:00:00']],

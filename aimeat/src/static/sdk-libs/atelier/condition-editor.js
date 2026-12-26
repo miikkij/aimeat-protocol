@@ -21,6 +21,7 @@
  *   const editor = conditionEditor({ target, from: model.loan, value: null, onChange: (set) => {} });
  *   if (!editor.check()) use(editor.value());
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Texts in several languages are asked about as they read, a month and a local time as a day, and lines and objects by their words.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 import { el, clear, keepFocus, resolve, uid } from './dom.js';
@@ -46,6 +47,21 @@ const OPEN_AT_MOST = 8;
  * @property {string} [group]  the heading it stands under in the list of fields
  */
 
+/** What a field of the newer types is asked about as. @type {Record<string, string>} */
+const ASKED_AS = { month: 'date', localtime: 'date', monthday: 'number', time: 'text', zone: 'text', lines: 'text', object: 'text' };
+
+/** A field of the kind as a condition reads it. @param {any} from @param {any} def */
+function askable(from, def) {
+  const type = ASKED_AS[def.type];
+  if (def.options && (def.many || def.numbers)) return Object.assign({}, def, { options: optionsOf(def.options) });
+  if (!type && !def.languages) return def;
+  return Object.assign({}, def, { type: type || def.type }, type === 'number' ? {} : { valueOf: function (/** @type {any} */ rec) {
+    const v = rec[def.name];
+    if (v == null || v === '') return undefined;
+    return type === 'date' ? (def.type === 'month' ? v + '-01' : String(v).slice(0, 10)) : from.text(rec, def.name);
+  } });
+}
+
 /** @param {any} raw  texts, `{ value, label }`, or labels by value */
 function optionsOf(raw) {
   if (Array.isArray(raw)) return raw.map(function (o) { return o && typeof o === 'object' ? { value: String(o.value), label: String(o.label == null ? o.value : o.label) } : { value: String(o), label: String(o) }; });
@@ -60,7 +76,9 @@ function optionsOf(raw) {
  * @returns {{ offered: RuleField[], known: Map<string, RuleField> }}
  */
 export function ruleFields(from, fields) {
-  const own = from ? from.fields : {};
+  /** @type {Record<string, any>} */
+  const own = {};
+  Object.keys(from ? from.fields : {}).forEach(function (n) { own[n] = askable(from, from.fields[n]); });
   /** @type {Map<string, any>} */
   const known = new Map(Object.keys(own).map(function (n) { return [n, own[n]]; }));
   let narrowed = false;

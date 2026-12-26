@@ -11,6 +11,7 @@
  * @structure .ak-menu/.ak-menu__item · .ak-popover · .ak-tooltip
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A menu is as tall as its rows while the window has room.
  *   v0.55.0 — 2026-09-28 — Initial (the ten motion parts).
  */
 
@@ -22,7 +23,8 @@
   box-sizing: border-box;
   min-width: var(--ak-menu-min-w);
   max-width: min(22rem, calc(100vw - 16px));
-  max-height: min(60vh, 28rem);
+  max-height: min(100vh - 16px, 44rem);
+  max-height: min(100dvh - 16px, 44rem);
   overflow: auto;
   padding: 5px;
   border: var(--ak-line-w) solid var(--ak-line);

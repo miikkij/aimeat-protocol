@@ -9,6 +9,7 @@
  * @structure personControl(field, id, describedBy) · pictureControl(field, id, describedBy)
  * @usage const c = pictureControl(field, id, describedBy); c.read(); await c.settled();
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A control may have destroy().
  *   2026-12-25 — The preview of a chosen file is made as a picture, whatever the file is (code scanning 1952).
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -19,7 +20,7 @@ import { tb } from './model-i18n.js';
 /**
  * What the form needs of a control that is not one plain input.
  * @typedef {{ input: HTMLElement, body: HTMLElement, read?: () => any, write?: (v: any) => void,
- *   settled?: () => Promise<any>, sync?: () => void }} Control  `sync` runs after any other field changed
+ *   settled?: () => Promise<any>, sync?: () => void, destroy?: () => void }} Control  `sync` runs after any other field changed
  */
 
 /** @param {any} field @param {string} id @param {string} describedBy @returns {Control} */

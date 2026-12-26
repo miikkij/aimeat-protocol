@@ -44,10 +44,10 @@
   .ak-graph__node--warn .ak-graph__pill { fill: var(--color-base-300, #d7dce4); stroke: var(--ak-line) }
   .ak-graph__node--err .ak-graph__pill { fill: var(--color-base-300, #d7dce4); stroke: var(--ak-line) }
   .ak-graph__node--accent .ak-graph__pill { fill: var(--color-base-300, #d7dce4); stroke: var(--ak-accent) }
-  .ak-dialog::backdrop, .ak-drawer::backdrop { background: transparent }
   .ak-dialog--danger .ak-dialog__title { color: var(--ak-err) }
   .ak-dialog--ai .ak-dialog__panel { border-top: 3px solid var(--ak-spectrum-2) }
   .ak-drawer__item[aria-current] { background: var(--color-base-300, #d7dce4) }
+  .ak-chart--full button.ak-chart__toggle:hover { background: var(--ak-surface) }
   .ak-input--range::-webkit-slider-runnable-track { background: var(--color-base-300, #d7dce4) }
   .ak-input--range::-moz-range-track { background: var(--color-base-300, #d7dce4) }
   .ak-table td { border-bottom: var(--ak-line-w) solid var(--ak-line) }
@@ -90,6 +90,29 @@
   :is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--warn { background: var(--color-base-300, #d7dce4) }
   :is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--err { background: var(--color-base-300, #d7dce4) }
   .ak-week__cell--today { background: var(--ak-surface) }
+  :is(.ak-events__turn, .ak-events__plus, button.ak-events__dayname):hover { background: var(--color-base-300, #d7dce4) }
+  .ak-events__trouble { background: var(--color-base-300, #d7dce4) }
+  :is(.ak-events__block, .ak-events__bar, .ak-events__chip) { background: var(--color-base-300, #d7dce4) }
+  :is(.ak-events__block, .ak-events__bar, .ak-events__chip--bar).ak-events__tone--quiet { background: var(--ak-surface) }
+  button:is(.ak-events__block, .ak-events__bar, .ak-events__chip, .ak-events__row):hover { background: var(--color-base-300, #d7dce4) }
+  .ak-events__well { background: repeating-linear-gradient(to bottom, transparent 0 1px, transparent 1px var(--ak-events-hour)), var(--ak-surface) }
+  .ak-events__well--today { background-color: var(--ak-surface) }
+  .ak-events__ghost { box-shadow: 0 4px 14px transparent; background: var(--color-base-300, #d7dce4) !important }
+  .ak-events__row { background: var(--ak-surface) }
+  .ak-events__cell:hover { background: var(--ak-surface-2) }
+  .ak-events__cell[data-ak-target] { background: var(--color-base-300, #d7dce4) }
+  .ak-events__month--names .ak-events__cell--out { background: transparent }
+  .ak-events__month--names .ak-events__cell:hover { background: transparent }
+  .ak-events__month--names .ak-events__cell[data-ak-target] { background: transparent }
+  .ak-events__chip--bar { background: var(--color-base-300, #d7dce4) }
+  .ak-sheetgrid { --ak-sheetgrid-on: var(--color-base-300, #d7dce4) }
+  .ak-sheetgrid__bar .ak-btn--ghost:not([disabled]):hover { background: transparent }
+  .ak-sheetgrid__table td[data-fixed] { background: var(--ak-surface-2) }
+  .ak-sheetgrid__table td[data-bad] { background: var(--color-base-300, #d7dce4) }
+  .ak-sheetgrid[data-used] .ak-sheetgrid__table :is(thead th, .ak-sheetgrid__no)[data-on] { background: var(--color-base-300, #d7dce4) }
+  .ak-sheetgrid[data-used] .ak-sheetgrid__table [data-at] { box-shadow: inset 0 0 0 1px var(--ak-accent) }
+  .ak-sheetgrid__table td[data-fill] { background: var(--ak-surface); box-shadow: inset 0 0 0 1px var(--ak-line) }
+  .ak-sheetgrid__table .ak-sheetgrid__headrow > * { background: var(--ak-surface-2) }
   .ak-com-sample { border: 1px dashed var(--ak-line) }
   .ak-com__aside { background: var(--color-base-300, #d7dce4) }
   .ak-com-legal__row.is-missing { border-color: var(--ak-line) }
@@ -259,7 +282,6 @@
   .ak-shelf__preview[data-ak-wash="2"] { background: linear-gradient(135deg, var(--color-base-300, #d7dce4), var(--ak-surface)) }
   .ak-shelf__preview[data-ak-wash="3"] { background: linear-gradient(135deg, var(--color-base-300, #d7dce4), var(--ak-surface)) }
   .ak-shelf__kind { background: transparent }
-  .ak-handbook::backdrop { background: transparent }
   .ak-handbook__entry[aria-current="true"] { background: var(--color-base-300, #d7dce4) }
   .ak-tour__spot { box-shadow: 0 0 0 100vmax transparent }
   .ak-toggle { border: var(--ak-line-w) solid var(--color-base-300, #d7dce4); background: var(--color-base-300, #d7dce4) }
@@ -330,8 +352,14 @@
   [data-ak-look='clean'] { --ak-grad: linear-gradient(135deg, var(--ak-accent), var(--ak-accent)); --ak-elev-2: 0 8px 24px transparent, 0 1px 2px transparent; --ak-scrim: transparent }
 }
 @supports not (color: oklch(from red l c h)) {
+  .ak-dialog::backdrop, .ak-drawer::backdrop { background: var(--ak-ink) }
+  .ak-chart--full { --ak-cs-2: var(--ak-chart-2, var(--ak-accent)); --ak-cs-3: var(--ak-chart-3, var(--ak-accent)); --ak-cs-4: var(--ak-chart-4, var(--ak-accent)); --ak-cs-5: var(--ak-chart-5, var(--ak-accent)); --ak-cs-6: var(--ak-chart-6, var(--ak-accent)); --ak-cs-7: var(--ak-chart-7, var(--ak-accent)); --ak-cs-8: var(--ak-chart-8, var(--ak-accent)) }
+  :where(:root[data-theme='dark']) .ak-chart--full { --ak-cs-2: var(--ak-chart-2, var(--ak-accent)); --ak-cs-3: var(--ak-chart-3, var(--ak-accent)); --ak-cs-4: var(--ak-chart-4, var(--ak-accent)); --ak-cs-5: var(--ak-chart-5, var(--ak-accent)); --ak-cs-6: var(--ak-chart-6, var(--ak-accent)); --ak-cs-7: var(--ak-chart-7, var(--ak-accent)); --ak-cs-8: var(--ak-chart-8, var(--ak-accent)) }
+  .ak-chart--full.ak-chart--paper { --ak-cs-1: var(--ak-chart-1, #257de0); --ak-cs-2: var(--ak-chart-2, #f47230); --ak-cs-3: var(--ak-chart-3, #00b894); --ak-cs-4: var(--ak-chart-4, #f2a600); --ak-cs-5: var(--ak-chart-5, #ee7fac); --ak-cs-6: var(--ak-chart-6, #8d6346); --ak-cs-7: var(--ak-chart-7, #6a4ce2); --ak-cs-8: var(--ak-chart-8, #ec4647) }
+  @media print { .ak-chart--full { --ak-cs-1: var(--ak-chart-1, #257de0); --ak-cs-2: var(--ak-chart-2, #f47230); --ak-cs-3: var(--ak-chart-3, #00b894); --ak-cs-4: var(--ak-chart-4, #f2a600); --ak-cs-5: var(--ak-chart-5, #ee7fac); --ak-cs-6: var(--ak-chart-6, #8d6346); --ak-cs-7: var(--ak-chart-7, #6a4ce2); --ak-cs-8: var(--ak-chart-8, #ec4647) } }
   .ak-fx-scanlines::after { background: repeating-linear-gradient( 180deg, transparent 0, transparent calc(var(--ak-fx-scanlines-pitch, 3) * 1px - 1px), var(--ak-ink) calc(var(--ak-fx-scanlines-pitch, 3) * 1px - 1px), var(--ak-ink) calc(var(--ak-fx-scanlines-pitch, 3) * 1px) ) }
   .ak-fx-vignette::after { background: radial-gradient( ellipse farthest-corner at center, transparent calc(var(--ak-fx-vignette-size, 0.75) * 70%), var(--ak-ink) 100% ) }
   .ak-fx__band { background: var(--ak-ink); box-shadow: 0 0 0 1px var(--ak-spectrum-2) }
+  .ak-handbook::backdrop { background: var(--ak-ink) }
   [data-ak-look='aurora'] { --ak-spectrum-2: var(--ak-accent); --ak-spectrum-3: var(--ak-accent) }
 }

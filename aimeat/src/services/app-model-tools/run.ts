@@ -21,6 +21,8 @@
  * @structure runModelTool(deps, call) → the tool's answer, or a thrown ToolCallError
  * @usage result = await runModelTool({ storage, config }, { capability, input, caller, jwt, person: false });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Kinds in another workspace than the app's main one, kinds with a memory record per record, and
+ *     fields with parts: a long text inside one is cut in a list as any other.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -34,7 +36,7 @@ import { modelBlock, parseAppModel, type AppModel, type ModelKind, type ModelToo
 import { modelCalls, ToolCallError, type ModelIo } from './calls.js';
 import { modelLib, type ModelBy, type ModelCollection, type ModelRecord } from './lib.js';
 import { parseBinding } from './binding.js';
-import { LIST_DEFAULT, LIST_MAX } from './tools.js';
+import { LIST_DEFAULT, LIST_MAX, inMany } from './tools.js';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -64,7 +66,7 @@ interface Run {
 
 /** The permission words a kind's records need, for reading and for the write a verb makes. */
 function wordsFor(kind: ModelKind, write: ModelTool | null): string[] {
-  if (kind.store !== 'team') return write ? ['memory:read', 'memory:write'] : ['memory:read'];
+  if (kind.store !== 'team') return ['memory:read', ...(write ? ['memory:write'] : []), ...(write === 'remove' && kind.key ? ['memory:delete'] : [])];
   if (kind.rows) return ['organism:rows'];
   return ['organism:read', ...(write ? ['organism:write'] : []), ...(write === 'remove' ? ['memory:delete'] : [])];
 }
@@ -105,9 +107,17 @@ function authorOf(kind: ModelKind, caller: string, verb: ModelTool): ModelBy {
   return { by: writers.length && !writers.includes('agent') ? 'ai' : 'agent', who: caller };
 }
 
+/** Why the records of a kind in another place than the main workspace cannot be read, by the state of the place. */
+const PLACE_SAYS: Record<string, string> = {
+  unset: 'The workspace these records are kept in has not been chosen yet. The person chooses it in the app; for a place found by its kind, name the app\'s main workspace in `workspace`: { organism_id, ws }.',
+  missing: 'The organism has no workspace of the kind these records are kept in, so there is nothing to read and nowhere to save. The person makes it in the app.',
+  closed: 'The workspace these records are kept in is not open to the person you act for. Somebody who manages it gives them access.',
+};
+
 /** The collection with its records read, or the reason why it could not be. */
 async function ready(col: ModelCollection): Promise<ModelCollection> {
   if (col.state !== 'ready') await col.load();
+  if (col.state === 'unset' && col.place) throw refuse(409, 'PLACE_NOT_READY', PLACE_SAYS[col.place.state] ?? PLACE_SAYS.missing!);
   if (col.state === 'unset') {
     throw refuse(409, 'WORKSPACE_NOT_CHOSEN', 'No workspace has been chosen for the app yet. The person chooses it in the app, or you name one in `workspace`: { organism_id, ws }.');
   }
@@ -139,6 +149,7 @@ function given(r: Run, values: Json, allowed: (field: string) => boolean): Json 
   const out: Json = {};
   for (const [name, v] of Object.entries(values)) {
     if (name === 'id' || name === 'workspace') continue;
+    if (name === 'into' && inMany(r.kind, r.app)) { out.workspace = v; continue; }
     const field = Object.hasOwn(r.kind.fields, name) ? r.kind.fields[name] : undefined;
     if (!field || !allowed(name)) throw refuse(422, 'INVALID_RECORD', `"${name}" is not a field you can give here.`, { field: name });
     out[name] = field.type === 'ref' && typeof v === 'string' && v ? refId(r, name, v) : v;
@@ -148,27 +159,32 @@ function given(r: Run, values: Json, allowed: (field: string) => boolean): Json 
 
 const settable = (kind: ModelKind) => (f: string): boolean => !kind.fields[f]!.readonly && kind.fields[f]!.type !== 'picture';
 
+/** A value of a list as it is shown there: every long text in it cut. `cut` is told when one was. */
+function shortened(v: unknown, cut: () => void): unknown {
+  if (typeof v === 'string') { if (v.length <= LIST_TEXT) return v; cut(); return `${v.slice(0, LIST_TEXT)}…`; }
+  if (Array.isArray(v)) return v.map((x) => shortened(x, cut));
+  return isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shortened(x, cut)])) : v;
+}
+
 /** A record as the caller reads it: the model's fields, who wrote it, and the names behind the ids. */
 function shown(r: Run, rec: ModelRecord, cut: boolean): Json {
   const out: Json = { id: rec.id };
   const names: Json = {};
-  const shortened: string[] = [];
+  const cuts: string[] = [];
   for (const [name, field] of Object.entries(r.kind.fields)) {
     const v = rec[name];
     if (v === undefined || v === null || v === '') continue;
     out[name] = v;
-    if (cut && (field.type === 'longtext' || field.type === 'markdown') && typeof v === 'string' && v.length > LIST_TEXT) {
-      out[name] = `${v.slice(0, LIST_TEXT)}…`;
-      shortened.push(name);
-    }
+    if (cut && (field.type === 'longtext' || field.type === 'markdown' || field.fields || field.languages)) out[name] = shortened(v, () => { if (!cuts.includes(name)) cuts.push(name); });
     if (field.type === 'ref') {
       const text = r.col.text(rec, name);
       if (text) names[name] = text;
     }
   }
+  if (inMany(r.kind, r.app)) { out.workspace = rec.workspace; names.workspace = r.col.text(rec, 'workspace'); }
   if (Object.keys(names).length) out.names = names;
   if (rec.origin) out.origin = rec.origin;
-  if (shortened.length) out.cut = shortened;
+  if (cuts.length) out.cut = cuts;
   return out;
 }
 
@@ -187,6 +203,7 @@ async function list(r: Run): Promise<Json> {
   const from = input.waiting === true ? r.col.proposals : r.col;
   const where: unknown[] = [];
   if (typeof input.condition === 'string') where.push(input.condition);
+  if (typeof input.in_workspace === 'string') where.push({ workspace: input.in_workspace });
   if (isObject(input.where)) {
     where.push(Object.fromEntries(Object.entries(input.where).map(([name, v]) => {
       const field = Object.hasOwn(r.kind.fields, name) ? r.kind.fields[name] : undefined;
@@ -200,7 +217,7 @@ async function list(r: Run): Promise<Json> {
   if (typeof input.q === 'string' && input.q.trim()) {
     const wanted = plainName(input.q).split(' ');
     found = found.filter((rec) => {
-      const text = plainName(Object.keys(r.kind.fields).map((f) => `${r.col.text(rec, f)} ${typeof rec[f] === 'string' ? rec[f] : ''}`).join(' '));
+      const text = plainName(Object.entries(r.kind.fields).map(([f, d]) => `${r.col.text(rec, f)} ${typeof rec[f] === 'string' ? rec[f] : d.fields || d.languages ? JSON.stringify(rec[f] ?? '') : ''}`).join(' '));
       return wanted.every((w) => text.includes(w));
     });
   }
@@ -291,7 +308,7 @@ async function deletePictures(r: Run, fetchIn: InProcessFetch, call: ModelToolCa
 }
 
 /** The library's own refusals carry a code and no status. */
-const STATUS_OF: Record<string, number> = { INVALID_RECORD: 422, RECORD_GONE: 404, RECORD_CHANGED: 409, VERSION_CONFLICT: 409 };
+const STATUS_OF: Record<string, number> = { INVALID_RECORD: 422, RECORD_GONE: 404, RECORD_CHANGED: 409, VERSION_CONFLICT: 409, PLACE_NOT_READY: 409, READ_FAILED: 502 };
 
 function asRefusal(err: unknown): Error {
   if (err instanceof ToolCallError) return err;

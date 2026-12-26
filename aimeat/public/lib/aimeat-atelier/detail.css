@@ -7,8 +7,10 @@
  *   calendar's own grid with the taken days struck through. The label stands beside its value and moves above it
  *   where the box is narrow: a CONTAINER query, so it adapts to the dialog, the panel or the page it
  *   stands in and not to the window.
- * @structure the detail view · its narrow form · the picture field · the choice of days
+ * @structure the detail view · its narrow form · the picture field · the choice of days · values of several parts
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Lines and objects inside a record, and the form's controls for them (atelier/lines-control.js),
+ *     for several languages, several choices and a month (atelier/value-controls.js).
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 .ak-detail { container-type: inline-size; width: 100%; min-width: 0; display: grid; gap: var(--ak-gap); }
@@ -59,3 +61,33 @@
 .ak-days__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 2.75rem; }
 .ak-days__said { margin: 0; color: var(--ak-ink); font-size: var(--ak-text-fine); }
 .ak-days__clear[hidden] { display: none; }
+
+/* ── Values of several parts: the controls that hold more than one input ───────────────────── */
+.ak-form__group { display: grid; gap: var(--ak-gap); min-width: 0; margin: 0; padding: 12px 14px 14px; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm); }
+.ak-form__group[hidden] { display: none; }
+.ak-form__legend { padding: 0 6px; margin-inline-start: -6px; font-size: var(--ak-text-fine); font-weight: 650; color: var(--ak-ink); }
+.ak-form__set { display: grid; gap: 8px; min-width: 0; max-inline-size: 48rem; }
+.ak-lang { display: grid; gap: 4px; min-width: 0; }
+.ak-lang[hidden], .ak-lang__name { display: none; }
+.ak-lang--named > .ak-lang__name { display: block; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-many { gap: 0; }
+.ak-many__one { display: flex; align-items: center; gap: 10px; min-height: var(--ak-touch); color: var(--ak-ink); cursor: pointer; }
+.ak-yearmonth { grid-template-columns: minmax(0, 14rem) minmax(5.5rem, 7rem); justify-content: start; }
+
+/* ── The lines inside a record: rows in the form, a list in the record's view ──────────────── */
+.ak-lines { justify-items: start; }
+.ak-lines__list { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; }
+.ak-lines__list:empty { display: none; }
+.ak-lines__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; border-bottom: var(--ak-line-w) solid var(--ak-line); }
+.ak-lines__open { flex: 1 1 12rem; min-width: 0; min-height: var(--ak-touch); display: grid; align-content: center; gap: 2px; padding: 6px 0; border: 0; background: none; color: var(--ak-ink); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.ak-lines__open:hover .ak-lines__name { text-decoration: underline; }
+.ak-lines__open:focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 2px; }
+.ak-lines__rest { color: var(--ak-ink-dim); font-size: var(--ak-text-fine); }
+.ak-lines__act { min-width: var(--ak-touch); padding-inline: 0; }
+.ak-detail__lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ak-detail__line { font-weight: 650; }
+.ak-detail__inner { margin: 0; display: grid; }
+.ak-detail__inner .ak-detail__fact { grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); padding: 2px 0; border-top: 0; }
+@container (max-width: 26rem) {
+  .ak-detail__inner .ak-detail__fact { grid-template-columns: minmax(0, 1fr); }
+}

@@ -56,6 +56,10 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.84.0 — 2026-12-26 — chart.css joins the imports: the full chart, with its series colours --ak-cs-1 to 8.
+ *   v0.84.0 — 2026-12-26 — sheet-grid.css joins the imports, with its two tokens in the contract.
+ *   v0.84.0 — 2026-12-26 — events.css joins the imports: the week, the month and the day list that draw repeats, several
+ *     kinds and whole days, with moving and stretching.
  *   v0.83.0 — 2026-12-25 — importer.css, composer.css, line-items.css and condition-editor.css join the imports, with
  *     their tokens in the contract, and detail.css has the dictation button.
  *   v0.82.0 — 2026-12-25 — records.css, workbench.css and model-parts.css: the button under a long list, the field
@@ -437,6 +441,7 @@
 
 @import url('./aimeat-atelier/shell.css');
 @import url('./aimeat-atelier/content.css');
+@import url('./aimeat-atelier/chart.css');
 @import url('./aimeat-atelier/data.css');
 @import url('./aimeat-atelier/planner.css');
 /* The customisation model's own sheet: the parts every component leaves EMPTY until an app fills
@@ -446,9 +451,11 @@
 @import url('./aimeat-atelier/records.css');
 @import url('./aimeat-atelier/detail.css');
 @import url('./aimeat-atelier/model-parts.css');
+@import url('./aimeat-atelier/events.css');
 @import url('./aimeat-atelier/importer.css');
 @import url('./aimeat-atelier/composer.css');
 @import url('./aimeat-atelier/line-items.css');
+@import url('./aimeat-atelier/sheet-grid.css');
 @import url('./aimeat-atelier/condition-editor.css');
 @import url('./aimeat-atelier/commercial.css');
 @import url('./aimeat-atelier/members.css');
@@ -719,6 +726,8 @@
   --ak-composer-gap:       var(--ak-gap);       /* between writing and the preview          */
   --ak-composer-body:      14rem;               /* least height of the message              */
   --ak-lineitems-gap:      var(--ak-gap);       /* between the rows, the sums and the bar   */
+  --ak-sheetgrid-height:   70vh;                /* the greatest height of an editable grid  */
+  --ak-sheetgrid-row:      34px;                /* the least height of a row in it          */
   --ak-checklist-gap:      0px;                 /* between two lines of a checklist         */
   --ak-days-width:         26rem;               /* the widest a choice of days is            */
   --ak-days-size:          2.75rem;             /* the height of a day to press              */

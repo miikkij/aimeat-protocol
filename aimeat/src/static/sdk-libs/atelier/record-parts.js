@@ -30,6 +30,7 @@
  *   AIMEAT.atelier.badge({ target: head, from: model.loan, id, show: ['late', 'state'] });
  *   AIMEAT.atelier.meter({ target: box, label: t('budget'), from: model.cost, sum: 'price', of: 5000 });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — facts() takes one field of an object by `cash.date`.
  *   v0.81.0 — 2026-12-25 — Without `id`, the record chosen in the view; what cannot be read is said, and so are records
  *     that are not new.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -42,6 +43,7 @@ import { factLine, factNode, actButton, mainAt } from './fact-parts.js';
 import { editRecord } from './model-form.js';
 import { openRecord } from './detail.js';
 import { tb } from './model-i18n.js';
+import { fieldAt } from '../data/model-fields.js';
 
 const TONES = ['ok', 'warn', 'err', 'quiet'];
 
@@ -154,7 +156,7 @@ export function facts(spec) {
     }
     const rec = conf.from.get(aimed(conf));
     if (!rec) return;
-    (conf.fields || Object.keys(conf.from.fields)).filter(function (/** @type {string} */ n) { return conf.from.fields[n] && conf.from.fields[n].type !== 'picture'; })
+    (conf.fields || Object.keys(conf.from.fields)).filter(function (/** @type {string} */ n) { const def = fieldAt(conf.from.fields, n); return def && def.type !== 'picture'; })
       .forEach(function (/** @type {string} */ n) { const row = factNode(conf.from, rec, n, conf); if (row) root.appendChild(row); });
     // An app that names the fields has said what is shown.
     const from = !conf.fields && typeof conf.from.origin === 'function' ? conf.from.origin(rec) : null;

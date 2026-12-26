@@ -11,6 +11,7 @@
  *   proposed · meter · action bar · filters · stages · checklist · several at once · what waits · week · board ·
  *   map · graph · a record's own lists
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A bound full chart takes the width it is given.
  *   v0.82.0 — 2026-12-25 — The button under the first part of a long list; the tones of a card's badge.
  *   v0.81.0 — 2026-12-25 — The line over records that are not new, the chosen record in every part, the origin line and
  *     the changes a proposal would make.
@@ -56,6 +57,8 @@
 
 /* A chart is as wide as it reads well: its height follows its width. */
 .ak-figure-of { display: block; min-width: 0; width: 100%; max-width: var(--ak-chart-max); }
+/* The full chart draws in real pixels, so width makes it wider and not taller. */
+.ak-figure-of--full { max-width: none; }
 .ak-figure-of__title { margin: 0 0 8px; font-weight: 650; }
 .ak-tone-fill--plain { background: var(--ak-accent); }
 

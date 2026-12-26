@@ -5,12 +5,13 @@
  *   the chapter take turns (data-ak-view toc | read); from 640px of panel the two stand side by
  *   side. Every colour is a kit token, so the book follows the look, the palette and the theme.
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The veil is dark in a dark look too.
  *   v0.65.0 — 2026-10-03 — Initial (wish-ohjekirja-komponentti-atelieriin-sis-llysluettelo-ohjeet-app).
  */
 
 /* ── The two ways in: from the side (the app stays usable beside it) and as a dialog ───────── */
 .ak-handbook { border: 0; padding: 0; background: none; color: var(--ak-ink); max-width: none; max-height: none; }
-.ak-handbook::backdrop { background: color-mix(in oklab, var(--ak-ink) 45%, transparent); }
+.ak-handbook::backdrop { background: oklch(from var(--ak-ink) min(l, 1 - l) c h / 0.45); }
 .ak-handbook--side {
   --ak-handbook-w: min(26rem, 100vw);
   position: fixed;

@@ -16,13 +16,18 @@
  * @structure isFilled(v) · dayWord(word) · holds(when, values) · hiddenAmong(fields, valuesWithout)
  * @usage if (!holds(field.when, values)) skip(field);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A time of day and a month are compared as such, and a value with parts (a text in several
+ *     languages) is held against each of them.
  *   v1.1.0 — 2026-12-25 — Days and numbers compared (before, after, under, over, min, max) and `not`, for
  *     the conditions a data model names.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-puuttuvat-lomakkeen-ja-valikon-asiat).
  */
 
-/** Whether a value says something: 0 does; an off switch, an empty text and an empty list do not. @param {any} v */
+const isParts = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+
+/** Whether a value says something: 0 does; an off switch, an empty text, an empty list and an object of nothing but these do not. @param {any} v @returns {boolean} */
 export function isFilled(v) {
+  if (isParts(v)) return Object.keys(v).some(function (k) { return isFilled(v[k]); });
   return !(v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length));
 }
 
@@ -44,6 +49,8 @@ function earlier(a, b) {
   const at = b === 'now' ? new Date().toISOString() : String(dayWord(b));
   const day = function (/** @type {string} */ v) { return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : dayText(new Date(v)); };
   const own = String(a);
+  if (/^\d{2}:\d{2}$/.test(own)) return own < at;
+  if (/^\d{4}-\d{2}$/.test(own)) return own < at.slice(0, 7);
   if (own.length > 10 && at.length > 10) return new Date(own).getTime() < new Date(at).getTime();
   return day(own) < day(at);
 }
@@ -55,7 +62,7 @@ function within(r, v, values) {
     if (how === 'not') return ![].concat(to).some(function (w) { return String(w) === String(v == null ? '' : v); });
     if (v === undefined || v === null || v === '' || to === undefined || to === null || to === '') return false;
     if (how === 'before') return earlier(v, to);
-    if (how === 'after') return to === 'now' ? !earlier(v, to) : earlier(dayWord(to), v);
+    if (how === 'after') return to === 'now' ? !earlier(v, to) : /^\d{4}-\d{2}$/.test(String(v)) ? String(dayWord(to)).slice(0, 7) < String(v) : earlier(dayWord(to), v);
     const n = Number(v);
     const m = Number(to);
     if (how === 'under') return n < m;
@@ -77,7 +84,7 @@ export function holds(when, values) {
     if (wanted && typeof wanted === 'object' && !Array.isArray(wanted)) return within(wanted, v, values);
     if (!isFilled(v)) return false;
     // A control holds a number or a choice as text, so the two are compared as text.
-    const held = (Array.isArray(v) ? v : [v]).map(String);
+    const held = (Array.isArray(v) ? v : isParts(v) ? Object.values(v) : [v]).map(String);
     return [].concat(wanted).some(function (w) { return held.indexOf(String(w)) >= 0; });
   });
 }

@@ -6,6 +6,7 @@
  * @structure factLine(label, own, spec, args, opts) · factNode(col, rec, name, spec) · mainAt(actions, rec) · actButton(a, rec, opts) · addButton(col, add, opts)
  * @usage list.appendChild(factNode(col, rec, 'due', spec));
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A list of lines is drawn as a list and an object as its own facts; one field of an object goes by `cash.date`.
  *   v0.83.0 — 2026-12-25 — sortHead(): a heading of a table that orders the records.
  *   v0.82.0 — 2026-12-25 — mainAt(): a step that goes back is never the main button.
  *   v0.81.0 — 2026-12-25 — A `markdown` field is drawn as formatted text (load aimeat-markdown.js).
@@ -18,6 +19,7 @@ import { tr, actionFault } from './records-i18n.js';
 import { editRecord } from './model-form.js';
 import { tb } from './model-i18n.js';
 import { drawText } from './ai-task.js';
+import { fieldAt, valueAt } from '../data/model-fields.js';
 
 /** @param {any} v @param {any} rec */
 const say = (v, rec) => (typeof v === 'function' ? String(v(rec)) : v == null ? '' : String(v));
@@ -31,11 +33,32 @@ export function factLine(label, own, spec, args, opts) {
   return row;
 }
 
+/** The values of an object as facts of their own, or null when it holds none. @param {any} col @param {any} rec @param {string[]} names */
+function innerFacts(col, rec, names) {
+  const rows = names.map(function (n) { return factNode(col, rec, n, {}); }).filter(Boolean);
+  return rows.length ? el('dl', { class: 'ak-detail__inner' }, rows) : null;
+}
+
+/** The lines inside a record: each by its name, with its other values under it. @param {any} col @param {any} lines @param {string} name */
+function lineList(col, lines, name) {
+  if (!Array.isArray(lines) || !lines.length || typeof col.inner !== 'function') return null;
+  const inner = col.inner(name);
+  const others = Object.keys(inner.fields).filter(function (n) { return n !== inner.title; });
+  return el('ul', { class: 'ak-detail__lines', role: 'list' }, lines.map(function (line) {
+    const title = inner.text(line, inner.title);
+    return el('li', { 'data-ak-part': 'line' }, [title ? el('span', { class: 'ak-detail__line' }, title) : null, innerFacts(inner, line, others)]);
+  }));
+}
+
 /** One field of a record with its label, or null when it holds nothing. @param {any} col @param {any} rec @param {string} name @param {any} spec */
 export function factNode(col, rec, name, spec) {
-  const text = col.text(rec, name);
+  const def = /** @type {any} */ (fieldAt(col.fields, name));
+  const text = def.fields ? '' : col.text(rec, name);
+  if (def.fields) {
+    const own = def.type === 'object' ? innerFacts(col, rec, Object.keys(def.fields).map(function (n) { return name + '.' + n; })) : lineList(col, valueAt(rec, name), name);
+    return own && factLine(def.label, own, spec, [rec, name], { name: name });
+  }
   if (!text) return null;
-  const def = col.fields[name];
   if (def.type === 'markdown') {
     const box = el('div', {});
     drawText(text, box);
@@ -106,7 +129,7 @@ export function addButton(col, add, opts) {
 export function sortHead(col, field, text, onPress) {
   const from = field && field.from, name = typeof field === 'string' ? field : Array.isArray(from) ? (from.length === 1 ? from[0] : '') : from;
   const cell = el('span', { role: 'columnheader' });
-  if (!col || typeof col.order !== 'function' || typeof name !== 'string' || !col.fields[name]) { cell.textContent = text; return cell; }
+  if (!col || typeof col.order !== 'function' || typeof name !== 'string' || !fieldAt(col.fields, name)) { cell.textContent = text; return cell; }
   const now = col.sorted === name ? 'ascending' : col.sorted === '-' + name ? 'descending' : 'none';
   cell.setAttribute('aria-sort', now);
   cell.append(el('button', { type: 'button', class: 'ak-records__sort', 'data-ak-sort': name, 'data-ak-noguard': true,

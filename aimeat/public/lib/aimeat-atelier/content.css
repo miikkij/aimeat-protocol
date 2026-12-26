@@ -12,6 +12,8 @@
  * @structure ak-list · ak-listdetail · ak-grid + ak-card · ak-mediacard · ak-timeline
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The veil behind a dialog is dark in a dark look too; it turned the page light grey.
+ *   v0.84.0 — 2026-12-26 — The panel of a dialog from the bottom is no taller than its dialog, so its buttons stay in sight.
  *   v1.7.0 — 2026-12-25 — A list beside an open record: badges that do not fit go under the title, which they squeezed to a letter a line.
  *   v1.6.0 — 2026-12-25 — The detail beside a list longer than the window stays in view (`data-ak-long`).
  *   v1.5.0 — 2026-12-25 — Colours for the fifth to the eighth series of a chart. The total in a donut gets smaller type when it is long, and stays in the ring.
@@ -618,7 +620,8 @@ button.ak-card:hover { box-shadow: var(--ak-elev-2); transform: translateY(-2px)
 /* ── The dialog department: modal, sheet, and the drawer that slides ──────────────────────── */
 .ak-dialog, .ak-drawer { border: 0; padding: 0; background: none; max-width: none; max-height: none; }
 .ak-dialog::backdrop, .ak-drawer::backdrop {
-  background: color-mix(in oklab, var(--ak-ink) 55%, transparent);
+  /* The ink of a dark look is light: its lightness is turned over, so the veil darkens in both. */
+  background: oklch(from var(--ak-ink) min(l, 1 - l) c h / 0.55);
   backdrop-filter: blur(var(--ak-blur));
 }
 .ak-dialog {
@@ -648,6 +651,7 @@ button.ak-card:hover { box-shadow: var(--ak-elev-2); transform: translateY(-2px)
   color: var(--ak-ink);
 }
 .ak-dialog--bottom .ak-dialog__panel {
+  max-height: 88dvh;
   border-radius: var(--ak-radius) var(--ak-radius) 0 0;
   padding-bottom: max(var(--ak-pad), env(safe-area-inset-bottom));
 }

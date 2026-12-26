@@ -554,7 +554,7 @@ export function app(spec) {
       signin: {
         title: o.title || words(state.title),
         hint: o.hint != null ? o.hint
-          : (spec.tagline ? words(spec.tagline) + ' ' : '') + (consentAsked()
+          : (spec.tagline ? words(spec.tagline).replace(/([^.!?…:])\s*$/, '$1.') + ' ' : '') + (consentAsked()
             ? t('consentAsk') + ' ' + t('consentAskSeeFirst')
             : (spec.signInWhy ? words(spec.signInWhy) : t('signIn'))),
       },

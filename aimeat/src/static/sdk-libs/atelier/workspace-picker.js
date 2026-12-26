@@ -14,6 +14,9 @@
  *   when missing) pass through to findOrCreateWorkspace, so a CRM or a sales space is created with
  *   the app's own locked record schemas. Without objectTypes a new workspace gets one records space.
  *
+ *   KNOWN BY ITS RECORDS. `find: 'schemas'` finds the workspace by the `schemaRef` of every one of the
+ *   objectTypes, whatever a person named it (findOrCreateWorkspace in AIMEAT.organism has the rule).
+ *
  *   KEEP IT PRIVATE. `allowPrivate: true` adds the choice of no shared workspace (LATTICE's private
  *   home): onReady(null) runs, the choice is remembered ({ private: true }) and the one-line view
  *   says the records stay private.
@@ -49,6 +52,8 @@
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lattice', name: 'LATTICE', allowPrivate: true, onReady: (c) => setHome(c) });
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lahetin', name: 'Space', multiple: true, onReady: (list, now) => open(now) });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — find: 'schemas': the workspace is known by its record forms, not by its name.
+ *     onCancel(): the person kept the workspace in use.
  *   v0.63.0 — 2026-10-02 — schemas and manifest pass through to findOrCreateWorkspace; allowPrivate
  *     (onReady(null), remembered); multiple (a kept list with switch, remove and add). Without
  *     them the block draws and calls exactly what it did.
@@ -119,9 +124,9 @@ function same(a, b) {
  * The first-run screen: choose an organism, find or create the app's workspace, remember it.
  * @param {{ target?: string|Element, app: string, name?: string, kind?: string, purpose?: string,
  *   objectTypes?: any[], schemas?: Record<string, any>, manifest?: Record<string, any>,
- *   allowPrivate?: boolean|'true', multiple?: boolean|'true', title?: string, sample?: boolean,
+ *   find?: 'schemas', allowPrivate?: boolean|'true', multiple?: boolean|'true', title?: string, sample?: boolean,
  *   variant?: 'dense',
- *   onReady?: (choice: (PickedWorkspace|PickedWorkspace[]|null), current?: (PickedWorkspace|null)) => any }} spec
+ *   onReady?: (choice: (PickedWorkspace|PickedWorkspace[]|null), current?: (PickedWorkspace|null)) => any, onCancel?: () => void }} spec  `onCancel` hears that the person kept the workspace in use
  * @returns {{ el: HTMLElement, choice: () => (PickedWorkspace|null), list: () => PickedWorkspace[],
  *   isPrivate: () => boolean, change: () => void, refresh: () => Promise<void>, destroy: () => void }}
  */
@@ -193,6 +198,8 @@ export function workspacePicker(spec) {
       objectTypes: Array.isArray(spec.objectTypes) && spec.objectTypes.length ? spec.objectTypes : DEFAULT_OBJECT_TYPES,
     };
     if (spec.schemas && typeof spec.schemas === 'object') args.schemas = spec.schemas;
+    // Known by its record forms: only an app that gives them can ask for it.
+    if (spec.find === 'schemas' && (args.objectTypes !== DEFAULT_OBJECT_TYPES || (spec.manifest && spec.manifest.objectTypes))) args.find = 'schemas';
     if (spec.manifest && typeof spec.manifest === 'object') {
       const m = Object.assign({}, spec.manifest);
       if (!m.name) m.name = name;
@@ -327,7 +334,7 @@ export function workspacePicker(spec) {
       ]));
     }
     if (choice || priv || kept.length) {
-      root.appendChild(button(tw('picker.cancel'), 'ghost', 'cancel', function () { failure = ''; mode = 'using'; draw(); }));
+      root.appendChild(button(tw('picker.cancel'), 'ghost', 'cancel', function () { failure = ''; mode = 'using'; draw(); if (typeof spec.onCancel === 'function') spec.onCancel(); }));
     }
   }
 

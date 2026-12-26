@@ -17,6 +17,7 @@
  *   const doc = AppToolsDocSchema.parse(rec.value);
  *   const pacing = toolTollMorsels(tool);   // tollMorsels + a deprecated price.morsels
  * @version-history
+ *   2026-12-26 — A tool may carry `fromModel`: the app's data model states it, so the app's next publish replaces it.
  *   2026-12-25 — legacyToolPriceRefusal no longer asks the node's version, and presentToolPacing is gone:
  *     a response shows a tool's pacing as `toll_morsels` alone.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
@@ -91,6 +92,12 @@ export const AppToolSchema = z.object({
    * TASK (phase B) — assigned to `agent`, or to the app owner's GHII when no agent is named.
    */
   action_id: z.string().max(200).optional(),
+  /**
+   * The app's data model states this tool (`tools` of a kind), so every publish of the app writes it again or
+   * takes it away. Set by the node only: a manifest write that sends a marked tool the manifest does not hold
+   * is refused (services/app-tools/publish.ts).
+   */
+  fromModel: z.literal(true).optional(),
   /**
    * Input this tool FIXES, which the caller cannot override. Merged over whatever they send.
    *

@@ -27,6 +27,7 @@
  * @fork dialog Do not: the focus trap, Escape and focus return are the browser's through native <dialog>, and a hand-rolled overlay loses all three. Put your own markup in body(host) instead.
  * @use dialog open · confirm
  * @version-history
+ *   v0.84.0 — 2026-12-26 — `focus`: the element inside that has the focus when the dialog opens.
  *   v0.70.0 — 2026-11-21 — An action closes its dialog: without `run` the press closes it with the
  *     action's id as the reason, and a `run` that returns anything but `false` (or whose promise
  *     resolves so) closes it once it has run. `false`, a throw or a rejection keeps it open.
@@ -67,9 +68,9 @@ const SIZES = ['compact', 'roomy', 'wide'];
  *   layout?: object, sources?: Record<string, () => unknown>,
  *   tone?: 'plain'|'danger'|'celebrate'|'ai', size?: 'compact'|'roomy'|'wide',
  *   actions?: Array<{ id: string, label: string, tone?: 'primary'|'ghost'|'danger', run?: () => unknown, keepOpen?: boolean }>,
- *   from?: 'center'|'bottom', dismissible?: boolean, autoClose?: boolean,
+ *   from?: 'center'|'bottom', dismissible?: boolean, autoClose?: boolean, focus?: string,
  *   onClose?: (reason: string) => void,
- * }} spec
+ * }} spec  `focus` is a CSS selector: the element inside the dialog that has the focus when it opens
  * @returns {{ el: HTMLDialogElement, close: (reason?: string) => void, destroy: () => void }}
  */
 export function dialog(spec) {
@@ -198,6 +199,8 @@ export function dialog(spec) {
   }
 
   node.showModal();
+  const first = spec.focus ? node.querySelector(spec.focus) : null;
+  if (first) /** @type {HTMLElement} */ (first).focus();
   if (!reducedMotion() && typeof node.animate === 'function') {
     const span = parseFloat(getComputedStyle(node).getPropertyValue('--ak-motion')) || 200;
     const ease = (getComputedStyle(node).getPropertyValue('--ak-ease') || '').trim() || 'cubic-bezier(0.2, 0.7, 0.3, 1)';

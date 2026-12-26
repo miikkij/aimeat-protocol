@@ -8,6 +8,7 @@
  *   fits one tool result, a component's page carries its options with the types they name, and a
  *   name the kit does not have answers nothing.
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A name another module also has shows the function of the kit, and data is no function.
  *   v1.0.0 — 2026-11-28 — Initial (wish-atelier-kirjaston-osan-asetukset-saa-yhdell-kutsulla-ilman-s).
  */
 import { describe, it, expect } from 'vitest';
@@ -60,6 +61,15 @@ describe('the Atelier kit reference', () => {
 
   it('a part that is not called on its own says so', () => {
     expect(kitComponent('stage')).toContain('is not called on its own');
+  });
+
+  it('a name an internal function has too shows what the kit answers to', () => {
+    const plan = kitComponent('plan') as string;
+    expect(plan).toContain('stretches on a shared time axis');
+    expect(plan).not.toContain('ImportKind');
+    expect(kitComponent('console')).toContain('AIMEAT.atelier.console(spec)');
+    // AIMEAT.atelier.parts is the list describe() reads, not a function to call.
+    expect(kitComponent('parts')).toBeNull();
   });
 
   it('answers nothing for a name the kit does not have', () => {

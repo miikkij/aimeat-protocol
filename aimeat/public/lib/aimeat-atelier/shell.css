@@ -17,6 +17,7 @@
  *   fade, for every scroller in the kit) · shared primitives (ak-btn, ak-scroll, focus, ak-busy)
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The ground of the bottom navigation reaches the edge of the screen: the page showed under it.
  *   v0.83.0 — 2026-12-25 — A link drawn as a button (a.ak-btn) centres its words and has no underline.
  *   v0.73.1 — 2026-12-03 — While the sign-in card shows (.ak-app--gate), the bottom navigation is
  *     hidden, and on a window narrower than 1024px or lower than 701px the card stands at the top of
@@ -485,6 +486,15 @@
   -webkit-backdrop-filter: blur(var(--ak-blur)) saturate(1.35);
   border-top: var(--ak-line-w) solid var(--ak-line);
   box-shadow: var(--ak-elev-2);
+}
+.ak-bottomnav::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--ak-chrome-bottom);
+  background: var(--ak-bg);
 }
 .ak-bottomnav__item {
   flex: 1;

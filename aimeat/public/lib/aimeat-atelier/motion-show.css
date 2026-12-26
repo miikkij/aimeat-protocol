@@ -44,6 +44,10 @@
    overflow rule of the container can clip it or move it while it leaves. */
 .ak-layout__ghost {
   position: fixed;
+  /* On the body the clone is outside the app, so it states what it had from there. */
+  box-sizing: border-box;
+  list-style: none;
+  font-family: var(--ak-font-body);
   left: var(--ak-ghost-x, 0);
   top: var(--ak-ghost-y, 0);
   width: var(--ak-ghost-w, auto);

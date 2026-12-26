@@ -385,6 +385,11 @@ button.ak-checkgrid__tile:focus-visible { outline: 2px solid var(--ak-focus); ou
 .ak-callout--err .ak-callout__icon { color: var(--ak-err); }
 .ak-callout__words { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: calc(var(--ak-text-body) - 0.5px); line-height: 1.5; }
 .ak-callout__title { font-weight: 600; }
+/* Beside two buttons the words of a phone were seven words wide. */
+@media (max-width: 560px) {
+  .ak-callout { flex-wrap: wrap; }
+  .ak-callout__words { flex: 1 1 13rem; }
+}
 
 /* ── promptPanel (workbench-parts.js) ─────────────────────────────────────────────────────── */
 .ak-promptpanel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; container-type: inline-size; }

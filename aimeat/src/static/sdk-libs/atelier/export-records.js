@@ -12,6 +12,7 @@
  * @usage
  *   await AIMEAT.atelier.exportRecords({ from: seen, format: 'csv', fields: ['name', 'company', 'value'] });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The newer types of field: a time, a month and a local time are written as they are stored, so the importer reads them.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 import { saveCsv, saveJson, download, fileName, decimalComma } from '../datafile/write.js';
@@ -42,7 +43,9 @@ function cellOf(col, rec, name) {
   if (f.type === 'date') return String(v).slice(0, 10);
   if (f.type === 'datetime') return clock(v);
   if (f.type === 'list') return [].concat(v).map(String).join('; ');
-  if (f.type === 'picture') return String(v);
+  if (f.type === 'localtime') return String(v).replace('T', ' ');
+  if (f.many) return [].concat(v).map(function (one) { return col.text({ [name]: [one] }, name); }).join('; ');
+  if (['picture', 'time', 'month', 'monthday', 'zone'].indexOf(f.type) >= 0) return String(v);
   return col.text(rec, name);
 }
 

@@ -8,6 +8,8 @@
  *   import { tb } from './model-i18n.js';
  *   tb('add', { what: 'Loan' });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The words of the languages of a text, a month's year, the lines of a record and a place
+ *     that is missing or closed.
  *   v0.82.0 — 2026-12-25 — The words of a part whose code does not fit the model.
  *   v0.81.0 — 2026-12-25 — The words of the origin, the proposals, the chosen record and the lost connection.
  *   v0.80.0 — 2026-12-25 — The words of the filters, the board, the stages, what waits, the week, the map
@@ -96,6 +98,16 @@ const STRINGS = {
     'notUpdated': 'The data could not be updated',
     'readAt': 'The data is from {at}.',
     'clock': '{t}',
+    'otherLanguages': 'Other languages: {names}',
+    'year': 'Year',
+    'linesWrong': 'Correct the marked row first.',
+    'whichPlace': 'Where this is kept',
+    'placeUnset': 'Not chosen yet: {place}',
+    'placeUnsetHint': 'Choose the workspace where this is kept.',
+    'placeMissing': 'Not there yet: {place}',
+    'placeMissingHint': 'The workspace for this has not been made.',
+    'placeClosed': 'Not open to you: {place}',
+    'placeClosedHint': 'Ask the person who manages the workspace for access.',
   },
   fi: {
     'add': 'Lisää',
@@ -176,6 +188,16 @@ const STRINGS = {
     'notUpdated': 'Tietoja ei voitu päivittää',
     'readAt': 'Tiedot haettiin {at}.',
     'clock': 'klo {t}',
+    'otherLanguages': 'Muut kielet: {names}',
+    'year': 'Vuosi',
+    'linesWrong': 'Korjaa ensin merkitty rivi.',
+    'whichPlace': 'Missä tätä säilytetään',
+    'placeUnset': 'Ei vielä valittu: {place}',
+    'placeUnsetHint': 'Valitse työtila, jossa näitä tietoja säilytetään.',
+    'placeMissing': 'Ei vielä olemassa: {place}',
+    'placeMissingHint': 'Työtilaa näille tiedoille ei ole vielä luotu.',
+    'placeClosed': 'Ei avoinna sinulle: {place}',
+    'placeClosedHint': 'Pyydä pääsyä työtilan ylläpitäjältä.',
   },
   es: {
     'add': 'Agregar',
@@ -256,6 +278,16 @@ const STRINGS = {
     'notUpdated': 'No se pudieron actualizar los datos',
     'readAt': 'Datos leídos: {at}.',
     'clock': '{t}',
+    'otherLanguages': 'Otros idiomas: {names}',
+    'year': 'Año',
+    'linesWrong': 'Corrige primero la fila marcada.',
+    'whichPlace': 'Dónde se guarda',
+    'placeUnset': 'Sin elegir todavía: {place}',
+    'placeUnsetHint': 'Elige el espacio de trabajo donde se guarda esto.',
+    'placeMissing': 'Todavía no existe: {place}',
+    'placeMissingHint': 'El espacio de trabajo para estos datos aún no se ha creado.',
+    'placeClosed': 'No tienes acceso: {place}',
+    'placeClosedHint': 'Pide acceso a quien administra el espacio de trabajo.',
   },
 };
 

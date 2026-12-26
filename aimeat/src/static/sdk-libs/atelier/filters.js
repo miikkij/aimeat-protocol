@@ -17,6 +17,7 @@
  *   AIMEAT.atelier.filters({ target: '#find', from: seen, fields: ['state', 'category'], conditions: ['late'] });
  *   AIMEAT.atelier.records({ target: '#loans', from: seen });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Search reads the lines, the objects and the new kinds of time too; a month, a local time and a time zone can be filters.
  *   v0.83.0 — 2026-12-25 — A view keeps its filters, words and order when its page is drawn again; `start` is what
  *     is chosen at first.
  *   v0.82.0 — 2026-12-25 — In a narrow place two or more filters are behind one button that says how many are in use;
@@ -30,6 +31,7 @@ import { searchBar } from './table.js';
 import { facets } from './flow-parts.js';
 import { follow } from './model-bind.js';
 import { tb } from './model-i18n.js';
+import { langText } from '../data/model-types.js';
 
 /** More choices than this stand in a menu instead of as chips. */
 const CHIPS_AT_MOST = 8;
@@ -38,9 +40,11 @@ const NOTHING = '-';
 /** The facet of the named conditions. */
 const NAMED = '?';
 /** What a search reads when the app names no fields. */
-const SEARCHED = ['text', 'longtext', 'markdown', 'choice', 'ref', 'person', 'list', 'email', 'phone', 'url', 'number', 'date'];
+const SEARCHED = ['text', 'longtext', 'markdown', 'choice', 'ref', 'person', 'list', 'email', 'phone', 'url', 'number', 'date', 'lines', 'object', 'month', 'localtime', 'zone'];
 /** The kinds of field a filter can offer the values of. */
-const OFFERED = ['choice', 'ref', 'yesno', 'person', 'list', 'text', 'date', 'datetime'];
+const OFFERED = ['choice', 'ref', 'yesno', 'person', 'list', 'text', 'date', 'datetime', 'month', 'localtime', 'zone'];
+/** The kinds of field offered by the month, the latest first. */
+const DATED = ['date', 'datetime', 'month', 'localtime'];
 
 /** What was chosen over a view, for the next time a page draws its filters. @type {WeakMap<object, { picked: Record<string, string[]>, words: string }>} */
 const KEPT = new WeakMap();
@@ -49,7 +53,8 @@ const KEPT = new WeakMap();
 function keysOf(def, v) {
   if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return [NOTHING];
   if (Array.isArray(v)) return v.map(String);
-  if (def.type === 'date') return [String(v).slice(0, 7) + '-01'];
+  if (def.languages) return [langText(def, v) || NOTHING];
+  if (def.type === 'date' || def.type === 'month' || def.type === 'localtime') return [String(v).slice(0, 7) + '-01'];
   if (def.type === 'datetime') { const d = new Date(v); return [d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01']; }
   return [String(v)];
 }
@@ -141,7 +146,7 @@ export function filters(spec) {
   /** The choices of one field with what each would leave under the other filters. @param {any} f */
   function groupOf(f) {
     const def = view.fields[f.field];
-    const dated = def.type === 'date' || def.type === 'datetime';
+    const dated = DATED.indexOf(def.type) >= 0;
     // Every value there is stays offered; the count says what is left of it under the other filters.
     const every = view.tally({ by: f.field, step: 'month', rows: view.every(), empty: false }).groups;
     const left = new Map(view.tally({ by: f.field, step: 'month', rows: view.without('field-' + f.field) }).groups.map(function (/** @type {any} */ g) { return [g.key, g.count]; }));
@@ -203,8 +208,8 @@ export function filters(spec) {
         const def = view.fields[by.replace(/^-/, '')];
         const plain = def ? def.label : by;
         const other = by.charAt(0) === '-' ? by.slice(1) : '-' + by;
-        const both = def && ['date', 'datetime', 'number', 'money'].indexOf(def.type) >= 0 && conf.sort.some(function (/** @type {any} */ x) { return (typeof x === 'string' ? x : x.by) === other; });
-        const way = both ? (def.type.indexOf('date') === 0 ? ['newest', 'oldest'] : ['largest', 'smallest'])[by.charAt(0) === '-' ? 0 : 1] : '';
+        const both = def && DATED.concat('number', 'money').indexOf(def.type) >= 0 && conf.sort.some(function (/** @type {any} */ x) { return (typeof x === 'string' ? x : x.by) === other; });
+        const way = both ? (DATED.indexOf(def.type) >= 0 ? ['newest', 'oldest'] : ['largest', 'smallest'])[by.charAt(0) === '-' ? 0 : 1] : '';
         return { id: by, label: (typeof o === 'string' ? '' : o.label) || (way ? tb(way, { what: plain }) : plain) };
       });
       drawn.push(menu('sort by', tb('sortBy'), orders, orders.some(function (/** @type {any} */ o) { return o.id === sort; }) ? sort : '', null, function (v) { sort = v; view.order(v); if (conf.onChange) conf.onChange(view); }));

@@ -1,0 +1,175 @@
+/**
+ * @file events.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The week, the month and the day list of events (atelier/events-week.js, events-month.js, events-grid.js):
+ *   several kinds in one drawing, whole days in a strip, moving and stretching. The older week and month keep their own
+ *   rules in planner.css, model-parts.css and anime-parts.css.
+ * @version-history
+ *   v0.84.0 — 2026-12-26 — Initial.
+ */
+
+/* ── Frame ────────────────────────────────────────────────────────────────────────────────── */
+.ak-events { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--ak-gap) * 0.75); min-width: 0; width: 100%; --ak-events-hour: 3rem; }
+.ak-events > :is([hidden], .ak-events__key[hidden]) { display: none; }
+.ak-events__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ak-events__turn, .ak-events__plus {
+  display: grid; place-items: center; flex: none; width: var(--ak-touch-min, 44px); height: var(--ak-touch-min, 44px); padding: 0;
+  border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm); background: var(--ak-surface); color: var(--ak-ink); cursor: pointer;
+}
+.ak-events__plus { font: inherit; font-size: 1.25rem; line-height: 1; }
+:is(.ak-events__turn, .ak-events__plus, button.ak-events__dayname):hover { background: color-mix(in oklab, var(--ak-accent) 12%, var(--ak-surface)); }
+.ak-events__title { margin-inline: 8px; font-size: var(--ak-text-body); font-variant-numeric: tabular-nums; color: var(--ak-ink); }
+.ak-events__add { margin-inline-start: auto; }
+.ak-events__key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-events__key > li { display: flex; align-items: center; gap: 6px; }
+.ak-events__swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--ak-events-tone); }
+.ak-events__trouble { margin: 0; padding: 8px 12px; border-inline-start: 3px solid var(--ak-err); background: color-mix(in oklab, var(--ak-err) 10%, var(--ak-surface)); color: var(--ak-ink); }
+.ak-events__note, .ak-events__none { margin: 0; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); overflow-wrap: anywhere; }
+.ak-events__today { color: var(--ak-accent-text); }
+.ak-events__tag { font-weight: 400; color: var(--ak-ink-dim); }
+
+.ak-events__tone--accent { --ak-events-tone: var(--ak-accent); }
+.ak-events__tone--ok { --ak-events-tone: var(--ak-ok); }
+.ak-events__tone--warn { --ak-events-tone: var(--ak-warn); }
+.ak-events__tone--err { --ak-events-tone: var(--ak-err); }
+.ak-events__tone--quiet { --ak-events-tone: var(--ak-ink-dim); }
+
+/* ── One event ────────────────────────────────────────────────────────────────────────────── */
+:is(.ak-events__block, .ak-events__bar, .ak-events__chip) {
+  box-sizing: border-box; min-width: 0; margin: 0; border: 0; border-inline-start: 3px solid var(--ak-events-tone); border-radius: calc(var(--ak-radius-sm) * 0.6);
+  background: color-mix(in oklab, var(--ak-events-tone) 21%, var(--ak-surface)); color: var(--ak-ink);
+  font: inherit; font-size: var(--ak-text-fine); line-height: 1.25; text-align: start; overflow: hidden;
+}
+:is(.ak-events__block, .ak-events__bar, .ak-events__chip--bar).ak-events__tone--quiet { background: color-mix(in oklab, var(--ak-ink) 7%, var(--ak-surface)); }
+button:is(.ak-events__block, .ak-events__bar, .ak-events__chip, .ak-events__row) { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+button:is(.ak-events__block, .ak-events__bar, .ak-events__chip, .ak-events__row):hover { background: color-mix(in oklab, var(--ak-events-tone) 31%, var(--ak-surface)); }
+.ak-events :is(button):focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 1px; z-index: 3; }
+.ak-events :is(.ak-events__block, .ak-events__bar, .ak-events__chip, .ak-events__row)[data-ak-chosen] { outline: 2px solid var(--ak-events-tone); outline-offset: -2px; }
+.ak-events__item--busy { opacity: 0.65; }
+.ak-events [data-ak-held] { opacity: 0.45; }
+.ak-events__name { font-weight: 650; }
+.ak-events__sub, .ak-events__time { color: var(--ak-ink); font-variant-numeric: tabular-nums; }
+.ak-events__time { color: var(--ak-ink-dim); }
+
+/* ── Week ─────────────────────────────────────────────────────────────────────────────────── */
+.ak-events__grid { display: grid; grid-template-columns: 3.4rem repeat(var(--ak-events-days, 7), minmax(0, 1fr)); column-gap: 4px; row-gap: 6px; padding-bottom: 0.6rem; }
+.ak-events__grid--ampm { grid-template-columns: 4.6rem repeat(var(--ak-events-days, 7), minmax(0, 1fr)); }
+.ak-events__dayname {
+  display: block; min-width: 0; padding: 6px 2px; border: 0; border-radius: var(--ak-radius-sm); background: none; color: var(--ak-ink);
+  font: inherit; font-size: var(--ak-text-fine); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
+}
+button.ak-events__dayname { cursor: pointer; min-height: 2.25rem; }
+.ak-events__dayname.ak-events__today { color: var(--ak-accent-text); }
+.ak-events__alllabel { display: flex; flex-direction: column; align-items: end; gap: 2px; padding-inline-end: 4px; font-size: var(--ak-text-micro); line-height: 1.2; text-align: end; color: var(--ak-ink-dim); }
+.ak-events__more { min-width: 2.25rem; min-height: 1.75rem; padding: 0 6px; border: 0; border-radius: var(--ak-radius-sm); background: var(--ak-surface-2); color: var(--ak-ink); font: inherit; font-size: var(--ak-text-fine); cursor: pointer; }
+.ak-events__strip { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(var(--ak-events-days, 7), minmax(0, 1fr)); column-gap: 4px; row-gap: 3px; min-width: 0; }
+.ak-events__stripday { grid-row: 1 / span 4; }
+.ak-events__bar { position: relative; z-index: 1; padding: 0 7px; min-height: 1.6rem; line-height: 1.6rem; white-space: nowrap; text-overflow: ellipsis; }
+.ak-events__item--before { border-inline-start-style: dotted; border-start-start-radius: 0; border-end-start-radius: 0; }
+.ak-events__item--after { border-start-end-radius: 0; border-end-end-radius: 0; }
+
+.ak-events__hours { position: relative; height: calc(var(--ak-events-hour) * var(--ak-events-span, 10)); }
+.ak-events__hour { position: absolute; inset-inline-end: 6px; transform: translateY(-50%); font-size: var(--ak-text-fine); color: var(--ak-ink-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ak-events__well {
+  position: relative; min-width: 0; height: calc(var(--ak-events-hour) * var(--ak-events-span, 10)); border-radius: var(--ak-radius-sm);
+  background: repeating-linear-gradient(to bottom, color-mix(in oklab, var(--ak-ink) 9%, transparent) 0 1px, transparent 1px var(--ak-events-hour)), color-mix(in oklab, var(--ak-ink) 3%, var(--ak-surface));
+}
+.ak-events__well--today { background-color: color-mix(in oklab, var(--ak-accent) 5%, var(--ak-surface)); }
+.ak-events__well--open { cursor: cell; }
+/* The name takes the lines the block holds, then the second line, then the hours. A line there is no height for wraps
+ * to a second column outside the block, so a line shows whole or not at all. */
+.ak-events__block { position: absolute; inset-inline: 2px; display: flex; flex-flow: column wrap; align-content: flex-start; justify-content: flex-start; column-gap: 60px; padding: 2px 4px 2px 5px; }
+.ak-events__block > :is(.ak-events__name, .ak-events__sub, .ak-events__time) { flex: none; width: 100%; min-width: 0; }
+.ak-events__block > .ak-events__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--ak-events-lines, 1); line-clamp: var(--ak-events-lines, 1); overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; hyphens: auto; }
+.ak-events__block > :is(.ak-events__sub, .ak-events__time) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Half a time says a wrong time: the hours take a second line instead. */
+.ak-events__block > .ak-events__time { white-space: normal; }
+/* Too narrow for a line: the name runs down the block, and in less than that the colour stands alone. */
+.ak-events__block--thin { padding-inline: 0; align-items: center; }
+.ak-events__block--thin > .ak-events__name { display: block; width: auto; max-height: 100%; writing-mode: vertical-rl; white-space: nowrap; text-overflow: ellipsis; }
+.ak-events__block--thin > :is(.ak-events__sub, .ak-events__time), .ak-events__block--bare > .ak-events__name { display: none; }
+
+/* ── Moving ───────────────────────────────────────────────────────────────────────────────── */
+.ak-events__grip { position: absolute; inset-inline: 0; bottom: 0; height: 7px; cursor: ns-resize; touch-action: none; }
+.ak-events__grip::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; height: 2px; margin-left: -9px; border-radius: 1px; background: var(--ak-events-tone); opacity: 0; }
+:is(.ak-events__block, .ak-events__bar):is(:hover, :focus-visible) > .ak-events__grip::after { opacity: 1; }
+.ak-events__bar > .ak-events__grip { inset-inline: auto 0; top: 0; width: 8px; height: auto; cursor: ew-resize; }
+.ak-events__bar > .ak-events__grip::after { left: auto; right: 2px; top: 5px; bottom: 5px; width: 2px; height: auto; margin: 0; }
+.ak-events__ghost { z-index: 4; pointer-events: none; outline: 2px solid var(--ak-focus); outline-offset: -1px; box-shadow: 0 4px 14px color-mix(in oklab, var(--ak-ink) 22%, transparent); background: color-mix(in oklab, var(--ak-events-tone) 30%, var(--ak-surface)) !important; }
+.ak-events__block.ak-events__ghost { flex-flow: column nowrap; overflow: visible; }
+.ak-events__block.ak-events__ghost > .ak-events__name { order: 2; -webkit-line-clamp: 1; line-clamp: 1; }
+.ak-events__block.ak-events__ghost > .ak-events__time { overflow: visible; white-space: normal; color: var(--ak-ink); font-weight: 650; }
+.ak-events__bar.ak-events__ghost > .ak-events__time { margin-inline-start: 8px; color: var(--ak-ink); }
+
+/* ── Day list ─────────────────────────────────────────────────────────────────────────────── */
+.ak-events__body--list { display: grid; gap: calc(var(--ak-gap) * 1.25); }
+.ak-events__day { display: grid; gap: 6px; min-width: 0; }
+.ak-events__dayhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 2rem; color: var(--ak-ink); }
+.ak-events__rows { container-type: inline-size; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ak-events__row {
+  box-sizing: border-box; display: grid; grid-template-columns: 6.75rem minmax(0, 1fr); align-items: baseline; gap: 10px; width: 100%; min-height: var(--ak-touch-min, 44px); padding: 10px 12px;
+  border: 0; border-inline-start: 3px solid var(--ak-events-tone); border-radius: calc(var(--ak-radius-sm) * 0.6); background: color-mix(in oklab, var(--ak-events-tone) 9%, var(--ak-surface));
+  color: var(--ak-ink); font: inherit; text-align: start;
+}
+.ak-events__rows--ampm .ak-events__row { grid-template-columns: 9.75rem minmax(0, 1fr); }
+@container (max-width: 24rem) { .ak-events__rows--ampm .ak-events__row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.ak-events__when { font-size: var(--ak-text-fine); font-variant-numeric: tabular-nums; color: var(--ak-ink-dim); }
+.ak-events__words { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.ak-events__row .ak-events__sub { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+
+/* ── Month ────────────────────────────────────────────────────────────────────────────────── */
+.ak-events__month { display: grid; gap: 4px; min-width: 0; }
+.ak-events__weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: var(--ak-text-fine); color: var(--ak-ink-dim); text-align: center; }
+.ak-events__week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; min-width: 0; }
+.ak-events__cell {
+  box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; min-height: max(var(--ak-touch-min, 44px), 2.9rem); padding: 5px 2px;
+  border: var(--ak-line-w) solid transparent; border-radius: var(--ak-radius-sm); background: var(--ak-surface-2); color: var(--ak-ink); font: inherit; font-size: var(--ak-text-fine); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.ak-events__cell:hover { background: color-mix(in oklab, var(--ak-accent) 9%, var(--ak-surface-2)); }
+.ak-events__cell--out { background: transparent; color: var(--ak-ink-dim); }
+.ak-events__num { min-width: 1.6em; padding-inline: 3px; border-radius: 1em; line-height: 1.6; text-align: center; }
+.ak-events__cell--today .ak-events__num { font-weight: 750; color: var(--ak-accent-text); box-shadow: inset 0 0 0 1.5px var(--ak-accent); }
+.ak-events__cell[aria-pressed='true'] { border-color: var(--ak-ink); }
+.ak-events__cell[data-ak-target] { background: color-mix(in oklab, var(--ak-accent) 24%, var(--ak-surface)); border-color: var(--ak-focus); }
+.ak-events__dots { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px; max-width: 100%; }
+.ak-events__dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ak-events-tone); }
+.ak-events__dot.ak-calendar__pip--quiet { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ak-ink-dim); }
+.ak-events__count { font-size: var(--ak-text-micro); line-height: 1; color: var(--ak-ink-dim); }
+
+/* With names each week is one grid: the days are its columns, and an event stands over the days it lasts. */
+.ak-events__month--names { container-type: inline-size; gap: 0; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm); background: var(--ak-surface); overflow: hidden; }
+.ak-events__month--names > .ak-events__weekdays { padding-block: 6px; background: var(--ak-surface-2); }
+.ak-events__month--names > .ak-events__week { grid-template-rows: 1.9rem repeat(var(--ak-events-most, 3), 1.5rem) 1.35rem; gap: 2px 0; border-top: var(--ak-line-w) solid var(--ak-line); }
+.ak-events__month--names .ak-events__cell { grid-row: 1 / -1; min-height: 0; padding: 3px 5px; align-items: flex-start; border-radius: 0; border-inline-end: var(--ak-line-w) solid var(--ak-line); background: transparent; }
+.ak-events__month--names .ak-events__cell:nth-of-type(7) { border-inline-end-color: transparent; }
+.ak-events__month--names .ak-events__cell--out { background: color-mix(in oklab, var(--ak-ink) 4%, transparent); }
+.ak-events__month--names .ak-events__cell:hover { background: color-mix(in oklab, var(--ak-accent) 6%, transparent); }
+.ak-events__month--names .ak-events__cell[aria-pressed='true'] { border-color: var(--ak-line); box-shadow: inset 0 0 0 2px var(--ak-ink); }
+.ak-events__month--names .ak-events__cell[data-ak-target] { background: color-mix(in oklab, var(--ak-accent) 24%, transparent); }
+.ak-events__chip { position: relative; z-index: 1; display: flex; align-items: center; gap: 5px; margin-inline: 4px; padding: 0 6px; border-inline-start-width: 0; background: transparent; white-space: nowrap; }
+.ak-events__chip--bar { border-inline-start-width: 3px; background: color-mix(in oklab, var(--ak-events-tone) 21%, var(--ak-surface)); }
+.ak-events__chip > .ak-events__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.ak-events__chip--bar > .ak-events__name { font-weight: 650; }
+/* In a narrow day the name needs the room of the hour; the names stand in the order of their hours. */
+@container (max-width: 860px) { .ak-events__chip > .ak-events__time { display: none; } }
+@container (max-width: 1060px) { .ak-events__month--ampm .ak-events__chip > .ak-events__time { display: none; } }
+.ak-events__over { position: relative; z-index: 1; padding-inline: 10px; font-size: var(--ak-text-micro); line-height: 1.3rem; color: var(--ak-ink-dim); pointer-events: none; }
+.ak-events__daylist { display: grid; gap: 6px; }
+.ak-events__daylist[hidden] { display: none; }
+
+/* A finger needs 44 px: half an hour is that high, and in the month the whole day is the target, whose events are
+ * then listed under the grid. */
+@media (pointer: coarse) {
+  .ak-events { --ak-events-hour: 5.5rem; }
+  .ak-events__bar { min-height: 2.75rem; line-height: 2.75rem; }
+  button.ak-events__dayname, .ak-events__more { min-height: var(--ak-touch-min, 44px); }
+  .ak-events__grip { height: 14px; }
+  .ak-events__bar > .ak-events__grip { width: 16px; height: auto; }
+  .ak-events__month--listed :is(.ak-events__chip) { pointer-events: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ak-events__block, .ak-events__bar, .ak-events__chip, .ak-events__row, .ak-events__cell) { transition: background var(--ak-motion) var(--ak-ease); }
+}
+/* The bordered old month reads `picked` too. */
+.ak-calendar__day--picked { box-shadow: inset 0 0 0 2px var(--ak-ink); }

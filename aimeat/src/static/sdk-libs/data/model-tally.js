@@ -12,11 +12,14 @@
  *   model.loan.tally({ by: 'category' }).groups          // [{ key, label, value, count, tone }]
  *   model.sale.tally({ by: 'day', step: 'month', sum: 'price', last: 6 })
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Groups by several choices, by a text in several languages, by a month and by a local day; a
+ *     figure of a value inside an object (`sum: 'cash.amount'`).
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { calendar, num } from '../_core/format.js';
 import { dayWord } from '../_core/condition.js';
-import { plainText, say } from './model-fields.js';
+import { fieldAt, plainText, say, valueAt } from './model-fields.js';
+import { manyOf } from './model-types.js';
 
 /** The most stretches of time one answer holds, so one wrong year does not make ten thousand months. */
 const MOST_STEPS = 400;
@@ -32,6 +35,7 @@ const blank = (/** @type {any} */ v) => v === undefined || v === null || v === '
 function dayAt(v) {
   if (blank(v)) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return String(v);
+  if (/^\d{4}-\d{2}$/.test(String(v))) return v + '-01';
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? null : dayText(d);
 }
@@ -65,11 +69,11 @@ function stepLabel(key, step, years) {
 }
 
 /** One record's own number: a field, or a function of it. @param {any} rec @param {any} of */
-const numberOf = (rec, of) => { const v = typeof of === 'function' ? of(rec) : rec[of]; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
+const numberOf = (rec, of) => { const v = typeof of === 'function' ? of(rec) : valueAt(rec, of); return typeof v === 'number' && Number.isFinite(v) ? v : null; };
 
 /** @param {any} col @param {any} of */
 function mustKnow(col, of) {
-  if (typeof of === 'function' || of == null || col.fields[of]) return;
+  if (typeof of === 'function' || of == null || fieldAt(col.fields, of)) return;
   throw new Error('"' + of + '" is not a field of ' + col.name + '. It has: ' + Object.keys(col.fields).join(', '));
 }
 
@@ -93,18 +97,22 @@ export function amountOf(col, rows, opts) {
 export function figureText(col, opts) {
   const o = opts || {};
   const of = [o.sum, o.avg, o.least, o.most].find(function (x) { return typeof x === 'string'; });
-  const def = of ? col.fields[of] : null;
+  const def = of ? fieldAt(col.fields, of) : null;
   return function (n) { return def && (def.type === 'money' || def.type === 'number') ? plainText(def, n) : num(n, { maximumFractionDigits: 2 }); };
 }
 
 /** The groups one record belongs to, each `{ key, label, tone }`. @param {any} col @param {any} by @param {any} rec */
 function groupsOf(col, by, rec) {
   if (typeof by === 'function') { const v = by(rec); return blank(v) ? [] : [{ key: String(v), label: String(v), tone: null }]; }
-  const def = col.fields[by];
-  const v = rec[by];
+  const def = /** @type {any} */ (fieldAt(col.fields, by));
+  const v = valueAt(rec, by);
   if (blank(v)) return [{ key: '', label: say('unset'), tone: null }];
   if (def.type === 'list') return (Array.isArray(v) ? v : [v]).map(function (x) { return { key: String(x), label: String(x), tone: null }; });
-  const o = (def.options || []).find(function (/** @type {any} */ x) { return x.value === v; });
+  const known = function (/** @type {any} */ one) { return (def.options || []).find(function (/** @type {any} */ x) { return x.value === one; }); };
+  if (def.many) return manyOf(def, v).map(function (one) { const x = known(one); return { key: String(one), label: x ? x.label : String(one), tone: (x && x.tone) || null }; });
+  // What the page shows is what makes the group: two records that read the same are one.
+  if (def.languages || def.fields) { const text = plainText(def, v); return [{ key: text, label: text || say('unset'), tone: null }]; }
+  const o = known(v);
   return [{ key: String(v), label: col.text(rec, by) || String(v), tone: (o && o.tone) || null }];
 }
 
@@ -132,8 +140,8 @@ export function tallyOf(col, opts) {
   const o = opts;
   mustKnow(col, o.by);
   if (o.split) mustKnow(col, o.split);
-  const def = typeof o.by === 'string' ? col.fields[o.by] : null;
-  const dated = !!def && (def.type === 'date' || def.type === 'datetime');
+  const def = typeof o.by === 'string' ? fieldAt(col.fields, o.by) : null;
+  const dated = !!def && ['date', 'datetime', 'month', 'localtime'].indexOf(def.type) >= 0;
   const step = STEPS.indexOf(o.step || '') >= 0 ? /** @type {string} */ (o.step) : 'month';
   const rows = o.rows || col.items({ where: o.where });
   /** @type {Map<string, any>} */
@@ -148,7 +156,7 @@ export function tallyOf(col, opts) {
     const bound = !!(o.last || o.next);
     const first = bound ? stepOn(now, step, o.last ? 1 - o.last : 0) : null;
     const end = o.next ? stepOn(now, step, o.next - 1) : now;
-    const known = rows.map(function (/** @type {any} */ rec) { const d = dayAt(rec[/** @type {string} */ (o.by)]); return d ? { key: stepKey(d, step), rec: rec } : null; })
+    const known = rows.map(function (/** @type {any} */ rec) { const d = dayAt(valueAt(rec, /** @type {string} */ (o.by))); return d ? { key: stepKey(d, step), rec: rec } : null; })
       .filter(function (/** @type {any} */ x) { return x && (!first || (x.key >= first && x.key <= end)); });
     const keys = known.map(function (/** @type {any} */ x) { return x.key; }).sort();
     const from = first || keys[0];
@@ -157,15 +165,15 @@ export function tallyOf(col, opts) {
     for (let k = from, i = 0; k && k <= to && i < MOST_STEPS; k = stepOn(k, step, 1), i++) put({ key: k, label: stepLabel(k, step, years), tone: null }, null);
     known.forEach(function (/** @type {any} */ x) { put(made.get(x.key) || { key: x.key, label: stepLabel(x.key, step, years), tone: null }, x.rec); });
   } else {
-    if (def && def.type === 'choice') (def.options || []).forEach(function (/** @type {any} */ x) { put({ key: x.value, label: x.label, tone: x.tone || null }, null); });
+    if (def && def.type === 'choice') (def.options || []).forEach(function (/** @type {any} */ x) { put({ key: String(x.value), label: x.label, tone: x.tone || null }, null); });
     rows.forEach(function (/** @type {any} */ rec) { groupsOf(col, o.by, rec).forEach(function (g) { put(g, rec); }); });
   }
 
   /** @type {Map<string, any>} */
   const splits = new Map();
   if (o.split) {
-    const by = col.fields[o.split];
-    if (by.type === 'choice') (by.options || []).forEach(function (/** @type {any} */ x) { splits.set(x.value, { key: x.value, label: x.label, tone: x.tone || null, used: false }); });
+    const by = /** @type {any} */ (fieldAt(col.fields, o.split));
+    if (by.type === 'choice') (by.options || []).forEach(function (/** @type {any} */ x) { splits.set(String(x.value), { key: String(x.value), label: x.label, tone: x.tone || null, used: false }); });
     rows.forEach(function (/** @type {any} */ rec) {
       groupsOf(col, o.split, rec).forEach(function (g) { if (!splits.has(g.key)) splits.set(g.key, g); splits.get(g.key).used = true; });
     });

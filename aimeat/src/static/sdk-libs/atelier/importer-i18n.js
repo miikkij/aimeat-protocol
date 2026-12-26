@@ -7,6 +7,7 @@
  *   import { tm } from './importer-i18n.js';
  *   tm('go', { n: 12 });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A time and a time zone that cannot be read.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 import { i18n, t as kitWord } from './i18n.js';
@@ -127,6 +128,8 @@ const STRINGS = {
     'cell.money': '"{value}" is not an amount.',
     'cell.currency': '"{value}" is in {currency}, and this field takes {own}.',
     'cell.date': '"{value}" is not a date.',
+    'cell.time': '"{value}" is not a time.',
+    'cell.zone': '"{value}" is not a time zone.',
     'cell.email': '"{value}" is not an email address.',
     'cell.phone': '"{value}" is not a phone number.',
     'cell.phoneShort': '"{value}" was shortened by the spreadsheet. Make the column text there, write the number again and save the file.',
@@ -251,6 +254,8 @@ const STRINGS = {
     'cell.money': '”{value}” ei ole rahasumma.',
     'cell.currency': 'Summan ”{value}” valuutta on {currency}, mutta kentän valuutta on {own}.',
     'cell.date': '”{value}” ei ole päivämäärä.',
+    'cell.time': '”{value}” ei ole kellonaika.',
+    'cell.zone': '”{value}” ei ole aikavyöhyke.',
     'cell.email': '”{value}” ei ole sähköpostiosoite.',
     'cell.phone': '”{value}” ei ole puhelinnumero.',
     'cell.phoneShort': 'Taulukkolaskenta on lyhentänyt numeron: ”{value}”. Muuta sarake siellä tekstiksi, kirjoita numero uudelleen ja tallenna tiedosto.',
@@ -375,6 +380,8 @@ const STRINGS = {
     'cell.money': '«{value}» no es un importe.',
     'cell.currency': '«{value}» está en {currency}, y este campo usa {own}.',
     'cell.date': '«{value}» no es una fecha.',
+    'cell.time': '«{value}» no es una hora.',
+    'cell.zone': '«{value}» no es una zona horaria.',
     'cell.email': '«{value}» no es un correo electrónico.',
     'cell.phone': '«{value}» no es un número de teléfono.',
     'cell.phoneShort': 'La hoja de cálculo acortó el número: «{value}». Cambia allí la columna a texto, escribe el número de nuevo y guarda el archivo.',

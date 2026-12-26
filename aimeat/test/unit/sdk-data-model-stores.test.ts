@@ -198,3 +198,49 @@ describe('records of the data model', () => {
         });
     });
 });
+
+const PARTS = { name: { type: 'text', label: 'Name', languages: ['en', 'fi'] }, cash: { type: 'object', label: 'Cash', fields: { amount: { type: 'number', label: 'Amount' }, note: { type: 'text', label: 'Note' } } } };
+const whole = () => ({ name: { en: 'House', fi: 'Talo' }, cash: { amount: 1, note: 'a' }, moves: { mon: { at: 10 }, tue: { at: 11 } } });
+
+for (const store of ['mine', 'team']) describe('two devices change different parts of one field (' + store + ')', () => {
+    const now = () => (store === 'team' ? team.a : items.a);
+    const elsewhere = (change: any) => { if (store === 'team') { team.a = merge(team.a, change); teamVersions.a = 5; } else items.a = merge(items.a, change); };
+    const open = async () => {
+        team = { a: whole() }; items = { a: whole() }; made = true;
+        const m = await device({ loan: { label: 'Loan', store, why: 'x', title: 'name', fields: PARTS } });
+        await m.loan.load();
+        return m.loan;
+    };
+
+    it('a save of the record as it was read keeps the other language, value and key', async () => {
+        const loan = await open();
+        const rec = loan.get('a');
+        elsewhere({ name: { fi: 'Koti' }, cash: { note: 'b' }, moves: { tue: { at: 15 }, wed: { at: 9 } } });
+        await loan.save({ ...rec, name: { ...rec.name, en: 'Home' }, cash: { ...rec.cash, amount: 2 }, moves: { ...rec.moves, mon: { at: 12 } } });
+        expect(now()).toMatchObject({ name: { en: 'Home', fi: 'Koti' }, cash: { amount: 2, note: 'b' }, moves: { mon: { at: 12 }, tue: { at: 15 }, wed: { at: 9 } } });
+    });
+
+    it('a part that was taken away goes, and the others stay', async () => {
+        const loan = await open();
+        const rec = loan.get('a');
+        elsewhere({ moves: { wed: { at: 9 } } });
+        await loan.save({ id: 'a', name: { ...rec.name, fi: null }, cash: { ...rec.cash, note: null }, moves: { tue: rec.moves.tue } });
+        expect(now().name).toEqual({ en: 'House' });
+        expect(now().cash).toEqual({ amount: 1 });
+        expect(now().moves).not.toHaveProperty('mon');
+        if (store === 'team') expect(now().moves).toHaveProperty('wed');
+    });
+
+    it('the editable grid saves the cell and leaves the rest', async () => {
+        const loan = await open();
+        // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+        const { recordRows, keeper } = await import('../../src/static/sdk-libs/atelier/model-sheet-store.js');
+        const quiet = () => {};
+        const keep = keeper(recordRows({ from: loan }), { show: quiet, refused: (_r: any, e: any) => { throw e; }, stays: quiet, state: quiet, stored: quiet });
+        const row = keep.start()[0];
+        elsewhere({ name: { fi: 'Koti' }, cash: { note: 'b' } });
+        keep.change([{ ...row, name: { ...row.name, en: 'Home' }, cash: { ...row.cash, amount: 2 } }]);
+        await keep.done();
+        expect(now()).toMatchObject({ name: { en: 'Home', fi: 'Koti' }, cash: { amount: 2, note: 'b' } });
+    });
+});

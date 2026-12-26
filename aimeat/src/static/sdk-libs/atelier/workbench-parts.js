@@ -27,6 +27,7 @@
  * @fork queueRow Build your own row content; copy .ak-qrow* out of workbench.css.
  * @use queueRow list · status
  * @version-history
+ *   v0.84.0 — 2026-12-26 — promptPanel takes `value`, the answer the box starts with, and empties the box when `onResult` answers true.
  *   v0.1.3 — 2026-12-07 — parseAnswer takes a JSON array too: the prompt panel refused an array of two
  *     or more objects, because it cut the text between the outermost braces.
  *   v0.1.2 — 2026-10-01 — Copy goes through the kit's copy() (the platform's clipboard code, with
@@ -92,8 +93,8 @@ function button(label, cls, part, onClick) {
  *   prompt: string | (() => string),
  *   expect?: 'json'|'text'|null,
  *   onResult?: (value: any, raw: string) => any,
- *   copyLabel?: string, applyLabel?: string,
- * }} spec
+ *   copyLabel?: string, applyLabel?: string, value?: string,
+ * }} spec  `value` is what the answer box starts with; the box is emptied when `onResult` answers true
  * @returns {{ el: HTMLElement, destroy: () => void }}
  */
 export function promptPanel(spec) {
@@ -136,6 +137,8 @@ export function promptPanel(spec) {
     const id = uid('ak-pp');
     two.appendChild(el('label', { class: 'ak-promptpanel__step', 'data-ak-part': 'step', for: id, text: t('promptStepPaste') }));
     const area = el('textarea', { id: id, class: 'ak-input ak-input--area ak-promptpanel__answer', 'data-ak-part': 'answer', rows: 4, placeholder: t('promptPastePh') });
+    if (spec.value) /** @type {HTMLTextAreaElement} */ (area).value = spec.value;
+    const done = function (/** @type {any} */ took) { if (took === true) /** @type {HTMLTextAreaElement} */ (area).value = ''; };
     two.appendChild(area);
     const row2 = el('div', { class: 'ak-promptpanel__row' });
     row2.appendChild(button(spec.applyLabel || t('promptApply'), 'ak-promptpanel__apply', 'apply', function () {
@@ -143,9 +146,9 @@ export function promptPanel(spec) {
       if (spec.expect === 'json') {
         const value = parseAnswer(raw);
         if (value == null) throw new Error(t('promptNoJson'));
-        return spec.onResult && spec.onResult(value, raw);
+        return Promise.resolve(spec.onResult && spec.onResult(value, raw)).then(done);
       }
-      return spec.onResult && spec.onResult(raw, raw);
+      return Promise.resolve(spec.onResult && spec.onResult(raw, raw)).then(done);
     }));
     two.appendChild(row2);
     root.appendChild(two);

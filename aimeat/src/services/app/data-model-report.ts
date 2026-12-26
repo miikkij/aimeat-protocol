@@ -14,6 +14,8 @@
  *   const report = modelReport(previousHtml, nextHtml);
  *   res.json(success(nodeId, { ...modelResponse(staged) }));
  * @version-history
+ *   v1.3.0 — 2026-12-26 — A field inside another field is named by its path (`plan.cash.amount`); a kind whose place or
+ *     memory key changed is a problem to act on; the tools bound to the app's own extension are listed.
  *   v1.2.0 — 2026-12-25 — `tools`: the app tools the model offers.
  *   v1.1.0 — 2026-12-25 — A changed condition or step of a choice says which components it reaches.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -110,15 +112,16 @@ export function modelReport(before: string | null, after: string): ModelReport |
         `${c.component}, line ${c.line}: "${u.place}" asks for "${u.field}", which ${c.kind} does not have.`));
     if (isUnread(after, use)) problems.push(UNREAD);
     for (const c of changes) {
-        if (c.change === 'space' || c.change === 'rows' && (c.from === 'null' || c.to === 'null')) {
+        if (c.change === 'space' || c.change === 'place' || c.change === 'key' || c.change === 'rows' && (c.from === 'null' || c.to === 'null')) {
             problems.push(`${c.what} is kept in another place now (${c.change}: ${c.from} → ${c.to}). The records stored until now stay where they were and the app no longer reads them: move them, or keep the old place.`);
         }
         if (c.change === 'in') problems.push(`${c.what} is read from another part of the record now (${c.from} → ${c.to}). The values stored until now stay where they were and the app no longer shows them: move them, or keep the old place.`);
+        if (c.change === 'many' && c.to === 'one') problems.push(`${c.what} takes one value now. A record that holds several keeps them as they are, and the form asks for one: join them first, or keep "many".`);
         if (c.change === 'removed' && c.what.includes('.')) {
-            problems.push(`${c.what} was removed. Stored records keep the old value and nothing shows it; if it has a new name, say so in the new field: "was": "${c.what.split('.')[1]}".`);
+            problems.push(`${c.what} was removed. Stored records keep the old value and nothing shows it; if it has a new name, say so in the new field: "was": "${c.what.split('.').at(-1)}".`);
         }
     }
-    const tools = Object.entries(now.model.kinds).flatMap(([name, k]) => (k.tools ?? []).map((t) => `${name}_${t}`));
+    const tools = Object.entries(now.model.kinds).flatMap(([name, k]) => [...(k.tools ?? []), ...(k.actions ?? []).map((t) => t.name)].map((t) => `${name}_${t}`));
     return {
         kinds, changes, ...(tools.length ? { tools } : {}), problems,
         ...(changes.length ? { note: 'Components bound to the model follow it by themselves. Read the code lines under `reaches`: those are the app\'s own and may need the change too.' } : {}),

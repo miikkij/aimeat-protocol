@@ -14,6 +14,8 @@
  *     || await AIMEAT.organism.findOrCreateWorkspace({ org: orgId, name: 'CRM', kind: 'cadence-crm', objectTypes });
  *   await AIMEAT.organism.rememberList('lahetin', [a, b], b);
  * @version-history
+ *   v1.3.0 — 2026-12-26 — findOrCreateWorkspace({ find: 'schemas' }): the app's workspace is known by the record
+ *     forms it holds, so one a person renamed is found and no second one is made.
  *   v1.2.1 — 2026-12-25 — organisms() asks for, and names the role of, the person in full: a visitor of
  *     another node is not this node's account of the same name (security review portion 56).
  *   v1.2.0 — 2026-11-29 — join(orgId) and leave(orgId): the signed-in person into and out of an
@@ -169,6 +171,28 @@ export function firstRun(h, organism) {
     return (d && d.manifest && d.manifest.kind) || null;
   }
 
+  /** A schema's name without its version: 'schema:crm.deal@2' → 'schema:crm.deal'. */
+  function schemaName(ref) { return typeof ref === 'string' ? ref.trim().replace(/@[^@/]*$/, '') : ''; }
+
+  /**
+   * The first of the workspaces whose spaces name every one of the schemas, or null. A workspace the caller may no
+   * longer read is passed over; any other refusal is thrown, because "not found" makes a second workspace.
+   */
+  async function withSchemas(orgId, rows, wanted) {
+    for (var i = 0; i < rows.length; i++) {
+      var res = await h.authFetch(orgPath(orgId) + '/workspace?ws=' + encodeURIComponent(rows[i].id));
+      if (!res || res.ok === false) {
+        var code = res && res.error && res.error.code;
+        if (code === 'ACCESS_DENIED' || code === 'NOT_FOUND') continue;
+        throw h.fail(res, 'Failed to read a workspace');
+      }
+      var d = dataOf(res);
+      var held = ((d && d.manifest && d.manifest.objectTypes) || []).map(function (t) { return schemaName(t && t.schemaRef); });
+      if (wanted.every(function (s) { return held.indexOf(s) >= 0; })) return rows[i];
+    }
+    return null;
+  }
+
   /** `org` as an organism id; an object without an id creates a new organism named by it. */
   async function resolveOrg(org) {
     if (typeof org === 'string' && org) return { id: org, created: false };
@@ -215,6 +239,10 @@ export function firstRun(h, organism) {
      * `anyName: true` with `kind` also checks the other readable workspaces, so a renamed one is found;
      * each check is one workspace read. `create: false` answers null instead of creating.
      *
+     * `find: 'schemas'` finds it by its record forms in place of its name and kind: the workspace whose
+     * objectTypes name the `schemaRef` of every one of yours (the version after @ is not compared), those
+     * named `name` looked at first. Every one of your objectTypes must then name a schemaRef of its own.
+     *
      * Creating calls createWorkspace() with `manifest`, or with { name, kind, summary: purpose,
      * objectTypes } built from the options; the node refuses a manifest without objectTypes, and that
      * refusal is thrown as it is. `org` may be `{ name, type?, visibility?, description? }` to create
@@ -222,7 +250,7 @@ export function firstRun(h, organism) {
      * @param {{ org: string | { id?: string, name?: string, type?: string, visibility?: string,
      *   join_policy?: string, description?: string }, name: string, kind?: string, purpose?: string,
      *   objectTypes?: any[], manifest?: any, schemas?: Record<string, any>, readme?: string,
-     *   anyName?: boolean, create?: boolean }} opts
+     *   anyName?: boolean, find?: 'schemas', create?: boolean }} opts
      * @returns {Promise<(WorkspaceChoice & { name: string, created: boolean, orgCreated: boolean }) | null>}
      */
     async findOrCreateWorkspace(opts) {
@@ -231,11 +259,18 @@ export function firstRun(h, organism) {
       if (!name) throw new Error('findOrCreateWorkspace needs a workspace name');
       var org = await resolveOrg(opts.org);
       var kind = typeof opts.kind === 'string' && opts.kind ? opts.kind : null;
+      var wanted = opts.find === 'schemas' ? ((opts.manifest && opts.manifest.objectTypes) || opts.objectTypes || []).map(function (t) { return schemaName(t && t.schemaRef); }) : [];
+      if (opts.find === 'schemas' && (!wanted.length || wanted.indexOf('') >= 0)) throw new Error("find: 'schemas' needs objectTypes that each name a schemaRef");
       if (!org.created) {
         var rows = (await listWorkspaces(org.id)).filter(function (w) { return w && w.id && !w.archived && w.access !== 'none'; });
         var lower = name.toLowerCase();
         var named = rows.filter(function (w) { return String(w.name || '').trim().toLowerCase() === lower; });
-        var candidates = kind && opts.anyName ? named.concat(rows.filter(function (w) { return named.indexOf(w) < 0; })) : named;
+        if (wanted.length) {
+          var ours = await withSchemas(org.id, named.concat(rows.filter(function (w) { return named.indexOf(w) < 0; })), wanted);
+          if (ours) return { orgId: org.id, wsId: ours.id, name: ours.name || name, created: false, orgCreated: false };
+          named = [];
+        }
+        var candidates = kind && opts.anyName && !wanted.length ? named.concat(rows.filter(function (w) { return named.indexOf(w) < 0; })) : named;
         for (var i = 0; i < candidates.length; i++) {
           var c = candidates[i];
           if (kind && (await manifestKind(org.id, c.id)) !== kind) continue;

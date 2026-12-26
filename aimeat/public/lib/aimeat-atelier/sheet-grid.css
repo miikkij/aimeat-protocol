@@ -1,0 +1,124 @@
+/*
+ * @file aimeat-atelier/sheet-grid.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The editable grid for many rows (atelier/sheet-grid.js): the bar, the table with its headings,
+ *   numbers, first column and sums that stay in sight, the chosen cells, the open cell, and the cards and the
+ *   form of a narrow place. The colours come only from the tokens, so it follows every look, light and dark.
+ *
+ *   The kind of view is the script's (`data-view`), because the cards are other elements than the table.
+ * @structure the part · bar · grid · groups, the new row and the sums · foot · cards and the form · touch · print · variants
+ * @usage  Imported by ../aimeat-atelier.css; never link this part directly.
+ * @version-history
+ *   v0.84.0 — 2026-12-26 — Initial.
+ */
+
+.ak-sheetgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; width: 100%; --ak-sheetgrid-on: color-mix(in oklab, var(--ak-accent) 13%, var(--ak-surface)); }
+.ak-sheetgrid__none { margin: 0; padding: 16px 2px; color: var(--ak-ink-dim); }
+
+/* ── The bar over the rows ── */
+.ak-sheetgrid__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ak-sheetgrid__bar .ak-search { flex: 1 1 12rem; max-width: 17rem; }
+.ak-sheetgrid__bar .ak-search:has(:placeholder-shown) .ak-search__clear { visibility: hidden; }
+.ak-sheetgrid__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-inline-start: auto; }
+.ak-sheetgrid__bar .ak-btn { min-height: var(--ak-touch-min); padding-inline: 10px; font-size: var(--ak-text-fine); font-weight: 600; }
+.ak-sheetgrid__bar .ak-btn--ghost { color: var(--ak-ink); }
+.ak-sheetgrid__bar .ak-btn--ghost:not([disabled]):hover { background: color-mix(in oklab, var(--ak-ink) 7%, transparent); }
+.ak-sheetgrid__bar .ak-btn[disabled] { color: var(--ak-ink-dim); opacity: 0.6; }
+.ak-sheetgrid__menu::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-start: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.ak-sheetgrid__bar .ak-sheetgrid__add { border-color: var(--ak-line); background: var(--ak-surface); }
+
+/* ── The grid ── */
+.ak-sheetgrid__scroll { position: relative; max-height: var(--ak-sheetgrid-height); overflow: auto; overscroll-behavior-x: contain; border: var(--ak-line-w) solid var(--ak-sheetgrid-line, var(--ak-line)); border-radius: var(--ak-radius-sm); background: var(--ak-surface); }
+.ak-sheetgrid__table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--ak-text-fine); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+.ak-sheetgrid__table col { width: var(--ak-sheetgrid-w, 120px); }
+.ak-sheetgrid__table .ak-sheetgrid__nocol { width: 44px; }
+.ak-sheetgrid__table :is(th, td) { position: relative; box-sizing: border-box; height: var(--ak-sheetgrid-row); padding: 6px 8px; border: 0 solid var(--ak-sheetgrid-line, var(--ak-line)); border-width: 0 var(--ak-line-w) var(--ak-line-w) 0; background: var(--ak-surface); color: var(--ak-ink); text-align: start; vertical-align: top; line-height: 1.4; line-height: round(1.4em, 1px); font-weight: inherit; overflow-wrap: anywhere; white-space: pre-line; }
+.ak-sheetgrid__table :is(th, td)[data-align='end'] { text-align: end; }
+.ak-sheetgrid__table :is(th, td)[data-align='center'] { text-align: center; }
+.ak-sheetgrid__table :is(th, td):last-child { border-inline-end-width: 0; }
+.ak-sheetgrid__table thead th { position: sticky; top: 0; z-index: 3; background: var(--ak-surface-2); color: var(--ak-ink-dim); font-weight: 650; vertical-align: bottom; overflow-wrap: normal; hyphens: auto; white-space: normal; }
+.ak-sheetgrid__lang { font-weight: 400; }
+.ak-sheetgrid__grip { position: absolute; inset: 0 -4px 0 auto; z-index: 1; width: 9px; cursor: col-resize; touch-action: none; }
+.ak-sheetgrid__grip:hover { background: linear-gradient(to right, transparent 3px, var(--ak-accent) 3px 6px, transparent 6px); }
+
+/* The row number and the first column stay in sight when the rest is scrolled sideways. */
+.ak-sheetgrid__table .ak-sheetgrid__no { position: sticky; left: 0; z-index: 2; padding-inline: 4px; text-align: center; color: var(--ak-ink-dim); background: var(--ak-surface-2); cursor: default; }
+.ak-sheetgrid__table td[data-c='0'] { position: sticky; left: 44px; z-index: 1; }
+.ak-sheetgrid__table thead .ak-sheetgrid__no { z-index: 5; }
+.ak-sheetgrid__table thead th:nth-child(2) { left: 44px; z-index: 4; }
+
+.ak-sheetgrid__table tbody td { cursor: cell; }
+.ak-sheetgrid__table td[data-fixed] { color: var(--ak-ink-dim); background: color-mix(in oklab, var(--ak-surface-2) 55%, var(--ak-surface)); }
+.ak-sheetgrid[data-readonly] td[data-fixed] { color: var(--ak-ink); background: var(--ak-surface); }
+.ak-sheetgrid__table td[data-dim] { color: var(--ak-ink-dim); font-style: italic; }
+.ak-sheetgrid__table td[data-bad] { background: color-mix(in oklab, var(--ak-err) 11%, var(--ak-surface)); }
+.ak-sheetgrid__table td[data-bad]::before { content: ''; position: absolute; inset: 0 0 auto auto; border: 4px solid var(--ak-err); border-inline-start-color: transparent; border-block-end-color: transparent; }
+/* The chosen cells show from the first time a person is in the grid. */
+.ak-sheetgrid[data-used] .ak-sheetgrid__table tbody [data-on] { background: var(--ak-sheetgrid-on); }
+.ak-sheetgrid[data-used] .ak-sheetgrid__table :is(thead th, .ak-sheetgrid__no)[data-on] { background: color-mix(in oklab, var(--ak-accent) 16%, var(--ak-surface-2)); color: var(--ak-ink); }
+.ak-sheetgrid[data-used] .ak-sheetgrid__table [data-at] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ak-accent) 50%, var(--ak-line)); }
+.ak-sheetgrid[data-used] .ak-sheetgrid__table [data-at]:is(:focus, :focus-within) { outline: 2px solid var(--ak-focus); outline-offset: -2px; box-shadow: none; }
+.ak-sheetgrid__table td[data-fill] { background: color-mix(in oklab, var(--ak-accent) 7%, var(--ak-surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ak-accent) 45%, var(--ak-line)); }
+.ak-sheetgrid__table td[data-type='choice'][data-at]:not([data-fixed]) { padding-inline-end: 22px; }
+.ak-sheetgrid__table td[data-type='choice'][data-at]:not([data-fixed])::after { content: ''; position: absolute; right: 9px; top: 11px; width: 6px; height: 6px; border: solid var(--ak-ink-dim); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.ak-sheetgrid__handle { position: absolute; right: -1px; bottom: -1px; z-index: 2; width: 9px; height: 9px; border: 1px solid var(--ak-surface); background: var(--ak-accent); cursor: crosshair; touch-action: none; }
+.ak-sheetgrid__editor { position: absolute; inset: 0; z-index: 4; box-sizing: border-box; width: 100%; min-height: 100%; margin: 0; padding: 6px 8px; border: 0; border-radius: 0; outline: 2px solid var(--ak-focus); outline-offset: -2px; background: var(--ak-surface); color: var(--ak-ink); font: inherit; line-height: 1.4; text-align: inherit; }
+textarea.ak-sheetgrid__editor { height: auto; min-height: 72px; field-sizing: content; resize: none; box-shadow: var(--ak-elev-2); }
+select.ak-sheetgrid__editor { padding-inline: 4px; }
+
+/* ── Groups, the line for a new row, the totals ── */
+.ak-sheetgrid__table .ak-sheetgrid__headrow > * { background: color-mix(in oklab, var(--ak-surface-2) 70%, var(--ak-surface)); border-inline-end-width: 0; padding-inline-end: 9px; font-weight: 650; }
+.ak-sheetgrid__table .ak-sheetgrid__headrow > .ak-sheetgrid__group { cursor: pointer; }
+.ak-sheetgrid__groupname { position: sticky; left: 12px; display: inline-flex; align-items: baseline; gap: 8px; }
+.ak-sheetgrid__fold { align-self: center; width: 7px; height: 7px; margin-inline: 3px 4px; border: solid var(--ak-ink-dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--ak-motion) var(--ak-ease); }
+[aria-expanded='true'] .ak-sheetgrid__fold { transform: translateY(-2px) rotate(45deg); }
+.ak-sheetgrid__n { font-weight: 400; color: var(--ak-ink-dim); white-space: nowrap; }
+.ak-sheetgrid__new td { color: var(--ak-ink-dim); }
+.ak-sheetgrid__table tbody tr:last-child > * { border-block-end-width: 0; }
+.ak-sheetgrid__table tfoot :is(th, td) { position: sticky; bottom: 0; z-index: 3; border-block: var(--ak-line-w) solid var(--ak-sheetgrid-line, var(--ak-line)); border-block-end: 0; border-inline-end-width: 0; padding-inline-end: 9px; background: var(--ak-surface-2); font-weight: 700; }
+
+/* ── The line under the rows ── */
+.ak-sheetgrid__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-height: 28px; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-sheetgrid__bad .ak-btn { margin-inline-start: 6px; }
+.ak-sheetgrid__bad, .ak-sheetgrid__why { color: var(--ak-err-text); font-weight: 600; }
+.ak-sheetgrid__foot .ak-btn { min-height: 28px; padding: 0 8px; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ak-sheetgrid__note[data-tone='err'] { color: var(--ak-err-text); }
+.ak-sheetgrid__said:empty { display: none; }
+
+/* ── A narrow place: one row is a card, and the row opens as a form ── */
+.ak-sheetgrid__cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ak-sheetgrid__card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; min-height: var(--ak-touch); padding: 10px 12px; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm); background: var(--ak-surface); color: var(--ak-ink); font: inherit; font-size: var(--ak-text-body); text-align: start; cursor: pointer; touch-action: manipulation; }
+.ak-sheetgrid__title { font-weight: 600; overflow-wrap: anywhere; }
+.ak-sheetgrid__title[data-dim] { font-style: italic; color: var(--ak-ink-dim); }
+.ak-sheetgrid__aside { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ak-sheetgrid__card > :is(.ak-sheetgrid__sub, .ak-sheetgrid__why) { grid-column: 1 / -1; font-size: var(--ak-text-fine); overflow-wrap: anywhere; }
+.ak-sheetgrid__sub { color: var(--ak-ink-dim); }
+.ak-sheetgrid__cardgroup { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 2px 8px; width: 100%; min-height: var(--ak-touch-min); padding: 10px 2px 4px; border: 0; background: none; color: var(--ak-ink); font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+.ak-sheetgrid__cardgroup .ak-sheetgrid__aside { margin-inline-start: auto; }
+.ak-sheetgrid :is(.ak-sheetgrid__card, .ak-sheetgrid__cardgroup):focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 2px; }
+.ak-sheetgrid[data-view='cards'] .ak-search { flex: 1 1 8rem; max-width: none; }
+.ak-sheetgrid[data-view='cards'] .ak-sheetgrid__add { min-height: var(--ak-touch); }
+
+.ak-sheetgrid__form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: 12px; align-items: start; }
+.ak-sheetgrid__form > :is([data-type='text'], [data-type='longtext']) { grid-column: 1 / -1; }
+.ak-sheetgrid__form textarea { field-sizing: content; min-height: 66px; }
+.ak-sheetgrid__formacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; padding-top: 8px; border-top: var(--ak-line-w) solid var(--ak-line); }
+.ak-sheetgrid__formacts .ak-btn { padding-inline: 10px; font-size: var(--ak-text-fine); }
+
+@media (pointer: coarse) {
+  .ak-sheetgrid__table :is(th, td) { height: max(var(--ak-sheetgrid-row), var(--ak-touch-min)); }
+  /* The corner is what a finger drags: a larger mark, and a place to press that is larger still. */
+  .ak-sheetgrid__handle { right: -7px; bottom: -7px; width: 14px; height: 14px; border-width: 2px; border-radius: 50%; }
+  .ak-sheetgrid__handle::before { content: ''; position: absolute; inset: -14px; }
+  .ak-sheetgrid__table td[data-c='0']:has(.ak-sheetgrid__handle) { z-index: 2; }
+}
+@media print {
+  .ak-sheetgrid__scroll { max-height: none; overflow: visible; border: 0; }
+  .ak-sheetgrid__bar, .ak-sheetgrid__foot, .ak-sheetgrid__new, .ak-sheetgrid__handle { display: none; }
+}
+
+/* ── The variants ── */
+.ak-sheetgrid[data-ak-variant='dense'] .ak-sheetgrid__table :is(th, td) { height: calc(var(--ak-sheetgrid-row) - 6px); padding-block: 3px; }
+.ak-sheetgrid[data-ak-variant='dense'] .ak-sheetgrid__editor { padding-block: 3px; }
+.ak-sheetgrid[data-ak-variant='plain'] .ak-sheetgrid__scroll { border-inline: 0; border-radius: 0; }

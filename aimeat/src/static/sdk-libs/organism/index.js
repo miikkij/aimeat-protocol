@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-organism.js"></script>
  *   const ws = await AIMEAT.organism.read(orgId, wsId); ws.spaces[0].items[0].value
  * @version-history
+ *   v1.9.0 — 2026-12-26 — mayWrite(orgId, wsId, namespace) from may-write.js: whether the person may save in a space,
+ *     asked before they press. shareState, share, makeFeed and stopFeed from share.js; findOrCreateWorkspace({ find: 'schemas' }).
  *   v1.8.0 — 2026-12-25 — read(orgId, wsId, { spaces }): only the records of the named spaces, for a page that
  *     shows a few kinds of a large workspace.
  *   v1.7.1 — 2026-12-25 — Security review portion 56: a workspace record whose id is a name of the
@@ -51,7 +53,9 @@
 import { attach } from '../_core/namespace.js';
 import { accountName } from '../_core/account-name.js';
 import { workspaceMembers } from './members.js';
+import { workspaceShare } from './share.js';
 import { firstRun } from './first-run.js';
+import { mayWrite } from './may-write.js';
 
 function getSession() {
   if (!window.AIMEAT || !window.AIMEAT.auth) {
@@ -480,9 +484,9 @@ var organism = {
   },
 };
 
-// Workspace members (members.js) and the first run (first-run.js) share this file's session fetch
+// Workspace members (members.js), the sharing (share.js) and the first run (first-run.js) share this file's session fetch
 // and refusal shape, so a refusal reads the same from every method.
 var http = { authFetch: authFetch, fail: fail, getSession: getSession };
-Object.assign(organism, workspaceMembers(http), firstRun(http, organism));
+Object.assign(organism, workspaceMembers(http), workspaceShare(http), firstRun(http, organism), mayWrite(http));
 
 attach('organism', organism);

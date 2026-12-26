@@ -33,6 +33,8 @@
  *   or per plan `priceMicros` / `priceYearlyMicros`. Currency 'morsels' shows the amount as pacing
  *   ("pacing 40 morsels"): a morsel is never a price.
  * @version-history
+ *   v0.84.0 — 2026-12-26 — calendar: `data.today` is the day marked as today, for a page in another time zone, and
+ *     `data.picked` marks the picked day. Without them it draws as before.
  *   v0.81.0 — 2026-12-25 — calendar: a day with a `chosen` event is marked.
  *   v0.74.1 — 2026-12-11 — Loads anime 5 (/lib/anime@5.min.js); animate and stagger keep their v4 form.
  *   v0.66.2 — 2026-10-11 — priceTable shows a 'morsels' amount as pacing, never as a price
@@ -133,7 +135,7 @@ export function chevron(dir) {
  * The month grid.
  * @param {{
  *   target?: string|Element, title?: string, weekStart?: number,
- *   data?: { month?: string,
+ *   data?: { month?: string, today?: string, picked?: string|null,
  *            events?: Array<{ id?: string, date: string, title?: string, tone?: string }> }|null,
  *   onPick?: (day: string, events: any[]) => void,
  *   onMonth?: (month: string) => void,
@@ -214,7 +216,8 @@ export function calendar(spec) {
     clear(grid);
 
     const byDay = eventsByDay();
-    const today = isoDay(new Date());
+    const today = (data && data.today) || isoDay(new Date());
+    const picks = !!data && data.picked !== undefined;
 
     const names = el('div', { class: 'ak-calendar__row ak-calendar__row--head', role: 'row' });
     for (let i = 0; i < 7; i++) {
@@ -238,7 +241,9 @@ export function calendar(spec) {
           type: 'button',
           class: 'ak-calendar__day'
             + (outside ? ' ak-calendar__day--out' : '')
-            + (day === today ? ' ak-calendar__day--today' : ''),
+            + (day === today ? ' ak-calendar__day--today' : '')
+            + (picks && day === data.picked ? ' ak-calendar__day--picked' : ''),
+          'aria-pressed': picks ? String(day === data.picked) : null,
           'aria-label': day + (events.length ? ' · ' + events.length : ''),
           'aria-current': day === today ? 'date' : null,
           title: hover || null,

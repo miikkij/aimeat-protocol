@@ -13,6 +13,8 @@
  *   AIMEAT.atelier.toast({ title: 'Part adopted', sub: 'shop.html', action: { label: 'Undo', onPick } });
  *   AIMEAT.atelier.palette({ items: [{ id: 'adopt', label: 'Adopt…', run() {} }], hotkey: 'k' });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A toast that comes while a dialog is open stands over the dialog: the browser draws a modal
+ *     dialog above everything else and closes what is under it. `key`: a new toast takes the place of the one with its key.
  *   v0.79.0 — 2026-12-25 — The toasts stand above the kit's bottom bar; on a phone they covered it.
  *   v0.72.4 — 2026-11-25 — compare() leaves a press on a control in a layer (the app's own button
  *     or link) uncaptured until it moves into a drag, so a real mouse click reaches it. The handle
@@ -50,6 +52,17 @@ let toastHost = null;
 
 let toastResize = false;
 
+/** The toasts on the screen that have a key. */
+const keyed = new Map();
+
+/** Put the toasts into the open modal dialog, or back on the page when it closes. */
+function seatToasts() {
+  const open = Array.from(document.querySelectorAll('dialog[open]')).filter(function (d) { return d.matches(':modal'); }).pop();
+  const seat = open || document.body;
+  if (toastHost.parentNode !== seat) seat.appendChild(toastHost);
+  if (open) open.addEventListener('close', seatToasts, { once: true });
+}
+
 /** Keep the toasts above the kit's bottom bar: it is measured, because it is shown only at some widths and in some states. */
 function clearBottomBar() {
   if (!toastHost || !toastHost.isConnected) return;
@@ -63,17 +76,19 @@ function clearBottomBar() {
 /**
  * A toast on the stack, bottom right. Leaves on its own after `ttl` ms (0 keeps it until
  * dismissed), or when the action is taken.
- * @param {{ title: string, sub?: string, tone?: 'ok'|'warn'|'err', ttl?: number,
+ * `key` names what the toast is about: a new one with the same key takes the place of the old one.
+ * @param {{ title: string, sub?: string, tone?: 'ok'|'warn'|'err', ttl?: number, key?: string,
  *   action?: { label: string, onPick: () => void } }} spec
  * @returns {{ el: HTMLElement, close: () => void }}
  */
 export function toast(spec) {
   if (!toastHost || !toastHost.isConnected) {
     toastHost = el('div', { class: 'ak-root ak-toasts', role: 'status', 'aria-live': 'polite' });
-    document.body.appendChild(toastHost);
     if (!toastResize) { toastResize = true; window.addEventListener('resize', clearBottomBar); }
   }
+  seatToasts();
   clearBottomBar();
+  if (spec.key && keyed.has(spec.key)) keyed.get(spec.key)();
   // Asked on every toast, not once: the host can be made before the page's app is.
   wearLook(toastHost);
   let timer = null;
@@ -92,6 +107,7 @@ export function toast(spec) {
   const pace = paceOf(node);
   function close() {
     if (timer) clearTimeout(timer);
+    if (spec.key && keyed.get(spec.key) === close) keyed.delete(spec.key);
     const drop = function () { if (node.parentNode) node.parentNode.removeChild(node); };
     if (motionOff(node) || typeof node.animate !== 'function') { drop(); return; }
     const anim = node.animate(
@@ -106,6 +122,7 @@ export function toast(spec) {
   enter(node);
   const ttl = spec.ttl == null ? 6000 : spec.ttl;
   if (ttl > 0) timer = setTimeout(close, ttl);
+  if (spec.key) keyed.set(spec.key, close);
   return { el: node, close };
 }
 

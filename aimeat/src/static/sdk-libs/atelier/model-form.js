@@ -22,10 +22,17 @@
  *   A NEW RECORD STARTS WITH THE MODEL'S `default` values, so the person sees them and may change them.
  *
  *   A FIELD THAT POINTS AT MANY RECORDS (more than forty) is found by typing (pick-control.js).
- * @structure boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: toControl(def) · fromControl(def, value)
+ *
+ *   A FIELD THAT HOLDS FIELDS: an `object` is a group of its own fields ('cash', or one of them by 'cash.date'),
+ *   and `lines` are rows with a form each, or cells of a table with `{ name: 'lines', edit: 'cells' }`.
+ *
+ *   A NEW RECORD OF A KIND IN SEVERAL WORKSPACES asks first which one it goes to, unless `values.workspace` says it.
+ * @structure boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: spread(col, asked) · toControl(def) · fromControl(def, value, was) · fieldFor()
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Texts in several languages, several choices, times, months, zones, local times, objects and
+ *     lines of the model; the workspace of a new record; a refusal inside a line or an object stands at the field that shows it.
  *   v0.83.0 — 2026-12-25 — editRecord() hands over values() and setValues(), so one field can fill others.
  *   v0.83.0 — 2026-12-25 — A refusal that names the fields it needs (`ask`) adds them to the form. A choice offers only the
  *     options whose `when` holds with what the form holds. A stored choice that is no longer offered stays as it is.
@@ -41,6 +48,9 @@ import { t } from './i18n.js';
 import { tb } from './model-i18n.js';
 import { holds } from '../_core/condition.js';
 import { MANY } from './pick-control.js';
+import { rowsControl, cellsControl } from './lines-control.js';
+import { fieldAt, valueAt, withoutPaths } from '../data/model-fields.js';
+import { langObject } from '../data/model-types.js';
 
 /** The kit's field type and width for each type of the model. @type {Record<string, { type: string, width?: string }>} */
 const CONTROL = {
@@ -48,12 +58,48 @@ const CONTROL = {
   date: { type: 'date', width: 'date' }, datetime: { type: 'datetime-local', width: 'medium' }, yesno: { type: 'toggle' }, choice: { type: 'select', width: 'medium' },
   person: { type: 'person', width: 'medium' }, picture: { type: 'picture' }, email: { type: 'email', width: 'medium' }, url: { type: 'url', width: 'long' },
   phone: { type: 'tel', width: 'medium' }, list: { type: 'textarea' }, ref: { type: 'select', width: 'medium' },
+  time: { type: 'time', width: 'date' }, month: { type: 'yearmonth', width: 'medium' }, monthday: { type: 'number', width: 'short' },
+  zone: { type: 'zone', width: 'medium' }, localtime: { type: 'localtime', width: 'medium' }, lines: { type: 'lines' },
 };
+
+const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** The name of the object a field is in, with its dot: "cash." for "cash.date". @param {string} name */
+const boxOf = (name) => name.slice(0, name.lastIndexOf('.') + 1);
+const nameOf = (/** @type {any} */ asked) => (typeof asked === 'string' ? asked : asked.name);
+
+/**
+ * What the form asks, with every object as its own fields. Those of one object stand in a group; one that is
+ * asked alone says the object's name with its own.
+ * @param {any} col @param {any[]} asked @returns {any[]}
+ */
+function spread(col, asked) {
+  return asked.flatMap(function (/** @type {any} */ f) {
+    const name = nameOf(f);
+    const def = fieldAt(col.fields, name);
+    if (!def || def.type !== 'object') return [f];
+    const extra = typeof f === 'string' ? {} : f;
+    const inner = /** @type {Record<string, any>} */ (def.fields);
+    const box = extra.groupLabel || (name.indexOf('.') > 0 ? labelOf(col, name) : def.label);
+    return spread(col, (extra.fields || Object.keys(inner).filter(function (n) { return !inner[n].readonly; })).map(function (/** @type {any} */ one) {
+      const path = name + '.' + nameOf(one);
+      return Object.assign({ group: name, groupLabel: box }, typeof one === 'string' ? {} : one, { name: path }, extra.when ? { when: both(extra.when, one.when) } : {});
+    }));
+  });
+}
+/** Two conditions of the form's as one. @param {any} a @param {any} b */
+const both = (a, b) => (b ? function (/** @type {any} */ values) { return holds(a, values) && holds(b, values); } : a);
+
+/** A field inside an object with the names of what it is in: "Forecast, Realistic". @param {any} col @param {string} name */
+function labelOf(col, name) {
+  return name.split('.').map(function (_, i, all) { const f = fieldAt(col.fields, all.slice(0, i + 1).join('.')); return f ? f.label : ''; }).filter(Boolean).join(', ');
+}
 
 const two = (/** @type {number} */ n) => String(n).padStart(2, '0');
 
 /** A stored value as the control holds it. @param {any} def @param {any} v */
 function toControl(def, v) {
+  // These controls take the value as the record keeps it.
+  if (def.languages || def.many || def.type === 'lines') return v;
   if (v == null) return def.type === 'yesno' ? false : '';
   if (def.type === 'list') return Array.isArray(v) ? v.join('\n') : String(v);
   if (def.type === 'datetime') {
@@ -63,9 +109,22 @@ function toControl(def, v) {
   return v;
 }
 
-/** What the control holds as the model stores it; null for nothing. @param {any} def @param {any} v */
-function fromControl(def, v) {
+/** What the control holds as the model stores it; null for nothing. @param {any} def @param {any} v @param {any} [was]  what the record held */
+function fromControl(def, v, was) {
   if (!def) return v === '' || v === undefined ? null : v;
+  if (def.languages) {
+    // Only the languages the person changed go to the record: an old plain text that nobody touched stays as it is.
+    const before = langObject(def, was);
+    /** @type {any} */
+    const next = {};
+    def.languages.forEach(function (/** @type {string} */ l) {
+      const now = v && v[l] ? v[l] : '';
+      if (now !== (before[l] || '')) next[l] = now.trim() || null;
+    });
+    return Object.keys(next).length ? next : was === undefined ? null : was;
+  }
+  if (def.many || def.type === 'lines') return v == null || v === '' ? null : v;
+  if (def.type === 'choice' && def.numbers) return v == null || v === '' ? null : Number(v);
   if (def.type === 'yesno') return !!v;
   if (v == null || v === '') return null;
   if (def.type === 'list') {
@@ -85,8 +144,8 @@ function refOptions(col, def, held, where) {
 
 /** What a field is: the model's own, or one the form alone asks, which says its label and type itself. @param {any} col @param {any} asked */
 function defOf(col, asked) {
-  const name = typeof asked === 'string' ? asked : asked.name;
-  return col.fields[name] || (asked && asked.label && col.ownField ? col.ownField(name, Object.assign({ type: 'text' }, asked)) : null);
+  const name = nameOf(asked);
+  return fieldAt(col.fields, name) || (asked && asked.label && col.ownField ? col.ownField(name, Object.assign({ type: 'text' }, asked)) : null);
 }
 
 /** Whether the app asks two of the kind's date fields as one choice of days. @param {any} col @param {any} asked */
@@ -118,29 +177,63 @@ function daysField(col, extra, rec) {
  * @param {any} col @param {any[]} asked @param {any} extra @param {any} rec @param {any} sure
  */
 function whenOf(col, asked, extra, rec, sure) {
-  const def = col.fields[extra.name];
-  const own = def && def.when;
-  if (!own && !extra.when) return undefined;
+  // The field's own condition, and of a field in an object the object's: each reads the fields beside it.
+  const owns = extra.name.split('.').map(function (/** @type {string} */ _, /** @type {number} */ i, /** @type {string[]} */ all) {
+    const path = all.slice(0, i + 1).join('.');
+    const def = fieldAt(col.fields, path);
+    return { box: boxOf(path), when: def && def.when };
+  }).filter(function (/** @type {any} */ one) { return one.when; });
+  if (!owns.length && !extra.when) return undefined;
   const days = asked.filter(function (/** @type {any} */ f) { return isDays(col, f); });
-  const names = asked.map(function (/** @type {any} */ f) { return f.name || f; });
+  const names = asked.map(nameOf);
   return function (/** @type {any} */ values) {
-    const all = Object.assign({}, rec, sure);
+    let all = Object.assign({}, rec, sure);
     names.forEach(function (/** @type {string} */ n) { all[n] = values[n]; });
     days.forEach(function (/** @type {any} */ f) {
       const span = splitDays(values[f.name]);
       all[f.name] = span.from;
       all[f.to] = span.to;
     });
-    const known = {};
-    Object.keys(own || {}).forEach(function (n) {
-      if (!sure || n in sure || names.indexOf(n) >= 0 || days.some(function (/** @type {any} */ f) { return f.to === n; })) known[n] = own[n];
-    });
-    return holds(known, all) && holds(extra.when, all);
+    all = withoutPaths(all);
+    return owns.every(function (/** @type {any} */ one) {
+      const known = {};
+      Object.keys(one.when).forEach(function (n) {
+        const path = one.box + n;
+        if (!sure || valueAt(sure, path) !== undefined || path in sure || names.indexOf(path) >= 0 || days.some(function (/** @type {any} */ f) { return f.to === path; })) known[n] = one.when[n];
+      });
+      return holds(known, one.box ? valueAt(all, one.box.slice(0, -1)) || {} : all);
+    }) && holds(extra.when, all);
   };
 }
 
-/** One field for form(), from the model and what the app added to it. @param {any} col @param {any} asked @param {any} rec */
-function fieldFor(col, asked, rec) {
+/** Which workspace a new record goes to, for a kind that lives in several. @param {any} col @param {any} rec @returns {any} */
+function workspaceField(col, rec) {
+  const all = col.workspaces.map(function (/** @type {any} */ w) { return { value: w.wsId, label: w.name || w.wsId }; });
+  return { name: 'workspace', label: (col.place && col.place.label) || tb('whichPlace'), type: 'select', width: 'medium', required: true, value: rec.workspace || '', options: [{ value: '', label: tb('none') }].concat(all) };
+}
+
+/** The control of the lines inside a record, and the form of one line. @param {any} col @param {any} extra */
+function linesOf(col, extra) {
+  const inner = col.inner(extra.name);
+  const add = typeof extra.add === 'string' ? { label: extra.add } : extra.add || {};
+  return {
+    inner: inner, control: extra.edit === 'cells' ? cellsControl : rowsControl, addLabel: add.label,
+    open: function (/** @type {any} */ line, /** @type {(next: any) => void} */ done) {
+      editRecord(inner, line, {
+        title: line ? undefined : add.title, fields: extra.fields, values: add.values, submitLabel: line ? t('save') : tb('add'),
+        onSubmit: function (/** @type {any} */ values) {
+          const next = inner.changed(line || inner.fresh(add.values), values);
+          const wrong = inner.check(next);
+          if (wrong) throw Object.assign(new Error(wrong.message), { field: wrong.field, label: wrong.label });
+          done(next);
+        },
+      });
+    },
+  };
+}
+
+/** One field for form(), from the model and what the app added to it. @param {any} col @param {any} asked @param {any} rec @param {() => string} [placed]  the workspace the form's record is in or goes to */
+function fieldFor(col, asked, rec, placed) {
   const extra = typeof asked === 'string' ? { name: asked } : asked;
   const def = defOf(col, asked);
   if (isDays(col, extra)) return daysField(col, extra, rec);
@@ -149,26 +242,35 @@ function fieldFor(col, asked, rec) {
     return null;
   }
   // An amount in another currency than the field's is shown on the record and never asked as if it were this one.
-  if (def.type === 'money' && rec[def.name] && typeof rec[def.name] === 'object') return null;
+  const held = valueAt(rec, extra.name);
+  if (def.type === 'money' && held && typeof held === 'object') return null;
   const control = CONTROL[def.type] || CONTROL.text;
-  const value = toControl(def, rec[def.name] === undefined ? null : rec[def.name]);
+  const value = toControl(def, held === undefined ? null : held);
+  const box = boxOf(extra.name);
   /** @type {any} */
-  const out = { name: def.name, label: def.label, type: control.type, width: control.width, value: value };
+  const out = { name: extra.name, label: box && !extra.group ? labelOf(col, extra.name) : def.label, type: control.type, width: control.width, value: value };
   // An off switch is an answer, so a yes-or-no field is never held back as missing.
-  if (def.required && def.type !== 'yesno') out.required = true;
+  // A field in an object that may be left out is asked for by the model, once the object holds something.
+  if (def.required && def.type !== 'yesno' && (!box || (fieldAt(col.fields, box.slice(0, -1)) || {}).required)) out.required = true;
   if (def.hint) out.hint = def.hint;
   if (def.min != null) out.min = def.min;
   if (def.max != null) out.max = def.max;
-  if (def.type === 'money') { out.step = 0.01; out.label = def.label + ' (' + def.currency + ')'; }
-  if (def.type === 'number' && def.unit) out.label = def.label + ' (' + def.unit + ')';
+  if (def.type === 'money') { out.step = 0.01; out.label += ' (' + def.currency + ')'; }
+  if (def.type === 'number' && def.unit) out.label += ' (' + def.unit + ')';
+  if (def.type === 'monthday') Object.assign(out, { min: 1, max: 31, step: 1 });
+  if (def.languages) Object.assign(out, { type: 'languages', languages: def.languages, multiline: def.type !== 'text' });
+  if (def.type === 'localtime') Object.assign(out, { dayAfter: def.dayAfter, wholeBy: def.allDay && box + def.allDay, whole: !!(def.allDay && valueAt(rec, box + def.allDay)) });
+  if (def.type === 'lines') Object.assign(out, linesOf(col, extra));
   if (def.type === 'list' && !out.hint) out.hint = tb('listHint');
   if (def.type === 'choice' || def.type === 'ref') {
-    const options = def.type === 'ref' ? refOptions(col, def, value, extra.where) : def.options.filter(function (/** @type {any} */ o) { return !o.when || o.value === value || holds(o.when, rec); });
+    const options = def.type === 'ref' ? refOptions(col, def, value, extra.where) : def.options.filter(function (/** @type {any} */ o) { return !o.when || o.value === value || (def.many && [].concat(value || []).indexOf(/** @type {never} */ (o.value)) >= 0) || holds(o.when, rec); });
     // A value the choices no longer hold is offered as it reads, so a save of another field does not empty it.
-    if (def.type === 'choice' && value !== '' && !options.some(function (/** @type {any} */ o) { return String(o.value) === String(value); })) options.push({ value: value, label: col.text(rec, def.name) || String(value) });
+    if (def.many) [].concat(value || []).forEach(function (/** @type {any} */ v) { if (!options.some(function (/** @type {any} */ o) { return o.value === v; })) options.push({ value: v, label: String(v) }); });
+    else if (def.type === 'choice' && value !== '' && !options.some(function (/** @type {any} */ o) { return String(o.value) === String(value); })) options.push({ value: value, label: col.text(rec, extra.name) || String(value) });
     // A choice nobody has made says so, instead of the first option standing as if it were chosen.
-    if (!def.required || value === '') options.unshift({ value: '', label: tb('none') });
+    if (!def.many && (!def.required || value === '')) options.unshift({ value: '', label: tb('none') });
     out.options = options;
+    if (def.many) Object.assign(out, { type: 'many', width: undefined });
     if (def.type === 'ref' && options.length > MANY) out.type = 'pick';
   }
   // The thing that is not in the list yet is made here, without leaving the form.
@@ -179,22 +281,26 @@ function fieldFor(col, asked, rec) {
     } };
   }
   if (def.type === 'picture') {
-    out.upload = function (/** @type {File} */ file) { return col.upload(file); };
+    out.upload = function (/** @type {File} */ file) { return placed && placed() ? col.upload(file, placed()) : col.upload(file); };
     out.load = function (/** @type {any} */ v) { return col.pictureUrl(v); };
   }
   const own = Object.assign({}, extra);
   delete own.where;
   delete own.add;
-  if (own.type && CONTROL[own.type]) delete own.type;
+  delete own.edit;
+  delete own.fields;
+  // The browser's own time and month inputs stay for a form that asks for them by type.
+  if (own.type && CONTROL[own.type] && own.type !== 'time' && own.type !== 'month') delete own.type;
   // The choices of a field of the form's own come in the model's shape, and are listed above.
   if (def.type === 'choice' && !(Array.isArray(own.options) && own.options[0] && typeof own.options[0] === 'object')) delete own.options;
-  if (!col.fields[def.name]) { delete own.label; delete own.hint; }
+  if (!fieldAt(col.fields, extra.name)) { delete own.label; delete own.hint; }
   return Object.assign(out, own);
 }
 
 /**
  * @param {any} spec  form()'s own spec, with `from` (the collection), `rec` or `id` (the record to change),
- *   `fields` (names, or `{ name, …form field }`; without them what `model.<kind>.form([…])` said), `values` (what a new record also gets), `prepare(values, rec)`
+ *   `fields` (names, or `{ name, …form field }`; without them what `model.<kind>.form([…])` said; an object's
+ *   field is 'cash.date'; `edit: 'cells'` edits lines in place, `all: true` opens every language of a text), `values` (what a new record also gets), `prepare(values, rec)`
  *   and `onSaved(rec)`. `onSubmit(values, rec)` replaces the storing, and `sets` is what is known of the
  *   record after a step of the app's own (whenOf).
  */
@@ -205,19 +311,51 @@ export function boundForm(spec) {
   const given = function () { return col.dated ? col.dated(spec.values || {}) : spec.values || {}; };
   const held = function () { return (id && col.get(id)) || spec.rec || (col.fresh ? col.fresh(given()) : given()); };
   let asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
+  /** The workspace the record is in or goes to, '' while nobody has said it. @type {any} */
+  let drawn = null;
+  const placed = function () { return String((id ? held().workspace : (drawn && drawn.values().workspace) || given().workspace) || ''); };
+  const asksPlace = function () { return !id && !spec.onSubmit && (col.workspaces || []).length > 1 && !given().workspace; };
   const fieldsNow = function (/** @type {any} */ typed) {
-    const rec = Object.assign({}, held(), typed);
-    return asked.map(function (/** @type {any} */ f) {
-      const one = fieldFor(col, f, rec);
-      if (one) one.when = whenOf(col, asked, typeof f === 'string' ? { name: f } : f, rec, spec.sets);
+    const rec = withoutPaths(Object.assign({}, held(), typed));
+    const all = spread(col, asked);
+    return (asksPlace() ? [workspaceField(col, rec)] : []).concat(all.map(function (/** @type {any} */ f) {
+      const one = fieldFor(col, f, rec, placed);
+      if (one) one.when = whenOf(col, all, typeof f === 'string' ? { name: f } : f, rec, spec.sets);
       return one;
-    }).filter(Boolean);
+    }).filter(Boolean));
   };
 
   /** The record as the form was drawn with it: what differs from it at the end is what the person changed. */
   const drawnFrom = function () { const rec = id && col.get(id); return rec ? Object.assign({}, rec) : null; };
   let opened = drawnFrom();
   const same = function (/** @type {any} */ a, /** @type {any} */ b) { return JSON.stringify(a == null || a === '' ? null : a) === JSON.stringify(b == null || b === '' ? null : b); };
+
+  /**
+   * A change without what is as it was when the form was drawn: another device may have changed that meanwhile.
+   * Of an object only the values that differ stay.
+   * @param {Record<string, any>} defs @param {any} next @param {any} was
+   */
+  const changedOnly = function (defs, next, was) {
+    const out = Object.assign({}, next);
+    Object.keys(out).forEach(function (n) {
+      if (same(out[n], was[n])) { delete out[n]; return; }
+      const def = defs[n];
+      if (!def || def.type !== 'object' || !isObject(out[n]) || !isObject(was[n])) return;
+      out[n] = changedOnly(def.fields, out[n], was[n]);
+      if (!Object.keys(out[n]).length) delete out[n];
+    });
+    return out;
+  };
+  /** The refusal at the field that shows what it is about: a line's own field is inside the control of the lines. @param {any} e */
+  const atField = function (e) {
+    const names = fields.map(function (/** @type {any} */ f) { return f.name; });
+    if (!e || !e.field || names.indexOf(e.field) >= 0) return e;
+    const steps = String(e.field).split('.');
+    let at = '';
+    for (let i = steps.length - 1; i > 0 && !at; i--) { const path = steps.slice(0, i).join('.'); if (names.indexOf(path) >= 0) at = path; }
+    if (!at) at = names.find(function (/** @type {string} */ n) { return n.indexOf(e.field + '.') === 0; }) || '';
+    return at ? Object.assign(new Error((e.label ? e.label + ': ' : '') + e.message, { cause: e }), { code: e.code, field: at }) : e;
+  };
 
   let fields = fieldsNow();
   const handle = form(Object.assign({}, spec, {
@@ -226,9 +364,12 @@ export function boundForm(spec) {
     onSubmit: async function (/** @type {any} */ raw) {
       /** @type {any} */
       let next = {};
+      const rec = held();
+      const all = spread(col, asked);
       fields.forEach(function (/** @type {any} */ field) {
         const n = field.name;
-        const given = asked.find(function (/** @type {any} */ f) { return (f.name || f) === n; });
+        const given = all.find(function (/** @type {any} */ f) { return nameOf(f) === n; });
+        if (!given) { next[n] = fromControl(null, raw[n]); return; }
         if (!(n in raw)) {
           // Left out by its `when`: the record holds nothing there, whatever it held before.
           next[n] = null;
@@ -237,14 +378,13 @@ export function boundForm(spec) {
           const days = splitDays(raw[n]);
           next[n] = days.from || null;
           next[given.to] = days.to || null;
-        } else next[n] = fromControl(defOf(col, given), raw[n]);
+        } else next[n] = fromControl(defOf(col, given), raw[n], valueAt(rec, n));
       });
-      if (!id) next = Object.assign({}, given(), next);
+      next = withoutPaths(id ? next : Object.assign({}, given(), next));
       if (spec.prepare) next = (await spec.prepare(next, held())) || next;
       if (opened && !spec.onSubmit && col.get(id)) {
         // A field left as it was is not sent: another device may have changed it while the form was open.
-        const was = opened;
-        Object.keys(next).forEach(function (n) { if (same(next[n], was[n])) delete next[n]; });
+        next = changedOnly(col.fields, next, opened);
       }
       if (id) next.id = id;
       /** @type {any} */
@@ -254,7 +394,7 @@ export function boundForm(spec) {
         const names = asked.map(function (/** @type {any} */ f) { return f.name || f; });
         const more = (/** @type {any} */ (e).ask || []).filter(function (/** @type {string} */ n) { return col.fields[n] && names.indexOf(n) < 0; });
         if (more.length) { asked = asked.concat(more); redraw(fieldsNow()); }
-        throw e;
+        throw atField(e);
       }
       if (saved === false) return;
       opened = drawnFrom();
@@ -262,6 +402,8 @@ export function boundForm(spec) {
       if (spec.onSaved) spec.onSaved(saved || next);
     },
   }));
+
+  drawn = handle;
 
   /** Draw the fields again; what the person has filled in stays. @param {any[]} next */
   function redraw(next) {
@@ -284,7 +426,7 @@ export function boundForm(spec) {
   // again and what the person has filled in stays.
   const refs = asked.map(function (/** @type {any} */ f) { return defOf(col, f); }).filter(function (/** @type {any} */ d) { return d && d.type === 'ref'; });
   // The days that are taken are records of this kind, so its own changes count for a choice of days.
-  const others = refs.map(function (/** @type {any} */ def) { return col.model[def.to]; }).concat(asked.some(function (/** @type {any} */ f) { return isDays(col, f); }) ? [col] : []);
+  const others = refs.map(function (/** @type {any} */ def) { return col.model[def.to]; }).concat((!id && col.place && col.place.many) || asked.some(function (/** @type {any} */ f) { return isDays(col, f); }) ? [col] : []);
   const offs = others.map(function (/** @type {any} */ other) {
     return other.on(function () {
       handle.refresh();

@@ -561,6 +561,15 @@ export const PARTS = {
     fork: "Two columns that fold to one; copy .ak-setgroup* out of workbench.css.",
     file: "workbench.js",
   },
+  "sheetGrid": {
+    parts: ["root","bar","scroll","table","head","row","number","cell","group","new","total","handle","editor","cards","card","form","foot","said"],
+    slots: [],
+    variants: ["dense","plain"],
+    tokens: ["--ak-sheetgrid-height","--ak-sheetgrid-line","--ak-sheetgrid-row"],
+    use: ["edit","list","count","search"],
+    fork: "Do not fork it for a calculated column, a sum or a value shown your way: `value`, `sum` and `format` of a column are functions of your own.",
+    file: "sheet-grid.js",
+  },
   "shelf": {
     parts: ["root","bar","tabs","search","grid","item","preview","monogram","title","sub","kind","acts","act","empty"],
     slots: ["preview(item)","extra(item)"],

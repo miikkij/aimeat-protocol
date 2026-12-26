@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:fb4c957adae1ba3f29907593"
+      "digest": "sha256:315f69ec805c808f3c5398c4"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-26",
@@ -1158,12 +1158,12 @@
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "ed61b150e5d16929",
       "aimeat/src/data/library-packs/guide-openings.ts": "35ebba6c7ad63edf",
-      "aimeat/src/data/library-packs/guide-sections.ts": "13295b2f7aa92e2b",
+      "aimeat/src/data/library-packs/guide-sections.ts": "5651f4deed1fa04f",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
       "aimeat/src/data/library-packs/sdk-ai.ts": "acf7a3f062c58a89",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "b66144144dbcb68a",
-      "aimeat/src/data/library-packs/sdk-calendar-print.ts": "6496a83ba2ae9be5",
+      "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b24f94381506e27e",
       "aimeat/src/data/library-packs/sdk-datafile.ts": "faaeed20733de0e9",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "0dbd5aa9af94853a",
       "aimeat/src/data/library-packs/sdk-decide.ts": "a47affaac291d02b",
@@ -1177,11 +1177,11 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "07dbf85a682cc9e9",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "4d00a8159ff90d75",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "bd7dd6d65459f4d3",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",
-      "aimeat/src/data/library-packs/sdk.ts": "dd91fadae93f47bd",
+      "aimeat/src/data/library-packs/sdk.ts": "10664b51461b13b6",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",

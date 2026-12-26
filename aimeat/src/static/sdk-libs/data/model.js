@@ -24,12 +24,18 @@
  *   AIMEAT.live, when aimeat-live is on the page, and the records are read again. Nothing polls.
  *   A PICTURE GOES WITH ITS RECORD. One that no record shows any more is deleted after the Undo has
  *   passed (model-pictures.js).
- * @structure Collection (items, get, text, sign, moves, tally, amount, view, condition, check, rule, form, trouble, origin, checked, propose, proposals, changesOf, accept, unaccept, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, loaded, today(), workspace(), reload() }
+ *
+ *   A KIND MAY LIVE IN ANOTHER WORKSPACE THAN THE MAIN ONE (`place`, model-places.js), and a kind of the
+ *   person's own may keep each record in a memory record of its own (`key`, model-keys.js).
+ * @structure Collection (items, get, text, inner, moment, writer, mayRemove, mayWrite, sign, moves, tally, amount, view, condition, check, rule, form, trouble, origin, checked, propose, proposals, changesOf, accept, unaccept, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, places, app, loaded, today(), workspace(), reload() }
  * @usage
  *   const { loan } = AIMEAT.data.model();
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.5.0 — 2026-12-26 — Fields with parts: a text in several languages, lines, an object, several choices, local
+ *     times; a change names only the part it changes. Places beside the main workspace, a memory record per
+ *     record, who holds a record and whether the person may save.
  *   v1.4.1 — 2026-12-26 — An answer to a save or a deletion that comes after another person signed in, or after another
  *     workspace was opened, does not change what the page shows now, and link() stops there.
  *   v1.4.0 — 2026-12-25 — extend(): fields and choices the app's own settings add while it runs. The app's `save` is
@@ -49,8 +55,14 @@
  */
 import { id as newId } from '../_core/id.js';
 import { onAccountChange } from '../_core/account-change.js';
-import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, madeAgain, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, wholeMoney, say } from './model-fields.js';
-import { ruleContext, nameOnly, inOwnWords } from './model-rules.js';
+import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, madeAgain, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, wholeMoney, given as partly, fieldAt, valueAt, changedOnly, say } from './model-fields.js';
+import { innerOf } from './model-inner.js';
+import { momentOf } from './model-types.js';
+import { eachNewDay } from './model-day.js';
+import { placesOf, placedStore, workspaceSpec } from './model-places.js';
+import { keyStore, keyParts, ONLY } from './model-keys.js';
+import { ruleContext, inOwnWords } from './model-rules.js';
+import { UUID, usersOf, readUsers, usedBy, linkOf, putAllOf } from './model-refs.js';
 import { pictureCare } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf, takenMove } from './model-asks.js';
 import { tallyOf, amountOf } from './model-tally.js';
@@ -58,15 +70,12 @@ import { viewOf } from './model-view.js';
 import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
 import { troubleOf, saveError } from './model-trouble.js';
 import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore, savedByApp } from './model-stores.js';
-import { rowStore, rowSpace } from './model-rows.js';
+import { rowStore } from './model-rows.js';
 import { appRef } from '../_core/app-ref.js';
 import { heldLang } from '../_core/lang.js';
 
 /** How soon a live event may cause the next read of the same collection. */
 const LIVE_MS = 1500;
-
-/** An id made by AIMEAT.id(): never a name somebody wrote. */
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i;
 
 const ns = () => (typeof window === 'undefined' ? {} : /** @type {any} */ (window).AIMEAT || {});
 const signedIn = () => { const a = ns().auth; return !!(a && a.getSession && a.getSession()); };
@@ -113,6 +122,10 @@ export class Collection {
     this.again = false;
     /** One more each time a person leaves the page: a view knows by it that its choice is not the next person's. */
     this.left = 0;
+    /** The place of the block a team kind lives in, null for the main workspace. @type {any} */
+    this.place = null;
+    /** What mayWrite() answered last, null before it. @type {boolean|null} */
+    this.canWrite = null;
     /** One more each time another person or another workspace is read. */
     this.turn = 0;
   }
@@ -133,6 +146,7 @@ export class Collection {
     this.left += 1;
     this.error = null;
     this.readAt = null;
+    this.canWrite = null;
     forgetTaken(this);
   }
 
@@ -253,7 +267,12 @@ export class Collection {
   /** One field of a record as a person reads it: a date in their format, a choice's label, a ref's name. @param {any} rec @param {string} field @returns {string} */
   text(rec, field) {
     const raw = this.raw.fields[field];
-    if (!raw || !rec) return '';
+    if (!rec) return '';
+    if (!raw) {
+      const f = fieldAt(this.fields, field);
+      const w = field === 'workspace' && this.workspaces.find(function (x) { return x.wsId === rec.workspace; });
+      return f ? plainText(f, valueAt(rec, field)) : w ? w.name : '';
+    }
     const v = rec[field];
     if (raw.type === 'ref') {
       const to = this.model[raw.to];
@@ -263,6 +282,46 @@ export class Collection {
       return raw.was && v && to.state === 'ready' && !UUID.test(String(v)) ? String(v) : '';
     }
     return plainText(this.fields[field], v);
+  }
+
+  /** The workspaces of a kind whose place is `many`, each `{ orgId, wsId, name }`; none for any other. */
+  get workspaces() { return /** @type {{ orgId: string, wsId: string, name: string }[]} */ (this.place && this.place.many ? this.place.list : []); }
+
+  /** The fields of a `lines` or an `object` field as a collection of their own: `{ fields, text(line, name), check(line) }`. @param {string} path */
+  inner(path) { return innerOf(this, path); }
+
+  /** The instant a `localtime` field means in its zone, as ISO, or null; the end of a whole-day event is the midnight after it. @param {any} rec @param {string} field */
+  moment(rec, field) {
+    const f = fieldAt(this.fields, field);
+    return f && rec ? momentOf(valueAt(rec, field), f.zone ? rec[f.zone] : '') : null;
+  }
+
+  /** The account that holds a record of a team kind ("alice@node"), '' where the store does not know. @param {any} rec @returns {string} */
+  writer(rec) { return (rec && this.store.writer && this.store.writer(rec)) || ''; }
+
+  /** Whether the signed-in person may delete the record: in a workspace a member deletes what they or their agents hold. @param {any} rec */
+  mayRemove(rec) {
+    const who = this.writer(rec);
+    return this.owns(rec) && (!who || this.model.isCaller(who.slice(who.indexOf('#') + 1)));
+  }
+
+  /**
+   * Whether the person may save a record of this kind, asked of the node, which stores nothing. Null when only
+   * a save tells: the app's server code decides, or the kind is in a row table. `canWrite` keeps the answer.
+   * @param {string} [workspace]  which one, for a kind whose place has many @returns {Promise<boolean|null>}
+   */
+  async mayWrite(workspace) {
+    let may = /** @type {boolean|null} */ (null);
+    const here = this.sameTurn();
+    try {
+      if (!this.byApp) may = this.raw.store !== 'team' ? this.model.signedIn() : this.store.mayWrite ? await this.store.mayWrite(workspace) : null;
+    } catch (e) {
+      if (!(e instanceof StoreWaits)) throw e;
+      may = false;
+    }
+    // What another person or another workspace was asked about is not what the page shows now.
+    if (here() && may !== this.canWrite) { this.canWrite = may; this.tell(); }
+    return may;
   }
 
   /** The conditions of this kind, in the page's language: `{ id, label, tone, when }`. */
@@ -419,11 +478,12 @@ export class Collection {
    * `{ field, message }` when the model says the record is not right, which the kit's form shows at
    * the field. A date field takes "today" and a datetime field "now". Answers the record as it now is.
    * `by` says who wrote it when it is not the signed-in person: `{ by: 'ai', who, source }`, for a kind that
-   * declares `writers`.
+   * declares `writers`. A field with parts takes one of them: `{ name: { en: 'House' } }` is one language, `{ cash:
+   * { amount: 5 } }` one value of an object; `lines` are given whole.
    * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, as?: (origin: any, stored: any, rows: any[]) => any }} [by]
    */
   async save(rec, by) {
-    const id = rec.id ? String(rec.id) : newId();
+    const id = rec.id ? String(rec.id) : this.raw.key && keyParts(this.raw.key).one ? ONLY : newId();
     if (this.store.guarded && (this.asks || this.store.whole || (by && by.as))) return this.saveGuarded(id, rec, by);
     const change = this.change(id, rec, Array.from(this.stored.values()), by);
     if (!change.patch) return change.next;
@@ -471,7 +531,7 @@ export class Collection {
   change(id, rec, rows, by) {
     const old = rows.find(function (r) { return String(r.id) === id; }) || null;
     const was = old ? toView(old, this.fields) : null;
-    const next = madeAgain(this.fields, Object.assign({}, was, old ? this.dated(rec) : this.fresh(this.dated(rec)), { id: id }), was);
+    const next = madeAgain(this.fields, Object.assign({}, was, partly(this.fields, was, old ? this.dated(rec) : this.fresh(this.dated(rec))), { id: id }), was);
     const kept = toStored(next, this.fields);
     if (this.raw.writers) {
       putOrigin(kept, old, rows, by);
@@ -480,7 +540,7 @@ export class Collection {
     }
     // A proposal may be incomplete: it is checked when a person accepts it.
     const wrong = isProposal(next) ? null : this.problem(next, rows);
-    if (wrong) throw Object.assign(new Error(wrong.message), { code: 'INVALID_RECORD', field: wrong.field });
+    if (wrong) throw Object.assign(new Error(wrong.message), { code: 'INVALID_RECORD', field: wrong.field, label: wrong.label });
     // Against the record as stored, so a renamed field is written under its new name and the old one goes.
     const patch = patchBetween(old || {}, kept);
     if (!Object.keys(patch).length) return { next: next, patch: null };
@@ -491,27 +551,25 @@ export class Collection {
   /** @private @param {string} id @param {any} rec @param {any} [by] */
   async saveGuarded(id, rec, by) {
     const old = this.stored.get(id) || null;
-    // Only what the person changed goes on the newest record: a form gives back every field it shows, and
-    // the ones they left alone may have been changed on another device.
+    // Only what the person changed goes on the newest record.
     const shown = old ? toView(old, this.fields) : null;
-    /** @type {any} */
-    const asked = shown ? {} : rec;
-    if (shown) {
-      const given = this.dated(rec);
-      Object.keys(given).forEach(function (k) { if (JSON.stringify(given[k] ?? null) !== JSON.stringify(shown[k] ?? null)) asked[k] = given[k]; });
-    }
     /** @type {any} */
     let patch = null;
     /** @type {any} */
     let next = null;
     const here = this.sameTurn();
     const rows = await this.byServer(/** @type {any} */ (this.store).guarded(id, (/** @type {any[]} */ now) => {
-      if (old && !now.some(function (r) { return String(r.id) === id; })) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
-      const change = this.change(id, asked, now, by);
+      const newest = old && now.find(function (r) { return String(r.id) === id; });
+      if (old && !newest) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
+      const change = this.change(id, shown ? changedOnly(this.fields, shown, this.dated(rec), toView(newest, this.fields)) : rec, now, by);
       patch = change.patch;
       next = change.next;
       return patch;
-    }, !!this.asks));
+    }, !!this.asks)).catch(async (/** @type {any} */ e) => {
+      // Such a save is not made again on the newest by itself: the person sees the newest and decides.
+      if (this.raw.key && e.code === 'VERSION_CONFLICT') await this.load();
+      throw e;
+    });
     if (!here()) return Object.assign({}, next);
     // The newest records came along, so what another device changed is on the screen too.
     this.stored = new Map(rows.map(function (/** @type {any} */ r) { return [String(r.id), r]; }));
@@ -529,63 +587,23 @@ export class Collection {
    * `values` as its other fields. Safe to call at every start: when nothing is left to do it writes nothing.
    * @param {string} field @param {Record<string, any>} [values] @returns {Promise<number>} how many records were changed
    */
-  async link(field, values) {
-    const raw = this.raw.fields[field];
-    if (!raw || raw.type !== 'ref') throw new Error('link("' + field + '"): ' + this.name + ' has no ref field of that name.');
-    const to = /** @type {Collection} */ (this.model[raw.to]);
-    await Promise.all([this, to].map(function (c) { return c.state === 'ready' ? c : c.load(); }));
-    if (this.state !== 'ready' || to.state !== 'ready') return 0;
-    const names = new Map(to.items().map(function (r) { return [nameOnly(r[to.title]), String(r.id)]; }));
-    /** @type {Record<string, any>} */
-    const made = {};
-    /** @type {Record<string, any>} */
-    const mine = {};
-    this.items().forEach((r) => {
-      const v = r[field];
-      if (!v || to.get(String(v)) || UUID.test(String(v))) return;
-      const name = nameOnly(v);
-      if (!names.has(name)) {
-        // The id comes from this record, so two devices that do this together make one and the same.
-        const id = raw.to + '-' + r.id;
-        made[id] = toStored(to.dated(Object.assign({}, values, { [to.title]: String(v).trim(), id: id })), to.fields);
-        names.set(name, id);
-      }
-      mine[r.id] = Object.assign({}, raw.was ? { [raw.was]: null } : {}, { [field]: names.get(name) });
-    });
-    const here = this.sameTurn();
-    await to.putAll(made);
-    // The records were read for somebody else, or in another workspace: they are not written in this one.
-    if (!here()) return 0;
-    await this.putAll(mine);
-    return Object.keys(mine).length;
-  }
+  link(field, values) { return linkOf(this, field, values); }
 
   /** @private Many changes, in one write where the store has one. @param {Record<string, any>} patches */
-  async putAll(patches) {
-    const ids = Object.keys(patches);
-    if (!ids.length) return;
-    const here = this.sameTurn();
-    if (this.store.saveAll) await this.byServer(this.store.saveAll(patches));
-    else for (const id of ids) {
-      if (!here()) return;
-      await this.byServer(this.store.save(id, patches[id], applyPatch(this.stored.get(id) || {}, patches[id]), !this.stored.has(id)));
-    }
-    if (!here()) return;
-    ids.forEach((id) => { this.stored.set(id, applyPatch(this.stored.get(id) || {}, patches[id])); });
-    this.tell();
-  }
+  putAll(patches) { return putAllOf(this, patches); }
 
   /**
    * Store a picture for a field of this kind, readable by those who read its records. Answers what the
    * field keeps. Needs aimeat-storage on the page.
-   * @param {File} file @returns {Promise<string>}
+   * @param {File} file @param {string} [workspace]  whose readers see it, for a kind whose place has many @returns {Promise<string>}
    */
-  async upload(file) {
+  async upload(file, workspace) {
     const storage = ns().storage;
+    if (!workspace && this.workspaces.length > 1) throw Object.assign(new Error(say('which')), { code: 'INVALID_RECORD', field: 'workspace' });
     if (!storage) throw new Error('A picture field needs /v1/libs/aimeat-storage.js on the page.');
     const ext = (/\.([a-z0-9]{1,5})$/i.exec(file.name || '') || ['', ''])[1].toLowerCase();
     const key = this.model.app + '-' + this.name + '-' + newId() + (ext ? '.' + ext : '');
-    const stored = await storage.upload(file, Object.assign({ key: key }, this.store.files ? this.store.files() : { visibility: 'owner' }));
+    const stored = await storage.upload(file, Object.assign({ key: key }, this.store.files ? this.store.files(workspace) : { visibility: 'owner' }));
     // The owner goes with the key, so a member of the team reads another member's picture by the same value.
     const value = stored.owner_gaii ? stored.owner_gaii + '/' + stored.key : stored.key;
     // A form that is never sent leaves its picture without a record.
@@ -612,30 +630,17 @@ export class Collection {
   }
 
   /** The collections with a ref field that points here, each with those fields. @returns {{ from: Collection, by: string[] }[]} */
-  users() {
-    return this.model.kinds.map((/** @type {string} */ k) => {
-      const from = /** @type {Collection} */ (this.model[k]);
-      return { from: from, by: Object.keys(from.raw.fields).filter((f) => from.raw.fields[f].type === 'ref' && from.raw.fields[f].to === this.name) };
-    }).filter(function (/** @type {any} */ u) { return u.by.length > 0; });
-  }
+  users() { return usersOf(this); }
 
   /** The records of any kind that point at this one, of the kinds read so far. @param {any} rec @returns {any[]} */
-  usedBy(rec) {
-    const id = String(rec && typeof rec === 'object' ? rec.id : rec);
-    return this.users().flatMap(function (u) {
-      return u.from.items({ where: function (r) { return u.by.some(function (f) { return String(r[f]) === id; }); } });
-    });
-  }
+  usedBy(rec) { return usedBy(this, rec); }
 
   /**
    * Delete a record that no other record points at; one that is used is kept, because its name would
    * vanish from the others. This is what the kit's own deletion runs. @param {any} rec
    */
   async removeUnused(rec) {
-    const users = this.users().map(function (u) { return u.from; });
-    await Promise.all(users.map(function (c) { return c.state === 'ready' ? c : c.load(); }));
-    const unread = users.find(function (c) { return c.state === 'failed'; });
-    if (unread) throw unread.error;
+    await readUsers(this);
     if (this.usedBy(rec).length) throw Object.assign(new Error(say('inUse')), { code: 'INVALID_RECORD' });
     return this.remove(rec);
   }
@@ -663,8 +668,12 @@ let made = null;
 /** This app as a workspace names it, `owner/filename`; null on a page no node served. */
 const myApp = function () { const r = appRef(); return r && r.owner + '/' + r.filename; };
 
-/** @param {any} data  AIMEAT.data @param {ModelOptions} [opts] */
-export function appModel(data, opts) {
+/**
+ * @param {any} data  AIMEAT.data @param {ModelOptions|undefined} opts
+ * @param {(identity: string) => boolean} isCaller  whether an identity is the signed-in person of the page; given,
+ *   because the node imports this file too and what answers it reads the page when it loads
+ */
+export function appModel(data, opts, isCaller) {
   if (made) { if (opts) made.give(opts); return made.model; }
   const block = readModelBlock();
   /** @type {ModelOptions} */
@@ -677,6 +686,7 @@ export function appModel(data, opts) {
   // The team library is looked up when it is first used, so the page may load it after this one.
   const lazy = /** @type {any} */ (new Proxy({}, { get: function (_, name) { const o = organism(); return typeof o[name] === 'function' ? o[name].bind(o) : o[name]; } }));
   const place = teamPlace(lazy, block.app);
+  const places = placesOf(block, lazy, place);
   const rows = /** @type {any} */ (new Proxy({}, { get: function (_, name) {
     const r = ns().rows;
     if (!r) throw new Error('A kind kept in a row table needs /v1/libs/aimeat-rows.js on the page, and "organism:rows" in its aimeat-scopes.');
@@ -746,18 +756,21 @@ export function appModel(data, opts) {
 
   /** Read every collection that something has asked for again. */
   const readAgain = function () { return Promise.all(collections.filter(function (c) { return c.state !== 'idle'; }).map(function (c) { return c.load(); })); };
-  const inner = { app: block.app, signedIn: signedIn, pictures: pictureCare(block.app, collections), follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
+  const inner = { app: block.app, signedIn: signedIn, isCaller: isCaller, pictures: pictureCare(block.app, collections), follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
   const lookup = new Proxy(inner, { get: function (t, k) { return k in t ? /** @type {any} */ (t)[k] : model[k]; } });
   names.forEach(function (name) {
     const raw = block.kinds[name];
     /** @type {any} */
     const own = { get list() { return (given.stores || {})[name]?.list; }, get save() { return (given.stores || {})[name]?.save; }, get complete() { return (given.stores || {})[name]?.complete; },
       get remove() { return (given.stores || {})[name]?.remove; }, get live() { return (given.stores || {})[name]?.live; } };
-    const store = raw.store === 'mine' ? mineStore(data, block.app, name)
+    const at = raw.place ? places.get(raw.place) : null;
+    const inWorkspace = function (/** @type {any} */ w) { return raw.rows ? rowStore(rows, w, raw.space || name, raw.rows === true ? {} : raw.rows) : teamStore(lazy, w, raw.space || name); };
+    const store = raw.store === 'mine' ? (raw.key ? keyStore(data, raw.key, { tags: raw.tags }) : mineStore(data, block.app, name))
       : raw.store === 'public' ? publicStore(data, block.app, name)
         : raw.store === 'app' ? appStore(all, own, name)
-          : savedByApp(raw.rows ? rowStore(rows, place, raw.space || name, raw.rows === true ? {} : raw.rows) : teamStore(lazy, place, raw.space || name), own, name);
+          : savedByApp(at ? placedStore(at, inWorkspace) : inWorkspace(place), own, name);
     const c = new Collection(lookup, name, raw, store);
+    c.place = at;
     collections.push(c);
     model[name] = c;
   });
@@ -768,34 +781,21 @@ export function appModel(data, opts) {
     return Promise.all(others.filter(function (c) { return c.state !== 'idle'; }).map(function (c) {
       c.state = 'loading';
       c.stored = new Map();
+      c.canWrite = null;
       c.tell();
       return c.load();
     }));
   };
 
-  // What counts days (days left, late) is right only on its own day, so everything is told when a new
-  // one begins: at midnight, or when the person comes back to a page the device had put to sleep.
-  let day = dayNow();
-  const newDay = function () {
-    if (dayNow() === day) return;
-    day = dayNow();
-    collections.forEach(function (c) { if (c.state === 'ready') c.tell(); });
-  };
-  const atMidnight = function () {
-    const next = new Date();
-    next.setHours(24, 0, 1, 0);
-    setTimeout(function () { newDay(); atMidnight(); }, next.getTime() - Date.now());
-  };
-  atMidnight();
-  if (typeof document !== 'undefined' && document.addEventListener) {
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) newDay(); });
-  }
+  eachNewDay(function () { collections.forEach(function (c) { if (c.state === 'ready') c.tell(); }); });
 
   /** The day on this device, YYYY-MM-DD: `where: (l) => l.due < model.today()`. */
   model.today = dayNow;
   model.app = block.app;
   model.kinds = names;
   model.reload = readAgain;
+  /** The places of the block beside the main workspace: `model.places.adults.state`, and `on(fn)` for their changes. */
+  if (block.places || !model.places) model.places = places.view;
   /**
    * The whole last answer of the app's `load()`, or null: what the server says beside the records, such as
    * who the person is or how many notices wait. It is there before any `on` listener is told.
@@ -804,18 +804,10 @@ export function appModel(data, opts) {
   model.loaded = null;
   /**
    * What the kit's workspacePicker needs to find or make the workspace of the team kinds:
-   * AIMEAT.atelier.workspacePicker({ target, ...model.workspace() }).
+   * AIMEAT.atelier.workspacePicker({ target, ...model.workspace() }). With a name it is one of the `places`.
+   * @param {string} [name]
    */
-  model.workspace = function () {
-    return {
-      app: block.app, kind: block.app, name: words(block.name) || block.app, purpose: block.what,
-      objectTypes: names.filter(function (n) { return block.kinds[n].store === 'team'; }).map(function (n) {
-        const raw = block.kinds[n];
-        if (raw.rows) return rowSpace(n, raw, myApp());
-        return { name: n, namespace: raw.space || n, schemaRef: 'schema:' + n + '@1', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: raw.documents ? 'document' : 'records' };
-      }),
-    };
-  };
+  model.workspace = function (name) { return workspaceSpec(block, name, myApp()); };
 
   // The browser says when the connection goes and comes back, so nothing asks on a timer.
   window.addEventListener('offline', function () {
@@ -829,12 +821,19 @@ export function appModel(data, opts) {
     if (person && myName() !== person) collections.forEach(function (c) { c.forget(); });
     person = myName();
     place.choose(null);
+    places.forget();
     reload(function () { return true; });
   });
   window.addEventListener('aimeat-workspace-change', function (ev) {
     const d = /** @type {CustomEvent} */ (ev).detail || {};
-    if (d.app !== block.app) return;
-    place.choose(d.orgId && d.wsId ? { orgId: d.orgId, wsId: d.wsId } : null);
+    const choice = d.orgId && d.wsId ? { orgId: d.orgId, wsId: d.wsId, name: d.name } : null;
+    if (d.app !== block.app) {
+      const at = places.take(d.app, choice);
+      if (at) reload(function (c) { return c.place === at; });
+      return;
+    }
+    place.choose(choice && { orgId: d.orgId, wsId: d.wsId });
+    places.forget();
     reload(function (c) { return c.raw.store === 'team'; });
   });
 

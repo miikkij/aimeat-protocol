@@ -19,11 +19,21 @@
  *     treemap        { items: [{ label, value }] }
  *     flow           { nodes: [{ id, label }], links: [{ from, to, value }] }
  *     radar          { axes: string[], series: [{ label, values }], max? }
- * @structure chart(spec) → { el, set, destroy }
+ *
+ *   THE FULL CHART is the axes chart for a page of figures: stacks beside each other, line styles,
+ *   gaps, bands, marks, steps of unequal length, a visible title, a legend that hides a series, the
+ *   keyboard and the table. A call gets it by using one of its options, or with `full: true`
+ *   (chart-plan.js, wantsFull); every other call is drawn by the code in this file as before.
+ *     { slots: [{ label, bold?, under?, from?, to?, title? }], stacked?, note?,
+ *       series: [{ id, label, kind, values, stack?, dash?: 'long'|'short', strong?, tone? }],
+ *       bands?: [{ id?, from, to, label?, tone? }],
+ *       marks?: [{ at, n?, title, text?, tone?, onPick? }] }
+ * @structure chart(spec) → { el, set, picture, destroy }
  * @usage  AIMEAT.atelier.chart({ target: host, data: { labels: ['Jan','Feb'], series: [
  *           { id: 'in', label: 'Income', kind: 'bar', values: [1200, 1400] },
  *           { id: 'cash', label: 'Cash', kind: 'line', values: [300, 900] } ] } });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The full chart (chart-full.js), `picture()`, and `set()` takes the other options too.
  *   v0.83.0 — 2026-12-25 — Names wider than their column go on two or three lines, or are cut with an ellipsis.
  *   v0.82.0 — 2026-12-25 — `format(value)` writes the figures and `tick(value)` those of the axis, which makes room for them.
  *   v0.80.0 — 2026-12-25 — `data.room`: the room a horizontal chart keeps at the left for its names.
@@ -47,6 +57,10 @@ import { emptyState } from './state.js';
 import { svg, SERIES_VARS, tickStep, fmtTick, inLines, LETTER, smoothPath, defsFor } from './chart-core.js';
 import { renderDonut, renderCalendar, renderScatter, renderFunnel, renderTreemap, renderFlow, renderRadar } from './chart-shapes.js';
 import { drawWhenSeen, hoverRig } from './chart-motion.js';
+import { num } from '../_core/format.js';
+import { wantsFull, slotsOf, seriesOf } from './chart-plan.js';
+import { fullChart } from './chart-full.js';
+import { chartPicture } from './chart-picture.js';
 
 const W = 560;
 const H = 300;
@@ -63,10 +77,18 @@ const H_ROWS_MIN = 120;
  *   presentation?: 'tile'|'mural',
  *   format?: (value: number) => string, tick?: (value: number) => string,
  *   kind?: 'axes'|'donut'|'calendar'|'scatter'|'funnel'|'treemap'|'flow'|'radar',
- * }} spec
- * @returns {{ el: HTMLElement, set: (patch: { data: object|null }) => void, destroy: () => void }}
+ *   full?: boolean, caption?: string, table?: boolean, paper?: boolean, legend?: boolean,
+ *   height?: number, names?: number, hidden?: string[], onHide?: (ids: string[]) => void,
+ *   onPick?: (slot: import('./chart-plan.js').ChartSlot, series: import('./chart-plan.js').ChartSeries|null) => void,
+ * }} given  `caption`, `table`, `paper` and `onPick` give the full chart; `legend: false`, `height`,
+ *   `names` (the most names under the axis), `hidden` and `onHide` belong to it
+ * @returns {{
+ *   el: HTMLElement, set: (patch: Record<string, any>) => void, destroy: () => void,
+ *   picture: (opts?: { width?: number, height?: number, scale?: number, paper?: boolean, legend?: boolean }) => Promise<{ src: string, width: number, height: number, alt: string }>,
+ * }}
  */
-export function chart(spec) {
+export function chart(given) {
+  const spec = Object.assign({}, given);
   const kind = ['donut', 'calendar', 'scatter', 'funnel', 'treemap', 'flow', 'radar'].indexOf(spec.kind) >= 0 ? spec.kind : 'axes';
   const root = el('figure', {
     class: 'ak-root ak-chart' + (spec.presentation === 'mural' ? ' ak-chart--mural' : ''),
@@ -82,11 +104,31 @@ export function chart(spec) {
       const e = spec.empty || {};
       emptyCard = emptyState({ target: root, tone: 'quiet', title: e.title || t('empty'), hint: e.hint || t('emptyHint') });
     },
-    title: spec.title,
+    get title() { return spec.title; },
     /** A figure in words, and one on the axis, where it is short. */
     say: (v) => (typeof spec.format === 'function' ? String(spec.format(v)) : fmtTick(v)),
     tick: (v) => (typeof spec.tick === 'function' ? String(spec.tick(v)) : ctx.say(v)),
   };
+
+  /** @type {any} */
+  let full = null;
+  let data = spec.data;
+
+  /** The data on screen, in the full chart from the first call that asks for it. */
+  function show(next) {
+    data = next;
+    if (!full && wantsFull(spec, data)) {
+      // A page of figures reads cents, so the full chart does not shorten a figure unless the call does.
+      const say = (v) => (typeof spec.format === 'function' ? String(spec.format(v)) : num(v, { maximumFractionDigits: 2 }));
+      full = fullChart(root, spec, { say: say, tick: ctx.tick });
+    }
+    if (!full) return render(data);
+    if (kind !== 'axes' || (data && data.horizontal)) return full.around(kind, data, () => render(data));
+    if (emptyCard) { emptyCard.destroy(); emptyCard = null; }
+    if (slotsOf(data).length && seriesOf(data).length) return full.draw(data);
+    full.blank();
+    ctx.empty();
+  }
 
   function render(data) {
     if (emptyCard) { emptyCard.destroy(); emptyCard = null; }
@@ -336,16 +378,25 @@ export function chart(spec) {
     });
   }
 
-  render(spec.data);
+  show(spec.data);
 
   return {
     el: root,
-    /** @param {{ data: object|null }} patch */
+    /** New `data`, or any other part of the call; the data stays when only the others are given. @param {Record<string, any>} patch */
     set(patch) {
       if (!patch) return;
-      render(patch.data);
+      const others = Object.keys(patch).filter((k) => k !== 'data');
+      others.forEach((k) => { spec[k] = patch[k]; });
+      if (full && patch.hidden) full.hide(patch.hidden);
+      show(others.length && !('data' in patch) ? data : patch.data);
+    },
+    /** The vertical axes chart as a PNG, for a page that takes pictures (AIMEAT.print, a document). */
+    async picture(opts) {
+      if (kind !== 'axes' || !slotsOf(data).length || !seriesOf(data).length || data.horizontal) throw new Error('chart.picture(): only a vertical axes chart with data has a picture');
+      return chartPicture(root, spec, data, { tick: ctx.tick }, full ? full.hidden() : [], opts);
     },
     destroy() {
+      if (full) full.destroy();
       if (emptyCard) emptyCard.destroy();
       if (root.parentNode) root.parentNode.removeChild(root);
     },

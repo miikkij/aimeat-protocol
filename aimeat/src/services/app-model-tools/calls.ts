@@ -18,6 +18,8 @@
  * @structure ToolCallError · modelCalls(fetchIn, who) → { calls, held, warnings }
  * @usage const io = modelCalls(fetchIn, { token, me: 'alice@node', agent: true }); nodeModel(block, io.calls, null);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — What the kinds in other places and the kinds with a memory record per record ask: an organism's
+ *     workspaces, one workspace's manifest, a deletion of a key, and the tags of a new record.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { InProcessFetch } from '../request/injector.js';
@@ -139,13 +141,16 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       if (who.agent && !(await listMine(key, '&include=meta')).some((r) => r.key === key && r.owner_gaii === who.me)) return null;
       return entry;
     },
-    patch: (key: string, patch: Json, opts: { ifVersion?: number; visibility?: string } = {}) => ask(`/v1/memory/${enc(key)}`, 'PATCH', {
+    patch: (key: string, patch: Json, opts: { ifVersion?: number; visibility?: string; tags?: string[] } = {}) => ask(`/v1/memory/${enc(key)}`, 'PATCH', {
       patch,
       ...(typeof opts.ifVersion === 'number' ? { if_version: opts.ifVersion } : {}),
       ...(opts.visibility ? { visibility: opts.visibility } : {}),
+      ...(opts.tags ? { tags: opts.tags } : {}),
       ...(who.agent ? { owner_scope: true } : {}),
     }),
-    list: async (opts: { prefix: string }) => ({ items: await listMine(opts.prefix) }),
+    // A record whose words are held is left out: it cannot be read here, and a save of it is refused as taken.
+    list: async (opts: { prefix: string }) => ({ items: (await listMine(opts.prefix)).filter((r) => !isHeld(r.content_risk)) }),
+    delete: (key: string, opts: { ownerScope?: boolean } = {}) => ask(`/v1/memory/${enc(key)}${opts.ownerScope ? '?owner_scope=true' : ''}`, 'DELETE'),
     /** Other people's public records of one key, with values. */
     async discover(key: string): Promise<Json[]> {
       const found = await ask(`/v1/memory/discover?prefix=${enc(key)}&limit=${DISCOVER_MAX}`);
@@ -175,12 +180,19 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       return isObject(value) && typeof value.orgId === 'string' && value.orgId && typeof value.wsId === 'string' && value.wsId
         ? { orgId: value.orgId, wsId: value.wsId } : null;
     },
-    async read(orgId: string, wsId: string) {
-      const spaces = spacesOf(await ask(`${workspace(orgId)}?ws=${enc(wsId)}`));
+    /** The organism's workspaces with the caller's access to each. */
+    async workspaces(orgId: string): Promise<Json[]> {
+      const data = await ask(`/v1/organisms/${enc(orgId)}/workspaces?include=enrichment`);
+      return (Array.isArray(data.workspaces) ? data.workspaces : []).filter(isObject);
+    },
+    /** One workspace; `spaces` narrows the answer to the records of the named ones, and the manifest always comes. */
+    async read(orgId: string, wsId: string, opts: { spaces?: string[] } = {}) {
+      const data = await ask(`${workspace(orgId)}?ws=${enc(wsId)}${opts.spaces?.length ? `&space=${enc(opts.spaces.join(','))}` : ''}`);
+      const spaces = spacesOf(data);
       for (const item of spaces.flatMap((s) => s.items)) {
         if (isHeld((item.latest ?? item.draft)?._contentRisk)) held.add(item.id);
       }
-      return { spaces };
+      return { manifest: isObject(data.manifest) ? data.manifest : null, spaces };
     },
     publishRecords(orgId: string, wsId: string, namespace: string, records: Array<{ id: string; value: Json }>, expected: Json) {
       if (records.some((r) => held.has(r.id))) throw heldError();

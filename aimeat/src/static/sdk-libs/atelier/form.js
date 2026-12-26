@@ -54,6 +54,8 @@
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The types languages, many, yearmonth, zone and localtime (value-controls.js), and
+ *     `group` with `groupLabel`: fields one after another with the same group stand in one box.
  *   v0.83.0 — 2026-12-25 — A field's `dictate`: a button that writes what the person says (dictation.js).
  *   v0.82.0 — 2026-12-25 — The type `pick`: one choice among many, found by typing (pick-control.js). A refused
  *     form brings the whole first problem into view, its words included.
@@ -97,15 +99,20 @@ import { schemaFromFields } from './form-check.js';
 import { personControl, pictureControl } from './form-controls.js';
 import { daysControl } from './days-control.js';
 import { pickControl } from './pick-control.js';
+import { languagesControl, manyControl, yearMonthControl, zoneControl, localTimeControl } from './value-controls.js';
 import { dictateInto } from './dictation.js';
 
 /**
  * @typedef {object} FormField
  * @property {string} name
  * @property {string} label
- * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'|'person'|'picture'|'days'|'pick'} [type]  or
- *   another type of the browser's own input: email, url, tel, datetime-local. `pick` is a `select` of many
- *   options, found by typing
+ * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'|'person'|'picture'|'days'|'pick'|'many'|'languages'|'yearmonth'|'zone'|'localtime'} [type]  or
+ *   another type of the browser's own input: email, url, tel, time, datetime-local. `pick` is a `select` of many
+ *   options, found by typing; `many` takes several of the options and its value is a list; `yearmonth` is
+ *   `2027-01`, `zone` a time zone, and `languages` one text per language, `{ fi, en }`
+ * @property {string[]} [languages]  a languages field: the languages, the first one for a plain text
+ * @property {string} [group]  fields one after another with the same group stand in one box under `groupLabel`
+ * @property {string} [groupLabel]
  * @property {string} [capability]  a model field's capability: which models it lists ('text' by
  *   default, or 'vision', 'files', 'image', 'speech', 'transcription', 'embed')
  * @property {(file: File) => Promise<string>} [upload]  a picture field: stores the file and answers the value to keep
@@ -146,7 +153,11 @@ import { dictateInto } from './dictation.js';
  */
 
 /** The controls that are more than one input. @type {Record<string, (field: any, id: string, describedBy: string, values: any) => import('./form-controls.js').Control>} */
-const OWN = { person: personControl, picture: pictureControl, days: daysControl, pick: pickControl };
+const OWN = { person: personControl, picture: pictureControl, days: daysControl, pick: pickControl,
+  many: manyControl, languages: languagesControl, yearmonth: yearMonthControl, zone: zoneControl, localtime: localTimeControl };
+
+/** The types whose change is a choice made, so the field is checked at once. */
+const CHOICES = ['select', 'model', 'range', 'days', 'pick', 'many', 'zone', 'lines'];
 
 /** The types whose value is a number rather than the string the DOM hands back. */
 const NUMERIC = ['number', 'range'];
@@ -362,6 +373,9 @@ export function form(spec) {
       // It comes back as a field nobody has left yet, so it does not open on a complaint.
       if (out) { touched.delete(name); unmark(name); }
     }
+    root.querySelectorAll('.ak-form__group').forEach(function (g) {
+      /** @type {HTMLElement} */ (g).hidden = !g.querySelector('.ak-form__field:not([hidden])');
+    });
   }
 
   /** After any change: the fields that apply, a control that depends on the others and every gate re-read the form, and the host hears the state. */
@@ -470,8 +484,10 @@ export function form(spec) {
     let ensure = null;
     /** @type {import('./form-controls.js').Control|null} */
     let own = null;
-    if (OWN[type]) {
-      own = OWN[type](field, id, describedBy, values);
+    // model-form.js gives the control of a list of lines itself, so a form without one does not carry it.
+    const make = /** @type {any} */ (field).control || OWN[type];
+    if (make) {
+      own = /** @type {import('./form-controls.js').Control} */ (make(field, id, describedBy, values));
       input = own.input;
     } else if (type === 'model') {
       const m = modelControl(field, id, describedBy);
@@ -550,7 +566,7 @@ export function form(spec) {
     input.addEventListener('change', function () {
       refreshReadout(field.name);
       if (field.onChange) field.onChange(valueOf(field.name), field);
-      if (inline || type === 'select' || type === 'model' || type === 'range' || type === 'days' || type === 'pick') touched.add(field.name);
+      if (inline || CHOICES.indexOf(type) >= 0) touched.add(field.name);
       if (touched.has(field.name)) recheck(field.name);
       refreshGates();
     });
@@ -617,16 +633,29 @@ export function form(spec) {
     for (const c of controls.values()) if (c.dictation) c.dictation.stop();
   }
 
+  /** What a control keeps beside its elements, such as a notice with Undo, goes with it. */
+  function dropControls() {
+    stopDictation();
+    for (const c of controls.values()) if (c.own && c.own.destroy) c.own.destroy();
+  }
+
+  /** The box a field stands in: the form, or the group it shares with the field before it. @param {FormField} field @param {FormField|undefined} before */
+  function placeOf(field, before) {
+    if (!field.group) return root;
+    if (before && before.group === field.group) return /** @type {HTMLElement} */ (root.lastElementChild);
+    return root.appendChild(el('fieldset', { class: 'ak-form__group', 'data-ak-part': 'group' }, el('legend', { class: 'ak-form__legend' }, field.groupLabel || '')));
+  }
+
   /** @param {FormField[]} fields */
   function render(fields) {
     drawn = fields;
     hidden = new Set();
     checker = compile(schemaFromFields(fields, spec.schema));
     touched.clear();
-    stopDictation();
+    dropControls();
     controls.clear();
     clear(root);
-    for (const field of fields) root.appendChild(buildControl(field));
+    fields.forEach(function (field, i) { placeOf(field, fields[i - 1]).appendChild(buildControl(field)); });
     root.appendChild(formAlert);
     if (gateNote) root.appendChild(gateNote);
     if (bar) root.appendChild(bar);
@@ -727,7 +756,7 @@ export function form(spec) {
       if (patch && (patch.fields || patch.schema !== undefined)) render(patch.fields || drawn);
       refreshGates();
     },
-    destroy() { stopDictation(); if (root.parentNode) root.parentNode.removeChild(root); },
+    destroy() { dropControls(); if (root.parentNode) root.parentNode.removeChild(root); },
   };
   return handle;
 }

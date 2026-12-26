@@ -7,13 +7,19 @@
  *
  *   The node checks the same block on every draft write (src/services/app/data-model.ts), so this
  *   file reads it as declared and does not check its shape again.
+ *
+ *   A FIELD MAY HOLD FIELDS OF ITS OWN: an `object` holds one value of each, and `lines` is a list of
+ *   things, each with its own id. Every function here goes into them the same way as into the record.
  * @structure readModelBlock() · words(text) · fieldsOf(raw) · toView(raw, fields) · toStored(view, fields) ·
- *   patchBetween(before, after) · applyPatch(target, patch) · wholeMoney(fields, patch, whole) · plainText(field, value) ·
+ *   given(fields, was, rec) · fieldAt(fields, path) · innerOf(col, path) · patchBetween(before, after) · applyPatch(target, patch) · wholeMoney(fields, patch, whole) · plainText(field, value) ·
  *   problemOf(fields, rec) · orderOf(items, fields, sort)
  * @usage
  *   const fields = fieldsOf(block.kinds.loan.fields);
  *   plainText(fields.due, '2026-12-24');   // "24.12.2026"
  * @version-history
+ *   v1.5.0 — 2026-12-26 — Texts in several languages, several choices, times, months, days of the month, zones and
+ *     local times (model-types.js); `lines` and `object`, the fields that hold fields. A day that the calendar does
+ *     not have is refused.
  *   v1.4.0 — 2026-12-25 — `of` of a text field: it is put together from other fields, such as a name from its two parts,
  *     and `or` names the field to show when they are all empty.
  *   v1.3.0 — 2026-12-25 — `minor` of a money field: the record keeps `{ minor: 2400000, currency: 'EUR' }`, and
@@ -25,17 +31,28 @@
 import { heldLang } from '../_core/lang.js';
 import { calendar, dateTime, money, num } from '../_core/format.js';
 import { holds } from '../_core/condition.js';
+import { id as newId } from '../_core/id.js';
+import { langText, writeLang, manyOf, typeText, typeWrong, localAs, zoneHere, emptyValue, isDay } from './model-types.js';
 
 /**
  * One field of a kind, in the page's language.
  * @typedef {object} ModelField
  * @property {string} name
  * @property {string} type  text, longtext, markdown, number, money, date, datetime, yesno, choice, person,
- *   picture, email, url, phone, list or ref
+ *   picture, email, url, phone, list, ref, time, month, monthday, zone, localtime, lines or object
  * @property {string} label
  * @property {boolean} required
  * @property {boolean} readonly  set by the app's code: shown, never asked
- * @property {{ value: string, label: string, tone?: string, off?: boolean, when?: any }[]} [options]  a choice's values; `tone` is the
+ * @property {string[]} [languages]  a text the record keeps as one text per language
+ * @property {Record<string, ModelField>} [fields]  the fields inside a `lines` or an `object` field
+ * @property {string} [title]  the inner field that names one line
+ * @property {boolean} [ids]  false: the lines are stored without an id of their own
+ * @property {boolean} [many]  several choices; the record keeps a list of them, as numbers with `numbers`
+ * @property {boolean} [numbers]  the values of the choice are numbers, not texts
+ * @property {string} [zone]  the field that holds the time zone of a local time
+ * @property {string} [allDay]  the yes-or-no field that makes a local time a whole day
+ * @property {boolean} [dayAfter]  the end of a whole-day event is stored as the day after its last day
+ * @property {{ value: any, label: string, tone?: string, off?: boolean, when?: any }[]} [options]  a choice's values; `tone` is the
  *   colour its badge takes, `off` an end outside the ordinary order, such as "Cancelled", and `when` the values of other fields it is offered with
  * @property {boolean} [open]  the app gives the choices while it runs, so a stored value outside them is kept
  * @property {string} [in]  the object of the record that holds the field
@@ -54,12 +71,15 @@ import { holds } from '../_core/condition.js';
  */
 
 const WORDS = {
-  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', keeps: 'Records of this kind are not deleted here.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', notYours: 'Only the person who added this can change it.', offline: 'No connection. The change was not saved. Try again.' },
-  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', keeps: 'Näitä tietoja ei voi poistaa täällä.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', notYours: 'Vain se, joka lisäsi tämän, voi muuttaa sitä.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.' },
-  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', keeps: 'Los registros de este tipo no se eliminan aquí.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', notYours: 'Solo puede cambiarlo quien lo añadió.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.' },
+  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', keeps: 'Records of this kind are not deleted here.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', notYours: 'Only the person who added this can change it.', offline: 'No connection. The change was not saved. Try again.',
+    time: 'Give a time, such as 9:30.', month: 'Choose a month.', monthday: 'Write a day of the month, from 1 to 31.', zone: 'Choose a time zone from the list.', changed: 'Someone changed this while you were editing it, so your change was not saved. The newest version is now read. Check your change and save it again.', taken: 'There is already something with this name, so nothing was saved.', unread: 'The newest version could not be read, so nothing was saved. Try again.', notReady: 'The place where this is kept is not open, so nothing was saved.', which: 'Choose where this is kept.', stays: 'This cannot be moved to another place. Add it there and delete it here.' },
+  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', keeps: 'Näitä tietoja ei voi poistaa täällä.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', notYours: 'Vain se, joka lisäsi tämän, voi muuttaa sitä.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.',
+    time: 'Anna kellonaika, esimerkiksi 9.30.', month: 'Valitse kuukausi.', monthday: 'Kirjoita kuukauden päivä väliltä 1–31.', zone: 'Valitse aikavyöhyke luettelosta.', changed: 'Joku muutti tätä sillä välin kun muokkasit, joten muutostasi ei tallennettu. Uusin versio on nyt luettu. Tarkista muutoksesi ja tallenna uudelleen.', taken: 'Tällä nimellä on jo tieto, joten mitään ei tallennettu.', unread: 'Uusinta versiota ei saatu luettua, joten mitään ei tallennettu. Yritä uudelleen.', notReady: 'Paikka, jossa tätä säilytetään, ei ole auki, joten mitään ei tallennettu.', which: 'Valitse, missä tätä säilytetään.', stays: 'Tätä ei voi siirtää toiseen paikkaan. Lisää se sinne ja poista täältä.' },
+  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', keeps: 'Los registros de este tipo no se eliminan aquí.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', notYours: 'Solo puede cambiarlo quien lo añadió.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.',
+    time: 'Indica una hora, por ejemplo 9:30.', month: 'Elige un mes.', monthday: 'Escribe un día del mes, del 1 al 31.', zone: 'Elige una zona horaria de la lista.', changed: 'Alguien cambió esto mientras lo editabas, así que tu cambio no se guardó. Ya se ha leído la versión más reciente. Revisa tu cambio y guárdalo de nuevo.', taken: 'Ya hay un dato con este nombre, así que no se guardó nada.', unread: 'No se pudo leer la versión más reciente, así que no se guardó nada. Inténtalo de nuevo.', notReady: 'El lugar donde se guarda esto no está abierto, así que no se guardó nada.', which: 'Elige dónde se guarda esto.', stays: 'Esto no se puede mover a otro lugar. Añádelo allí y elimínalo aquí.' },
 };
 
-/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'unset'|'other'|'gone'|'keeps'|'moved'|'inUse'|'notYours'|'offline'} key @returns {string} */
+/** @param {keyof typeof WORDS.en} key @returns {string} */
 export const say = (key) => (/** @type {any} */ (WORDS)[heldLang()] || WORDS.en)[key];
 
 const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -89,14 +109,26 @@ function fieldOf(name, f) {
   if (f.type === 'choice') {
     if (f.options === 'app' || f.open) out.open = true;
     out.options = f.options === 'app' ? [] : Array.isArray(f.options)
-      ? f.options.map(function (/** @type {string} */ v) { return { value: v, label: v }; })
-      : Object.keys(f.options || {}).map(function (v) {
+      ? f.options.map(function (/** @type {any} */ v) { return isObject(v) ? Object.assign({}, v, { label: words(v.label) }) : { value: v, label: String(v) }; })
+      : Object.keys(f.options || {}).map(function (key) {
+        // The names of an object are texts, also when the record keeps numbers.
+        const v = /** @type {any} */ (f.numbers === true ? Number(key) : key);
         // A value is its label, or `{ label, tone, off }`; a label is one text or one per language.
-        const o = f.options[v];
+        const o = f.options[key];
         return isObject(o) && o.label !== undefined
           ? Object.assign({ value: v, label: words(o.label) }, o.tone ? { tone: o.tone } : {}, o.off ? { off: true } : {}, o.when ? { when: o.when } : {}) : { value: v, label: words(o) };
       });
   }
+  if (f.many === true) out.many = true;
+  if (f.numbers === true) out.numbers = true;
+  if (Array.isArray(f.languages) && f.languages.length) out.languages = f.languages;
+  if (f.type === 'lines' || f.type === 'object') {
+    out.fields = fieldsOf(f.fields);
+    if (f.type === 'lines') { out.title = f.title || Object.keys(out.fields)[0]; if (f.ids === false) out.ids = false; }
+  }
+  if (f.zone) out.zone = f.zone;
+  if (f.allDay) out.allDay = f.allDay;
+  if (f.dayAfter === true) out.dayAfter = true;
   if (f.type === 'money') out.currency = f.currency || 'EUR';
   if (f.minor === true) out.minor = true;
   if (f.to) out.to = f.to;
@@ -120,6 +152,95 @@ export function fieldsOf(raw) {
   return out;
 }
 
+/** The field a path names: `cash.amount` is a field inside `cash`. @param {Record<string, ModelField>} fields @param {string} path @returns {ModelField|null} */
+export function fieldAt(fields, path) {
+  const steps = String(path).split('.');
+  /** @type {ModelField|undefined} */
+  let f = fields[steps[0]];
+  for (let i = 1; f && i < steps.length; i++) f = f.type === 'object' && f.fields ? f.fields[steps[i]] : undefined;
+  return f || null;
+}
+
+/** The value a path names in a record. @param {any} rec @param {string} path */
+export function valueAt(rec, path) {
+  return String(path).split('.').reduce(function (/** @type {any} */ v, k) { return v == null ? undefined : v[k]; }, rec);
+}
+
+/** A change as an object the record has: `{ 'cash.amount': 5 }` is `{ cash: { amount: 5 } }`. @param {any} rec */
+export function withoutPaths(rec) {
+  if (!Object.keys(rec).some(function (k) { return k.indexOf('.') > 0; })) return rec;
+  /** @type {any} */
+  const out = {};
+  Object.keys(rec).forEach(function (k) {
+    const steps = k.split('.');
+    if (steps.length === 1) { out[k] = isObject(rec[k]) && isObject(out[k]) ? Object.assign({}, rec[k], out[k]) : rec[k]; return; }
+    let at = out;
+    steps.slice(0, -1).forEach(function (s) { at[s] = isObject(at[s]) ? Object.assign({}, at[s]) : {}; at = at[s]; });
+    at[steps[steps.length - 1]] = rec[k];
+  });
+  return out;
+}
+
+/** Whether a field holds nothing. @param {ModelField|undefined} f @param {any} v */
+export const holdsNothing = (f, v) => emptyValue(f, v);
+
+/**
+ * What a change makes of the fields that hold more than one value: one language of a text, one value of an
+ * object, the lines with an id each. Every other field is taken as given.
+ * @param {Record<string, ModelField>} fields @param {any} was  the record before, as the model reads it, or null
+ * @param {any} rec  the change @returns {any}
+ */
+export function given(fields, was, rec) {
+  const out = withoutPaths(rec);
+  const before = was || {};
+  /** @type {any} */
+  let copy = null;
+  Object.keys(out).forEach(function (n) {
+    const f = fields[n];
+    if (!f || !(f.languages || f.many || f.numbers || f.fields)) return;
+    const v = out[n];
+    // The same value given back is no change: an old plain text stays as it is stored.
+    const next = JSON.stringify(v ?? null) === JSON.stringify(before[n] ?? null) ? v : partsOf(f, before[n], v);
+    if (next !== v) { copy = copy || Object.assign({}, out); copy[n] = next; }
+  });
+  // A moment becomes a day when the change makes the whole day of it.
+  Object.keys(fields).forEach(function (n) {
+    const f = fields[n];
+    if (f.type !== 'localtime' || !f.allDay || !(n in out || f.allDay in out)) return;
+    const view = Object.assign({}, before, copy || out);
+    const next = localAs(f, view[n], view);
+    if (next !== view[n]) { copy = copy || Object.assign({}, out); copy[n] = next; }
+  });
+  return copy || out;
+}
+
+/** @param {ModelField} f @param {any} was @param {any} v */
+function partsOf(f, was, v) {
+  if (f.languages) return writeLang(f, was, v);
+  if (f.many) { const all = manyOf(f, v); return all.length ? all : null; }
+  if (f.numbers) return blank(v) || !Number.isFinite(Number(v)) ? v : Number(v);
+  const inner = /** @type {Record<string, ModelField>} */ (f.fields);
+  if (f.type === 'object') {
+    if (!isObject(v)) return blank(v) ? null : v;
+    const old = isObject(was) ? was : {};
+    const next = Object.assign({}, old, given(inner, old, v));
+    Object.keys(next).forEach(function (k) { if (next[k] == null) delete next[k]; });
+    return emptyValue(f, next) && !Object.keys(next).some(function (k) { return !inner[k]; }) ? null : next;
+  }
+  if (!Array.isArray(v)) return blank(v) ? null : v;
+  const lines = Array.isArray(was) ? was : [];
+  return v.map(function (line, i) {
+    if (!isObject(line)) return line;
+    const old = f.ids === false ? lines[i] : lines.find(function (/** @type {any} */ l) { return isObject(l) && l.id != null && l.id === line.id; });
+    const from = isObject(old) ? old : null;
+    const next = given(inner, from, from ? line : withDefaults(inner, line));
+    // A key the model does not name belongs to somebody else, so a line that is saved without it keeps it.
+    Object.keys(from || {}).forEach(function (k) { if (!inner[k] && !(k in next)) next[k] = from[k]; });
+    Object.keys(next).forEach(function (k) { if (next[k] == null) delete next[k]; });
+    return f.ids === false || next.id != null ? next : Object.assign({ id: newId() }, next);
+  });
+}
+
 /**
  * What a new record starts with: the `default` of every field `rec` says nothing about. An emptied field
  * (null) stays empty, and a field whose `when` does not hold gets nothing.
@@ -131,6 +252,12 @@ export function withDefaults(fields, rec) {
   // The ones without a condition first: a condition may read them.
   open.filter(function (n) { return !fields[n].when; }).concat(open.filter(function (n) { return !!fields[n].when; })).forEach(function (n) {
     if (holds(fields[n].when, out)) Object.assign(out, datedValues(fields, { [n]: fields[n].default }));
+  });
+  Object.keys(fields).forEach(function (n) {
+    const f = fields[n];
+    if (f.type !== 'object' || !f.fields || out[n] === null || !holds(f.when, out)) return;
+    const inner = withDefaults(f.fields, out[n]);
+    if (Object.keys(inner).length) out[n] = inner;
   });
   return out;
 }
@@ -152,6 +279,11 @@ export function datedValues(fields, rec) {
     const type = fields[n] && fields[n].type;
     if (type === 'date' && out[n] === 'today') out[n] = dayNow();
     else if (type === 'datetime' && out[n] === 'now') out[n] = new Date().toISOString();
+    else if (type === 'zone' && out[n] === 'here') out[n] = zoneHere();
+    else if (type === 'month' && out[n] === 'today') out[n] = dayNow().slice(0, 7);
+    else if (type === 'localtime' && out[n] === 'today') out[n] = dayNow();
+    else if (type === 'object' && isObject(out[n])) out[n] = datedValues(/** @type {any} */ (fields[n].fields), out[n]);
+    else if (type === 'lines' && Array.isArray(out[n])) out[n] = out[n].map(function (/** @type {any} */ l) { return isObject(l) ? datedValues(/** @type {any} */ (fields[n].fields), l) : l; });
   });
   return out;
 }
@@ -190,6 +322,7 @@ export function toStored(view, fields) {
   const out = Object.assign({}, view);
   Object.keys(fields).forEach(function (name) {
     const f = fields[name];
+    if (f.fields && out[name] !== undefined) out[name] = inside(f, out[name], toStored);
     // A text made of the other fields is made again at every read, so the record keeps only one that differs.
     if (f.of && (blank(out[name]) || out[name] === madeOf(f, out))) delete out[name];
     if (f.minor && typeof out[name] === 'number') out[name] = { minor: Math.round(out[name] * unitsOf(/** @type {string} */ (f.currency))), currency: f.currency };
@@ -203,6 +336,12 @@ export function toStored(view, fields) {
     if (Object.keys(box).length || isObject(out[at])) out[at] = box;
   });
   return out;
+}
+
+/** The values inside an object, or of each line, taken through `change`. @param {ModelField} f @param {any} v @param {(rec: any, fields: any) => any} change */
+function inside(f, v, change) {
+  if (f.type === 'object') return isObject(v) ? change(v, f.fields) : v;
+  return Array.isArray(v) ? v.map(function (l) { return isObject(l) ? change(l, f.fields) : l; }) : v;
 }
 
 /**
@@ -224,6 +363,9 @@ export function toView(/** @type {any} */ raw, /** @type {Record<string, ModelFi
   });
   Object.keys(fields).forEach(function (name) {
     const f = fields[name];
+    if (f.fields && out[name] !== undefined) out[name] = inside(f, out[name], toView);
+    // A choice of one that became a choice of several is read as a list of one.
+    if (f.many && !blank(out[name]) && !Array.isArray(out[name])) out[name] = [out[name]];
     const v = out[name];
     if (f.type === 'money' && isMinor(v) && (v.currency || f.currency) === f.currency) out[name] = v.minor / unitsOf(/** @type {string} */ (f.currency));
   });
@@ -251,6 +393,34 @@ export function patchBetween(before, after) {
   return out;
 }
 
+const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * What a person changed, to be put on the newest record: a form gives back every field it shows, and the ones
+ * they left alone may have been changed on another device. The same holds for the parts of one field: one
+ * language of a text, one value of an object, one key of a value the model does not declare. `lines` and
+ * every other value go whole.
+ * @param {Record<string, ModelField>} fields @param {any} shown  the record the person changed @param {any} rec  what they gave
+ * @param {any} newest  the record as it is now @returns {any}
+ */
+export function changedOnly(fields, shown, rec, newest) {
+  /** @type {any} */
+  const out = {};
+  Object.keys(rec).forEach(function (k) { if (!same(rec[k], shown[k])) out[k] = partsChanged(fields[k], shown[k], rec[k], newest[k]); });
+  return out;
+}
+
+/** @param {ModelField|undefined} f @param {any} shown @param {any} v @param {any} newest */
+function partsChanged(f, shown, v, newest) {
+  if (!isObject(shown) || !isObject(v) || !isObject(newest)) return v;
+  // given() puts these on the newest, and a part that is not named there stays.
+  if (f && f.languages) return changedOnly({}, shown, v, newest);
+  if (f) return f.type === 'object' ? changedOnly(/** @type {any} */ (f.fields), shown, v, newest) : v;
+  const out = Object.assign({}, newest, changedOnly({}, shown, v, newest));
+  Object.keys(shown).forEach(function (k) { if (v[k] == null) delete out[k]; });
+  return out;
+}
+
 /**
  * The patch with every changed sum whole: server code that takes `{ minor, currency }` as one value refuses a sum without its currency.
  * @param {Record<string, ModelField>} fields @param {any} patch @param {any} whole  the record after the patch @returns {any}
@@ -259,6 +429,7 @@ export function wholeMoney(fields, patch, whole) {
   const out = Object.assign({}, patch);
   Object.keys(fields).forEach(function (n) {
     const f = fields[n];
+    if (f.type === 'object' && isObject(out[n]) && isObject(whole[n])) out[n] = wholeMoney(/** @type {any} */ (f.fields), out[n], whole[n]);
     if (!f.minor) return;
     if (!f.in) { if (isObject(out[n])) out[n] = whole[n]; } else if (isObject(out[f.in]) && isObject(out[f.in][n])) out[f.in] = Object.assign({}, out[f.in], { [n]: whole[f.in][n] });
   });
@@ -281,7 +452,18 @@ const TO_THE_MINUTE = { year: 'numeric', month: 'numeric', day: 'numeric', hour:
 /** One value as a person reads it. A ref is the collection's to name, not this function's. @param {ModelField} f @param {any} v @returns {string} */
 export function plainText(f, v) {
   if (blank(v)) return '';
+  if (f.languages) return langText(f, v);
+  if (f.many) {
+    return manyOf(f, v).map(function (one) { const o = (f.options || []).find(function (x) { return x.value === one; }); return o ? o.label : String(one); }).join(', ');
+  }
+  const own = typeText(f, v);
+  if (own !== null) return own;
   switch (f.type) {
+    case 'object': return innerTexts(/** @type {any} */ (f.fields), v).join(', ');
+    case 'lines': {
+      const title = /** @type {any} */ (f.fields)[f.title || ''];
+      return Array.isArray(v) ? v.map(function (l) { return isObject(l) && title ? plainText(title, l[title.name]) : ''; }).filter(Boolean).join(', ') : '';
+    }
     case 'date': return calendar(v);
     case 'datetime': return dateTime(v, TO_THE_MINUTE);
     case 'money': return typeof v === 'number' ? money(v, f.currency) : isMinor(v) ? money(v.minor / unitsOf(v.currency), v.currency) : String(v);
@@ -296,18 +478,54 @@ export function plainText(f, v) {
   }
 }
 
+/** The values of an object as texts, in the order of its fields; a yes or no is said with its name. @param {Record<string, ModelField>} fields @param {any} v */
+function innerTexts(fields, v) {
+  return Object.keys(fields).map(function (n) {
+    const f = fields[n];
+    if (!isObject(v) || !holds(f.when, v)) return '';
+    if (f.type === 'yesno') return v[n] ? f.label : '';
+    return plainText(f, v[n]);
+  }).filter(Boolean);
+}
+
+/** What one inner field is called where the whole path is said: "Events 3, Date". @param {string} at @param {string} label */
+const under = (at, label) => (label ? at + ', ' + label : at);
+
+/** What is wrong inside an object or a line, at its path. @param {ModelField} f @param {any} v @returns {{ field: string, label: string, message: string }|null} */
+function problemInside(f, v) {
+  const inner = /** @type {any} */ (f.fields);
+  if (f.type === 'object') {
+    const wrong = isObject(v) ? problemOf(inner, v) : { field: '', label: '', message: say('required') };
+    return wrong && { field: f.name + (wrong.field ? '.' + wrong.field : ''), label: under(f.label, wrong.label), message: wrong.message };
+  }
+  const lines = Array.isArray(v) ? v : [v];
+  for (let i = 0; i < lines.length; i++) {
+    const wrong = isObject(lines[i]) ? problemOf(inner, lines[i]) : { field: '', label: '', message: say('required') };
+    if (wrong) return { field: f.name + '.' + i + (wrong.field ? '.' + wrong.field : ''), label: under(f.label + ' ' + (i + 1), wrong.label), message: wrong.message };
+  }
+  return null;
+}
+
+/** A day the calendar does not have, such as 2027-02-31, which a Date turns into the 3rd of March. @param {any} v */
+const noSuchDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !isDay(v.slice(0, 10));
+
 /** The first thing wrong with a record, in the shape the kit's form places at its field, or null. */
 export function problemOf(/** @type {Record<string, ModelField>} */ fields, /** @type {any} */ rec) {
   for (const name of Object.keys(fields)) {
     const f = fields[name];
     if (!holds(f.when, rec)) continue;
     const v = rec[name];
-    /** @type {'required'|'choice'|'number'|'date'|null} */
+    /** @type {'required'|'choice'|'number'|'date'|'time'|'month'|'monthday'|'zone'|null} */
     let wrong = null;
-    if (blank(v)) wrong = f.required ? 'required' : null;
+    if (emptyValue(f, v)) wrong = f.required ? 'required' : null;
+    else if (f.fields) {
+      const inner = problemInside(f, v);
+      if (inner) return inner;
+    } else if (f.many) wrong = f.open || manyOf(f, v).every(function (x) { return (f.options || []).some(function (o) { return o.value === x; }); }) ? null : 'choice';
     else if (f.type === 'choice' && !f.open && !(f.options || []).some(function (o) { return o.value === v; })) wrong = 'choice';
     else if ((f.type === 'number' || f.type === 'money') && !(typeof v === 'number' && Number.isFinite(v)) && !(f.type === 'money' && isMinor(v))) wrong = 'number';
-    else if ((f.type === 'date' || f.type === 'datetime') && Number.isNaN(new Date(v).getTime())) wrong = 'date';
+    else if ((f.type === 'date' || f.type === 'datetime') && (Number.isNaN(new Date(v).getTime()) || noSuchDay(v))) wrong = 'date';
+    else wrong = typeWrong(f, v, rec);
     if (wrong) return { field: name, label: f.label, message: say(wrong) };
   }
   return null;
@@ -316,7 +534,8 @@ export function problemOf(/** @type {Record<string, ModelField>} */ fields, /** 
 /**
  * The records in the order asked: a field's name, "-name" for the other way round, or a compare
  * function. A record with no value in the field comes last either way.
- * A ref is ordered by the name of the record it points at, which `nameOf` answers.
+ * A ref is ordered by the name of the record it points at, which `nameOf` answers; a text in several
+ * languages, several choices, lines and an object by what is shown of them.
  * @param {any[]} items @param {Record<string, ModelField>} fields @param {string|((a: any, b: any) => number)} sort
  * @param {(rec: any, name: string) => string} [nameOf]
  */
@@ -324,14 +543,15 @@ export function orderOf(items, fields, sort, nameOf) {
   if (typeof sort === 'function') return items.slice().sort(sort);
   const back = sort.charAt(0) === '-';
   const name = back ? sort.slice(1) : sort;
-  if (!fields[name] && name !== 'id') throw new Error('The records cannot be sorted by "' + name + '": the model has no such field. It has: ' + Object.keys(fields).join(', '));
-  const type = fields[name] && fields[name].type;
-  const named = nameOf && type === 'ref';
+  const own = fieldAt(fields, name);
+  if (!own && name !== 'id') throw new Error('The records cannot be sorted by "' + name + '": the model has no such field. It has: ' + Object.keys(fields).join(', '));
+  const type = own && own.type;
+  const named = nameOf && !!own && (type === 'ref' || !!own.languages || !!own.many || !!own.fields);
   // A day and a moment are written so that their text is already in order.
-  const plain = type === 'date' || type === 'datetime';
+  const plain = type === 'date' || type === 'datetime' || type === 'localtime' || type === 'time' || type === 'month';
   const words = new Intl.Collator(heldLang() || undefined, { numeric: true });
   // Each record is read once: a sort compares every one of thousands more than ten times.
-  return items.map(function (rec) { return { rec: rec, v: named ? nameOf(rec, name) : rec[name] }; }).sort(function (a, b) {
+  return items.map(function (rec) { return { rec: rec, v: named ? nameOf(rec, name) : valueAt(rec, name) }; }).sort(function (a, b) {
     const x = a.v;
     const y = b.v;
     if (blank(x) || blank(y)) return (blank(x) ? 1 : 0) - (blank(y) ? 1 : 0);

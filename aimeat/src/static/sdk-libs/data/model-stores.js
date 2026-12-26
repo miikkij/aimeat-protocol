@@ -15,6 +15,8 @@
  * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains } · savedByApp
  * @usage const store = mineStore(data, 'lent-items', 'loan'); await store.list();
  * @version-history
+ *   v1.4.0 — 2026-12-26 — Who holds a record (`writer`) and whether the person may save here (`mayWrite`), for a
+ *     space of a workspace. teamPlace() takes how its workspace is found, for a place beside the main one.
  *   v1.3.1 — 2026-12-26 — What one person read or began to save in a workspace, their own record or the public one is
  *     not what the next person on the page saves on.
  *   v1.3.0 — 2026-12-25 — The app's own `save` is also told what changed, what was there before and which step it takes.
@@ -47,11 +49,13 @@ import { accountNow } from '../_core/account-change.js';
  * @property {(patches: Record<string, any>) => Promise<any>} [saveAll]  changes to many records in one write
  * @property {(id: string, rec: any) => Promise<any>} remove
  * @property {() => string[]} domains  the live domains that say a record changed; [] until known
- * @property {() => Record<string, any>} [files]  the storage options a picture of this kind is saved with
+ * @property {(workspace?: string) => Record<string, any>} [files]  the storage options a picture of this kind is saved with
  * @property {() => boolean} [byApp]  whether the app's own server code saves this kind
  * @property {(whole: any, before: any, patch: Record<string, any>) => Record<string, any>|null|undefined} [complete]
  *   the fields the app adds to a change, such as who changed the record last; null empties one
  * @property {(rec: any) => boolean} [owns]  whether the signed-in person may change the record
+ * @property {(rec: any) => string} [writer]  the account that holds the record, '' when the store does not know
+ * @property {(workspace?: string) => Promise<boolean|null>} [mayWrite]  whether the person may save here, null when it cannot be asked
  */
 
 /**
@@ -80,7 +84,12 @@ import { accountNow } from '../_core/account-change.js';
 /** A store with nowhere to keep records yet: a state of the collection, not a failure. */
 export class StoreWaits extends Error {
   /** @param {'signedOut'|'unset'} state @param {string} message */
-  constructor(state, message) { super(message); this.state = state; }
+  constructor(state, message) {
+    super(message);
+    this.state = state;
+    /** The code a refused save carries, for a place that is not there. @type {string|undefined} */
+    this.code = undefined;
+  }
 }
 
 /** The records of a collection record, oldest first: the ids are made in the order of time. @param {any} value @returns {any[]} */
@@ -268,8 +277,9 @@ export function publicStore(data, app, kind) {
  * The team kinds of one model share a workspace, so they share its reads: collections that load
  * together make one request.
  * @param {any} organism  AIMEAT.organism @param {string} app
+ * @param {() => Promise<{ orgId: string, wsId: string }|null>} [find]  how the workspace is found; without it, the one the app remembers
  */
-export function teamPlace(organism, app) {
+export function teamPlace(organism, app, find) {
   /** @type {{ orgId: string, wsId: string }|null} */
   let at = null;
   /** @type {Promise<any>|null} */
@@ -287,7 +297,7 @@ export function teamPlace(organism, app) {
         const asked = turn;
         // Many kinds ask at the first load; the choice is looked up once for all of them.
         if (!asking) {
-          const mine = organism.recall(app, { verify: true });
+          const mine = find ? find() : organism.recall(app, { verify: true });
           asking = mine;
           const over = function () { if (asking === mine) asking = null; };
           mine.then(over, over);
@@ -332,7 +342,7 @@ export function teamPlace(organism, app) {
 
 /** @param {any} organism @param {ReturnType<typeof teamPlace>} place @param {string} kind  the space's name or namespace @returns {Store} */
 export function teamStore(organism, place, kind) {
-  /** The records as last read or saved, each with the version it has there. @type {Map<string, { rec: any, version: number|undefined }>} */
+  /** The records as last read or saved, each with the version it has there and who holds it. @type {Map<string, { rec: any, version: number|undefined, writer: string }>} */
   let known = new Map();
   let knownIn = '';
   /** Who read them: what one person read is not what the next one saves on. */
@@ -348,7 +358,7 @@ export function teamStore(organism, place, kind) {
     namespace = (space && space.namespace) || kind;
     known = new Map((space ? space.items : []).map(function (/** @type {any} */ i) {
       // A record that is only a draft has no published version yet.
-      return [String(i.id), { rec: Object.assign(withoutRead(i.latest || i.draft), { id: i.id }), version: i.latest ? i.latest._version : 0 }];
+      return [String(i.id), { rec: Object.assign(withoutRead(i.latest || i.draft), { id: i.id }), version: i.latest ? i.latest._version : 0, writer: String((i.latest || i.draft || {})._writtenBy || '') }];
     }));
     knownIn = w.orgId + '/' + w.wsId;
     knownBy = who;
@@ -386,7 +396,7 @@ export function teamStore(organism, place, kind) {
         // Version 0 is "not there yet"; the node refuses any version but the newest.
         const done = check(await organism.publishRecords(w.orgId, w.wsId, namespace, [{ id: id, value: value }], { [id]: at }), id);
         // An unchanged record keeps its version. A wrong guess here costs one more read, never a change.
-        if (isOf(home)) known.set(id, { rec: value, version: done.skipped || at === undefined ? at : at + 1 });
+        if (isOf(home)) known.set(id, { rec: value, version: done.skipped || at === undefined ? at : at + 1, writer: done.skipped && old ? old.writer : organism.me || myName() || '' });
         return before;
       } catch (e) {
         if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;
@@ -410,6 +420,13 @@ export function teamStore(organism, place, kind) {
       check(await organism.deleteRecords(w.orgId, w.wsId, namespace, [id]), id);
       if (isOf(home)) known.delete(id);
     },
+    writer: function (rec) { const k = known.get(String(rec.id)); return k ? k.writer : ''; },
+    async mayWrite() {
+      const w = await place.where();
+      // The right is asked of the namespace, which the read of the space knows.
+      if (knownIn !== w.orgId + '/' + w.wsId) await read();
+      return typeof organism.mayWrite === 'function' ? organism.mayWrite(w.orgId, w.wsId, namespace) : null;
+    },
     domains: place.domains,
     files: place.files,
   };
@@ -430,6 +447,8 @@ export function savedByApp(store, own, kind) {
   return {
     list: async function () { return own.list ? (await own.list()) || [] : store.list(); },
     files: store.files,
+    writer: store.writer,
+    mayWrite: store.mayWrite,
     byApp: function () { return !!own.save; },
     complete: function (whole, before, patch) { return own.complete && !own.save ? own.complete(whole, before, patch) : null; },
     get guarded() { return own.save ? undefined : store.guarded; },

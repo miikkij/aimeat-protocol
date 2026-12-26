@@ -13,6 +13,7 @@
  *   AIMEAT.atelier.statRow({ from: model.loan, tiles: [{ where: 'late' }, { label: t('out'), where: { state: 'out' }, of: true }] });
  *   AIMEAT.atelier.chart({ from: model.sale, by: 'day', step: 'month', sum: 'price', last: 6, kind: 'line' });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The full chart from records: `stack`, `dash`, `tone`, a series of another collection, `bands`, and `marks` out of records.
  *   v0.82.0 — 2026-12-25 — A chart writes its figures as the model does: money in its currency; `next` gives the steps to come.
  *   v0.81.0 — 2026-12-25 — The band says what cannot be read instead of counting nothing; the note takes the chosen record.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -23,6 +24,7 @@ import { drawn } from './model-host.js';
 import { aimed, cover, isCollection, follow } from './model-bind.js';
 import { actButton } from './fact-parts.js';
 import { tb } from './model-i18n.js';
+import { asksFull, needsAxes, colsOf, fullData, mainSeries } from './model-chart.js';
 
 /** How many steps of time a tile's little line shows. */
 const TREND = 6;
@@ -161,20 +163,48 @@ function chartData(col, conf) {
 /**
  * @param {any} spec  chart()'s own, with `from`, `where` and what tally() takes: `by`, `step`, `sum` or `avg`,
  *   `split`, `top`, `last`, `next` (the steps to come, for a forecast). `kind` is bar, line, area, donut, funnel, treemap, calendar or scatter (`x` and
- *   `y` are number fields); `series: [{ label, where, sum, kind }]` draws several figures on one axis
+ *   `y` are number fields); `series: [{ label, where, sum, kind }]` draws several figures on one axis. With an option
+ *   of the full chart (chart.js) an entry of `series` also takes `from`, `by`, `split`, `stack`, `dash`, `strong`, `tone`,
+ *   `id` and `at(slot, i)`, and `marks` takes `{ from, where, at: 'day', title, text, tone, onPick(rec) }`
  * @param {(spec: any) => any} draw  the chart that takes `data`
  */
 export function boundChart(spec, draw) {
   const conf = Object.assign({}, spec);
   if (conf.kind && AXES.concat(SHAPES).indexOf(conf.kind) < 0) console.warn('aimeat-atelier: a chart with `from` has no kind "' + conf.kind + '"; it has: ' + AXES.concat(SHAPES).join(', ') + '. Give the others `data`.');
-  return drawn(conf, [conf.from], {
-    read: function () { const d = chartData(conf.from, conf); return d && { data: d }; },
+  /** What the person hid in the legend, kept when the chart is made again. @type {string[]|null} */
+  let hidden = null;
+  /** The full chart says its own title and takes the width it is given. */
+  const makeFull = function (/** @type {any} */ given, /** @type {HTMLElement} */ host) {
+    host.classList.add('ak-figure-of', 'ak-figure-of--full');
+    const main = mainSeries(conf);
+    return draw(Object.assign({}, conf, wordsOf(main.col, Object.assign({}, conf, { series: [main.s] })), given, {
+      target: host, kind: SHAPES.indexOf(conf.kind) >= 0 ? conf.kind : undefined, hidden: hidden || conf.hidden,
+      onHide: function (/** @type {string[]} */ ids) { hidden = ids; if (conf.onHide) conf.onHide(ids); },
+    }));
+  };
+  const handle = drawn(conf, asksFull(conf) ? colsOf(conf) : [conf.from], {
+    read: function () {
+      const axes = SHAPES.indexOf(conf.kind) < 0 && !conf.horizontal;
+      const d = axes && needsAxes(conf) ? fullData(conf, { measure: measure, nameOf: nameOf }) : chartData(conf.from, conf);
+      return d && { data: d };
+    },
+    patched: function (/** @type {any} */ patch) { if ('hidden' in patch) hidden = null; },
     make: function (given, host) {
+      if (asksFull(conf)) return makeFull(given, host);
+      host.classList.remove('ak-figure-of--full');
       host.classList.add('ak-figure-of');
       const name = conf.title ? el('p', { class: 'ak-figure-of__title' }, conf.title) : null;
       if (name) host.appendChild(name);
       const made = draw(Object.assign({}, conf, wordsOf(conf.from, conf), given, { target: host, kind: SHAPES.indexOf(conf.kind) >= 0 ? conf.kind : undefined }));
       return Object.assign({}, made, { destroy: function () { made.destroy(); if (name) name.remove(); } });
+    },
+  });
+  return Object.assign(handle, {
+    /** The chart as a PNG, as chart() gives it. @param {any} [opts] */
+    picture: async function (opts) {
+      const inner = handle.inner();
+      if (!inner) throw new Error('chart.picture(): there is nothing to draw yet');
+      return inner.picture(opts);
     },
   });
 }

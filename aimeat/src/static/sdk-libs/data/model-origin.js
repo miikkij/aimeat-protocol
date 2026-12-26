@@ -21,6 +21,8 @@
  *   await model.cost.propose(answer.costs, { by: 'ai', source: 'receipt.jpg' });
  *   AIMEAT.atelier.proposals({ target: '#new', from: model.cost });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A proposal takes texts in several languages, several choices, times, lines and objects; a change
+ *     in a language the page does not show is listed by its language.
  *   v1.0.1 — 2026-12-25 — forgetTaken(col): an acceptance is undone by the person who made it, not by the
  *     next one on the page (security review portion 56).
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -29,7 +31,8 @@ import { id as newId } from '../_core/id.js';
 import { heldLang } from '../_core/lang.js';
 import { calendar } from '../_core/format.js';
 import { parseAmount } from '../commerce/amount.js';
-import { toView, patchBetween, say } from './model-fields.js';
+import { given, toView, patchBetween, say } from './model-fields.js';
+import { langObject, manyOf, typeWrong } from './model-types.js';
 import { nameOnly } from './model-rules.js';
 import { myName } from './model-stores.js';
 import { viewOf } from './model-view.js';
@@ -118,11 +121,43 @@ export function originText(rec) {
   return Object.assign({}, o, { parts: parts, text: parts.map(function (p) { return p.label + ': ' + p.text; }).join(' · ') });
 }
 
-/** One value as its field stores it, or undefined when it cannot be read as one. @param {any} col @param {string} name @param {any} v */
-function cleanValue(col, name, v) {
-  const f = col.fields[name];
+const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The values of an object or of a line that its fields can hold, or undefined when there are none. @param {any} col @param {any} f @param {any} v @param {boolean} line */
+function cleanInside(col, f, v, line) {
+  if (!isObject(v)) return undefined;
+  /** @type {any} */
+  const out = line && v.id != null ? { id: String(v.id) } : {};
+  Object.keys(v).forEach(function (k) {
+    const clean = f.fields[k] && v[k] !== null && v[k] !== '' ? cleanValue(col, k, v[k], f.fields) : undefined;
+    if (clean !== undefined) out[k] = clean;
+  });
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** One value as its field stores it, or undefined when it cannot be read as one. @param {any} col @param {string} name @param {any} v @param {any} [fields] @returns {any} */
+function cleanValue(col, name, v, fields) {
+  const f = (fields || col.fields)[name];
   const text = String(v).trim();
+  if (f.languages) {
+    if (!isObject(v)) return text || undefined;
+    const said = Object.keys(v).filter(function (l) { return f.languages.indexOf(l) >= 0 && typeof v[l] === 'string' && v[l].trim(); });
+    return said.length ? Object.fromEntries(said.map(function (l) { return [l, v[l].trim()]; })) : undefined;
+  }
+  if (f.many) {
+    const one = Object.assign({}, f, { many: false });
+    const all = [].concat(v).map(function (x) { return cleanValue(col, name, x, { [name]: one }); }).filter(function (x) { return x !== undefined; });
+    return all.length ? manyOf(f, all) : undefined;
+  }
   switch (f.type) {
+    case 'object': return cleanInside(col, f, v, false);
+    case 'lines': {
+      const lines = Array.isArray(v) ? v.map(function (l) { return cleanInside(col, f, l, true); }).filter(Boolean) : [];
+      return lines.length ? lines : undefined;
+    }
+    case 'monthday': return Number.isInteger(Number(text)) && !typeWrong(f, Number(text), null) ? Number(text) : undefined;
+    case 'time': case 'month': case 'zone': return typeWrong(f, text, null) ? undefined : text;
+    case 'localtime': return typeWrong(f, text.slice(0, 16), null) && typeWrong(Object.assign({}, f, { allDay: 'x' }), text, { x: true }) ? undefined : text.slice(0, 16);
     case 'ref': {
       const to = col.model[f.to];
       if (to.get(text)) return text;
@@ -130,7 +165,7 @@ function cleanValue(col, name, v) {
       return named ? String(named.id) : undefined;
     }
     case 'choice': {
-      const o = f.options.find(function (/** @type {any} */ x) { return x.value === v || nameOnly(x.value) === nameOnly(text) || nameOnly(x.label) === nameOnly(text); });
+      const o = f.options.find(function (/** @type {any} */ x) { return x.value === v || nameOnly(String(x.value)) === nameOnly(text) || nameOnly(x.label) === nameOnly(text); });
       return o ? o.value : undefined;
     }
     case 'number': case 'money': {
@@ -153,6 +188,7 @@ function cleaned(col, rec) {
   Object.keys(rec || {}).forEach(function (name) {
     const v = rec[name];
     if (name === 'id' || name === 'origin' || v === undefined || v === null || v === '') return;
+    if (name === 'workspace' && col.workspaces && col.workspaces.length) { out[name] = v; return; }
     const clean = col.fields[name] ? cleanValue(col, name, v) : undefined;
     if (clean === undefined) console.warn('[aimeat-data] propose("' + col.name + '"): ' + (col.fields[name] ? '"' + name + '" cannot hold ' + JSON.stringify(v) : 'there is no field "' + name + '"') + ', so it was left out.');
     else out[name] = clean;
@@ -184,6 +220,8 @@ export async function propose(col, recs, by) {
       values = Object.fromEntries(Object.entries(values).filter(function (e) { return JSON.stringify(e[1]) !== JSON.stringify(shown[e[0]]); }));
     }
     if (!Object.keys(values).length) return;
+    // One language or one value of an object is proposed on what is there, and a new line gets its id now.
+    values = given(col.fields, target && !isProposal(target) ? target : null, values);
     // An id the AI made up names nothing here, and used again later it would name another record.
     const id = newId();
     made[id] = Object.assign(values, { id: id, origin: Object.assign({}, from, { proposed: true }, target && !isProposal(target) ? { of: String(target.id) } : {}) });
@@ -249,8 +287,12 @@ export function changesOf(col, rec) {
   const p = proposalOf(col, rec);
   const target = p.origin.of && col.get(p.origin.of);
   if (!target) return [];
-  return Object.keys(col.fields).filter(function (n) { return n in p; }).map(function (n) {
-    return { field: n, label: col.fields[n].label, before: col.text(target, n), after: col.text(p, n) };
+  return Object.keys(col.fields).filter(function (n) { return n in p; }).flatMap(function (n) {
+    const f = col.fields[n];
+    if (!f.languages) return [{ field: n, label: f.label, before: col.text(target, n), after: col.text(p, n) }];
+    const was = langObject(f, target[n]);
+    const now = langObject(f, p[n]);
+    return f.languages.map(function (/** @type {string} */ l) { return { field: n, label: f.label + ' (' + l + ')', before: was[l] || '', after: now[l] || '' }; });
   }).filter(function (c) { return c.before !== c.after; });
 }
 

@@ -10,9 +10,12 @@
  *   A field the app's own code sets (`readonly`) and a picture are never asked. What must be filled in is
  *   said in the description and checked by the model when the record is saved, because a change of one
  *   field gives only that field.
+ *   A tool the kind binds to an action of the app's own extension is published as the block states it.
  * @structure toolsFromModel(filename, block, model) · LIST_DEFAULT · LIST_MAX · PROPOSE_MAX
  * @usage const tools = toolsFromModel('deals.html', modelBlock(html)!, parsed.model);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The field types with parts (lines, objects, texts in several languages, several choices) and
+ *     the times; the workspace a new record of a place with many goes to; tools bound to the app's own extension.
  *   v1.1.0 — 2026-12-25 — A choice whose values the app gives while it runs takes any text.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -26,6 +29,8 @@ const MAX_BINDING = 200;
 export const LIST_DEFAULT = 50;
 export const LIST_MAX = 200;
 export const PROPOSE_MAX = 50;
+/** The most lines one field takes in a call. */
+const LINES_MAX = 500;
 
 type Json = Record<string, unknown>;
 
@@ -35,9 +40,10 @@ const rawOf = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArra
 
 /** `out = Lent, back = Returned`: the words of a choice's values, which the checked model leaves out. */
 function optionWords(field: ModelField, raw: Json): string {
+  const listed = Array.isArray(raw.options) ? raw.options.map(rawOf) : [];
   const options = rawOf(raw.options);
   return (field.options ?? []).map((v) => {
-    const o = options[v];
+    const o = listed.find((x) => String(x.value) === v) ?? options[v];
     const label = words((o && typeof o === 'object' && 'label' in o ? (o as { label: ModelText }).label : o) as ModelText | undefined);
     return label && label !== v ? `${v} = ${label}` : v;
   }).join(', ');
@@ -49,13 +55,56 @@ function whenWords(when: ModelField['when']): string {
   return parts.length ? `Only when ${parts.join(' and ')}.` : '';
 }
 
+/** The fields inside a `lines` or an `object` field, as the schema of one object. */
+function innerSchema(field: ModelField, raw: Json, kinds: Record<string, ModelKind>, more: Record<string, Json>): Json {
+  const fields = rawOf(raw.fields);
+  return {
+    type: 'object', additionalProperties: false,
+    properties: { ...more, ...Object.fromEntries(Object.entries(field.fields ?? {}).filter(([, f]) => !f.readonly).map(([n, f]) => [n, fieldSchema(f, rawOf(fields[n]), kinds)])) },
+  };
+}
+
+/** The value of a field whose type holds more than one plain value, or a time; null for every other type. */
+function partsSchema(field: ModelField, raw: Json, kinds: Record<string, ModelKind>): { schema: Json; says: string } | null {
+  if (field.languages) {
+    return {
+      schema: { type: 'object', additionalProperties: false, properties: Object.fromEntries(field.languages.map((l) => [l, { type: ['string', 'null'] }])) },
+      says: `One text per language: ${field.languages.join(', ')}. Give only the languages you change; the others stay.${field.type === 'markdown' ? ' Markdown.' : ''}`,
+    };
+  }
+  if (field.type === 'choice' && (field.many || field.numbers)) {
+    const one: Json = field.options ? { type: field.numbers ? 'number' : 'string', enum: field.numbers ? field.options.map(Number) : field.options } : { type: field.numbers ? 'number' : 'string' };
+    return { schema: field.many ? { type: 'array', items: one, uniqueItems: true, maxItems: 200 } : one, says: `${field.many ? 'A list of these: ' : ''}${field.options ? optionWords(field, raw) : 'the values the app\'s own settings hold; read a record to see them'}.` };
+  }
+  switch (field.type) {
+    case 'time': return { schema: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, says: 'A time of day, HH:MM.' };
+    case 'month': return { schema: { type: 'string', maxLength: 7 }, says: 'A month, YYYY-MM, or "today" for this one.' };
+    case 'monthday': return { schema: { type: 'integer', minimum: 1, maximum: 31 }, says: 'A day of the month.' };
+    case 'zone': return { schema: { type: 'string', maxLength: 64 }, says: 'A time zone such as Europe/Helsinki.' };
+    case 'localtime': return {
+      schema: { type: 'string', maxLength: 16 },
+      says: `The local day and time, YYYY-MM-DDTHH:MM${field.zone ? `, in the zone of ${field.zone}` : ''}${field.allDay ? `; the day alone, YYYY-MM-DD, when ${field.allDay} is true` : ''}${field.dayAfter ? ', and then the day AFTER the last day' : ''}.`,
+    };
+    case 'object': return { schema: innerSchema(field, raw, kinds, {}), says: 'Give only the values you change; the others stay.' };
+    case 'lines': return {
+      schema: { type: 'array', maxItems: LINES_MAX, items: innerSchema(field, raw, kinds, field.ids === false ? {} : { id: { type: 'string', maxLength: 200, description: 'The id of a line that is there; leave it out for a new one.' } }) },
+      says: 'The whole list as it is to be: a line you leave out is removed.',
+    };
+    default: return null;
+  }
+}
+
 /** One field as JSON Schema; `null` empties a field that may be empty. */
 function fieldSchema(field: ModelField, raw: Json, kinds: Record<string, ModelKind>): Json {
   const label = words(field.label);
   const said = [label];
   const unit = words(raw.unit as ModelText | undefined);
   let schema: Json;
-  switch (field.type) {
+  const parts = partsSchema(field, raw, kinds);
+  if (parts) {
+    schema = parts.schema;
+    said.push(parts.says);
+  } else switch (field.type) {
     case 'number': case 'money':
       schema = { type: 'number' };
       if (typeof raw.min === 'number') schema.minimum = raw.min;
@@ -122,8 +171,17 @@ const WORKSPACE_INPUT: Json = {
   additionalProperties: false,
 };
 
+/** For a kind in a place of its own: the place is looked for in the organism of the app's main workspace. */
+const MAIN_INPUT: Json = { ...WORKSPACE_INPUT, description: 'The app\'s main workspace, in whose organism the workspace of these records is looked for. Leave it out for the one the person chose in the app.' };
+
+/** Which workspace a new record goes to, for a kind that lives in several at once. */
+const INTO: Json = { type: 'string', maxLength: 200, description: 'The id of the workspace a new record goes to, as `workspace` of the records names it. Needed when there are several.' };
+
+/** Whether the kind's records are in every workspace of a place. */
+export const inMany = (kind: ModelKind, model: AppModel): boolean => !!kind.place && !!model.places?.[kind.place]?.many;
+
 const input = (kind: ModelKind, properties: Record<string, unknown>, required: string[] = []): Json => ({
-  type: 'object', properties: { ...properties, ...(kind.store === 'team' ? { workspace: WORKSPACE_INPUT } : {}) },
+  type: 'object', properties: { ...properties, ...(kind.store === 'team' ? { workspace: kind.place ? MAIN_INPUT : WORKSPACE_INPUT } : {}) },
   ...(required.length ? { required } : {}), additionalProperties: false,
 });
 
@@ -148,6 +206,8 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
   const steps = stepsOf(kind, raw);
   const stepped = [...new Set(steps.map((s) => s.field))];
   const id = { type: 'string', maxLength: 200, description: 'The id of the record.' };
+  const many = inMany(kind, model);
+  const into = many ? { into: INTO } : {};
 
   switch (verb) {
     case 'list': {
@@ -156,6 +216,7 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
         description: `Read the records. ${about} Answers how many match, and the first ${LIST_DEFAULT} of them unless you say \`limit\`. Long texts are cut in a list; read one record whole with \`id\`.`,
         inputSchema: input(kind, {
           id: { ...id, description: 'Read this one record, whole.' },
+          ...(many ? { in_workspace: { type: 'string', maxLength: 200, description: 'Only the records of this workspace: its id, as `workspace` of the records names it.' } } : {}),
           q: { type: 'string', maxLength: 200, description: 'Words that the record holds in any of its fields.' },
           where: {
             type: 'object',
@@ -184,7 +245,7 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
     case 'save': return {
       description: `Add a record, or change one that is there. ${about} With \`id\`, only the fields you give are changed; null empties a field.${find}${mustFill}`
         + `${stepped.length && has('move') ? ` ${stepped.join(' and ')} of a record that is there is changed with ${name}_move.` : ''}`,
-      inputSchema: input(kind, { id: { ...id, description: 'The id of the record to change. Leave it out to add a new one.' }, ...fields }),
+      inputSchema: input(kind, { id: { ...id, description: 'The id of the record to change. Leave it out to add a new one.' }, ...into, ...fields }),
       outputSchema: { type: 'object', properties: { record: RECORD, added: { type: 'boolean' } } },
     };
     case 'move': {
@@ -212,7 +273,7 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
     case 'propose': return {
       description: `Propose records or changes for a person to accept in the app. ${about} Nothing you propose is in any list or sum before a person accepts it, so use this when you read, extract or guess. With \`id\`, the record proposes a change of that one.${find}`,
       inputSchema: input(kind, {
-        records: { type: 'array', minItems: 1, maxItems: PROPOSE_MAX, items: { type: 'object', properties: { id: { ...id, description: 'The record to change; left out, a new one is proposed.' }, ...fields }, additionalProperties: false } },
+        records: { type: 'array', minItems: 1, maxItems: PROPOSE_MAX, items: { type: 'object', properties: { id: { ...id, description: 'The record to change; left out, a new one is proposed.' }, ...into, ...fields }, additionalProperties: false } },
         source: { type: 'string', maxLength: 500, description: 'What you took them from, such as a file\'s name or a web address. The person sees it.' },
       }, ['records']),
       outputSchema: { type: 'object', properties: { proposed: { type: 'integer' }, records: { type: 'array', items: RECORD } } },
@@ -223,7 +284,13 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
 /** Every tool the model offers, in the order of the kinds. A file name too long to be bound gives none. */
 export function toolsFromModel(filename: string, block: Json, model: AppModel): AppTool[] {
   const kinds = rawOf(block.kinds);
-  return Object.entries(model.kinds).flatMap(([name, kind]) => MODEL_TOOLS.filter((v) => kind.tools?.includes(v)).map((verb): AppTool => ({
-    name: `${name}_${verb}`, ...toolOf(name, kind, rawOf(kinds[name]), verb, model), action_id: bindingOf(filename, name, verb),
-  }))).filter((t) => t.action_id!.length <= MAX_BINDING);
+  return Object.entries(model.kinds).flatMap(([name, kind]): AppTool[] => [
+    ...MODEL_TOOLS.filter((v) => kind.tools?.includes(v)).map((verb): AppTool => ({
+      name: `${name}_${verb}`, ...toolOf(name, kind, rawOf(kinds[name]), verb, model), action_id: bindingOf(filename, name, verb),
+    })),
+    // The app's own extension answers these; the mark lets the next publish take them away again.
+    ...(kind.actions ?? []).map((t): AppTool => ({
+      name: `${name}_${t.name}`, description: t.description, inputSchema: t.input ?? { type: 'object', properties: {} }, ...(t.output ? { outputSchema: t.output } : {}), action_id: t.action, fromModel: true,
+    })),
+  ]).filter((t) => t.action_id!.length <= MAX_BINDING);
 }

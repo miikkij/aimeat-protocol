@@ -14,26 +14,34 @@
  *     positions: a list of two thousand positions held the caller for minutes (security review portion 57).
  *   2026-12-25 — occurrences() takes `maxMs` and `now`: a caller can give the expansion a time limit. Without
  *     `maxMs` nothing changes (security review portion 57, decisions).
+ *   v1.1.0 - 2026-12-26 - A repeat that began long ago starts near the asked range (near.js), with the same dates as
+ *     before. A repeat keeps its last day when UNTIL is a day alone, or a moment for a series of whole days. An
+ *     authored time that a clock change skips is moved past the gap instead of refusing the whole call, and a whole
+ *     day whose midnight is skipped starts at the first moment of the day. normalize() still refuses a skipped time.
  */
 import * as rruleModule from 'rrule';
 // The package is an ES module to the bundler and CommonJS to Node, which finds no named export in
 // it: the class is on the namespace in one and on its default in the other. Read from either, so
 // the node itself can import this file (services/calendar-feed.ts) as core.js says it can.
 const RRule = rruleModule.RRule ?? /** @type {any} */ (rruleModule).default.RRule;
-import { local, zoned, fromInstant, iso, wallMs, wallString, rangeMs } from './time.js';
+import { local, settle, wallAt, fromInstant, iso, wallMs, wallString, rangeMs } from './time.js';
+import { nearStart, untilTest, gapTest } from './near.js';
 
 /** @typedef {{id:string,title?:string,start:string,end:string,timeZone?:string,allDay?:boolean,rrule?:string,rdates?:string[],exdates?:string[],overrides?:Record<string,any>,description?:string,location?:string,transparent?:boolean,cancelled?:boolean}} CalendarEvent */
 
 /** @param {CalendarEvent} source */
 export function normalize(source) { return checked(source, () => {}); }
 
-/** normalize(), with the caller's time check called for each date of the event's lists. */
-function checked(source, inTime) {
+/**
+ * normalize(), with the caller's time check called for each date of the event's lists. `exact` refuses an authored
+ * time that the zone skips; the expansion takes it and moves it past the gap. A whole day always has a first moment.
+ */
+function checked(source, inTime, exact = true) {
   if (!source || !source.id || typeof source.id !== 'string') throw new TypeError('Event id is required');
   const e = {...source, timeZone:source.timeZone || 'UTC',allDay:!!source.allDay};
   e.start = local(e.start,e.allDay); e.end = local(e.end,e.allDay);
   if (wallMs(e.end) < wallMs(e.start) || (e.allDay && e.end===e.start)) throw new RangeError('Event end must follow start (all-day end is exclusive)');
-  zoned(e.start,e.timeZone); zoned(e.end,e.timeZone);
+  for (const at of [e.start, e.end]) if (settle(at,e.timeZone).moved && exact && !e.allDay) throw new RangeError('Local time does not exist in ' + e.timeZone + ': ' + at);
   for (const v of [...(e.rdates || []),...(e.exdates || []),...Object.keys(e.overrides || {})]) { inTime(); local(v,e.allDay); }
   return e;
 }
@@ -170,7 +178,7 @@ export function occurrences(events, options) {
   const engine = { used: 0, max: maxIterations * ENGINE_FACTOR * 2 };
   for (const source of events) {
     inTime();
-    const e = checked(source, inTime);
+    const e = checked(source, inTime, false);
     if (ids.has(e.id)) throw new RangeError('Duplicate event id: ' + e.id);
     ids.add(e.id);
     if (e.cancelled) continue;
@@ -186,11 +194,14 @@ export function occurrences(events, options) {
       if (!patch && (excluded.has(start) || overrides.has(start))) return;
       if (patch?.cancelled) return;
       // A changed occurrence is checked for its own fields; the master was normalised once above.
-      const data = patch ? normalize({...e,...patch,rrule:undefined,rdates:undefined,exdates:undefined,overrides:undefined,start:patch.start || start,end:patch.end || wallString(wallMs(patch.start || start)+duration,e.allDay)}) : e;
-      const localStart = patch ? data.start : start;
-      const localEnd = patch ? data.end : wallString(wallMs(start)+duration,e.allDay);
-      const startMs = zoned(localStart,data.timeZone).epochMilliseconds;
-      const endMs = zoned(localEnd,data.timeZone).epochMilliseconds;
+      const data = patch ? checked({...e,...patch,rrule:undefined,rdates:undefined,exdates:undefined,overrides:undefined,start:patch.start || start,end:patch.end || wallString(wallMs(patch.start || start)+duration,e.allDay)}, () => {}, false) : e;
+      let localStart = patch ? data.start : start;
+      let localEnd = patch ? data.end : wallString(wallMs(start)+duration,e.allDay);
+      const first = settle(localStart,data.timeZone), last = settle(localEnd,data.timeZone);
+      const startMs = first.ms;
+      // A start moved past the gap keeps its length; an end inside the gap is moved past it by itself.
+      const endMs = first.moved && !data.allDay ? startMs + wallMs(localEnd) - wallMs(localStart) : last.ms;
+      if (!data.allDay && (first.moved || last.moved)) { localStart = wallAt(startMs,data.timeZone); localEnd = wallAt(endMs,data.timeZone); }
       if (endMs < startMs) throw new RangeError('Occurrence end must follow start');
       if (startMs >= bounds.to || (endMs===startMs ? startMs<bounds.from : endMs<=bounds.from)) return;
       if (output.length >= limit) throw new RangeError('Occurrence limit exceeded; request a smaller range');
@@ -201,15 +212,17 @@ export function occurrences(events, options) {
     if (!e.rrule) add(e.start);
     else {
       const opts = ruleOptions(e.rrule), count = opts.count;
-      const until = opts.until;
-      const utcUntil = /UNTIL=\d{8}T\d{6}Z/i.test(e.rrule);
+      const until = untilTest(e.rrule, opts.until, e);
       delete opts.count; delete opts.until; delete opts.tzid;
       const endWall = wallMs(fromInstant(options.to,e.timeZone));
-      const startWall = wallMs(e.start);
+      // Dates that end before `near` cannot reach the range: two days on top of the event's own length are more than
+      // any offset change. The walk starts there when the dates need no counting, and passes them cheaply when they do.
+      const near = wallMs(fromInstant(options.from,e.timeZone)) - duration - 2 * 864e5;
+      const skipped = e.allDay ? () => false : gapTest(e.timeZone);
       let validCount = 0;
       // Bound the engine itself as well as yielded instances (ENGINE BOUNDS above).
       // A sub-daily rule whose BY-time limits no step can satisfy has no occurrence at all.
-      const { never, lift: limits } = timeLimits(opts, startWall);
+      const { never, lift: limits } = timeLimits(opts, wallMs(e.start));
       if (!never) {
       for (const [k] of limits) delete opts[k];
       // 4. The engine builds the BYHOUR x BYMINUTE x BYSECOND product as one list before its first
@@ -217,7 +230,8 @@ export function occurrences(events, options) {
       // longer product is repeated or out-of-range values and is refused before it is built.
       const timeset = ['byhour','byminute','bysecond'].reduce((n, k) => n * Math.max(1, asList(opts[k]).length), 1);
       if (timeset > MAX_TIMESET) throw new RangeError('Recurrence iteration limit exceeded; shorten the series');
-      const rule = new RRule({...opts,dtstart:new Date(startWall),until:new Date(endWall)});
+      const { opts: ruleOpts, startWall } = count ? { opts, startWall: wallMs(e.start) } : nearStart(opts, wallMs(e.start), near);
+      const rule = new RRule({...ruleOpts,dtstart:new Date(startWall),until:new Date(endWall)});
       meterPeriods(rule, lastPeriod(opts.freq, rule.options.interval, startWall, endWall), engine, inTime);
       if (limited) checkEachDate(rule, inTime);
       try { rule.all(date => {
@@ -228,15 +242,13 @@ export function occurrences(events, options) {
         }
         if (++iterations > maxIterations) throw new RangeError('Recurrence iteration limit exceeded; shorten the series');
         if (date.getTime() > endWall || (count && validCount >= count)) return false;
-        const start = wallString(date.getTime(),e.allDay);
-        let ms;
-        try { ms = zoned(start,e.timeZone).epochMilliseconds; }
-        catch (error) {
-          // RFC 5545: a generated nonexistent local time is ignored and does not consume COUNT.
-          if (error instanceof RangeError && error.message.startsWith('Local time does not exist')) return true;
-          throw error;
-        }
-        if (until && (utcUntil ? ms : date.getTime()) > until.getTime()) return false;
+        const wall = date.getTime();
+        if (wall < near && wall < until.clear) { if (!skipped(wall)) validCount++; return true; }
+        const start = wallString(wall,e.allDay);
+        // RFC 5545: a generated nonexistent local time is ignored and does not consume COUNT.
+        const at = e.allDay ? null : settle(start,e.timeZone);
+        if (at?.moved) return true;
+        if (until.past(wall, () => at.ms)) return false;
         validCount++;
         add(start);
         return true;

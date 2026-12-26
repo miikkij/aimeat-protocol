@@ -26,6 +26,7 @@
  *   on <html> win over the kit's own :root values (aimeat-atelier.css). Inside an app frame the
  *   frame's own look still wins.
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A control that worked gets the keyboard's place back: a disabled one loses it.
  *   2026-12-25 — wearLook writes the look through dataset: the same attribute, and no call that can throw
  *     with the page's text (CodeQL js/xss-through-exception).
  *   v0.81.0 — 2026-12-25 — keepFocus: a part that draws itself again leaves the keyboard on the same item.
@@ -357,12 +358,16 @@ export function busy(node) {
   node.classList.add('ak-busy');
   node.setAttribute('aria-busy', 'true');
   const wasDisabled = /** @type {HTMLButtonElement} */ (node).disabled;
+  const hadFocus = document.activeElement === node;
   if ('disabled' in node) /** @type {HTMLButtonElement} */ (node).disabled = true;
   const release = function () {
     busyMap.delete(node);
     node.classList.remove('ak-busy');
     node.removeAttribute('aria-busy');
     if ('disabled' in node) /** @type {HTMLButtonElement} */ (node).disabled = !!wasDisabled;
+    // Only when nothing else took the focus meanwhile.
+    const at = document.activeElement;
+    if (hadFocus && !wasDisabled && node.isConnected && (!at || at === document.body)) /** @type {HTMLElement} */ (node).focus({ preventScroll: true });
   };
   busyMap.set(node, release);
   return release;

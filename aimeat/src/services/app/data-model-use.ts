@@ -19,6 +19,8 @@
  * @usage const use = modelUse(html, model);
  *        use.components[0]; // { component: 'records', line: 812, kind: 'loan', places: { title: ['thing'] } }
  * @version-history
+ *   v1.4.0 — 2026-12-26 — A list of fields may name a field inside another ('cash.date'), and the workspace of a
+ *     record is a name every kind with a place has.
  *   v1.3.1 — 2026-12-25 — A constant this reading cannot follow is not counted to a kind another variable
  *     of the same name stands for.
  *   v1.3.0 — 2026-12-25 — `origin` and `bulk` are switches of a component and name no field.
@@ -31,7 +33,7 @@
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { scriptElements } from '../../utils/html-blocks.js';
-import type { AppModel, ModelKind } from './data-model.js';
+import type { AppModel, ModelField, ModelKind } from './data-model.js';
 
 export interface ComponentUse {
     component: string;
@@ -312,7 +314,12 @@ export function modelUse(html: string, model: AppModel): ModelUse {
     }
     // A form a list opens asks what `model.<kind>.form([…])` says, where the page says it.
     const asked = new Map(components.filter((c) => c.component === 'form' && c.stated).map((c) => [c.kind, c.places.fields ?? []]));
-    for (const c of components) { if (c.component === 'editRecord' && asked.has(c.kind)) c.places = { '*': asked.get(c.kind)! }; delete c.stated; }
+    for (const c of components) {
+        if (c.component === 'editRecord' && asked.has(c.kind)) c.places = { '*': asked.get(c.kind)! };
+        // A kind that lives in a place says on each record which workspace it is in, and declares no field for it.
+        if (model.kinds[c.kind]!.place) c.unknown = c.unknown.filter((u) => u.field !== 'workspace');
+        delete c.stated;
+    }
     return { components, readsOf: (field) => readsOf(rest, field, lineOf) };
 }
 
@@ -415,22 +422,30 @@ function openedBy(code: string, opts: { name: string; from: number; to: number }
     ];
 }
 
+/** The field of the kind a name begins with: 'cash.date' is in "cash". Null when the kind, or the object, has no such field. */
+function rootOf(known: Record<string, ModelField>, name: string): string | null {
+    const [root, ...inner] = name.split('.');
+    let f = Object.hasOwn(known, root!) ? known[root!] : undefined;
+    for (const step of inner) f = f?.type === 'object' && f.fields && Object.hasOwn(f.fields, step) ? f.fields[step] : undefined;
+    return f ? root! : null;
+}
+
 /**
  * What a list of a form's fields names: a bare name is a field of the kind, an object names one with
  * `name`, the second date of a choice of days with `to` and the fields it depends on with `when`; a
  * function in it reads the kind's fields too. An object whose `name` the kind does not
  * have may be a control of the app's own, so only its `to` can be wrong.
  */
-function listed(code: string, bare: string, closeOf: Map<number, number>, open: number, close: number, known: Record<string, unknown>, place = 'fields'): Pick<ComponentUse, 'places' | 'unknown'> {
+function listed(code: string, bare: string, closeOf: Map<number, number>, open: number, close: number, known: Record<string, ModelField>, place = 'fields'): Pick<ComponentUse, 'places' | 'unknown'> {
     const names = new Set<string>();
     const unknown: { place: string; field: string }[] = [];
     for (const [a, b] of partsAt(bare, closeOf, open, close)) {
         const part = code.slice(a, b);
         const own = /^\s{0,400}\{/.test(bare.slice(a, Math.min(b, a + 410)));
-        const said = (word: string) => new RegExp(`(?<![\\w$])${word}\\s{0,8}:\\s{0,8}(['"])([\\w$]{1,60})\\1`).exec(part)?.[2];
-        const name = own ? said('name') ?? said('field') : /^\s{0,400}(['"])([\w$]{1,60})\1\s{0,40}$/.exec(part)?.[2];
+        const said = (word: string) => new RegExp(`(?<![\\w$])${word}\\s{0,8}:\\s{0,8}(['"])([\\w$.]{1,120})\\1`).exec(part)?.[2];
+        const name = own ? said('name') ?? said('field') : /^\s{0,400}(['"])([\w$.]{1,120})\1\s{0,40}$/.exec(part)?.[2];
         const to = own ? said('to') : undefined;
-        for (const n of [name, to]) if (n && Object.hasOwn(known, n)) names.add(n);
+        for (const n of [name, to]) { const root = n ? rootOf(known, n) : null; if (root) names.add(root); }
         if (own) {
             for (const m of bare.slice(a, b).matchAll(/\.([\w$]{1,60})(?![\w$(])/g)) if (Object.hasOwn(known, m[1]!)) names.add(m[1]!);
             const when = /(?<![\w$])when\s{0,8}:\s{0,40}\{/.exec(bare.slice(a, b));
@@ -440,7 +455,7 @@ function listed(code: string, bare: string, closeOf: Map<number, number>, open: 
             if (end !== undefined) for (const o of optionsAt(bare, closeOf, at, end)) if (Object.hasOwn(known, o.name)) names.add(o.name);
         }
         const wrong = own ? to ?? said('field') : name;
-        if (wrong && wrong !== 'id' && !Object.hasOwn(known, wrong)) unknown.push({ place, field: wrong });
+        if (wrong && wrong !== 'id' && !rootOf(known, wrong)) unknown.push({ place, field: wrong });
     }
     return { places: names.size ? { [place]: [...names] } : {}, unknown };
 }
