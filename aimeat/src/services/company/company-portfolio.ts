@@ -20,6 +20,7 @@
  *   readCompanyPortfolioPage · deleteCompanyPortfolio
  * @usage await publishCompanyPortfolio(config, storage, ownerGhii, companyId, html);
  * @version-history
+ *   2026-12-26 — The page takes room of the account's file quota (security review portion 79).
  *   2026-12-16 — Publishing and removing the page write only the front page (storage patchCompany), not
  *     the whole record read before (portion 17).
  *   v1.3.1 — 2026-11-22 — The "looks like HTML" check finds a tag start and a later `>` in linear time;
@@ -36,8 +37,11 @@
  *   v1.0.0 — 2026-08-08 — A company's own front page as raw HTML.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
+import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../storage/interface.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
+import { staysInDatabase } from '../app-space/file-write.js';
+import { checkStorageQuota } from '../quota.js';
+import { fileRoom, writeInRoom } from '../quota/room.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import { CompanyError, requireOwnCompany } from './company-service.js';
 
@@ -88,6 +92,13 @@ export async function publishCompanyPortfolio(
   }
 
   const key = companyPortfolioKey(company.id);
+  // The page is one of the account's files, so it takes room of the account's file quota as they do
+  // (stored-files/write.ts); a page that replaces an earlier one counts the difference.
+  const fits = (others = 0) => checkStorageQuota(config, storage, ownerGhii, data.length, undefined, 'text/html', others, key);
+  const measuredAt = performance.now();
+  const quota = await fits();
+  const full = (reason: string | undefined) => new CompanyError('QUOTA_EXCEEDED', 413, reason ?? 'The account\'s file storage is full.');
+  if (!quota.allowed) throw full(quota.reason);
   // The record is held until the page has landed: a public page makes it resolvable by anyone.
   const held: AiProvenanceRecordRow[] = [];
   const aiProvenanceId = writer ? await provenanceForWrite(storage, {
@@ -96,9 +107,8 @@ export async function publishCompanyPortfolio(
     labelPolicy: config.aiLabelPublic, nodeId: config.nodeId, baseUrl: config.baseUrl,
     enabled: config.aiProvenance, held,
   }) : undefined;
-  await storage.deleteStorageFile(ownerGhii, key);
   const now = new Date().toISOString();
-  await storage.createStorageFile({
+  const page: StorageFileRecord = {
     key,
     ownerGaii: ownerGhii,
     visibility: 'owner',
@@ -107,7 +117,14 @@ export async function publishCompanyPortfolio(
     data,
     createdAt: now,
     ...(aiProvenanceId ? { aiProvenanceId } : {}),
-  });
+  };
+  const deps = { storage, config };
+  const room = fileRoom(deps, ownerGhii, quota.addedBytes ?? 0, fits, { bytes: quota.currentBytes, at: measuredAt });
+  const landed = await writeInRoom(deps, room, async () => {
+    await storage.deleteStorageFile(ownerGhii, key);
+    return storage.createStorageFile(page);
+  }, () => staysInDatabase(storage, page));
+  if (!landed.ok) throw full(landed.reason);
   await storeHeldProvenance(storage, held);
 
   let updated = company;

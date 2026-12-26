@@ -13,9 +13,10 @@
  *   SHAPE. Each record is given as the store holds it, because the export is for the person and for
  *   a program that takes their data elsewhere, and a renamed copy would drop whatever a later field
  *   adds. A message thread is the thread's summary with its messages; a task carries its events; a
- *   company carries its sending identity.
+ *   company carries its sending identity, its register checks, its signatories and its e-invoice account.
  *
- *   WHAT STAYS OUT. A company's mail password (only whether one is set, as every read shows it). A
+ *   WHAT STAYS OUT. A company's mail password (only whether one is set, as every read shows it) and the
+ *   key of its e-invoice account. A
  *   message attachment's bytes, like a stored file's: the attachment is named with its size and
  *   storage key, and the bytes are downloaded from their own endpoint.
  *
@@ -25,6 +26,8 @@
  * @usage
  *   const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis], name) : null;
  * @version-history
+ *   2026-12-26 — A company has its register checks, signatories and e-invoice account id (security review
+ *     portion 79).
  *   2026-12-25 — ai_decisions holds every decision: the read asked 500 a page of a store that answers
  *     200 and stopped after the first page, and its time cursor skipped rows of one millisecond
  *     (security review portion 61a, F-3ab503a057).
@@ -77,13 +80,18 @@ async function messageThreads(storage: Storage, ghii: string) {
   return out;
 }
 
-/** Companies, each with its sending identity without the password. */
+/** Companies, each with its sending identity without the password, its register checks and signatories, and its e-invoice account without the key. */
 async function companies(storage: Storage, ghii: string) {
   const rows = await paged((limit, offset) => storage.listCompanies({ ownerGhii: ghii, limit, offset }));
   const out = [];
   for (const company of rows) {
-    const smtp = await storage.getCompanySmtp(company.id);
-    out.push({ ...company, smtp: smtp ? toPublicSmtp(smtp) : null });
+    const [smtp, checked, einvoice] = await Promise.all([
+      storage.getCompanySmtp(company.id), storage.getCompanyVerification(company.id), storage.getCompanyEinvoiceAccount(company.id),
+    ]);
+    out.push({
+      ...company, smtp: smtp ? toPublicSmtp(smtp) : null,
+      verification: checked?.verification ?? null, signatories: checked?.signatories ?? null, einvoice_account_id: einvoice?.accountId ?? null,
+    });
   }
   return out;
 }

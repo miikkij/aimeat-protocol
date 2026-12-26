@@ -16,6 +16,7 @@
  * @structure companyCliTools[] — the handler table, spread by index.ts
  * @usage import { companyCliTools } from './tool-call-defs-companies.js';
  * @version-history
+ *   2026-12-26 — aimeat_company_update sends only the fields the caller sent (security review portion 79, C7).
  *   2026-12-24 — aimeat_company_update forwards the actions signatories_show and signatories_hide to
  *     PUT /v1/companies/:id/signatories/visibility.
  *   2026-12-23 — aimeat_company_create and aimeat_company_update forward vat_status.
@@ -36,19 +37,16 @@
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { inputError, query, requiredString, optionalString, optionalNumber, optionalBoolean, withProvenanceFields } from './tool-call-helpers.js';
 
-/** Wire name → the record field the GET returns, for the merge in aimeat_company_update. */
-const RECORD_FIELD: Record<string, string> = {
-    description: 'description', organism_id: 'organismId',
-    business_id: 'businessId', vat_id: 'vatId', vat_status: 'vatStatus',
-    street_address: 'streetAddress', postal_code: 'postalCode', city: 'city', country: 'country',
-    email: 'email', phone: 'phone', iban: 'iban', bic: 'bic',
-    einvoice_address: 'einvoiceAddress', einvoice_operator: 'einvoiceOperator', peppol_id: 'peppolId',
-};
+/** The company details a create or an update takes, by their names on the wire. */
+const DETAIL_FIELDS = [
+    'description', 'organism_id', 'business_id', 'vat_id', 'vat_status', 'street_address', 'postal_code', 'city', 'country',
+    'email', 'phone', 'iban', 'bic', 'einvoice_address', 'einvoice_operator', 'peppol_id',
+] as const;
 
 /** Only the keys the caller actually sent, so nothing unmentioned is carried as an empty string. */
 function sentFields(input: JsonObject): JsonObject {
     const out: JsonObject = {};
-    for (const wire of Object.keys(RECORD_FIELD)) {
+    for (const wire of DETAIL_FIELDS) {
         const v = input[wire];
         if (v !== undefined) out[wire] = v;
     }
@@ -95,11 +93,9 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
         },
     },
     {
-        // → GET then PUT /v1/companies/:id. PUT replaces, so the current record is read and the
-        //   sent fields are merged onto it: an update that gathers details over several turns must
-        //   not blank what an earlier turn set. The node MCP tool does the same merge; sending only
-        //   the mentioned fields here would make the interfaces disagree in the dangerous direction
-        //   (a one-field correction removing an IBAN).
+        // → GET then PUT /v1/companies/:id with the fields the caller sent and nothing else, as the node
+        //   MCP tool does: the node keeps a field it is not sent. The record read first is the answer of a
+        //   call that carries only the public side; sent back, it undid a change stored in between.
         name: 'aimeat_company_update',
         handler: async ({ client }, input) => {
             const id = encodeURIComponent(requiredString(input, 'company_id'));
@@ -128,7 +124,6 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             }
             const current = await client.get(`/v1/companies/${id}`);
             if (current.ok === false) return current;
-            const company = ((current.data as { company?: Record<string, unknown> })?.company) ?? {};
             // The company's public side: PUT /v1/companies/:id/public and
             // POST /v1/companies/:id/bookings/:bookingId/decision, as the node MCP tool calls the same services.
             const publicSide: JsonObject = {};
@@ -155,16 +150,8 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
                 if (done && done.ok === false) return done;
                 return { ...current, data: { ...(current.data as object), updated_fields: [], ...publicSide, ...(done ? { action_result: { action: input.action, ...(done.data as object) } } : {}) } };
             }
-            let body: JsonObject = { name: input.name ?? company.name };
-            for (const [wireName, recordName] of Object.entries(RECORD_FIELD)) {
-                // The description travels only when the caller wrote one: a description sent is a
-                // new one, and the route records its provenance (the node keeps a field it is not sent).
-                if (wireName === 'description') continue;
-                const v = company[recordName];
-                if (v !== undefined && v !== null) body[wireName] = v;
-            }
             const patch = sentFields(input);
-            Object.assign(body, patch);
+            let body: JsonObject = { ...(input.name !== undefined ? { name: input.name } : {}), ...patch };
             if ('description' in patch) body = withProvenanceFields(body, input);
             const resp = await client.put(`/v1/companies/${id}`, body);
             if (resp.ok === false) return resp;

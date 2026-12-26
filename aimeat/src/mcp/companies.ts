@@ -14,6 +14,8 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-26 — The owner's pages are told after each write, and of the front page and the company page
+ *     too: the change went out before the write, so a page read the old record (security review portion 79).
  *   2026-12-24 — booking_decision names its principal, whose account's mail limit its mail takes a turn of (item 37.5).
  *   2026-12-24 — The onboarding reminder answers recently_reminded and not_sent: one reminder a person and
  *     company in seven days (security review portion 52, F-ff371686bb).
@@ -121,6 +123,12 @@ export function registerCompanyTools(
         return owner.includes('@') ? owner : `${owner}@${config.nodeId}`;
     };
 
+    /**
+     * Tell the owner's open pages, after the write, as routes/companies.ts does: the companies tab reads
+     * the list again when a change carries this domain (companies-tab.js).
+     */
+    const tellPages = (): void => emitChange('companies', ownerGhii());
+
     const wire = (c: CompanyRecord): Record<string, unknown> => ({
         ...c, address: companyAddress(config, c), co_origin_enabled: config.coOriginEnabled,
         front_page_access: pageAccessOf(c.frontPageAccess),
@@ -189,13 +197,10 @@ export function registerCompanyTools(
         },
         async ({ name, slug, ai_provenance, ai_provenance_id, ...identity }) => {
             try {
-                // routes/companies.ts emits on every mutation, and the companies tab re-fetches
-                // only when the change carries this domain (companies-tab.js). Without it a company
-                // an agent registered was invisible on the owner's screen until a reload.
-                emitChange('companies');
                 const company = await createCompany(storage, ownerGhii(), {
                     name, slug, ...toRecordFields(identity as IdentityInput),
                 } as never, provenanceOf(ai_provenance, ai_provenance_id));
+                tellPages();
                 // What the reserved address shows now and the step that puts a page there.
                 return ok({
                     company: wire(company), ...companyAddressNextStep(config, company),
@@ -221,14 +226,17 @@ export function registerCompanyTools(
             }
             try {
                 // A register check, a signatory proposal or a statement, alone or after the fields below (company-verification.ts).
-                const act = async () => (action ? { action_result: await runCompanyAction({ storage, config }, caller(), company_id, { action, storage_key, include_signatories }) } : {});
+                const act = async () => {
+                    if (!action) return {};
+                    const action_result = await runCompanyAction({ storage, config }, caller(), company_id, { action, storage_key, include_signatories });
+                    tellPages();
+                    return { action_result };
+                };
                 const hasPublicSide = public_facts !== undefined || booking !== undefined || public_answers !== undefined || booking_decision !== undefined;
                 if (action && !hasPublicSide && name === undefined && Object.keys(toRecordFields(identity as IdentityInput)).length === 0) {
-                    emitChange('companies');
                     return ok({ company: wire(await requireOwnCompany(storage, ownerGhii(), company_id)), updated_fields: [], ...(await act()) });
                 }
-                // Merge onto the CURRENT record so unmentioned fields keep their value: an update
-                // that gathers details over several turns must not blank what an earlier turn set.
+                // The company the public side below belongs to, and the answer of a call that carries only that.
                 const current = await requireOwnCompany(storage, ownerGhii(), company_id);
                 const patch = toRecordFields(identity as IdentityInput);
                 // The company's public side (services/company-public/): the same functions as
@@ -242,6 +250,7 @@ export function registerCompanyTools(
                         ...(public_facts !== undefined ? { facts: public_facts } : {}), ...(booking !== undefined ? { booking } : {}),
                         ...(typeof public_answers === 'boolean' ? { answers: public_answers } : {}),
                     });
+                    tellPages();
                 }
                 if (booking_decision !== undefined) {
                     const d = booking_decision as { booking_id?: unknown; decision?: unknown; message?: unknown };
@@ -252,19 +261,19 @@ export function registerCompanyTools(
                     publicSide.booking_decision = await decideBooking({ storage, config }, current, d.booking_id, d.decision, typeof d.message === 'string' ? d.message : null,
                         { inPerson: caller().inPerson, principal: caller().principal });
                     emitChange('organisms');
+                    tellPages();
                 }
                 // A call that carries only the public side leaves the registry record as it is.
                 if (Object.keys(publicSide).length > 0 && name === undefined && Object.keys(patch).length === 0) {
-                    emitChange('companies');
                     return ok({ company: wire(current), updated_fields: [], ...publicSide, ...(await act()) });
                 }
-                emitChange('companies');
                 // Only what the caller sent: the service keeps a field it is not given. Sending back the
                 // record read above undid a change another write stored in between, and a description it
                 // IS given gets a new provenance record.
                 const company = await updateCompany(storage, ownerGhii(), company_id, {
                     ...(name !== undefined ? { name } : {}), ...patch,
                 } as never, provenanceOf(ai_provenance, ai_provenance_id));
+                tellPages();
                 const wroteDescription = 'description' in patch;
                 return ok({
                     company: wire(company), updated_fields: Object.keys(patch),
@@ -293,6 +302,7 @@ export function registerCompanyTools(
                 // Through the publish gate, as PUT /v1/companies/:id/front-page (services/company/company-publish-gate.ts).
                 const { company, asked } = await setCompanyFrontPageGated({ storage, config }, { caller: caller() },
                     ownerGhii(), company_id, kind ? { kind, target: target ?? '' } : null, access?.store);
+                tellPages();
                 return ok({ company: wire(company), ...publishAskedFields(asked) });
             } catch (e) { return fail(e); }
         },
@@ -312,6 +322,7 @@ export function registerCompanyTools(
                     ownerGhii(), company_id, html,
                     { principal: getAgentGaii(), pipeline: 'mcp.company_portfolio_publish' },
                 );
+                tellPages();
                 return ok({ company: wire(company), portfolio: status, ...publishAskedFields(asked) });
             } catch (e) { return fail(e); }
         },
