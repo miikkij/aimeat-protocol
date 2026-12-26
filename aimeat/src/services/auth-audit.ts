@@ -39,6 +39,8 @@
  *   configureAuthAudit(config);                       // once, at boot
  *   recordAuthFailure(ctx, { status: 401, code: 'AUTH_REQUIRED', reason: 'no credential' });
  * @version-history
+ *   2026-12-26 — Every field of a line has a longest length, and an Authorization scheme the node does not
+ *     know is written as `other` (security review portion 66, F-c28c89e920).
  *   2026-12-23 — A file that is no refusal log gets no line, is not renamed and is not read, and the
  *     status says why (security review portion 50, F-9ba4f4fe37).
  *   2026-12-23 — The path of a refused request is cut to PATH_MAX characters, as the user agent is
@@ -189,12 +191,17 @@ export function credentialDigest(raw: string | undefined | null): string {
   return createHash('sha256').update(raw).digest('hex').slice(0, 12);
 }
 
+/** The Authorization schemes a line names. Any other word before the space is written as `other`: it is text
+ *  the caller chose, of any length, and can be a secret somebody sent in the wrong place. */
+const KNOWN_SCHEMES = new Set(['bearer', 'basic', 'dpop', 'digest', 'negotiate', 'ntlm', 'oauth', 'token', 'apikey']);
+
 /** The credential as presented, without reading its value: only where it came from and its digest. */
 function credentialOf(ctx: AuthFailureContext): { kind: string; digest: string } {
   const header = ctx.authorization;
   if (typeof header === 'string' && header.length > 0) {
     const space = header.indexOf(' ');
-    const scheme = space > 0 ? header.slice(0, space).toLowerCase() : 'raw';
+    const word = space > 0 ? header.slice(0, space).toLowerCase() : 'raw';
+    const scheme = space <= 0 || KNOWN_SCHEMES.has(word) ? word : 'other';
     const value = space > 0 ? header.slice(space + 1) : header;
     // `pat-` and `eyJ` are the two shapes worth telling apart on sight: a personal access token
     // being retried is an operator's own thing gone stale, a JWT is a session or an agent.
@@ -277,6 +284,11 @@ function writeLine(path: string, line: string): void {
 
 /** The most characters of a path in the log; the longest path of this node's own routes is far shorter. */
 const PATH_MAX = 1000;
+/** The most characters of the other fields that come from the request or name a value of it. A host name
+ *  has at most 253 and a port; an IPv6 address with a zone is far under 100; the reasons are the node's sentences. */
+const HOST_MAX = 255;
+const IP_MAX = 100;
+const REASON_MAX = 1000;
 
 /**
  * Record one refusal. Fire and forget: this never throws and never changes the response.
@@ -293,14 +305,14 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
     const fields: RefusalLineFields = {
       status: record.status,
       code: record.code,
-      reason: record.reason,
+      reason: record.reason.slice(0, REASON_MAX),
       method: ctx.method,
       // The path only. A query string on a refused request is caller-controlled text, and copying
       // it into a file an operator later opens is how a log becomes an injection surface.
       path: ctx.path.slice(0, PATH_MAX),
       // Cut to the operator's precision before it is kept or sent anywhere (utils/ip-precision.ts).
-      ip: precisionFrom ? truncateIp(ctx.ip, { v4: precisionFrom.ipPrecisionV4, v6: precisionFrom.ipPrecisionV6 }) : ctx.ip,
-      host: ctx.host,
+      ip: (precisionFrom ? truncateIp(ctx.ip, { v4: precisionFrom.ipPrecisionV4, v6: precisionFrom.ipPrecisionV6 }) : ctx.ip).slice(0, IP_MAX),
+      host: ctx.host.slice(0, HOST_MAX),
       ua: ctx.userAgent.slice(0, 200),
       credential: cred.kind,
       credential_digest: cred.digest,

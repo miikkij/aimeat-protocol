@@ -5,6 +5,8 @@
  *   Covers the full signing lifecycle, party gating, bad signatures, immutability after
  *   completion, and public verifiability without auth.
  * @version-history
+ *   2026-12-26 — Test 8b reads the open deed as the public does: not verified, with who signed and who is
+ *     missing (security review portion 66, F-bf4924ce53).
  *   v1.1.0 — 2026-08-17 — E2E quality, attestations:162. Every attestation in the file had exactly two
  *     parties, so "the last party signed" and "a second signature arrived" were the same event and the
  *     completion rule was never told apart from counting to two. Test 8b runs a three-party deed: the
@@ -183,6 +185,12 @@ await test('8b. With three parties, the deed completes only when the third one s
   assert(second.body.data.attestation.signatures[C.ghii] === undefined,
     'the third party has not signed and must have no signature');
   assert(!second.body.data.attestation.completedAt, 'completedAt must not be set while a party is missing');
+  // The public reader of the open record: not verified, two signed, the third missing.
+  const openRead = await json(`/v1/attestations/${id}`);
+  assert(openRead.status === 200 && openRead.body.data.verified === false,
+    `an open deed is not verified: ${openRead.status} ${JSON.stringify(openRead.body.data?.verified)}`);
+  assert(JSON.stringify([openRead.body.data.signed, openRead.body.data.missing]) === JSON.stringify([[A.ghii, B.ghii], [C.ghii]]),
+    `who signed and who is missing: ${JSON.stringify([openRead.body.data.signed, openRead.body.data.missing])}`);
 
   const third = await sign(C);
   assert(third.status === 200, `C signs: ${third.status}`);

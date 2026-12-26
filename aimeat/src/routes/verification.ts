@@ -5,6 +5,8 @@
  * @description Routes for identity verification (EUDIW, FTN), W3C VC issuance,
  *   MyData consent receipts, and trusted issuer management.
  * @version-history
+ *   2026-12-26 — A check whose account is erased while it is saved answers 410 ACCOUNT_GONE and stores
+ *     nothing (security review portion 66, F-b4a1c094fe).
  *   2026-12-24 — A bank that states no level of assurance has the operator's setting for that provider
  *     (eudiw.ftn_provider_levels), and a level of its test service is refused with 400 IDENTITY_TEST_SERVICE
  *     unless the operator allows it (eudiw.ftn_test_provider; Jouni, 2026-12-24).
@@ -82,6 +84,7 @@ import {
   assuranceOfBank, finishPendingProof, identityHash, isTestAcr, keepPendingProof, levelOfProof, openedByThisAccount, writeIdentityProof,
   type IdentityProof,
 } from '../services/account/identity-proof.js';
+import { AccountGoneError } from '../services/account/late-write.js';
 import { roundBindingHeld, type RoundBindCookie } from '../services/oauth/round-secrets.js';
 import { browserCanBind, browserRoundBinding, endRoundBinding, roundCookiesOf } from '../middleware/oauth-round-cookie.js';
 import { validateBody } from '../models/schemas.js';
@@ -246,6 +249,7 @@ export function verificationRouter(
       res.json(success(config.nodeId, verifiedAnswer(ghii.ghii, proof)));
       emitChange('verification');
     } catch (err) {
+      if (err instanceof AccountGoneError) throw err;   // 410 ACCOUNT_GONE, by the global error handler.
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
     }
   });
@@ -476,6 +480,7 @@ export function verificationRouter(
       else res.json(success(config.nodeId, verifiedAnswer(ghii.ghii, proof)));
       emitChange('verification');
     } catch (err) {
+      if (err instanceof AccountGoneError) throw err;   // 410 ACCOUNT_GONE, by the global error handler.
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', String(err)));
     }
   });

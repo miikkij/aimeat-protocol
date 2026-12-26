@@ -21,6 +21,9 @@
  *   - POST /                                                 the same, for a certificate naming the bare origin
  * @usage router.use(docsignWalletRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The answer endpoints ask whether wallet signing is on and whether the session is open
+ *     before they read the form, which may be 1.5 times the largest document (security review portion 66,
+ *     F-25a3943c5f).
  *   2026-12-23 — A start from storage_key says which file it was, so its label goes with it (security
  *     review portion 51, C2).
  *   v1.0.1 — 2026-12-06 — The document is named through attachmentDisposition and inlineDisposition: the
@@ -55,7 +58,7 @@ import { DocsignError, signedDocument, nextPdfToSign } from '../services/docsign
 import { readOwnFile } from '../services/docsign/files.js';
 import {
   walletStatus, startWalletSignature, walletSessionStatus, walletRequestObject, walletDocument, answerWalletResponse,
-  receiveWalletResponseByState,
+  receiveWalletResponseByState, anyOpenWalletSession,
 } from '../services/docsign/eudi.js';
 import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
 import { docsignMaxBytes } from '../config/docsign.js';
@@ -86,6 +89,14 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
   // Base64 makes the signed PDF a third larger, and the wallet adds its signature.
   const walletForm = (req: Request, res: Response, next: (err?: unknown) => void) =>
     urlencoded({ extended: false, limit: Math.ceil(docsignMaxBytes(config) * 1.5) + 1024 * 1024 })(req, res, next);
+  // An answer names no user, and its form is large: it is read only while a session it could belong to is open.
+  const walletFormWhileOpen = (req: Request, res: Response, next: (err?: unknown) => void) => {
+    if (anyOpenWalletSession()) walletForm(req, res, next); else next();
+  };
+  const walletEnabled = (_req: Request, res: Response, next: () => void) => {
+    if (!config.docsignEudiEnabled) { res.status(404).json(error(config.nodeId, 'FEATURE_DISABLED', 'Wallet signing is switched off on this node.')); return; }
+    next();
+  };
 
   router.get('/v1/docsign/wallet', enabled, (_req, res) => {
     res.json(success(config.nodeId, walletStatus(ctx)));
@@ -165,7 +176,8 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
     } catch (err) { fail(res, err); }
   });
 
-  router.post('/v1/docsign/wallet/:session/response', enabled, walletLimit, walletForm, acceptCredential('docsign-wallet', { config, proof: 'state' }), async (req, res) => {
+  // The session is checked before its form is read, and again with the form's state after it.
+  router.post('/v1/docsign/wallet/:session/response', enabled, walletEnabled, walletLimit, acceptCredential('docsign-wallet', { config, proof: 'session' }), walletForm, acceptCredential('docsign-wallet', { config, proof: 'state' }), async (req, res) => {
     try {
       const out = await answerWalletResponse(ctx, credentialOf(req, 'docsign-wallet'), (req.body ?? {}) as Record<string, unknown>);
       res.json(out);
@@ -178,7 +190,7 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
   // what the EU test registrar issued. "/" takes only a form whose state belongs to an open session;
   // everything else passes on as if this route were not here.
   const isForm = (req: Request) => /application\/x-www-form-urlencoded/i.test(req.headers['content-type'] || '');
-  router.post('/v1/docsign/wallet/response', enabled, walletLimit, walletForm, acceptCredential('docsign-wallet', { config, proof: 'by-state' }), async (req, res) => {
+  router.post('/v1/docsign/wallet/response', enabled, walletEnabled, walletLimit, walletFormWhileOpen, acceptCredential('docsign-wallet', { config, proof: 'by-state' }), async (req, res) => {
     try {
       const out = await answerWalletResponse(ctx, credentialOf(req, 'docsign-wallet'), (req.body ?? {}) as Record<string, unknown>);
       res.json(out);
@@ -190,7 +202,7 @@ export function docsignWalletRouter(config: AimeatConfig, storage: Storage): Rou
     // it says whether a wallet's answer arrived at all, and in what form.
     const seen = { contentType: req.headers['content-type'] ?? null, bytes: req.headers['content-length'] ?? null, agent: String(req.headers['user-agent'] ?? '').slice(0, 80) };
     if (!isForm(req)) { logger.warn('docsign: a POST to the node address that is not a form', seen); next(); return; }
-    walletLimit(req, res, () => walletForm(req, res, async (err?: unknown) => {
+    walletLimit(req, res, () => walletFormWhileOpen(req, res, async (err?: unknown) => {
       if (err) { logger.warn('docsign: a form posted to the node address could not be read', { ...seen, error: String(err) }); next(err); return; }
       try {
         const form = (req.body ?? {}) as Record<string, unknown>;

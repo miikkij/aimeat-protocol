@@ -24,11 +24,13 @@
  *   THE CAP IS COUNTED FROM THE USAGE STREAM, not from a counter on the grant. A counter would be a
  *   read-modify-write race on every call, and the per-call record already exists under the
  *   `mcp-remote` surface. What the grant holds is the ceiling, not the tally.
- * @structure grantCannotNarrow · grantOwnerFor · invalidGrantExpiry · McpGrant · putMcpGrant ·
+ * @structure grantCannotNarrow · grantOwnerFor · invalidGrantExpiry · invalidGrantCallCap · McpGrant · putMcpGrant ·
  *   listMcpGrants · removeMcpGrant · removeMcpGrantsOfServer · removeMcpGrantsOfOwner ·
  *   removeMcpGrantsOfGrantee · removeMcpGrantsForAccount · resolveMcpAccess
  * @usage const verdict = await resolveMcpAccess({ storage, owner, server, grantee, tool, scopes });
  * @version-history
+ *   2026-12-26 — invalidGrantCallCap(): a call cap with no usable count or window is refused when the grant
+ *     is written (security review portion 66, F-22ca962f85).
  *   2026-12-23 — The call cap counts a call that is being written from the buffer (usage-buffer.ts
  *     readWithWaitingCalls, security review portion 49).
  *   2026-12-22 — removeMcpGrantsForAccount(): the grants other owners wrote for an erased person, their
@@ -103,6 +105,23 @@ export function invalidGrantExpiry(expires: unknown): string | null {
   if (expires === undefined || expires === null) return null;
   if (typeof expires === 'string' && Number.isFinite(Date.parse(expires))) return null;
   return 'The end date is not a date. Give it as a date such as 2026-12-31, or leave it out for a permission that does not end.';
+}
+
+/** The longest window a cap may name, in hours (over a century): the window's start stays a date. */
+const CAP_WINDOW_MAX_HOURS = 1_000_000;
+
+/**
+ * A plain sentence when `cap` is given and is not a cap that can be counted, or null when it is absent
+ * or right. Both grant-writing endpoints refuse such a value with 400 INVALID_INPUT: a cap stored with
+ * no count, or with a window of 0 hours, is never reached, so it limited nothing. A count of 0 is a cap.
+ */
+export function invalidGrantCallCap(cap: unknown): string | null {
+  if (cap === undefined || cap === null) return null;
+  const { count, windowHours } = (typeof cap === 'object' ? cap : {}) as { count?: unknown; windowHours?: unknown };
+  if (Number.isSafeInteger(count) && (count as number) >= 0
+    && typeof windowHours === 'number' && windowHours > 0 && windowHours <= CAP_WINDOW_MAX_HOURS) return null;
+  return 'The call limit is not complete. Give it as { count, windowHours }: count is a whole number, 0 or more, and windowHours is '
+    + `a number above 0 and at most ${CAP_WINDOW_MAX_HOURS}. Leave it out for no limit.`;
 }
 
 /**

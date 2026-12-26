@@ -11,6 +11,8 @@
  *   - GET  /v1/attestations/:id       public read + server-side signature verification
  *   - POST /v1/attestations/:id/sign  add the caller's signature (completes when all have signed)
  * @version-history
+ *   2026-12-26 — GET /v1/attestations/:id answers `signed` and `missing` for a co-signed record, and
+ *     `verified` is true only when every party has signed (security review portion 66, F-bf4924ce53).
  *   v1.5.1 — 2026-12-06 — The mandate and privacy proof routers are imported from their domain folders
  *     (routes/agents/mandates.ts, routes/owners/privacy-proof.ts).
  *   v1.5.0 — 2026-12-06 — A company statement answers `disclosure` beside the record: its signatories
@@ -35,7 +37,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { createAttestation, getAttestation, signAttestation, verifyAttestation } from '../services/attestation.js';
+import { attestationSigners, createAttestation, getAttestation, signAttestation, verifyAttestation } from '../services/attestation.js';
 import { CommerceError } from '../commerce/errors.js';
 import { docsignRouter } from './docsign.js';
 import { mandatesRouter } from './agents/mandates.js';
@@ -116,7 +118,9 @@ export function attestationsRouter(config: AimeatConfig, storage: Storage): Rout
         : undefined;
       // A company statement's signatories are disclosed beside the record while the company exists.
       const disclosure = await companyStatementDisclosure(storage, attestation);
-      res.json(success(config.nodeId, { attestation, verified, ...(document ? { document } : {}), ...(disclosure ? { disclosure } : {}) }));
+      // An open record is never `verified`; `signed` and `missing` say how far the parties are.
+      const signers = await attestationSigners(storage, attestation);
+      res.json(success(config.nodeId, { attestation, verified, ...(signers ?? {}), ...(document ? { document } : {}), ...(disclosure ? { disclosure } : {}) }));
     } catch (err) {
       // A browser still gets the page, which says in words that the record was not found.
       if (asPage) { res.redirect(302, `/v1/attestation-open?id=${encodeURIComponent(id)}`); return; }

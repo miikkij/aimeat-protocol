@@ -35,6 +35,8 @@
  *   const code = await keepPendingProof(storage, round, proof, back);
  *   const out = await finishPendingProof(storage, owner, code);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — writeIdentityProof stores all of a proof or none of it, and none when the account
+ *     was erased since it was read (security review portion 66, F-b4a1c094fe).
  *   v1.1.0 — 2026-12-24 — A bank that states no level has the operator's setting for it, and isTestAcr
  *     names a level of a test service (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44).
@@ -51,6 +53,8 @@ import { getEncryptionKey } from '../encryption.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { recordVerifiedName } from '../verified-name.js';
+import { AccountGoneError, accountsNow } from './late-write.js';
+import { isSameAccount } from './mark.js';
 import { eidasLevelOf, HISTORY_PREFIX, recordVerification, type AssuranceLevel } from './verification-history.js';
 
 /** What a verification proved, with nothing of its values but the name. */
@@ -115,8 +119,18 @@ export function identityHash(storage: Storage, config: AimeatConfig, value: stri
   return keyed(storage, config, createHash('sha256').update(value).digest('hex'));
 }
 
-/** Write what a verification proved onto the account: its level, its adult status, its name and its history. */
+/**
+ * Write what a verification proved onto the account: its level, its adult status, its name and its history.
+ * All of it, or none: an account that was erased since `ghii` was read, or whose name another person has
+ * registered since, throws AccountGoneError and nothing of the identity is stored under the name.
+ */
 export async function writeIdentityProof(storage: Storage, ghii: GHIIRecord, proof: IdentityProof): Promise<void> {
+  const accounts = await accountsNow(storage, ghii.ghii);
+  if (!await isSameAccount(storage, ghii.ghii, ghii.createdAt)) throw new AccountGoneError();
+  await accounts.write(() => storeIdentityProof(storage, ghii, proof));
+}
+
+async function storeIdentityProof(storage: Storage, ghii: GHIIRecord, proof: IdentityProof): Promise<void> {
   const now = new Date().toISOString();
   await storage.updateGHII(ghii.ghii, {
     verificationLevel: 3,
@@ -180,14 +194,18 @@ export async function finishPendingProof(storage: Storage, owner: string, code: 
   }
   const { proof, openedAt } = JSON.parse(row.payload ?? '{}') as { proof: IdentityProof; openedAt: string };
   const ghii = await storage.getGHIIByOwner(owner);
-  if (!ghii || !openedByThisAccount(ghii, openedAt)) {
-    return { ok: false, status: 404, code: 'IDENTITY_CHECK_NOT_FOUND', message: 'The account that started this identity check is not here any more.' };
-  }
+  const gone = { ok: false, status: 404, code: 'IDENTITY_CHECK_NOT_FOUND', message: 'The account that started this identity check is not here any more.' } as const;
+  if (!ghii || !openedByThisAccount(ghii, openedAt)) return gone;
   // The delete is the spend: of two requests with the same code exactly one writes.
   if (!(await storage.deleteVerificationNonce(state))) {
     return { ok: false, status: 410, code: 'IDENTITY_CHECK_NOT_FOUND', message: 'This identity check was saved already.' };
   }
-  await writeIdentityProof(storage, ghii, proof);
+  try {
+    await writeIdentityProof(storage, ghii, proof);
+  } catch (err) {
+    if (err instanceof AccountGoneError) return gone;
+    throw err;
+  }
   return { ok: true, ghii: ghii.ghii, proof, back: row.redirectUri };
 }
 

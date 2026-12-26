@@ -25,6 +25,8 @@
  * @structure STRIPE_HANDLER_ID · StripeAnswerError · stripeIdempotencyKey · stripePaymentHandler · stripeApi
  * @usage registerPaymentHandler(stripePaymentHandler(config));
  * @version-history
+ *   2026-12-26 — The adult check of a credit card is recorded only for the buyer's account that was there
+ *     before Stripe was asked (cardBuyer; security review portion 66, F-b4a1c094fe).
  *   2026-12-25 — sellerKeyMode moved unchanged to commerce/psp-secrets.ts, which ends an import cycle.
  *   2026-12-23 — The payable entry of a test payment says so (security review portion 43, F-52cac75f0b).
  *   2026-12-22 — The amount, the currency and whether the card is kept are in the key of a checkout's
@@ -86,6 +88,7 @@ import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { redactKeyShaped } from '../utils/redact-credentials.js';
 import { MONEY_CURRENCIES, microsToStripeMinor, stripeMinorToMicros } from './money.js';
+import { AccountGoneError, accountsNow, type AccountsNow } from '../services/account/late-write.js';
 import { recordAdult } from '../services/adult-assurance.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 
@@ -319,21 +322,44 @@ export function isStripeTestMode(...objects: Array<Record<string, unknown> | nul
 }
 
 /**
+ * The buyer's account for recordCreditCardAdult: read before the first request to Stripe. An account that
+ * cannot be read does not stop the payment; the adult check after it is refused with the same error and logged.
+ */
+export async function cardBuyer(ctx: PaymentContext, buyerGhii: string): Promise<AccountsNow> {
+  try {
+    return await accountsNow(ctx.storage, buyerGhii ? ownerGhiiOf(buyerGhii) : null);
+  } catch (err) {
+    return { write: () => Promise.reject(err) };
+  }
+}
+
+/**
  * A CREDIT card payment shows the buyer is an adult (Jouni's ruling, Comicland v3 A-4); a debit or a
  * prepaid card does not, because a minor can hold one. A test-mode payment does not either: no real
  * card and no card holder took part (secaudit2026oct22). On an operator's own Stripe account it is
  * recorded at once; on another seller's account, which only that seller attests, the buyer confirms it
  * with one press first (commerce/card-adult-ask.ts; secaudit2026oct26 round 8c, commerce-07). Never
  * fails the payment it follows: the money has moved, and a bookkeeping failure is logged.
+ *
+ * `buyer` is the buyer's account as it was before Stripe was asked (cardBuyer), because the account can be
+ * erased while Stripe answers, and its name can be registered again: neither gets the record or the question.
  */
 export async function recordCreditCardAdult(
-  ctx: PaymentContext, buyerGhii: string, funding: string | null, testMode: boolean, paid: CardPaymentFacts,
+  ctx: PaymentContext, buyerGhii: string, funding: string | null, testMode: boolean, paid: CardPaymentFacts, buyer: AccountsNow,
 ): Promise<void> {
   if (funding !== 'credit' || testMode) return;
   try {
-    if (await sellerIsOperator(ctx.storage, paid.seller)) await recordAdult(ctx.storage, ownerGhiiOf(buyerGhii), 'credit-card');
-    else await askBuyerCardAdult(ctx, buyerGhii, paid);
+    if (await sellerIsOperator(ctx.storage, paid.seller)) {
+      await buyer.write(() => recordAdult(ctx.storage, ownerGhiiOf(buyerGhii), 'credit-card'));
+      return;
+    }
+    await buyer.write(async () => undefined);   // Refuses when the account is gone. The question itself sends notices, so it is filed outside.
+    await askBuyerCardAdult(ctx, buyerGhii, paid);
   } catch (err) {
+    if (err instanceof AccountGoneError) {
+      logger.info('[stripe] the buyer\'s account was erased while the card was charged; no adult check recorded', { checkout: paid.checkout });
+      return;
+    }
     logger.error('[stripe] the credit card payment was not recorded as an adult check', { buyer: buyerGhii, error: String(err) });
   }
 }
@@ -405,6 +431,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         throw new PaymentError('AMOUNT_TOO_SMALL', 422, 'Card charge below one minor unit — aggregate sub-cent calls before settling');
       }
       const key = sellerKey(config, seller);
+      const buyer = await cardBuyer(ctx, buyerGhii);
       // Automatic renewal: the card is kept at Stripe for charges without the buyer present, on the
       // seller's own account. Stripe needs a customer to attach it to, and setup_future_usage tells the
       // bank at this first charge, with the buyer present, that later ones will come.
@@ -449,7 +476,7 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
       if (intent.status !== 'succeeded') {
         throw new PaymentError('PAYMENT_NOT_CAPTURED', 402, `Stripe payment intent status: ${String(intent.status)}`);
       }
-      await recordCreditCardAdult(ctx, buyerGhii, cardFundingOf(intent), isStripeTestMode(intent), { seller, checkout: reference, payment: String(intent.id) });
+      await recordCreditCardAdult(ctx, buyerGhii, cardFundingOf(intent), isStripeTestMode(intent), { seller, checkout: reference, payment: String(intent.id) }, buyer);
       return { trackingCode: String(intent.id), ...(customer ? { saved: { customer, payment_method: instrument } } : {}) };
     },
 

@@ -5,6 +5,8 @@
  * @description Peering-request admin decisions + peer lifecycle routes (approve/reject/delete requests,
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A peer is not measured against the default criteria when the network policy cannot be read:
+ *     it is not eligible, `policy_unreadable`, and `force` still promotes it (security review portion 66, F-b3dace63b9).
  *   2026-12-24 — A home computer's address, key and tier come from its joining: the edit and the promotion refuse them (HOME_COMPUTER).
  *   2026-12-24 — A change of the support server answers how many messages still wait for another one, and
  *     PUT /v1/federation/peers/:nodeId/support is the change on its own (services/federation/support-switch.ts;
@@ -100,7 +102,7 @@ import { performKeyExchange } from '../../services/federation/helpers.js';
 import { presence, presenceSignString, type PresenceUpdate } from '../../services/presence.js';
 import { deriveTierFlags, coerceTier, clampFlagsToTier, isHomePeer } from '../../services/federation/tiers.js';
 import { gatePeer, selfNodeIdMessage } from '../../services/federation/peer-gate.js';
-import { getActivePolicy, evaluatePromotion } from '../../services/network-policy.js';
+import { readPolicyOrNull, evaluatePromotion } from '../../services/network-policy.js';
 import { parsePeerRelayClaim, setPeerRelayClaim, peerRelayClaimView } from '../../services/relay-claim-policy.js';
 import {
     parseSettlementCeiling, peerSettlementCeiling, setPeerSettlementCeiling, writePeerSettlementCeiling, type SettlementCeilingSetting,
@@ -369,7 +371,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
     // GET /v1/federation/peers — list active peers (operator auth)
     router.get('/v1/federation/peers', requireAuth(), requireOperator(storage), async (_req, res) => {
         // Compute promotion eligibility for visiting peers (one work scan + policy fetch reused).
-        const policy = await getActivePolicy(storage);
+        const policy = await readPolicyOrNull(storage);
         const allWork = await storage.listAllWork().catch(err => { logger.warn('GET /v1/federation/peers: continuing after a suppressed failure', { error: String(err) }); return []; }) as unknown as { status: string; providerGaii: string; requesterGaii: string }[];
         const origins = await describePeerOrigins(storage, peers.values());
         const peerList = await Promise.all([...peers.values()].map(async p => {
@@ -721,7 +723,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         }
 
         const force = req.body?.force === true;
-        const policy = await getActivePolicy(storage);
+        const policy = await readPolicyOrNull(storage);
         const verdict = evaluatePromotion(await promotionMetrics(storage, peer), policy);
         if (!verdict.eligible && !force) {
             res.status(409).json(error(config.nodeId, 'NOT_ELIGIBLE', `Peer does not meet promotion criteria: ${verdict.failing.join(', ')}`, undefined, { failing: verdict.failing }));

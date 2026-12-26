@@ -12,11 +12,16 @@
  * @structure
  *   - NetworkPolicyDoc + DEFAULT_NETWORK_POLICY + coercePolicy()
  *   - policySignString() — canonical string signed/verified for a doc
- *   - getActivePolicy(storage) / setActivePolicy() — cached resolution (stored doc else default)
+ *   - getActivePolicy(storage) / storeActivePolicy() — the stored doc, else the default
+ *   - readPolicyOrNull(storage) — the same, null when it could not be read
  *   - evaluateAutoAdmit(introduce, policy) — domain + protocol gate for open-join
  *   - evaluatePromotion(metrics, policy) — { eligible, failing[] } for visiting→member
  * @usage import { getActivePolicy, evaluatePromotion } from './network-policy.js';
  * @version-history
+ *   2026-12-26 — A domain rule names a host at any port and with or without a final dot (F-db88f50ee9). A
+ *     policy that could not be read is no longer answered as the default: getActivePolicy throws, and
+ *     readPolicyOrNull gives null, for which nobody is admitted or found eligible (F-b3dace63b9;
+ *     security review portion 66).
  *   v1.1.0 — 2026-10-11 — The minimum-protocol gates compare versions (utils/protocol-version.ts),
  *     not strings: "5.0" and "2026-11" had sorted below "v1", and a value in an unknown format is
  *     no longer ranked lower than a known one.
@@ -142,19 +147,27 @@ export function policySignString(doc: NetworkPolicyDoc): string {
  * Resolve the active policy from storage (the stored doc, else the default). Read straight from
  * storage on each call — NOT a module cache — so multiple node instances in one process (tests)
  * never share state; reads are infrequent (introduce / promote / peer-list), so this is cheap.
+ * Throws when the read fails: a policy that could not be read is not the default one.
  */
 export async function getActivePolicy(storage: Storage): Promise<NetworkPolicyDoc> {
+  const rec = await storage.getMemory(NETWORK_POLICY_GAII, NETWORK_POLICY_KEY);
+  return rec ? coercePolicy(rec.value) : DEFAULT_NETWORK_POLICY;
+}
+
+/** The active policy, or null when it could not be read: evaluateAutoAdmit and evaluatePromotion answer no for it. */
+export async function readPolicyOrNull(storage: Storage): Promise<NetworkPolicyDoc | null> {
   try {
-    const rec = await storage.getMemory(NETWORK_POLICY_GAII, NETWORK_POLICY_KEY);
-    if (rec) return coercePolicy(rec.value);
-  } catch (err) { logger.warn('getActivePolicy: fall through to default', { error: String(err) }); }
-  return DEFAULT_NETWORK_POLICY;
+    return await getActivePolicy(storage);
+  } catch (err) {
+    logger.error('network policy: could not be read, so nobody is admitted or promoted by it now', { error: String(err) });
+    return null;
+  }
 }
 
 /** Persist the policy doc under the system identity. */
 export async function storeActivePolicy(storage: Storage, doc: NetworkPolicyDoc): Promise<void> {
   const now = new Date().toISOString();
-  const existing = await storage.getMemory(NETWORK_POLICY_GAII, NETWORK_POLICY_KEY).catch(err => { logger.warn('storeActivePolicy: continuing after a suppressed failure', { error: String(err) }); return null; });
+  const existing = await storage.getMemory(NETWORK_POLICY_GAII, NETWORK_POLICY_KEY);
   await storage.setMemory({
     key: NETWORK_POLICY_KEY,
     ownerGaii: NETWORK_POLICY_GAII,
@@ -168,23 +181,42 @@ export async function storeActivePolicy(storage: Storage, doc: NetworkPolicyDoc)
   });
 }
 
-function hostOf(url: string): string {
-  // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-  try { return new URL(url).host.toLowerCase(); } catch { return ''; }
+interface HostPort { host: string; port: string }
+
+/** The host an address names, in the form the URL parser gives it and without a final dot, and its port. */
+function hostOf(url: string): HostPort {
+  if (!URL.canParse(url)) return { host: '', port: '' };   // Not an address: no rule names it.
+  const u = new URL(url);
+  return { host: u.hostname.toLowerCase().replace(/\.$/, ''), port: u.port || (u.protocol === 'http:' ? '80' : '443') };
 }
 
-function domainOk(host: string, allow: string[], block: string[]): boolean {
-  if (block.some(b => host === b.toLowerCase() || host.endsWith('.' + b.toLowerCase()))) return false;
-  if (allow.length === 0) return true;
-  return allow.some(a => host === a.toLowerCase() || host.endsWith('.' + a.toLowerCase()));
+/**
+ * Whether a domain rule names this address: the domain itself or one under it, at any port. A rule
+ * written with a port (`peer.example:8443`) is for that port alone.
+ */
+function ruleNames(rule: string, at: HostPort): boolean {
+  const text = rule.trim();
+  const { host } = hostOf(`https://${text}`);
+  const port = /:(\d+)$/.exec(text)?.[1];
+  return host !== '' && (at.host === host || at.host.endsWith(`.${host}`)) && (port === undefined || Number(port) === Number(at.port));
 }
 
-/** Gate an open-join introduction against the policy's auto_admit rules (domain + protocol). */
-export function evaluateAutoAdmit(introduce: { node_url: string; protocol_version?: string }, policy: NetworkPolicyDoc): { allowed: boolean; reason?: string } {
+function domainOk(at: HostPort, allow: string[], block: string[]): boolean {
+  if (block.some(b => ruleNames(b, at))) return false;
+  return allow.length === 0 || allow.some(a => ruleNames(a, at));
+}
+
+/**
+ * Gate an open-join introduction against the policy's auto_admit rules (domain + protocol). With no
+ * policy (readPolicyOrNull: it could not be read) nobody is admitted, and the introduction waits for
+ * the operator.
+ */
+export function evaluateAutoAdmit(introduce: { node_url: string; protocol_version?: string }, policy: NetworkPolicyDoc | null): { allowed: boolean; reason?: string } {
+  if (!policy) return { allowed: false, reason: 'The network policy could not be read' };
   const aa = policy.auto_admit;
   if (!aa.enabled) return { allowed: false, reason: 'Auto-admit is disabled by network policy' };
-  const host = hostOf(introduce.node_url);
-  if (!domainOk(host, aa.domain_allow, aa.domain_block)) return { allowed: false, reason: `Domain ${host} is not permitted to auto-join` };
+  const at = hostOf(introduce.node_url);
+  if (!domainOk(at, aa.domain_allow, aa.domain_block)) return { allowed: false, reason: `Domain ${at.host} is not permitted to auto-join` };
   const pv = introduce.protocol_version ?? DEFAULT_PROTOCOL_VERSION;
   if (isBelowProtocolVersion(pv, aa.min_protocol_version)) return { allowed: false, reason: `Protocol ${pv} below required ${aa.min_protocol_version}` };
   return { allowed: true };
@@ -201,8 +233,13 @@ export interface PromotionMetrics {
   nodeUrl: string;
 }
 
-/** Measure a visiting peer against the promotion criteria. Returns eligibility + failing criteria. */
-export function evaluatePromotion(metrics: PromotionMetrics, policy: NetworkPolicyDoc): { eligible: boolean; failing: string[] } {
+/**
+ * Measure a visiting peer against the promotion criteria. Returns eligibility + failing criteria. With no
+ * policy (it could not be read) the peer is not eligible, `policy_unreadable`, and the operator's `force`
+ * still promotes it.
+ */
+export function evaluatePromotion(metrics: PromotionMetrics, policy: NetworkPolicyDoc | null): { eligible: boolean; failing: string[] } {
+  if (!policy) return { eligible: false, failing: ['policy_unreadable'] };
   const c = policy.promotion_criteria;
   const failing: string[] = [];
   if (c.require_signed_introduce && !metrics.signedIntroduce) failing.push('signed_introduce');

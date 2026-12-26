@@ -23,10 +23,12 @@
  *   - TrustData: the computed score plus its component breakdown
  *
  * @version-history
+ *   2026-12-26 — Work between two servers that the requester's server ended does not count as declined by
+ *     the provider (cancelledAs; security review portion 66, F-4cc3ed8cf7).
  *   2026-10-15 — Counts the work states and dispute verdicts the routes write; refreshTrustScore() stores the score when a work item is delivered, rated, rejected or expires and when a dispute resolves (feature-list audit #144).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import type { Storage } from '../storage/interface.js';
+import type { Storage, WorkRecord } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -35,7 +37,7 @@ import { logger } from '../utils/logger.js';
  * the dispute's own outcome is counted separately, as a lost dispute.
  */
 export const DELIVERED_WORK_STATES: ReadonlySet<string> = new Set(['delivered', 'rated', 'disputed', 'contested', 'escalated', 'settled']);
-/** The provider declined a pending request: POST /v1/work/:tc/reject writes `cancelled`. */
+/** The provider declined a pending request: POST /v1/work/:tc/reject writes `cancelled`. cancelledAs() reads the ones between two servers. */
 export const FAILED_WORK_STATES: ReadonlySet<string> = new Set(['cancelled']);
 /** Nobody delivered before the deadline: the work timeout job writes `expired`. */
 export const EXPIRED_WORK_STATES: ReadonlySet<string> = new Set(['expired']);
@@ -45,6 +47,36 @@ export const EXPIRED_WORK_STATES: ReadonlySet<string> = new Set(['expired']);
  * its 30 days and the escrow went back to the requester (`timeout`, services/core-jobs.ts).
  */
 export const LOST_DISPUTE_VERDICTS: ReadonlySet<string> = new Set(['requester_wins', 'timeout']);
+
+/**
+ * Whether this server's provider declined work another server asked for. A refusal goes to the requester's
+ * server as a step signed here (`rejected`) before the row becomes `cancelled`, and stays among the row's
+ * steps (services/federation/work/provider.ts tellRequesterHome).
+ */
+function declinedHere(work: WorkRecord): boolean {
+  const f = work.federation;
+  return !!f?.steps.some((s) => {
+    if (s.node === f.peerNode) return false;
+    try {
+      const step = JSON.parse(s.text) as { step?: string; status?: string };
+      return step.step === 'status' && step.status === 'rejected';
+    } catch (err) {
+      logger.warn('trust: a stored work step is not JSON', { trackingCode: work.trackingCode, error: String(err) });
+      return false;
+    }
+  });
+}
+
+/**
+ * What a `cancelled` item says of its provider. On one server only the provider's refusal writes it.
+ * Between two servers the requester's server ends an item too, when its requester left: that is no
+ * failure of the provider, and is not counted. When the item's time was over by then, nobody had
+ * delivered it in time, and it counts as expired whoever ended it.
+ */
+function cancelledAs(work: WorkRecord): 'failed' | 'expired' | null {
+  if (work.federation?.side !== 'provider' || declinedHere(work)) return 'failed';
+  return Date.parse(work.updatedAt) >= Date.parse(work.ttlExpiresAt) ? 'expired' : null;
+}
 
 /** Trust score component weights (must sum to 1.0) */
 const TRUST_WEIGHTS = {
@@ -109,7 +141,9 @@ export async function calculateTrustScore(gaii: string, storage: Storage): Promi
       const updated = new Date(w.updatedAt).getTime();
       totalDeliveryTime += (updated - created) / 1000;
     } else if (FAILED_WORK_STATES.has(w.status)) {
-      failed++;
+      const as = cancelledAs(w);
+      if (as === 'failed') failed++;
+      else if (as === 'expired') expired++;
     } else if (EXPIRED_WORK_STATES.has(w.status)) {
       expired++;
     }

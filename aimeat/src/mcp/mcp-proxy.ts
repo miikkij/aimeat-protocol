@@ -30,6 +30,8 @@
  * @structure registerMcpProxyTools(mcp, storage, config, agentGaii, scopes)
  * @usage registerMcpProxyTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-26 — aimeat_mcp_grant_set refuses a call_cap with no usable count or window, as the REST route
+ *     does (security review portion 66, F-22ca962f85).
  *   2026-12-24 — aimeat_mcp_attach with `node` adds the server also while the node takes only its own list
  *     (security review, item 50.5b; Jouni, 2026-12-24).
  *   2026-12-16 — aimeat_mcp_grant_set writes the grant for the server's id and aimeat_mcp_grant_revoke
@@ -92,7 +94,7 @@ import { ownProxiedCalls, nodeGatewayView } from '../services/mcp-client/gateway
 import { recordOperatorCallsRead } from '../services/usage/calls-read.js';
 import { startMcpOAuth } from '../services/mcp-client/oauth.js';
 import {
-  listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
+  listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, invalidGrantCallCap, type McpGrant,
 } from '../services/mcp-client/grants.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
@@ -469,6 +471,8 @@ export function registerMcpProxyTools(
       if (cannot) return toolError('GRANT_NOT_APPLICABLE', cannot);
       const badExpiry = invalidGrantExpiry(expires);
       if (badExpiry) return toolError('INVALID_INPUT', badExpiry);
+      const badCap = invalidGrantCallCap(call_cap);
+      if (badCap) return toolError('INVALID_INPUT', badCap);
 
       const grant: McpGrant = {
         type: 'aimeat:McpGrant',

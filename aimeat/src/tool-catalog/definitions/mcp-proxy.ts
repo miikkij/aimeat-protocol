@@ -12,6 +12,7 @@
  *   problem. Flattening a chosen server into the list with its real schemas is a later phase, opted
  *   into per server.
  * @version-history
+ *   2026-12-26 — aimeat_mcp_grant_set says what a call_cap must hold (security review portion 66, F-22ca962f85).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_mcp_attach `node`: an operator's agent adds a server also while the node takes
  *     only the servers on its own list (security review, item 50.5b).
@@ -225,7 +226,7 @@ export const mcpProxyTools = [
             grantee: { type: 'string', required: true, description: "An agent's full name, an app as app:owner/file, or * for everything acting for this person." },
             tools: { type: 'array', required: true, description: "Which tools it may use: a list of names, or the string '*' for all of them.", zod: z.union([z.literal('*'), z.array(z.string().max(INPUT_LIMITS.id))]) },
             locked_input: { type: 'object', description: 'Arguments it may not choose. These win over whatever it sends.' },
-            call_cap: { type: 'object', description: 'At most {count} calls in {windowHours} hours.', zod: z.object({ count: z.number(), windowHours: z.number() }) },
+            call_cap: { type: 'object', description: 'At most {count} calls in {windowHours} hours: count is a whole number, 0 or more, and windowHours is above 0. Anything else is refused.', zod: z.object({ count: z.number(), windowHours: z.number() }) },
             expires: { type: 'string', description: 'An ISO date after which this stops applying, such as 2026-12-31. A value that is not a date is refused.' },
             read_only: { type: 'boolean', description: 'True: only tools the server itself marks read-only (readOnlyHint), on top of `tools`. A tool with no such mark is refused, and so is one the server adds later until it is marked.' },
         },

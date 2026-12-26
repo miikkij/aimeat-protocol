@@ -22,6 +22,8 @@
  * @structure AttestationOpenPage()
  * @usage '/v1/attestation-open' and /v1/mandates/<id> → () => import('/views/attestation-open.js') in spa.html
  * @version-history
+ *   2026-12-26 — An open record shows who has signed and who has not, and its mark is "signatures missing"
+ *     (security review portion 66, F-bf4924ce53).
  *   v1.1.0 — 2026-12-06 — One page for every signed record: the mandate check (views/mandate-check.js,
  *     removed) is shown here, at both addresses.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
@@ -56,8 +58,9 @@ async function readRecord(id, lang, token) {
 }
 
 function stateMark(att, verified) {
-  if (!verified) return html`<${Mark} kind="status" tone="danger">${a('invalid')}<//>`;
+  // An open record is never `verified`, so its state is asked first: signatures missing, not invalid.
   if (att.state !== 'complete') return html`<${Mark} kind="status" tone="attention">${a('open')}<//>`;
+  if (!verified) return html`<${Mark} kind="status" tone="danger">${a('invalid')}<//>`;
   return html`<${Mark} kind="status" tone="fine">${a('valid')}<//>`;
 }
 
@@ -92,7 +95,8 @@ export default function AttestationOpenPage() {
   // A mandate's check carries `mandate`: whether it is in force now, which its signature alone cannot say.
   if (state.data.mandate) return html`<${MandateRecord} view=${state.data} />`;
 
-  const { attestation: att, verified, document: doc } = state.data;
+  const { attestation: att, verified, document: doc, signed = [], missing = [] } = state.data;
+  const open = !att.kind && att.state !== 'complete';
   const doors = html`<${Actions}><${Action} small onClick=${() => window.print()}>${a('print')}<//><//>`;
 
   if (doc) {
@@ -113,7 +117,8 @@ export default function AttestationOpenPage() {
     <${SettingsPage} name="attestation-open" title=${a('recordTitle')} desc=${a('recordLead')} actions=${doors}>
       <${Box} tone=${verified ? undefined : 'attention'}>
         <${Facts} flush rows=${[
-          { k: a('signedBy'), v: att.kind ? a('thisServer') : (att.parties || []).join(', ') },
+          (!open || signed.length > 0) && { k: a('signedBy'), v: att.kind ? a('thisServer') : (open ? signed : att.parties || []).join(', ') },
+          open && missing.length > 0 && { k: a('notSigned'), v: missing.join(', ') },
           att.kind && { k: a('kind'), v: att.kind, mono: true },
           { k: a('made'), v: dateTime(att.completedAt || att.createdAt) },
           { k: a('id'), v: att.id, mono: true },

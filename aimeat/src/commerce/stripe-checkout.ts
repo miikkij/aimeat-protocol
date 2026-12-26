@@ -26,6 +26,8 @@
  *   const { url } = await openStripeCheckout(config, session, psp, returnUrl);
  *   registerPaymentHandler(stripeCheckoutHandler(config));
  * @version-history
+ *   2026-12-26 — The adult check of a credit card is recorded only for the buyer's account that was there
+ *     before Stripe was asked (security review portion 66, F-b4a1c094fe).
  *   v1.1.0 — 2026-12-22 — A page whose payment was refunded in full is not payment (PAYMENT_REFUNDED); an
  *     error of Stripe or of the seller's key on the read is a 502, never "not paid"; readCardPage; the
  *     page's metadata names the node (security review portion 34, F-7c6074e12b, F-4a8f4b62e6).
@@ -43,7 +45,7 @@
  */
 import type { PaymentHandler, CheckoutSessionRecord } from './types.js';
 import { PaymentError } from './payment-handlers.js';
-import { stripePaymentHandler, stripeApi, StripeAnswerError, sellerKey, stripeIdempotencyKey, cardFundingOf, recordCreditCardAdult, isStripeTestMode } from './stripe-handler.js';
+import { stripePaymentHandler, stripeApi, StripeAnswerError, sellerKey, stripeIdempotencyKey, cardBuyer, cardFundingOf, recordCreditCardAdult, isStripeTestMode } from './stripe-handler.js';
 import { microsToStripeMinor, stripeMinorToMicros } from './money.js';
 
 type EncryptionConfig = { encryptionKey: string | null; totpSecretEncryptionKey: string | null };
@@ -201,6 +203,8 @@ export function stripeCheckoutHandler(config: EncryptionConfig): PaymentHandler 
         throw new PaymentError('PAYMENT_INSTRUMENT_REQUIRED', 402,
           'Pay on the card page first: POST /v1/commerce/checkout-sessions/{id}/card gives its address, and the person comes back with stripe_session, which completes this checkout.');
       }
+      // A buyer with no account yet (`guest:…`, commerce/membership-guest.ts) has nobody to record the check on.
+      const buyer = buyerGhii.startsWith('guest:') ? null : await cardBuyer(ctx, buyerGhii);
       const page = await readCardPage(config, seller?.psp, instrument);
       // Every fact is read back from Stripe; nothing the caller sent says the session was paid.
       if (!page || page.reference !== reference) {
@@ -218,10 +222,7 @@ export function stripeCheckoutHandler(config: EncryptionConfig): PaymentHandler 
       }
       const { intent, raw: cs, payment: intentId } = page;
       if (!intentId) throw new PaymentError('PSP_ERROR', 502, 'The card payment provider did not say which payment this was.');
-      // A buyer with no account yet (`guest:…`, commerce/membership-guest.ts) has nobody to record the check on.
-      if (!buyerGhii.startsWith('guest:')) {
-        await recordCreditCardAdult(ctx, buyerGhii, cardFundingOf(intent), isStripeTestMode(cs, intent), { seller, checkout: reference, payment: intentId });
-      }
+      if (buyer) await recordCreditCardAdult(ctx, buyerGhii, cardFundingOf(intent), isStripeTestMode(cs, intent), { seller, checkout: reference, payment: intentId }, buyer);
       const customer = typeof cs.customer === 'string' ? cs.customer : null;
       const method = intent && typeof intent.payment_method === 'string' ? intent.payment_method : null;
       return { trackingCode: intentId, ...(customer && method ? { saved: { customer, payment_method: method } } : {}) };

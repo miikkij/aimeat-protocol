@@ -39,6 +39,8 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-26 — PUT /:id/grants refuses a call_cap with no usable count or window (invalidGrantCallCap,
+ *     security review portion 66, F-22ca962f85).
  *   2026-12-25 — DELETE /:id/grants/:grantee says that the narrowing is missing; it answered that the server is.
  *   2026-12-24 — POST /node takes a server from an operator's agent also while the node takes only its own
  *     list (security review, item 50.5b; Jouni, 2026-12-24).
@@ -123,7 +125,7 @@ import { startMcpOAuth, finishMcpOAuth } from '../services/mcp-client/oauth.js';
 import { requireEncryptionKey } from '../services/mcp-client/credential.js';
 import { ownProxiedCalls } from '../services/mcp-client/gateway-view.js';
 import {
-  listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
+  listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, invalidGrantCallCap, type McpGrant,
 } from '../services/mcp-client/grants.js';
 import { emitChange } from '../services/event-bus.js';
 import { recordAccountEvent } from '../services/account/events.js';
@@ -524,6 +526,10 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
       const badExpiry = invalidGrantExpiry(b.expires);
       if (badExpiry) {
         return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', badExpiry));
+      }
+      const badCap = invalidGrantCallCap(b.call_cap);
+      if (badCap) {
+        return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', badCap));
       }
 
       const grant: McpGrant = {

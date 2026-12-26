@@ -45,6 +45,9 @@
  *   const r = await executeHooks(config, storage, 'pre_owner_registration', { name, display_name });
  *   if (!r.allowed) return refuse(r.reason);
  * @version-history
+ *   2026-12-26 — A gate refuses when the body of a 2xx answer breaks off, passes the ceiling or is a JSON
+ *     object that does not parse; a hook's `reason` is passed on only as text of at most 200 characters
+ *     (security review portion 66, F-a165048d1e, F-18251ee03e).
  *   2026-11-19 — Header counts corrected: five hooks decide and eight are told (comment only).
  *   2026-11-19 — A gate whose bound action is missing (not published, or no address) tells the
  *     operators once per binding per day, and refuses instead of letting the event through when its
@@ -73,7 +76,7 @@ import type { ActionRecord } from '../storage/types/commerce.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
 import { validateOutboundUrl, safeFetch } from '../utils/url-validator.js';
-import { readJson, readText } from '../utils/read-capped.js';
+import { readText } from '../utils/read-capped.js';
 
 /** A hook action answers allowed or not, with a reason: a small body, read under a ceiling so the
  *  action does not decide how much memory a request takes (secaudit 2026-10, C6). */
@@ -345,10 +348,14 @@ export async function executeHooks(
                 continue;
             }
 
-            // eslint-disable-next-line aimeat/no-silent-catch -- the body is read only to enrich an error message that is already being reported; an unreadable body is honestly reported as empty
-            const result = await readJson(response, HOOK_ANSWER_MAX_BYTES).catch(() => ({})) as Record<string, unknown>;
+            const result = await readAnswer(response).catch((err: unknown) => {
+                // A gate decides on the body, so a body it did not get is no answer: the catch below refuses.
+                if (kind === 'gate') throw err;
+                logger.debug(`Extension hook ${hookName}: action "${actionRef}" answered, and its body could not be read`, errorFields(err));
+                return {} as Record<string, unknown>;
+            });
             if (result.allowed === false) {
-                const reason = (result.reason as string) ?? `Hook action "${actionRef}" denied`;
+                const reason = reasonOf(result.reason) ?? `Hook action "${actionRef}" denied`;
                 await record(storage, hookName, actionRef, action.displayName, 'refused', response.status,
                     Date.now() - started, kind !== 'gate', subject, reason);
                 if (kind === 'gate') {
@@ -376,6 +383,27 @@ export async function executeHooks(
     }
 
     return { allowed: true };
+}
+
+/**
+ * The body of a 2xx answer. An empty body and a body that is not a JSON object ("OK") say nothing
+ * about `allowed`, so they read as an empty object and the status decides. A body that breaks off, that
+ * passes the ceiling, or that begins as a JSON object and does not parse throws: what it said is unknown.
+ */
+async function readAnswer(response: Response): Promise<Record<string, unknown>> {
+    const text = (await readText(response, HOOK_ANSWER_MAX_BYTES)).trim();
+    if (text === '' || !(text.startsWith('{') || text === 'null')) return {};
+    const parsed = JSON.parse(text) as Record<string, unknown> | null;
+    if (parsed === null) throw new Error('The answer was null');
+    return parsed;
+}
+
+/** The longest reason passed on from a hook's address, in characters. */
+const REASON_MAX = 200;
+
+/** The reason an address gave, when it is a sentence: text, and at most REASON_MAX characters of it. */
+function reasonOf(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, REASON_MAX) : undefined;
 }
 
 /** One row in the log, never allowed to break the call it describes. */

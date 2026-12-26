@@ -5,6 +5,8 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — When the network policy cannot be read, the open join admits nobody and the introduction
+ *     waits for the operator (security review portion 66, F-b3dace63b9).
  *   2026-12-25 — The branch that answered an unsigned service summary request on an older node is gone.
  *   2026-12-24 — An introduction the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-24 — A home computer admitted as a server of its own is first removed as a home computer.
@@ -112,7 +114,7 @@ import { appliedOf } from '../../services/federation/network/links.js';
 import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
 import { getHubNetwork, revokeMember } from '../../services/federation/network/store.js';
 import { newcomerKeyRefusal } from '../../services/federation/network/node-keys.js';
-import { getActivePolicy, evaluateAutoAdmit } from '../../services/network-policy.js';
+import { readPolicyOrNull, evaluateAutoAdmit } from '../../services/network-policy.js';
 import { logger } from '../../utils/logger.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
 import { boundedNote, countOpenJoin, introductionProblem, introductionWindow } from '../../services/peer/introduction.js';
@@ -509,7 +511,8 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             return;
         }
 
-        const policy = await getActivePolicy(storage);
+        // Null when it could not be read: then nobody joins by themselves, and the introduction waits for the operator.
+        const policy = await readPolicyOrNull(storage);
         const policyAdmit = evaluateAutoAdmit({ node_url }, policy);
         // An open join admits whoever signs. It may not replace a peer that holds this node id under
         // another key, offline or leaving as it may be: that is somebody else's link. An invite is this

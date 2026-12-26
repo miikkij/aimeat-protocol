@@ -45,10 +45,12 @@
  *   lapses.
  *   A principal made after the run chose from a screen that lists the word.
  * @structure REST_SCOPE_GATES_KEY · REST_SCOPE_NEW_WORDS · AGENT_READ_GRANT_KEY · AGENT_READ_WORDS ·
- *   isSharedAnonymous(owner) · missingNewWords(held, words?) · migrateRestScopeGatesOnce(storage, nodeId) ·
- *   migrateAgentReadGrantOnce(storage, nodeId)
+ *   isSharedAnonymous(owner) · missingNewWords(held, words?) · migrateRestScopeGatesOnce(storage, nodeId, opts?) ·
+ *   migrateAgentReadGrantOnce(storage, nodeId, opts?)
  * @usage migrateRestScopeGatesOnce(storage, config.nodeId).then(() => migrateAgentReadGrantOnce(storage, config.nodeId))
  * @version-history
+ *   v1.4.0 — 2026-12-26 — A step that runs at a later start after a failed one gives its word only to what
+ *     existed at the first try (security review portion 66, F-72d073e6fb).
  *   v1.3.0 — 2026-10-18 — The record is claimed before the work (services/once-only-step.ts) and each scope
  *     list is written on the list that was read (services/scope-list-swap.ts): two node processes starting
  *     together run each step once and keep each other's words (check:atomic-writes).
@@ -65,7 +67,7 @@
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { claimOnceOnlyStep } from './once-only-step.js';
+import { claimOnceOnlyStep, keptBefore, madeBefore } from './once-only-step.js';
 import { changeScopeList } from './scope/list-swap.js';
 
 /** The record under `system@<nodeId>` that says this node has run the grant. */
@@ -117,14 +119,21 @@ export interface RestScopeGatesMigrationResult {
   ecosystemApps: string[];
 }
 
+/** `existedBefore`: only principals created by this ISO time; the step's own start when omitted. */
+export interface RestScopeGatesMigrationOptions { existedBefore?: string }
+
 /** Give the new words (packages:read) to every existing principal that could reach their routes, unless this node has run it. */
-export async function migrateRestScopeGatesOnce(storage: Storage, nodeId: string): Promise<RestScopeGatesMigrationResult> {
-  return grantWords(storage, `system@${nodeId}`, REST_SCOPE_GATES_KEY, REST_SCOPE_NEW_WORDS);
+export async function migrateRestScopeGatesOnce(
+  storage: Storage, nodeId: string, opts: RestScopeGatesMigrationOptions = {},
+): Promise<RestScopeGatesMigrationResult> {
+  return grantWords(storage, `system@${nodeId}`, REST_SCOPE_GATES_KEY, REST_SCOPE_NEW_WORDS, opts);
 }
 
 /** Give agent:read to every existing principal that could reach the agent list, unless this node has run it. */
-export async function migrateAgentReadGrantOnce(storage: Storage, nodeId: string): Promise<RestScopeGatesMigrationResult> {
-  return grantWords(storage, `system@${nodeId}`, AGENT_READ_GRANT_KEY, AGENT_READ_WORDS);
+export async function migrateAgentReadGrantOnce(
+  storage: Storage, nodeId: string, opts: RestScopeGatesMigrationOptions = {},
+): Promise<RestScopeGatesMigrationResult> {
+  return grantWords(storage, `system@${nodeId}`, AGENT_READ_GRANT_KEY, AGENT_READ_WORDS, opts);
 }
 
 /**
@@ -132,13 +141,19 @@ export async function migrateAgentReadGrantOnce(storage: Storage, nodeId: string
  * `key`. The record is claimed before the work (services/once-only-step.ts), so of two node processes
  * starting together one runs it; each list is written on the list that was read
  * (services/scope/list-swap.ts), so a word another step or the owner adds meanwhile stays.
+ *
+ * Only what existed when the node first tried the step gets the words, also when that try failed and the
+ * step runs at a later start (keptBefore): a principal made meanwhile was approved with the gates in
+ * force, on a list that names the words, and its owner may have left them out.
  */
 async function grantWords(
-  storage: Storage, system: string, key: string, words: ReadonlyArray<{ word: string; opens: string }>,
+  storage: Storage, system: string, key: string, words: ReadonlyArray<{ word: string; opens: string }>, opts: RestScopeGatesMigrationOptions,
 ): Promise<RestScopeGatesMigrationResult> {
   const result: RestScopeGatesMigrationResult = { ran: false, agents: [], ecosystemApps: [] };
   const claim = await claimOnceOnlyStep(storage, system, key);
   if (!claim) return result;
+  // One made in the same millisecond as the first try was there for it.
+  const cutoff = keptBefore(claim, opts.existedBefore) + 1;
   const add = (held: readonly string[]) => {
     const missing = missingNewWords(held, words);
     return missing.length ? [...held, ...missing] : null;
@@ -150,6 +165,7 @@ async function grantWords(
       // auth/anonymous-scopes.ts. Until 2026-10-13 these steps gave it their word too; the 4.0.x step
       // takes those back once (services/rest-scope-keep-working-migration.ts).
       if (isSharedAnonymous(agent.owner)) continue;
+      if (!madeBefore(agent.createdAt, cutoff)) continue;
       // No recorded list: the agent is minted from config.defaultAgentScopes, and writing a list here
       // would replace that fallback rather than extend it (services/scope/vocabulary-migration.ts).
       // changeScopeList leaves such an agent alone.
@@ -159,7 +175,7 @@ async function grantWords(
     for (const owner of await storage.listOwners()) {
       if (isSharedAnonymous(owner.name)) continue;
       for (const app of await storage.getEcosystemAppsByOwner(owner.name)) {
-        if (app.status !== 'approved' && app.status !== 'active') continue;
+        if ((app.status !== 'approved' && app.status !== 'active') || !madeBefore(app.createdAt, cutoff)) continue;
         if (await changeScopeList(storage, { kind: 'ecosystem-app', id: app.geai }, app.scopes, add)) result.ecosystemApps.push(app.geai);
       }
     }

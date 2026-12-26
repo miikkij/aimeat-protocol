@@ -24,9 +24,12 @@
  *   against the keys the seal names and the Ed25519 key against the node's own, so GET
  *   /v1/attestations/:id answers `verified` for these records too.
  * @structure AttestationRecord · NodeSeal · canonicalJson · createAttestation · createNodeAttestation ·
- *   signAttestation · getAttestation · verifyAttestation
+ *   signAttestation · getAttestation · attestationSigners · verifyAttestation
  * @usage import { createAttestation, signAttestation } from '../services/attestation.js';
  * @version-history
+ *   2026-12-26 — verifyAttestation() is true only for a complete record; attestationSigners() names who
+ *     signed and who is missing. A signature is written on the version that was read, so signatures sent
+ *     at the same moment are all kept (security review portion 66, F-bf4924ce53, F-86e6e7cb78).
  *   v1.1.0 — 2026-12-05 — createNodeAttestation: a record of a kind, signed by the node with its
  *     Ed25519 and ML-DSA-65 keys (AttestationRecord.kind and .seal); verifyAttestation verifies it.
  *   v1.0.0 — 2026-08-06 — Initial dual-sign service (TINKI phase 1)
@@ -39,6 +42,7 @@ import { sign, verify } from '../auth/keypair.js';
 import { ML_DSA_65, deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../auth/node-pq-key.js';
 import { localAccountName } from '../utils/gaii.js';
 import { CommerceError } from '../commerce/errors.js';
+import { updateRecord } from './record-cas.js';
 
 /** Reserved server-only namespace — see the header for why no principal can write here. */
 const ATTEST_NAMESPACE = 'sys:attest';
@@ -97,14 +101,16 @@ async function publicKeyFor(storage: Storage, identity: string): Promise<string 
   return rec?.publicKey ?? null;
 }
 
+const notFound = (id: string) => new CommerceError('ATTESTATION_NOT_FOUND', 404, `No attestation ${id}`);
+
+/** Store a new record. Its id is a fresh random one, so a record that is already there is never replaced. */
 async function putAttestation(storage: Storage, att: AttestationRecord): Promise<void> {
-  const existing = await storage.getMemory(ATTEST_NAMESPACE, attestKey(att.id));
   const now = new Date().toISOString();
-  await storage.setMemory({
+  const stored = await storage.createMemoryIfAbsent({
     key: attestKey(att.id), ownerGaii: ATTEST_NAMESPACE, value: att as unknown as Record<string, unknown>,
-    visibility: 'public', tags: ['attestation'], ttlHours: null,
-    version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
+    visibility: 'public', tags: ['attestation'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
   });
+  if (!stored) throw new Error(`An attestation with the id ${att.id} exists already`);
 }
 
 export async function createAttestation(storage: Storage, _config: AimeatConfig, args: {
@@ -184,7 +190,7 @@ export async function createNodeAttestation(storage: Storage, config: Pick<Aimea
 
 export async function getAttestation(storage: Storage, id: string): Promise<AttestationRecord> {
   const rec = await storage.getMemory(ATTEST_NAMESPACE, attestKey(id));
-  if (!rec) throw new CommerceError('ATTESTATION_NOT_FOUND', 404, `No attestation ${id}`);
+  if (!rec) throw notFound(id);
   return rec.value as unknown as AttestationRecord;
 }
 
@@ -193,35 +199,65 @@ export async function signAttestation(storage: Storage, _config: AimeatConfig, a
   signerIdentity: string;
   signature: string;
 }): Promise<AttestationRecord> {
-  const att = await getAttestation(storage, args.id);
-  if (att.state === 'complete') {
-    throw new CommerceError('ATTESTATION_COMPLETE', 409, 'This attestation is complete — nothing can be added');
-  }
-  if (!att.parties.includes(args.signerIdentity)) {
-    throw new CommerceError('NOT_A_PARTY', 403, 'Only a listed party may sign');
-  }
-  if (att.signatures[args.signerIdentity]) {
-    throw new CommerceError('ALREADY_SIGNED', 409, 'This party has already signed');
-  }
-  const publicKey = await publicKeyFor(storage, args.signerIdentity);
-  if (!publicKey) {
-    throw new CommerceError('PARTY_NOT_FOUND', 404, `No registered signing key for ${args.signerIdentity}`);
-  }
-  const ok = await verify(publicKey, attestMessage(att.id, att.payloadHash), args.signature);
-  if (!ok) {
-    throw new CommerceError('BAD_SIGNATURE', 422,
-      `Signature does not verify — sign the exact string "${attestMessage(att.id, att.payloadHash)}" with your registered Ed25519 key`);
-  }
-  att.signatures[args.signerIdentity] = { signature: args.signature, signedAt: new Date().toISOString() };
-  if (att.parties.every((p) => att.signatures[p])) {
-    att.state = 'complete';
-    att.completedAt = new Date().toISOString();
-  }
-  await putAttestation(storage, att);
-  return att;
+  // Written on the version that was read: a signature another party stored meanwhile stays, and every
+  // check below runs again on the record that has it. The checks throw, so a refusal writes nothing.
+  const signed = await updateRecord<AttestationRecord | null>(storage, ATTEST_NAMESPACE, attestKey(args.id),
+    (v) => (v as AttestationRecord | undefined) ?? null,
+    async (att) => {
+      if (!att) throw notFound(args.id);
+      if (att.state === 'complete') {
+        throw new CommerceError('ATTESTATION_COMPLETE', 409, 'This attestation is complete — nothing can be added');
+      }
+      if (!att.parties.includes(args.signerIdentity)) {
+        throw new CommerceError('NOT_A_PARTY', 403, 'Only a listed party may sign');
+      }
+      if (att.signatures[args.signerIdentity]) {
+        throw new CommerceError('ALREADY_SIGNED', 409, 'This party has already signed');
+      }
+      const publicKey = await publicKeyFor(storage, args.signerIdentity);
+      if (!publicKey) {
+        throw new CommerceError('PARTY_NOT_FOUND', 404, `No registered signing key for ${args.signerIdentity}`);
+      }
+      const ok = await verify(publicKey, attestMessage(att.id, att.payloadHash), args.signature);
+      if (!ok) {
+        throw new CommerceError('BAD_SIGNATURE', 422,
+          `Signature does not verify — sign the exact string "${attestMessage(att.id, att.payloadHash)}" with your registered Ed25519 key`);
+      }
+      const now = new Date().toISOString();
+      const signatures = { ...att.signatures, [args.signerIdentity]: { signature: args.signature, signedAt: now } };
+      return att.parties.every((p) => signatures[p])
+        ? { ...att, signatures, state: 'complete', completedAt: now }
+        : { ...att, signatures };
+    }, { tag: 'attestation', visibility: 'public' });
+  if (!signed) throw notFound(args.id);
+  return signed;
 }
 
-/** Recompute the hash and re-verify every signature — the public "is this deed real" answer. */
+/** Whether `party`'s stored signature holds against the key this node has for it now. */
+async function partySignatureHolds(storage: Storage, att: AttestationRecord, party: string): Promise<boolean> {
+  const sig = att.signatures[party];
+  if (!sig) return false;
+  const publicKey = await publicKeyFor(storage, party);
+  return publicKey !== null && verify(publicKey, attestMessage(att.id, att.payloadHash), sig.signature);
+}
+
+/**
+ * Who has signed a co-signed record and who is missing, in the record's own order. A party is `signed`
+ * only when its signature holds now. Null for the node's own statement, which has no signing parties.
+ */
+export async function attestationSigners(storage: Storage, att: AttestationRecord): Promise<{ signed: string[]; missing: string[] } | null> {
+  if (att.kind !== undefined || att.seal !== undefined) return null;
+  const signed: string[] = [];
+  const missing: string[] = [];
+  for (const party of att.parties) (await partySignatureHolds(storage, att, party) ? signed : missing).push(party);
+  return { signed, missing };
+}
+
+/**
+ * Recompute the hash and re-verify every signature: the public "is this deed real" answer. True only
+ * for a complete record. An open one is not agreed by every party, so it is false whatever signatures
+ * it has; attestationSigners() says who signed.
+ */
 export async function verifyAttestation(storage: Storage, att: AttestationRecord): Promise<boolean> {
   const canonical = canonicalJson(att.payload ?? null);
   const hash = createHash('sha256').update(canonical).digest('hex');
@@ -237,11 +273,9 @@ export async function verifyAttestation(storage: Storage, att: AttestationRecord
     if (!mlDsaVerify(seal.pq.publicKey, message, seal.pq.signature)) return false;
     return verify(seal.publicKey, message, seal.signature);
   }
+  if (att.state !== 'complete') return false;
   for (const party of att.parties) {
-    const sig = att.signatures[party];
-    if (!sig) return att.state === 'open' ? true : false;
-    const publicKey = await publicKeyFor(storage, party);
-    if (!publicKey || !(await verify(publicKey, attestMessage(att.id, att.payloadHash), sig.signature))) return false;
+    if (!(await partySignatureHolds(storage, att, party))) return false;
   }
   return true;
 }

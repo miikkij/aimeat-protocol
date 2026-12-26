@@ -35,11 +35,13 @@
  *   the document and the response. Each needs the session id (128 random bits); the document also
  *   needs its own token, and the response its `state`. A session serves one signature and closes.
  * @structure WalletStatus · walletStatus · startWalletSignature · walletSessionStatus ·
- *   WalletSession · WalletProof · walletSessionFor · openWalletSessionByState ·
+ *   WalletSession · WalletProof · walletSessionFor · anyOpenWalletSession · openWalletSessionByState ·
  *   walletRequestObject · walletDocument · receiveWalletResponse · answerWalletResponse ·
  *   receiveWalletResponseByState · walletClient · parseDocumentWithSignature · closeWalletSessionsOf
  * @usage const s = await startWalletSignature(ctx, caller, id, { bytes });
  * @version-history
+ *   2026-12-26 -- anyOpenWalletSession(), which the answer routes ask before they read a form (security
+ *     review portion 66, F-25a3943c5f).
  *   2026-12-23 -- The signer's account is read before the caller is checked, and a session whose signer was
  *     erased while it started is not kept. A PDF taken back takes its classification label with it
  *     (takeBackPdf; security review portion 51, change-prover).
@@ -416,6 +418,12 @@ export function walletSessionFor(sessionId: string, proof: WalletProof): WalletS
     throw new DocsignError('INVALID_STATE', 400, 'state does not match this session.');
   }
   return s;
+}
+
+/** Whether any wallet session is open here. While none is, no form can belong to one, so its body needs no reading. */
+export function anyOpenWalletSession(): boolean {
+  sweep();
+  return [...sessions.values()].some(isOpen);
 }
 
 /** The open session whose `state` a wallet's form carries, or null when no open session has it. */

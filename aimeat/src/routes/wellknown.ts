@@ -20,6 +20,8 @@
  *   - the ARD manifest (/.well-known/ard.json, /.well-known/ai-catalog.json) is routes/ard-manifest.ts, mounted here
  *
  * @version-history
+ *   2026-12-26 — The Web Bot Auth key directory is signed for this node's own addresses only; a request that
+ *     names another host gets the keys unsigned (security review portion 66, F-d75f75270c).
  *   2026-12-24 — GET /.well-known/aimeat names home_computers, which a home computer reads before it asks to join.
  *   v1.17.0 — 2026-12-15 — /.well-known/aimeat carries `encryption`, the node's X25519 and ML-KEM-768 keys signed with
  *     its node key, for a message relayed to it through a network's hub (federation phase 5.1, V3).
@@ -91,6 +93,7 @@ import { aiCatalogRouter } from './ard-manifest.js';
 import { mcpServerCard, SERVER_CARD_MEDIA_TYPE } from '../mcp/server-card.js';
 import { deriveNodeMlDsaKey } from '../auth/node-pq-key.js';
 import { encryptionBundle } from '../auth/node-enc-key.js';
+import { isOwnHost } from '../auth/own-host.js';
 
 /**
  * RFC 8288 discovery Link headers on every GET/HEAD response, so agents that land on
@@ -278,11 +281,17 @@ export function wellknownRouter(config: AimeatConfig, storage: Storage): Router 
       res.status(404).json({ error: 'Node keypair not initialized yet' });
       return;
     }
-    try {
-      const sigHeaders = await signDirectoryResponse(state, req.headers.host ?? new URL(config.baseUrl).host);
-      res.set(sigHeaders);
-    // eslint-disable-next-line aimeat/no-silent-catch -- directory stays useful unsigned
-    } catch { /* directory stays useful unsigned */ }
+    // The signature states that this key belongs to the host that was asked, and the caller writes the Host
+    // header, so it is given for this node's own addresses only (auth/own-host.ts). A verifier reads the
+    // directory at the origin the node names in Signature-Agent, which is one of them.
+    const host = req.headers.host;
+    if (!host || isOwnHost(host, config)) {
+      try {
+        const sigHeaders = await signDirectoryResponse(state, host || new URL(config.baseUrl).host);
+        res.set(sigHeaders);
+      // eslint-disable-next-line aimeat/no-silent-catch -- directory stays useful unsigned
+      } catch { /* directory stays useful unsigned */ }
+    }
     res.set('Cache-Control', 'max-age=86400');
     res.type(SIGNATURES_DIRECTORY_MEDIA_TYPE).send(JSON.stringify(signatureDirectoryBody(state)));
   });
