@@ -9,6 +9,8 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/folder-share-home.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review, portion 80).
+ *   v1.0.1 — 2026-12-26 — The notice that is sent again is waited for until it has gone out: it is signed
+ *     first, off the main thread, and on a busy machine that takes longer than fifty rounds of the event loop.
  */
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,13 +97,17 @@ describe('when the joined AIMEAT does not hear', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     // Not expect.poll: it waits with the timers that are held here.
     const quiet = async () => { for (let i = 0; i < 50; i++) await new Promise(r => { setImmediate(r); }); };
+    const until = async (done: () => boolean) => { const from = performance.now(); while (!done() && performance.now() - from < 20_000) await quiet(); };
     await changeFolder(deps, alice, FID, TERMS);
     const first = net.calls;
+    const armed = vi.getTimerCount();
     vi.advanceTimersByTime(61_000);
-    await quiet();
+    // Sent, not heard, and the next time is set.
+    await until(() => net.calls > first && vi.getTimerCount() === armed);
     expect(net.calls).toBe(first + 1);
     net.reached = true;
     vi.advanceTimersByTime(6 * 60_000);
+    await until(() => net.calls > first + 1);
     await quiet();
     expect(net.calls).toBe(first + 2);
     vi.advanceTimersByTime(60 * 60_000);
