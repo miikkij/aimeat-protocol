@@ -71,10 +71,8 @@ describe('mergeText', () => {
     expect(merge.mergeText('{{n}} {{e}} {{constructor}}', { n: 0, e: ' ' })).toEqual({ text: '0 {{e}} {{constructor}}', missing: ['e', 'constructor'] });
     expect(merge.mergeText(null, null)).toEqual({ text: '', missing: [] });
   });
-  it('reads a long text of open braces at once', () => {
-    const t0 = Date.now();
-    merge.mergeNames('{{'.repeat(100000) + '{{a'.repeat(100000));
-    expect(Date.now() - t0).toBeLessThan(1000);
+  it('reads a long text of open braces in one pass: a search that starts over at each brace never ends here', () => {
+    expect(merge.mergeNames('{{'.repeat(100000) + '{{a'.repeat(100000))).toEqual([]);
   });
 });
 

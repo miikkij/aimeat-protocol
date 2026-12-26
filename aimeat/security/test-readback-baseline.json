@@ -2442,12 +2442,6 @@
         "write-no-readback :: PUT /v1/admin/config": 1
       }
     },
-    "e2e-workspace-read-scale": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/ghii.",
-      "rows": {
-        "write-no-readback :: POST /v1/ghii": 1
-      }
-    },
     "e2e-workspace-retention": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/admin/maintenance/compact-workspace-versions.",
       "rows": {

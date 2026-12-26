@@ -21,6 +21,7 @@
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { InProcessFetch } from '../request/injector.js';
+import { readJsonCapped } from '../../utils/read-capped.js';
 import type { ModelCalls } from './lib.js';
 
 type Json = Record<string, unknown>;
@@ -54,6 +55,9 @@ const isHeld = (risk: unknown): boolean => isObject(risk) && !!risk.held;
 /** How many values are read at the same time where a list answers keys alone. */
 const READS_AT_ONCE = 6;
 const DISCOVER_MAX = 200;
+
+/** The most one answer of a route may hold: a whole workspace is read at once, and it must not fill the process. */
+const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
 
 /** A workspace read as AIMEAT.organism.read() gives it: the published and the draft copy of each record, per space. */
 function spacesOf(data: Json): Array<{ name: string; namespace: string; items: Array<{ id: string; draft: Json | null; latest: Json | null }> }> {
@@ -92,7 +96,12 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       headers: { Authorization: `Bearer ${who.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const answer = await res.json() as { ok?: boolean; data?: unknown; error?: { code?: string; message?: string; details?: unknown } };
+    const read = await readJsonCapped(res, ANSWER_MAX_BYTES);
+    if (!read.ok) {
+      if (read.reason === 'too-large') throw new ToolCallError(413, 'RESULT_TOO_LARGE', 'The app holds more records here than one tool call can read. Open the app itself to see them.');
+      throw new ToolCallError(502, 'TOOL_INVOKE_FAILED', 'The node did not answer the request.');
+    }
+    const answer = read.value as { ok?: boolean; data?: unknown; error?: { code?: string; message?: string; details?: unknown } };
     if (answer.ok === false || !res.ok) {
       const e = answer.error ?? {};
       throw new ToolCallError(res.status, e.code ?? 'TOOL_INVOKE_FAILED', e.message ?? 'The node did not answer the request.', e.details);

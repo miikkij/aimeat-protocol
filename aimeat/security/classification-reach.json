@@ -1120,6 +1120,12 @@
       },
       "why": "Reviewed 2026-12-22, the node's own read: the own domains an operator suspended whose address was removed since (app-domains.suspended) under system@<node>. A domain name, a time and the operator's reason, which only the operators' list shows. No content."
     },
+    "src/services/app-model-tools/store.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26, the node's own read: the tool manifest of the app that was just published or copied (apps.<file>.tools in the owner's memory), read to put the data model's tools beside the owner's own and written back. It holds tool names and field names, and no record; the publish answer names only the tools."
+    },
     "src/services/app-parties/move-to-tables.ts": {
       "reads": {
         "listAllMemory": 1

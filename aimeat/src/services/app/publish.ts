@@ -231,7 +231,7 @@ import { buildPublishNextSteps } from './publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './version-label.js';
 import { closeMapWithApp, mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
-import { storeModelTools } from '../app-model-tools/store.js';
+import { publishModelTools } from '../app-model-tools/store.js';
 import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
 import { parseAppScopes } from '../protected-resource.js';
@@ -786,17 +786,10 @@ export async function publishApp(
   await closeMapWithApp(storage, config, { ownerGaii: ownerGhii, ...exposure }, appDataMapId(filename))
     .catch(err => logger.warn('publishApp: the data map of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
 
-  // The app tools the model offers, as this version declares them; an app without a model loses those of
-  // the version before. Best-effort, as the map above: what did not go in is said in the answer.
+  // The app tools the model offers, as this version declares them. Best-effort, as the map above.
   const dataModel = isHtml ? modelReport(live && /html/i.test(live.mimeType) ? Buffer.from(live.data).toString('utf8') : null, html) : null;
   if (isHtml && !delegated) {
-    const put = await storeModelTools({ storage, config }, { principal: callerGaii, targetGaii: ownerGhii, roles: [], scopes: ['app:write'] }, { filename, html }, 'publish.app-model-tools')
-      .catch((err: unknown) => ({ tools: [], shadowed: [], code: String(err) }));
-    if (put.code) logger.warn('publishApp: the tools of the data model were not stored', { filename, owner: ownerName, code: put.code });
-    if (dataModel) {
-      if (put.code) dataModel.problems.push(`The app's tools were not stored (${put.code}). Publish the app again.`);
-      if (put.shadowed.length) dataModel.problems.push(`The app's tool manifest has tools of its own called ${put.shadowed.join(', ')}, so the model's tools of those names were left out. Take them off the manifest to use the model's.`);
-    }
+    await publishModelTools({ storage, config }, { principal: callerGaii, targetGaii: ownerGhii, roles: [], scopes: ['app:write'] }, { filename, html }, dataModel);
   }
 
   // The detection rules written for apps read its name and description (plan doc-mvdipuyqraas, L1.6).

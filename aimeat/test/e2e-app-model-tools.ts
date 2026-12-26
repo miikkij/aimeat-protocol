@@ -13,33 +13,23 @@
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { randomBytes } from 'node:crypto';
+import { assert, BASE, countFailure, finish, json, test } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
 import { approveApp } from './helpers/app-grant.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = randomBytes(4).toString('hex'), APP = `mt${stamp}`, FILE = `${APP}.html`, WS = 'ws-model-tools';
-let passed = 0, failed = 0;
 interface Person { name: string; token: string }
 interface Answer { ok: boolean; code: string; data: any; text: string }
 const people: Person[] = [];
 
-function assert(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-  try { await fn(); passed++; console.log(`PASS ${name}`); } catch (e) { failed++; console.error(`FAIL ${name}: ${(e as Error).message}`); }
-}
-async function json(path: string, token?: string, method = 'GET', body?: unknown): Promise<{ status: number; body: any }> {
-  const res = await fetch(BASE + path, {
-    method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const text = await res.text();
-  try { return { status: res.status, body: JSON.parse(text) }; } catch { return { status: res.status, body: { text } }; }
-}
+const api = (path: string, token?: string, method = 'GET', body?: unknown) => json(path, {
+  method, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}), ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
 async function makePerson(prefix: string): Promise<Person> {
   const name = prefix + stamp, password = 'ModelTools1234';
-  const made = await json('/v1/ghii', undefined, 'POST', { username: name, display_name: name, password });
+  const made = await api('/v1/ghii', undefined, 'POST', { username: name, display_name: name, password });
   assert(made.status === 201, `register ${made.status}`);
   const login = await ownerSignIn(BASE, name, password);
   assert(login.status === 200, `sign in ${login.status}`);
@@ -72,12 +62,12 @@ const SCOPES = 'memory:read memory:write memory:delete organism:read organism:wr
 const page = (its: object) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Model tools</title><meta name="aimeat-scopes" content="${SCOPES}">
 <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script>
 <script type="application/json" id="aimeat-model">${JSON.stringify({ app: APP, what: 'Tasks, deals and memos that a test keeps.', usedFor: 'To try every tool a data model gives.', kinds: its })}</script></head><body><p>Model tools</p><script>const m = AIMEAT.data.model(); m.task.load();</script></body></html>`;
-const publish = (person: Person, its: object) => json('/v1/apps', person.token, 'POST', {
+const publish = (person: Person, its: object) => api('/v1/apps', person.token, 'POST', {
   filename: FILE, content: Buffer.from(page(its)).toString('base64'), name: 'Model tools', description: 'An app whose data model gives its tools', category: 'utility',
 });
 
 const rest = (owner: Person, token: string, file = FILE) => async (tool: string, input: object = {}): Promise<Answer> => {
-  const r = await json(`/v1/apps/${owner.name}/${file}/webmcp/tools/${tool}`, token, 'POST', { input });
+  const r = await api(`/v1/apps/${owner.name}/${file}/webmcp/tools/${tool}`, token, 'POST', { input });
   return { ok: r.status === 200, code: r.body?.error?.code ?? '', data: r.body?.data?.result, text: `${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}` };
 };
 const overTool = (owner: Person, session: McpSession, run: typeof callTool) => async (tool: string, input: object = {}): Promise<Answer> => {
@@ -107,11 +97,11 @@ try {
 
   await test('a publish writes the tools of the model and names them', async () => {
     const r = await publish(alice, kinds);
-    assert(r.status === 201 || r.status === 200, `publish ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert(r.status === 201, `publish ${r.status} ${JSON.stringify(r.body.error)}`);
     const said = r.body.data.data_model;
     assert(said?.problems?.length === 0, `problems ${JSON.stringify(said?.problems)}`);
     assert(said.tools.includes('deal_move') && said.tools.length === 16, `named ${JSON.stringify(said.tools)}`);
-    const m = await json(`/v1/memory/${encodeURIComponent(claude.gaii.slice(claude.gaii.indexOf('#') + 1))}/apps.${FILE}.tools`);
+    const m = await api(`/v1/memory/${encodeURIComponent(claude.gaii.slice(claude.gaii.indexOf('#') + 1))}/apps.${FILE}.tools`);
     const tools = m.body?.data?.value?.tools ?? [];
     assert(tools.length === 16 && tools.every((t: any) => t.description && t.inputSchema), `manifest ${m.status} ${tools.length}`);
   });
@@ -129,7 +119,7 @@ try {
     assert(all.ok && all.data.total === 4 && all.data.records[0].note === 'seen by CLI', all.text);
     const found = await mcp('task_list', { q: 'plumber' });
     assert(found.data.count === 1 && found.data.total === 4, found.text);
-    const stored = await json(`/v1/memory?prefix=${APP}.`, alice.token);
+    const stored = await api(`/v1/memory?prefix=${APP}.`, alice.token);
     const entry = stored.body.data.items.find((i: any) => i.key.includes('task'));
     assert(entry && JSON.stringify(entry.value).includes('From MCP'), 'the records stand in the person\'s own memory');
   });
@@ -174,16 +164,16 @@ try {
   await test('a deleted record takes its own picture along, and leaves one that another record shows', async () => {
     const files = [`${APP}-task-one.png`, `${APP}-task-two.png`], ids: string[] = [];
     for (const key of files) {
-      const up = await json('/v1/storage', alice.token, 'POST', { key, data: Buffer.from('picture').toString('base64'), mime_type: 'image/png', visibility: 'owner' });
+      const up = await api('/v1/storage', alice.token, 'POST', { key, data: Buffer.from('picture').toString('base64'), mime_type: 'image/png', visibility: 'owner' });
       assert(up.status < 300, `upload ${up.status} ${JSON.stringify(up.body.error)}`);
     }
     for (const photo of [files[0], files[1], files[1]]) {
       const id = (await person('task_save', { name: 'With a photo' })).data.record.id as string;
-      const set = await json(`/v1/memory/${APP}.task`, alice.token, 'PATCH', { patch: { items: { [id]: { photo } } } });
+      const set = await api(`/v1/memory/${APP}.task`, alice.token, 'PATCH', { patch: { items: { [id]: { photo } } } });
       assert(set.status === 200, `photo ${set.status}`);
       ids.push(id);
     }
-    const there = async (key: string) => (await json(`/v1/storage/${key}`, alice.token)).status === 200;
+    const there = async (key: string) => (await api(`/v1/storage/${key}`, alice.token)).status === 200;
     refused(await person('task_save', { id: ids[0], photo: files[1] }), 'INVALID_INPUT', 'a picture is not set by a tool');
     assert((await person('task_remove', { id: ids[0] })).ok && !(await there(files[0]!)), 'its own picture is gone');
     assert((await person('task_remove', { id: ids[1] })).ok && await there(files[1]!), 'the shared picture stays');
@@ -192,16 +182,16 @@ try {
 
   await test('a shared kind says that no workspace is chosen, and takes one named in the call', async () => {
     refused(await person('deal_list'), 'WORKSPACE_NOT_CHOSEN', 'not chosen');
-    const o = await json('/v1/organisms', alice.token, 'POST', { name: `Tools ${stamp}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' });
+    const o = await api('/v1/organisms', alice.token, 'POST', { name: `Tools ${stamp}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' });
     assert(o.status === 201, `organism ${o.status}`);
     workspace = { organism_id: o.body.data.organism.id, ws: WS };
     const space = (name: string, backing: string) => ({ name, schemaRef: `schema:${name}@1`, namespace: `shared.${name}`, backing, writeRole: 'member', mode: 'records', ...(name === 'deal' ? { indexOn: ['state'] } : {}) });
-    const m = await json('/v1/memory', alice.token, 'POST', { key: `organism.${workspace.organism_id}.w.${WS}.meta.manifest`, visibility: 'private',
+    const m = await api('/v1/memory', alice.token, 'POST', { key: `organism.${workspace.organism_id}.w.${WS}.meta.manifest`, visibility: 'private',
       value: { manifestVersion: '1', id: workspace.organism_id, name: 'Tools', kind: 'workspace', status: 'active', objectTypes: [space('firm', 'rows'), space('deal', 'rows'), space('memo', 'memory')] } });
     assert(m.status < 300, `manifest ${m.status} ${JSON.stringify(m.body.error)}`);
     const named = await mcp('firm_save', { name: 'Acme', workspace });
     assert(named.ok, named.text);
-    assert((await json('/v1/memory', alice.token, 'POST', { key: `${APP}.workspace`, value: { orgId: workspace.organism_id, wsId: WS }, visibility: 'private' })).status < 300, 'choose');
+    assert((await api('/v1/memory', alice.token, 'POST', { key: `${APP}.workspace`, value: { orgId: workspace.organism_id, wsId: WS }, visibility: 'private' })).status < 300, 'choose');
     const chosen = await mcp('firm_list');
     assert(chosen.data?.total === 1, `the chosen workspace is read without being named: ${chosen.text}`);
     const colleague = rest(alice, worker.token);
@@ -225,7 +215,7 @@ try {
       const again = await call('deal_list', { where: { state: 'won' }, condition: 'big', q: name.toLowerCase() });
       assert(again.ok && again.data.count === 1 && again.data.records[0].value === 1500.5, `${name} ${again.text}`);
     }
-    const rows = await json(`/v1/organisms/${workspace.organism_id}/workspace/rows/deal?ws=${WS}`, alice.token);
+    const rows = await api(`/v1/organisms/${workspace.organism_id}/workspace/rows/deal?ws=${WS}`, alice.token);
     assert(rows.body.data.rows.length === 3 && rows.body.data.rows.every((r: any) => r.data?.state === 'won' || r.value?.state === 'won' || JSON.stringify(r).includes('"won"')), `rows ${JSON.stringify(rows.body.data.rows[0])}`);
     refused(await person('deal_save', { name: 'x', firm: 'Nobody' }), 'INVALID_RECORD', 'an unknown company');
   });
@@ -290,7 +280,7 @@ try {
   });
 
   await test('the owner\'s own tools stay beside the model\'s, and the model\'s take no price', async () => {
-    const put = (tools: object[]) => json(`/v1/commerce/app-tools/${FILE}`, alice.token, 'PUT', { tools });
+    const put = (tools: object[]) => api(`/v1/commerce/app-tools/${FILE}`, alice.token, 'PUT', { tools });
     const priced = await put([{ name: 'task_list', action_id: `model:${FILE}:task:list`, tollMorsels: 5 }]);
     assert(priced.status === 400 && priced.body.error.code === 'INVALID_TOOL_MANIFEST', `priced ${priced.status}`);
     const own = await put([{ name: 'ask_us', description: 'Ask the makers' }]);
@@ -302,7 +292,7 @@ try {
     const rest_ = Object.fromEntries(Object.entries(kinds).filter(([name]) => name !== 'praise'));
     const r = await publish(alice, { ...rest_, task: { ...kinds.task, tools: ['list'] } });
     assert(r.status < 300, `publish ${r.status} ${JSON.stringify(r.body.error)}`);
-    const m = await json(`/v1/memory/apps.${FILE}.tools`, alice.token);
+    const m = await api(`/v1/memory/apps.${FILE}.tools`, alice.token);
     const names = m.body.data.value.tools.map((t: any) => t.name);
     assert(names.includes('ask_us') && names.includes('task_list') && !names.includes('task_save') && !names.includes('praise_list'), names.join());
     const gone = await person('task_save', { name: 'x' });
@@ -310,18 +300,17 @@ try {
   });
 
   await test('a fork offers the tools under its own name, on its own data', async () => {
-    const f = await json(`/v1/apps/${alice.name}/${FILE}/fork`, alice.token, 'POST', { new_filename: `fork${FILE}` });
+    const f = await api(`/v1/apps/${alice.name}/${FILE}/fork`, alice.token, 'POST', { new_filename: `fork${FILE}` });
     assert(f.status < 300, `fork ${f.status} ${JSON.stringify(f.body.error)}`);
     const name = f.body.data.filename ?? `fork${FILE}`;
-    const m = await json(`/v1/memory/apps.${name}.tools`, alice.token);
+    const m = await api(`/v1/memory/apps.${name}.tools`, alice.token);
     const tools = m.body?.data?.value?.tools ?? [];
     assert(tools.length > 0 && tools.every((t: any) => t.action_id.startsWith(`model:${name}:`)), JSON.stringify(tools.map((t: any) => t.action_id)));
     assert((await rest(alice, alice.token, name)('task_list')).ok, 'called');
   });
-} catch (e) { failed++; console.error(`Setup failed: ${(e as Error).message}`); } finally {
+} catch (e) { countFailure(); console.error(`Setup failed: ${(e as Error).message}`); } finally {
   for (const p of people.reverse()) await test(`cleanup ${p.name.slice(0, 3)}`, async () => {
-    assert((await json(`/v1/owners/${p.name}`, p.token, 'DELETE')).status === 200, 'owner cleanup');
+    assert((await api(`/v1/owners/${p.name}`, p.token, 'DELETE')).status === 200, 'owner cleanup');
   });
 }
-console.log(`${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exitCode = failed ? 1 : 0;
+finish();

@@ -10,7 +10,7 @@
  *   The manifest is public, as every manifest is, also for an app that is not open to everyone: it holds
  *   the names of the fields and never a record.
  *   A manifest the owner keeps private stays private.
- * @structure storeModelTools(deps, caller, app, pipeline) → { tools, shadowed, code? }
+ * @structure storeModelTools(deps, caller, app, pipeline) → { tools, shadowed, code? } · publishModelTools(deps, caller, app, report)
  * @usage const made = await storeModelTools({ storage, config }, caller, { filename, html }, 'publish');
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -20,6 +20,7 @@ import type { MemoryWriteCaller, MemoryWriteFanout } from '../memory/write.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { AppToolsDocSchema, appToolsKey, type AppTool } from '../../models/app-tool-schemas.js';
 import { modelBlock, parseAppModel } from '../app/data-model.js';
+import { logger } from '../../utils/logger.js';
 import { isModelTool } from './binding.js';
 import { toolsFromModel } from './tools.js';
 
@@ -72,4 +73,18 @@ export async function storeModelTools(
     if (code !== 'VERSION_CONFLICT') break;
   }
   return { tools: [], shadowed: [], code };
+}
+
+/**
+ * The tools a published version offers; a version without a model loses those of the version before. The
+ * version is stored already, so a failure never ends the publish: it is said in the model's report.
+ */
+export async function publishModelTools(
+  deps: MemoryWriteFanout, caller: MemoryWriteCaller, app: { filename: string; html: string }, report: { problems: string[] } | null,
+): Promise<void> {
+  const put = await storeModelTools(deps, caller, app, 'publish.app-model-tools')
+    .catch((err: unknown): ModelToolsStored => ({ tools: [], shadowed: [], code: String(err) }));
+  if (put.code) logger.warn('publishApp: the tools of the data model were not stored', { filename: app.filename, owner: caller.targetGaii, code: put.code });
+  if (put.code) report?.problems.push(`The app's tools were not stored (${put.code}). Publish the app again.`);
+  if (put.shadowed.length) report?.problems.push(`The app's tool manifest has tools of its own called ${put.shadowed.join(', ')}, so the model's tools of those names were left out. Take them off the manifest to use the model's.`);
 }

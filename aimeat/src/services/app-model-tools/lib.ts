@@ -74,6 +74,7 @@ export interface ModelLib {
   ): Record<string, ModelCollection>;
 }
 
+// process-local: the library's code, loaded once per process from a file shipped with the node; every process loads the same.
 let lib: Promise<ModelLib> | null = null;
 
 /** The library, loaded once (src/static in a checkout, dist/static in a package). */
