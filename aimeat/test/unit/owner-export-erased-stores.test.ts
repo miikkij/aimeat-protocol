@@ -11,6 +11,7 @@
  *   erasure-map.ts, and every section that list names is in the export.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owner-export-erased-stores.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-26 — The steps are read from both files of the erasure that hold them.
  *   v1.1.0 — 2026-12-13 — The storage cascade's tables: every `DELETE FROM` of the SQLite cascade files is
  *     named in CASCADE_TABLES_IN_EXPORT, its sections are in the export, and a credential record's
  *     earlier version comes out masked.
@@ -277,7 +278,7 @@ describe('a flag is exported without who filed it (decision 5)', () => {
 
 describe('erasure-map.ts names every erasure step', () => {
   it('every step(\'<name>\') of services/owner/erasure.ts is in the map', () => {
-    const src = readFileSync('src/services/owner/erasure.ts', 'utf8');
+    const src = ['erasure.ts', 'erasure-agent-sign-ins.ts'].map(f => readFileSync(`src/services/owner/${f}`, 'utf8')).join('\n');
     const steps = [...src.matchAll(/step\('([a-z0-9_]+)'/g)].map(m => m[1]);
     expect(steps.length).toBeGreaterThan(40);
     for (const s of steps) expect(ERASURE_STEPS_IN_EXPORT, s).toHaveProperty(s);

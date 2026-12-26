@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-26 — The steps device_auth, agent_enrolment_grants and agent_v2_* moved unchanged to
+ *     erasure-agent-sign-ins.ts, because the file passed the 800-line limit.
  *   2026-12-26 — Step cultivar_parts: the person's Cultivar parts are deleted, or retired under a pseudonym
  *     when another account's app holds them, so the next holder of the name neither reads nor writes them
  *     (services/cultivar/erasure.ts; security review portion 71, F-4d7b20a80d).
@@ -415,6 +417,7 @@ import { closeOpenConnections, eraseConnectedAccounts } from './erasure-connecti
 import { accountsToEnd, endAtProviders, type AccessLeft } from '../connections/end-at-provider.js';
 import { settleBookingsOfOwner } from '../company-public/retention.js';
 import { step } from './erasure-step.js';
+import { eraseAgentSignInsOf } from './erasure-agent-sign-ins.js';
 import { lineAfterCommit, sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetPersonInTeams } from '../team/erasure.js';
@@ -693,30 +696,8 @@ export async function eraseOwner(
 
     await step('scheduled_jobs', () => eraseSchedulesOf(storage, nodeId, name, ghii), deletionLog, storage, failed);
 
-    await step('device_auth', async () => { await storage.deleteDeviceAuthByOwner(name); return 'device_auth'; }, deletionLog, storage, failed);
-
-    // Agent v2 enrolment grants: an unspent grant names agents under a username that is released for
-    // reuse, so a surviving row would let a daemon enrol into the NEXT person to register that name.
-    await step('agent_enrolment_grants', async () => {
-      const n = await storage.deleteAgentEnrolmentGrantsByOwner(name);
-      return n ? `agent_enrolment_grants:${n}` : null;
-    }, deletionLog, storage, failed);
-
-    // Agent v2 messaging. The turns are this person's own content, and a delivery target is worse
-    // than stale: it holds a URL and a secret this node would keep POSTing to, addressed by a
-    // username that is released for reuse.
-    await step('agent_v2_messages', async () => {
-      const n = await storage.deleteAgentV2MessagesByOwner(name);
-      return n ? `agent_v2_messages:${n}` : null;
-    }, deletionLog, storage, failed);
-    await step('agent_v2_push_configs', async () => {
-      const n = await storage.deleteAgentV2PushConfigsByOwner(name);
-      return n ? `agent_v2_push_configs:${n}` : null;
-    }, deletionLog, storage, failed);
-    await step('agent_v2_tasks', async () => {
-      const n = await storage.deleteAgentV2TasksByOwner(name);
-      return n ? `agent_v2_tasks:${n}` : null;
-    }, deletionLog, storage, failed);
+    // Approvals of a device, enrolment grants, and the agents' v2 messages, delivery targets and tasks.
+    await eraseAgentSignInsOf(storage, name, deletionLog, failed);
 
     await step('connections', () => eraseConnectedAccounts(storage, config.nodeId, [ghii, ...agents.map(a => a.gaii)]), deletionLog, storage, failed);
 
