@@ -11,6 +11,7 @@
  *   2026-12-26 — The picture of an agent the node hides is not copied (services/known/agent-records.ts).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
  *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
+ *   2026-12-26 — A listing's address that is not http or https is copied with its record (security review U8).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
@@ -215,7 +216,8 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const now = new Date().toISOString();
-    const odps = odpsWriteRefusal(key, sourceRecord.value, existing?.value);
+    // The value is a stored record's, so an address in it from before a limit is copied as it is.
+    const odps = odpsWriteRefusal(key, sourceRecord.value, existing?.value, { restoring: true });
     if (odps) { res.status(odps.status).json(error(config.nodeId, odps.code, odps.message, odps.status, odps.details)); return; }
     const legacyPacing = legacyPacingWriteRefusal(key, sourceRecord.value);
     if (legacyPacing) { res.status(legacyPacing.status).json(error(config.nodeId, legacyPacing.code, legacyPacing.message)); return; }

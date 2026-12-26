@@ -20,7 +20,7 @@
  * @usage const svc = createMemoryDbService(storage, config); await svc.listOwnerScope(owner, opts);
  * @version-history
  *   2026-12-26 — writeMany fails an entry whose lifetime would delete it at once (utils/memory-lifetime.ts;
- *     security review U8, C3).
+ *     security review U8, C3), and restores a backup's lifetime as it was (`restoring`).
  *   v1.0.0 — 2026-07-15 — Phase 0 scaffolding: owner-scope + core memory ops on the new stack.
  */
 import type { MemoryRecord } from '../../storage/interface.js';
@@ -60,6 +60,8 @@ export interface BulkWriteOptions {
   /** 'overwrite' (default): an existing key is updated (version bump). 'skip': an existing key is left
    *  untouched and reported skipped. */
   mode?: 'overwrite' | 'skip';
+  /** The entries come from a backup of stored records: a lifetime over the limit is kept as it was. */
+  restoring?: boolean;
   quota: BulkWriteQuota;
   /** Per-item schema/write-guard validation (injected by the route so the memory service stays free of
    *  the schema domain). Returning `{valid:false}` fails just that item — the batch continues. */
@@ -139,7 +141,7 @@ export class MemoryDbService {
       // An archived record is read-only (parity with the single POST /v1/memory, which 409s here) — a
       // bulk write must not silently overwrite it.
       if (existing?.archived) { results.push({ key, status: 'failed', reason: 'record is archived (read-only)' }); continue; }
-      const badLifetime = lifetimeRefusal(item.ttlHours, existing);
+      const badLifetime = lifetimeRefusal(item.ttlHours, existing, { restoring: opts.restoring });
       if (badLifetime) { results.push({ key, status: 'failed', reason: badLifetime.message }); continue; }
 
       const valueBytes = Buffer.byteLength(JSON.stringify(item.value ?? null), 'utf8');

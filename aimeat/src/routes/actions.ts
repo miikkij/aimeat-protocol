@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-26 — The trust score and the number of actions are asked in services/catalogue/action-publish.ts,
  *     which POST /v1/catalogue asks too; no answer here changed (security review portion 63).
+ *   2026-12-26 — PUT refuses a schema or an annotation over 64 000 characters only when it is larger than the stored one.
  *   2026-12-26 — Who sees an action is asked of services/cortex/action-reach.ts, as over MCP.
  *   2026-12-25 — GET /v1/actions answers a repeated `category` with 400 too. It answered 500 on PostgreSQL
  *     and an empty list on SQLite (security review portion 58).
@@ -42,6 +43,7 @@ import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { actionPublishRefusal, pacingTrustRefusal } from '../services/catalogue/action-publish.js';
 import { ActionPublishSchema, ActionUpdateSchema, validateBody } from '../models/schemas.js';
+import { JSON_MAX_CHARS, jsonGrownOverLimit } from '../models/input-limits.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
@@ -222,13 +224,20 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
         `category must be one of: ${ALLOWED_CATEGORIES.join(', ')}`));
       return;
     }
+    // A value stored before the size limit may be sent back; a larger one is refused.
+    const current = await storage.getAction(id, gaii);
+    const tooLarge = ([['input_schema', input_schema, current?.inputSchema], ['output_schema', output_schema, current?.outputSchema],
+      ['semantic', semantic, current?.semantic]] as const).find(([, next, stored]) => jsonGrownOverLimit(next, stored));
+    if (tooLarge) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `${tooLarge[0]}: At most ${JSON_MAX_CHARS} characters, written as JSON.`));
+      return;
+    }
     // Only when this update WRITES a pacing amount. An edit that does not touch pricing leaves a
     // listing that already cleared the floor alone: a trust score that has since drifted should make
     // a listing unlisted by some other decision, not make it uneditable by this one.
     let nextPricing: ActionRecord['pricing'] | undefined;
     if (pricing !== undefined) {
       // Neither toll_morsels nor base_morsels sent: the stored pacing amount stays.
-      const current = await storage.getAction(id, gaii);
       const priced = actionPricingFromRequest(config, pricing, current?.pricing.tollMorsels);
       if ('code' in priced) { res.status(400).json(error(config.nodeId, priced.code, priced.message)); return; }
       nextPricing = priced.pricing;

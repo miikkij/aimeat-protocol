@@ -15,8 +15,9 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
- *   2026-12-26 — A memory write and update take ttl_hours null (no end), 0 (the same) and up to 100 years
- *     (utils/memory-lifetime.ts); an action's schemas and annotation have a size limit (security review U8).
+ *   2026-12-26 — A memory write and update take ttl_hours null (no end) and 0 (the same) and refuse a
+ *     negative one (utils/memory-lifetime.ts, which holds the limit); a published action's schemas and
+ *     annotation have a size limit (security review U8).
  *   2026-12-24 — PeerSupportSchema for PUT /v1/federation/peers/:nodeId/support.
  *   2026-12-23 — PeeringDecisionSchema takes `replace_key`, the key of the held peer an approval replaces.
  *   2026-12-23 — OfferAnswerSchema: the number of the partial offer a requester accepts or rejects.
@@ -79,7 +80,7 @@
  */
 import { z } from 'zod';
 import { annotationErrors } from '../utils/onto-context.js';
-import { lifetimeProblem } from '../utils/memory-lifetime.js';
+import { lifetimeFormProblem } from '../utils/memory-lifetime.js';
 import { CONSENT_REACH_INPUTS } from '../utils/consent-reach.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
@@ -167,9 +168,9 @@ export const OtkGenerateSchema = z.object({
 
 // ── Memory ──────────────────────────────────────────────────
 
-/** A record's lifetime in hours; null for no end. The sentence of a refusal is the memory service's own. */
+/** A record's lifetime in hours; null for no end. The sentence of a refusal is the memory service's own, and so is the limit, which the stored lifetime passes. */
 const MemoryLifetimeSchema = z.number().nullable().superRefine((hours, ctx) => {
-    const problem = lifetimeProblem(hours);
+    const problem = lifetimeFormProblem(hours);
     if (problem) ctx.addIssue({ code: 'custom', message: problem });
 });
 
@@ -243,13 +244,14 @@ export const ActionUpdateSchema = z.object({
     display_name: z.string().min(1).max(256).optional(),
     description: z.string().min(1).max(10_000).optional(),
     category: z.string().max(64).optional(),
-    input_schema: boundedJson(z.record(z.string(), z.unknown())).optional(),
-    output_schema: boundedJson(z.record(z.string(), z.unknown())).optional(),
+    // Their size is asked by the route (jsonGrownOverLimit), which sees the stored action.
+    input_schema: z.record(z.string(), z.unknown()).optional(),
+    output_schema: z.record(z.string(), z.unknown()).optional(),
     pricing: ActionPricingSchema.optional(),
     estimated_time_seconds: z.number().int().positive().optional(),
     max_input_size_bytes: z.number().int().positive().optional(),
     tags: z.array(z.string().max(64)).max(20).optional(),
-    semantic: boundedJson(SemanticAnnotationSchema).optional(),
+    semantic: SemanticAnnotationSchema.optional(),
 });
 
 // ── Work Queue ──────────────────────────────────────────────

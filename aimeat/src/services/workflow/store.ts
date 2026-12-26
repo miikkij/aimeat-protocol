@@ -19,6 +19,7 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-26 — saveWorkflow refuses a new signal over SIGNAL_LIMITS (signal-limits.ts); `storedDefinition` keeps a stored one.
  *   2026-12-25 — costCapMorsels is refused without asking the node's version; the warning an older node
  *     answered is gone, and with it SaveResult.warnings, which nothing else filled.
  *   2026-12-23 — saveWorkflow is prepareWorkflowSave (every check, nothing written) and writePreparedSave, so a workspace
@@ -167,6 +168,7 @@ export const BUILTIN_VARS = ['run', 'date'] as const;
 // collectSignalKeys and collectVarRefs live in signal-keys.ts (moved unchanged, landing L5) and are re-exported here.
 import { collectSignalKeys, collectVarRefs } from './internal/signal-keys.js';
 import { functionStepErrors, pinFunctionStepsAtSave } from './internal/function-step-validation.js';
+import { workflowSignalsRefusal } from './signal-limits.js';
 export { collectSignalKeys, collectVarRefs };
 
 /** `after` ids that don't name an existing step. */
@@ -644,7 +646,11 @@ export interface SaveResult {
 }
 
 /** `mayRead`: the saver's workspace read rule for the integrity check; absent, no workspace's child is read (a personal workflow has none). */
-export interface SaveOptions { scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun']; mayRead?: MayRead }
+export interface SaveOptions {
+  scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun']; mayRead?: MayRead;
+  /** The definition is one a node stored (a kept version, a fork, a move to this node): a signal over SIGNAL_LIMITS stays. */
+  storedDefinition?: boolean;
+}
 
 /** A save that passed every check and is not written yet (prepareWorkflowSave). */
 export interface PreparedSave {
@@ -664,6 +670,8 @@ export async function saveWorkflow(
   /** `expectedVersion`: the version the caller read. Given, a save over another version is refused (0 = it must not exist yet). */
   opts: SaveOptions & { expectedVersion?: number } = {},
 ): Promise<SaveResult> {
+  const large = opts.storedDefinition ? null : await workflowSignalsRefusal(body, async () => [await getWorkflow(storage, ownerGhii, id)]);
+  if (large) return { ok: false, errors: [large] };
   const prepared = await prepareWorkflowSave(storage, config, ownerGhii, ownerName, id, body, caller, opts);
   return prepared.ok ? writePreparedSave(storage, ownerGhii, id, prepared, createdBy, caller, opts) : prepared;
 }

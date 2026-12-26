@@ -33,7 +33,8 @@
  *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
  *     through this writer now (routes/portal-api.ts; security review portion 64, F-6a14dc1661).
  *   2026-12-26 — A lifetime that would delete the record at once is refused (utils/memory-lifetime.ts;
- *     security review U8, C3).
+ *     security review U8, C3). An agent's offers with a new signal over SIGNAL_LIMITS are refused, and
+ *     `restoring` leaves a limit on new values out for a record a node stored.
  *   2026-12-25 — A write with visibility "workspace" that names no workspace keeps the record's own (C10),
  *     and the write over a deleted record is ./first-write.ts (security review portion 59).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -248,6 +249,7 @@ import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { parseGAII, isForeignPrincipal, localAccountName } from '../../utils/gaii.js';
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
+import { offerSignalsRefusal } from '../workflow/signal-limits.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
@@ -491,7 +493,7 @@ async function writeOnVersionRead(
         };
     }
     // A lifetime that would delete the record at once is refused before anything is asked or stored.
-    const badLifetime = lifetimeRefusal(input.ttlHours, existing);
+    const badLifetime = lifetimeRefusal(input.ttlHours, existing, { restoring: input.restoring });
     if (badLifetime) return { ok: false, ...badLifetime };
 
     // 3a. The publish gate (plan doc-mvcn6c7e4e5q, V4.4). A write that makes the record public, by a
@@ -562,8 +564,11 @@ async function writeOnVersionRead(
     // would publish an ODPS document past a schema cap is refused here, before the ceilings and the
     // write (the developer's decision, 2026-09-13). Compared with the stored record, so text already
     // stored keeps publishing. Any other key returns null at once.
-    const odpsRefusal = odpsWriteRefusal(input.key, input.value, existing?.value);
+    const odpsRefusal = odpsWriteRefusal(input.key, input.value, existing?.value, { restoring: input.restoring });
     if (odpsRefusal) return odpsRefusal;
+    // An agent's offers with a signal larger than a new one may be (services/workflow/signal-limits.ts).
+    const largeSignal = input.restoring ? null : offerSignalsRefusal(input.key, input.value, existing?.value);
+    if (largeSignal) return largeSignal;
     // The same two sources carrying the old morsel price, on a node at 4.0.0 or later.
     const legacyPacing = legacyPacingWriteRefusal(input.key, input.value);
     if (legacyPacing) return legacyPacing;

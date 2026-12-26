@@ -43,6 +43,7 @@
  *   const r = await createTask({ storage, config, webhook }, { agent, agentGaii, agentName, creator, body, actor });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-26 — A proposed plan has at most 200 steps, as a task's plan has on create and update.
  *   2026-12-23 — recordTaskEvent asks whether the named record is held from the agent, and then gives
  *     its key without its title (security review portion 41).
  *   2026-12-21 — createTask refuses a connector's anchor 409 AGENT_IS_ANCHOR before anything is
@@ -90,7 +91,7 @@ import type {
     Storage, AgentRecord, AgentTaskRecord, AgentTaskTodo, AgentTaskEventRecord, AgentTaskScope,
 } from '../../storage/interface.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
-import { AgentTaskCreateSchema, AgentTaskEventSchema, AgentTaskTodoUpdateSchema } from '../../models/agent-task-schemas.js';
+import { AgentTaskCreateSchema, AgentTaskEventSchema, AgentTaskTodoUpdateSchema, TASK_LIST_MAX } from '../../models/agent-task-schemas.js';
 import {
     resolveAutoActivation, canProposeTodos, todoProposeRefusal, statusAfterProposal,
     decideTaskStart, taskWakeId, autoStartEvent, startedOnItsOwn, TASK_EFFECTS, type TaskStartDecision, type TaskEffect,
@@ -484,6 +485,9 @@ export async function applyProposedPlan(
     const todosIn = Array.isArray(incoming) ? incoming : [];
     if (todosIn.length === 0) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'todos must be a non-empty array' };
+    }
+    if (todosIn.length > TASK_LIST_MAX) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: `todos takes at most ${TASK_LIST_MAX} steps (you sent ${todosIn.length}). Join small steps into one, or split the work into more tasks.` };
     }
 
     const now = new Date().toISOString();

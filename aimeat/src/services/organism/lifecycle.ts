@@ -34,7 +34,8 @@
  * @version-history
  *   2026-12-26 — A create, an update and a delete refresh the directory (services/directory.ts), and a
  *     location's city, area and country are text (security review portion 63, F-b578c66600, F-32d4d91399).
- *   2026-12-26 — An organism has at most 50 interests, on create and update (security review U8, F-882020c832).
+ *   2026-12-26 — An organism has at most 50 interests, on create and update (security review U8, F-882020c832);
+ *     a longer stored list may come back when it does not grow, and an import keeps it (`restoredInterests`).
  *   2026-12-25 — An organism with its board and its creator's seat, and a join, are stored only while the
  *     person's account stands (security review portion 58, C1).
  *   2026-12-24 — A deleted team takes with it which apps it used (services/team/tools-store.ts).
@@ -194,10 +195,15 @@ const ORGANISM_TYPES: OrganismRecord['type'][] = ['community', 'team', 'club', '
 const ORGANISM_TYPE_MAX = 40;
 /** The most interests an organism has. Every organism list reads them, for everybody who may see it. */
 export const ORGANISM_INTERESTS_MAX = 50;
-/** Why a list of interests is not stored, or null. Both surfaces and the create and the update ask here. */
-function interestsRefusal(list: unknown): OrganismRefusal | null {
+/** The most interests an import brings back: far over what any organism has, and still a bound on what one bundle stores. */
+export const RESTORED_INTERESTS_MAX = 1000;
+/**
+ * Why a list of interests is not stored, or null. Both surfaces and the create and the update ask here.
+ * The limits are for a new or a grown list: `stored` is the one the organism has.
+ */
+function interestsRefusal(list: unknown, stored: readonly string[] = []): OrganismRefusal | null {
   if (!Array.isArray(list) || list.some(i => typeof i !== 'string')) return refuse(400, 'INVALID_INPUT', 'interests must be an array of strings');
-  if (list.length > ORGANISM_INTERESTS_MAX || list.some(i => i.length > INPUT_LIMITS.name)) {
+  if (list.length > Math.max(ORGANISM_INTERESTS_MAX, stored.length) || list.some(i => i.length > INPUT_LIMITS.name && !stored.includes(i))) {
     return refuse(400, 'INVALID_INPUT', `interests takes at most ${ORGANISM_INTERESTS_MAX} words of at most ${INPUT_LIMITS.name} characters each. Keep the ones that describe the organism best.`);
   }
   return null;
@@ -228,6 +234,8 @@ export interface CreateOrganismInput {
   type?: unknown;
   location?: unknown;
   interests?: unknown;
+  /** The interests are an exported organism's (services/organism/import.ts), which read and bounded them. Never from a request. */
+  restoredInterests?: boolean;
   joinPolicy?: unknown;
   maxMembers?: unknown;
   visibility?: unknown;
@@ -349,7 +357,7 @@ export async function createOrganismRecord(
   const badPlace = placeRefusal(input.location);
   if (badPlace) return badPlace;
   // Anything but a list has always meant no interests here; a list is held to its limits.
-  const interestsRefused = Array.isArray(input.interests) ? interestsRefusal(input.interests) : null;
+  const interestsRefused = Array.isArray(input.interests) && !input.restoredInterests ? interestsRefusal(input.interests) : null;
   if (interestsRefused) return interestsRefused;
 
   const description = typeof input.description === 'string' ? input.description : '';
@@ -535,9 +543,8 @@ export async function updateOrganismRecord(
     updates.location = input.location as OrganismRecord['location'];
   }
   if (input.interests !== undefined) {
-    // A list stored before the limit may be sent back unchanged with a change to another field.
-    const refused = interestsRefusal(input.interests);
-    if (refused && JSON.stringify(input.interests) !== JSON.stringify(organism.interests)) return refused;
+    const refused = interestsRefusal(input.interests, organism.interests);
+    if (refused) return refused;
     updates.interests = input.interests as string[];
   }
   if (input.joinPolicy !== undefined) {

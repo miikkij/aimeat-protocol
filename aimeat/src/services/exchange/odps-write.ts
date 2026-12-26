@@ -31,7 +31,8 @@
  *   if (odps) return res.status(odps.status).json(error(nodeId, odps.code, odps.message, odps.status, odps.details));
  *   const extOdps = odpsWriteRefusal(extensionOdpsKey(record.name), record, existing);
  * @version-history
- *   2026-12-26 — ODPS_ADDRESS_NOT_WEB for a new or changed address that is not http or https.
+ *   2026-12-26 — ODPS_ADDRESS_NOT_WEB for a new or changed address that is not http or https; `restoring`
+ *     leaves the addresses of a stored record as they are.
  *   v1.0.0 — 2026-09-13 — Initial: the refusal the developer chose over the listing-only warning.
  */
 import type { Offering, UsageTerms } from './market.js';
@@ -154,17 +155,16 @@ function fieldText(e: SourceEntry, field: string): string | null {
  * (the value stored now, or nothing) did not already carry? Returns the refusal to answer with, or null.
  * `key` is a memory key (`apps.{appId}.tools`, `agents.{agent}.offers`) or extensionOdpsKey(name) with the
  * extension record; any other key is not a listing source and returns null. Only entries flagged for
- * EXCHANGE are checked, since nothing else generates a document.
+ * EXCHANGE are checked, since nothing else generates a document. `restoring`: the value is a record a
+ * node stored (a backup, a move to this node, a copy), so an address it has from before stays in it; the
+ * published document leaves that address out (publishedOdpsExtras).
  */
-export function odpsWriteRefusal(key: string, value: unknown, previous: unknown): OdpsWriteRefusal | null {
+export function odpsWriteRefusal(key: string, value: unknown, previous: unknown, opts: { restoring?: boolean } = {}): OdpsWriteRefusal | null {
   const next = entriesOf(key, value);
   if (!next?.length) return null;
   const stored = new Map((entriesOf(key, previous) ?? []).map(e => [e.id, e]));
-  const notWeb = next.filter(e => e.flagged).flatMap(e => {
-    const had = new Set(odpsAddressesNotWeb(stored.get(e.id)?.odps).map(a => a.value));
-    return odpsAddressesNotWeb(e.odps).filter(a => !had.has(a.value))
-      .map(a => ({ entry: e.label, source_field: e.where(`odps.${a.field}`) }));
-  });
+  const notWeb = opts.restoring ? [] : next.filter(e => e.flagged).flatMap(e => odpsAddressesNotWeb(e.odps, stored.get(e.id)?.odps)
+    .map(a => ({ entry: e.label, source_field: e.where(`odps.${a.field}`) })));
   if (notWeb.length) {
     return {
       ok: false, status: 422, code: ODPS_ADDRESS_NOT_WEB,

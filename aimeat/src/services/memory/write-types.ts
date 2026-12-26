@@ -10,7 +10,8 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
- *   2026-12-26 — The refusal codes VALIDATION_ERROR (a lifetime) and ODPS_ADDRESS_NOT_WEB (an EXCHANGE listing).
+ *   2026-12-26 — The refusal codes VALIDATION_ERROR (a lifetime) , ODPS_ADDRESS_NOT_WEB (an EXCHANGE listing) and
+ *     INVALID_OFFERS (an offer's signal), and `restoring`.
  *   2026-12-23 — The refusal code CONTENT_HELD: a held item given back without its words (services/content/risk-echo.ts).
  *   2026-12-23 — The refusal codes SECRET_IN_CHOICE and UNSAFE_CHOICE of a crew's model choice (security review portion 31, D5).
  *   2026-12-23 — MemoryWriteInput.declaredProvenanceIdFromNode and provenanceOfCopy (security review portion 38).
@@ -104,6 +105,12 @@ export interface MemoryWriteInput {
      * `valueUnchanged` write keeps the record's mark.
      */
     writtenByApp?: string | null;
+    /**
+     * The record comes from what a node stored: a backup, an agent's bundle, a held change that was
+     * checked when it was written. A limit on a new lifetime, ODPS address or signal is not asked of it.
+     * Set by the node's own code, never from a request.
+     */
+    restoring?: boolean;
     /** Which road this came down, for the provenance record: 'mcp.memory_write', 'rest.memory' … */
     pipeline: string;
     /**
@@ -215,6 +222,8 @@ export type MemoryWriteResult =
             // An EXCHANGE listing source whose changed text would break an ODPS length cap, or whose new
             // address is not http or https.
             | 'ODPS_FIELD_TOO_LONG' | 'ODPS_ADDRESS_NOT_WEB'
+            // An agent's offers with a new signal over SIGNAL_LIMITS (workflow/signal-limits.ts).
+            | 'INVALID_OFFERS'
             // The same source carrying the old morsel price on a node at 4.0.0 or later.
             | 'MORSEL_PRICE_REMOVED'
             // An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take

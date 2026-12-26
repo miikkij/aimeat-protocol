@@ -22,7 +22,7 @@
  *   if (!out.ok) → out.status, out.code, out.message, out.details
  * @version-history
  *   2026-12-26 — A tool of an app only its owner opens is not listed (409 APP_OWNER_ONLY).
- *   2026-12-26 — An ODPS address that is not http or https is refused (INVALID_ODPS).
+ *   2026-12-26 — A new ODPS address that is not http or https is refused (INVALID_ODPS); one the listing has stays.
  *   2026-12-25 — writtenPacing refuses price_morsels without asking the node's version.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.0.0 — 2026-12-22 — Moved out of routes/exchange-market.ts, with the four rules above (security review
@@ -106,13 +106,11 @@ function provenanceIn(v: unknown): Parsed<Provenance> {
   return { ok: true, value: { ...parsed.data, odpsVersion: parsed.data.odpsVersion ?? ODPS_VERSION } };
 }
 
-/** The provider's ODPS authoring block: the standard fields the node cannot derive. */
+/** The provider's ODPS authoring block: the standard fields the node cannot derive. Its addresses are asked in `keep`, against the listing it changes. */
 function odpsIn(v: unknown): Parsed<OdpsExtras> {
   if (v === undefined || v === null) return { ok: true, value: null };
   const parsed = OdpsExtrasSchema.safeParse(v);
   if (!parsed.success) return { ok: false, message: issuesText(parsed.error.issues, 'odps') };
-  const notWeb = odpsAddressesNotWeb(parsed.data).map(a => `odps.${a.field}`);
-  if (notWeb.length) return { ok: false, message: odpsAddressWords(notWeb) };
   return { ok: true, value: Object.keys(parsed.data).length ? parsed.data : null };
 }
 
@@ -322,6 +320,9 @@ async function keep(deps: Deps, owner: string, sellerGhii: string, b: Body, draf
       + 'Change the price and the texts there, and the listing follows.', { offering_id: projected.offeringId });
   }
   const was = live[0] ?? same[0] ?? null;
+  // An address the listing has from before stays; a new one is http or https.
+  const notWeb = odpsAddressesNotWeb(stated.odps, was?.odps).map(a => `odps.${a.field}`);
+  if (notWeb.length) return refuse(400, 'INVALID_ODPS', `odps is malformed — ${odpsAddressWords(notWeb)}`);
   // Whether it delivers data decides on every kind. A listing of data reaches everyone, so on a node that runs
   // no data intermediation service it is refused before anything is written (plan D7.1). One that is listed
   // as such already stays and may be changed, as in the projection.

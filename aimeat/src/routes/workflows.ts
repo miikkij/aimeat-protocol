@@ -32,6 +32,7 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (services/workflow/signal-limits.ts).
  *   2026-12-25 — A save's `warnings` are those of after-save.ts alone; the costCapMorsels warning is gone.
  *   2026-12-24 — A run served with its observed values to an operator service's agent is one line on the
  *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
@@ -280,7 +281,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // so a restored version is held to every check a save is and takes effect the same way.
   const saveAndAnswer = async (req: Request, res: Response, id: string, body: unknown, expectedVersion: number | undefined, restoredFrom?: number): Promise<void> => {
     const createdBy = resolveIdentity(req.auth!, config.nodeId);
-    const result = await saveWorkflow(storage, config, ownerGhiiOf(req), req.auth!.owner, id, body, createdBy, callerOf(req), { expectedVersion });
+    const result = await saveWorkflow(storage, config, ownerGhiiOf(req), req.auth!.owner, id, body, createdBy, callerOf(req), { expectedVersion, storedDefinition: restoredFrom !== undefined });
     if (result.denied) {
       denyScope403(req, res, result.denied.needed, result.denied.message);
       return;

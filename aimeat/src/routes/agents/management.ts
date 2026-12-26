@@ -10,6 +10,7 @@
  *     review portion 62).
  *   2026-12-26 — PUT /v1/agents/:name/cors asks utils/origin-list.ts, which has the limits of a list
  *     (security review portion 76).
+ *   2026-12-26 — A bundle's memories come back as they were stored, over a limit on new values too (security review U8).
  *   2026-12-25 — An imported agent is stored while its account stands (services/account/late-write.ts;
  *     security review portion 58, F-041e263869).
  *   2026-12-25 — The export's code for the 3.x `baseMorsels` mirror of an action's pacing is gone.
@@ -386,7 +387,9 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
           // the data with the same reader, its owner, where the shared write would refuse the record.
           visibility: (['private', 'owner', 'members', 'public'].includes(m.visibility) ? m.visibility : 'private'),
           tags: Array.isArray(m.tags) ? m.tags : [],
-          ttlHours: typeof m.ttl_hours === 'number' ? m.ttl_hours : null,
+          // Not a number: the writer names it in memories_failed, as an import of memories does.
+          ttlHours: m.ttl_hours ?? null,
+          restoring: true,
           pipeline: 'rest.agent_import',
         });
         if (written.ok) memoriesImported++;

@@ -24,7 +24,8 @@
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
  *   2026-12-26 — `ttl_hours: null` keeps the record with no end, and a lifetime that would delete the record
- *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4).
+ *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4). So is a new signal of an
+ *     agent's offers over SIGNAL_LIMITS (workflow/signal-limits.ts).
  *   2026-12-25 — A patch over a deleted record goes on from its version and keeps its history, as POST
  *     does (security review portion 59, F-a49a7a1ec5).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -120,6 +121,7 @@ import { memoryWriteAsks, fileMemoryWriteAsks, type MemoryWriteAsk } from '../me
 import { isKeyArchived } from '../archive.js';
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
+import { offerSignalsRefusal } from '../workflow/signal-limits.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { decisionToolRefusal } from '../app-tools/decision-binding.js';
@@ -387,6 +389,8 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         }
         const odps = odpsWriteRefusal(key, merged, existing?.value);
         if (odps) return fail(odps.status, odps.code, odps.message, odps.details);
+        const largeSignal = offerSignalsRefusal(key, merged, existing?.value);
+        if (largeSignal) return fail(largeSignal.status, largeSignal.code, largeSignal.message);
         const legacyPacing = legacyPacingWriteRefusal(key, merged);
         if (legacyPacing) return fail(legacyPacing.status, legacyPacing.code, legacyPacing.message);
         const badManifest = knowledgeManifestWriteRefusal(key, merged, tagsAfter, existing?.value, existing?.tags);

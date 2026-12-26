@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { SignalSchema, type Signal } from '../../src/models/workflow-signals.js';
 import { evaluateSignal, type SignalEvalCtx } from '../../src/services/workflow/signal-eval.js';
+import { offerSignalsRefusal, workflowSignalsRefusal } from '../../src/services/workflow/signal-limits.js';
 
 const leaf = (glob = '*'): Signal => ({ kind: 'deterministic', key_glob: glob, op: 'count_nonempty', min: 1 });
 const nested = (levels: number): Signal => { let s = leaf(); for (let i = 0; i < levels; i++) s = { all: [s] }; return s; };
@@ -28,15 +29,12 @@ function counting(): { ctx: SignalEvalCtx; lists: string[]; reads: string[] } {
 describe('a signal has limits', () => {
   it('too many conditions are refused, with the limit', () => {
     const groups: Signal = { all: Array.from({ length: 50 }, () => ({ all: Array.from({ length: 50 }, () => leaf()) })) };
-    const r = SignalSchema.safeParse(groups);
-    expect(r.success).toBe(false);
-    expect(r.error!.issues.map(i => i.message).join(' ')).toMatch(/200 conditions/);
+    expect(offerSignalsRefusal('agents.worker.offers', { offers: [{ id: 'a', success_signal: groups }] }, undefined)?.message).toMatch(/200 conditions/);
   });
 
-  it('too many levels are refused, with the limit', () => {
-    const r = SignalSchema.safeParse(nested(40));
-    expect(r.success).toBe(false);
-    expect(r.error!.issues.map(i => i.message).join(' ')).toMatch(/10 levels/);
+  it('too many levels are refused, with the limit, and a nesting no parse can read is not read', async () => {
+    expect(await workflowSignalsRefusal({ steps: [{ id: 's', success_signal: nested(40) }] }, async () => [])).toMatch(/10 levels/);
+    expect(SignalSchema.safeParse(nested(40)).success).toBe(true);
     expect(SignalSchema.safeParse(nested(20_000)).success).toBe(false);
   });
 

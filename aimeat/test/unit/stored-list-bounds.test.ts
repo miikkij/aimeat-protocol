@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { ActionPublishSchema, ActionUpdateSchema } from '../../src/models/schemas.js';
 import { OrganismCreateBody } from '../../src/models/write-body-schemas.js';
-import { AgentTaskCreateSchema, AgentTaskUpdateSchema, AgentTaskEventSchema } from '../../src/models/agent-task-schemas.js';
+import { AgentTaskCreateSchema, AgentTaskUpdateSchema, AgentTaskEventSchema, taskListRefusal } from '../../src/models/agent-task-schemas.js';
 import { BroadcastSendSchema, MessageSendSchema } from '../../src/models/message-schemas.js';
 import { OdpsExtrasSchema } from '../../src/models/odps-schemas.js';
 import { odpsWriteRefusal } from '../../src/services/exchange/odps-write.js';
@@ -23,7 +23,6 @@ import { offeringToOdps } from '../../src/services/exchange/odps.js';
 import { validateTaskInput, validateStatusInput } from '../../src/models/agent-v2-task.js';
 import { readCardJws } from '../../src/services/agent/card.js';
 import { createOrganismRecord, updateOrganismRecord } from '../../src/services/organism/lifecycle.js';
-import { restoreOrganismFromFiles } from '../../src/services/organism/import.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { standingAccount } from '../helpers/standing-account.js';
@@ -38,9 +37,10 @@ const BIG = { properties: { a: { description: 'x'.repeat(70_000) } } };
 
 describe('a published action', () => {
   const action = { id: 'my-action', display_name: 'A', description: 'd', input_schema: {}, output_schema: {} };
-  it.each(['input_schema', 'output_schema', 'semantic'])('%s of more than 64 000 characters is refused, on publish and update', field => {
+  it.each(['input_schema', 'output_schema', 'semantic'])('%s of more than 64 000 characters is refused on publish; the update asks it against the stored action', field => {
     expect(said(ActionPublishSchema, { ...action, [field]: BIG })).toMatch(new RegExp(`${field}.*64.?000`));
-    expect(said(ActionUpdateSchema, { [field]: BIG })).toMatch(new RegExp(`${field}.*64.?000`));
+    // test/unit/stored-values-stay-usable.test.ts has the update.
+    expect(said(ActionUpdateSchema, { [field]: BIG })).toBe('');
   });
   it('an ordinary schema is accepted', () => {
     const schema = { type: 'object', properties: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`f${i}`, { type: 'string', description: 'a field of the form' }])) };
@@ -67,22 +67,14 @@ describe('an organism\'s interests', () => {
     expect(await updateOrganismRecord(deps, made.organism, { interests: ['x'.repeat(5000)] })).toMatchObject({ ok: false, status: 400 });
   });
 
-  it('a longer list stored before can be sent back unchanged with another field', async () => {
+  it('a longer list stored before can be sent back with another field, or shorter, and does not grow', async () => {
     const deps = { storage: await store(), config };
     const made = await createOrganismRecord(deps, 'alice', { name: 'Club' });
     if (!made.ok) throw new Error(made.message);
     const old = { ...made.organism, interests: words(80) };
     expect(await updateOrganismRecord(deps, old, { description: 'new', interests: words(80) })).toMatchObject({ ok: true });
-  });
-
-  it('an import keeps the first 50, and does not fail', async () => {
-    const s = await store();
-    const oj = { aimeatOrganismExport: '1.0', organism: { name: 'Club', interests: [...words(80), 7] }, workspaces: [] };
-    const r = await restoreOrganismFromFiles(s, config, {
-      importerGaii: `alice@${NODE}`, importerOwner: 'alice', caller: { sub: 'alice', owner: 'alice', roles: ['owner'], scopes: [] } as never,
-      files: new Map([['organism.json', Buffer.from(JSON.stringify(oj))]]),
-    });
-    expect((await s.getOrganism(r.organism_id))!.interests).toEqual(words(50));
+    expect(await updateOrganismRecord(deps, old, { interests: words(79) })).toMatchObject({ ok: true });
+    expect(await updateOrganismRecord(deps, old, { interests: words(81) })).toMatchObject({ ok: false, status: 400 });
   });
 });
 
@@ -141,9 +133,9 @@ describe('a classic task', () => {
   ];
   it.each(lists)('%s takes 200 and refuses more, on create and update', (name, body) => {
     expect(said(AgentTaskCreateSchema, { title: 'T', ...body(200) })).toBe('');
-    expect(said(AgentTaskUpdateSchema, body(200))).toBe('');
+    expect(taskListRefusal(AgentTaskUpdateSchema.parse(body(200)), {})).toBeNull();
     expect(said(AgentTaskCreateSchema, { title: 'T', ...body(201) })).toMatch(new RegExp(name));
-    expect(said(AgentTaskUpdateSchema, body(201))).toMatch(new RegExp(name));
+    expect(taskListRefusal(AgentTaskUpdateSchema.parse(body(201)), {})).toMatch(new RegExp(`${name}.*200`));
   });
   it('the details of an event are limited in size', () => {
     expect(said(AgentTaskEventSchema, { type: 'progress', message: 'm', details: { a: 'x'.repeat(70_000) } })).toMatch(/details.*64.?000/);

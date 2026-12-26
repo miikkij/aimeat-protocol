@@ -14,6 +14,7 @@
  *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   2026-12-26 — saveTeamDraft refuses a new signal over SIGNAL_LIMITS (signal-limits.ts); `storedDefinition` keeps a stored one.
  *   2026-12-25 — A publish's warnings no longer read SaveResult.warnings, which is gone (store.ts).
  *   2026-12-24 -- A publish hands the consent request the step as it was installed until now (team-consent-details.ts).
  *   v1.5.1 -- 2026-12-23 -- A published version whose named owner no longer reads the workspace can be taken over as it is:
@@ -55,6 +56,7 @@ import {
   type WorkflowDef, type WorkflowDefInput, type WorkflowScope, type ResolvedStepSignals,
 } from '../../models/workflow-schemas.js';
 import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './internal/subflow-validation.js';
+import { workflowSignalsRefusal } from './signal-limits.js';
 import {
   validateWorkflow, validatorOf, prepareWorkflowSave, writePreparedSave, getWorkflow, deleteWorkflow, listRuns, defKey, type PreparedSave, type SaveResult,
 } from './store.js';
@@ -187,11 +189,18 @@ const idRefusal = (id: string): TeamRefusal | null => (
  */
 export async function saveTeamDraft(
   deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, body: unknown,
+  /** `storedDefinition`: a kept version or a fork, whose signals over SIGNAL_LIMITS stay. */
+  opts: { storedDefinition?: boolean } = {},
 ): Promise<TeamResult<{ id: string; draft_version: number; installed_version: number | null; cost?: CostView; tasks?: TasksView; subflows?: SubflowSaveView[]; tree?: SubflowTreeView; integrity?: IntegrityFinding[] }>> {
   const badId = idRefusal(id); if (badId) return badId;
   const stood = await teamStanding(deps, who, where); if (!stood.ok) return stood;
   const got = inputOf(body);
   if ('errors' in got) return refuse(400, 'INVALID_INPUT', got.errors.join('; '), { errors: got.errors });
+  const large = opts.storedDefinition ? null : await workflowSignalsRefusal(body, async () => {
+    const rec = await readTeamRecord(deps.storage, where, id);
+    return [rec.latest?.value, rec.draft?.value];
+  });
+  if (large) return refuse(400, 'INVALID_INPUT', large, { errors: [large] });
   const v = await validateWorkflow(deps.storage, deps.config, who.owner, got.input, where);
   if (!v.ok) return refuse(400, 'INVALID_INPUT', v.errors.join('; '), { errors: v.errors });
   // Sub-workflow steps: bound to a version (written into the draft), run by a saver who may run them (subflow-validation.ts).

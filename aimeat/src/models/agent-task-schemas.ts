@@ -5,6 +5,7 @@
  * @description Zod validation schemas for agent task CRUD and lifecycle operations
  * @version-history
  *   2026-12-26 -- A task's lists take at most 200 items each and an event's details 64 000 characters as JSON (security review U8, F-d3fd5f4cb7).
+ *     An update asks it with taskListRefusal, so a longer stored list goes back when it does not grow.
  *   v1.0.0 -- 2026-05-21 -- Initial creation for Agent Dashboard Phase 1
  *   v1.1.0 -- 2026-05-29 -- Add 'revision_requested' task status, 'outdated' todo status, and 'revision_requested' event type for the owner-requests-changes-to-proposed-todos flow.
  *   v1.2.0 -- 2026-05-30 -- Raise task description max length 4096 -> 10000 chars (create + update). The agent crew reads task.description as its primary prompt, so this is the field that needs room.
@@ -21,7 +22,7 @@ import { z } from 'zod';
 import { INPUT_LIMITS, boundedJson } from './input-limits.js';
 
 /** The most items one list of a task holds: a task list, and the public day's statistics, read whole tasks. */
-const TASK_LIST_MAX = 200;
+export const TASK_LIST_MAX = 200;
 
 /**
  * A file handed to the agent WITH the task. `ref` is "<ownerGaii>/<key>" (a bare key means the
@@ -106,16 +107,16 @@ export const AgentTaskUpdateSchema = z.object({
     value: z.string().max(INPUT_LIMITS.text),
     type: z.enum(['text', 'url', 'memory_key', 'number', 'cron']),
     description: z.string().max(INPUT_LIMITS.description).optional(),
-  })).max(TASK_LIST_MAX).optional(),
-  rules: z.array(z.string().max(INPUT_LIMITS.description)).max(TASK_LIST_MAX).optional(),
+  })).optional(),
+  rules: z.array(z.string().max(INPUT_LIMITS.description)).optional(),
   verification: z.object({
     user_expects: z.string().max(INPUT_LIMITS.description),
-    technical_checks: z.array(z.string().max(INPUT_LIMITS.description)).max(TASK_LIST_MAX),
+    technical_checks: z.array(z.string().max(INPUT_LIMITS.description)),
   }).optional(),
   resources: z.object({
-    knowledge_packages: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
-    memory_keys: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
-    memory_prefixes: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
+    knowledge_packages: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
+    memory_keys: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
+    memory_prefixes: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
     files: z.array(TaskFileRefSchema).max(20).optional(),
   }).optional(),
   todos: z.array(z.object({
@@ -130,8 +131,31 @@ export const AgentTaskUpdateSchema = z.object({
     status: TodoStatusSchema.optional().default('pending'),
     completed_at: z.string().max(INPUT_LIMITS.id).optional(),
     effects: TodoEffectsSchema.optional(),
-  })).max(TASK_LIST_MAX).optional(),
+  })).optional(),
 });
+
+/** The lists a stored task holds, by the name each has in a request. */
+interface StoredTaskLists {
+  todos?: readonly unknown[]; scope?: readonly unknown[]; rules?: readonly unknown[];
+  verification?: { technicalChecks?: readonly unknown[] };
+  resources?: { knowledgePackages?: readonly unknown[]; memoryKeys?: readonly unknown[]; memoryPrefixes?: readonly unknown[] };
+}
+
+/**
+ * Why an update of a task's lists is not stored, or null. The limit is for a list that grows: one stored
+ * over TASK_LIST_MAX goes back with a step marked done, or shorter. The schema cannot see the stored task.
+ */
+export function taskListRefusal(body: z.infer<typeof AgentTaskUpdateSchema>, stored: StoredTaskLists): string | null {
+  const lists: Array<[string, readonly unknown[] | undefined, readonly unknown[] | undefined]> = [
+    ['todos', body.todos, stored.todos], ['scope', body.scope, stored.scope], ['rules', body.rules, stored.rules],
+    ['verification.technical_checks', body.verification?.technical_checks, stored.verification?.technicalChecks],
+    ['resources.knowledge_packages', body.resources?.knowledge_packages, stored.resources?.knowledgePackages],
+    ['resources.memory_keys', body.resources?.memory_keys, stored.resources?.memoryKeys],
+    ['resources.memory_prefixes', body.resources?.memory_prefixes, stored.resources?.memoryPrefixes],
+  ];
+  const over = lists.find(([, next, had]) => (next?.length ?? 0) > Math.max(TASK_LIST_MAX, had?.length ?? 0));
+  return over ? `${over[0]} takes at most ${TASK_LIST_MAX} items (you sent ${over[1]!.length}).` : null;
+}
 
 export const AgentTaskEventSchema = z.object({
   type: z.enum(['started', 'progress', 'todo_completed', 'todo_failed',

@@ -24,7 +24,7 @@
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../models/input-limits.js';
-import { MEMORY_TTL_HOURS_MAX, lifetimeProblem } from '../utils/memory-lifetime.js';
+import { lifetimeFormProblem } from '../utils/memory-lifetime.js';
 
 /**
  * A boolean flag that also accepts the strings "true" and "false".
@@ -36,10 +36,12 @@ import { MEMORY_TTL_HOURS_MAX, lifetimeProblem } from '../utils/memory-lifetime.
 export const flexibleBoolean = z.union([z.boolean(), z.enum(['true', 'false'])])
     .transform(v => v === true || v === 'true');
 
-/** A memory entry's `ttl_hours`: null for no end. A refusal says so in the memory service's own words (utils/memory-lifetime.ts). */
+/**
+ * A memory entry's `ttl_hours`: null for no end. A refusal says so in the memory service's own words
+ * (utils/memory-lifetime.ts). The service asks the limit, because it sees the lifetime the record has.
+ */
 export const memoryLifetimeInput = z.number()
-    .min(0, { error: issue => lifetimeProblem(issue.input) ?? undefined })
-    .max(MEMORY_TTL_HOURS_MAX, { error: issue => lifetimeProblem(issue.input) ?? undefined })
+    .min(0, { error: issue => lifetimeFormProblem(issue.input) ?? undefined })
     .nullable();
 
 /** An A2A parts array, as the v2 message and task tools declare it. The model layer behind the ops validates each part. */

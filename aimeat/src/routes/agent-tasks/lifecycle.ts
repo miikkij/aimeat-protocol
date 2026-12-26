@@ -5,6 +5,7 @@
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
+ *   2026-12-26 — PATCH refuses a list of over 200 items only when it is longer than the stored one.
  *   2026-12-25 — /queue, /pause and /request-changes call services/task/manage-op.ts, which also admits
  *     another of the owner's agents holding task:write and agent:write, as /start does for a paused or
  *     stalled task (security review, item E1.4; Jouni, 2026-12-25).
@@ -70,7 +71,7 @@ import { isOwnerInPerson } from '../../utils/gaii.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import { emitResourceUpdated } from '../../services/resource-events.js';
-import { AgentTaskUpdateSchema } from '../../models/agent-task-schemas.js';
+import { AgentTaskUpdateSchema, taskListRefusal } from '../../models/agent-task-schemas.js';
 import { mayMoveFrom } from '../../services/agent/task-rules.js';
 import { startWaitingTask } from '../../services/task/start-op.js';
 import {
@@ -134,6 +135,8 @@ export function registerTaskLifecycleRoutes(
     }
 
     const body = parsed.data;
+    const tooLong = taskListRefusal(body, task);
+    if (tooLong) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', tooLong)); return; }
     const now = new Date().toISOString();
 
     // Build partial update object (convert snake_case to camelCase)

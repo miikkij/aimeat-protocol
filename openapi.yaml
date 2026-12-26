@@ -3190,7 +3190,8 @@ components:
             How long the record is kept, in hours from its creation; a fraction is allowed (0.5 is
             thirty minutes). Null, 0 or leaving it out keeps the record with no end. A negative number, a
             number above 876000 (100 years), or a lifetime that a record which already exists has
-            passed is refused with 400 VALIDATION_ERROR, and nothing is written.
+            passed is refused with 400 VALIDATION_ERROR, and nothing is written. The lifetime the record
+            already has is accepted, whatever it is.
         expected_version:
           type: integer
           minimum: 0
@@ -3562,7 +3563,8 @@ components:
       type: object
       description: >-
         The fields PUT /v1/actions/{id} changes, as models/schemas.ts ActionUpdateSchema reads them:
-        every one is optional, and the action's id comes from the path.
+        every one is optional, and the action's id comes from the path. A schema or an annotation that
+        the action stored before the limit of 64000 characters is accepted as long as it does not grow.
       properties:
         display_name:
           type: string
@@ -9173,8 +9175,9 @@ components:
         A signal tree evaluated against owner memory, with {var} templated from the run params.
         A leaf is deterministic ({ kind: deterministic, key|key_glob, op: exists|nonempty|
         count_nonempty|json_valid|json_schema|json_field, … }) or llm ({ kind: llm, key|key_glob,
-        ask }); composites are { all: [...] }, { any: [...] }, or { when, then }. A whole signal has
-        at most 200 conditions and 10 levels. See workflow-schemas.ts for the full grammar.
+        ask }); composites are { all: [...] }, { any: [...] }, or { when, then }. A new signal has
+        at most 200 conditions and 10 levels in all; a larger one stored before this limit is read,
+        and is saved again as long as it does not grow. See workflow-schemas.ts for the full grammar.
       additionalProperties: true
     WorkflowVar:
       type: object
@@ -28017,7 +28020,8 @@ paths:
                         type: [number, 'null']
                         description: >-
                           As on POST /v1/memory; null or 0 keeps the record with no end. A lifetime
-                          that is not accepted fails that entry under failed[].
+                          that is not accepted fails that entry under failed[]. The limit of 876000 hours is
+                          for a new write: a longer lifetime in a backup is restored as it was.
                       ai_provenance_id:
                         type: string
                         description: Same-node source handle; retained only for this account and the same content hash.
@@ -28044,8 +28048,8 @@ paths:
             whose space the workspace manifest does not declare is not written and is listed under
             failed[] with a reason starting "UNDECLARED_SPACE:" (see components/responses/UndeclaredSpace).
             An EXCHANGE listing source whose changed text would publish an ODPS document past a schema
-            maxLength is listed the same way, with a reason starting "ODPS_FIELD_TOO_LONG:" (or
-            "ODPS_ADDRESS_NOT_WEB:" for a new address that is not http or https). An entry that
+            maxLength is listed the same way, with a reason starting "ODPS_FIELD_TOO_LONG:". An address of a
+            listing that is not http or https is restored, and is left out of the published ODPS document. An entry that
             would make a record public, by a caller with nobody on this node to ask, is listed the same way,
             with a reason starting "PUBLISH_NOT_ALLOWED:". An app tool manifest that binds a tool to an
             extension action marked `decision: person` is listed with a reason starting "PERSON_DECIDES:".
@@ -68296,7 +68300,7 @@ paths:
                   type: array
                   description: >-
                     At most 50 words of at most 200 characters. A longer list stored before this limit
-                    can be sent back unchanged.
+                    can be sent back when it does not grow.
                   items:
                     type: string
                 join_policy:
@@ -93140,7 +93144,8 @@ paths:
       description: |
         Update task title, description, or TODO items. Only draft and queued tasks can have their title/description changed.
         Since 2026-12-16, when the task's agent sends `todos`, the steps already done, failed, skipped or outdated stay as
-        stored with their times, whether or not the list names them; on a running task the node started on its own, a plan
+        stored with their times, whether or not the list names them. A list of more than 200 items is accepted when the task
+        already has as many, and refused (400 INVALID_INPUT) when it makes the list longer. On a running task the node started on its own, a plan
         that declares `effects` sends it back to wait for the owner (as propose-todos does); and the change is a
         "TODO plan updated" event in the task's history. A task another writer moved since it was read answers 409 INVALID_STATE.
       tags: [Agent Tasks]
@@ -93287,6 +93292,7 @@ paths:
                 todos:
                   type: array
                   minItems: 1
+                  maxItems: 200
                   items:
                     type: object
                     required: [title]

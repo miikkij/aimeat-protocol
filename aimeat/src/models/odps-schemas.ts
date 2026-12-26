@@ -221,9 +221,11 @@ export const OdpsExtrasSchema = z.object({
 /**
  * The addresses of a descriptor a reader of the listing opens, by field, that are not http or https.
  * This is asked beside OdpsExtrasSchema and not in it: the schema also reads stored records, whole or
- * not at all, so one old address would take every tool of an app off the market.
+ * not at all, so one old address would take every tool of an app off the market. `stored`: the
+ * descriptor the record has now; an address it has already is not named.
  */
-export function odpsAddressesNotWeb(extras: unknown): { field: string; value: string }[] {
+export function odpsAddressesNotWeb(extras: unknown, stored?: unknown): { field: string; value: string }[] {
+  const had = new Set(stored ? odpsAddressesNotWeb(stored).map(a => a.value) : []);
   const o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? v as Record<string, unknown> : {});
   const top = o(extras), holder = o(top.dataHolder), cases = Array.isArray(top.useCases) ? top.useCases : [];
   return [
@@ -231,7 +233,7 @@ export function odpsAddressesNotWeb(extras: unknown): { field: string; value: st
     ...(['URL', 'logoURL'] as const).map(f => ({ field: `dataHolder.${f}`, value: holder[f] })),
     ...cases.map((c, i) => ({ field: `useCases.${i}.url`, value: o(c).url })),
   ].flatMap(a => (a.value === undefined || a.value === null || a.value === ''
-    || (typeof a.value === 'string' && isHttpUrl(a.value.trim())) ? [] : [{ field: a.field, value: String(a.value) }]));
+    || (typeof a.value === 'string' && isHttpUrl(a.value.trim())) || had.has(String(a.value)) ? [] : [{ field: a.field, value: String(a.value) }]));
 }
 
 /** What to do about addresses odpsAddressesNotWeb named, by the path the owner wrote each at. */

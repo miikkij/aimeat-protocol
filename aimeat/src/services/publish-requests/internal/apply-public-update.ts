@@ -19,6 +19,7 @@
  * @structure applyPublicUpdate(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS['public-update'] (appliers.ts)
  * @version-history
+ *   v1.0.3 — 2026-12-26 — A limit on new values made after the change was held does not stop its approval.
  *   v1.0.2 — 2026-12-14 — An applied memory item is marked with the app that wrote the held change
  *     (or with none), not with the mark of the value it replaces (F-e3bb6cd709).
  *   v1.0.1 — 2026-12-13 — A held file is written on the row version that was checked, and answers
@@ -53,6 +54,8 @@ async function applyMemoryItem(ctx: PublishStoreCtx, ownerGhii: string, requestI
     key: item.key, value: held.value, visibility: 'public',
     tags: Array.isArray(held.tags) ? held.tags : record.tags, ttlHours: held.ttl_hours ?? null,
     expectedVersion: record.version,
+    // Its limits were asked when it was written and held.
+    restoring: true,
     // The statement made about these bytes when they were written and held stays theirs: the owner's
     // approval makes no new claim about who made them.
     valueUnchanged: true,

@@ -40,7 +40,7 @@
  *   const coord = datapackageCoordinate('alice', 'budget');   // { ext: 'datapkg:alice/budget', action: 'read' }
  *   const out = await setPackageExchange(deps, caller, 'alice', 'budget', body);
  * @version-history
- *   2026-12-26 — An ODPS address that is not http or https is refused (INVALID_ODPS).
+ *   2026-12-26 — A new ODPS address that is not http or https is refused (INVALID_ODPS); one on sale now stays.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-12-22 — contractVersionHashes reads ./package-versions.ts: it listed every file of the seller and
  *     opened every stored version's descriptor on each read (security review portion 36, F-2ca78e7b0d).
@@ -123,8 +123,9 @@ const CURRENCIES = ['EUR', 'USD'];
 /**
  * Read a request's sale terms. `exchange: false` needs nothing else (it delists). A listing needs
  * `usage_terms` and a money price or a pacing amount; the amounts are whole 6-decimal micro-units.
+ * `storedOdps`: the descriptor on sale now, whose addresses may be stated again.
  */
-export function validateExchangeTerms(body: Record<string, unknown>, by: string):
+export function validateExchangeTerms(body: Record<string, unknown>, by: string, storedOdps?: unknown):
     { ok: true; terms: DatapackageExchangeTerms } | Refusal {
     const now = new Date().toISOString();
     const exchange = body.exchange !== false;
@@ -163,7 +164,7 @@ export function validateExchangeTerms(body: Record<string, unknown>, by: string)
     if (body.odps !== undefined && body.odps !== null) {
         const parsed = OdpsExtrasSchema.safeParse(body.odps);
         if (!parsed.success) return refuse(400, 'INVALID_ODPS', `odps does not validate: ${parsed.error.issues.slice(0, 3).map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
-        const notWeb = odpsAddressesNotWeb(parsed.data).map(a => `odps.${a.field}`);
+        const notWeb = odpsAddressesNotWeb(parsed.data, storedOdps).map(a => `odps.${a.field}`);
         if (notWeb.length) return refuse(400, 'INVALID_ODPS', odpsAddressWords(notWeb));
         odps = parsed.data as Record<string, unknown>;
     }
@@ -246,10 +247,10 @@ export async function setPackageExchange(
     const pkg = await trustedPackageOf(storage, config.nodeId, ownerGhii, name);
     if (!pkg?.trusted.current) return refuse(404, 'NOT_FOUND', `You have no data package called "${name}". Publish a version first.`);
     if (pkg.trusted.withdrawnAt) return refuse(409, 'PACKAGE_WITHDRAWN', `The data package "${name}" is withdrawn. Publish a version again before you sell it.`);
-    const parsed = validateExchangeTerms(body, caller.principal);
+    const onSale = await saleTermsOf(storage, config.nodeId, ownerGhii, name, pkg.pointer);
+    const parsed = validateExchangeTerms(body, caller.principal, onSale?.odps);
     if (!parsed.ok) return parsed;
     const terms = parsed.terms;
-    const onSale = await saleTermsOf(storage, config.nodeId, ownerGhii, name, pkg.pointer);
     if (terms.exchange && !onSale?.exchange) {
         const refused = await dataListingRefusal({ storage, config }, { providerOwner: ownerName, kind: 'datapackage', deliversData: terms.deliversData ?? true });
         if (refused) return refuse(refused.status, refused.code, refused.message);

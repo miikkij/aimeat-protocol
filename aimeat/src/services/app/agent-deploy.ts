@@ -22,6 +22,8 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-26 — appAgentInstances leaves out an agent of the same cut name that another app's proposal
+ *     made, and finds the name a proposal gives instead (security review U8).
  *   2026-12-25 — An instance's offer answers `price: null` without asking the node's version.
  *   2026-12-25 — appAgentInstances answers last_seen null and online false for an instance whose owner
  *     hides their presence from the caller (services/presence.ts hiddenAgents).
@@ -75,15 +77,15 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { nodeContext } from '../node/context.js';
 import { presence } from '../presence.js';
-import { deployedAgentName, proposedAgentName, crewDefHash } from '../../models/crew-def-schemas.js';
+import { deployedAgentName, proposedAgentName, ownProposedAgentName, crewDefHash } from '../../models/crew-def-schemas.js';
 import { normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { buildGAII, validateAgentName, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { proposeBundledAgent, bundledCrewDef, bundledAgentScopes } from './agent-propose.js';
 import {
-  proposerIsOwnerSession, proposalScopesFor, proposalApprovalUrl, recordProposalDefinition, type ProposerPrincipal,
+  proposerIsOwnerSession, proposalScopesFor, proposalApprovalUrl, recordProposalDefinition, listProposals, type ProposerPrincipal,
 } from '../agent/proposals.js';
-import { findOwnBundledAgent, type OwnBundledAgent } from '../app-agents/app-agent-link.js';
+import { findOwnBundledAgent, isAnotherAppsAgent, type OwnBundledAgent } from '../app-agents/app-agent-link.js';
 import { setAgentStopped } from '../agent/stop.js';
 import { crewPublish, type CrewCaller } from '../crews/ops.js';
 import { withDefaultOffer } from '../agent/default-offer.js';
@@ -600,13 +602,15 @@ export async function appAgentInstances(
   // An agent made by approving a proposal has the derived name cut to 40 characters, so both are
   // asked for. The viewer's own is added from its app link, whatever it is called and listed or not.
   const proposedName = proposedAgentName(agentName, appId);
+  // The name a proposal gives when another app's agent already has the cut one.
+  const derivedNames = new Set([deployedName, proposedName, ownProposedAgentName(proposedName, appId)]);
   const own = viewer ? await findOwnBundledAgent({ storage, config: _config }, viewer, appId, agentName) : null;
   const ownGaii = own && (own.state === 'running' || own.state === 'stopped') ? own.agent.gaii : null;
-  // Only the agents this read can answer with: the two derived names (any owner), the author's agent
+  // Only the agents this read can answer with: the derived names (any owner), the author's agent
   // of the plain name, and the viewer's own. The whole agent table was read here on every request,
   // signed in or not (security review portion 23, F-7a0def8bfe).
   const [named, authors, ownAgent] = await Promise.all([
-    storage.listAgentsNamed([...new Set([deployedName, proposedName])], APP_AGENT_INSTANCES_MAX),
+    storage.listAgentsNamed([...derivedNames], APP_AGENT_INSTANCES_MAX),
     loadOwnerAgents(storage, app.ownerName),
     ownGaii ? storage.getAgent(ownGaii) : Promise.resolve(null),
   ]);
@@ -615,7 +619,10 @@ export async function appAgentInstances(
   const all = [...byGaii.values()];
   const now = Date.now();
   const tunnels = nodeContext().tunnel;
-  const derived = (a: AgentRecord) => a.name === deployedName || a.name === proposedName;
+  // An agent of a derived name that another app's proposal made is that app's (app-agent-link.ts).
+  const proposalsOf = new Map(await Promise.all([...new Set(all.filter(a => derivedNames.has(a.name)).map(a => a.owner))]
+    .map(async owner => [owner, await listProposals({ storage, config: _config }, owner)] as const)));
+  const derived = (a: AgentRecord) => derivedNames.has(a.name) && !isAnotherAppsAgent(proposalsOf.get(a.owner) ?? [], a.name, appId, agentName);
   const candidates = all.filter(a => a.gaii === ownGaii
     || ((derived(a) || (a.name === agentName && a.owner === app.ownerName))
       && !(a.tags ?? []).includes('unlisted')));

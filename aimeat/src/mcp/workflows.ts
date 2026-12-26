@@ -11,6 +11,7 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (services/workflow/signal-limits.ts).
  *   2026-12-25 — A save's `warnings` are those of after-save.ts alone; the costCapMorsels warning is gone.
  *   2026-12-24 — A run served with its observed values to an operator service's agent is one line on the
  *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
@@ -396,7 +397,7 @@ export function registerWorkflowTools(
     // A workspace workflow's earlier version goes back through its workspace: a draft, then a publish.
     if (s.team) return team.restore(s.team, defInputOf(at), version);
     // A restore is a save of that version, on the version just read, under the checks of any save.
-    const result = await saveWorkflow(storage, config, ownerGhii, owner, id, defInputOf(at), agentGaii, stepCaller(), { expectedVersion: stored.version });
+    const result = await saveWorkflow(storage, config, ownerGhii, owner, id, defInputOf(at), agentGaii, stepCaller(), { expectedVersion: stored.version, storedDefinition: true });
     if (result.denied) return toolError('SCOPE_DENIED', result.denied.message);
     if (result.conflict) return toolError('VERSION_CONFLICT', `${result.errors?.[0] ?? 'the workflow changed meanwhile'} (current_version: ${result.conflict.currentVersion})`);
     if (!result.ok) return toolError('WORKFLOW_INVALID', `That version can no longer be saved:\n- ${(result.errors ?? []).join('\n- ')}`);

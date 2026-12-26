@@ -15,6 +15,7 @@
  * @usage const team = workflowTeamTools(mcp, storage, config, caller, stepCaller);
  *   const where = team.whereOf(a); if (where === 'invalid') return team.invalidWhere();
  * @version-history
+ *   2026-12-26 — A restore keeps a signal stored before SIGNAL_LIMITS (services/workflow/signal-limits.ts).
  *   v1.3.0 -- 2026-12-23 -- aimeat_workflow_publish takes draft_version and draft_at (F-7bcc39bd37); what follows a publish
  *     and a delete is services/workflow/after-save.ts (C6). Security review portion 40.
  *   v1.2.0 -- 2026-12-09 -- The read's health names `metrics_in`, the tool that answers the metrics from the runs' logs;
@@ -135,7 +136,7 @@ export function workflowTeamTools(
 
   /** An earlier installed version saved as the workspace's draft and published again, as routes/workflows-team.ts restore does. */
   const restore = async (t: TeamTarget, input: unknown, restoredFrom: number): Promise<Answer> => {
-    const draft = await saveTeamDraft(deps, t.who, t.where, t.id, input);
+    const draft = await saveTeamDraft(deps, t.who, t.where, t.id, input, { storedDefinition: true });
     if (!draft.ok) return refused(draft);
     // The draft this restore wrote, and no other one saved over it.
     const out = await publishTeamWorkflow(deps, t.who, t.where, t.id, stepCaller(), teamHooks(deps, t.who), { version: draft.data.draft_version });

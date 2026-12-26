@@ -24,12 +24,13 @@
  *   A proposal stored before the field existed, and an agent the owner's own fleet registered, are
  *   found by the two derived names, so nothing made earlier is lost. Nothing is known about the
  *   definition such an agent runs.
- * @structure OwnBundledAgent · findOwnBundledAgent()
+ * @structure OwnBundledAgent · isAnotherAppsAgent() · findOwnBundledAgent()
  * @usage
  *   const own = await findOwnBundledAgent({ storage, config }, 'alice', 'bob/notes.html', 'summarizer');
  *   if (own.state === 'running') { ... own.agent.name ... }
  * @version-history
- *   2026-12-26 — An agent whose approved proposal names another app is not found by the derived name.
+ *   2026-12-26 — An agent whose approved proposal names another app is not found by the derived name;
+ *     isAnotherAppsAgent is that rule, which the list of an app's hosted agents asks too.
  *   v1.0.0 — 2026-11-11 — Initial.
  */
 import type { AgentRecord } from '../../storage/interface.js';
@@ -57,6 +58,16 @@ const sameSource = (p: AgentProposal, appId: string, agentName: string): boolean
   isFromBundled(p, { app_id: appId, agent_name: agentName });
 
 /**
+ * Whether the account's agent `name` was made from the bundled agent of another app. `proposals` are
+ * that account's, newest first (listProposals). The cut names of two apps can be equal; the newest
+ * approved proposal of the name made the agent that has it. No proposal, or one that names no app: false.
+ */
+export function isAnotherAppsAgent(proposals: readonly AgentProposal[], name: string, appId: string, agentName: string): boolean {
+  const maker = proposals.find(p => p.state === 'approved' && p.name === name);
+  return !!maker?.source_app && !sameSource(maker, appId, agentName);
+}
+
+/**
  * The caller's own agent made from `agentName` of the app `appId`, or the proposal that waits, or
  * nothing. `owner` is the bare account name; only that account's proposals and agents are read.
  */
@@ -74,10 +85,7 @@ export async function findOwnBundledAgent(
     ...linked.filter(p => p.state === 'approved').map(p => p.name), proposedName, deployedName,
   ])];
   for (const name of names) {
-    // The cut names of two apps can be equal. The newest approved proposal of the name made the agent
-    // that has it, so when that proposal names another app, the agent is that app's.
-    const maker = proposals.find(p => p.state === 'approved' && p.name === name);
-    if (maker?.source_app && !sameSource(maker, appId, agentName)) continue;
+    if (isAnotherAppsAgent(proposals, name, appId, agentName)) continue;
     const agent = await ctx.storage.getAgent(buildGAII(name, owner, ctx.config.nodeId));
     if (!agent) continue;
     const approved = linked.find(p => p.state === 'approved' && p.name === name)

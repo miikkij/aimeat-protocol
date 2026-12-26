@@ -18,6 +18,7 @@
  * @structure SubflowOpsRefusal · compareSubflowStep · forkWorkflow
  * @usage const out = await compareSubflowStep(deps, who, { holderGhii, id, where }, stepId, version);
  * @version-history
+ *   2026-12-26 — A fork keeps a signal stored before SIGNAL_LIMITS (signal-limits.ts).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L5).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -111,11 +112,11 @@ export async function forkWorkflow(
   if (source.where) {
     const taken = await readTeamRecord(deps.storage, source.where, newId);
     if (taken.latest || taken.draft) return refuse(409, 'ID_TAKEN', `This workspace already has a workflow "${newId}"`);
-    const draft = await saveTeamDraft(deps, who, source.where, newId, { ...input, ...(def.owner ? { owner: def.owner } : {}) });
+    const draft = await saveTeamDraft(deps, who, source.where, newId, { ...input, ...(def.owner ? { owner: def.owner } : {}) }, { storedDefinition: true });
     if (!draft.ok) return refuse(draft.status, draft.code, draft.message, draft.details);
     return { ok: true, data: { id: newId, forked_from: from, draft_version: draft.data.draft_version, organism: source.where.organism, ws: source.where.ws } };
   }
-  const saved = await saveWorkflow(deps.storage, deps.config, who.ownerGhii, who.owner, newId, input, who.principal, caller, { expectedVersion: 0 });
+  const saved = await saveWorkflow(deps.storage, deps.config, who.ownerGhii, who.owner, newId, input, who.principal, caller, { expectedVersion: 0, storedDefinition: true });
   if (saved.conflict) return refuse(409, 'ID_TAKEN', `You already have a workflow "${newId}"`);
   if (saved.denied) return refuse(403, 'SCOPE_DENIED', saved.denied.message, { needed: saved.denied.needed });
   if (saved.refusal) return refuse(saved.refusal.status, saved.refusal.code, saved.refusal.message, saved.refusal.details);

@@ -31,7 +31,7 @@
  *     operator sets, so it carries no number of its own here.
  * @structure INPUT_LIMITS · safeText(max) · requiredText(max) · boundedText(max) · documentText() ·
  *   CONTROL_CHAR · hasControlChar(s) · hasLoneSurrogate(s) · isStorableText(s) · TEXT_REASON ·
- *   JSON_MAX_CHARS · boundedJson(schema)
+ *   JSON_MAX_CHARS · boundedJson(schema) · jsonGrownOverLimit(next, stored)
  * @usage title: requiredText(INPUT_LIMITS.title), note: safeText(INPUT_LIMITS.text).optional()
  * @version-history
  *   2026-12-26 — boundedJson and JSON_MAX_CHARS: a free-form value inside a record has a size limit (security review U8).
@@ -121,6 +121,13 @@ export function boundedJson<T extends z.ZodType>(schema: T): T {
     return schema.refine(v => v === undefined || JSON.stringify(v).length <= JSON_MAX_CHARS, {
         message: `At most ${JSON_MAX_CHARS} characters, written as JSON.`,
     }) as T;
+}
+
+/** Whether `next` is over JSON_MAX_CHARS and larger than the `stored` value: a value stored before the limit may be sent back. */
+export function jsonGrownOverLimit(next: unknown, stored: unknown): boolean {
+    const chars = (v: unknown): number => (v === undefined ? 0 : JSON.stringify(v).length);
+    const size = chars(next);
+    return size > JSON_MAX_CHARS && size > chars(stored);
 }
 
 /** A whole document. The request body limit bounds its length; see the header. */

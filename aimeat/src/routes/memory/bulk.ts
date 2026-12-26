@@ -7,6 +7,9 @@
  *   2026-12-26 — An entry is not bound to a sharing group the writer neither owns nor is in, unless its
  *     record has that group already, as the single write allows.
  *   2026-12-26 — GET /v1/memory/discover hands on the caller's session (services/memory/discover.ts).
+ *   2026-12-26 — An entry whose ttl_hours is not a number fails by itself on /bulk and /import, as on the
+ *     single write; it was stored with no end. An import restores a record over a limit made after it was
+ *     stored: its lifetime, its ODPS addresses, its offers' signals (security review U8).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — The visibility words an import restores are services/memory/key-refusal.ts
  *     restoredVisibility, which a home move asks too (security review portion 53).
@@ -175,6 +178,8 @@ import { fencedKeysRefusal } from '../../services/fenced-space.js';
 import { bulkDeleteKeyRefusal } from '../../services/memory/bin.js';
 import { callerOf } from '../../middleware/caller.js';
 import { odpsWriteRefusal } from '../../services/exchange/odps-write.js';
+import { offerSignalsRefusal } from '../../services/workflow/signal-limits.js';
+import { lifetimeFormProblem } from '../../utils/memory-lifetime.js';
 import { legacyPacingWriteRefusal } from '../../services/legacy-pacing-write.js';
 import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';
 import type { AudienceAuth } from '../../services/audience.js';
@@ -316,10 +321,14 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       if (key.startsWith('organism.')) { preFailed.push({ key, status: 'failed', reason: 'organism.* keys use the workspace publish path' }); continue; }
       const keyRefusal = batchKeyRefusal(req.auth!.roles, gaii, key);
       if (keyRefusal) { preFailed.push({ key, status: 'failed', reason: keyRefusal }); continue; }
-      // An EXCHANGE listing source past an ODPS cap, compared with what is stored (2026-09-13).
-      if (odpsWriteRefusal(key, e.value, undefined)) {
-        const odps = odpsWriteRefusal(key, e.value, (await storage.getMemory(gaii, key))?.value);
-        if (odps) { preFailed.push({ key, status: 'failed', reason: `${odps.code}: ${odps.message}` }); continue; }
+      const lifetime = lifetimeFormProblem(e.ttl_hours);
+      if (lifetime) { preFailed.push({ key, status: 'failed', reason: lifetime }); continue; }
+      // An EXCHANGE listing source past an ODPS cap (2026-09-13), or an offer's signal over its limit,
+      // compared with what is stored.
+      const listingRefusal = (stored: unknown) => odpsWriteRefusal(key, e.value, stored) ?? offerSignalsRefusal(key, e.value, stored);
+      if (listingRefusal(undefined)) {
+        const listing = listingRefusal((await storage.getMemory(gaii, key))?.value);
+        if (listing) { preFailed.push({ key, status: 'failed', reason: `${listing.code}: ${listing.message}` }); continue; }
       }
       const legacyPacing = legacyPacingWriteRefusal(key, e.value);
       if (legacyPacing) { preFailed.push({ key, status: 'failed', reason: `${legacyPacing.code}: ${legacyPacing.message}` }); continue; }
@@ -555,8 +564,11 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         if (echo) { failed.push({ key, reason: `${echo.code}: ${echo.message}` }); continue; }
         (entry as { value?: unknown }).value = withoutRiskMark((entry as { value?: unknown }).value);
       }
-      if (odpsWriteRefusal(key, (entry as { value?: unknown }).value, undefined)) {
-        const odps = odpsWriteRefusal(key, (entry as { value?: unknown }).value, (await storage.getMemory(gaii, key))?.value);
+      const lifetime = lifetimeFormProblem(entry.ttl_hours);
+      if (lifetime) { failed.push({ key, reason: lifetime }); continue; }
+      // A backup's record keeps an ODPS address and an offer's signal from before their limits.
+      if (odpsWriteRefusal(key, (entry as { value?: unknown }).value, undefined, { restoring: true })) {
+        const odps = odpsWriteRefusal(key, (entry as { value?: unknown }).value, (await storage.getMemory(gaii, key))?.value, { restoring: true });
         if (odps) { failed.push({ key, reason: `${odps.code}: ${odps.message}` }); continue; }
       }
       const legacyPacing = legacyPacingWriteRefusal(key, (entry as { value?: unknown }).value);
@@ -625,6 +637,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }, items, {
       // Renamed targets are all-new, so 'overwrite' still yields 'created' for them.
       mode: mode === 'rename' ? 'overwrite' : mode,
+      restoring: true,
       quota: {
         maxKeysPerOwner: config.memoryMaxKeysPerAgent,
         maxValueSizeBytes: config.memoryMaxValueSizeKb * 1024,

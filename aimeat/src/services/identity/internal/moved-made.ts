@@ -20,6 +20,7 @@
  * @structure isMadeByPerson(key) · isInstalledCopy(key, value) · takeMade(deps, person, made) · removeMade(deps, person, key)
  * @usage const out = await takeMade(deps, move.ghii, [{ owner, key: 'workflows.def.daily', value }]);
  * @version-history
+ *   2026-12-26 — A moved workflow keeps a signal stored before SIGNAL_LIMITS (workflow/signal-limits.ts).
  *   2026-12-25 — A definition saved for an account that was erased meanwhile is taken back (change-prover).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53).
  */
@@ -67,7 +68,7 @@ async function saveOne(deps: Deps, person: string, made: MadeThing): Promise<str
   const who = inName(deps, person);
   if (made.key.startsWith(DEF_LIST_PREFIX)) {
     const saved = await saveWorkflow(storage, config, person, who.owner, made.key.slice(DEF_LIST_PREFIX.length), written, person,
-      { ...who.auth, principal: who.principal }, { expectedVersion: 0 });
+      { ...who.auth, principal: who.principal }, { expectedVersion: 0, storedDefinition: true });
     return saved.ok ? null : (saved.errors ?? ['refused']).join('; ');
   }
   const out = await defineProduct({ deps: { storage, config }, caller: who }, made.key.slice(DATAPRODUCT_KEY_PREFIX.length), made.value as Record<string, unknown>);

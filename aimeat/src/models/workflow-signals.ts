@@ -7,10 +7,11 @@
  *   (success_signal / required_to_function) and a workflow step build to it. Moved unchanged out of
  *   workflow-schemas.ts (max-file-lines), which re-exports every name here, so an import from either
  *   file gets the same thing.
- * @structure DeterministicSignal · LlmSignal · Signal · SIGNAL_LIMITS · SignalSchema
+ * @structure DeterministicSignal · LlmSignal · Signal · SIGNAL_LIMITS · signalSize(value) · SignalSchema
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
- *   2026-12-26 — A whole signal has at most 200 conditions and 10 levels (SIGNAL_LIMITS, security review U8).
+ *   2026-12-26 — SIGNAL_LIMITS, the most conditions and levels of a new signal, and signalSize(); the schema
+ *     refuses only a nesting no parse can read (security review U8).
  *   v1.0.0 — 2026-09-26 — Moved unchanged from workflow-schemas.ts (max-file-lines).
  */
 import { z } from 'zod';
@@ -68,38 +69,42 @@ const LlmLeafSchema = z.object({
   ask: z.string().min(1).max(2000),
 });
 
-/** The size of a whole signal. Each group's own limit (50) allowed 50 to the power of the levels. */
+/**
+ * The size of a whole new signal. Each group's own limit (50) allowed 50 to the power of the levels.
+ * Asked where a signal is written (services/workflow/signal-limits.ts), never by SignalSchema: the
+ * schema also reads stored documents, whole or not at all.
+ */
 export const SIGNAL_LIMITS = { conditions: 200, levels: 10 } as const;
 
-/** What is too large in a signal, or null. Level by level, so a value of any depth is read without recursion. */
-function signalSizeProblem(value: unknown): string | null {
+/** How deep a signal can be and still be parsed: the parse is recursive, and a deeper one ends the call stack. */
+const READABLE_LEVELS = 500;
+
+/** The conditions and the levels of a signal. Level by level, so a value of any depth is read without recursion. */
+export function signalSize(value: unknown, stopAtLevel = Infinity): { conditions: number; levels: number } {
   let level: unknown[] = [value];
-  let conditions = 0;
-  for (let depth = 1; level.length > 0; depth++) {
-    if (depth > SIGNAL_LIMITS.levels) return `A signal has at most ${SIGNAL_LIMITS.levels} levels of all, any and when. Put the conditions in fewer groups.`;
+  let conditions = 0, levels = 0;
+  while (level.length > 0 && levels < stopAtLevel) {
+    levels++;
     const next: unknown[] = [];
     for (const node of level) {
       const n = (node && typeof node === 'object' ? node : {}) as { all?: unknown; any?: unknown; when?: unknown; then?: unknown };
-      const children = [...(Array.isArray(n.all) ? n.all : []), ...(Array.isArray(n.any) ? n.any : []), ...[n.when, n.then].filter(c => c !== undefined)];
-      if (children.length === 0) conditions++;
-      if (conditions + next.length + children.length > SIGNAL_LIMITS.conditions) {
-        return `A signal has at most ${SIGNAL_LIMITS.conditions} conditions in all its groups. Check fewer things, or count several with one count_nonempty over a key pattern.`;
-      }
-      next.push(...children);
+      const before = next.length;
+      for (const group of [n.all, n.any]) if (Array.isArray(group)) for (const child of group) next.push(child);
+      for (const child of [n.when, n.then]) if (child !== undefined) next.push(child);
+      if (next.length === before) conditions++;
     }
     level = next;
   }
-  return null;
+  return { conditions, levels };
 }
 
 /**
- * A signal, held to SIGNAL_LIMITS before its groups are read. Recursive: composites nest signals, and
- * z.lazy breaks the cycle. The cycle goes through this schema and not through an inner one, so the
- * JSON Schema the Python package is compared with keeps the grammar at its root.
+ * The grammar of a signal. Recursive: composites nest signals, and z.lazy breaks the cycle. The cycle
+ * goes through this schema and not through an inner one, so the JSON Schema the Python package is
+ * compared with keeps the grammar at its root.
  */
 export const SignalSchema: z.ZodType<Signal> = z.preprocess((value, ctx) => {
-  const problem = signalSizeProblem(value);
-  if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  if (signalSize(value, READABLE_LEVELS + 1).levels > READABLE_LEVELS) ctx.addIssue({ code: 'custom', message: `A signal nested over ${READABLE_LEVELS} levels cannot be read.` });
   return value;
 }, z.lazy(() =>
   z.union([

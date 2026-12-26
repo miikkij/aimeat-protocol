@@ -21,6 +21,7 @@
  * @structure recordStays(key, value) · fileStays(file) · movedRecordRefusal(deps, owner, rec) · movedRecordFields(config, rec)
  * @usage const why = await movedRecordRefusal(deps, owner, { key, value, visibility, tags });
  * @version-history
+ *   v1.0.2 — 2026-12-26 — A listing's address that is not http or https moves with its record (security review U8).
  *   v1.0.1 — 2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53).
  */
@@ -74,7 +75,7 @@ export async function movedRecordRefusal(deps: { storage: Storage; config: Aimea
   if (byKey) return byKey;
   const person = { sub: ownerGhiiOf(owner), owner: localAccountName(ownerGhiiOf(owner)) };
   const tags = tagsOf(rec.tags);
-  const refused = odpsWriteRefusal(key, value, undefined)
+  const refused = odpsWriteRefusal(key, value, undefined, { restoring: true })
     ?? legacyPacingWriteRefusal(key, value)
     ?? knowledgeManifestWriteRefusal(key, value, tags, undefined)
     ?? await knowledgeManifestAudienceRefusal(storage, key, value, tags, person, undefined, undefined, { after: movedRecordFields(deps.config, rec).visibility })
