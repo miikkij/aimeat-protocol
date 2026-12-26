@@ -15,6 +15,9 @@
  *   aimeat connect schema aimeat_onboarding_status
  *   aimeat connect call aimeat_message_send --json input.json
  * @version-history
+ *   2026-12-26 -- An agent_name that is a full identity must be the loaded agent's identity, node part
+ *     included, also without --agent: --owner took over its owner, and another node's agent ran as the
+ *     local namesake (change-prover, security review portion 75).
  *   2026-12-26 -- An @file: path inside a connector home (tokens, keys, the daemon's secret) is refused
  *     before anything is sent; every other file is read as before (secaudit 2026-12 p74, F-3042c0942a).
  *     The input's `agent_name` picks the agent when --agent is not given, and a call whose agent_name
@@ -270,8 +273,11 @@ export async function runToolCall(toolName: string | undefined, flags: Record<st
             if (!loaded) {
                 throw new Error(`Agent "${agentFlag}" not found in connector. Run: aimeat connect list`);
             }
-            if (named && flags.agent && !(parts ? parts.agent === loaded.agent && parts.owner === loaded.owner : named === loaded.agent)) {
-                throw new Error(`agent_name "${named}" in the input names another agent than --agent ${flags.agent} (${loaded.agent}@${loaded.owner}). Name one agent, or the same agent in both. Nothing was sent.`);
+            // A full identity is held to the loaded agent's own identity, node part included, whatever --agent
+            // and --owner say: --owner took over its owner, and another node's agent was taken for the local
+            // namesake (change-prover, security review portion 75). A bare name is held to --agent.
+            if (parts ? named !== loaded.gaii : named && flags.agent && named !== loaded.agent) {
+                throw new Error(`agent_name "${named}" in the input names another agent than the one this call would run as (${loaded.gaii}). Name one agent, or the same agent in both. Nothing was sent.`);
             }
             target = { agent: loaded.agent, owner: loaded.owner, node_url: loaded.config.node_url };
             config = { agent: loaded.agent, owner: loaded.owner, node_url: loaded.config.node_url };
