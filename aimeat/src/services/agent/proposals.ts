@@ -34,6 +34,8 @@
  * @version-history
  *   2026-12-26 — A proposal with commerce:*, exchange:* or connections:* also warns that every task waits for
  *     the owner (security review portion 76, coherence C10).
+ *   2026-12-26 — A bundled agent whose name an agent or a waiting proposal of another app has gets a
+ *     name of its own, and its own waiting proposal is found by the app, not by the name.
  *   2026-12-22 — forgetProposer() and `proposer_removed`: a proposal of a removed agent still waits for the
  *     owner, and approving it gives no later agent of the proposer's name the right to remove the new
  *     agent (security review portion 31).
@@ -102,6 +104,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CrewDefDoc } from '../../data/basic-agents.js';
+import { ownProposedAgentName } from '../../models/crew-def-schemas.js';
 import { uncoveredScopes, scopeIsCovered } from '../../utils/scope-coverage.js';
 import { placeAgentScopes } from '../place-agent-scopes.js';
 import { readStanding, standingWordsFor } from '../ai-standing/settings.js';
@@ -439,7 +442,7 @@ export async function proposeAgent(
       'You can only propose an agent for your own account.');
   }
 
-  const name = String(input.name ?? '').trim();
+  let name = String(input.name ?? '').trim();
   if (!NAME_SHAPE.test(name)) {
     return fail(400, 'INVALID_INPUT',
       'An agent name is 3 to 40 characters, lowercase letters, digits and hyphens, starting with a letter.');
@@ -451,6 +454,18 @@ export async function proposeAgent(
   }
 
   const existing = await storage.getAgentsByOwner(owner);
+  const all = await listProposals({ config, storage }, owner);
+  // TWO APPS CAN GIVE ONE NAME, because a bundled agent's name is cut to 40 characters. The app is
+  // what identifies such a proposal: its own waiting one comes back whatever its name is, and a name
+  // that an agent or a waiting proposal of another app has is not used for this one.
+  const from = stated?.sourceApp;
+  if (from) {
+    const own = all.find(p => p.state === 'proposed' && isFromBundled(p, from));
+    if (own) return recheckWaiting(ctx, principal, own);
+    const holder = all.find(p => p.name === name
+      && (p.state === 'proposed' || (p.state === 'approved' && existing.some(a => a.name === name))));
+    if (holder?.source_app && !isFromBundled(holder, from)) name = ownProposedAgentName(name, from.app_id);
+  }
   if (existing.some(a => a.name === name)) {
     return fail(409, 'NAME_TAKEN', `You already have an agent called "${name}".`);
   }
@@ -463,7 +478,7 @@ export async function proposeAgent(
   // is noise they have to read twice to find out it says the same thing. The standing proposal
   // comes back instead, so the caller can tell the person what is already in front of them. Same
   // shape as `already_asked` on the basic-agents request, for the same reason.
-  const waitingAll = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
+  const waitingAll = all.filter(p => p.state === 'proposed');
   const waiting = waitingAll.find(p => p.name === name);
   if (waiting) return recheckWaiting(ctx, principal, waiting);
   // A BOUNDED QUEUE. Each waiting proposal is a record and a line on the owner's open items, and the
@@ -666,7 +681,10 @@ export async function proposeAgent(
   // awaits between the read and the write interleave). In this process; the node runs one.
   return withKeyLock(`agent-proposal:${ownerGhii}`, async (): Promise<{ ok: true; proposal: AgentProposal; alreadyWaiting?: boolean } | Fail> => {
     const waitingNow = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
-    const arrived = waitingNow.find(p => p.name === name);
+    if (from && waitingNow.some(p => p.name === name && p.source_app && !isFromBundled(p, from))) {
+      proposal.name = ownProposedAgentName(name, from.app_id);
+    }
+    const arrived = waitingNow.find(p => (from && isFromBundled(p, from)) || p.name === proposal.name);
     if (arrived) return { ok: true, proposal: arrived, alreadyWaiting: true };
     if (waitingNow.length >= MAX_WAITING_PROPOSALS) {
       return fail(429, 'TOO_MANY_WAITING_PROPOSALS',
@@ -703,7 +721,7 @@ export async function proposeAgent(
     } finally { await room.release(); }
 
     logger.info('Agent proposed', {
-      event: 'agent_v2.proposed', owner, name, by: principal.sub, item: proposal.item_id,
+      event: 'agent_v2.proposed', owner, name: proposal.name, by: principal.sub, item: proposal.item_id,
     });
     return { ok: true, proposal };
   });
@@ -765,6 +783,11 @@ async function recheckWaiting(
     { tag: 'agent-proposal', visibility: 'owner' },
   );
   return { ok: true, proposal: next ?? waiting, alreadyWaiting: true };
+}
+
+/** Whether a proposal was made from this app's bundled agent. */
+export function isFromBundled(p: AgentProposal, from: Pick<BundledAgentSource, 'app_id' | 'agent_name'>): boolean {
+  return p.source_app?.app_id === from.app_id && p.source_app.agent_name === from.agent_name;
 }
 
 /** Every proposal on this account, newest first. */

@@ -11,6 +11,7 @@
  *   restoreOrganismFromFiles(storage, config, { importerGaii, importerOwner, caller, files, options }) ·
  *   previewOrganismImport(config, zip, options)
  * @version-history
+ *   2026-12-26 -- The first 50 interests of a bundle come back, the most an organism has.
  *   v1.5.0 -- 2026-11-15 -- The bundle's people and a team's setup come back as the importer chooses
  *     (`options`: people "none" or "invite", team true or false; services/team/transfer.ts, team setup
  *     T12), and previewOrganismImport() says what a bundle would bring back without making anything.
@@ -34,7 +35,8 @@ import type { AimeatConfig } from '../../../config.js';
 import { unzipBuffer, restoreWorkspace } from '../../workspace/operations/import.js';
 import { ORG_EXPORT_VERSION } from './export.js';
 import { logger } from '../../../utils/logger.js';
-import { createOrganismRecord } from '../lifecycle.js';
+import { INPUT_LIMITS } from '../../../models/input-limits.js';
+import { createOrganismRecord, ORGANISM_INTERESTS_MAX } from '../lifecycle.js';
 import { importCallerContext, type ImportCaller } from '../../workspace/operations/import-gates.js';
 import type { PublishRequestedBody } from '../../publish-requests/door.js';
 import { restoreTeamAndPeople, parseTransferOptions, previewTransfer, type TransferOptions, type TransferPerson } from '../../team/transfer.js';
@@ -115,7 +117,9 @@ export async function restoreOrganismFromFiles(
   // membership, the audience cap and the publish gate, all as POST /v1/organisms makes them.
   const created = await createOrganismRecord({ storage, config }, importerOwner, {
     name, description: o.description || '', type, joinPolicy, visibility,
-    interests: Array.isArray(o.interests) ? o.interests : [],
+    // A bundle made before the limit comes back with its first interests, not refused whole.
+    interests: (Array.isArray(o.interests) ? o.interests : [])
+      .filter((i): i is string => typeof i === 'string' && i.length <= INPUT_LIMITS.name).slice(0, ORGANISM_INTERESTS_MAX),
     publishGate: { caller: importCallerContext({ storage, config }, caller), ...(caller.app ? { app: caller.app } : {}) },
   });
   if (!created.ok) throw new Error(created.message);

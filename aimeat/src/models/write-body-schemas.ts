@@ -22,6 +22,7 @@
  *   SetupSettingsBody · DecideProviderKeyBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   2026-12-26 — A list of tags, links or interests has at most 50 items (security review U8, F-882020c832).
  *   v1.9.0 — 2026-12-24 — ProfileClearBody: POST /v1/admin/ghii/:ghii/profile/clear (security review, item 45.1).
  *   v1.8.0 — 2026-12-22 — DecideProviderKeyBody: PUT /v1/ai/decide/providers/:id/key.
  *   v1.8.0 — 2026-12-22 — ContactInviteCancelBody: POST /v1/contacts/invite/cancel (security review portion 37, C10).
@@ -40,11 +41,13 @@ import { z } from 'zod';
 import { INPUT_LIMITS, safeText, requiredText, documentText } from './input-limits.js';
 
 const word = () => z.string().max(INPUT_LIMITS.id).nullable().optional();
-const tags = () => z.array(safeText(INPUT_LIMITS.name)).nullable().optional();
+/** The most items a tag or link list takes. An organism's interests are read with every organism list. */
+const LIST_MAX = 50;
+const tags = () => z.array(safeText(INPUT_LIMITS.name)).max(LIST_MAX).nullable().optional();
 const links = () => z.array(z.looseObject({
     label: safeText(INPUT_LIMITS.name).nullable().optional(),
     url: z.string().max(INPUT_LIMITS.url),
-})).nullable().optional();
+})).max(LIST_MAX).nullable().optional();
 
 const organismFields = {
     description: safeText(INPUT_LIMITS.description).nullable().optional(),
@@ -155,6 +158,8 @@ export const TeamSetupBody = z.looseObject({
 export const OrganismUpdateBody = z.looseObject({
     name: requiredText(INPUT_LIMITS.name).optional(),
     ...organismFields,
+    // No count here: the service refuses a new list over the limit, and takes a longer stored one back unchanged.
+    interests: z.array(safeText(INPUT_LIMITS.name)).nullable().optional(),
     readme: documentText().nullable().optional(),
     // The apps that may bring their signed-in person in, each "owner/filename" (services/organism/operations/app-join.ts).
     join_apps: z.array(z.string().max(INPUT_LIMITS.name)).max(20).optional(),

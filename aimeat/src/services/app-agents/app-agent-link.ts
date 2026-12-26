@@ -29,12 +29,13 @@
  *   const own = await findOwnBundledAgent({ storage, config }, 'alice', 'bob/notes.html', 'summarizer');
  *   if (own.state === 'running') { ... own.agent.name ... }
  * @version-history
+ *   2026-12-26 — An agent whose approved proposal names another app is not found by the derived name.
  *   v1.0.0 — 2026-11-11 — Initial.
  */
 import type { AgentRecord } from '../../storage/interface.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { deployedAgentName, proposedAgentName } from '../../models/crew-def-schemas.js';
-import { listProposals, type AgentProposal, type ProposalContext } from '../agent/proposals.js';
+import { isFromBundled, listProposals, type AgentProposal, type ProposalContext } from '../agent/proposals.js';
 import { isStopped } from '../agent/stop-rules.js';
 
 export type OwnBundledAgent =
@@ -53,7 +54,7 @@ export type OwnBundledAgent =
   };
 
 const sameSource = (p: AgentProposal, appId: string, agentName: string): boolean =>
-  p.source_app?.app_id === appId && p.source_app.agent_name === agentName;
+  isFromBundled(p, { app_id: appId, agent_name: agentName });
 
 /**
  * The caller's own agent made from `agentName` of the app `appId`, or the proposal that waits, or
@@ -73,6 +74,10 @@ export async function findOwnBundledAgent(
     ...linked.filter(p => p.state === 'approved').map(p => p.name), proposedName, deployedName,
   ])];
   for (const name of names) {
+    // The cut names of two apps can be equal. The newest approved proposal of the name made the agent
+    // that has it, so when that proposal names another app, the agent is that app's.
+    const maker = proposals.find(p => p.state === 'approved' && p.name === name);
+    if (maker?.source_app && !sameSource(maker, appId, agentName)) continue;
     const agent = await ctx.storage.getAgent(buildGAII(name, owner, ctx.config.nodeId));
     if (!agent) continue;
     const approved = linked.find(p => p.state === 'approved' && p.name === name)

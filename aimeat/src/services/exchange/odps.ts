@@ -32,6 +32,7 @@
  *   res.type('text/yaml').send(odpsToYaml(doc));
  *   const tooLong = odpsLengthOverruns(doc);   // listing warnings; the write refusal is exchange-odps-write.ts
  * @version-history
+ *   2026-12-26 — A stored address that is not http or https is left out of the document.
  *   2026-12-25 — The economics block's code for the 3.x morsel price mirrors is gone. No change of the document.
  *   2026-12-24 — The licence restrictions say when publication, commercial use or AI training is refused (content reuse).
  *   v1.6.1 — 2026-12-22 — OfferingStats is read from ./offering-stats.ts, where it moved. No change of the document.
@@ -70,7 +71,7 @@ import { stringify as yamlStringify } from 'yaml';
 import { formatMoneyMajor } from '../../commerce/money.js';
 import type { Offering } from './market.js';
 import type { OfferingStats } from './offering-stats.js';
-import type { OdpsExtras, OdpsSlaDimension, OdpsQualityDimension, Provenance } from '../../models/odps-schemas.js';
+import { publishedOdpsExtras, type OdpsExtras, type OdpsSlaDimension, type OdpsQualityDimension, type Provenance } from '../../models/odps-schemas.js';
 import { AiProvenanceSchema } from '../../models/ai-provenance-schemas.js';
 
 /** The ODPS version this node speaks. Pinned per the TARGET-045 addendum (Q2: pin ODPS v4.x, the current one). */
@@ -522,7 +523,7 @@ function aimeatExtension(input: OdpsProjectionInput): Json {
  */
 export function offeringToOdps(input: OdpsProjectionInput): OdpsDocument {
   const o = input.offering;
-  const extras = (o.odps ?? null) as OdpsExtras | null;
+  const extras = publishedOdpsExtras((o.odps ?? null) as OdpsExtras | null);
   const lang = extras?.language ?? DEFAULT_LANGUAGE;
   const ifaceVersion = o.surface && (o.surface.kind === 'app-tool' || o.surface.kind === 'datapackage') ? o.surface.ifaceVersion : null;
 

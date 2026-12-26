@@ -9,6 +9,7 @@
  * @structure MessageAttachmentInputSchema, InteractivePayloadSchema, MessageSendSchema
  * @usage import { MessageSendSchema } from '../models/message-schemas.js';
  * @version-history
+ *   2026-12-26 -- An answer set has at most 20 answers, and a broadcast carries questions only (security review U8, F-aa1c58539e).
  *   v1.7.0 -- 2026-10-21 -- Group chat: GroupCreateSchema, GroupMembersSchema, GroupLeaveSchema and
  *     GroupInvitationAnswerSchema for routes/message-groups.ts.
  *   v1.6.0 -- 2026-10-17 -- MessageSendAsOwnerSchema for POST /v1/messages/as-owner: no `interactive`, strict.
@@ -92,22 +93,29 @@ export const InteractiveAnswerSchema = z.object({
   other: z.string().max(2000).nullish(),
 });
 
+/** The most questions in one set, and so the most answers in one reply. */
+const QUESTIONS_MAX = 20;
+
+/** An agent asks: a question set. */
+const InteractiveQuestionsSchema = z.object({
+  role: z.literal('questions'),
+  v: z.number().int().positive().optional().default(1),
+  questions: z.array(InteractiveQuestionSchema).min(1).max(QUESTIONS_MAX),
+  submitLabel: z.string().max(80).optional(),
+});
+
 /**
  * The optional structured payload on a direct message. `questions` = an agent asks the human; `answers`
  * = the human's reply (machine-readable picks; the body still carries a human-readable summary).
  */
 export const InteractivePayloadSchema = z.discriminatedUnion('role', [
-  z.object({
-    role: z.literal('questions'),
-    v: z.number().int().positive().optional().default(1),
-    questions: z.array(InteractiveQuestionSchema).min(1).max(20),
-    submitLabel: z.string().max(80).optional(),
-  }),
+  InteractiveQuestionsSchema,
   z.object({
     role: z.literal('answers'),
     v: z.number().int().positive().optional().default(1),
     answersFor: z.string().min(1).max(64),
-    answers: z.record(z.string().min(1).max(64), InteractiveAnswerSchema),
+    answers: z.record(z.string().min(1).max(64), InteractiveAnswerSchema)
+      .refine(a => Object.keys(a).length <= QUESTIONS_MAX, { message: `At most ${QUESTIONS_MAX} answers, the most questions a set holds.` }),
   }),
 ]);
 
@@ -201,7 +209,8 @@ export const BroadcastSendSchema = z.object({
   subject: z.string().min(1).max(200).optional(),
   body: z.string().max(200_000).optional().default(''),
   attachments: z.array(MessageAttachmentInputSchema).max(20).optional(),
-  interactive: InteractivePayloadSchema.optional(),
+  /** A question set only, as aimeat_dm_broadcast takes: an answer goes to the one who asked. */
+  interactive: InteractiveQuestionsSchema.optional(),
   ...AiProvenanceBodyFields,
 }).refine(
   d => (d.to?.length ?? 0) > 0 || !!d.group_id || !!d.audience,

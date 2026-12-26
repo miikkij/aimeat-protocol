@@ -35,6 +35,8 @@
  * @usage
  *   import { annotationErrors, DEFAULT_CONTEXT } from '../utils/onto-context.js';
  * @version-history
+ *   2026-12-26 — The check takes time by the size of the annotation, and names at most 20 problems in short
+ *     messages (security review U8).
  *   v1.0.0 — 2026-09-08 — Initial. One context, one check, one core.
  */
 
@@ -237,15 +239,41 @@ export function expandTerm(term: string, context: Record<string, string> = { ...
  * `_:b0` (a blank node) and anything not shaped like a prefixed name are left alone: they are not
  * claims about a vocabulary, so there is nothing to check.
  */
-function undeclaredPrefix(name: string, context: Record<string, string>): string | null {
+function undeclaredPrefix(name: string, scope: Scope): string | null {
   if (isAbsoluteIri(name) || name.startsWith('_:')) return null;
   const m = PREFIXED.exec(name);
   if (!m) return null;
-  return context[m[1]] ? null : m[1];
+  return scope[m[1]] ? null : m[1];
 }
 
 /** How deep into a nested annotation the check walks. Past this a value is data, not a claim. */
 const MAX_DEPTH = 6;
+
+/** The most problems one check names. The last message says that the check stopped there. */
+const MAX_MESSAGES = 20;
+const STOPPED = `There may be more: the check stops after ${MAX_MESSAGES} problems. Correct these and send it again.`;
+
+/** The caller's own words in a message, cut: a key can be as long as the whole body. */
+const shown = (text: string, max = 200): string => (text.length > max ? `${text.slice(0, max)}...` : text);
+
+/**
+ * The prefixes in force at one node, read through the parents' by the prototype chain, which ends in
+ * null so a name every object has ("constructor") is no prefix. A node without a `@context` of its own
+ * uses its parent's: copying the map for each node took time by nodes times prefixes.
+ */
+type Scope = Readonly<Record<string, string>>;
+const DEFAULT_SCOPE: Scope = Object.freeze(Object.assign(Object.create(null), DEFAULT_CONTEXT));
+
+function scopeOf(annotation: object, inherited: Scope): Scope {
+  const own = (annotation as { '@context'?: unknown })['@context'];
+  if (!own || typeof own !== 'object' || Array.isArray(own)) return inherited;
+  const scope = Object.create(inherited) as Record<string, string>;
+  for (const [k, v] of Object.entries(own as Record<string, unknown>)) {
+    // Defined, not assigned: the default scope is frozen, and an assignment under it is refused.
+    if (typeof v === 'string') Object.defineProperty(scope, k, { value: v, enumerable: true });
+  }
+  return scope;
+}
 
 /**
  * Every undeclared prefix in one annotation, as messages a caller can act on.
@@ -256,53 +284,51 @@ const MAX_DEPTH = 6;
  * node's own type is exactly as capable of naming a prefix nobody defined.
  *
  * Returns an EMPTY array for a valid annotation, so a caller reads `errors.length` rather than a
- * boolean it then has to explain.
+ * boolean it then has to explain. It names at most MAX_MESSAGES problems, each in a short message,
+ * and then says that there may be more.
  */
-export function annotationErrors(
-  annotation: unknown,
-  path = '',
-  depth = 0,
-  inherited: Record<string, string> = DEFAULT_CONTEXT,
-): string[] {
-  if (!annotation || typeof annotation !== 'object' || Array.isArray(annotation)) return [];
-  if (depth > MAX_DEPTH) return [];
+export function annotationErrors(annotation: unknown): string[] {
+  const out: string[] = [];
+  walkAnnotation(annotation, '', 0, DEFAULT_SCOPE, out);
+  return out.length > MAX_MESSAGES ? [...out.slice(0, MAX_MESSAGES), STOPPED] : out;
+}
+
+/** One node and the nodes under it, into `out`. False as soon as `out` holds more than a check names. */
+function walkAnnotation(annotation: unknown, path: string, depth: number, inherited: Scope, out: string[]): boolean {
+  if (!annotation || typeof annotation !== 'object' || Array.isArray(annotation)) return true;
+  if (depth > MAX_DEPTH) return true;
 
   // A nested node inherits every prefix its parents declared, and may redeclare any of them. The
   // first version of this function did not thread the parent's map down, and refused a document
   // that declared `rdf:` at the top and used it three levels in — our own ontology, as it happens.
-  const context = contextOf(annotation, inherited);
-  const out: string[] = [];
-  const at = path ? ` at ${path}` : '';
+  const scope = scopeOf(annotation, inherited);
+  const at = (): string => (path ? ` at ${shown(path)}` : '');
+  const add = (message: string): boolean => out.push(message) <= MAX_MESSAGES;
 
   for (const [key, value] of Object.entries(annotation as Record<string, unknown>)) {
     if (key === '@type') {
       const types = Array.isArray(value) ? value : [value];
       for (const t of types) {
         if (typeof t !== 'string') continue;
-        const bad = undeclaredPrefix(t, context);
-        if (bad) {
-          out.push(`"@type": "${t}"${at} uses the prefix "${bad}:", which no @context defines. Declare it in "@context", use a full URL, or drop the prefix.`);
-        }
+        const bad = undeclaredPrefix(t, scope);
+        if (bad && !add(`"@type": "${shown(t)}"${at()} uses the prefix "${shown(bad)}:", which no @context defines. Declare it in "@context", use a full URL, or drop the prefix.`)) return false;
       }
       continue;
     }
     // JSON-LD keywords carry no vocabulary claim of their own.
     if (key.startsWith('@')) continue;
 
-    const badKey = undeclaredPrefix(key, context);
-    if (badKey) {
-      out.push(`"${key}"${at} uses the prefix "${badKey}:", which no @context defines. Declare it in "@context" or use a full URL.`);
-    }
+    const badKey = undeclaredPrefix(key, scope);
+    if (badKey && !add(`"${shown(key)}"${at()} uses the prefix "${shown(badKey)}:", which no @context defines. Declare it in "@context" or use a full URL.`)) return false;
 
     const childPath = path ? `${path}.${key}` : key;
     if (Array.isArray(value)) {
-      value.forEach((v, i) => out.push(...annotationErrors(v, `${childPath}[${i}]`, depth + 1, context)));
-    } else if (value && typeof value === 'object') {
-      out.push(...annotationErrors(value, childPath, depth + 1, context));
-    }
+      for (let i = 0; i < value.length; i++) {
+        if (!walkAnnotation(value[i], `${childPath}[${i}]`, depth + 1, scope, out)) return false;
+      }
+    } else if (!walkAnnotation(value, childPath, depth + 1, scope, out)) return false;
   }
-
-  return out;
+  return true;
 }
 
 /**
@@ -328,17 +354,18 @@ export function semanticContextErrors(semanticContext: unknown, schemaJson: unkn
   const schemaProps = (schemaJson as { properties?: Record<string, unknown> } | null)?.properties;
   if (!schemaProps || typeof schemaProps !== 'object') return out;
   const fields = new Set(Object.keys(schemaProps));
+  const known = shown([...fields].slice(0, 12).map(f => shown(f)).join(', '), 1000);
 
   for (const [field, mapping] of Object.entries(props as Record<string, unknown>)) {
+    if (out.length >= MAX_MESSAGES) return [...out.slice(0, MAX_MESSAGES), `semantic_context: ${STOPPED}`];
     if (!fields.has(field)) {
-      const known = [...fields].slice(0, 12).join(', ');
       out.push(
-        `semantic_context.properties names "${field}", which is not a field of this schema. `
+        `semantic_context.properties names "${shown(field)}", which is not a field of this schema. `
         + `The schema has: ${known}${fields.size > 12 ? `, and ${fields.size - 12} more` : ''}.`,
       );
       continue;
     }
-    out.push(...annotationErrors(mapping).map((m) => `semantic_context.properties.${field}: ${m}`));
+    out.push(...annotationErrors(mapping).map((m) => `semantic_context.properties.${shown(field)}: ${m}`));
   }
 
   return out;

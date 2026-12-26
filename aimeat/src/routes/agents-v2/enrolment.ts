@@ -35,6 +35,7 @@
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
  *   2026-12-26 — Another account's grant reads as missing, 404 (consumer accounts phase 3).
+ *   2026-12-26 — A card is held to the size limits of an arriving card (security review U8).
  *   2026-12-25 — MAX_CARDS_PER_SUBMIT is defined in services/agent/key-migration.ts, which batches by it
  *     (security review, item E2.5).
  *   2026-12-21 — The route takes agent:enrol beside agent:write: the word a connector's anchor holds
@@ -180,7 +181,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
 
     for (let i = 0; i < cards.length; i++) {
       const jws = cards[i];
-      const read = readCardJws(jws);
+      const read = readCardJws(jws, { arriving: true });
       if (!read.ok || !read.card) {
         rejected.push({ index: i, agent: null, defects: read.defects });
         continue;

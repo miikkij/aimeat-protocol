@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./agent-messaging.ts
  * @version-history
+ *   2026-12-26 — The task tools say the limits of context_id, metadata and error.
  *   2026-12-25 — aimeat_v2_task_list and aimeat_v2_task_get drop scopeEnforcedFrom: task:read applies.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.0 — 2026-12-12 — aimeat_v2_push_set says the target hears task news too (task.assigned); the
@@ -140,11 +141,11 @@ export const agentV2Tools = [
         input: {
             assigned_to: { type: 'string', required: true, description: 'The principal that is to do this: an agent GAII, an ecosystem app, or the owner GHII.' },
             input: { type: 'array', required: true, description: 'What is being asked, as parts: {kind:"text",text} or {kind:"file",file:{uri}} or {kind:"data",data:{...}}. The same shape a turn has.', zod: partsSchema },
-            context_id: { type: 'string', description: 'The exchange this work belongs to. Omit and the task names itself.' },
+            context_id: { type: 'string', description: 'The exchange this work belongs to, at most 512 characters. Omit and the task names itself.' },
             status_message: { type: 'string', description: 'One line for a person about what this is.' },
             ttl_ms: { type: 'number', description: 'How long the result stays worth reading, in milliseconds. Advice, not a deletion.' },
             poll_interval_ms: { type: 'number', description: 'How often you intend to poll, in milliseconds.' },
-            metadata: { type: 'object', description: 'Sent along, never read by the node.' },
+            metadata: { type: 'object', description: 'Sent along, never read by the node. At most 64000 bytes as JSON.' },
         },
     },
     {
@@ -193,7 +194,7 @@ export const agentV2Tools = [
             status: { type: 'string', enum: ['working', 'input_required', 'completed', 'failed'], required: true, description: 'Where it has got to.' },
             status_message: { type: 'string', description: 'One line for a person.' },
             result: { type: 'array', description: 'What came back, as parts. Required when completing.', zod: partsSchema },
-            error: { type: 'object', description: '{ code, message }. Required when failing.' },
+            error: { type: 'object', description: '{ code, message }. Required when failing. The code has at most 200 characters and the message at most 20000: send the end of a long log.' },
             ttl_ms: { type: 'number', description: 'How long the result stays worth reading, in milliseconds.' },
             poll_interval_ms: { type: 'number', description: 'How often the caller should poll from here, in milliseconds.' },
         },

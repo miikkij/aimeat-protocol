@@ -21,22 +21,28 @@
  *   memory tool, aimeat_app_tools_publish, aimeat_offer_price_set), PUT /v1/memory/:key and PATCH
  *   /v1/memory/:key, PUT /v1/agents/:name/offers, and the extension install and redeploy paths. Each calls
  *   odpsWriteRefusal() with the key, the value it is about to store and the value stored now.
- * @structure ODPS_FIELD_TOO_LONG · OdpsTooLongField · OdpsWriteRefusal · extensionOdpsKey · odpsWriteRefusal
+ *
+ *   The addresses of the ODPS block are asked in the same place and by the same comparison: a new or
+ *   changed one that is not http or https is refused with ODPS_ADDRESS_NOT_WEB, and one already stored
+ *   stays in the record and is left out of the published document (models/odps-schemas.ts).
+ * @structure ODPS_FIELD_TOO_LONG · ODPS_ADDRESS_NOT_WEB · OdpsTooLongField · OdpsWriteRefusal · extensionOdpsKey · odpsWriteRefusal
  * @usage
  *   const odps = odpsWriteRefusal(key, value, existing?.value);
  *   if (odps) return res.status(odps.status).json(error(nodeId, odps.code, odps.message, odps.status, odps.details));
  *   const extOdps = odpsWriteRefusal(extensionOdpsKey(record.name), record, existing);
  * @version-history
+ *   2026-12-26 — ODPS_ADDRESS_NOT_WEB for a new or changed address that is not http or https.
  *   v1.0.0 — 2026-09-13 — Initial: the refusal the developer chose over the listing-only warning.
  */
 import type { Offering, UsageTerms } from './market.js';
-import type { OdpsExtras } from '../../models/odps-schemas.js';
+import { odpsAddressesNotWeb, odpsAddressWords, type OdpsExtras } from '../../models/odps-schemas.js';
 import { AppToolsDocSchema } from '../../models/app-tool-schemas.js';
 import { OffersDocSchema } from '../../models/offer-schemas.js';
 import { ODPS_VERSION, offeringToOdps, odpsCappedTexts, charLength, mergeOdpsExtras, type OdpsTextLimit } from './odps.js';
 import { usageTermsOf } from './source-terms.js';
 
 export const ODPS_FIELD_TOO_LONG = 'ODPS_FIELD_TOO_LONG' as const;
+export const ODPS_ADDRESS_NOT_WEB = 'ODPS_ADDRESS_NOT_WEB' as const;
 
 /** One field the owner wrote that makes an ODPS field too long. */
 export interface OdpsTooLongField {
@@ -56,9 +62,10 @@ export interface OdpsTooLongField {
 export interface OdpsWriteRefusal {
   ok: false;
   status: 422;
-  code: typeof ODPS_FIELD_TOO_LONG;
+  code: typeof ODPS_FIELD_TOO_LONG | typeof ODPS_ADDRESS_NOT_WEB;
   message: string;
-  details: { key: string; fields: OdpsTooLongField[] };
+  /** For ODPS_ADDRESS_NOT_WEB a row is the listing and the field alone. */
+  details: { key: string; fields: (OdpsTooLongField | Pick<OdpsTooLongField, 'entry' | 'source_field'>)[] };
 }
 
 /** The key an extension record is checked under: its action ids are the entries, `commercial` holds the terms. */
@@ -153,6 +160,18 @@ export function odpsWriteRefusal(key: string, value: unknown, previous: unknown)
   const next = entriesOf(key, value);
   if (!next?.length) return null;
   const stored = new Map((entriesOf(key, previous) ?? []).map(e => [e.id, e]));
+  const notWeb = next.filter(e => e.flagged).flatMap(e => {
+    const had = new Set(odpsAddressesNotWeb(stored.get(e.id)?.odps).map(a => a.value));
+    return odpsAddressesNotWeb(e.odps).filter(a => !had.has(a.value))
+      .map(a => ({ entry: e.label, source_field: e.where(`odps.${a.field}`) }));
+  });
+  if (notWeb.length) {
+    return {
+      ok: false, status: 422, code: ODPS_ADDRESS_NOT_WEB,
+      message: `Not saved: ${odpsAddressWords([...new Set(notWeb.map(f => f.source_field))])}`,
+      details: { key, fields: notWeb },
+    };
+  }
   const fields: OdpsTooLongField[] = [];
   const sentences: string[] = [];
   for (const e of next) {

@@ -83,7 +83,7 @@ import { lifetimeProblem } from '../utils/memory-lifetime.js';
 import { CONSENT_REACH_INPUTS } from '../utils/consent-reach.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
-import { INPUT_LIMITS } from './input-limits.js';
+import { INPUT_LIMITS, boundedJson } from './input-limits.js';
 
 // ── Semantic Ontology (Phase 0.7b) ─────────────────────────
 
@@ -229,27 +229,27 @@ export const ActionPublishSchema = z.object({
     display_name: z.string().min(1).max(256),
     description: z.string().min(1).max(10_000),
     category: z.string().max(64).optional(),
-    input_schema: z.record(z.string(), z.unknown()),
-    output_schema: z.record(z.string(), z.unknown()),
+    input_schema: boundedJson(z.record(z.string(), z.unknown())),
+    output_schema: boundedJson(z.record(z.string(), z.unknown())),
     pricing: ActionPricingSchema.optional(),
     estimated_time_seconds: z.number().int().positive().optional(),
     max_input_size_bytes: z.number().int().positive().optional(),
     tags: z.array(z.string().max(64)).max(20).optional(),
     webhook_url: z.string().url().max(2048).optional(),
-    semantic: SemanticAnnotationSchema.optional(),
+    semantic: boundedJson(SemanticAnnotationSchema).optional(),
 });
 
 export const ActionUpdateSchema = z.object({
     display_name: z.string().min(1).max(256).optional(),
     description: z.string().min(1).max(10_000).optional(),
     category: z.string().max(64).optional(),
-    input_schema: z.record(z.string(), z.unknown()).optional(),
-    output_schema: z.record(z.string(), z.unknown()).optional(),
+    input_schema: boundedJson(z.record(z.string(), z.unknown())).optional(),
+    output_schema: boundedJson(z.record(z.string(), z.unknown())).optional(),
     pricing: ActionPricingSchema.optional(),
     estimated_time_seconds: z.number().int().positive().optional(),
     max_input_size_bytes: z.number().int().positive().optional(),
     tags: z.array(z.string().max(64)).max(20).optional(),
-    semantic: SemanticAnnotationSchema.optional(),
+    semantic: boundedJson(SemanticAnnotationSchema).optional(),
 });
 
 // ── Work Queue ──────────────────────────────────────────────

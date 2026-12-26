@@ -40,6 +40,7 @@
  *   const coord = datapackageCoordinate('alice', 'budget');   // { ext: 'datapkg:alice/budget', action: 'read' }
  *   const out = await setPackageExchange(deps, caller, 'alice', 'budget', body);
  * @version-history
+ *   2026-12-26 — An ODPS address that is not http or https is refused (INVALID_ODPS).
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-12-22 — contractVersionHashes reads ./package-versions.ts: it listed every file of the seller and
  *     opened every stored version's descriptor on each read (security review portion 36, F-2ca78e7b0d).
@@ -52,7 +53,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
-import { OdpsExtrasSchema, ProvenanceSchema } from '../../models/odps-schemas.js';
+import { OdpsExtrasSchema, ProvenanceSchema, odpsAddressesNotWeb, odpsAddressWords } from '../../models/odps-schemas.js';
 import {
     descriptorKey, validateName,
     type DatapackageExchangeTerms, type Descriptor, type LatestPointer,
@@ -162,6 +163,8 @@ export function validateExchangeTerms(body: Record<string, unknown>, by: string)
     if (body.odps !== undefined && body.odps !== null) {
         const parsed = OdpsExtrasSchema.safeParse(body.odps);
         if (!parsed.success) return refuse(400, 'INVALID_ODPS', `odps does not validate: ${parsed.error.issues.slice(0, 3).map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+        const notWeb = odpsAddressesNotWeb(parsed.data).map(a => `odps.${a.field}`);
+        if (notWeb.length) return refuse(400, 'INVALID_ODPS', odpsAddressWords(notWeb));
         odps = parsed.data as Record<string, unknown>;
     }
     let provenance: Record<string, unknown> | null = null;

@@ -7,9 +7,10 @@
  *   (success_signal / required_to_function) and a workflow step build to it. Moved unchanged out of
  *   workflow-schemas.ts (max-file-lines), which re-exports every name here, so an import from either
  *   file gets the same thing.
- * @structure DeterministicSignal · LlmSignal · Signal · SignalSchema
+ * @structure DeterministicSignal · LlmSignal · Signal · SIGNAL_LIMITS · SignalSchema
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-26 — A whole signal has at most 200 conditions and 10 levels (SIGNAL_LIMITS, security review U8).
  *   v1.0.0 — 2026-09-26 — Moved unchanged from workflow-schemas.ts (max-file-lines).
  */
 import { z } from 'zod';
@@ -67,8 +68,40 @@ const LlmLeafSchema = z.object({
   ask: z.string().min(1).max(2000),
 });
 
-// Recursive: composites nest signals. z.lazy breaks the cycle.
-export const SignalSchema: z.ZodType<Signal> = z.lazy(() =>
+/** The size of a whole signal. Each group's own limit (50) allowed 50 to the power of the levels. */
+export const SIGNAL_LIMITS = { conditions: 200, levels: 10 } as const;
+
+/** What is too large in a signal, or null. Level by level, so a value of any depth is read without recursion. */
+function signalSizeProblem(value: unknown): string | null {
+  let level: unknown[] = [value];
+  let conditions = 0;
+  for (let depth = 1; level.length > 0; depth++) {
+    if (depth > SIGNAL_LIMITS.levels) return `A signal has at most ${SIGNAL_LIMITS.levels} levels of all, any and when. Put the conditions in fewer groups.`;
+    const next: unknown[] = [];
+    for (const node of level) {
+      const n = (node && typeof node === 'object' ? node : {}) as { all?: unknown; any?: unknown; when?: unknown; then?: unknown };
+      const children = [...(Array.isArray(n.all) ? n.all : []), ...(Array.isArray(n.any) ? n.any : []), ...[n.when, n.then].filter(c => c !== undefined)];
+      if (children.length === 0) conditions++;
+      if (conditions + next.length + children.length > SIGNAL_LIMITS.conditions) {
+        return `A signal has at most ${SIGNAL_LIMITS.conditions} conditions in all its groups. Check fewer things, or count several with one count_nonempty over a key pattern.`;
+      }
+      next.push(...children);
+    }
+    level = next;
+  }
+  return null;
+}
+
+/**
+ * A signal, held to SIGNAL_LIMITS before its groups are read. Recursive: composites nest signals, and
+ * z.lazy breaks the cycle. The cycle goes through this schema and not through an inner one, so the
+ * JSON Schema the Python package is compared with keeps the grammar at its root.
+ */
+export const SignalSchema: z.ZodType<Signal> = z.preprocess((value, ctx) => {
+  const problem = signalSizeProblem(value);
+  if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  return value;
+}, z.lazy(() =>
   z.union([
     DeterministicLeafSchema,
     LlmLeafSchema,
@@ -76,4 +109,4 @@ export const SignalSchema: z.ZodType<Signal> = z.lazy(() =>
     z.object({ any: z.array(SignalSchema).min(1).max(50) }),
     z.object({ when: SignalSchema, then: SignalSchema }),
   ]),
-) as z.ZodType<Signal>;
+)) as z.ZodType<Signal>;

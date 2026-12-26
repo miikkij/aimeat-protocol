@@ -33,6 +33,8 @@
  *   const read = readCardJws(jws);
  *   const ok = await verifyCardJws(jws, read.card.publicKey);
  * @version-history
+ *   2026-12-26 — readCardJws holds an arriving card to a size (`arriving`, CARD_LIMITS); a stored one is
+ *     read whatever its size (security review U8, F-8c0e93be04).
  *   2026-12-16 — cardFollowsKey: a stored card whose key is not the record's is not published, so a key
  *     change stops the node vouching for the old key until the new holder issues the card again
  *     (security review portion 18, coherence C1).
@@ -140,12 +142,41 @@ export interface ReadCardResult {
 }
 
 /**
+ * What a card may hold when it arrives. The card is kept as it was sent and is read with the agent's
+ * record in every list of agents. A real card is a few kB.
+ */
+const CARD_LIMITS = { jwsChars: 64_000, listItems: 200, itemChars: 256, nameChars: 256, descriptionChars: 10_000 } as const;
+
+/** What an arriving card holds too much of, or holds as something other than text. */
+function cardSizeDefects(card: AgentCard): CardDefect[] {
+  const defects: CardDefect[] = [];
+  for (const field of ['skills', 'modalities', 'requestedScopes'] as const) {
+    if (card[field].length > CARD_LIMITS.listItems || card[field].some(item => item.length > CARD_LIMITS.itemChars)) {
+      defects.push({ field, reason: `At most ${CARD_LIMITS.listItems} items of at most ${CARD_LIMITS.itemChars} characters each.` });
+    }
+  }
+  for (const [field, max] of [['displayName', CARD_LIMITS.nameChars], ['description', CARD_LIMITS.descriptionChars]] as const) {
+    const value: unknown = card[field];
+    if (value !== undefined && value !== null && (typeof value !== 'string' || value.length > max)) {
+      defects.push({ field, reason: `If present, text of at most ${max} characters.` });
+    }
+  }
+  return defects;
+}
+
+/**
  * Parse a compact JWS and validate its payload as a card. NOTHING here is trusted: no signature is
  * checked, so the result is "what this document claims", to be verified next.
+ *
+ * `arriving`: the card is about to be stored, so it is held to CARD_LIMITS. A stored card is read
+ * without it, whatever its size.
  */
-export function readCardJws(jws: unknown): ReadCardResult {
+export function readCardJws(jws: unknown, opts: { arriving?: boolean } = {}): ReadCardResult {
   if (typeof jws !== 'string' || jws.trim() === '') {
     return { ok: false, defects: [{ field: 'card', reason: 'Required: the card as a compact JWS string.' }] };
+  }
+  if (opts.arriving && jws.length > CARD_LIMITS.jwsChars) {
+    return { ok: false, defects: [{ field: 'card', reason: `At most ${CARD_LIMITS.jwsChars} characters; this one has ${jws.length}. Name fewer skills, or describe them more briefly.` }] };
   }
   const parts = jws.split('.');
   if (parts.length !== 3) {
@@ -177,6 +208,8 @@ export function readCardJws(jws: unknown): ReadCardResult {
       kid: header.kid,
     };
   }
+  const tooLarge = opts.arriving ? cardSizeDefects(validated.card!) : [];
+  if (tooLarge.length > 0) return { ok: false, defects: tooLarge, kid: header.kid };
   return { ok: true, card: validated.card, defects: [], kid: header.kid };
 }
 

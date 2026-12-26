@@ -11,7 +11,7 @@
  *   (required_to_function) and the output check (success_signal). See
  *   docs/plans/2026-06-13-agent-workflows-node-plan.md §3.
  * @structure
- *   - evaluateSignal(signal, ctx) — the recursive entry point
+ *   - evaluateSignal(signal, ctx) — the entry point; evaluateNode recurses under it
  *   - extractProgress(observed) — sum count_nonempty progress for slow-vs-stuck (watchdog)
  *   - SignalEvalCtx — the injected I/O surface
  *   - templateKey / globToRegExp / getByPath / isNonEmpty — internal helpers
@@ -22,6 +22,7 @@
  * @version-history
  *   2026-12-26 — An `llm` leaf with a glob judges no record the node keeps for itself (security review
  *     portion 76, coherence C2).
+ *   2026-12-26 — One evaluation reads one key, and one key pattern, once (security review U8, F-ada593150c).
  *   2026-12-23 — SignalEvalCtx.readInput: a record that becomes the step's input, read for the run's principal
  *     (security review portion 39, coherence C3).
  *   2026-12-23 — signalKeyRefusal: the rule of a key that cannot be built, in one place for the evaluation and for
@@ -296,14 +297,32 @@ export function extractProgress(observed: unknown): { count: number; min: number
 
 /** A composite's children: side by side, or one at a time when the context says `sequential` (each judge call then sees the last one's cost). */
 async function each(children: Signal[], ctx: SignalEvalCtx): Promise<SignalResult[]> {
-  if (!ctx.sequential) return Promise.all(children.map(s => evaluateSignal(s, ctx)));
+  if (!ctx.sequential) return Promise.all(children.map(s => evaluateNode(s, ctx)));
   const out: SignalResult[] = [];
-  for (const s of children) out.push(await evaluateSignal(s, ctx));
+  for (const s of children) out.push(await evaluateNode(s, ctx));
   return out;
 }
 
-// ── the recursive entry point ─────────────────────────────────────────────────────
+/** `read`, asked once for one argument: the next call with the same argument gets the first one's answer. */
+function once<T>(read: (arg: string) => Promise<T>): (arg: string) => Promise<T> {
+  const asked = new Map<string, Promise<T>>();
+  return (arg) => {
+    let answer = asked.get(arg);
+    if (!answer) asked.set(arg, answer = read(arg));
+    return answer;
+  };
+}
+
+/**
+ * Evaluate one whole signal. Each key and each key pattern is read once: a pattern reads every record it
+ * matches, and a signal may name the same one in many conditions. The next evaluation reads again.
+ */
 export async function evaluateSignal(signal: Signal, ctx: SignalEvalCtx): Promise<SignalResult> {
+  return evaluateNode(signal, { ...ctx, read: once(k => ctx.read(k)), listGlob: once(g => ctx.listGlob(g)) });
+}
+
+// ── the recursion ─────────────────────────────────────────────────────────────────
+async function evaluateNode(signal: Signal, ctx: SignalEvalCtx): Promise<SignalResult> {
   // Composite: all
   if ('all' in signal) {
     const results = await each(signal.all, ctx);
@@ -316,9 +335,9 @@ export async function evaluateSignal(signal: Signal, ctx: SignalEvalCtx): Promis
   }
   // Composite: when → then (the cheap gate guards the expensive/LLM check).
   if ('when' in signal) {
-    const w = await evaluateSignal(signal.when, ctx);
+    const w = await evaluateNode(signal.when, ctx);
     if (!w.ok) return { ok: true, observed: { notApplicable: true, when: w.observed } }; // gate closed ⇒ not applicable ⇒ passes
-    const t = await evaluateSignal(signal.then, ctx);
+    const t = await evaluateNode(signal.then, ctx);
     return { ok: t.ok, observed: { when: w.observed, then: t.observed } };
   }
   // Leaf: deterministic

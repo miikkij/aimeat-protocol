@@ -30,9 +30,11 @@
  *     is bounded by the request body limit (config.jsonBodyLimitMb / jsonBodyLimitLargeMb), which an
  *     operator sets, so it carries no number of its own here.
  * @structure INPUT_LIMITS · safeText(max) · requiredText(max) · boundedText(max) · documentText() ·
- *   CONTROL_CHAR · hasControlChar(s) · hasLoneSurrogate(s) · isStorableText(s) · TEXT_REASON
+ *   CONTROL_CHAR · hasControlChar(s) · hasLoneSurrogate(s) · isStorableText(s) · TEXT_REASON ·
+ *   JSON_MAX_CHARS · boundedJson(schema)
  * @usage title: requiredText(INPUT_LIMITS.title), note: safeText(INPUT_LIMITS.text).optional()
  * @version-history
+ *   2026-12-26 — boundedJson and JSON_MAX_CHARS: a free-form value inside a record has a size limit (security review U8).
  *   v1.0.0 — 2026-10-27 — Initial (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  */
 import { z } from 'zod';
@@ -109,6 +111,16 @@ export function safeText(max: number): z.ZodString {
 export function requiredText(max: number): z.ZodString {
     return safeText(max)
         .refine(s => s.trim().length > 0, { message: 'Is empty or only white space', params: { reason: TEXT_REASON.blank } });
+}
+
+/** The most characters, written as JSON, of a free-form value kept inside a record: a JSON Schema, an annotation, an event's details. */
+export const JSON_MAX_CHARS = 64_000;
+
+/** `schema`, whose value written as JSON has at most JSON_MAX_CHARS characters. */
+export function boundedJson<T extends z.ZodType>(schema: T): T {
+    return schema.refine(v => v === undefined || JSON.stringify(v).length <= JSON_MAX_CHARS, {
+        message: `At most ${JSON_MAX_CHARS} characters, written as JSON.`,
+    }) as T;
 }
 
 /** A whole document. The request body limit bounds its length; see the header. */

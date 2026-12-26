@@ -3499,10 +3499,10 @@ components:
           example: language
         input_schema:
           type: object
-          description: JSON Schema for action input
+          description: JSON Schema for action input. At most 64000 characters as JSON.
         output_schema:
           type: object
-          description: JSON Schema for action output
+          description: JSON Schema for action output. At most 64000 characters as JSON.
         pricing:
           $ref: '#/components/schemas/ActionPricing'
         estimated_time_seconds:
@@ -3577,10 +3577,10 @@ components:
           maxLength: 64
         input_schema:
           type: object
-          description: JSON Schema for action input
+          description: JSON Schema for action input. At most 64000 characters as JSON.
         output_schema:
           type: object
-          description: JSON Schema for action output
+          description: JSON Schema for action output. At most 64000 characters as JSON.
         pricing:
           $ref: '#/components/schemas/ActionPricing'
         estimated_time_seconds:
@@ -4625,7 +4625,8 @@ components:
         qudt, saref — see GET /v1/ns). A prefixed name whose prefix nobody defined is refused, since
         it expands to nothing in any JSON-LD processor. A BARE type (`"@type": "LocalBusiness"`) is
         always accepted: it resolves against the document's default vocabulary. Ontology-specific
-        properties pass through untouched, and are checked the same way.
+        properties pass through untouched, and are checked the same way. An answer names the first
+        20 undeclared prefixes and says when there are more.
       properties:
         '@context':
           type: object
@@ -7089,12 +7090,15 @@ components:
       properties:
         knowledge_packages:
           type: array
+          description: At most 200.
           items: { type: string }
         memory_keys:
           type: array
+          description: At most 200.
           items: { type: string }
         memory_prefixes:
           type: array
+          description: At most 200.
           items: { type: string }
         files:
           type: array
@@ -8537,7 +8541,7 @@ components:
         answersFor: { type: string, description: The question message id this answers (role=answers). }
         answers:
           type: object
-          description: 'Map of question id → { selected:[optionId], other } (role=answers).'
+          description: 'Map of question id → { selected:[optionId], other } (role=answers). At most 20, the most questions a set holds.'
           additionalProperties:
             type: object
             properties:
@@ -9169,8 +9173,8 @@ components:
         A signal tree evaluated against owner memory, with {var} templated from the run params.
         A leaf is deterministic ({ kind: deterministic, key|key_glob, op: exists|nonempty|
         count_nonempty|json_valid|json_schema|json_field, … }) or llm ({ kind: llm, key|key_glob,
-        ask }); composites are { all: [...] }, { any: [...] }, or { when, then }. See
-        workflow-schemas.ts for the full grammar.
+        ask }); composites are { all: [...] }, { any: [...] }, or { when, then }. A whole signal has
+        at most 200 conditions and 10 levels. See workflow-schemas.ts for the full grammar.
       additionalProperties: true
     WorkflowVar:
       type: object
@@ -12145,7 +12149,11 @@ components:
         `odps_field`, `length`, `max_length` and `room`, the most characters that field can hold with the rest of
         the ODPS field as it is (license.scope.restrictions starts with the node's own usage-terms sentences, so
         its room is 255 minus what the node adds). Text a stored record already has keeps publishing, with an
-        ODPS_FIELD_TOO_LONG warning in the reconcile report.
+        ODPS_FIELD_TOO_LONG warning in the reconcile report. ODPS_ADDRESS_NOT_WEB answers the same way when a
+        new or changed address of the listing's `odps` block (documentationURL, contentSample, logoURL,
+        useCases[].url, dataHolder.URL, dataHolder.logoURL) does not start with http:// or https://; its
+        `fields[]` rows carry `entry` and `source_field` only. An address stored before keeps its place in the
+        record and is left out of the published ODPS document.
       content:
         application/json:
           schema:
@@ -13588,6 +13596,7 @@ paths:
                             description: Present when nothing was checked, saying why.
                           errors:
                             type: array
+                            description: The problems of the body, at most 200 of them.
                             items:
                               type: object
                               properties:
@@ -13595,6 +13604,9 @@ paths:
                                   type: string
                                 message:
                                   type: string
+                          errors_total:
+                            type: integer
+                            description: Present when the body has more problems than `errors` lists. How many there are.
 
   # ── Authentication ─────────────────────────────────────────
   /v1/auth/challenge:
@@ -17292,7 +17304,9 @@ paths:
                   type: string
                 cards:
                   type: array
-                  description: One agent card per agent, each a compact JWS signed with that agent's own key.
+                  description: >-
+                    One agent card per agent, each a compact JWS signed with that agent's own key and at
+                    most 64000 characters. A card names at most 200 skills and 200 requested scopes.
                   items: { type: string }
       responses:
         '200':
@@ -17942,7 +17956,7 @@ paths:
               properties:
                 assignedTo:
                   type: string
-                  description: The principal that is to do this — an agent GAII, an ecosystem app, or the owner GHII.
+                  description: The principal that is to do this — an agent GAII, an ecosystem app, or the owner GHII. At most 1024 characters.
                 input:
                   type: array
                   description: What is being asked, as message parts. The same shape a turn has.
@@ -18116,7 +18130,7 @@ paths:
                   properties:
                     code: { type: string }
                     message: { type: string }
-                  description: Required when failing.
+                  description: Required when failing. The code has at most 200 characters and the message at most 20000.
                 ttlMs: { type: integer }
                 pollIntervalMs: { type: integer }
       responses:
@@ -18720,7 +18734,9 @@ paths:
               properties:
                 card:
                   type: string
-                  description: The agent's card as a compact JWS, signed by the key already on record.
+                  description: >-
+                    The agent's card as a compact JWS, signed by the key already on record and at most
+                    64000 characters. A card names at most 200 skills and 200 requested scopes.
       responses:
         '200':
           description: Stored, with the node's `card_issued_at` and the skill count it now asserts.
@@ -27925,7 +27941,8 @@ paths:
             `quota_bytes` after the batch, `entries` (how many did not fit) and `adding_bytes` (their size). An
             EXCHANGE listing source whose changed
             text would publish an ODPS document past a schema maxLength is not written and is listed
-            under failed[] with a reason starting "ODPS_FIELD_TOO_LONG:". An entry that would make a record
+            under failed[] with a reason starting "ODPS_FIELD_TOO_LONG:" (or "ODPS_ADDRESS_NOT_WEB:" for a new
+            address that is not http or https). An entry that would make a record
             public, by a caller with nobody on this node to ask, is listed under failed[] with a reason
             starting "PUBLISH_NOT_ALLOWED:". An app tool manifest that binds a tool to an extension action
             marked `decision: person` is listed with a reason starting "PERSON_DECIDES:".
@@ -28027,7 +28044,8 @@ paths:
             whose space the workspace manifest does not declare is not written and is listed under
             failed[] with a reason starting "UNDECLARED_SPACE:" (see components/responses/UndeclaredSpace).
             An EXCHANGE listing source whose changed text would publish an ODPS document past a schema
-            maxLength is listed the same way, with a reason starting "ODPS_FIELD_TOO_LONG:". An entry that
+            maxLength is listed the same way, with a reason starting "ODPS_FIELD_TOO_LONG:" (or
+            "ODPS_ADDRESS_NOT_WEB:" for a new address that is not http or https). An entry that
             would make a record public, by a caller with nobody on this node to ask, is listed the same way,
             with a reason starting "PUBLISH_NOT_ALLOWED:". An app tool manifest that binds a tool to an
             extension action marked `decision: person` is listed with a reason starting "PERSON_DECIDES:".
@@ -37070,7 +37088,7 @@ paths:
           provenance: { type: object, description: "Provider attestation, validated (400 INVALID_PROVENANCE): { source, legalBasis, consentStatus, retention, transformations, snapshotHash (SHA-256), lineage[{source,transform,at}] }. The node stamps odpsVersion.", properties: {
             source: { type: string }, legalBasis: { type: string }, consentStatus: { type: string }, retention: { type: string },
             transformations: { type: string }, snapshotHash: { type: string }, lineage: { type: array, items: { type: object } } } },
-          odps: { type: object, description: "ODPS v4.2 fields the node cannot derive, validated (400 INVALID_ODPS): productType, valueProposition, categories, standards, useCases, contentSample, logoURL, sla[{dimension,objective,unit}], dataQuality[{dimension,objective,unit}], dataHolder{legalName,…}, license{geographicalArea,applicableLaws,exclusive,…}. Surfaced at GET /v1/exchange/offerings/{id}/odps.yaml." },
+          odps: { type: object, description: "ODPS v4.2 fields the node cannot derive, validated (400 INVALID_ODPS): productType, valueProposition, categories, standards, useCases, contentSample, logoURL, sla[{dimension,objective,unit}], dataQuality[{dimension,objective,unit}], dataHolder{legalName,…}, license{geographicalArea,applicableLaws,exclusive,…}. Every address in it starts with http:// or https://. Surfaced at GET /v1/exchange/offerings/{id}/odps.yaml." },
           tags: { type: array, items: { type: string } },
           usage_terms: { type: object, properties: {
             derivatives: { type: boolean }, resale: { type: boolean }, attribution: { type: boolean },
@@ -39553,7 +39571,7 @@ paths:
                 title: { type: string }
                 description: { type: string }
                 tags: { type: array, items: { type: string } }
-                odps: { type: [object, 'null'], additionalProperties: true, description: 'Null or absent: none.' }
+                odps: { type: [object, 'null'], additionalProperties: true, description: 'Null or absent: none. Every address in it starts with http:// or https://.' }
                 provenance: { type: [object, 'null'], additionalProperties: true, description: 'Null or absent: none.' }
       responses:
         '200':
@@ -67942,6 +67960,7 @@ paths:
                       type: string
                 interests:
                   type: [array, 'null']
+                  maxItems: 50
                   items:
                     type: string
                     maxLength: 200
@@ -68275,6 +68294,9 @@ paths:
                       type: string
                 interests:
                   type: array
+                  description: >-
+                    At most 50 words of at most 200 characters. A longer list stored before this limit
+                    can be sent back unchanged.
                   items:
                     type: string
                 join_policy:
@@ -92865,6 +92887,7 @@ paths:
                     released later with POST .../{id}/queue.
                 todos:
                   type: array
+                  description: At most 200. The scope, rules and technical_checks lists have the same limit.
                   items:
                     type: object
                     properties:
@@ -93145,6 +93168,7 @@ paths:
                   type: string
                 todos:
                   type: array
+                  description: At most 200. The scope, rules and technical_checks lists have the same limit.
                   items:
                     type: object
                     properties:
@@ -93499,7 +93523,7 @@ paths:
                   maxLength: 4096
                 details:
                   type: object
-                  description: Free-form event details. A `telemetry` object (ai_calls, tokens_in, tokens_out, duration_seconds) is added to the task's totals. On a `memory_write` event, `key` names the record written; on an `app_publish` event, `app` names the app (its filename or its name). The node then stores `item` beside the given fields, { kind ('memory' or 'app'), key or app, title }, with the title it reads from the record (its title, name, subject, label, heading or headline field, or a text's first line) or the app's name, from the task's agent and owner only; GET /v1/agents/{name}/activity/log returns it in the event's `details`. An `item` the caller sends is replaced.
+                  description: Free-form event details, at most 64000 characters as JSON. A `telemetry` object (ai_calls, tokens_in, tokens_out, duration_seconds) is added to the task's totals. On a `memory_write` event, `key` names the record written; on an `app_publish` event, `app` names the app (its filename or its name). The node then stores `item` beside the given fields, { kind ('memory' or 'app'), key or app, title }, with the title it reads from the record (its title, name, subject, label, heading or headline field, or a text's first line) or the app's name, from the task's agent and owner only; GET /v1/agents/{name}/activity/log returns it in the event's `details`. An `item` the caller sends is replaced.
       responses:
         '201':
           description: Event added
@@ -95043,7 +95067,10 @@ paths:
                     title had to loop the 1:1 send, which produces untagged threads nothing can fold.
                 body: { type: string }
                 attachments: { type: array, items: { type: object } }
-                interactive: { $ref: '#/components/schemas/InteractivePayload' }
+                interactive:
+                  allOf:
+                    - $ref: '#/components/schemas/InteractivePayload'
+                  description: A question set (role questions). A broadcast asks; answers go to one person, with POST /v1/messages.
                 ai_provenance:
                   allOf:
                     - $ref: '#/components/schemas/AiProvenanceDeclaration'

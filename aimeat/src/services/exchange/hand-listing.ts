@@ -22,6 +22,7 @@
  *   if (!out.ok) → out.status, out.code, out.message, out.details
  * @version-history
  *   2026-12-26 — A tool of an app only its owner opens is not listed (409 APP_OWNER_ONLY).
+ *   2026-12-26 — An ODPS address that is not http or https is refused (INVALID_ODPS).
  *   2026-12-25 — writtenPacing refuses price_morsels without asking the node's version.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.0.0 — 2026-12-22 — Moved out of routes/exchange-market.ts, with the four rules above (security review
@@ -32,7 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { AppToolsDocSchema, appToolsKey, toolMoneyPrices } from '../../models/app-tool-schemas.js';
-import { ProvenanceSchema, OdpsExtrasSchema, type Provenance, type OdpsExtras } from '../../models/odps-schemas.js';
+import { ProvenanceSchema, OdpsExtrasSchema, odpsAddressesNotWeb, odpsAddressWords, type Provenance, type OdpsExtras } from '../../models/odps-schemas.js';
 import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { ensureInterfaceVersion } from '../app/tool-interfaces.js';
@@ -110,6 +111,8 @@ function odpsIn(v: unknown): Parsed<OdpsExtras> {
   if (v === undefined || v === null) return { ok: true, value: null };
   const parsed = OdpsExtrasSchema.safeParse(v);
   if (!parsed.success) return { ok: false, message: issuesText(parsed.error.issues, 'odps') };
+  const notWeb = odpsAddressesNotWeb(parsed.data).map(a => `odps.${a.field}`);
+  if (notWeb.length) return { ok: false, message: odpsAddressWords(notWeb) };
   return { ok: true, value: Object.keys(parsed.data).length ? parsed.data : null };
 }
 

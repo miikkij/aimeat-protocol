@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Zod validation schemas for agent task CRUD and lifecycle operations
  * @version-history
+ *   2026-12-26 -- A task's lists take at most 200 items each and an event's details 64 000 characters as JSON (security review U8, F-d3fd5f4cb7).
  *   v1.0.0 -- 2026-05-21 -- Initial creation for Agent Dashboard Phase 1
  *   v1.1.0 -- 2026-05-29 -- Add 'revision_requested' task status, 'outdated' todo status, and 'revision_requested' event type for the owner-requests-changes-to-proposed-todos flow.
  *   v1.2.0 -- 2026-05-30 -- Raise task description max length 4096 -> 10000 chars (create + update). The agent crew reads task.description as its primary prompt, so this is the field that needs room.
@@ -17,7 +18,10 @@
  *   v1.5.0 -- 2026-10-27 -- Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  */
 import { z } from 'zod';
-import { INPUT_LIMITS } from './input-limits.js';
+import { INPUT_LIMITS, boundedJson } from './input-limits.js';
+
+/** The most items one list of a task holds: a task list, and the public day's statistics, read whole tasks. */
+const TASK_LIST_MAX = 200;
 
 /**
  * A file handed to the agent WITH the task. `ref` is "<ownerGaii>/<key>" (a bare key means the
@@ -43,16 +47,16 @@ export const AgentTaskCreateSchema = z.object({
     value: z.string().max(INPUT_LIMITS.text),
     type: z.enum(['text', 'url', 'memory_key', 'number', 'cron']),
     description: z.string().max(INPUT_LIMITS.description).optional(),
-  })).optional().default([]),
-  rules: z.array(z.string().max(INPUT_LIMITS.description)).optional().default([]),
+  })).max(TASK_LIST_MAX).optional().default([]),
+  rules: z.array(z.string().max(INPUT_LIMITS.description)).max(TASK_LIST_MAX).optional().default([]),
   verification: z.object({
     user_expects: z.string().max(INPUT_LIMITS.description),
-    technical_checks: z.array(z.string().max(INPUT_LIMITS.description)),
+    technical_checks: z.array(z.string().max(INPUT_LIMITS.description)).max(TASK_LIST_MAX),
   }).optional().default({ user_expects: '', technical_checks: [] }),
   resources: z.object({
-    knowledge_packages: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
-    memory_keys: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
-    memory_prefixes: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
+    knowledge_packages: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
+    memory_keys: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
+    memory_prefixes: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
     files: z.array(TaskFileRefSchema).max(20).optional(),
   }).optional(),
   todos: z.array(z.object({
@@ -66,7 +70,7 @@ export const AgentTaskCreateSchema = z.object({
     estimate_minutes: z.number().optional(),
     status: TodoStatusSchema.optional().default('pending'),
     effects: TodoEffectsSchema.optional(),
-  })).optional().default([]),
+  })).max(TASK_LIST_MAX).optional().default([]),
   // 'queued', because that is what the OTHER TWO DOORS have always defaulted to and because 'draft'
   // was, until POST .../queue existed, a state with no exit at all. A caller who omitted `status`
   // over REST got a task nothing could start, complete or advance, and the 409 that followed said
@@ -102,16 +106,16 @@ export const AgentTaskUpdateSchema = z.object({
     value: z.string().max(INPUT_LIMITS.text),
     type: z.enum(['text', 'url', 'memory_key', 'number', 'cron']),
     description: z.string().max(INPUT_LIMITS.description).optional(),
-  })).optional(),
-  rules: z.array(z.string().max(INPUT_LIMITS.description)).optional(),
+  })).max(TASK_LIST_MAX).optional(),
+  rules: z.array(z.string().max(INPUT_LIMITS.description)).max(TASK_LIST_MAX).optional(),
   verification: z.object({
     user_expects: z.string().max(INPUT_LIMITS.description),
-    technical_checks: z.array(z.string().max(INPUT_LIMITS.description)),
+    technical_checks: z.array(z.string().max(INPUT_LIMITS.description)).max(TASK_LIST_MAX),
   }).optional(),
   resources: z.object({
-    knowledge_packages: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
-    memory_keys: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
-    memory_prefixes: z.array(z.string().max(INPUT_LIMITS.key)).optional(),
+    knowledge_packages: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
+    memory_keys: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
+    memory_prefixes: z.array(z.string().max(INPUT_LIMITS.key)).max(TASK_LIST_MAX).optional(),
     files: z.array(TaskFileRefSchema).max(20).optional(),
   }).optional(),
   todos: z.array(z.object({
@@ -126,7 +130,7 @@ export const AgentTaskUpdateSchema = z.object({
     status: TodoStatusSchema.optional().default('pending'),
     completed_at: z.string().max(INPUT_LIMITS.id).optional(),
     effects: TodoEffectsSchema.optional(),
-  })).optional(),
+  })).max(TASK_LIST_MAX).optional(),
 });
 
 export const AgentTaskEventSchema = z.object({
@@ -135,7 +139,7 @@ export const AgentTaskEventSchema = z.object({
     'verification', 'completed', 'failed', 'message',
     'revision_requested']),
   message: z.string().min(1).max(4096),
-  details: z.record(z.string(), z.unknown()).optional(),
+  details: boundedJson(z.record(z.string(), z.unknown())).optional(),
 });
 
 // POST /v1/agents/:name/tasks/:id/rate -- peer/owner review of a completed

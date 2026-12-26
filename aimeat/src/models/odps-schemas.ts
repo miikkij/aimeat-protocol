@@ -12,11 +12,13 @@
  *   PROVENANCE lives here too: the provider's attestation about where the data came from, on what legal
  *   basis, how long it is kept, and (for derived data) the upstream lineage it was built from.
  * @structure ODPS enums (product type · SLA/DQ dimensions + units) · ProvenanceSchema · OdpsExtrasSchema ·
+ *   odpsAddressesNotWeb() · odpsAddressWords() · publishedOdpsExtras() ·
  *   inferred types (Provenance · OdpsExtras · OdpsSlaDimension · OdpsQualityDimension · OdpsDataHolder)
  * @usage
  *   const parsed = OdpsExtrasSchema.safeParse(req.body.odps);
  *   if (!parsed.success) return res.status(400).json(error(nodeId, 'INVALID_ODPS', parsed.error.message));
  * @version-history
+ *   2026-12-26 — odpsAddressesNotWeb() and publishedOdpsExtras(): a descriptor's addresses are http or https.
  *   v1.2.0 — 2026-11-18 — ODPS v4.2: the SLA unit `hours`, and the delivery formats JSONL and Parquet. The
  *     authoring shape is unchanged; the projection puts the data holder under its language key.
  *   v1.1.1 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
@@ -36,6 +38,7 @@
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from './input-limits.js';
+import { isHttpUrl } from '../utils/blocked-ip.js';
 
 /** ODPS v4.2 `product.details.type` — what KIND of data product this is. */
 export const ODPS_PRODUCT_TYPES = [
@@ -214,6 +217,39 @@ export const OdpsExtrasSchema = z.object({
   dataHolder: OdpsDataHolderSchema.optional(),
   license: OdpsLicenseExtrasSchema.optional(),
 });
+
+/**
+ * The addresses of a descriptor a reader of the listing opens, by field, that are not http or https.
+ * This is asked beside OdpsExtrasSchema and not in it: the schema also reads stored records, whole or
+ * not at all, so one old address would take every tool of an app off the market.
+ */
+export function odpsAddressesNotWeb(extras: unknown): { field: string; value: string }[] {
+  const o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? v as Record<string, unknown> : {});
+  const top = o(extras), holder = o(top.dataHolder), cases = Array.isArray(top.useCases) ? top.useCases : [];
+  return [
+    ...(['documentationURL', 'contentSample', 'logoURL'] as const).map(f => ({ field: f as string, value: top[f] })),
+    ...(['URL', 'logoURL'] as const).map(f => ({ field: `dataHolder.${f}`, value: holder[f] })),
+    ...cases.map((c, i) => ({ field: `useCases.${i}.url`, value: o(c).url })),
+  ].flatMap(a => (a.value === undefined || a.value === null || a.value === ''
+    || (typeof a.value === 'string' && isHttpUrl(a.value.trim())) ? [] : [{ field: a.field, value: String(a.value) }]));
+}
+
+/** What to do about addresses odpsAddressesNotWeb named, by the path the owner wrote each at. */
+export const odpsAddressWords = (fields: readonly string[]): string =>
+  `${fields.slice(0, 10).join(', ')} must be a web address that starts with http:// or https://. Correct the address or leave the field out.`;
+
+/** The descriptor as it is published: without the addresses that are not http or https. */
+export function publishedOdpsExtras(extras: OdpsExtras | null): OdpsExtras | null {
+  const left = new Set(odpsAddressesNotWeb(extras).map(a => a.field));
+  if (!extras || !left.size) return extras;
+  const keep = <T extends object>(block: T, prefix: string): T =>
+    Object.fromEntries(Object.entries(block).filter(([k]) => !left.has(`${prefix}${k}`))) as T;
+  return {
+    ...keep(extras, ''),
+    ...(extras.dataHolder ? { dataHolder: keep(extras.dataHolder, 'dataHolder.') } : {}),
+    ...(Array.isArray(extras.useCases) ? { useCases: extras.useCases.map((c, i) => keep(c, `useCases.${i}.`)) } : {}),
+  };
+}
 
 export type ProvenanceLineageHop = z.infer<typeof ProvenanceLineageHopSchema>;
 export type Provenance = z.infer<typeof ProvenanceSchema>;

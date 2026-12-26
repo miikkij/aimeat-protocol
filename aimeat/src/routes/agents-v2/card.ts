@@ -35,6 +35,7 @@
  * @structure registerAgentCardRoutes(router, config, storage)
  * @usage registerAgentCardRoutes(router, config, storage);
  * @version-history
+ *   2026-12-26 — A re-issued card is held to the size limits of an arriving card (security review U8).
  *   2026-12-16 — A stored card that names an earlier key than the agent's record (after a rekey, a
  *     device taking the agent over, the end of an approval) is not published: the card, the extended
  *     card, jwks.json and card/info answer 404 NOT_FOUND until the holder of the new key issues the
@@ -200,7 +201,7 @@ export function registerAgentCardRoutes(router: Router, config: AimeatConfig, st
       return;
     }
 
-    const read = readCardJws(req.body?.card);
+    const read = readCardJws(req.body?.card, { arriving: true });
     if (!read.ok) {
       res.status(422).json(error(config.nodeId, 'CARD_REJECTED',
         'That card could not be read. The details say which part.', undefined, { defects: read.defects },

@@ -5,6 +5,7 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_organism_update says an organism has at most 50 interests.
  *   2026-12-25 — aimeat_organism_invitations, aimeat_organism_invitation_respond and aimeat_workspace_list
  *     drop scopeEnforcedFrom: their words apply.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
@@ -696,7 +697,7 @@ export const organismsWorkspacesAppsTools = [
             name: { type: 'string', required: false, description: 'New organism name.' },
             description: { type: 'string', required: false, description: 'Short tagline shown under the name.' },
             readme: { type: 'string', required: false, description: 'Free-form markdown README (mermaid + aimeat-memory live-data blocks allowed) describing the organism; shown at the top of the organism home. Replaces the current one.' },
-            interests: { type: 'array', required: false, description: 'Interest tags.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
+            interests: { type: 'array', required: false, description: 'Interest tags, at most 50. The list replaces the current one.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             join_policy: { type: 'string', required: false, description: 'open | approval_required | invite_only.' },
             visibility: { type: 'string', required: false, description: 'public | listed | private.' },
             agent_access: { type: 'string', required: false, enum: ['all', 'listed'], description: 'Which members\' agents may act here: "all" (every member\'s agents, the default) or "listed" (only the agents in the Agents section of the organism\'s page; any other agent is refused as a non-member). An agent can set "listed"; only the owner signed in can set "all" again.' },

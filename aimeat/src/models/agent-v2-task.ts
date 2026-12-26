@@ -20,6 +20,8 @@
  * @version-history
  *   2026-12-26 — A task's context id and metadata have a limit, the one its first turn has too
  *     (exchangeDefects; security review portion 62, CA3).
+ *   2026-12-26 — The assignee has the limit a message's `to` has, and an error's code and message have their
+ *     own (security review U8, F-a89cdfeceb).
  *   2026-12-13 — TASK_ASSIGNED_KIND and TASK_UPDATED_KIND moved here from v2-tasks-ops.ts, so the
  *     connect backlog sends the same kind without importing the ops layer.
  *   v1.1.1 — 2026-11-15 — The status refusal names the cancel endpoint, not "the cancel door".
@@ -29,7 +31,7 @@
 import type { AgentV2TaskRecord, AgentV2TaskStatus, MessagePart } from '../storage/interface.js';
 import { V2_TASK_STATUSES } from '../storage/types/agent-v2-tasks.js';
 import { a2aStateOf } from '../services/a2a/task-state.js';
-import { exchangeDefects, validatePartsArray, type MessageDefect } from './agent-v2-message.js';
+import { exchangeDefects, MESSAGE_LIMITS, validatePartsArray, type MessageDefect } from './agent-v2-message.js';
 
 /** What a stored task says it is, for a reader that meets one on its own. */
 export const TASK_SPEC = 'aimeat.task/v1';
@@ -49,6 +51,10 @@ export const TASK_LIMITS = {
   maxPollIntervalMs: 300_000,
   /** Milliseconds a result may be claimed to stay readable. Seven days. */
   maxTtlMs: 7 * 24 * 60 * 60 * 1000,
+  /** Characters in the code of an error: a word a program reads. */
+  maxErrorCodeChars: 200,
+  /** Characters in the message of an error. Room for a stack trace. */
+  maxErrorChars: 20_000,
 } as const;
 
 /** The three statuses that are the end of the road. */
@@ -88,6 +94,11 @@ function str(v: unknown): string | null {
   return typeof v === 'string' && v.trim() !== '' ? v : null;
 }
 
+/** A defect when `v` is text over `max` characters. */
+function heldTo(v: string | null, field: string, max: number, defects: MessageDefect[], hint = ''): void {
+  if (v !== null && v.length > max) defects.push({ field, reason: `At most ${max} characters.${hint}` });
+}
+
 function boundedNumber(
   v: unknown, field: string, max: number, defects: MessageDefect[],
 ): number | null {
@@ -123,6 +134,8 @@ export function validateTaskInput(value: unknown): { ok: boolean; defects: Messa
 
   const assignedTo = str(b.assignedTo ?? b.assigned_to);
   if (!assignedTo) defects.push({ field: 'assignedTo', reason: 'Required: the principal that is to do this.' });
+  // The limit a message's `to` has, because a task list reads whole tasks as a thread reads messages.
+  heldTo(assignedTo, 'assignedTo', MESSAGE_LIMITS.maxToChars, defects);
 
   // The same parts a turn carries, validated by the same function, so a task and the conversation
   // around it cannot disagree about what a payload looks like.
@@ -215,6 +228,8 @@ export function validateStatusInput(value: unknown): { ok: boolean; defects: Mes
       defects.push({ field: 'error', reason: 'Must be an object with a non-empty `code` and `message`.' });
     } else {
       error = { code: e.code as string, message: e.message as string };
+      heldTo(error.code, 'error.code', TASK_LIMITS.maxErrorCodeChars, defects);
+      heldTo(error.message, 'error.message', TASK_LIMITS.maxErrorChars, defects, ' Send the end of a long log, and put the rest in storage.');
     }
   }
   if (status === 'failed' && !error) {

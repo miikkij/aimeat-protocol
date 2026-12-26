@@ -12,6 +12,7 @@
  *   - validateRouter(config): mounts POST /v1/validate returning validity/errors or a no-rules note
  *
  * @version-history
+ *   2026-12-26 — At most 200 problems are listed; `errors_total` says how many there were.
  *   2026-10-19 -- findValidationRule takes the trailing slashes off with stripTrailingSlashes, a one-pass
  *     scan, instead of `/\/+$/`, which is quadratic on a long run of slashes (CodeQL 1742).
  *   2026-10-15 — A concrete address (/v1/memory/my-key) finds its rule by route pattern; an address
@@ -23,6 +24,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success } from '../middleware/envelope.js';
 import { stripTrailingSlashes } from '../utils/url-validator.js';
+import { ISSUES_SHOWN_MAX, pathText } from '../models/validation-issues.js';
 import type { z } from 'zod';
 import {
     OwnerRegistrationSchema, AgentRegistrationSchema, AuthTokenRequestSchema,
@@ -113,13 +115,12 @@ export function validateRouter(config: AimeatConfig): Router {
         if (result.success) {
             res.json(success(config.nodeId, { valid: true, checked: true, method, endpoint, matched: rule.pattern }));
         } else {
+            const { issues } = result.error;
             res.json(success(config.nodeId, {
                 valid: false,
                 checked: true,
-                errors: result.error.issues.map(i => ({
-                    path: i.path.join('.'),
-                    message: i.message,
-                })),
+                errors: issues.slice(0, ISSUES_SHOWN_MAX).map(i => ({ path: pathText(i.path), message: i.message })),
+                ...(issues.length > ISSUES_SHOWN_MAX ? { errors_total: issues.length } : {}),
                 method,
                 endpoint,
                 matched: rule.pattern,

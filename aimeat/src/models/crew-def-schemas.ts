@@ -16,6 +16,7 @@
  *   const check = validateCortexAgents(req.body.cortex?.agents);
  *   if (!check.ok) return res.status(400).json(error(..., check.errors.join('; ')));
  * @version-history
+ *   2026-12-26 — ownProposedAgentName(): the name when another app's agent has the cut name.
  *   v1.2.0 — 2026-11-11 — `scopes` and `description` beside agent_name are validated (they passed
  *     through unchecked), proposedAgentName() is the name an approved proposal gives the agent, and
  *     crewDefHash() identifies one definition so a later version of the app can be told apart.
@@ -180,6 +181,14 @@ export function deployedAgentName(agentName: string, appId: string): string {
  */
 export function proposedAgentName(agentName: string, appId: string): string {
   return deployedAgentName(agentName, appId).slice(0, 40).replace(/-+$/g, '');
+}
+
+/**
+ * The name for a bundled agent whose proposed name an agent of ANOTHER app has: the cut at 40
+ * characters can give two apps one name. The end is a hash of the app's id, so it is the same each time.
+ */
+export function ownProposedAgentName(name: string, appId: string): string {
+  return `${name.slice(0, 31).replace(/-+$/g, '')}-${createHash('sha256').update(appId).digest('hex').slice(0, 8)}`;
 }
 
 /** JSON with every object's keys in order, so two equal definitions give the same text. */
