@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description The messages a booking sends: the confirmation link to the address the booker gave,
  *   the booker's answer once the booking is stored or decided, and the owner's notification. Every
- *   mail goes through the mail gate (services/mail-gate.ts): the link and the answer to it as the node's
- *   own text to an address a person gave for it, and the mail of a decision as the account's own mail,
- *   with the turn of its mail limit (security review, item 37.5). The owner is told through notify(), so
+ *   mail goes through the mail gate (services/mail-gate.ts) as mail of the account that has the company,
+ *   because it carries the names that account wrote: the usage watch's block of its mail sending holds
+ *   each of them. The link takes a turn of the account's booking mails, the mail of a decision a turn of
+ *   its mail limit (security review, item 37.5), and the answer to a confirmation is bounded by the one
+ *   use of the link. The owner is told through notify(), so
  *   their own notification settings decide how it reaches them. The words are in the locales under
  *   `companyBooking.mail.*` and `notiftext.company_booking_*`.
  *
@@ -16,6 +18,8 @@
  * @structure confirmLinkUrl · mailEnabled · sendLinkMail · sendBookerMail · tellOwner
  * @usage const sent = await sendLinkMail(deps, pending, token, minutes);
  * @version-history
+ *   2026-12-26 — The link and the answer to a confirmation are the account's mail too, so a block of its
+ *     mail sending holds them (security review portion 79, F-7c1376479e).
  *   2026-12-24 — The mail of a decision carries the turn it took of the account's mail limit, so a block
  *     of the account's mail sending holds it too (security review, item 37.5; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -67,11 +71,11 @@ async function send(intent: MailIntent, subject: string, body: string, replyTo: 
   }
 }
 
-/** Mail the confirmation link to the address the booker gave. False when the mail did not leave. */
-export async function sendLinkMail(deps: CompanyPublicDeps, to: string, words: BookingWords, token: string, minutes: number): Promise<boolean> {
+/** Mail the confirmation link to the address the booker gave, on the turn the company's account took. False when the mail did not leave. */
+export async function sendLinkMail(deps: CompanyPublicDeps, to: string, words: BookingWords, token: string, minutes: number, turn: AccountTurnTaken): Promise<boolean> {
   const t = createT(toLocale(words.locale));
   const vars = { company: words.company, service: words.service, when: when(words.local_start), zone: words.time_zone, url: confirmLinkUrl(deps, token), minutes };
-  return send({ kind: 'sign-in', to, why: 'The booking\'s own confirmation link, to the address the booker gave; bounded per address, per company and per email address.' },
+  return send({ kind: 'third-party', to, count: { turn } },
     t('companyBooking.mail.link.subject', vars), t('companyBooking.mail.link.body', vars), words.reply_to, 'confirmation link');
 }
 
@@ -80,15 +84,15 @@ export type BookerMailKind = 'confirmed' | 'requested' | 'accepted' | 'declined'
 /**
  * Tell the booker what became of the booking, at the address they proved by opening the link.
  * `message` is the owner's own words on a decision, shown as written. A decision's mail is the
- * account's own act and carries the turn of the account's mail limit it took (`turn`); the answer to a
- * confirmation is bounded by the one use of the booking's link.
+ * account's own act and carries the turn of the account's mail limit it took (`by.turn`); the answer to a
+ * confirmation is bounded by the one use of the booking's link and names the account (`by.account`).
  */
-export async function sendBookerMail(to: string, kind: BookerMailKind, words: BookingWords, message?: string | null, turn?: AccountTurnTaken): Promise<boolean> {
+export async function sendBookerMail(to: string, kind: BookerMailKind, words: BookingWords, message: string | null | undefined, by: { turn: AccountTurnTaken } | { account: string }): Promise<boolean> {
   const t = createT(toLocale(words.locale));
   const vars = { company: words.company, service: words.service, when: when(words.local_start), zone: words.time_zone };
   const note = message && message.trim() ? `\n\n${t('companyBooking.mail.ownerSays', vars)}\n${message.trim().slice(0, 1000)}` : '';
-  return send(turn ? { kind: 'third-party', to, count: { turn } }
-    : { kind: 'sign-in', to, why: 'What became of the booking, to the address the booker proved by opening its confirmation link.' },
+  return send({ kind: 'third-party', to, count: 'turn' in by ? { turn: by.turn }
+    : { uncounted: 'What became of the booking, to the address the booker proved by opening its confirmation link; the link works once.', account: by.account } },
     t(`companyBooking.mail.${kind}.subject`, vars), `${t(`companyBooking.mail.${kind}.body`, vars)}${note}`, words.reply_to, kind);
 }
 

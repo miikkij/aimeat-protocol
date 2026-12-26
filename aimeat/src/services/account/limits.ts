@@ -35,13 +35,15 @@
  *   holds, before anything is counted, so every sender that takes a turn is held by the same block.
  * @structure MailHeldRefusal · MailTurn · mailRefusalStatus · AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
  *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSend · takeMailSendOnNode ·
- *   takeInviteEmail · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
+ *   takeBookingMailOnNode · takeInviteEmail · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
  *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · takeExtensionAiCallOnNode · retryAfterOf
  * @usage
  *   const turn = await takeMailSendOnNode(senderGhii);
  *   if (!turn.ok) return refuse(429, turn.code, turn.message);
  *   await requireAiCallTurnOnNode(config, gaii, opts.limit);   // throws AiCompletionError RATE_LIMITED 429
  * @version-history
+ *   2026-12-26 — takeBookingMailOnNode: the confirmation mails of an account's companies share one limit and
+ *     its mail block holds them (security review portion 79, F-7c1376479e).
  *   2026-12-24 — takeMailSend and takeInviteEmail, in both forms, refuse an account whose mail sending the
  *     usage watch blocks (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-22 — takeInviteNameOnNode: an organism's named invitations and direct adds, which put a notice
@@ -176,6 +178,16 @@ const inviteNameLimiter = accountLimiter('limit:invite-name', () => usageLimit('
 export const takeMailSend = (principal: string): MailTurn => mailHeld(principal) ?? mailLimiter.here(principal);
 /** One mail sent, counted across every process of the node. */
 export const takeMailSendOnNode = async (principal: string): Promise<MailTurn> => mailHeld(principal) ?? mailLimiter(principal);
+
+const bookingMailLimiter = accountLimiter('limit:booking-mail', mailSendLimit, (_max, s) =>
+  `This company has sent all the confirmation emails it may send in a minute. Try again in ${s} seconds.`);
+/**
+ * One booking confirmation link mailed for a company of this account, over all of its companies. The
+ * number is rate_limits.mail_send and the count is a bucket of its own, because a visitor with no account
+ * starts these mails: counted with the account's own, a stranger could use up the owner's mail. The words
+ * go to that visitor, so they say nothing about the account.
+ */
+export const takeBookingMailOnNode = async (ownerGhii: string): Promise<MailTurn> => mailHeld(ownerGhii) ?? bookingMailLimiter(ownerGhii);
 
 /** One emailed invitation, counted in this process only. The services count with takeInviteEmailOnNode. */
 export const takeInviteEmail = (principal: string): MailTurn => mailHeld(principal) ?? inviteLimiter.here(principal);

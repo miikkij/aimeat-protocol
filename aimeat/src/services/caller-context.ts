@@ -36,6 +36,7 @@
  *   principalCaller(principal) (re-exported from caller-facts.ts)
  * @usage const caller = callerFromAuth(req.auth!, config.nodeId, storage); if (!caller.has('memory:write')) …
  * @version-history
+ *   v1.3.0 — 2026-12-26 — `app`: the app an app grant names (security review portion 79).
  *   v1.2.0 — 2026-11-28 — `anonymous`: kind 'anonymous' or the token POST /v1/auth/anonymous mints
  *     (isAnonymousPrincipal), for every site that refuses an anonymous caller; `kind` is unchanged
  *     (secaudit2026nov26).
@@ -70,6 +71,8 @@ export interface CallerAuth {
     homeNode?: string;
     /** 'pat' on a credential made from a personal access token (auth/jwt.ts); read only for `via`. */
     via?: string;
+    /** The app an app grant names (`owner/file.html`). */
+    app?: string;
 }
 
 export interface CallerContext {
@@ -100,6 +103,8 @@ export interface CallerContext {
     readonly payer: AiPayer;
     /** The identity an AI call of this caller names: the agent's GAII, the ecosystem app's GEAI, or the payer. */
     readonly asker: string;
+    /** The app an app grant names, for an AI call made as that app (ai/caller-context.ts aiCallerFromCredential); absent otherwise. */
+    readonly app?: string;
     /** A session from another node (isForeignPrincipal). */
     readonly visitor: boolean;
     readonly roles: readonly string[];
@@ -138,6 +143,7 @@ export function callerFromAuth(auth: CallerAuth, nodeId: string, storage: Storag
     return {
         principal, owner, ownerGhii, kind, anonymous: kind === 'anonymous' || isAnonymousPrincipal(auth), inPerson, isPerson: inPerson,
         via: credentialVia(auth), reader: readerOf(auth), payer, asker,
+        ...(auth.app ? { app: auth.app } : {}),
         visitor: isForeignPrincipal(auth), roles, scopes,
         has: (word) => inPerson || scopeIsCovered(scopes, word),
         operator: (word) => {

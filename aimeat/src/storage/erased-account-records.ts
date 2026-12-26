@@ -34,6 +34,8 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.14.0 — 2026-12-26 — ERASED_ACCOUNT_CLEARED: a kept company loses its register checks and the names
+ *     its statements disclose (security review portion 79).
  *   v1.13.0 — 2026-12-25 — The names on a gallery listing, its reviews and its discussions, and the owners an
  *     app fork names, pseudonymised (security review portion 60, F-3169997f0c, F-7102cb10bc).
  *   v1.13.0 — 2026-12-25 — Who archived an organism or a memory record, who deleted a memory record and who
@@ -179,10 +181,11 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
  * what the row keeps for its duty (a company stays for the bookkeeping that names it) does not include
  * a live credential or other people's names. A company's own e-invoice account and its encrypted key
  * are a credential, as the company's mail server is (CompanySmtp is deleted above); its signatories
- * are named people. Both providers apply these in the erasure's own statements.
+ * are named people, and its verification keeps the names each statement discloses. Both providers apply
+ * these in the erasure's own statements.
  */
 export const ERASED_ACCOUNT_CLEARED: readonly { pg: string; sqlite: string; column: string; clear: readonly string[] }[] = [
-  { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', clear: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'signatories'] },
+  { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', clear: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'signatories', 'verification'] },
   // The text of a post the person had waiting on somebody else's channel. The attempt stays in that
   // channel's history; without the post and without its maker it is never sent (waiting-send.ts).
   // `caption` is the text of a post on the person's own channel. The attempts of a connected channel are

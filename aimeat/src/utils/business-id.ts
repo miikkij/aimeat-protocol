@@ -6,9 +6,10 @@
  *   business id (Y-tunnus: seven digits, a hyphen and a check digit) and an EU VAT number (the
  *   two-letter member state code and the national number). Pure: no storage, no network. A value
  *   that does not have the shape is never sent to a register.
- * @structure finnishBusinessId · euVatNumber
+ * @structure finnishBusinessId · businessIdForms · euVatNumber
  * @usage const id = finnishBusinessId(company.businessId); if (id) lookup(id);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — businessIdForms: the forms one id can be stored in, for a search.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #17).
  */
 
@@ -30,6 +31,17 @@ export function finnishBusinessId(raw: unknown): string | null {
   if (rest === 1) return null;
   const check = rest === 0 ? 0 : 11 - rest;
   return check === Number(m[2]) ? `${seven}-${m[2]}` : null;
+}
+
+/**
+ * Every way the same business id can be stored: the value itself, and for a Finnish id its registered
+ * form and the six-digit form without the leading zero. A search by business id asks for each of them.
+ */
+export function businessIdForms(raw: string): string[] {
+  const typed = raw.trim();
+  const id = finnishBusinessId(typed);
+  if (!id) return [typed];
+  return [...new Set([typed, id, ...(id.startsWith('0') ? [id.slice(1)] : [])])];
 }
 
 /** The member state codes VIES answers for: the EU's, with EL for Greece and XI for Northern Ireland. */

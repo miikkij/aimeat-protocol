@@ -19,6 +19,7 @@
  *   CompanySignatories · CompanyVerificationFields
  * @usage import type { CompanyVerification } from '../models/company-verification-schemas.js';
  * @version-history
+ *   v1.3.0 — 2026-12-26 — CompanySignatory.linkedAt: when the account was linked.
  *   v1.2.0 — 2026-12-24 — CompanyCheck.checkedName: the name the register's names were compared with.
  *   v1.1.0 — 2026-12-06 — CompanyVerification.disclosures and DisclosedSignatory: the names a statement
  *     discloses are kept on the company, the signed statement holds their digests.
@@ -123,6 +124,8 @@ export interface CompanySignatory {
   rule: SignatoryRule;
   /** This person's account on this node (a GHII), set by the person who confirmed; null when none. */
   account: string | null;
+  /** When the account was linked: a later holder of the name is not this person. Absent on a link from before 2026-12-26. */
+  linkedAt?: string;
   source: SignatorySource;
   /** The model that read the proposal; null when a person typed the row. */
   proposedBy: string | null;

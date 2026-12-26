@@ -11,8 +11,9 @@
  *     503 FEATURE_DISABLED while the operator has the feature off (features.company_public, .booking).
  *   - POST …/bookings takes no credential: a session cannot exist, because the booker has no account.
  *     It stores nothing in any account's namespace; it keeps the request as a one-time value and mails
- *     the link. Three limits bound it: per address (this file), per company and per email address
- *     (services/company-public/booking-store.ts). Listed in security/open-write-exemptions.json.
+ *     the link. The limits: requests per address (this file), per company, per email address, unconfirmed
+ *     ones per address and company (services/company-public/booking-store.ts), and the confirmation mails
+ *     of the company's account over all its companies (services/account/limits.ts). Listed in security/open-write-exemptions.json.
  *   - POST /v1/public/bookings/confirm declares acceptCredential('booking-link'): the mailed token
  *     is the credential, verified in the auth layer, and only this route writes the booking row.
  *   - The owner's routes need a session with company:read or company:write, and the company is
@@ -20,6 +21,7 @@
  * @structure companyPublicRouter(config, storage) · registerCompanyOriginDocs(router, config, storage)
  * @usage router.use(companyPublicRouter(config, storage));
  * @version-history
+ *   2026-12-26 — A booking request names the address it is counted to, for the limit of unconfirmed requests (portion 79).
  *   2026-12-24 — The decision names its principal, whose account's mail limit its mail takes a turn of (item 37.5).
  *   2026-12-13 — The booking decision passes who decides (the caller's inPerson): during a place stop an
  *     agent's decision answers 409 PLACE_AGENTS_STOPPED and the owner in person decides (round 2 of F-2bbf6fb531).
@@ -37,7 +39,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import { success, error } from '../../middleware/envelope.js';
-import { rateLimit } from '../../middleware/rate-limit.js';
+import { limitCallerKey, rateLimit } from '../../middleware/rate-limit.js';
 import { callerOf } from '../../middleware/caller.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
@@ -159,7 +161,7 @@ export function companyPublicRouter(config: AimeatConfig, storage: Storage): Rou
     async (req, res) => {
       try {
         const body = (req as Request & { validated: z.infer<typeof BookingRequestSchema> }).validated;
-        const out = await requestBooking(deps, await companyBySlug(req), body, { locale: detectLocale(req.headers['accept-language']) });
+        const out = await requestBooking(deps, await companyBySlug(req), body, { locale: detectLocale(req.headers['accept-language']), network: limitCallerKey(req) });
         res.setHeader('Cache-Control', 'no-store');
         res.status(202).json(success(config.nodeId, out));
       } catch (err) { refuse(res, err); }

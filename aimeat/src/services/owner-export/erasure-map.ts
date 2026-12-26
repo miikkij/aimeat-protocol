@@ -141,6 +141,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   publications: { sections: ['publications'] },
   entitlements: { sections: ['exchange_contracts'] },
   package_records: { sections: ['package_records'] },
+  company_bookings: { out: 'The bookings of the person\'s companies are rows of the organism\'s workspace they are in, and the step takes the bookers\' names out of them.' },
   name_bound_grants: { out: 'Approvals, accountant grants and agreements other people keep that name the person.' },
   code_invitation: { out: 'The organism\'s list of the keys it gave out is the organism\'s history.' },
   sent_invitations: { out: 'An invitation nobody has answered names the invited person and their address; it ends with the account that sent it.' },

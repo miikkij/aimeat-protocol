@@ -22,12 +22,16 @@
  * @structure CompanySigning · companySigningFor · signatureRefusal
  * @usage const company = await companySigningFor(ctx, caller, { id, signers }, parties);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A signatory's account counts only while the person it was linked for holds the
+ *     name (security review portion 79).
  *   v1.1.0 — 2026-12-23 — signatureRefusal (was stillSignatory) asks the rule at the signature too
  *     (security review portion 51, F-355c2a178c).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import type { Storage } from '../../storage/interface.js';
+import type { CompanySignatory } from '../../models/company-verification-schemas.js';
 import type { CallerContext } from '../caller-context.js';
+import { heldSince } from '../account/instance.js';
 import { confirmedSignatories } from '../company-verification/checks.js';
 
 /** What a request keeps about the company its parties sign for. */
@@ -53,6 +57,16 @@ function ruleMet(rules: readonly ('alone' | 'together')[]): CompanySigning['rule
 }
 
 /**
+ * The confirmed entry that names `account`, when the person it was linked for still holds the name: a
+ * deleted account's name can be registered again, and the next holder is not the signatory. A link from
+ * before 2026-12-26 carries no time and counts for whoever holds the name.
+ */
+async function entryOf(storage: Storage, list: readonly CompanySignatory[], account: string): Promise<CompanySignatory | undefined> {
+  const entry = list.find(x => x.account === account);
+  return entry && (!entry.linkedAt || await heldSince(storage, account, entry.linkedAt)) ? entry : undefined;
+}
+
+/**
  * Check a new request's company and the parties who sign for it. `signers` left out: the person the
  * caller acts for. Answers what the request keeps.
  */
@@ -70,7 +84,7 @@ export async function companySigningFor(
     if (!parties.includes(s)) {
       throw new CompanySigningRefusal('INVALID_INPUT', 400, `${s} signs for the company, so ${s} must be one of the parties.`);
     }
-    const entry = list.find(x => x.account === s);
+    const entry = await entryOf(storage, list, s);
     if (!entry) {
       throw new CompanySigningRefusal('NOT_A_SIGNATORY', 403,
         `${s} is not on ${company.name}'s confirmed list of signatories, so ${s} cannot sign in the company's name. The company's owner confirms the signatories on the Companies page.`);
@@ -93,14 +107,15 @@ export async function signatureRefusal(
   storage: Storage, company: CompanySigning, signer: string, signed: readonly string[],
 ): Promise<CompanySigningRefusal | null> {
   const list = await confirmedSignatories(storage, company.id);
-  if (!list.some(x => x.account === signer)) {
+  if (!await entryOf(storage, list, signer)) {
     return new CompanySigningRefusal('NOT_A_SIGNATORY', 403, `${signer} is no longer on ${company.name}'s confirmed list of signatories, so this signature cannot be given in the company's name.`);
   }
-  const rules = company.signers.flatMap(s => {
-    const entry = list.find(x => x.account === s);
-    if (entry) return [entry.rule];
-    return signed.includes(s) ? ['together' as const] : [];
-  });
+  const rules: ('alone' | 'together')[] = [];
+  for (const s of company.signers) {
+    const entry = await entryOf(storage, list, s);
+    if (entry) rules.push(entry.rule);
+    else if (signed.includes(s)) rules.push('together');
+  }
   return ruleMet(rules) ? null : new CompanySigningRefusal('TWO_SIGNATORIES_NEEDED', 409,
     `${signer} signs for ${company.name} only together with another signatory now, and this request has no second one on the company's confirmed list. Make a new request that names a second signatory of the company, or a signatory who signs alone.`);
 }

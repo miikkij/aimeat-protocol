@@ -41,6 +41,9 @@
  *   confirmBooking · listBookings · wholeBody · decideBooking · bookingCaller
  * @usage const out = await requestBooking(deps, slug, body, { locale });
  * @version-history
+ *   2026-12-26 — The confirmation mail is the company owner's: it is refused while their mail sending is
+ *     blocked, and their companies share one limit. A request that was not mailed gives its counts back,
+ *     and unconfirmed requests are counted per network address (security review portion 79).
  *   2026-12-24 — The mail of a decision takes a turn of the account's mail limit; without one the decision
  *     holds, the answer says when the mail can go, and the same decision again sends it (security review,
  *     item 37.5; Jouni, 2026-12-24).
@@ -64,7 +67,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { requiredText, safeText } from '../../models/input-limits.js';
 import { logger } from '../../utils/logger.js';
-import { takeMailSendOnNode } from '../account/limits.js';
+import { mailHeld, takeBookingMailOnNode, takeMailSendOnNode } from '../account/limits.js';
 import { calendarLib } from '../calendar-lib.js';
 import { readerForCaller } from '../classification/reader.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
@@ -80,7 +83,8 @@ import {
   freeStarts, slotRefusal, parseStart, isDate, addDays, localDateOf, MAX_SLOT_DAYS, type BusyInterval, type Slot,
 } from './slots.js';
 import {
-  newLinkToken, putPending, takePending, takeRequestSlot, withCompanyLock, putContact, removeContact, contactsOf,
+  newLinkToken, putPending, takePending, takeRequestSlot, releaseRequestSlot, releaseUnconfirmed, unconfirmedKey,
+  withCompanyLock, putContact, removeContact, contactsOf,
   type PendingBooking, type BookingContact, type BookingRowRef,
 } from './booking-store.js';
 import { mailEnabled, sendLinkMail, sendBookerMail, tellOwner, type BookingWords } from './booking-mail.js';
@@ -174,10 +178,13 @@ export async function busyOf(deps: CompanyPublicDeps, b: Pick<Bookable, 'company
   throw new CompanyPublicError('RANGE_TOO_BUSY', 422, 'This range holds more booked times than one answer reads. Ask for fewer days.');
 }
 
+/** What a visitor is told when the reason is the owner's to know: a refused workspace, a held mail account. */
+const notAvailable = (): CompanyPublicError => new CompanyPublicError('BOOKING_NOT_AVAILABLE', 503, 'This company cannot take bookings right now. Contact the company directly.');
+
 const rowRefusal = (err: unknown): never => {
   if (err instanceof WorkspaceRowError) {
     logger.warn('company booking: the booking workspace refused', { code: err.code, message: err.message });
-    throw new CompanyPublicError('BOOKING_NOT_AVAILABLE', 503, 'This company cannot take bookings right now. Contact the company directly.');
+    throw notAvailable();
   }
   throw err;
 };
@@ -239,10 +246,13 @@ const wordsOf = (facts: CompanyFacts, p: Pick<PendingBooking, 'service_name' | '
 
 /**
  * A booking request from a person with no account. Stores nothing in the owner's data: the request
- * waits under the link's token until the link is opened or its time runs out.
+ * waits under the link's token until the link is opened or its time runs out. `meta.network` is the
+ * visitor's network address as the route counts it.
  */
-export async function requestBooking(deps: CompanyPublicDeps, company: CompanyRecord | null, raw: unknown, meta: { locale?: string }): Promise<Record<string, unknown>> {
+export async function requestBooking(deps: CompanyPublicDeps, company: CompanyRecord | null, raw: unknown, meta: { locale?: string; network?: string }): Promise<Record<string, unknown>> {
   const b = await resolveBookable(deps, company);
+  // The mail names the company the owner named, so it is the owner's mail: a block of theirs holds it.
+  if (mailHeld(b.company.ownerGhii)) throw notAvailable();
   if (!mailEnabled()) throw new CompanyPublicError('MAIL_NOT_CONFIGURED', 503, 'This server sends no mail, so a booking cannot be confirmed here. Contact the company directly.');
   const parsed = BookingRequestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -265,7 +275,14 @@ export async function requestBooking(deps: CompanyPublicDeps, company: CompanyRe
   if (refusal) throw slotError(refusal);
 
   // Every check that writes nothing has passed: count the request, then keep it and mail the link.
-  await takeRequestSlot(b.company.id, email);
+  const network = meta.network ? unconfirmedKey(b.company.id, meta.network) : undefined;
+  await takeRequestSlot(b.company.id, email, network);
+  const turn = await takeBookingMailOnNode(b.company.ownerGhii);
+  if (!turn.ok) {
+    await releaseRequestSlot(b.company.id, email, network);
+    if (turn.code === 'ACTION_BLOCKED') throw notAvailable();
+    throw new CompanyPublicError('TOO_MANY_REQUESTS', 429, turn.message, { retry_after_seconds: turn.retryAfterSec });
+  }
   const holdMinutes = deps.config.companyBookingHoldMinutes;
   const expiresAt = now.getTime() + holdMinutes * MINUTE;
   const pending: PendingBooking = {
@@ -273,12 +290,13 @@ export async function requestBooking(deps: CompanyPublicDeps, company: CompanyRe
     service_id: service.id, service_name: service.name, start, end,
     local_start: calendar.fromInstant(start, b.facts.time_zone), local_end: calendar.fromInstant(end, b.facts.time_zone), time_zone: b.facts.time_zone,
     name: input.name.trim(), email, note: input.note?.trim() || null,
-    locale: input.locale?.trim() || meta.locale || 'en', created_at: now.toISOString(),
+    locale: input.locale?.trim() || meta.locale || 'en', created_at: now.toISOString(), ...(network ? { network } : {}),
   };
   const token = newLinkToken();
   await putPending(token, pending, expiresAt);
-  if (!(await sendLinkMail(deps, pending.email, wordsOf(b.facts, pending), token, holdMinutes))) {
+  if (!(await sendLinkMail(deps, pending.email, wordsOf(b.facts, pending), token, holdMinutes, turn))) {
     await takePending(token);
+    await releaseRequestSlot(b.company.id, email, network);
     throw new CompanyPublicError('MAIL_NOT_SENT', 502, 'The confirmation mail could not be sent, so nothing was booked. Try again later.');
   }
   return {
@@ -360,8 +378,9 @@ export async function confirmBooking(deps: CompanyPublicDeps, token: string, see
     return { id, status, p };
   });
 
+  await releaseUnconfirmed(stored.p.network);
   const words = wordsOf(b.facts, stored.p);
-  await sendBookerMail(stored.p.email, stored.status === 'confirmed' ? 'confirmed' : 'requested', words);
+  await sendBookerMail(stored.p.email, stored.status === 'confirmed' ? 'confirmed' : 'requested', words, null, { account: b.company.ownerGhii });
   await tellOwner(deps, b.company.ownerGhii, stored.status === 'confirmed' ? 'new' : 'requested', { id: stored.id, who: stored.p.name, words });
   return {
     booking_id: stored.id, status: stored.status, company: b.company.slug,
@@ -535,7 +554,7 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
   const mailed = await sendBookerMail(done.contact.email, rule.mail, {
     company: facts?.name ?? company.name, service: str(done.body.service_name) ?? '', local_start: str(done.body.start) ?? '',
     time_zone: str(done.body.timeZone) ?? 'UTC', locale: done.contact.locale, reply_to: facts?.contact?.email ?? company.email,
-  }, message, done.turn);
+  }, message, { turn: done.turn });
   return { ...answer, booker_told: mailed };
 }
 

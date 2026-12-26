@@ -15,10 +15,13 @@
  *
  *   A CHECK COUNTS ONLY FOR THE VALUE IT CHECKED. When the company's business id or VAT number was
  *   changed after a check, that check is not shown as the identifier's state: the identifier reads
- *   "not checked" until it is checked again.
+ *   "not checked" until it is checked again. The same for the name: name_matches is the register's name
+ *   compared with the name the company has now (register-name.ts nameMatchesNow).
  * @structure CheckWire · currentChecks · verificationWire · signingRule · cardView
  * @usage res.json(success(nodeId, { verification: await verificationWire(deps, company) }));
  * @version-history
+ *   v1.3.0 — 2026-12-26 — name_matches is about the company's present name; cardView finds a business id in
+ *     each of its valid forms and leaves out the kept row of an erased account (security review portion 79).
  *   v1.2.0 — 2026-12-24 — cardView names the signatories only when the register confirms the company and its
  *     owner has not switched it off; the owner's view says who can see them (signatories.visibility).
  *   v1.1.0 — 2026-12-23 — cardView: with several companies for one business id it names none of their
@@ -32,7 +35,10 @@ import type { CompanyRecord } from '../../models/company-schemas.js';
 import type {
   CompanyCheck, CompanyCheckSource, CompanySignatories, CompanySignatory, CompanyVerification,
 } from '../../models/company-verification-schemas.js';
+import { isErasedPartyPseudonym } from '../../storage/erased-party.js';
+import { businessIdForms } from '../../utils/business-id.js';
 import { readFields } from './checks.js';
+import { nameMatchesNow } from './register-name.js';
 import { lookupWire, signatoriesShown, signatoryLookup } from './signatory-lookup.js';
 import { localAccountName } from '../../utils/gaii.js';
 
@@ -56,7 +62,7 @@ export interface CheckWire {
   registered_address: string | null;
 }
 
-function checkWire(source: CompanyCheckSource, value: string | null, stored: CompanyCheck | undefined): CheckWire | null {
+function checkWire(source: CompanyCheckSource, name: string, value: string | null, stored: CompanyCheck | undefined): CheckWire | null {
   const v = value?.trim();
   if (!v) return null;
   const c = stored && stored.value === v ? stored : undefined;
@@ -64,7 +70,7 @@ function checkWire(source: CompanyCheckSource, value: string | null, stored: Com
     value: v, source, state: c?.state ?? 'not_checked', reason: c?.reason ?? (c ? null : 'never'),
     checked_at: c?.checkedAt ?? null, attempted_at: c?.attemptedAt ?? null,
     last_try_unanswered: !!c && !!c.checkedAt && c.attemptedAt > c.checkedAt,
-    registered_name: c?.registeredName ?? null, name_matches: c?.nameMatches ?? null,
+    registered_name: c?.registeredName ?? null, name_matches: c ? nameMatchesNow(c, name) : null,
     register_status: c?.registerStatus ?? null, trade_register: c?.tradeRegister ?? null,
     company_form: c?.companyForm ?? null, situations: c?.situations ?? [],
     registered_address: c?.registeredAddress ?? null,
@@ -74,8 +80,8 @@ function checkWire(source: CompanyCheckSource, value: string | null, stored: Com
 /** The two checks as they count now: each for the company's current identifier, or null when it has none. */
 export function currentChecks(company: CompanyRecord, v: CompanyVerification | null): { business_id: CheckWire | null; vat_id: CheckWire | null } {
   return {
-    business_id: checkWire('ytj', company.businessId, v?.businessId),
-    vat_id: checkWire('vies', company.vatId, v?.vatId),
+    business_id: checkWire('ytj', company.name, company.businessId, v?.businessId),
+    vat_id: checkWire('vies', company.name, company.vatId, v?.vatId),
   };
 }
 
@@ -120,6 +126,20 @@ export async function verificationWire(deps: Deps, company: CompanyRecord): Prom
 }
 
 /**
+ * The active companies here with this business id, whichever valid form each one wrote it in. The row
+ * an account erasure keeps for the bookkeeping is nobody's company, so it is not one of them.
+ */
+async function companiesWithBusinessId(storage: Storage, businessId: string): Promise<CompanyRecord[]> {
+  const found = new Map<string, CompanyRecord>();
+  for (const form of businessIdForms(businessId)) {
+    for (const c of await storage.listCompanies({ businessId: form, status: 'active', limit: 1000 })) {
+      if (!isErasedPartyPseudonym(c.ownerGhii)) found.set(c.id, c);
+    }
+  }
+  return [...found.values()];
+}
+
+/**
  * What a customer card shows about the company it names by business id: the checks of the active
  * company on this server with that business id, and its confirmed signatories. `found` false when no
  * company here has the id.
@@ -137,11 +157,12 @@ export async function verificationWire(deps: Deps, company: CompanyRecord): Prom
 export async function cardView(deps: Pick<Deps, 'storage'>, businessId: string | null | undefined): Promise<Record<string, unknown> | null> {
   const id = businessId?.trim();
   if (!id) return null;
-  const [company, another] = await deps.storage.listCompanies({ businessId: id, status: 'active', limit: 2 });
+  const companies = await companiesWithBusinessId(deps.storage, id);
+  const company = companies[0];
   if (!company) return { found: false, business_id: id };
-  if (another) {
+  if (companies.length > 1) {
     return {
-      found: true, companies: await deps.storage.countCompanies({ businessId: id, status: 'active' }), account_checked: false,
+      found: true, companies: companies.length, account_checked: false,
       company_name: null, business_id: null, vat_id: null, signatories: [], rule: signingRule([]),
     };
   }

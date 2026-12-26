@@ -20,9 +20,12 @@
  *
  *   A new extract replaces the list: the newest extract a person confirmed is what the list says.
  * @structure isPersonAtPage · proposeSignatories · confirmSignatories · discardProposal ·
- *   removeSignatory · linkSignatoryAccount · setSignatoriesShown
+ *   removeSignatory · linkSignatoryAccount · releaseSignatoryAccount · setSignatoriesShown
  * @usage const p = await proposeSignatories(deps, caller, companyId, { storage_key });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The model reads an extract as the caller who asked, not always as the owner; a
+ *     linked account carries the time of the link, and the erasure of that account takes it off
+ *     (releaseSignatoryAccount; security review portion 79).
  *   v1.1.0 — 2026-12-24 — setSignatoriesShown: the owner's switch for showing the list by the business id;
  *     the first confirmation tells the owner that it is shown (signatory-lookup.ts).
  *   v1.0.3 — 2026-12-23 — A model reads an extract that is shared into a workspace only when the label the
@@ -33,6 +36,7 @@
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import { createHash, randomUUID } from 'node:crypto';
+import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import type {
@@ -42,12 +46,14 @@ import { CompanyError, requireOwnCompany } from '../company/company-service.js';
 import { readOwnFile } from '../docsign/files.js';
 import { completeForOwner } from '../ai/completion.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
+import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { jsonObjectIn } from '../llm-strip.js';
 import { finnishBusinessId } from '../../utils/business-id.js';
 import { logger } from '../../utils/logger.js';
 import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
+import { comparableName } from './register-name.js';
 import { switchSignatoryLookup, tellSignatoriesShown } from './signatory-lookup.js';
 
 const MAX_SIGNATORIES = 20;
@@ -67,7 +73,6 @@ function requirePerson(caller: CallerContext, what: string): void {
 
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null);
 const ruleOf = (v: unknown): SignatoryRule | null => (v === 'alone' || v === 'together' ? v : null);
-const norm = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
 
 async function current(deps: VerificationDeps, companyId: string): Promise<CompanySignatories> {
   return (await readFields(deps.storage, companyId)).signatories ?? EMPTY;
@@ -102,7 +107,8 @@ async function readExtract(deps: VerificationDeps, caller: CallerContext, compan
   }
   try {
     const out = await completeForOwner(deps.storage, deps.config, caller.ownerGhii, {
-      prompt: extractPrompt(company), caller: 'owner', temperature: 0,
+      // As who asked: an agent or an app is held to the switch, the models and the limits the owner gave it.
+      prompt: extractPrompt(company), ...aiCallerFromCredential(caller, caller.principal), temperature: 0,
       ...(isPdf ? { files: [{ data: new Uint8Array(file.data), mediaType: 'application/pdf', filename: 'trade-register-extract.pdf' }] } : { images: [`data:${file.mimeType};base64,${file.data.toString('base64')}`] }),
     });
     const m = jsonObjectIn(out.content);
@@ -208,9 +214,9 @@ export async function confirmSignatories(deps: VerificationDeps, caller: CallerC
     const now = new Date().toISOString();
     const list: CompanySignatory[] = checked.map(c => {
       // A row the model read and the person left as it was names the model; a typed or changed row names nobody.
-      const asRead = p.entries.some(e => norm(e.name) === norm(c.name) && e.rule === c.rule);
+      const asRead = p.entries.some(e => comparableName(e.name) === comparableName(c.name) && e.rule === c.rule);
       return {
-        id: `sg-${randomUUID().slice(0, 13)}`, name: c.name, role: c.role, rule: c.rule, account: c.account,
+        id: `sg-${randomUUID().slice(0, 13)}`, name: c.name, role: c.role, rule: c.rule, account: c.account, ...(c.account ? { linkedAt: now } : {}),
         source: { kind: 'trade-register-extract', storageKey: p.storageKey, sha256: p.sha256, extractDate: p.extractDate },
         proposedBy: asRead ? p.readBy : null, confirmedBy: caller.ownerGhii, confirmedAt: now,
       };
@@ -259,11 +265,33 @@ export async function linkSignatoryAccount(deps: VerificationDeps, caller: Calle
     if (ghii && cur.list.some(s => s.id !== signatoryId && s.account === ghii)) {
       throw new CompanyError('INVALID_INPUT', 400, 'Another signatory already names this account. One account is one person.');
     }
-    const next: CompanySignatories = { ...cur, list: cur.list.map(s => (s.id === signatoryId ? { ...s, account: ghii } : s)) };
+    const now = new Date().toISOString();
+    const next: CompanySignatories = { ...cur, list: cur.list.map(s => (s.id === signatoryId ? { ...s, account: ghii, linkedAt: ghii ? now : undefined } : s)) };
     await deps.storage.setCompanyVerification(companyId, { signatories: next });
     return next;
   });
   return { company, signatories };
+}
+
+/**
+ * Take an erased account off every company's list: the signatory stays, with no account. The name is
+ * released for reuse, so the entry would name its next holder. Runs inside the erasure's transaction and
+ * takes no lock there (a holder of the lock can be waiting for that transaction); a link written at the
+ * same moment is refused at its use by the time it carries (docsign/company-signing.ts).
+ */
+export async function releaseSignatoryAccount(storage: Storage, ghii: string): Promise<number> {
+  const PAGE = 500;
+  let released = 0;
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await storage.listCompanies({ limit: PAGE, offset });
+    for (const { id } of page) {
+      const cur = (await readFields(storage, id)).signatories;
+      if (!cur?.list.some(s => s.account === ghii)) continue;
+      await storage.setCompanyVerification(id, { signatories: { ...cur, list: cur.list.map(s => (s.account === ghii ? { ...s, account: null, linkedAt: undefined } : s)) } });
+      released += 1;
+    }
+    if (page.length < PAGE) return released;
+  }
 }
 
 /**

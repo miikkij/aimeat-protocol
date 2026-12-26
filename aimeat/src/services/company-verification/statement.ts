@@ -22,6 +22,8 @@
  * @structure COMPANY_STATEMENT_KIND · issueCompanyStatement · companyStatementDisclosure
  * @usage const s = await issueCompanyStatement(deps, ownerGhii, companyId, { includeSignatories: false });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A statement says that the account behind the company is not checked, and the names
+ *     are no longer disclosed after the owner's account is erased (security review portion 79).
  *   v1.1.0 — 2026-12-06 — The signatories' names are disclosed beside the signed record, not inside it:
  *     the record holds salted digests, so the names go with the company and the statement still verifies.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
@@ -29,6 +31,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { CompanyVerification, DisclosedSignatory } from '../../models/company-verification-schemas.js';
+import { isErasedPartyPseudonym } from '../../storage/erased-party.js';
 import { CompanyError, requireOwnCompany } from '../company/company-service.js';
 import { createNodeAttestation, canonicalJson } from '../attestation.js';
 import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
@@ -76,6 +79,9 @@ export async function issueCompanyStatement(
     company: { name: company.name, business_id: company.businessId, vat_id: company.vatId, country: company.country },
     checks: stated,
     signing: { confirmed_signatories: list.length, ...signingRule(list) },
+    // Anybody can write any company's identifiers on a company of their own, and the registers confirm them.
+    account_checked: false,
+    account_note: 'The account holder entered the company\'s details and named its signatories. This node has not checked that the account belongs to the company.',
     // The names are people's, so the signed record holds a salted digest of each entry; the entries
     // themselves are disclosed beside it while the company exists (companyStatementDisclosure).
     ...(disclosed.length ? { signatories_disclosure: { method: DISCLOSURE_METHOD, digests: disclosed.map(signatoryDigest) } } : {}),
@@ -115,7 +121,9 @@ export async function companyStatementDisclosure(storage: Storage, att: { id: st
   const payload = (att.payload ?? {}) as { signing?: { confirmed_signatories?: number }; signatories_disclosure?: { digests?: string[] } };
   const digests = payload.signatories_disclosure?.digests ?? [];
   if (!digests.length) return null;
-  const fields = att.reference ? await storage.getCompanyVerification(att.reference) : null;
+  // The row an account erasure keeps for the bookkeeping counts as a deleted company here.
+  const company = att.reference ? await storage.getCompany(att.reference) : null;
+  const fields = company && !isErasedPartyPseudonym(company.ownerGhii) ? await storage.getCompanyVerification(company.id) : null;
   const entries = (fields?.verification?.disclosures?.[att.id] ?? []).filter(d => digests.includes(signatoryDigest(d)));
   if (entries.length) return { signatories: entries.map(d => ({ ...publicEntry(d), salt: d.salt })), method: DISCLOSURE_METHOD };
   return {

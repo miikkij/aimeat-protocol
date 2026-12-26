@@ -35,6 +35,8 @@
  *     (services/cultivar/erasure.ts; security review portion 71, F-4d7b20a80d).
  *   2026-12-26 — The storage cascade gets the account's GHII from here: it read the profiles alone, and an account
  *     whose profile was deleted first has none (security review portion 59, change-prover).
+ *   2026-12-26 — Step company_bookings: the bookers' names leave the booking rows of the person's companies
+ *     before the records that lead to them go (company-public/retention.ts; security review portion 79, C9).
  *   2026-12-25 — The account's row is held before the first step (holdAccountForErasure), so a write that
  *     gives a right or stores a credential lands before the erasure reads or is refused after it
  *     (security review portion 58, C1 and C2).
@@ -410,6 +412,7 @@ import { forgetAgentsInNodeRecords } from './erasure-agent-records.js';
 import { forgetAccountInSharedRecords } from './erasure-shared-records.js';
 import { closeOpenConnections, eraseConnectedAccounts } from './erasure-connections.js';
 import { accountsToEnd, endAtProviders, type AccessLeft } from '../connections/end-at-provider.js';
+import { settleBookingsOfOwner } from '../company-public/retention.js';
 import { step } from './erasure-step.js';
 import { lineAfterCommit, sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
@@ -498,6 +501,14 @@ export async function eraseOwner(
     deletionLog.push(...await handAppsOnBeforeErasure({ storage, config }, {
       name, ghii, pseudonym: logPseudonym, choices: opts.apps, consent: opts.legalConsent ?? null, by: ghii,
     }));
+
+    // 1a2. The bookings of the person's companies, in workspaces that can live on: only the contact
+    // records, which step service_records deletes, lead to the rows with the bookers' names. Before 1b,
+    // which takes the person's own name out of what is written here, and while the memberships stand.
+    await step('company_bookings', async () => {
+      const n = (await settleBookingsOfOwner({ storage, config }, ghii)).contacts;
+      return n ? `company_bookings:${n}` : null;
+    }, deletionLog, storage, failed);
 
     // 1b. What the person wrote into shared places stays there. Every row they hold in an organism's
     // key space (`organism.<id>.…`: a workspace's manifest and registry entry, documents, records,
@@ -951,7 +962,7 @@ export async function eraseOwner(
     // (services/name-bound-grants-erasure.ts, secaudit2026oct26).
     await step('name_bound_grants', async () => {
       const c = await eraseNameBoundGrants({ storage, config }, name);
-      const n = c.approvals + c.accountantLists + c.agreements + c.functions;
+      const n = c.approvals + c.accountantLists + c.agreements + c.functions + c.signatories;
       return n ? `name_bound_grants:${n}` : null;
     }, deletionLog, storage, failed);
 

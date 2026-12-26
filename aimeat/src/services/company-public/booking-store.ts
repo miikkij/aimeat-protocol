@@ -19,16 +19,21 @@
  *   when its `remove_after` has passed (./retention.ts); the account's export carries the records and
  *   the account's erasure removes them.
  * @structure PendingBooking · BookingContact · LINK_TOKEN_RE · newLinkToken · putPending · getPending ·
- *   takePending · takeRequestSlot · withCompanyLock · putContact · removeContact · contactsOf ·
- *   contactMonths · pruneContacts · deleteCompanyContacts · CONTACTS_PREFIX
+ *   takePending · unconfirmedKey · takeRequestSlot · releaseRequestSlot · releaseUnconfirmed ·
+ *   withCompanyLock · withSettingsLock · putContact · removeContact · contactsOf · contactMonths · monthContacts ·
+ *   clearContact · deleteCompanyContacts · CONTACTS_PREFIX
  * @usage const token = newLinkToken(); await putPending(token, pending, expiresAtMs);
  * @version-history
+ *   2026-12-26 — One network address holds a limited number of unconfirmed requests at a company, a refused
+ *     request or one whose mail failed uses up no count, and the lock is the shared takeLock, which leaves
+ *     the next holder's lock alone. A contact whose row could not be settled loses its details and keeps
+ *     the reference (clearContact), instead of pruneContacts, which dropped both (security review portion 79).
  *   2026-12-24 — A contact keeps `untold`, the decision its booker was not mailed (security review, item 37.5).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
-import { oneTimeStore, spendOnce, windowCounter } from '../ephemeral-claims.js';
+import { oneTimeStore, takeLock, windowCounter } from '../ephemeral-claims.js';
 import { serviceRecords, serviceNamespaceOf } from '../service-records.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { CompanyPublicError } from './facts.js';
@@ -52,6 +57,8 @@ export interface PendingBooking {
   note: string | null;
   locale: string;
   created_at: string;
+  /** The count of unconfirmed requests this one is in (unconfirmedKey); given back when it is confirmed. */
+  network?: string;
 }
 
 /** The workspace row space a booking's row was written to. */
@@ -72,6 +79,8 @@ export interface BookingContact {
   row: BookingRowRef;
   /** The decision whose mail had no turn of the account's mail limit; the same decision again sends it. */
   untold?: string;
+  /** Set when the retention time took the name, the email and the note but the row could not be settled yet. */
+  cleared_at?: string;
 }
 
 export const LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -105,55 +114,91 @@ export async function takePending(token: string, now = Date.now()): Promise<Pend
 export const COMPANY_REQUESTS_PER_HOUR = 60;
 /** Booking requests one email address may be named in during a day, across every company. */
 export const EMAIL_REQUESTS_PER_DAY = 5;
+/** Requests from one network address that wait unconfirmed at one company, in a day. A confirmed one leaves the count. */
+export const UNCONFIRMED_PER_NETWORK_PER_DAY = 20;
 const HOUR_MS = 60 * 60_000;
 const perCompany = windowCounter('company-booking-company');
 const perEmail = windowCounter('company-booking-email');
+const unconfirmed = windowCounter('company-booking-unconfirmed');
 const sha = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
+const emailKey = (email: string): string => sha(email.toLowerCase());
+const secondsTo = (at: number): number => Math.max(1, Math.ceil((at - Date.now()) / 1000));
+
+/** The key one network address's unconfirmed requests at one company are counted under; never the address itself. */
+export const unconfirmedKey = (companyId: string, network: string): string => sha(`${companyId}\n${network}`);
 
 /**
- * Count one booking request against its company and its email address, and refuse past either
- * limit. Called after every check that writes nothing and before the request is stored and mailed.
- * The per-address limit is the route's own (routes/company/public.ts).
+ * Count one booking request against its network address, its company and its email address, and refuse
+ * past any of the limits. A refused request leaves no count behind. Called after every check that writes
+ * nothing and before the request is stored and mailed. `network` is an unconfirmedKey: its count comes
+ * first, so one address that never confirms uses up its own places and not the company's hour. The limit
+ * of requests per hour and address is the route's own (routes/company/public.ts).
  */
-export async function takeRequestSlot(companyId: string, email: string): Promise<void> {
+export async function takeRequestSlot(companyId: string, email: string, network?: string): Promise<void> {
+  if (network) {
+    const mine = await unconfirmed.bump(network, { windowMs: 24 * HOUR_MS });
+    if (mine.count > UNCONFIRMED_PER_NETWORK_PER_DAY) {
+      await unconfirmed.release(network);
+      throw new CompanyPublicError('TOO_MANY_REQUESTS', 429, `${UNCONFIRMED_PER_NETWORK_PER_DAY} booking requests from this network address at this company were not confirmed, which is the most in a day. Open the link in a confirmation mail that has arrived, or try again tomorrow.`, { retry_after_seconds: secondsTo(mine.expiresAt) });
+    }
+  }
   const company = await perCompany.bump(companyId, { windowMs: HOUR_MS });
   if (company.count > COMPANY_REQUESTS_PER_HOUR) {
-    throw new CompanyPublicError('TOO_MANY_REQUESTS', 429, 'This company has taken all the booking requests it takes in an hour. Try again later.', { retry_after_seconds: Math.max(1, Math.ceil((company.expiresAt - Date.now()) / 1000)) });
-  }
-  const mail = await perEmail.bump(sha(email.toLowerCase()), { windowMs: 24 * HOUR_MS });
-  if (mail.count > EMAIL_REQUESTS_PER_DAY) {
-    // The company's count was taken for a request that is now refused: give it back.
     await perCompany.release(companyId);
-    throw new CompanyPublicError('TOO_MANY_REQUESTS', 429, 'This email address has been used for the booking requests it may make in a day. Try again tomorrow.', { retry_after_seconds: Math.max(1, Math.ceil((mail.expiresAt - Date.now()) / 1000)) });
+    await releaseUnconfirmed(network);
+    throw new CompanyPublicError('TOO_MANY_REQUESTS', 429, 'This company has taken all the booking requests it takes in an hour. Try again later.', { retry_after_seconds: secondsTo(company.expiresAt) });
   }
+  const mail = await perEmail.bump(emailKey(email), { windowMs: 24 * HOUR_MS });
+  if (mail.count > EMAIL_REQUESTS_PER_DAY) {
+    // The other counts were taken for a request that is now refused: give them back.
+    await releaseRequestSlot(companyId, email, network);
+    throw new CompanyPublicError('TOO_MANY_REQUESTS', 429, 'This email address has been used for the booking requests it may make in a day. Try again tomorrow.', { retry_after_seconds: secondsTo(mail.expiresAt) });
+  }
+}
+
+/** Give back every count takeRequestSlot took, for a request that was not mailed. */
+export async function releaseRequestSlot(companyId: string, email: string, network?: string): Promise<void> {
+  await perCompany.release(companyId);
+  await perEmail.release(emailKey(email));
+  await releaseUnconfirmed(network);
+}
+
+/** Take one request out of its network address's count: it was confirmed, or never mailed. */
+export async function releaseUnconfirmed(network: string | undefined): Promise<void> {
+  if (network) await unconfirmed.release(network);
 }
 
 // ── The confirmation lock ──────────────────────────────────────────────────────────────────
 
-const LOCK_KIND = 'company-booking-lock';
-const LOCK_MS = 30_000;
-const locks = oneTimeStore<null>(LOCK_KIND);
-const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
+const LOCK = { standMs: 30_000, waitMs: 5_000 } as const;
 
 /**
  * Run `work` while no other confirmation or decision of the same company runs, on any process of
  * the node. The overlap check reads the booked rows and the write adds one: without this, two
- * confirmations of overlapping times could both read before either wrote. The lock is a value spent
- * for 30 seconds and removed when the work ends, so a process that stops inside it holds nobody
- * longer than that. A caller that cannot get it within about five seconds is told to try again.
+ * confirmations of overlapping times could both read before either wrote. The lock stands for 30
+ * seconds and is given back when the work ends, so a process that stops inside it holds nobody
+ * longer than that, and a holder slower than that leaves the next holder's lock alone (takeLock).
+ * A caller that cannot get it within about five seconds is told to try again.
  */
 export async function withCompanyLock<T>(companyId: string, work: () => Promise<T>): Promise<T> {
-  for (let attempt = 0; attempt < 25; attempt++) {
-    if (await spendOnce(LOCK_KIND, companyId, Date.now() + LOCK_MS)) {
-      try {
-        return await work();
-      } finally {
-        await locks.remove(companyId);
-      }
-    }
-    await sleep(200);
+  const lock = await takeLock('company-booking', companyId, LOCK);
+  if (!lock) throw new CompanyPublicError('BUSY', 503, 'Another booking of this company is being stored right now. Try again in a moment.');
+  try {
+    return await work();
+  } finally {
+    await lock.release();
   }
-  throw new CompanyPublicError('BUSY', 503, 'Another booking of this company is being stored right now. Try again in a moment.');
+}
+
+/** Run `work` while no other save of the same company's public settings runs, on any process of the node. */
+export async function withSettingsLock<T>(companyId: string, work: () => Promise<T>): Promise<T> {
+  const lock = await takeLock('company-public-settings', companyId, LOCK);
+  if (!lock) throw new CompanyPublicError('BUSY', 503, 'The public settings of this company are being saved right now. Try again in a moment.');
+  try {
+    return await work();
+  } finally {
+    await lock.release();
+  }
 }
 
 // ── Contact details ────────────────────────────────────────────────────────────────────────
@@ -201,27 +246,31 @@ export async function contactsOf(storage: Storage, ownerGhii: string, companyId:
   for (const month of await contactMonths(storage, ownerGhii, companyId)) {
     if (month < first || month > last) continue;
     const rec = await months(storage).get(ownerGhii, `${companyId}.${month}`);
-    for (const [id, contact] of Object.entries(rec?.entries ?? {})) out.set(id, contact);
+    for (const [id, contact] of Object.entries(rec?.entries ?? {})) if (!contact?.cleared_at) out.set(id, contact);
   }
   return out;
 }
 
+/** Every entry of one month record, the ones that only wait for their row included. */
+export async function monthContacts(storage: Storage, ownerGhii: string, companyId: string, month: string): Promise<Array<[string, BookingContact]>> {
+  return Object.entries((await months(storage).get(ownerGhii, `${companyId}.${month}`))?.entries ?? {});
+}
+
 /**
- * Remove every contact of one month record whose `remove_after` has passed, and the record when it
- * is empty. Answers the booking ids removed, so the caller takes the name out of their rows too.
+ * End one contact whose time has passed. With its row settled the entry goes, and the month record with
+ * its last entry. While the row could not be settled, the name, the email and the note go at once and
+ * the entry keeps only where the row is, so a later round finds it.
  */
-export async function pruneContacts(storage: Storage, ownerGhii: string, companyId: string, month: string, now: string): Promise<Array<{ id: string; row: BookingRowRef | null }>> {
-  const removed: Array<{ id: string; row: BookingRowRef | null }> = [];
-  await changeMonth(storage, ownerGhii, `${companyId}.${month}`, entries => {
-    removed.length = 0;
-    for (const [id, c] of Object.entries(entries)) {
-      if (typeof c?.remove_after === 'string' && c.remove_after <= now) { removed.push({ id, row: c.row ?? null }); delete entries[id]; }
-    }
-    return removed.length > 0;
+export async function clearContact(storage: Storage, ownerGhii: string, companyId: string, month: string, bookingId: string, how: { settled: true } | { settled: false; at: string }): Promise<void> {
+  const key = `${companyId}.${month}`;
+  await changeMonth(storage, ownerGhii, key, entries => {
+    const cur = entries[bookingId];
+    if (!cur || (!how.settled && cur.cleared_at)) return false;
+    if (how.settled) { delete entries[bookingId]; return true; }
+    entries[bookingId] = { name: '', email: '', note: null, locale: cur.locale, start: cur.start, confirmed_at: cur.confirmed_at, remove_after: cur.remove_after, row: cur.row, cleared_at: how.at };
+    return true;
   });
-  const left = await months(storage).get(ownerGhii, `${companyId}.${month}`);
-  if (left && Object.keys(left.entries).length === 0) await months(storage).delete(ownerGhii, `${companyId}.${month}`);
-  return removed;
+  if (how.settled && (await monthContacts(storage, ownerGhii, companyId, month)).length === 0) await months(storage).delete(ownerGhii, key);
 }
 
 /** Remove every contact record of a company (the company was deleted). */

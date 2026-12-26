@@ -20,6 +20,7 @@
  *   removeCompanyPublicData · BOOKING_SPACE_MANIFEST
  * @usage const out = await setCompanyPublic(deps, writer, company, { facts, booking });
  * @version-history
+ *   2026-12-26 — One save of a company's public settings runs at a time (security review portion 79, F-e1dd4ae99b).
  *   v1.1.0 — 2026-12-05 — `answers`: the owner's switch for answering with no sign-in. Off writes the
  *     facts record at the owner's level; on writes it public through the same publish gate.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -35,7 +36,7 @@ import {
 } from './facts.js';
 import { answersOf, bookingInfoOf, deleteSettings, mergeSettings, readSettings, writeSettings, type CompanySettings } from './settings.js';
 import { bookingCaller } from './booking.js';
-import { deleteCompanyContacts } from './booking-store.js';
+import { deleteCompanyContacts, withSettingsLock } from './booking-store.js';
 import { mailEnabled } from './booking-mail.js';
 
 /** The row space a booking is written to, as the workspace tools take it. */
@@ -111,13 +112,23 @@ async function proveWorkspace(deps: CompanyPublicDeps, company: CompanyRecord, s
 
 export interface SetCompanyPublicInput { facts?: unknown; booking?: unknown; answers?: boolean }
 
+export type SetCompanyPublicResult = CompanyPublicView & { warnings: unknown[]; publish_request?: unknown };
+
 /**
  * Write a company's public facts, its booking settings, or both. Only what is sent changes; the
- * facts are replaced whole when sent, and a booking setting that is not sent keeps its value.
+ * facts are replaced whole when sent, and a booking setting that is not sent keeps its value. One save
+ * of a company runs at a time: the facts' level and the settings record come from the same read, and a
+ * second save that read before the first one wrote would put back what the first one switched off.
  */
 export async function setCompanyPublic(
   deps: MemoryWriteFanout, writer: PublicWriter, company: CompanyRecord, input: SetCompanyPublicInput,
-): Promise<CompanyPublicView & { warnings: unknown[]; publish_request?: unknown }> {
+): Promise<SetCompanyPublicResult> {
+  return withSettingsLock(company.id, () => saveCompanyPublic(deps, writer, company, input));
+}
+
+async function saveCompanyPublic(
+  deps: MemoryWriteFanout, writer: PublicWriter, company: CompanyRecord, input: SetCompanyPublicInput,
+): Promise<SetCompanyPublicResult> {
   const hasFacts = input.facts !== undefined;
   const hasSettings = input.booking !== undefined;
   const hasAnswers = input.answers !== undefined;

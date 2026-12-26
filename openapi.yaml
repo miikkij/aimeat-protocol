@@ -119483,6 +119483,8 @@ paths:
                                       alone: { type: integer }
                                       together: { type: integer }
                                       can_sign: { type: boolean }
+                                  account_checked: { type: boolean, enum: [false], description: The node has not checked that the account belongs to the company. }
+                                  account_note: { type: string, description: The same in words, for whoever reads the statement. }
                                   signatories:
                                     type: array
                                     description: Only with include_signatories true.
@@ -119631,9 +119633,11 @@ paths:
         The answer never carries the token. Refusals: 409 SLOT_TAKEN for a booked time; 422
         OUTSIDE_OPENING_HOURS for a time that is not on the list of free times, TOO_SOON,
         TOO_FAR_AHEAD; 404 SERVICE_NOT_BOOKABLE and BOOKING_NOT_OFFERED; 429 TOO_MANY_REQUESTS past
-        20 requests an hour per address, 60 an hour per company or 5 a day per email address; 503
+        20 requests an hour per address, 60 an hour per company, 5 a day per email address, 20
+        unconfirmed ones a day per address and company, or `rate_limits.mail_send` confirmation mails a
+        minute for all companies of one account (a request that was not mailed uses up no count); 503
         FEATURE_DISABLED while `features.company_booking` is off, MAIL_NOT_CONFIGURED on a node that
-        sends no mail; 502 MAIL_NOT_SENT when the mail did not leave, and then nothing was kept.
+        sends no mail, BOOKING_NOT_AVAILABLE when the company cannot take bookings now; 502 MAIL_NOT_SENT when the mail did not leave, and then nothing was kept.
       security: []
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
       requestBody:
