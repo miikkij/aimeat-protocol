@@ -42,6 +42,8 @@
  *   v1.4.0 — 2026-10-06 — A presence push names the peer it is for (audienceProof; secaudit 2026-10 follow-up, A7).
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: applyRemoteUpdates keeps an update only for a person homed
  *     on the pushing peer and only with a defined status; the others are ignored and logged once.
+ *   2026-12-26 — A local address whose account does not exist reads `unknown`, as one whose owner hides
+ *     their presence: `offline` for the one and `unknown` for the other told them apart.
  *   2026-12-26 — setConfig changes the stored choice on its version, and the cache never goes back to an
  *     older one; a change that a peer did not answer 2xx for is sent to it again on the next round, and a
  *     withdrawn presence carries no time (security review portion 62, F-b103e8a03b and F-058a3fb423).
@@ -164,6 +166,7 @@ export class PresenceTracker {
   private lastBroadcast = new Map<string, VisibleStatus>(); // ghii → last status pushed to peers
   private dirty = new Set<string>();                 // local ghiis with a pending delta
   private configCache = new Map<string, ConfigEntry>();
+  private accountCache = new Map<string, number>();  // ghii of an account that exists → when to ask again
   private agentSeenCache = new Map<string, { lastSeen: string | null; exp: number }>(); // agent GAII → lastSeen
 
   // ── Remote (federated) cache ──
@@ -302,6 +305,7 @@ export class PresenceTracker {
   /** Viewer-scoped status of a single target. */
   async getVisible(viewerGhii: string, targetGhii: string): Promise<PresenceView> {
     if (viewerGhii === targetGhii) return this.getOwnStatus(targetGhii);
+    if (!(await this.accountStands(targetGhii))) return { ghii: targetGhii, status: 'unknown', since: null };
 
     // An agent/app principal (GAII/GEAI, has '#') reports its OWN liveness, not its owner's: a connected
     // tunnel socket → available; recently seen → away; else offline. Only LOCAL principals are knowable.
@@ -353,6 +357,23 @@ export class PresenceTracker {
       if (!cfg || cfg.status === 'invisible' || !(await this.choiceAdmits(viewer, owner, cfg))) hiding.add(owner);
     }));
     return new Set(gaiis.filter(g => hiding.has(ownerGhiiOf(g))));
+  }
+
+  /**
+   * False for an address of this node that no account has. An agent the node keeps stands without its
+   * owner's account record. Only a yes is cached, so a new account shows at once.
+   */
+  private async accountStands(target: string): Promise<boolean> {
+    const ghii = ownerGhiiOf(target);
+    if (!this.storage || !this.isLocalGhii(ghii) || (this.accountCache.get(ghii) ?? 0) > Date.now()) return true;
+    try {
+      if (!(await this.storage.getGHII(ghii))) return target.includes('#') && !!(await this.storage.getAgent(target));
+    } catch (err) {
+      logger.warn('presence: the account could not be read; its presence is shown as before', { error: String(err) });
+      return true;
+    }
+    this.accountCache.set(ghii, Date.now() + CONFIG_CACHE_TTL_MS);
+    return true;
   }
 
   /** Whether the choice of a local account (`owner`) lets `viewer` see its presence. */
