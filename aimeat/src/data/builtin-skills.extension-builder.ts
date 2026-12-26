@@ -32,7 +32,7 @@
  *   2026-12-25 — Section 2: a name another account holds is installed as `<account>/<name>`, and whose a
  *     plain name is in an app and in a library; the 409 AMBIGUOUS_NAME it named is gone.
  *   2026-12-26 — Section 3: person_data and ctx.person, an extension's space in a person's memory and the
- *     reads the person allows.
+ *     reads the person allows. Its bullet and the one before it are one line each, for the 500-line limit.
  *   2026-12-25 — Section 9: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
  *   2026-12-25 — commercial.payMorsels is named as refused.
  *   2026-12-25 — A named refusal's status: QUOTA_EXCEEDED answers 413.
@@ -219,20 +219,8 @@ an app published later means yours by the plain name; an older app or a browser 
   button, and a line that is only an https address a link.
 - \`workspace: { read: true, write: true }\` gives \`ctx.workspace\`, which acts on the caller's
   organism workspace as the caller.
-- \`workspace: { structure: true }\` adds \`ctx.workspace.createWorkspace(orgId, { name, objectTypes,
-  kind, purpose, schemas })\` and \`ctx.workspace.addSpace(orgId, wsId, spaces)\`, also as the caller:
-  a setup action makes the workspace itself instead of handing the chat a create or update call to
-  run. The caller must be a member of the organism and a token needs \`organism:write\`. A space a
-  contributor adds answers \`status: 'pending_approval'\` until the workspace's creator approves it.
-- \`person_data: { space: { purpose }, reads: [{ kind: memory | file, pattern, purpose }] }\` gives
-  \`ctx.person\`: a private space of the extension's own in the memory of the person it runs for
-  (\`get\`, \`getVersioned\`, \`set\`, \`list\`, \`delete\`), and \`read(key)\` and \`readFile(key)\` for what a
-  pattern covers. Keep anything about one person there, not under \`ext:{name}\`. The person allows it,
-  signed in; no app and no agent can. Before that a call throws \`PERSON_PERMISSION\` with an address:
-  give the person that address and say in words what the extension wants to keep or read, then call
-  again. \`aimeat_extension_permissions\` lists what the person's extensions may use and what they used.
-  In an action somebody bought, the person is the buying account, and \`ctx.person.readFile\` is the only
-  way to a file of theirs that is not public.
+- \`workspace: { structure: true }\` adds \`ctx.workspace.createWorkspace(orgId, { name, objectTypes, kind, purpose, schemas })\` and \`ctx.workspace.addSpace(orgId, wsId, spaces)\`, also as the caller: a setup action makes the workspace itself instead of handing the chat a create or update call to run. The caller must be a member of the organism and a token needs \`organism:write\`. A space a contributor adds answers \`status: 'pending_approval'\` until the workspace's creator approves it.
+- \`person_data: { space: { purpose }, reads: [{ kind: memory | file, pattern, purpose }] }\` gives \`ctx.person\`: a private space of the extension's own in the memory of the person it runs for (\`get\`, \`getVersioned\`, \`set\`, \`list\`, \`delete\`), and \`read(key)\` and \`readFile(key)\` for what a pattern covers. Keep anything about one person there, not under \`ext:{name}\`. The person allows it, signed in; no app and no agent can. Before that a call throws \`PERSON_PERMISSION\` with an address: give the person that address and say in words what the extension wants to keep or read, then call again. \`aimeat_extension_permissions\` lists what the person's extensions may use and what they used. In an action somebody bought, the person is the buying account, and \`ctx.person.readFile\` is the only way to a file of theirs that is not public.
 - Write it in YAML **block style**. A flow mapping with a comma inside a value breaks the value and
   the install fails; quote a description that contains \`: \`.
 - \`federation.advertise\` is stored with the extension and read by nothing yet.

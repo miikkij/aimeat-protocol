@@ -27,6 +27,7 @@
  *     if (await serveAppAgentFace(res, config, storage, app, { lang: formatMdLang(req.query.lang) })) return;
  *   }
  * @version-history
+ *   2026-12-26 — agentFaceKey moved unchanged to ./face-key.ts; the transfer's import of it closed an import cycle.
  *   2026-12-25 — `opts.readerIp`: the app's own action runs on the reader's share of the run slots (Jouni, 2026-12-25).
  *   2026-12-07 — On a closed node the face stored at the signed-in level is served: a public write is
  *     stored there, and the address served only the converted page.
@@ -70,10 +71,9 @@ import { logger } from '../../utils/logger.js';
 import {
   loadServedProvenance, provenanceFrontmatter, provenanceMarkdownNote, setProvenanceHeaders,
 } from '../ai/provenance-marks.js';
+import { agentFaceKey } from './face-key.js';
 
-/** The memory key an app's agent face lives under (PUBLIC record, app owner's GHII) —
- *  same identifier family as the WebMCP tool manifest `apps.{filename}.tools`. */
-export const agentFaceKey = (filename: string): string => `apps.${filename}.agentface`;
+export { agentFaceKey };
 
 /** Hard cap on a served face. An oversize value is treated like an absent record (fallback). */
 export const AGENT_FACE_MAX_BYTES = 256 * 1024;

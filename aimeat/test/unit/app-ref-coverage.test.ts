@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   2026-12-26 — DELETE /v1/extension-permissions/{extension}/space ?part is listed as a part of a space, not an app.
  *   2026-12-24 — A team's app (aimeat_team_tools.app and its route) resolves in services/app/open-to.ts.
  *   2026-12-20 — The msc-roles path and tool name an app by its stable id.
  *   2026-12-20 — GET and DELETE /v1/apps/errors ?filename resolve the bare name.
@@ -454,6 +455,7 @@ const REST_NOT_A_HOSTED_APP: Record<string, string> = {
   'POST /v1/dataproducts/{name}/describe aggregate.by[].part': 'The part of a time a summary groups by.',
   'GET /v1/library-packs/{id} ?part': 'One part of a library guide, by the id the answer lists in guide_parts (data/library-packs/guide.ts).',
   'GET /v1/prompts/build-app-atelier ?part': 'One part or platform section of the build specification, by the id /v1/prompts/build-app-atelier/sections lists (routes/prompts-atelier.ts).',
+  'DELETE /v1/extension-permissions/{extension}/space ?part': 'One part of what an extension keeps in a person\'s memory, by the id the answer lists in spaces (services/extension/person-permission.ts).',
   'GET /v1/admin/usage-watch/timeline ?target': 'A usage watch timeline search: part of a path, an account or an id the acts named.',
   'POST /v1/admin/usage-watch/steps target': 'What a usage watch step holds: a network, an account, an agent and an act.',
   'DELETE /v1/owners/{name} apps': 'A map keyed by the file names of the apps of the account, matched against the file names their stable ids carry (services/app/transfer/erasure-plan.ts); a name of no app of theirs is no choice.',

@@ -39,6 +39,7 @@
  * @structure MoveCtx · AppGoneError · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-26 — agentFaceKey comes from agent/face-key.ts, which ends an import cycle.
  *   2026-12-25 — Step 'dependency map': what the app loads and calls is recorded under its new reference.
  *     The rows stayed under the former owner's, and the moved app had none until the next start.
  *   2026-12-26 — An app with neither a version nor a draft left, because it is being deleted, is gone: the move
@@ -74,7 +75,7 @@ import { APP_PLATFORM_RECORDS, legacyRowsOf } from '../platform-records.js';
 import { appConfigKey } from '../config.js';
 import { appWorkspacesKey } from '../workspaces.js';
 import { appIconKey } from '../seo.js';
-import { agentFaceKey } from '../../agent/face.js';
+import { agentFaceKey } from '../../agent/face-key.js';
 import { appToolsKey } from '../../../models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../../models/behaviour-schemas.js';
 import { appErrorsKey } from '../error-reports.js';
