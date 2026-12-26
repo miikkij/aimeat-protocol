@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared extension and cortex HTTP installation, independent of MCP registration.
  * @version-history
+ *   2026-12-26 — extensionDetailPath takes script and offset, and asks for the source inside one answer.
  *   2026-10-05 — installCortexOverHttp without a manifest asks POST /v1/cortex for the upload offer,
  *     and refuses update without one in the node's words (secaudit 2026-10, M3).
  *   v1.0.0 -- 2026-09-27 -- Pure extraction from connector MCP.
@@ -82,9 +83,18 @@ export async function installExtensionOverHttp(client: AimeatClient, input: Exte
   return { ...written, data: { ...data, ...(activatedExt ? { extension: activatedExt } : {}), activated: true } };
 }
 
-/** GET /v1/extensions/:name, and ?full=true for the scripts, which the route answers only to the installer. */
-export function extensionDetailPath(name: string, includeSource?: boolean): string {
-  return `/v1/extensions/${encodeURIComponent(name)}${includeSource ? '?full=true' : ''}`;
+/**
+ * GET /v1/extensions/:name, and `source=true` for the manifest and the scripts inside one answer, which
+ * the route gives only to the installer. `full=true` goes with it for a node older than 2026-12-26,
+ * which does not know `source` and answers the whole source.
+ */
+export function extensionDetailPath(name: string, ask: { includeSource?: boolean; script?: string; offset?: number } = {}): string {
+  const query = [
+    ...(ask.includeSource || ask.script !== undefined ? ['full=true', 'source=true'] : []),
+    ...(ask.script !== undefined ? [`script=${encodeURIComponent(ask.script)}`] : []),
+    ...(ask.offset !== undefined ? [`offset=${ask.offset}`] : []),
+  ];
+  return `/v1/extensions/${encodeURIComponent(name)}${query.length ? `?${query.join('&')}` : ''}`;
 }
 
 export interface CortexInstallInput {

@@ -14,6 +14,7 @@
  * @structure extensionTools
  * @usage import { extensionTools } from './tool-call-defs-extensions.js'; // spread in index.ts
  * @version-history
+ *   2026-12-26 -- aimeat_extension_get takes script and offset, and reads the source inside one answer.
  *   2026-12-15 -- aimeat_extension_config_set sends config and shared_vault_secrets as given, so the route
  *     refuses the two together (INVALID_INPUT) as the node MCP tool does; it dropped config.
  *   2026-12-10 -- aimeat_extension_config_set takes shared_vault_secrets in place of config.
@@ -22,7 +23,7 @@
  *     extension-system-run:files-read-as-owner-ghii).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalRecord, optionalArray } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalNumber, optionalBoolean, optionalRecord, optionalArray } from './tool-call-helpers.js';
 import { installExtensionOverHttp, extensionDetailPath } from './extension-install.js';
 
 export const extensionTools: ConnectCliToolDefinition[] = [
@@ -119,9 +120,11 @@ export const extensionTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => client.delete(`/v1/extensions/${encodeURIComponent(requiredString(input, 'name'))}`),
     },
     {
-        // include_source reads ?full=true, which the route answers with the scripts only to the
-        // installer's own sessions holding ext:write, and refuses to anyone else.
+        // include_source and script read the source, which the route answers only to the installer's
+        // own sessions holding ext:write, and refuses to anyone else.
         name: 'aimeat_extension_get',
-        handler: ({ client }, input) => client.get(extensionDetailPath(requiredString(input, 'name'), optionalBoolean(input, 'include_source'))),
+        handler: ({ client }, input) => client.get(extensionDetailPath(requiredString(input, 'name'), {
+            includeSource: optionalBoolean(input, 'include_source'), script: optionalString(input, 'script'), offset: optionalNumber(input, 'offset'),
+        })),
     },
 ];

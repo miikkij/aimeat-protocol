@@ -11,6 +11,9 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-26 — aimeat_extension_get answers each script once (`scripts`, named by each action's
+ *     `script` in place of `script_content`), inside the answer limit; `script` and `offset` read one
+ *     that did not fit (services/extension/source-answer.ts).
  *   2026-12-25 — aimeat_extension_install under a plain name another account holds stores the extension
  *     as `<owner>/<name>` in place of a refusal, and `warnings` says so (component/address.ts).
  *   2026-12-24 — The users of an extension count also when they name it by its full address (usersOf).
@@ -153,7 +156,9 @@ import {
 } from '../services/extension/email-policy-ask.js';
 import { readAuthorityOf, readAuthorityPayload } from '../services/extension/read-authority.js';
 import { toolError } from './tool-error.js';
-import { manifestOfRecord } from '../services/extension/manifest-export.js';
+import { scriptFilesOf } from '../services/extension/manifest-export.js';
+import { extensionScript, extensionSource, noSuchScript } from '../services/extension/source-answer.js';
+import { toolAnswerBudgetChars } from '../models/answer-budget.js';
 
 export function registerExtensionsTools(
     mcp: McpServer,
@@ -766,7 +771,9 @@ export function registerExtensionsTools(
             inputSchema: zodShapeFor('aimeat_extension_get'),
             annotations: annotationsFor('aimeat_extension_get'),
         },
-        async ({ name: address, include_source }) => {
+        async ({ name: address, include_source, script, offset }) => {
+            // One script is source too, so it passes the same check as all of them.
+            const wantsSource = include_source || script !== undefined;
             const ext = await findExtension(storage, address, resolveCaller().owner);
             const name = ext?.name ?? address;
             if (!ext) {
@@ -778,53 +785,54 @@ export function registerExtensionsTools(
             // here, through the request-free half of it: the installer's own principal holding
             // ext:write, or an operator. Refused outright rather than answered without the scripts,
             // because an answer that lacks what was asked for, and says nothing, reads as "this action has no code".
-            if (include_source && !(await canManageExtensionAs(storage, config, resolveCaller(), ext.installedBy, { action: 'read-source', subject: name }))) {
+            if (wantsSource && !(await canManageExtensionAs(storage, config, resolveCaller(), ext.installedBy, { action: 'read-source', subject: name }))) {
                 return { content: [{ type: 'text' as const, text: `The source of extension "${name}" is readable only by its installer's own sessions holding ext:write.` }], isError: true };
             }
+            if (script !== undefined) {
+                const part = extensionScript(ext, script, offset ?? 0, toolAnswerBudgetChars(config));
+                if (!part) return { ...toolError('NOT_FOUND', noSuchScript(ext, script)) };
+                return { content: [{ type: 'text' as const, text: JSON.stringify(part) }] };
+            }
 
-            return {
-                content: [{
-                    type: 'text' as const,
-                    text: JSON.stringify({
-                        name: ext.name,
-                        version: ext.version,
-                        description: ext.description,
-                        author: ext.author,
-                        status: ext.status,
-                        required_apis: ext.requiredApis,
-                        actions: ext.actions.map(a => ({
-                            id: a.id,
-                            method: a.method,
-                            path: a.path,
-                            input_schema: a.inputSchema,
-                            output_schema: a.outputSchema,
-                            // Adding an action means redeploying the whole manifest with every script,
-                            // and until 2026-09-13 no MCP door could read the scripts back.
-                            ...(include_source ? { script_content: a.scriptContent } : {}),
-                        })),
-                        // Masked: an API surface returns the mask for a set secret, never the value.
-                        config: maskSecretFields(ext.config, getExtSecretKeys(ext)),
-                        limits: ext.limits,
-                        federation: ext.federation,
-                        instances: ext.instances,
-                        installed_by: ext.installedBy,
-                        // Which principal wrote the code (the person, or which of their agents): public
-                        // provenance, as GET /v1/extensions/:name answers it (Jouni, 2026-10-25).
-                        installed_by_principal: ext.installedByPrincipal ?? null,
-                        // Which vault secrets the scripts send where, and why (services/extension/secret-uses.ts).
-                        uses_secrets: usesSecretsOf(ext.config),
-                        // The installer's own secrets the extension uses for every caller, by name.
-                        shared_vault_secrets: sharedVaultNames(ext.config),
-                        installed_at: ext.installedAt,
-                        activated_at: ext.activatedAt,
-                        used_by: await usedByFor(name),
-                        // The manifest and the scripts that install this extension again as it is
-                        // (services/extension/manifest-export.ts): pass both to aimeat_extension_install
-                        // with update: true and a new version to change it. A secret's value is not in it.
-                        ...(include_source ? manifestOfRecord(ext) : {}),
-                    }),
-                }],
+            const files = include_source ? scriptFilesOf(ext) : null;
+            const detail = {
+                name: ext.name,
+                version: ext.version,
+                description: ext.description,
+                author: ext.author,
+                status: ext.status,
+                required_apis: ext.requiredApis,
+                actions: ext.actions.map(a => ({
+                    id: a.id,
+                    method: a.method,
+                    path: a.path,
+                    input_schema: a.inputSchema,
+                    output_schema: a.outputSchema,
+                    // The file in `scripts` that holds this action's code.
+                    ...(files ? { script: files.get(a.id) } : {}),
+                })),
+                // Masked: an API surface returns the mask for a set secret, never the value.
+                config: maskSecretFields(ext.config, getExtSecretKeys(ext)),
+                limits: ext.limits,
+                federation: ext.federation,
+                instances: ext.instances,
+                installed_by: ext.installedBy,
+                // Which principal wrote the code (the person, or which of their agents): public
+                // provenance, as GET /v1/extensions/:name answers it (Jouni, 2026-10-25).
+                installed_by_principal: ext.installedByPrincipal ?? null,
+                // Which vault secrets the scripts send where, and why (services/extension/secret-uses.ts).
+                uses_secrets: usesSecretsOf(ext.config),
+                // The installer's own secrets the extension uses for every caller, by name.
+                shared_vault_secrets: sharedVaultNames(ext.config),
+                installed_at: ext.installedAt,
+                activated_at: ext.activatedAt,
+                used_by: await usedByFor(name),
             };
+            // The manifest and the scripts that install this extension again as it is: pass both to
+            // aimeat_extension_install with update: true and a new version to change it. A secret's
+            // value is not in it. Each script once, inside the answer limit (source-answer.ts).
+            const source = include_source ? extensionSource(ext, toolAnswerBudgetChars(config) - JSON.stringify(detail).length) : {};
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ ...detail, ...source }) }] };
         },
     );
 }

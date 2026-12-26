@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — GET :name takes `source`, `script` and `offset`: the source inside one tool answer,
+ *     and one script of it in parts (services/extension/source-answer.ts).
  *   2026-12-26 — Every answer adds `stored_name`, the key the extension is kept under (component/address.ts).
  *   2026-12-25 — POST and PUT under a plain name another account holds store the extension as
  *     `<owner>/<name>` in place of 409 and 403, and `warnings` says so (component/address.ts). A plain
@@ -123,7 +125,9 @@ import { storedCodeRefusal, EXT_VERSION_MAX_LENGTH } from '../../services/extens
 import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { workspaceDeclarationOf } from '../../services/extension/workspace-declaration.js';
-import { manifestOfRecord } from '../../services/extension/manifest-export.js';
+import { manifestOfRecord, scriptFilesOf } from '../../services/extension/manifest-export.js';
+import { extensionScript, extensionSource, noSuchScript } from '../../services/extension/source-answer.js';
+import { toolAnswerBudgetChars } from '../../models/answer-budget.js';
 import {
   findExtension, extensionToUpdate, placeExtensionInstall, splitComponentAddress, shortNameOf, addressSegment, nameFieldsOf, withOwnerFields,
 } from '../../services/component/address.js';
@@ -443,7 +447,11 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // ?full=true includes scriptContent. Allowed for operator, owner, or
       // an agent of the installing owner that carries ext:write — so agents
       // can introspect what they installed without leaking scripts publicly.
-      const wantFull = req.query.full === 'true';
+      // ?source=true answers the same source inside one tool answer, each script once, and ?script=
+      // one script of it (services/extension/source-answer.ts); both pass the same check.
+      const script = typeof req.query.script === 'string' ? req.query.script : undefined;
+      const inOneAnswer = req.query.source === 'true' || script !== undefined;
+      const wantFull = req.query.full === 'true' || inOneAnswer;
       if (wantFull) {
         if (!req.auth || isAnonymousPrincipal(req.auth)) {
           res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Script content requires authentication'));
@@ -454,10 +462,21 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           return;
         }
       }
-      const includeScripts = wantFull;
+      if (script !== undefined) {
+        const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+        if (!Number.isInteger(offset) || offset < 0) {
+          res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'offset is a whole number, 0 or more: the next_offset of the part before.'));
+          return;
+        }
+        const part = extensionScript(ext, script, offset, toolAnswerBudgetChars(config));
+        if (!part) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', noSuchScript(ext, script))); return; }
+        res.json(success(config.nodeId, part));
+        return;
+      }
+      const includeScripts = wantFull && !inOneAnswer;
+      const files = inOneAnswer ? scriptFilesOf(ext) : null;
 
-      res.json(success(config.nodeId, {
-        extension: {
+      const detail = {
           ...withOwnerFields(ext),
           // installedByPrincipal stays in the answer: which principal (the person or which of their
           // agents) wrote the code is public provenance, the same writer GET :name/versions names
@@ -483,12 +502,14 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
             inputSchema: a.inputSchema,
             outputSchema: a.outputSchema,
             ...(includeScripts ? { scriptContent: a.scriptContent } : {}),
+            ...(files ? { script: files.get(a.id) } : {}),
           })),
-          // With the scripts, the manifest and the scripts map that install it again as it is
-          // (services/extension/manifest-export.ts); a secret's value is not in it.
-          ...(includeScripts ? manifestOfRecord(ext) : {}),
-        },
-      }, [
+      };
+      // With the scripts, the manifest and the scripts map that install it again as it is
+      // (services/extension/manifest-export.ts); a secret's value is not in it.
+      const source = includeScripts ? manifestOfRecord(ext)
+        : inOneAnswer ? extensionSource(ext, toolAnswerBudgetChars(config) - JSON.stringify(detail).length) : {};
+      res.json(success(config.nodeId, { extension: { ...detail, ...source } }, [
         { description: 'Activate extension', method: 'POST', url: `/v1/extensions/${addressSegment(name)}/activate` },
         { description: 'Deactivate extension', method: 'POST', url: `/v1/extensions/${addressSegment(name)}/deactivate` },
         { description: 'Uninstall extension', method: 'DELETE', url: `/v1/extensions/${addressSegment(name)}` },

@@ -853,12 +853,12 @@ await test('21. aimeat_extension_get include_source hands the installer\'s agent
 
     const plain = await asInstaller('aimeat_extension_get', { name: srcName }, 401);
     assert(!plain.isError, `get failed: ${plain.text}`);
-    assert(plain.data.actions[0].script_content === undefined, 'without include_source the scripts stay out of the answer');
+    assert(plain.data.actions[0].script === undefined && !plain.text.includes('first: true'), 'without include_source the scripts stay out of the answer');
 
     const full = await asInstaller('aimeat_extension_get', { name: srcName, include_source: true }, 402);
     assert(!full.isError, `get with include_source refused the installer: ${full.text}`);
     const first = full.data.actions.find((a: any) => a.id === 'first');
-    assert(first?.script_content === firstScript, `the installed script comes back byte for byte: ${JSON.stringify(first)}`);
+    assert(full.data.scripts[first?.script] === firstScript, `the installed script comes back byte for byte: ${JSON.stringify(first)}`);
 });
 
 await test('22. Another owner\'s agent holding ext:write is refused the source, and still reads the record', async () => {
@@ -896,15 +896,14 @@ await test('22b. aimeat_extension_unattended_reader names the installer and send
 
 await test('23. Read the source, add an action, redeploy with update:true: both scripts are installed', async () => {
     const before = await asInstaller('aimeat_extension_get', { name: srcName, include_source: true }, 403);
-    const scripts: Record<string, string> = { first_script: before.data.actions.find((a: any) => a.id === 'first').script_content, second_script: secondScript };
+    const scripts: Record<string, string> = { first_script: before.data.scripts[before.data.actions.find((a: any) => a.id === 'first').script], second_script: secondScript };
     const up = await asInstaller('aimeat_extension_install', { manifest: srcManifest(true), scripts, update: true }, 404);
     assert(!up.isError, `redeploy failed: ${up.text}`);
     assert(up.data.action === 'updated', `action: ${up.data.action}`);
 
     const after = await asInstaller('aimeat_extension_get', { name: srcName, include_source: true }, 405);
     assert(after.data.version === '1.1.0', `version: ${after.data.version}`);
-    assert(after.data.actions.find((a: any) => a.id === 'first')?.script_content === firstScript, 'the first script survived the redeploy');
-    assert(after.data.actions.find((a: any) => a.id === 'second')?.script_content === secondScript, 'the added script is installed');
+    assert(Object.values(after.data.scripts).join('|') === `${firstScript}|${secondScript}`, 'the first script survived the redeploy, and the added one is installed');
 
     const del = await asInstaller('aimeat_extension_delete', { name: srcName }, 406);
     assert(!del.isError, `cleanup delete: ${del.text}`);

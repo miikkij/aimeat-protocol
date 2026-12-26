@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:19153d7b905149411e1c9428"
+      "digest": "sha256:b3e609bded683d010df2dcf2"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-26",
@@ -1096,7 +1096,7 @@
       "aimeat/src/services/schedule/workflow-timer.ts": "7a5ad7ab0283161f",
       "aimeat/src/services/schedule/write-types.ts": "bff7abc424efd246",
       "aimeat/src/services/schedule/write.ts": "583a9cd3d029c956",
-      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "4351f03222c40856",
+      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "fd69eff2a0b326d7",
       "aimeat/src/routes/schedules.ts": "f3fde3062489cb7e",
       "aimeat/src/routes/workflows.ts": "e4c70328a85736d7",
       "aimeat/src/routes/cortex.ts": "5dec00cfc20f8475",

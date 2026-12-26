@@ -176,6 +176,7 @@ e2e-exposure-report
 e2e-ext-caller-scopes
 e2e-ext-caller-scopes-keep
 e2e-ext-person-decision
+e2e-extension-source-answer
 e2e-extension-shared-secret
 e2e-federation-journey
 e2e-federation-member-account

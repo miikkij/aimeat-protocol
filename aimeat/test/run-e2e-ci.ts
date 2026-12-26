@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-26 -- Add e2e-extension-source-answer.ts: the source of a large extension is read whole, one answer at a time.
  *   2026-12-25 -- Add e2e-stranger-answers.ts: a closed thing and a made-up one give a stranger the same answer.
  *   2026-12-25 -- Add e2e-cortex-parts-visibility.ts: what an activated cortex makes takes the visibility of the cortex.
  *   2026-12-25 -- Add e2e-install-limits.ts: one account cannot use up the node's places for cortexes.
@@ -1225,6 +1226,7 @@ const ALL_SUITES = [
     'test/e2e-app-grants-tasks.ts',
     'test/e2e-app-members.ts',
     'test/e2e-extension-caller-app.ts',
+    'test/e2e-extension-source-answer.ts',
     'test/e2e-members-only-payments.ts',
     'test/e2e-commerce-own-tools.ts',
     'test/e2e-app-tool-money-prices.ts',

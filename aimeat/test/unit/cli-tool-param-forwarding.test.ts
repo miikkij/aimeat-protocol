@@ -914,7 +914,12 @@ describe('the redeploy, source and board-rules parameters reach the route that r
 
     it('CLI aimeat_extension_get include_source reads the scripts behind the installer check', async () => {
         const run = await record(cli('aimeat_extension_get'), { name: 'probe-ext', include_source: true } as never);
-        expect(run.sent.map(s => `${s.method} ${s.path}`)).toEqual(['GET /v1/extensions/probe-ext?full=true']);
+        expect(run.sent.map(s => `${s.method} ${s.path}`)).toEqual(['GET /v1/extensions/probe-ext?full=true&source=true']);
+    });
+
+    it('CLI aimeat_extension_get script and offset read one script', async () => {
+        const run = await record(cli('aimeat_extension_get'), { name: 'probe-ext', script: 'a b.js', offset: 500 } as never);
+        expect(run.sent.map(s => `${s.method} ${s.path}`)).toEqual(['GET /v1/extensions/probe-ext?full=true&source=true&script=a%20b.js&offset=500']);
     });
 
     it('CLI aimeat_cortex_install update:true redeploys through PUT /v1/cortex/:name', async () => {
@@ -948,7 +953,7 @@ describe('the redeploy, source and board-rules parameters reach the route that r
         expect(Object.keys(get.shape)).toContain('include_source');
         sent.length = 0;
         await get.handler({ name: 'probe-ext', include_source: true });
-        expect(sent.map(s => s.path)).toEqual(['/v1/extensions/probe-ext?full=true']);
+        expect(sent.map(s => s.path)).toEqual(['/v1/extensions/probe-ext?full=true&source=true']);
     });
 
     // The connector's restore declared `owner_scope` and dropped it, so an owner-scoped restore went out

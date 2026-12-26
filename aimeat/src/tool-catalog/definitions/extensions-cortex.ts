@@ -12,6 +12,7 @@
  * @structure extensionsCortexTools[] — concatenated into organismsWorkspacesAppsTools
  * @usage import { extensionsCortexTools } from './extensions-cortex.js';
  * @version-history
+ *   2026-12-26 — aimeat_extension_get takes script and offset, for a source longer than one answer.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-26 — aimeat_cortex_activate says who sees what the activation makes, by cortex.private_parts.
  *   2026-12-25 — Both install tools say that a name another account holds is stored as `<account>/<name>`.
@@ -164,14 +165,16 @@ export const extensionsCortexTools = [
     },
     {
         name: 'aimeat_extension_get',
-        description: 'Get one extension\'s full detail by name: status, version, author, required APIs, every action with input/output schemas, config, resource limits, federation, and instance support. Works for inactive extensions too (unlike aimeat_extension_list). Read this to learn an action\'s input shape before aimeat_extension_invoke. Pass include_source:true to get each action\'s installed script as well, plus `manifest` (YAML) and `scripts`, which install the extension again as it is: change what you need, raise metadata.version, and pass both to aimeat_extension_install with update:true. A secret is written as type: secret with no value, and the update keeps the stored one. Only the installing owner\'s own sessions holding ext:write may read the source, and anyone else is refused.',
+        description: 'Get one extension\'s full detail by name: status, version, author, required APIs, every action with input/output schemas, config, resource limits, federation, and instance support. Works for inactive extensions too (unlike aimeat_extension_list). Read this to learn an action\'s input shape before aimeat_extension_invoke. Pass include_source:true to get `manifest` (YAML) and `scripts` (file name to code, each action naming its file in `script`), which install the extension again as it is: change what you need, raise metadata.version, and pass both to aimeat_extension_install with update:true. When the scripts are longer than one answer, `source_complete` is false and `scripts_left_out` names the rest: read each with `script`, and go on from `next_offset` with `offset` until none is given. A secret is written as type: secret with no value, and the update keeps the stored one. Only the installing owner\'s own sessions holding ext:write may read the source, and anyone else is refused.',
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Get Extension', readOnlyHint: true },
         surfaces: ['appdev'],
         input: {
             name: { type: 'string', required: true, description: 'Extension name.' },
-            include_source: { type: 'boolean', description: 'Also return each action\'s installed script. Refused unless this extension was installed by your own owner and the session holds ext:write.' },
+            include_source: { type: 'boolean', description: 'Also return the manifest and the installed scripts. Refused unless this extension was installed by your own owner and the session holds ext:write.' },
+            script: { type: 'string', description: 'Return this one script in place of the detail, by its file name in `scripts` or `scripts_left_out`. Refused like include_source.', zod: z.string().min(1).max(INPUT_LIMITS.id) },
+            offset: { type: 'number', description: 'With `script`: the character to start from, the `next_offset` of the part before (default 0).', zod: z.number().int().min(0) },
         },
     },
     {

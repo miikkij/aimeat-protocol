@@ -158,6 +158,14 @@ describe('manifestOfRecord', () => {
         expect(build(manifest, scripts)).toEqual(record);
     });
 
+    it('two actions that name one script are written with one script, and round-trip', () => {
+        const shared = 'metadata:\n  name: pair\n  version: 1.0.0\n  description: Pair\n  author: bob\nactions:\n  - id: one\n    method: POST\n    path: /one\n    script: s.js\n  - id: two\n    method: POST\n    path: /two\n    script: s.js\n';
+        const record = build(shared, { 's.js': 'export default async function (ctx, input) { return input; }' });
+        const { manifest, scripts } = manifestOfRecord(record);
+        expect(Object.keys(scripts)).toEqual(['one.js']);
+        expect(build(manifest, scripts)).toEqual(record);
+    });
+
     it('a minimal extension round-trips too', () => {
         const minimal = 'metadata:\n  name: tiny\n  version: 1.0.0\n  description: Tiny\n  author: bob\nactions:\n  - id: echo\n    method: POST\n    path: /echo\n    script: e.js\n';
         const record = build(minimal, { 'e.js': 'export default async function (ctx, input) { return input; }' });

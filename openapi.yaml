@@ -6023,7 +6023,21 @@ components:
           type: object
           additionalProperties:
             type: string
-          description: "Only with `?full=true`, each action's code under the file name the manifest's `script` names."
+          description: "Only with `?full=true` or `?source=true`, each action's code under the file name the manifest's `script` names. Actions with the same code share one file."
+        source_complete:
+          type: boolean
+          description: "Only with `?source=true`: false when some scripts did not fit in the answer."
+        scripts_left_out:
+          type: array
+          description: "Only with `?source=true`, when `source_complete` is false: the scripts to read with `?script=`."
+          items:
+            type: object
+            properties:
+              script: { type: string }
+              chars: { type: integer }
+        read_next:
+          type: string
+          description: "Beside `scripts_left_out`: how to read them."
         limits:
           type: object
           properties:
@@ -75923,6 +75937,10 @@ paths:
         `scripts` (file name to code): the two install the extension again as it is, through
         aimeat_extension_install with `update: true` and a new version. A secret's value is not in
         the manifest; an update that gives none keeps the stored one.
+        With `source=true` the same source comes inside the node's limit for one tool answer
+        (`mcp.tool_answer_chars`): each action names its file in `script` in place of
+        `scriptContent`, `scripts` holds the files that fit, and `source_complete` is false when
+        `scripts_left_out` names more. `script` reads one file, in parts when it is long.
       tags: [Extensions]
       parameters:
         - name: name
@@ -75937,6 +75955,28 @@ paths:
           schema:
             type: boolean
           description: Also answer the scripts, the manifest and the scripts map (installer or operator only; 403 otherwise).
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Answer the manifest and the scripts inside the limit of one tool answer (installer or operator only; 403 otherwise). It takes the place of `full`.
+        - name: script
+          in: query
+          required: false
+          schema:
+            type: string
+          description: |
+            Answer one script in place of the detail, by its file name in `scripts` or
+            `scripts_left_out`: `{ name, version, script, chars, offset, content, next_offset }`.
+            Installer or operator only (403 otherwise); 404 when the extension has no such script.
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          description: With `script`, the character to start from, the `next_offset` of the part before.
       responses:
         '200':
           description: Extension detail

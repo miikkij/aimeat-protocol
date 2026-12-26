@@ -15,11 +15,12 @@
  *   WHAT IS NOT WRITTEN. A secret's value (only `type: secret` is: an update that gives no value keeps
  *   the stored one); the node's own config keys (`emailPolicy`, set by an operator, and every `__`
  *   key the node writes for itself); a `payMorsels` of 0, which the manifest never had to say.
- * @structure manifestOfRecord(ext) → { manifest, scripts } · scriptNameOf(actionId)
+ * @structure manifestOfRecord(ext) → { manifest, scripts } · scriptFilesOf(ext) · scriptNameOf(actionId)
  * @usage
  *   const { manifest, scripts } = manifestOfRecord(ext);
  *   // aimeat_extension_install { manifest, scripts, update: true } installs the same extension
  * @version-history
+ *   2026-12-26 — Actions that store the same code share one script file (scriptFilesOf).
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round A6).
  */
 import { stringify as stringifyYaml } from 'yaml';
@@ -86,8 +87,23 @@ function providesBlock(decl: ExtensionAiProviderDeclaration | undefined): Record
   };
 }
 
+/**
+ * The file each action's code is written to, by action id. Actions that store the same code share one
+ * file, named after the first of them: a manifest whose actions name one script stores a copy per action.
+ */
+export function scriptFilesOf(ext: Pick<ExtensionRecord, 'actions'>): Map<string, string> {
+  const fileOfCode = new Map<string, string>();
+  const out = new Map<string, string>();
+  for (const a of ext.actions) {
+    const file = fileOfCode.get(a.scriptContent) ?? scriptNameOf(a.id);
+    fileOfCode.set(a.scriptContent, file);
+    out.set(a.id, file);
+  }
+  return out;
+}
+
 /** One action as the manifest declares it. */
-function actionBlock(a: ExtensionRecord['actions'][number]): Record<string, unknown> {
+function actionBlock(a: ExtensionRecord['actions'][number], script: string): Record<string, unknown> {
   const commercial = a.commercial ? { ...a.commercial } as Record<string, unknown> : undefined;
   if (commercial && !commercial.payMorsels) delete commercial.payMorsels;
   const hasSchema = (s: unknown) => !!s && typeof s === 'object' && Object.keys(s as object).length > 0;
@@ -95,7 +111,7 @@ function actionBlock(a: ExtensionRecord['actions'][number]): Record<string, unkn
     id: a.id,
     method: a.method,
     path: a.path,
-    script: scriptNameOf(a.id),
+    script,
     ...(hasSchema(a.inputSchema) ? { input: a.inputSchema } : {}),
     ...(hasSchema(a.outputSchema) ? { output: a.outputSchema } : {}),
     ...(a.tollMorsels !== undefined ? { tollMorsels: a.tollMorsels } : {}),
@@ -119,6 +135,7 @@ export function manifestOfRecord(ext: ExtensionRecord): { manifest: string; scri
   const limits = ext.limits;
   const provides = providesBlock(objectAt(config, AI_PROVIDER_DECLARATION_KEY) as unknown as ExtensionAiProviderDeclaration | undefined);
   const declared = configBlock(config);
+  const files = scriptFilesOf(ext);
   const doc: Record<string, unknown> = {
     metadata: { name: ext.name, version: ext.version, description: ext.description, author: ext.author },
     ...(ext.requiredApis?.length ? { required_apis: ext.requiredApis } : {}),
@@ -145,8 +162,8 @@ export function manifestOfRecord(ext: ExtensionRecord): { manifest: string; scri
     ...(ext.instances?.supported ? {
       instances: { supported: true, ...(ext.instances.configSchema ? { config_per_instance: ext.instances.configSchema } : {}) },
     } : {}),
-    actions: ext.actions.map(actionBlock),
+    actions: ext.actions.map(a => actionBlock(a, files.get(a.id)!)),
   };
-  const scripts = Object.fromEntries(ext.actions.map(a => [scriptNameOf(a.id), a.scriptContent]));
+  const scripts = Object.fromEntries(ext.actions.map(a => [files.get(a.id)!, a.scriptContent]));
   return { manifest: stringifyYaml(doc, { lineWidth: 0 }), scripts };
 }
