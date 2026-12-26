@@ -10,6 +10,7 @@
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
  *   2026-12-26 — An app only its owner opens answers another account as a missing app (services/app/read-gate.ts).
+ *   2026-12-26 — Copy protection is awaited: an app's scripts are obfuscated outside this thread.
  *   2026-12-25 — The JSON answer for an unlisted app behind a code is the missing app's 404 for a caller
  *     with no relation to it, and so is the refusal of its screenshot's writes; a browser at the address
  *     still gets the code page (row 7).
@@ -808,7 +809,7 @@ export function registerReadRoutes(
             })
             : app.data;
         if (runnable && isHtml && protection && hasAnyProtection(protection)) {
-            body = applyAppProtection(body, {
+            body = await applyAppProtection(body, {
                 protection,
                 config,
                 viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon',

@@ -29,6 +29,7 @@
  *   });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-26 — replaceInAppDraft stores a new text with `$` as it was sent (security review portion 77, F-812141b198).
  *   2026-12-16 — writeAppDraft and replaceInAppDraft save on the draft they read (stageAppDraft
  *     `ifUpdatedAt`) and make the write again on a draft another writer changed meanwhile, so an append
  *     or a replacement beside another is no longer lost (security review portion 23, F-78e98cad49).
@@ -301,7 +302,8 @@ async function replaceOnce(
   const replacements = input.replaceAll ? occurrences : 1;
   const nextText = input.replaceAll
     ? parts.join(newString)
-    : text.replace(oldString, newString);
+    // A function: in a replacement string `$&`, `$1` and `$$` are patterns, and app code holds them.
+    : text.replace(oldString, () => newString);
 
   const staged = await stageAppDraft(storage, config, {
     ownerName, ownerGhii, filename,

@@ -37,10 +37,10 @@ import { isObj } from '../ai/provider-common.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 import { forgetToolLimitNotice } from '../crews/tool-limit-notice.js';
 import { forgetRunsOf } from '../decide/run-store.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { deleteFrom, updateRecord, UNCHANGED } from '../record-cas.js';
 import { flushScopeUse, SCOPE_USE_KEY } from '../scope/use.js';
 import { agentSkillsKey } from '../skill/agent-link-records.js';
-import { clearStep, deleteFrom, type ClearingScope, type RemovalStep } from './clearing.js';
+import { clearStep, type ClearingScope, type RemovalStep } from './clearing.js';
 import { workplaceKey } from './ties.js';
 
 /** Remove them, as far as `scope` reaches (clearing.ts). One that fails does not keep the others: answers the steps left open. */

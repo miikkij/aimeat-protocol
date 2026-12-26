@@ -12,6 +12,7 @@
  *   2026-12-25 — knownGates (middleware/known-gates.ts) on the addresses that name an organism or an
  *     agent, before the routers (consumer accounts phase 1, row 7).
  *   2026-12-26 — extensionPermissionsRouter: what extensions may use of a person's data.
+ *   2026-12-26 — The mirror guard runs before every router (security review portion 77, F-11690c49f8).
  *   2026-12-23 — siteRouter takes no config provenance (services/config/apply.ts finds it; security review portion 50, C2).
  *   2026-12-23 — adminComplianceMailRouter (routes/admin/compliance-mail.ts): the compliance report by email.
  *   2026-12-24 — The help, shared matter, learned rule and handover routers moved to
@@ -446,6 +447,8 @@ export async function mountRoutes(
   // A private organism or a hidden agent answers a stranger as a missing one, before every router.
   app.use(knownGates(config, storage));
 
+  // Before the first router that writes: a mirror refuses writes, apart from what middleware-guards.ts lists.
+  app.use(mirrorReadOnly);
   // Presigned upload endpoint (raw body — no JSON parsing needed)
   app.use(uploadRouter(config, storage));
 
@@ -507,9 +510,6 @@ export async function mountRoutes(
   app.use('/v1/boards', rejectForRelay);
   app.use('/v1/disputes', rejectForRelay);
   app.use('/v1/storage', rejectForRelay);
-
-  // Mirror nodes block writes (except federation replication)
-  app.use(mirrorReadOnly);
 
   app.use(ownersRouter(config, storage));
   // The `/v1/agents/me` rewrite used to be duplicated here, inline, and this copy was the one that

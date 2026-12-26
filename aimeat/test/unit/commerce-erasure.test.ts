@@ -10,6 +10,7 @@
  * @structure the erased seller · the erased beneficiary · other people's bookings · older erasures · use kept
  * @usage cd aimeat && pnpm exec vitest run test/unit/commerce-erasure.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A split and a plan that name two erased people (security review portion 77).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43, F-f6de789c9a, F-a96b89f7f4).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -19,6 +20,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { bookBeneficiaryShares, listBeneficiaryEntries, listBeneficiaryObligations } from '../../src/commerce/beneficiary-book.js';
 import { computeSplit, listSplitsByProvider, putSplit, readSplit } from '../../src/commerce/beneficiary-split.js';
 import { settleCommerceOfOlderErasuresOnce } from '../../src/commerce/commerce-erasure.js';
+import { PLANS_KEY } from '../../src/commerce/subscriptions.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { appendRequest } from '../../src/services/compliance/docs.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
@@ -155,6 +157,32 @@ describe.each(names)('revenue splits and bookings after an account erasure [%s]'
     expect(await notices(carol)).toHaveLength(1);
     // Once: a second start does nothing.
     expect(await settleCommerceOfOlderErasuresOnce(storage, config)).toBeNull();
+  });
+
+  it('older erasures: a split and a plan that name two erased people lose both, and keep the time they were stored', async () => {
+    const share = (name: string) => ({ ghii: at(name), weight: 1, note: '' });
+    const shop = `ext:shop-${node}`;
+    await putSplit(storage, { providerGhii: at(carol), ...COORD, poolPercent: 40, createdBy: at(carol), beneficiaries: [share(alice), share(bob), share(carol)] });
+    await putSplit(storage, { providerGhii: at(carol), ext: 'chain', action: 'run', mode: 'roles', createdBy: at(carol),
+      roles: [{ role: 'performer', percent: 10, ghii: at(bob), note: '' }, { role: 'label', percent: 5, ghii: at(alice), note: '' }] });
+    await record(shop, PLANS_KEY, { plans: [{ id: 'p1', title: 'Monthly', beneficiaries: [share(alice), share(bob), share(carol)] }] });
+    const stored = { split: (await readSplit(storage, at(carol), COORD.ext, COORD.action))!.updatedAt, plans: (await storage.getMemory(shop, PLANS_KEY))!.updatedAt };
+    await pause();
+    for (const name of [alice, bob]) {
+      await goneBefore(name);
+      const closedAt = new Date().toISOString();
+      await appendRequest(storage, node, { kind: 'node' }, { kind: 'erasure', subject: name, receivedAt: closedAt, status: 'done', closedAt, channel: 'node', auto: true });
+    }
+    await pause();
+
+    expect(await settleCommerceOfOlderErasuresOnce(storage, config)).toMatchObject({ erasures: 2 });
+
+    const split = (await readSplit(storage, at(carol), COORD.ext, COORD.action))!;
+    expect(split.beneficiaries.map(b => b.ghii)).toEqual([at(carol)]);
+    expect((await readSplit(storage, at(carol), 'chain', 'run'))!.roles!.map(r => r.ghii)).toEqual([null, null]);
+    const plans = (await storage.getMemory(shop, PLANS_KEY))!;
+    expect(plans.value).toEqual({ plans: [{ id: 'p1', title: 'Monthly', beneficiaries: [share(carol)] }] });
+    expect({ split: split.updatedAt, plans: plans.updatedAt }).toEqual(stored);
   });
 
   it('use kept: erasing one account changes nothing in the splits and books of two others', async () => {

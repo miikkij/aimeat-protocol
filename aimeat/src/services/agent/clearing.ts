@@ -17,9 +17,10 @@
  *   such a step is open, no new agent of the name is made. A step that clears a record of the past, or
  *   something that only takes away, does not hold the name. A new step does not compile without the answer.
  * @structure REMOVAL_STEPS · RemovalStep · ALL_REMOVAL_STEPS · ClearingScope · RemovalOvertaken ·
- *   clearStep(scope, left, what, run, note) · deleteFrom(storage, ownerGaii, key, before)
+ *   clearStep(scope, left, what, run, note)
  * @usage await clearStep(scope, left, 'goals', () => forgetAgentInGoals(deps, ownerGhii, agent), { agent: gaii });
  * @version-history
+ *   2026-12-26 — deleteFrom() lies in services/record-cas.ts, with `before` on the version read (security review portion 77).
  *   2026-12-25 — The step 'waiting posts' (security review portion 55, change-prover).
  *   2026-12-23 — The step 'decision runs' (security review portion 42, F-b9de6a9a78).
  *   2026-12-23 — The step 'content facts' (security review portion 41, F-f7fd1ba68d).
@@ -28,7 +29,6 @@
  *     step finished. The agent's record is gone during the clearing (security review portion 31, round 11).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 10).
  */
-import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 
 /** Every step, with what its records give an agent of the name: `grants` holds the name while it is open. */
@@ -121,10 +121,4 @@ export async function clearStep(
     return;
   }
   await scope.done?.(what, answer);
-}
-
-/** Delete the record `key`, unless it was written after `before`. */
-export async function deleteFrom(storage: Storage, ownerGaii: string, key: string, before?: string): Promise<void> {
-  if (before !== undefined && ((await storage.getMemory(ownerGaii, key))?.updatedAt ?? '') > before) return;
-  await storage.deleteMemory(ownerGaii, key);
 }

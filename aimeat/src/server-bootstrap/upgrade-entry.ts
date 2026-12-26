@@ -15,6 +15,7 @@
  * @structure upgradeUrl(request) · onServerUpgrade(server, handler)
  * @usage onServerUpgrade(server, (request, url, socket, head) => runAsNode(config.nodeId, () => onUpgrade(request, url, socket, head)));
  * @version-history
+ *   2026-12-26 — The connection of an address answered 400 is closed after the answer (portion 77, F-7f8b338d9e).
  *   2026-12-22 — Initial (security review portion 32).
  */
 import type { IncomingMessage, Server } from 'node:http';
@@ -36,6 +37,9 @@ export function onServerUpgrade(server: Server, handler: UpgradeHandler): void {
     socket.on('error', (err) => { logger.debug('WebSocket upgrade: the connection ended', { error: String(err) }); });
     const url = upgradeUrl(request);
     if (!url) {
+      // The server's sockets stay open for reading after their own side ended, so a client that sends
+      // nothing more would hold this one until it leaves.
+      socket.once('finish', () => { socket.destroy(); });
       socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
       return;
     }

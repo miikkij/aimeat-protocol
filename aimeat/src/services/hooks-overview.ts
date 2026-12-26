@@ -35,6 +35,8 @@
  * @usage
  *   const overview = await buildHooksOverview(config, storage);
  * @version-history
+ *   2026-12-26 — A gate whose stored binding could not be read is listed as failing, so the page leads on
+ *     it with its Clear button (security review portion 77, F-fb53750a7a).
  *   2026-12-23 — setHookBinding sends the `config` event itself, also when only the first of its two writes was
  *     saved (security review portion 50, C4).
  *   2026-12-23 — The two moves of stored bindings read and write them in one turn among the saves and
@@ -83,6 +85,7 @@ import { HOOK_NAMES, hookKind, HOOK_TIMEOUT_MS, indexActionRefs, resolveHookRef,
 import { readHookRuns, recordHookRun, HOOK_RUNS_KEPT, type HookRun } from './hook-log.js';
 import { whenMissingOf, whenMissingRefusal, setHookWhenMissing } from './hooks/when-missing.js';
 import { storeHookRow, writeHookRow } from './hooks/stored-row.js';
+import { bindingUnreadable } from './config/unreadable-binding.js';
 import { inRowTurn } from './config/stored-rows.js';
 import type { HookWhenMissing } from '../config-types.js';
 import { operatorActor, recordOperatorNodeAct } from './operator/access-audit.js';
@@ -132,8 +135,9 @@ export interface HookRow {
   /** The newest recorded call for this moment, or null. */
   last: HookRun | null;
   /**
-   * True when this is a gate, something is bound to it, and the newest call did not get through.
-   * The page opens on this: a gate in this state is refusing everything it guards.
+   * True when this is a gate, something is bound to it, and the newest call did not get through, or
+   * when its stored binding could not be read (services/config/unreadable-binding.ts). The page opens on
+   * this: a gate in this state is refusing everything it guards.
    */
   failing: boolean;
   /**
@@ -204,7 +208,7 @@ export async function buildHooksOverview(config: AimeatConfig, storage: Storage)
     const last = newestFor.get(name) ?? null;
     return {
       name, kind, guards: HOOK_GUARDS[name], actions, last,
-      failing: kind === 'gate' && refs.length > 0 && !!last && !last.allowed,
+      failing: kind === 'gate' && ((refs.length > 0 && !!last && !last.allowed) || bindingUnreadable(config, name)),
       missing: kind === 'gate' && actions.some((a) => !a.ambiguous && (!a.published || !a.has_address)),
       when_missing: kind === 'gate' ? whenMissingOf(config, name) : null,
     };

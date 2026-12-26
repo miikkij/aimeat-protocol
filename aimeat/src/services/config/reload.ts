@@ -20,6 +20,8 @@
  * @structure createStoredConfigReload(config, storage) → { prime, reload }
  * @usage const cfg = createStoredConfigReload(config, storage); … await cfg.reload();
  * @version-history
+ *   v1.4.0 — 2026-12-26 — A binding that could not be read at start and is cleared on another process is
+ *     cleared here (security review portion 77, F-fb53750a7a).
  *   v1.3.0 — 2026-12-24 — A rate limit another process reset follows the global one here too (security
  *     review, item 50.2).
  *   v1.2.0 — 2026-12-23 — A hook binding cleared on one process is cleared on the others: they went on
@@ -39,6 +41,7 @@ import { FOLLOWS_GLOBAL, syncRateLimitTiers } from './rate-limit-sync.js';
 import { inRowTurn, seenRows } from './stored-rows.js';
 import { logger, setLogLevel } from '../../utils/logger.js';
 import { applyStoredWhenMissing } from '../hooks/when-missing.js';
+import { bindingUnreadable } from './unreadable-binding.js';
 
 const HOOK_PREFIX = 'hooks.';
 
@@ -119,7 +122,8 @@ export function createStoredConfigReload(config: AimeatConfig, storage: ConfigSt
       }
       for (const name of storage.supportsConfigPersistence() ? Object.keys(config.extensionHooks) as HookName[] : []) {
         const path = `${HOOK_PREFIX}${name}`;
-        if (path in rows || config.extensionHooks[name].length === 0) continue;
+        // An empty list that stands for a row this process could not read is cleared with that row.
+        if (path in rows || (config.extensionHooks[name].length === 0 && !bindingUnreadable(config, name))) continue;
         config.extensionHooks[name] = [];
         applied.push(path);
       }

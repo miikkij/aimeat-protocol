@@ -12,6 +12,10 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-26 — Security review portion 77: a hook binding that cannot be read makes a blocking hook
+ *     refuse, and the bindings come from the one read of the rows (F-fb53750a7a); the process lease is
+ *     written before the first once-only step (F-5b6f8e418d); the storage line prints the database
+ *     address through maskDbUrl (F-71bbe41e9b).
  *   2026-12-24 — A team made earlier gets the record fields the team kit has got since (services/team/kit-fields.ts).
  *   2026-12-23 — A config file the start could not read is an entry on the Security page (services/config/file-incidents.ts; security review portion 50, F-a16d8ed388).
  *   2026-12-23 — The Consul watch brings the agents in line with the "Allow always" settings (services/ai-standing/node-switch.ts).
@@ -84,6 +88,10 @@ import { initRevocationStorage } from '../auth/jwt.js';
 import { initSessionAuth } from '../auth/middleware.js';
 import { settleStoredHookBindings, moveAccountNameHookBindings } from '../services/hooks-overview.js';
 import { applyStoredWhenMissing } from '../services/hooks/when-missing.js';
+import { loadStoredBinding } from '../services/config/unreadable-binding.js';
+import { seenRows } from '../services/config/stored-rows.js';
+import { startProcessLease } from '../services/process-lease.js';
+import { maskDbUrl } from '../utils/db-url-mask.js';
 import { openHeldNamesIncident, settleInstallsAtStart, settleCredentialsAtStart } from '../services/held-account-names.js';
 import { settleWorkspaceSchemasAtStart } from '../services/workspace/operations/schema-relock.js';
 import { addTeamKitFieldsAtStart } from '../services/team/kit-fields.js';
@@ -141,7 +149,7 @@ export async function initializeConfig(
   const storageLabels: Record<string, string> = {
     memory: 'in-memory (data will not persist across restarts)',
     sqlite: `SQLite (${config.sqlitePath})`,
-    'postgres-kysely': `PostgreSQL (${config.dbUrl?.replace(/\/\/.*@/, '//<credentials>@') ?? 'no URL'})`,
+    'postgres-kysely': `PostgreSQL (${config.dbUrl ? maskDbUrl(config.dbUrl) : 'no URL'})`,
   };
   logger.info(`Using ${storageLabels[config.storageProvider] ?? config.storageProvider} storage`);
 
@@ -219,32 +227,24 @@ export async function initializeConfig(
     logger.warn(`Skipped ${dbSkipped.length} invalid DB config value(s): ${dbSkipped.join(', ')}`);
   }
 
+  // This process writes its lease before the first once-only step, so a step's claim names it and the
+  // next start sees when it ended (services/once-only-step.ts). After the overrides: node.processes is
+  // one of them. background-jobs.ts asks again and gets the same lease. A failed write is logged there.
+  await startProcessLease(storage, config);
+
   // ── Load persisted extension hooks from DB ──
-  try {
-    const allValues = await storage.getAllConfigValues();
-    let hooksLoaded = 0;
-    for (const [key, value] of Object.entries(allValues)) {
-      if (key.startsWith('hooks.')) {
-        // A blocking hook's choice for a missing action sits beside its binding (services/hooks/when-missing.ts).
-        if (applyStoredWhenMissing(config, key, value)) continue;
-        const hookName = key.slice(6) as HookName;
-        if (hookName in config.extensionHooks) {
-          try {
-            const actions = JSON.parse(value);
-            if (Array.isArray(actions)) {
-              config.extensionHooks[hookName] = actions;
-              hooksLoaded++;
-            }
-          // eslint-disable-next-line aimeat/no-silent-catch -- skip malformed hook values
-          } catch { /* skip malformed hook values */ }
-        }
-      }
-    }
-    if (hooksLoaded > 0) {
-      logger.info(`Loaded ${hooksLoaded} persisted extension hook(s) from database`);
-    }
-  // eslint-disable-next-line aimeat/no-silent-catch -- getAllConfigValues may fail for some backends — hooks stay at defaults
-  } catch { /* getAllConfigValues may fail for some backends — hooks stay at defaults */ }
+  // From the rows applyConfigOverrides read above, never a read of its own: a second read that failed
+  // would start the node without its blocking hooks.
+  let hooksLoaded = 0;
+  for (const [key, value] of seenRows(config)) {
+    if (!key.startsWith('hooks.')) continue;
+    // A blocking hook's choice for a missing action sits beside its binding (services/hooks/when-missing.ts).
+    if (applyStoredWhenMissing(config, key, value)) continue;
+    const hookName = key.slice(6) as HookName;
+    // A binding that cannot be read makes a blocking hook refuse (services/config/unreadable-binding.ts).
+    if (Object.hasOwn(config.extensionHooks, hookName) && loadStoredBinding(config, hookName, value)) hooksLoaded++;
+  }
+  if (hooksLoaded > 0) logger.info(`Loaded ${hooksLoaded} persisted extension hook(s) from database`);
 
   // A hook binds only an action that is already published, stored as its id#provider. A stored
   // bare id is brought to that form here, once per node, before anything can call a hook: pinned when

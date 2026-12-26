@@ -7,6 +7,7 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-26 -- deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 -- eraseNamedPlaces takes the name out of other people's records too, and the erasure's
  *     pseudonym for it (security review portion 59, C3).
  *   2026-12-25 -- The retry lists take `round`, changeMessageAttachments, and listConversationsInvitingMailbox
@@ -293,6 +294,7 @@ export interface DirectMessageRepository {
   /** The accepted contacts of every account, at most `limit` (default 200, at most 1000), in a fixed
    *  order after the row `after` names. For work over the whole node at start, never for a caller's read. */
   listAcceptedContacts(opts?: { after?: { ownerGhii: string; contactId: string }; limit?: number }): Promise<ContactConsentRecord[]>;
-  /** Remove a contact row (address-book delete). Returns false when no row existed. */
-  deleteContact(ownerGhii: string, contactId: string): Promise<boolean>;
+  /** Remove a contact row (address-book delete). Returns false when no row existed. With `asRead` only while
+   *  the row is still as it was read: false too when it was written since. */
+  deleteContact(ownerGhii: string, contactId: string, asRead?: Pick<ContactConsentRecord, 'state' | 'updatedAt'>): Promise<boolean>;
 }

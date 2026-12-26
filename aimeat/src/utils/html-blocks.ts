@@ -15,6 +15,8 @@
  *   closing tag it matched nothing from there on. It is also what a browser does, so a page cannot
  *   hide code from these checks by leaving a tag open.
  * @structure
+ *   - RAW_TEXT_ELEMENTS — the elements whose content a browser reads as text
+ *   - asciiLower(text) — the text lowered for a search, with every place where it was
  *   - elementBodies(html, tag, keep?) — the bodies of one element, in document order
  *   - scriptElements(html, { unclosed? }) — every `<script>` with its attributes, body and position
  *   - scriptBlockById(html, id, { json? }) — the body of an app's declaration block
@@ -28,6 +30,8 @@
  *   const css = elementBodies(html, 'style').join('\n');
  *   const js = elementBodies(html, 'script', attrs => !/\bsrc\s*=/i.test(attrs)).join('\n');
  * @version-history
+ *   v1.5.0 — 2026-12-26 — asciiLower is exported and used by every scan here that returns a place, and
+ *     RAW_TEXT_ELEMENTS is one list (security review portion 77, F-beee2ca2a7, F-106a1581b3).
  *   v1.4.0 — 2026-12-23 — withoutElement, for the welcome mat's check of a pasted page; stripTags is now
  *     also the refinery's and the replies reader's (security review portion 42, F-b495286978).
  *   v1.3.0 — 2026-12-17 — replaceElements and stripTags, for services/markdown-negotiation.ts
@@ -42,6 +46,19 @@
  *     replaced by one scan they share.
  */
 
+/** The elements whose content a browser reads as text: a tag written inside one is not a tag. */
+export const RAW_TEXT_ELEMENTS = ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes'] as const;
+
+/**
+ * The text lowered for a search of ASCII names, so that an index into it is an index into the text.
+ * `toLowerCase()` makes `İ` (U+0130) two characters long, which moves every place after it, and turns
+ * the Kelvin sign (U+212A) into a `k`, which no tag name holds; neither is an ASCII letter, so both
+ * are taken out of the way first.
+ */
+export function asciiLower(text: string): string {
+    return text.replace(/[\u0130\u212A]/g, '\uFFFD').toLowerCase();
+}
+
 /**
  * The bodies of every `<tag>…</tag>` in the page, in document order.
  *
@@ -51,7 +68,7 @@
  */
 export function elementBodies(html: string, tag: string, keep?: (attrs: string) => boolean): string[] {
     const out: string[] = [];
-    const lower = html.toLowerCase();
+    const lower = asciiLower(html);
     const open = `<${tag.toLowerCase()}`;
     const close = `</${tag.toLowerCase()}`;
 
@@ -101,7 +118,7 @@ const endsName = (ch: string | undefined) => ch === undefined || !/[A-Za-z0-9_]/
  */
 export function scriptElements(html: string, opts: { unclosed?: boolean } = {}): ScriptElement[] {
     const out: ScriptElement[] = [];
-    const lower = html.toLowerCase();
+    const lower = asciiLower(html);
     let from = 0;
     for (;;) {
         let at = lower.indexOf('<script', from);
@@ -159,11 +176,6 @@ export function withoutComments(text: string): string {
         if (close === -1) return out;
         at = close + 3;
     }
-}
-
-/** The text with A-Z lowered and nothing else changed, so an index into it is an index into the text. */
-function asciiLower(text: string): string {
-    return text.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 }
 
 /** True when `ch` would continue a tag name (the `\b` of a pattern: a letter, a digit or `_`). */

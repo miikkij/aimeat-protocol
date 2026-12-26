@@ -35,6 +35,8 @@
  * @usage
  *   html = injectPageBody(html, page, config, isShell);
  * @version-history
+ *   v1.3.1 - 2026-12-26 - A `$` in a page's title or text is written as it is (security review portion
+ *     77, F-812141b198).
  *   v1.3.0 - 2026-11-09 - A built page's `crawlerBody` is its body when it has no authored markdown,
  *     and such a page gets no "This page as markdown" link, because no `.md` address serves it (the
  *     public dataset page, TARGET-094).
@@ -240,5 +242,7 @@ export function injectPageBody(
       : '')
     + `</div>`;
 
-  return html.replace(marker, `${marker}\n  ${block}`);
+  // A function: a title is a person's text, and String.replace reads `$` in a replacement string as a
+  // pattern, one of which inserts the whole shell before the marker.
+  return html.replace(marker, () => `${marker}\n  ${block}`);
 }

@@ -27,6 +27,8 @@
  * @version-history
  *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has; the
  *     person it is offered to has one.
+ *   2026-12-26 — A decline, and an accept of a stale offer, remove the offer that was read, not one made to
+ *     somebody else meanwhile (security review portion 77).
  *   2026-12-26 — An accept moves the app only while both accounts stand: 410 ACCOUNT_GONE when the recipient's
  *     was erased meanwhile, OFFER_STALE when the giver's was. What the accept changes beside the move is in the
  *     move's transaction. An app being deleted is answered OFFER_STALE (security review portion 60).
@@ -79,7 +81,7 @@ import { removeSettings } from '../organism-binding/records.js';
 import { bindingRequestsForOwner } from '../organism-binding/service.js';
 import { mayViewApp } from '../visibility.js';
 import {
-  readOffer, writeOffer, removeOffer, listOffersTo, listOffersFrom, sameTerms,
+  readOffer, writeOffer, removeOffer, removeOfferAsRead, listOffersTo, listOffersFrom, sameTerms,
   TRANSFER_DOMAIN_CHOICES, TRANSFER_OPENING_CHOICES, TRANSFER_FORMER_OWNER_CHOICES,
   type AppTransferChoices, type AppTransferOffer,
 } from './offers.js';
@@ -226,7 +228,7 @@ export async function cancelTransfer(deps: Deps, ask: { caller: CallerContext; a
 export async function declineTransfer(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const offer = await readOffer(deps.storage, ask.appId);
   if (!offer || !actsAs(ask.caller, offer.to.ownerGhii)) return refuse(404, 'NOT_FOUND', 'You have no open offer of this app.');
-  await removeOffer(deps.storage, offer.appId);
+  await removeOfferAsRead(deps.storage, offer);
   await sendTransferNotice(deps.storage, offer.from.ownerGhii, 'declined', { to: offer.to.ownerName, app: offer.filename }, offer.offeredAt);
   return { ok: true as const, declined: true };
 }
@@ -303,7 +305,7 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
   }
   const app = await storage.getAppIdentity(offer.appId);
   if (!app || app.ownerGhii !== offer.from.ownerGhii) {
-    await removeOffer(storage, offer.appId);
+    await removeOfferAsRead(storage, offer);
     return refuse(409, 'OFFER_STALE', 'The app changed hands or went away after the offer, so the offer is withdrawn.');
   }
   const taken = () => refuse(409, 'FILENAME_TAKEN', `You already have an app named ${app.filename}. Rename one of the two, then accept.`);
@@ -312,7 +314,7 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
   if (offer.keepOrganism) {
     const organism = app.organismId === offer.keepOrganism ? await storage.getOrganism(offer.keepOrganism) : null;
     if (!organism || !(await isActiveMember(storage, organism, offer.to.ownerName))) {
-      await removeOffer(storage, offer.appId);
+      await removeOfferAsRead(storage, offer);
       return refuse(409, 'OFFER_STALE', 'The app left the organism, or you are no longer its member, after the offer; so the offer is withdrawn.');
     }
   }

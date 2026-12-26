@@ -9,6 +9,7 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-26 — deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 — eraseNamedPlaces takes the erasure's pseudonym, for the names in other people's records
  *     (security review portion 59, C3).
  *   2026-12-25 — The retry lists give every account its share (retry-turns.ts, F-de32764715) and read any
@@ -740,8 +741,10 @@ export const directMessageMethods = {
     return (await q.orderBy('updatedAt', 'desc').execute()).map(toContactRecord);
   },
 
-  async deleteContact(this: PostgresKyselyStorage, ownerGhii: string, contactId: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('ContactConsent').where('id', '=', contactDocId(ownerGhii, contactId)).executeTakeFirst();
+  async deleteContact(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, asRead?: Pick<ContactConsentRecord, 'state' | 'updatedAt'>): Promise<boolean> {
+    let q = this.db.deleteFrom('ContactConsent').where('id', '=', contactDocId(ownerGhii, contactId));
+    if (asRead) q = q.where('state', '=', asRead.state).where('updatedAt', '=', new Date(asRead.updatedAt));
+    const r = await q.executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
   },
 };

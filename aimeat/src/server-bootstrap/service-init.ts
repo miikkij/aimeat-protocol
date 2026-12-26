@@ -12,6 +12,8 @@
  * @usage const services = await initializeServices(config, storage);
  * @version-history
  *   2026-12-26 — removeLeftVersionsOnce: the earlier versions whose record is gone (security review portion 59).
+ *   2026-12-26 — The federation book and the network round moved to ./federation-rounds.ts, where the network
+ *     round no longer waits for AIMEAT_CROSS_FEDERATION_ENABLED (security review portion 77, F-9f8e7a3a69).
  *   2026-12-25 — sealStoredAgentSecrets(), after the node listens: the secrets of agent webhooks and delivery
  *     targets stored in clear are sealed (security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — The node context gets the extension runner (extensionRun) first, for an extension that
@@ -176,7 +178,7 @@ import { registerVisitorPeers } from '../auth/visitor-peer.js';
 import { startHeartbeatJob, setOnPeerRecovery, peerRegistry } from '../services/federation.js';
 import { startScreenshotAutoCapture } from '../services/screenshot-capture.js';
 import { presence } from '../services/presence.js';
-import { assembleBook, pullBook } from '../services/federation/book.js';
+import { startFederationRounds } from './federation-rounds.js';
 import { performKeyExchange } from '../routes/federation.js';
 import { TunnelManager } from '../services/personal-tunnel.js';
 import { ConnectTunnelManager } from '../services/connect-tunnel.js';
@@ -255,18 +257,9 @@ import { returnFiles, waitingFiles } from '../services/node-backup/files.js';
 import { queueAfterListen } from './after-listen.js';
 import { settleNamesLeftOnce } from '../services/owner/names-left-once.js';
 import { removeLeftVersionsOnce } from '../services/memory-versions/left-versions-once.js';
-import { syncMemberships } from '../services/federation/network/member.js';
-import { heldReceiver } from '../services/federation/network/relay-receive.js';
-import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
-import { tellRefusals } from '../services/federation/network/agreement-hub.js';
-import { tellHandovers } from '../services/federation/network/handover-ask.js';
 import { closeEndedExternals } from '../services/account/external-round.js';
-import { syncAgreementLinks } from '../services/federation/network/agreement-member.js';
-import { followHandovers } from '../services/federation/network/agreement-handover.js';
-import { syncAnchors } from '../services/federation/anchor/operations.js';
 import { moveRound } from '../services/identity/move-home.js';
 import { announceKeyMoves } from '../services/identity/move-key.js';
-import { syncAllNetworkGroups } from '../services/federation/network/distribution.js';
 import { registerAccountNoticePeers } from '../services/federation/member-account/notice.js';
 import { registerForwarding } from '../services/federation/member-act/forward.js';
 import { registerMembershipNotices } from '../services/federation/member-act/memberships.js';
@@ -683,50 +676,9 @@ export async function initializeServices(
   // change-driven push loop (≤1/min) to active peers. Reads always resolve locally.
   presence.init(config, storage, peers);
 
-  // Federation book — the primary (genesis/anchor, no genesisUrl) assembles the book of operator
-  // GHIIs + resources from its peers' node-cards; leaf nodes mirror it by pulling from their genesis.
-  // Runs on a low-frequency timer; manual rebuild/pull endpoints exist too.
-  if (config.crossFederationEnabled !== false) {
-    const isPrimary = !config.genesisUrl;
-    const BOOK_INTERVAL_MS = 120_000;
-    // One process per round, as every sweep below (services/process-lease.ts claimSweepTick).
-    const tick = claimedSweep(storage, config, 'federation-book', BOOK_INTERVAL_MS, () => {
-      if (isPrimary) {
-        assembleBook(config, storage, peers).catch(err => logger.warn('Federation directory assembly failed', { error: String(err) }));
-      } else {
-        pullBook(config, storage, peers).then(r => {
-          if (r.applied) logger.info('Federation directory mirrored from genesis', { version: r.book_version });
-        }).catch(err => logger.warn('Federation directory pull failed', { error: String(err) }));
-      }
-    });
-    setTimeout(tick, 15_000); // initial run shortly after boot
-    setInterval(tick, BOOK_INTERVAL_MS);
-
-    // Networks this node belongs to: the rules and revocations that moved, relations whose credential
-    // was withdrawn or expired, and this node's own credential renewed (services/federation/network/member.ts).
-    const NETWORK_SYNC_MS = 300_000;
-    const networkTick = claimedSweep(storage, config, 'federation-network-sync', NETWORK_SYNC_MS, () => {
-      syncMemberships({ storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) })
-        .then(() => syncAgreementLinks({ storage, config, peers }))
-        .then(() => followHandovers({ storage, config, peers }))
-        // The anchors' vouches, at most once an hour (services/federation/anchor/operations.ts, phase 5.5).
-        .then(() => syncAnchors({ storage, config, peers }))
-        .catch(err => logger.warn('Network sync failed', { error: String(err) }));
-      // On the hub: each network's AIMEAT group follows its live members, so an expired one leaves it
-      // (services/federation/network/distribution.ts, federation phase 3).
-      syncAllNetworkGroups({ storage, config, peers }).catch(err => logger.warn('Network group sync failed', { error: String(err) }));
-      // On the hub: a person's own node goes when their account closes, their home node leaves or the
-      // rule stops allowing it (services/federation/network/own-nodes.ts, federation phase C.1).
-      sweepOwnNodes({ storage, config, peers }).catch(err => logger.warn('Own node round failed', { error: String(err) }));
-      // On the hub: a refused agreement whose proposer did not answer is told to it again (agreement-hub.ts).
-      tellRefusals({ storage, config }).catch(err => logger.warn('Telling refused agreements failed', { error: String(err) }));
-      // On the hub: a handover, or the answer to one, that the partner did not take is sent again (handover-ask.ts).
-      tellHandovers({ storage, config }).catch(err => logger.warn('Telling handovers failed', { error: String(err) }));
-    });
-    setTimeout(networkTick, 20_000);
-    // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.
-    setInterval(networkTick, NETWORK_SYNC_MS);
-  }
+  // The directory book, which follows AIMEAT_CROSS_FEDERATION_ENABLED, and the round of the networks this
+  // node belongs to, which does not (./federation-rounds.ts).
+  startFederationRounds({ storage, config, peers });
 
   // Home moves this node is the old home of: a request nobody confirmed in seven days goes, a
   // confirmed move the new home has not taken is sent again, moved records past 30 days are removed

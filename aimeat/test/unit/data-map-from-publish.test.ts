@@ -7,6 +7,7 @@
  *   may add its model.
  * @version-history
  *   v1.1.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
+ *   v1.2.0 — 2026-12-26 — An app opened while the once-only step runs keeps its map public.
  *   v1.1.0 — 2026-12-25 — A version that closes the app closes the owner's own map, and the records stored
  *     public before the rule become private once.
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -139,6 +140,19 @@ describe('the data map made from the model', () => {
 
   it('of an open app stays public in that step', async () => {
     const storage = await setup();
+    expect(await closeMapsOfClosedAppsOnce(storage, config)).toEqual({ closed: 0 });
+    expect((await storage.getMemory(ALICE, KEY))?.visibility).toBe('public');
+  });
+
+  it('of an app that its owner opens while that step runs stays public', async () => {
+    const storage = await setup();
+    await storage.setAppListing(ALICE, FILE, 'unlisted');
+    const list = storage.listApps.bind(storage);
+    storage.listApps = async (opts) => {
+      const page = await list(opts);
+      await storage.setAppListing(ALICE, FILE, 'listed');
+      return page;
+    };
     expect(await closeMapsOfClosedAppsOnce(storage, config)).toEqual({ closed: 0 });
     expect((await storage.getMemory(ALICE, KEY))?.visibility).toBe('public');
   });

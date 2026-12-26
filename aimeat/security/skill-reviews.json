@@ -791,7 +791,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:f1d381be7c28ce9f62467335",
+      "digest": "sha256:92afd4cf2ac919488e1cdd97",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -1365,7 +1365,7 @@
     "project:aimeat-coherence-review": {
       "aimeat/src/services/caller-context.ts": "48cd9a7620557606",
       "aimeat/src/utils/gaii.ts": "9241619e6a019d6c",
-      "aimeat/src/services/record-cas.ts": "329b9c92255af1a4",
+      "aimeat/src/services/record-cas.ts": "da4d61e64b0e4f0f",
       "aimeat/src/utils/scope-coverage.ts": "97b539208a91fec2",
       "aimeat/.dependency-cruiser.cjs": "693d8645ccf00ee6",
       ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "a47ce8b1298526fb"

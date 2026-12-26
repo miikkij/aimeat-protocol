@@ -17,6 +17,7 @@
  * @version-history
  *   2026-12-26 — Links are read in one pass (utils/markdown-link.ts), and a run of spaces in a line is
  *     read once, so a page costs time in proportion to its size (security review portion 65).
+ *   v1.0.2 — 2026-12-26 — A code span is written once (security review portion 77, F-461886feef).
  *   v1.0.1 — 2026-10-05 — HTML is escaped with escapeHtml (utils/html-escape.ts), which escapes all five characters (secaudit 2026-10, C8).
  *   v1.0.0 — 2026-08-29 — Initial, for the app legal pages (services/app-legal.ts).
  */
@@ -42,9 +43,10 @@ function textAfter(line: string, mark: RegExp): string | null {
 
 /** Inline marks over ALREADY-ESCAPED text, so nothing the author wrote can open a tag. */
 function inline(escaped: string): string {
-  let out = escaped;
-  // `code` first, and its contents are left alone by the marks below.
+  // `code` first, and its contents are left alone by the marks below. U+E000 marks the place of a code
+  // span, so one the author wrote is taken out first: it would name a span again, any number of times.
   const codes: string[] = [];
+  let out = escaped.replaceAll('\uE000', '');
   out = out.replace(/`([^`\n]+)`/g, (_m, c: string) => { codes.push(`<code>${c}</code>`); return `\uE000${codes.length - 1}\uE000`; });
   out = replaceLinks(out, { open: '[', noSpace: true, accept: (text, href) => !!text && LINK_TARGET.test(href) },
     (text, href) => `<a href="${href}" rel="noopener">${text}</a>`);

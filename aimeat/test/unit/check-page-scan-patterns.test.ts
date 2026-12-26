@@ -7,6 +7,7 @@
  *   bounded and linear shapes alone, and passes the current tree with its baseline.
  * @usage cd aimeat && pnpm exec vitest run test/unit/check-page-scan-patterns.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — More tags, patterns built with RegExp() and the files listed for portion 77.
  *   v1.1.0 — 2026-12-17 — The quoted-run shape: the old hand-rolled pattern is refused (portion 24, F-943ecf5717).
  *   v1.0.0 — 2026-12-17 — Initial (security review portion 24, decision f of portion 23).
  */
@@ -78,6 +79,18 @@ describe('patternFindings', () => {
     const found = patternFindings('src/services/app/planted.ts', src);
     expect(found.map(f => [f.line, f.shape])).toEqual([[3, 'after-tag'], [4, 'lazy-close']]);
   });
+  it('reads the other tags of a page head, and a pattern that RegExp() builds', () => {
+    const src = [
+      'const a = /<link[^>]+rel="x"/i;',
+      'const b = new RegExp(`<link[^>]+rel="${rel}"`, "i");',
+      'const c = new RegExp("<" + name + "[^>]*>", "gi");',
+      'const d = /<head[^>]*>/i;',
+      'const ok = new RegExp(`name="${name}"`);',
+      'const fine = /<link rel="canonical"/i;',
+    ].join('\n');
+    expect(patternFindings('src/utils/planted.ts', src).map(f => [f.line, f.shape]))
+      .toEqual([[1, 'after-tag'], [2, 'after-tag'], [3, 'after-tag'], [4, 'after-tag']]);
+  });
   it('compareWithBaseline names a new finding and a stale entry', () => {
     const found = patternFindings('a.ts', 'const re = /<script\\b[^>]*>/;');
     const out = compareWithBaseline(found, { 'b.ts after-tag /<meta[^>]*>/': 'gone' });
@@ -90,6 +103,12 @@ describe('the current tree', () => {
   it('reads the app publish and serve code paths', () => {
     const files = scannedFiles();
     for (const f of ['src/services/app/publish.ts', 'src/routes/apps/read.ts', 'src/routes/subdomain-app-html.ts', 'src/services/markdown-negotiation.ts', 'src/utils/html-blocks.ts']) {
+      expect(files).toContain(f);
+    }
+  });
+  it('reads the head pass, the frame support, the legal text and the page body', () => {
+    const files = scannedFiles();
+    for (const f of ['src/utils/app-head-meta.ts', 'src/utils/app-frame-assets.ts', 'src/utils/markdown-lite.ts', 'src/utils/page-body.ts', 'src/utils/html-document-element.ts']) {
       expect(files).toContain(f);
     }
   });

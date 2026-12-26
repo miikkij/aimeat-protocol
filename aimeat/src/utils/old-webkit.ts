@@ -15,6 +15,7 @@
  *   A string that matches neither, or none at all, answers false.
  * @structure lacksImportMaps(userAgent)
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The first 1024 characters are read (security review portion 77, F-5c63f09534).
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 
@@ -26,9 +27,17 @@ function before16dot4(major: number, minor: number): boolean {
   return major < 16 || (major === 16 && minor < 4);
 }
 
+/**
+ * How much of a User-Agent is read. A browser names its system and its version in the first 200
+ * characters, also inside another app; the header itself may be 16 kB, which the patterns read again
+ * from every `iPhone` or `Version/` in it.
+ */
+const READ_CHARS = 1024;
+
 /** True for a WebKit browser older than 16.4 (no import maps). */
-export function lacksImportMaps(userAgent: string | undefined): boolean {
-  if (!userAgent) return false;
+export function lacksImportMaps(header: string | undefined): boolean {
+  if (!header) return false;
+  const userAgent = header.slice(0, READ_CHARS);
   const ios = IOS.exec(userAgent);
   if (ios) return before16dot4(Number(ios[1]), Number(ios[2]));
   if (NOT_SAFARI.test(userAgent)) return false;

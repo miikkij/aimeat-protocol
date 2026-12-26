@@ -3696,6 +3696,7 @@
           "workspace_write_role": "Jäsenten kirjoitukset rajattuihin tiloihin",
           "row_label_address": "Rivien luokitukset, joiden rivi ei ole varma",
           "row_label_move_unfinished": "Rivien luokitukset eivät ole vielä käytössä",
+          "closing_step_unfinished": "Uuden version suojaukset eivät ole vielä käytössä",
           "subdomain_site_origin": "Muiden sovelluksia oman verkkotunnuksesi osoitteissa",
           "platform_fee_records": "Rahamaksujen tietueet, kirjoittaja tuntematon",
           "federation_settlement": "Vertaisen päivärajan ylittäneet selvitykset",
@@ -3715,6 +3716,7 @@
           "workspace_write_role": "Näihin tiloihin ({count}) saavat kirjoittaa vain työtilan luoja ja organismin ylläpitäjät tai pelkät ylläpitäjät, mutta jäsenet ovat kirjoittaneet niihin. Tilat toimivat kuten ennen, kunnes valitset.",
           "row_label_address": "Rivitila sai uuden nimen sen jälkeen, kun sen rivejä oli luokiteltu. Näihin luokituksiin ({count}) sopii useampi kuin yksi rivi, joten ne eivät nyt suojaa mitään riviä. Luokitukset ovat tallessa. Organismin luoja tai ylläpitäjä luokittelee oikeat rivit uudelleen.",
           "row_label_move_unfinished": "Palvelin käynnistyi, ennen kuin se oli päivittänyt työtilojen rivien luokitukset. Siihen asti luokiteltu rivi näkyy rivitilansa luokituksella. Palvelin yrittää uudelleen minuutin välein, ja loki kertoo, miksi päivitys epäonnistui. Kun loki ei enää kerro epäonnistumisesta, tarkista jokin luokiteltu rivi ja merkitse tämä ratkaistuksi.",
+          "closing_step_unfinished": "Palvelimen aiempi versio jätti joitakin tietoja avoimemmiksi kuin niiden pitäisi olla. Tämä versio rajaa ne käynnistyessään, mutta palvelin käynnistyi, ennen kuin kaikki oli rajattu. Siihen asti nämä tiedot ovat yhtä avoimia kuin ennen. Palvelin yrittää uudelleen minuutin välein, ja loki kertoo, mikä on kesken ja miksi. Tämä merkintä sulkeutuu itsestään, kun kaikki on tehty.",
           "federation_settlement": "{node} lähetti {day} selvityksiä, jotka olisivat ylittäneet päivärajan ({limit} murusta). Selvityksiä oli {count}, ja niissä oli yhteensä {morsels} murusta. Mitään ei lisätty. Jos luotat tähän palvelimeen, nosta sen rajaa Federaatio-sivulla.",
           "federated_signin_closed": "Palvelimesi käyttäjät eivät enää voi kirjautua näille vertaispalvelimille ({count}) tämän palvelimen tilillä: {nodes}. Tämä palvelin tarkistaa nyt kirjautumisen vain vertaiselle, jolle olet sen sallinut. Pelkkä vertaisen taso ei enää riitä. Jos haluat sallia sen jollekin uudelleen, ota sille käyttöön Salli federaatiokirjautuminen Federaatio-sivulla.",
           "organism_consent_giver_unknown": "Nämä suostumukset ({count}) on annettu organismille tililtä, joka ei nyt ole organismin jäsen. Jäsenenä annettu suostumus päättyy, kun jäsenyys päättyy. Kun jäsen lähtee organismista, palvelin kuitenkin poistaa jäsenyyden tiedot. Siksi palvelin ei pysty erottamaan lähtenyttä jäsentä henkilöstä, joka ei ole koskaan liittynyt. Nämä suostumukset pysyvät siis voimassa kuten ennen. Suostumuksen antanut henkilö voi perua sen Tietolompakossaan."

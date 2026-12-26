@@ -48,6 +48,8 @@
  *     holder still waits after the move, for its new owner's (security review portion 76).
  *   2026-12-26 — With `keepGrants`, the MCP grants, publish requests, channel bindings and notification
  *     choices that name the app follow it (app-rename/kept-permissions.ts; security review portion 76).
+ *   2026-12-26 — A re-keyed record moves as it is when it goes: one written meanwhile is read again, and one
+ *     removed meanwhile is not written under the new owner (security review portion 77).
  *   2026-12-25 — Step 'dependency map': what the app loads and calls is recorded under its new reference.
  *     The rows stayed under the former owner's, and the moved app had none until the next start.
  *   2026-12-26 — An app with neither a version nor a draft left, because it is being deleted, is gone: the move
@@ -99,7 +101,7 @@ import { removeDomainsOfApp } from '../../app-domains/remove-all.js';
 import { appTarget } from '../../classification/containers.js';
 import { moveAppDocs } from '../../compliance/docs.js';
 import { renameAppInAiSettings } from '../ai-settings-names.js';
-import { updateMemoryRecord, UNCHANGED } from '../../record-cas.js';
+import { CAS_ATTEMPTS, updateMemoryRecord, UNCHANGED } from '../../record-cas.js';
 import { reconcileOwnerOfferings } from '../../exchange/projection.js';
 import { cancelAppInviteLinks } from '../invite-link.js';
 import { putDevGrant, APP_DEV_LEVELS } from '../dev-grant.js';
@@ -152,8 +154,19 @@ async function dropRefs(storage: Storage, refs: Ref[]): Promise<void> {
   for (const r of refs) await storage.pruneMemoryHistory(r.ownerGaii, r.key, 0);
 }
 
-/** One record written afresh under another holder and key, its value fixed by `fix`, the old one gone. */
-async function rekey(storage: Storage, rec: MemoryRecord, toOwner: string, toKey: string, fix?: (v: unknown) => unknown): Promise<void> {
+/**
+ * One record written afresh under another holder and key, its value fixed by `fix`, the old one gone. The old
+ * one goes first, on the version that was read, and the move's transaction holds it from then on: a record
+ * written since the list is read again, and one removed since does not move.
+ */
+async function rekey(storage: Storage, listed: MemoryRecord, toOwner: string, toKey: string, fix?: (v: unknown) => unknown): Promise<void> {
+  let rec = listed;
+  for (let tries = 1; !await storage.deleteMemoryIfVersion(rec.ownerGaii, rec.key, rec.version); tries++) {
+    const again = await storage.getMemory(listed.ownerGaii, listed.key);
+    if (!again) return;
+    if (tries === CAS_ATTEMPTS) throw new Error(`${listed.key} changed at every try; try again`);
+    rec = again;
+  }
   const now = new Date().toISOString();
   await storage.setMemory({
     key: toKey, ownerGaii: toOwner, value: fix ? fix(rec.value) : rec.value, visibility: rec.visibility,

@@ -10,6 +10,7 @@
  *     listSchemas, findApplicableSchema
  *
  * @version-history
+ *   2026-12-26 — setSchemaHolder: one lock's holder changed only while it is the one named (portion 77).
  *   2026-12-25 — A lock of one account: `account` on getSchema, deleteSchema and findApplicableSchema, and
  *     listAccountSchemas. listSchemas answers the node-wide locks only.
  *     setAccountSchemas stores an account's locks inside its limit in one step.
@@ -28,6 +29,11 @@ export interface SchemaRepository {
    * calls never pass the limit together. Changing rows the account has is always stored.
    */
   setAccountSchemas(records: ReadonlyArray<SchemaRecord & { account: string }>, limit: number): Promise<boolean>;
+  /**
+   * Give one node-wide lock another holder, in one statement and only while `from` holds it. False, and
+   * nothing written, when the lock is gone or has another holder. The rest of the lock stays as it is.
+   */
+  setSchemaHolder(lock: Pick<SchemaRecord, 'keyPattern' | 'applyTo'>, from: string, to: string): Promise<boolean>;
   /** The node-wide lock on a pattern, or with `account` that account's own. Never one for the other. */
   getSchema(keyPattern: string, applyTo?: 'exact' | 'prefix', account?: string): Promise<SchemaRecord | null>;
   /** Without `applyTo`, both rows of the pattern; with it, that one row. `account` as in getSchema. */

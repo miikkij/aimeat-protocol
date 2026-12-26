@@ -8,6 +8,7 @@
  * @structure schemaMethods
  * @usage Object.assign(SqliteStorage.prototype, schemaMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — setSchemaHolder (security review portion 77). Parity with PostgreSQL.
  *   2026-12-25 — The locks of one account are in account_schema_locks (Core 6.6); the matching moved to
  *     storage/schema-lock-match.ts. setAccountSchemas counts and stores in one transaction.
  *   2026-10-16 — deleteSchema(keyPattern, applyTo?): with applyTo it deletes that one row (QA audit S2-04).
@@ -76,6 +77,13 @@ export const schemaMethods = {
     }).immediate();
     if (stored) invalidateSchemaLockCache(account);
     return stored;
+  },
+
+  async setSchemaHolder(this: SqliteStorage, lock: Pick<SchemaRecord, 'keyPattern' | 'applyTo'>, from: string, to: string): Promise<boolean> {
+    const result = this.db.prepare('UPDATE schemas SET lockedBy = ?, updatedAt = ? WHERE keyPattern = ? AND applyTo = ? AND lockedBy = ?')
+      .run(to, new Date().toISOString(), lock.keyPattern, lock.applyTo, from);
+    if (result.changes > 0) invalidateSchemaLockCache();
+    return result.changes > 0;
   },
 
   async getSchema(this: SqliteStorage, keyPattern: string, applyTo?: 'exact' | 'prefix', account?: string): Promise<SchemaRecord | null> {

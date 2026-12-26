@@ -16,6 +16,7 @@
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
  *   2026-12-26 — An app only its owner opens is private to the content label, as an app behind a code is.
+ *   2026-12-26 — Copy protection is awaited: an app's scripts are obfuscated outside this thread.
  *   2026-12-25 — ?format=md names the reader's address, whose share of the extension run slots its run takes.
  *   2026-12-25 — A served app page and draft load the owner's own cortex library where a plain name means
  *     it (services/component/page-libraries.ts).
@@ -438,7 +439,7 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
     });
     // Opt-in copy-protection (obfuscate / domainLock / watermark) on the runnable body.
     if (protect && hasAnyProtection(app.manifest.protection)) {
-      buf = applyAppProtection(buf, {
+      buf = await applyAppProtection(buf, {
         protection: app.manifest.protection!,
         config: protect.config,
         viewer: protect.viewer,

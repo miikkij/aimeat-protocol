@@ -11,6 +11,7 @@
  *   index-start.ts registers its upgrades through this file only, which the last test holds.
  * @usage cd aimeat && pnpm exec vitest run test/unit/upgrade-entry.test.ts
  * @version-history
+ *   2026-12-26 — A refused upgrade leaves no open socket (security review portion 77, F-7f8b338d9e).
  *   2026-12-22 — Initial (security review portion 32).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -79,6 +80,21 @@ describe('a WebSocket upgrade', () => {
     handler = async () => { handled++; };
     expect(await raw('//[').answer).toContain('HTTP/1.1 400 Bad Request');
     expect(handled).toBe(0);
+  });
+
+  it('leaves no open socket after the 400, also when its client never closes and sends more', async () => {
+    // Asked right after the answer has left: the operating system drops such a connection later by itself.
+    const closedAfterTheAnswer = new Promise<boolean>(resolve => {
+      http.on('connection', (s: Socket) => { s.once('finish', () => setImmediate(() => resolve(s.destroyed))); });
+    });
+    const client = connect({ port, host: '127.0.0.1', allowHalfOpen: true });
+    let text = '';
+    client.on('data', d => { text += String(d); });
+    client.on('error', () => { /* the server closed its side; the answer is what counts */ });
+    client.write('GET //[ HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nmore bytes nobody reads');
+    await expect.poll(() => text).toContain('HTTP/1.1 400 Bad Request');
+    expect(await closedAfterTheAnswer).toBe(true);
+    client.destroy();
   });
 
   it('is closed when its handler fails', async () => {

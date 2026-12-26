@@ -13,6 +13,7 @@
  *   listByAgent / forgetAgentEngagements / activateEngagement / retireEngagement
  * @usage import { listByWorkspace, activateEngagement, retireEngagement } from './engagements.js';
  * @version-history
+ *   2026-12-26 — forgetAgentEngagements() asks the time of the stored row, not of the listed one (portion 77).
  *   2026-12-22 — forgetAgentEngagements() takes `before`, for a retry (security review portion 31, round 10).
  *   v1.3.0 — 2026-12-22 — forgetAgentEngagements(): a removed agent's engagements go with it (security review portion 31).
  *   v1.0.0 — 2026-07-03 — Initial engagement object: activate/retire lifecycle + by-workspace/by-agent reads.
@@ -28,6 +29,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { parseGaiiLoose, localAccountName } from '../../utils/gaii.js';
+import { deleteFrom } from '../record-cas.js';
 
 /** The stored shape of one engagement (the `value` of the memory record). */
 export interface WorkspaceEngagement {
@@ -139,8 +141,7 @@ export async function forgetAgentEngagements(storage: Storage, ownerGhii: string
   const owner = localAccountName(ownerGhii);
   for (const r of await storage.listMemory(ownerGhii, { prefix: 'wsengage.' })) {
     const [, , , keyOwner, keyAgent] = r.key.split('.');
-    if (before !== undefined && r.updatedAt > before) continue;
-    if (keyOwner === owner && keyAgent === agentName) await storage.deleteMemory(ownerGhii, r.key);
+    if (keyOwner === owner && keyAgent === agentName) await deleteFrom(storage, ownerGhii, r.key, before);
   }
 }
 

@@ -44,7 +44,7 @@
  *   `multiple` the rules above apply unchanged. The process lease is written in both modes, so a node
  *   switched to `multiple` at its next start finds every process named.
  * @structure ProcessRef · thisProcess · sameProcess · singleProcess · startProcessLease · processLeaseReady ·
- *   releaseProcessLease · holderAlive · otherProcessAlive · takeHeldLease · waitForHeldLease ·
+ *   releaseProcessLease · holderAlive · leaseKeeper · processEnded · otherProcessAlive · takeHeldLease · waitForHeldLease ·
  *   releaseHeldLease · claimSweepTick · claimedSweep · PROCESS_LEASE_MS · PROCESS_RENEW_MS
  * @usage
  *   await startProcessLease(storage, config);                     // at boot, before any claim
@@ -52,6 +52,8 @@
  *   setInterval(claimedSweep(storage, config, 'memory-bin', HOUR, () => { void sweep(); }), HOUR);
  * @version-history
  *   2026-12-26 -- Comment only: a schedule's fire claim no longer fails open (services/schedule/fire-claim.ts).
+ *   v1.3.0 -- 2026-12-26 -- leaseKeeper and processEnded: a once-only step's claim names its process and is
+ *     taken over when that process ended (once-only-step.ts; security review portion 77, F-5b6f8e418d).
  *   v1.2.0 -- 2026-12-20 -- takeHeldLease takes `onError: 'refuse'`: a caller that asks again while
  *     another process may hold the lease counts a failed read as a live holder instead of going ahead.
  *   v1.1.0 -- 2026-11-05 -- One process per node by default (singleProcess): holderAlive answers alive
@@ -190,6 +192,20 @@ export async function holderAlive(storage: Storage, config: LeaseConfig, ref: Pr
         logger.warn('process lease: liveness read failed; counting the holder as alive', { holder: ref.name, error: String(err) });
         return true;
     }
+}
+
+/** This process as it keeps a lease for node `nodeId`; null where it keeps none, such as a CLI command. */
+export function leaseKeeper(nodeId: string): ProcessRef | null {
+    return keepers.get(nodeId)?.me ?? null;
+}
+
+/**
+ * Whether the process `ref` names has ended, for a caller that has the node's id and no config. Only a
+ * process that keeps a lease for the node can say so; otherwise, and without a `ref`, the answer is no.
+ */
+export async function processEnded(storage: Storage, nodeId: string, ref: ProcessRef | null | undefined): Promise<boolean> {
+    const k = keepers.get(nodeId);
+    return !!k && !!ref && !await holderAlive(storage, k.config, ref);
 }
 
 /**

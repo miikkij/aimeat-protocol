@@ -66,10 +66,11 @@
     },
     "src/commerce/commerce-erasure.ts": {
       "reads": {
+        "getMemory": 2,
         "listAllMemoryByKeyShape": 5,
         "listMemory": 1
       },
-      "why": "Reviewed 2026-12-23 (security review portion 34), the node's own read: the revenue splits, benefit records and sale records that name an erased account, read to put the erasure's pseudonym in the name's place and to keep the entries bookkeeping needs. Nothing is shown to anyone."
+      "why": "Reviewed 2026-12-23 (security review portion 34), the node's own read: the revenue splits, benefit records and sale records that name an erased account, read to put the erasure's pseudonym in the name's place and to keep the entries bookkeeping needs. 2026-12-26 (portion 77): a split its seller stored meanwhile is read once more before it is deleted, and an extension's plans record is read here to write it on its version (it was read in updateMemoryRecord before). Nothing is shown to anyone."
     },
     "src/commerce/hold-book.ts": {
       "reads": {
@@ -801,12 +802,6 @@
       },
       "why": "Written 2026-12-22 (portion 31), the node's own read: the records that give something to an agent or name the one who asked or ran (proposals, publish requests, the connector list among them), read once at the start of the node only to find the GAIIs of agents that no longer exist. No value is shown or sent; the log names the GAII."
     },
-    "src/services/agent/clearing.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Written 2026-12-22 (portion 31), the node's own read: when a record about a removed agent was last written, so that a later start does not delete one written since. Only its updatedAt is read, never its value."
-    },
     "src/services/agent/forget-ai-settings.ts": {
       "reads": {
         "listMemoryMeta": 1
@@ -1497,9 +1492,9 @@
     "src/services/app/transfer/steps.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 3,
-        "getMemory": 4
+        "getMemory": 5
       },
-      "why": "Written 2026-12-08 (app space phase 3). An accepted move reads the app's own records (platform records, checkpoints, the data map, compliance documents) only to write them again under the new owner; nothing is shown to a reader, and the content keeps its labels. Since 2026-12-17 (security review portion 25) it also reads the roster records stored under the older key format, to move them too."
+      "why": "Written 2026-12-08 (app space phase 3). An accepted move reads the app's own records (platform records, checkpoints, the data map, compliance documents) only to write them again under the new owner; nothing is shown to a reader, and the content keeps its labels. Since 2026-12-17 (security review portion 25) it also reads the roster records stored under the older key format, to move them too. 2026-12-26 (portion 77): the fifth read is a record that was written while it moved, read once more to move its new value."
     },
     "src/services/app/transfer/sweeps.ts": {
       "reads": {
@@ -2132,7 +2127,7 @@
     },
     "src/services/credential-search-reindex.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-10-27 (secaudit2026oct26), the node's own read: the once-only start step lists the credential records only to store each again, unchanged, so the search text is rebuilt without its value; nothing is shown to anyone."
     },
@@ -3870,9 +3865,9 @@
     },
     "src/services/once-only-step.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 4
       },
-      "why": "Reviewed 2026-10-18 (check:atomic-writes, boot migrations), the node's own reads: a boot step's run-once marker under the node's system identity, read to claim it before the work and to release this process's own claim after a failed run. 2026-10-27 (secaudit2026oct26): the third read is the step's own first-seen record beside the marker, {at} only, under the same system identity. No content is shown to anyone."
+      "why": "Reviewed 2026-10-18 (check:atomic-writes, boot migrations), the node's own reads: a boot step's run-once marker under the node's system identity, read to claim it before the work and to release this process's own claim after a failed run. 2026-10-27 (secaudit2026oct26): the third read is the step's own first-seen record beside the marker, {at} only, under the same system identity. 2026-12-26 (portion 77): the fourth is the same marker, read to say whether the step is done, held or open. No content is shown to anyone."
     },
     "src/services/open-items.ts": {
       "reads": {
@@ -4456,9 +4451,9 @@
     },
     "src/services/record-cas.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 4
       },
-      "why": "The node's own read (secaudit 2026-10, PKG-7): updateRecord reads a service record and its version to rewrite it with compare-and-swap (the classification service's records, package entitlements and claims, an agent's daily spend); its callers decide what reaches a caller, and nothing is shown from here. 2026-10-19: updateMemoryRecord is the same read for a caller that also sets tags or visibility; the reads it replaced left calibrator.ts, design-book/reasons.ts, design-book/service.ts, knowledge-sharing.ts and app-template-proposals.ts (check:atomic-writes)."
+      "why": "2026-12-26 (portion 77): deleteFrom, moved here from agent/clearing.ts, reads when a record about a removed agent was last written, so that a later start does not delete one written since; only its updatedAt and version are read. storeAgain reads a record that changed under a start step once more, only to store it unchanged. The node's own read (secaudit 2026-10, PKG-7): updateRecord reads a service record and its version to rewrite it with compare-and-swap (the classification service's records, package entitlements and claims, an agent's daily spend); its callers decide what reaches a caller, and nothing is shown from here. 2026-10-19: updateMemoryRecord is the same read for a caller that also sets tags or visibility; the reads it replaced left calibrator.ts, design-book/reasons.ts, design-book/service.ts, knowledge-sharing.ts and app-template-proposals.ts (check:atomic-writes)."
     },
     "src/services/record-files.ts": {
       "reads": {
@@ -4623,7 +4618,7 @@
     },
     "src/services/share/search-reindex.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Written 2026-10-25 (secaudit2026oct22), the node's own read: the once-only start step reads each workspace share record and writes it back unchanged under its owner, so its search text is rebuilt without the masked fields. Nothing is shown to anyone."
     },

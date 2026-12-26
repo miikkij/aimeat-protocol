@@ -610,10 +610,6 @@
       "src/services/node-admin/password.ts": {
         "count": 1,
         "why": "checkAdminPassword, the one compare, with the count of wrong passwords per address."
-      },
-      "src/utils/env-config/sections-node.ts": {
-        "count": 1,
-        "why": "The configuration display shows the password masked, or says it is generated at start; nothing is compared."
       }
     },
     "sale-booking": {

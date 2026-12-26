@@ -51,6 +51,7 @@
  *   const { data, removed } = stripServedMarks(upload);
  *   res.json({ ...fields, ...servedMarksResponse(out) });
  * @version-history
+ *   2026-12-26 — The raw-text elements are the shared list of utils/html-blocks.ts; the same eight names.
  *   2026-12-20 — The error reporter the node adds to every served app (error-report-script.ts,
  *     `data-aimeat-errors`) is taken back out of an uploaded served copy.
  *   2026-12-18 — The reviewer's author meta and the `<html>` disclosure attribute are compared part by
@@ -94,6 +95,7 @@ import { FRAME_SUPPORT_MARK } from '../../utils/app-frame-assets.js';
 import { BEHAVIOUR_MARK } from '../visibility/behaviour-script.js';
 import { ERRORS_MARK } from './error-report-script.js';
 import { APP_BODY_MARK } from '../../utils/app-page-body.js';
+import { RAW_TEXT_ELEMENTS } from '../../utils/html-blocks.js';
 import { findDocumentElement } from '../../utils/html-document-element.js';
 
 /** Which of the node's marks a removal was. One word per block the serve pass writes. */
@@ -196,12 +198,6 @@ const ORDER: ReadonlyArray<{ mark: ServedMarkKind; marker: string; words: string
 
 /** A served copy re-served by an older node can carry two generations; more than this is not a copy. */
 const MAX_PASSES = 4;
-
-/**
- * Elements whose content the parser reads as text rather than markup. A marker inside one of them
- * is something the app wrote (a template in a script, a commented-out block), never a mark.
- */
-const RAW_TEXT_ELEMENTS = ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes'];
 
 interface Cut { start: number; end: number; mark: ServedMarkKind }
 
@@ -549,7 +545,8 @@ function documentElementDisclosure(text: string, values: ReadonlySet<string>): {
 /**
  * The content ranges of every raw-text element and comment, sorted and disjoint: `[start, end)`
  * from one past the opening tag's `>` to the closing tag. An element that never closes runs to the
- * end of the document, which is how a browser reads it too.
+ * end of the document, which is how a browser reads it too. A marker inside one of them is something
+ * the app wrote (a template in a script, a commented-out block), never a mark.
  */
 function rawTextRanges(text: string): Array<[number, number]> {
   const lower = text.toLowerCase();

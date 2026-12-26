@@ -25,6 +25,7 @@
  *   appAnalyticsNoticeFor(storage, config, app, kind, doc, locale)
  * @usage vars.ownerAnalyticsNotice = ownerAnalyticsNotice(locale, nodeName, tagsInUseOnNode())
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A `$` in the node's name is written as it is (security review portion 77).
  *   v1.1.0 — 2026-12-23 — The section of an app's own privacy notice (appAnalyticsNotice, appAnalyticsNoticeFor).
  *   v1.0.0 — 2026-10-11 — Initial.
  */
@@ -128,7 +129,7 @@ export function ownerAnalyticsNotice(locale: string, nodeName: string, inUse: Ta
   const lang = langOf(locale);
   const t = TEXT[lang];
   const { services, where } = named(lang, inUse);
-  const body = t.body.replace('{node}', escapeHtml(nodeName)).replace('{services}', services);
+  const body = t.body.replace('{node}', () => escapeHtml(nodeName)).replace('{services}', services);
   return `<p><strong>${t.title}</strong> ${body}${inUse.clarity ? ` ${t.clarity}` : ''} ${t.end.replace('{where}', where)}</p>`;
 }
 

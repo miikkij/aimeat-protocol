@@ -29,17 +29,20 @@
  *   clearErasedGroupMembersOnce() · removeReusedMember()
  * @usage await clearErasedGroupMembersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — It may run while the node serves: a contact is deleted only as it was read, and a
+ *     name found free is asked again each time (security review portion 77).
  *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { ConversationRecord, Storage } from '../../storage/interface.js';
+import type { ContactConsentRecord, ConversationRecord, Storage } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX } from '../../storage/erased-party.js';
 import { localAccountOf, validateOwnerName } from '../../utils/gaii.js';
 import { withoutMembers } from '../../utils/conversation-members.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
@@ -78,6 +81,21 @@ async function wroteBefore(storage: Storage, thread: ConversationRecord, account
 }
 
 /**
+ * Delete one listed acceptance when it is older than the account that has the name, and only as it was read:
+ * one written meanwhile is read again and judged again. Throws when it changed at every try.
+ */
+async function clearIfOlder(storage: Storage, listed: ContactConsentRecord, registeredAt: () => Promise<number | null>): Promise<boolean> {
+  let contact: ContactConsentRecord | null = listed;
+  for (let tries = 0; tries < CAS_ATTEMPTS; tries++) {
+    const registered = await registeredAt();
+    if (contact?.state !== 'accepted' || (registered !== null && !(Date.parse(contact.updatedAt) < registered))) return false;
+    if (await storage.deleteContact(listed.ownerGhii, listed.contactId, contact)) return true;
+    contact = await storage.getContact(listed.ownerGhii, listed.contactId);
+  }
+  throw new Error('an accepted contact changed at every try; try again');
+}
+
+/**
  * Remove every acceptance given to an account of this node that does not exist, or last written before
  * the account that has the name now was registered: it was given to the earlier holder. A waiting
  * request and a block stay (storage/providers, eraseAcceptances).
@@ -90,10 +108,7 @@ async function clearOlderAcceptances(
     const contacts = await storage.listAcceptedContacts({ after, limit: PAGE });
     for (const c of contacts) {
       const name = accountIn(c.contactId, nodeId);
-      if (!name) continue;
-      const registered = await accountOf(name);
-      if (registered !== null && !(Date.parse(c.updatedAt) < registered)) continue;
-      if (await storage.deleteContact(c.ownerGhii, c.contactId)) removed++;
+      if (name && await clearIfOlder(storage, c, () => accountOf(name))) removed++;
     }
     if (contacts.length < PAGE) return removed;
     after = contacts[contacts.length - 1];
@@ -110,13 +125,16 @@ export async function clearErasedGroupMembersOnce(
   const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, ERASED_GROUP_MEMBERS_KEY);
   if (!claim) return null;
   try {
-    const registeredAt = new Map<string, number | null>();
+    const registeredAt = new Map<string, number>();
+    // Only a found account is remembered: a free name may be registered while this runs.
     const accountOf = async (name: string): Promise<number | null> => {
-      if (!registeredAt.has(name)) {
-        const owner = await storage.getOwner(name);
-        registeredAt.set(name, owner ? Date.parse(owner.createdAt ?? '') : null);
-      }
-      return registeredAt.get(name)!;
+      const known = registeredAt.get(name);
+      if (known !== undefined) return known;
+      const owner = await storage.getOwner(name);
+      if (!owner) return null;
+      const registered = Date.parse(owner.createdAt ?? '');
+      registeredAt.set(name, registered);
+      return registered;
     };
     const contacts = await clearOlderAcceptances(storage, config.nodeId, accountOf);
     let cleared = 0;

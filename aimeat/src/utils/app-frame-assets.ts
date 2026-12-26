@@ -18,6 +18,8 @@
  *   import { appFrameHostHtml } from '../utils/app-frame-assets.js';
  *   const html = appFrameHostHtml(); if (html) res.send(html);
  * @version-history
+ *   v1.3.1 — 2026-12-26 — insertFirst finds its tag in one pass (security review portion 77, F-10e2b93e44),
+ *     and never one written in a comment, a script or an attribute value.
  *   v1.3.0 — 2026-12-22 — withFrameShim takes `standalone`, for an app on the shared app host.
  *   v1.2.1 — 2026-11-22 — Comment only: appcat's viewer.js imports app-frame-core.js; the old
  *     catalogue's bundle is removed.
@@ -31,6 +33,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveAssetDir } from '../server-bootstrap/asset-dirs.js';
+import { findPageTag } from './html-inject.js';
 
 /** Each file once read. `undefined` means "not looked for yet"; `null` means "not there". */
 const cache = new Map<string, string | null>();
@@ -77,8 +80,14 @@ export function appFrameCoreScript(): string | null {
  * goes into every app the frame serves, and the header is for the people reading the file.
  */
 export function appFrameShimSource(): string | null {
-  const text = staticFile('app-frame-shim.js');
-  return text === null ? null : text.replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '');
+  return withoutFileHeader(staticFile('app-frame-shim.js'));
+}
+
+/** The file's text after its leading comment block and the blank lines around it; null stays null. */
+function withoutFileHeader(text: string | null): string | null {
+  const code = text?.trimStart() ?? '';
+  const end = code.startsWith('/*') ? code.indexOf('*/', 2) : -1;
+  return end === -1 ? text : code.slice(end + 2).trimStart();
 }
 
 /**
@@ -103,13 +112,20 @@ export function withFrameShim(body: Buffer | Uint8Array | string, opts: { standa
   return Buffer.from(insertFirst(raw, `<script ${FRAME_SUPPORT_MARK}>${flag}${source}</script>`), 'utf-8');
 }
 
-/** `tag` in front of everything the document wrote: after `<head>`, else `<html>`, else the doctype, else at the start. */
+/**
+ * `tag` in front of everything the document wrote: after `<head>`, else `<html>`, else the doctype, else at the start.
+ * The page's own tags are found in one pass (findPageTag): a pattern read to the end of the page from
+ * every `<head` of a page that closes none, on the serve of a page a person wrote.
+ */
 function insertFirst(raw: string, tag: string): string {
-  const at = [/<head\b[^>]*>/i, /<html\b[^>]*>/i, /^\s*<!doctype[^>]*>/i]
-    .map(re => re.exec(raw))
-    .find((m): m is RegExpExecArray => m !== null);
-  const cut = at ? at.index + at[0].length : 0;
+  const cut = (findPageTag(raw, 'head') ?? findPageTag(raw, 'html'))?.end ?? doctypeEnd(raw);
   return raw.slice(0, cut) + tag + raw.slice(cut);
+}
+
+/** One past the doctype's `>` when the document opens with one, else 0. */
+function doctypeEnd(raw: string): number {
+  const open = /^\s*<!doctype/i.exec(raw);
+  return open ? raw.indexOf('>', open[0].length) + 1 : 0;
 }
 
 /** The page frame's holder: the document the viewer frames, which frames the page (src/static/page-frame-holder.html). */
@@ -119,14 +135,12 @@ export function pageFrameHolderHtml(): string | null {
 
 /** The holder's script, served at /p/_/holder.js, without its leading comment block. */
 export function pageFrameHolderScript(): string | null {
-  const text = staticFile('page-frame-holder.js');
-  return text === null ? null : text.replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '');
+  return withoutFileHeader(staticFile('page-frame-holder.js'));
 }
 
 /** The script put in front of an HTML page in the page frame, without its leading comment block. */
 export function pageFrameShimSource(): string | null {
-  const text = staticFile('page-frame-shim.js');
-  return text === null ? null : text.replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '');
+  return withoutFileHeader(staticFile('page-frame-shim.js'));
 }
 
 /**

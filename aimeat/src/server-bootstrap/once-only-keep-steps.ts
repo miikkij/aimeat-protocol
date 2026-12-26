@@ -18,6 +18,10 @@
  *   hold their words. Until 2026-10-21 the scope chain ran in the background, and on the first start
  *   a kept app could meet the refusal its keep step exists to prevent. A step that throws is logged
  *   and the node starts anyway; the step writes no record, so the next start tries it again.
+ *
+ *   CLOSING STEPS. A step that takes away a read or a right somebody should not have goes through
+ *   closing.run (closing-step.ts): when it is not done, it is tried again while the node serves and the
+ *   operator sees it on the Security page.
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
@@ -27,6 +31,8 @@
  *     private take its level (services/skill/versions-close-once.ts; security review portion 62).
  *   2026-12-25 -- keepExtensionCallersOnce, last in the scope chain: the callers of an extension that reads
  *     files or publishes data packages keep doing it (services/extension/caller-scope-keep.ts).
+ *   2026-12-26 -- the eleven steps that close something run through closing-step.ts (security review portion 77,
+ *     F-5b6f8e418d). Their order is unchanged.
  *   2026-12-25 -- moveLocksToAccountsOnce, after moveCsmLockHoldersOnce: a schema lock an ordinary account
  *     set governs that account's own records (services/schema-lock/move-to-accounts.ts).
  *   2026-12-25 -- clearAppsOfErasedAccountsOnce, in the background once the node listens: what removed
@@ -204,8 +210,8 @@ import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.j
 import { keepExtensionFilesWriteOnce } from '../services/extension/files-write-keep.js';
 import { keepAppToolInvokeOnce } from '../services/app/tool-invoke-keep.js';
 import { placeKnowledgeLinkOwnersOnce } from '../services/knowledge/link-owner-keep.js';
-import { moveManifestEntryValuesOnce } from '../services/knowledge/manifest-entry-values.js';
-import { narrowRestrictedAudiencesOnce } from '../services/knowledge/restrict-audience-keep.js';
+import { MANIFEST_ENTRY_VALUES_STEP_KEY, moveManifestEntryValuesOnce } from '../services/knowledge/manifest-entry-values.js';
+import { RESTRICT_AUDIENCE_STEP_KEY, narrowRestrictedAudiencesOnce } from '../services/knowledge/restrict-audience-keep.js';
 import { stampOrganismConsentsOnce } from '../services/consent/organism-member-stamp.js';
 import { recordDatapackageAudiencesOnce } from '../services/datapackage/audience-record.js';
 import { recordPointerStateOnce } from '../services/datapackage/sale-terms-record.js';
@@ -214,23 +220,23 @@ import { markExistingPortfolioPagesOnce } from '../services/portfolio/read-hold-
 import { moveEcosystemSubscriptionsByOwnerOnce } from '../services/ecosystem/subscriptions-by-owner.js';
 import { keepTaskContentForAppGrantsOnce } from '../services/account/event-task-keep.js';
 import { disableMalformedExtensionRefsOnce } from '../services/capabilities/extension-ref.js';import { classifySubdomainSiteOriginsOnce, addSubdomainIncidentEntriesOnce, keepOperatorOwnAddressesOnce } from '../services/subdomain/site-origin-keep.js';
-import { reindexShareSearchTextOnce } from '../services/share/search-reindex.js';
-import { reindexCredentialSearchTextOnce } from '../services/credential-search-reindex.js';
+import { SHARE_SEARCH_REINDEX_KEY, reindexShareSearchTextOnce } from '../services/share/search-reindex.js';
+import { CREDENTIAL_SEARCH_REINDEX_KEY, reindexCredentialSearchTextOnce } from '../services/credential-search-reindex.js';
 import { rekeyIdentityHashesOnce } from '../services/account/identity-proof.js';
 import { reportAnonymousPrincipalRecordsOnce } from '../services/anonymous-principal-records.js';
 import { reportStrayAgentFacesOnce } from '../services/app/stray-agent-faces.js';
 import { assignAppIdsOnce } from '../services/app-space/id-migration.js';
 import { reportErasureLeftoverSchedulesOnce } from '../services/erasure-leftover-schedules.js';
 import { reportLostWorkspacesOnce } from '../services/workspace/operations/lost-workspaces.js';
-import { moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
+import { ERASED_LOCK_HOLDERS_KEY, moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
 import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
 import { moveLocksToAccountsOnce } from '../services/schema-lock/move-to-accounts.js';
-import { clearErasedGroupMembersOnce } from '../services/conversation/erased-members.js';
+import { ERASED_GROUP_MEMBERS_KEY, clearErasedGroupMembersOnce } from '../services/conversation/erased-members.js';
 import { moveAppPartiesToTablesOnce } from '../services/app-parties/move-to-tables.js';
 import { moveRunsToTable } from '../services/workflow/run-table-move.js';
 import { settleUnknownCapabilityVisibilityOnce } from '../services/capabilities/visibility-words.js';
 import { markPlatformFeeWritersOnce } from '../commerce/platform-fee-writers.js';
-import { settleCommerceOfOlderErasuresOnce } from '../commerce/commerce-erasure.js';
+import { OLDER_ERASURES_KEY, settleCommerceOfOlderErasuresOnce } from '../commerce/commerce-erasure.js';
 import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant-grant-ask.js';
 import { givePlaceDefaultToEveryAgent } from '../services/place-agent-scopes.js';
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
@@ -243,19 +249,21 @@ import { retagPackageSkillsOnce } from '../services/packages/install/package-ski
 import { keepBoardReadersOnce } from '../services/boards/read-scope.js';
 import { clearAppsOfErasedAccountsOnce } from '../services/ecosystem/erased-account-apps-once.js';
 import { queueAfterListen } from './after-listen.js';
+import { closingSteps } from './closing-step.js';
 import { freezeInterfaceVersionsOnce } from '../services/app/frozen-interfaces.js';
-import { clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
+import { V2_ORPHAN_ROWS_KEY, clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
 import { moveAllowancesOnce } from '../services/ai/allowance.js';
 import { movePublishRequestsOnce } from '../services/publish-requests/records.js';
 import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
-import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
+import { REMOVED_AGENT_GRANTS_KEY, clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 import { dropTemplatePolicyOnce } from '../services/workspace/operations/template-policy-drop.js';
-import { closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
-import { closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
+import { CLOSED_APP_MAPS_KEY, closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
+import { CLOSED_SKILL_VERSIONS_KEY, closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
+  const closing = closingSteps(storage, config);
   // An app's extension schedule made before the kind asked ext:invoke keeps firing (services/schedule/extension-keep.ts).
   // Awaited, so the list exists before scheduler.start() (background-jobs.ts, after this function); a failure logs and boots on.
   await keepAppExtensionSchedulesOnce(storage, config)
@@ -305,12 +313,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // The inline entry values an import before 2026-11-28 left on a stored knowledge manifest's lines go
   // into the entry records and off the lines (services/knowledge/manifest-entry-values.ts). Awaited, so
   // no read of a manifest meets a private entry's content first.
-  await moveManifestEntryValuesOnce(storage, config)
-    .catch(err => logger.error('Failed to move the inline entry values off the stored knowledge manifests; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: MANIFEST_ENTRY_VALUES_STEP_KEY, what: 'move the inline entry values off the stored knowledge manifests', run: () => moveManifestEntryValuesOnce(storage, config) });
   // A package an operator restricted before 2026-12-13 gets the audience a restrict gives now, its
   // owner (services/knowledge/restrict-audience-keep.ts). Awaited, so no member reads it first.
-  await narrowRestrictedAudiencesOnce(storage, config)
-    .catch(err => logger.error('Failed to narrow the audience of the packages restricted before 2026-12-13; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: RESTRICT_AUDIENCE_STEP_KEY, what: 'narrow the audience of the packages restricted before 2026-12-13', run: () => narrowRestrictedAudiencesOnce(storage, config) });
   // Every consent to an organism given before 2026-12-13 records whether its giver gave it as a member,
   // so it ends with that membership (services/consent/organism-member-stamp.ts). Awaited, so no read
   // meets an unstamped consent of a member.
@@ -411,11 +417,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // The workspace share records stored before the search text left out the password hash are stored
   // again, so the index holds no word of it (services/share/search-reindex.ts). Awaited, so no search
   // meets the old index first.
-  await reindexShareSearchTextOnce(storage, config)
-    .catch(err => logger.error('Failed to rebuild the search text of the workspace share records; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: SHARE_SEARCH_REINDEX_KEY, what: 'rebuild the search text of the workspace share records', run: () => reindexShareSearchTextOnce(storage, config) });
   // The same for the credential records, whose whole value was in the search text (services/credential-search-reindex.ts).
-  await reindexCredentialSearchTextOnce(storage, config)
-    .catch(err => logger.error('Failed to rebuild the search text of the credential records; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: CREDENTIAL_SEARCH_REINDEX_KEY, what: 'rebuild the search text of the credential records', run: () => reindexCredentialSearchTextOnce(storage, config) });
   // The hash of a person's identity code or credential was a plain sha256; a national identity code is
   // guessed from one in seconds, so each is stored keyed now (services/account/identity-proof.ts).
   await rekeyIdentityHashesOnce(storage, config)
@@ -454,18 +458,15 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // The Agent v2 tasks, turns and push targets of agents and ecosystem apps deleted before 2026-12-13
   // are cleared, only where no record of the principal exists (services/agent/v2-orphan-rows.ts).
   // Awaited, so no principal created under an old name meets the old rows first.
-  await clearRemovedPrincipalsV2Once(storage, config)
-    .catch(err => logger.error('Failed to clear the Agent v2 rows of deleted agents; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: V2_ORPHAN_ROWS_KEY, what: 'clear the Agent v2 rows of deleted agents', run: () => clearRemovedPrincipalsV2Once(storage, config) });
   // The schema locks of accounts erased before 2026-11-08 take one erasure pseudonym per name; a lock
   // older than the account that holds its name now is named on the Security page, nothing changed
   // (services/csm/erased-lock-holders.ts). Awaited, so no request meets a later holder of the name as a lock's holder.
-  await moveErasedLockHoldersOnce(storage, config)
-    .catch(err => logger.error('Failed to move the schema locks of older account erasures; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: ERASED_LOCK_HOLDERS_KEY, what: 'move the schema locks of older account erasures', run: () => moveErasedLockHoldersOnce(storage, config) });
   // The group threads that name an account erased before 2026-12-22 lose the name, and a member whose
   // name was somebody else's when the thread was written in is named on the Security page
   // (services/conversation/erased-members.ts). Awaited, so no request meets a later holder of the name as a member.
-  await clearErasedGroupMembersOnce(storage, config)
-    .catch(err => logger.error('Failed to clear erased accounts from the group threads; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: ERASED_GROUP_MEMBERS_KEY, what: 'clear erased accounts from the group threads', run: () => clearErasedGroupMembersOnce(storage, config) });
   // The schema locks under csm. that an account other than the CSM's registering account holds since
   // before 2026-11-08 go to that account, or to an erasure pseudonym; no lock's content changes
   // (services/csm/csm-lock-holders.ts). After the step above, whose pseudonyms it leaves as they are.
@@ -500,8 +501,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // The revenue splits and share bookings that account erasures from before 2026-12-23 left under a freed
   // name: settled on the node's list of erasures and the registration times (commerce/commerce-erasure.ts).
   // Awaited, so no sale divides a later holder's revenue by an earlier holder's split.
-  await settleCommerceOfOlderErasuresOnce(storage, config)
-    .catch(err => logger.error('Failed to settle the revenue splits of older account erasures; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: OLDER_ERASURES_KEY, what: 'settle the revenue splits of older account erasures', run: () => settleCommerceOfOlderErasuresOnce(storage, config) });
   // The accountant grants from before grant times were kept, whose holder the estimate cannot place,
   // are asked of the client with one press; each works as before until answered
   // (services/finance/accountant-grant-ask.ts).
@@ -568,8 +568,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // After the erased members of the group threads, because a removed agent's place in a group goes to its
   // owner, and after the publish requests, whose waiting questions it closes; awaited, so no agent created under an
   // old name meets the old entries first.
-  await clearRemovedAgentGrantsOnce(storage, config)
-    .catch(err => logger.error('Failed to clear what removed agents had been given by name; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: REMOVED_AGENT_GRANTS_KEY, what: 'clear what removed agents had been given by name', run: () => clearRemovedAgentGrantsOnce(storage, config) });
   // A held schedule instruction whose schedule is gone is removed: a delete or an erasure before
   // 2026-12-23 left it under the node's own namespace (services/schedule/forget.ts). Every start; a node
   // where no instruction ever waited reads one key prefix and finds nothing.
@@ -595,10 +594,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .catch(err => logger.error('Failed to clear the AI rules of the project template; the next boot tries again', { error: String(err) }));
   // The data map of an app that is not open to anyone was stored as a public record before 2026-12-24
   // (services/data-map/close-maps-once.ts). Awaited, so no memory read meets such a record first.
-  await closeMapsOfClosedAppsOnce(storage, config)
-    .catch(err => logger.error('Failed to make the data maps of closed apps private; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: CLOSED_APP_MAPS_KEY, what: 'make the data maps of closed apps private', run: () => closeMapsOfClosedAppsOnce(storage, config) });
   // A skill that was made private before 2026-12-26 left the copies of its older versions open
   // (services/skill/versions-close-once.ts). Awaited, so no memory read meets such a copy first.
-  await closeVersionsOfNarrowedSkillsOnce(storage, config)
-    .catch(err => logger.error('Failed to close the older versions of skills that were made private; the next boot tries again', { error: String(err) }));
+  await closing.run({ key: CLOSED_SKILL_VERSIONS_KEY, what: 'close the older versions of skills that were made private', run: () => closeVersionsOfNarrowedSkillsOnce(storage, config) });
+  await closing.settle();
 }

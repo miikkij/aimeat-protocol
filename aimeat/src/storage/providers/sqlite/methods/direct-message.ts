@@ -8,6 +8,7 @@
  * @structure directMessageMethods
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 — eraseNamedPlaces takes the erasure's pseudonym, for the names in other people's records
  *     (security review portion 59, C3).
  *   2026-12-25 — The retry lists take `round`; changeMessageAttachments (security review portion 59).
@@ -247,7 +248,7 @@ export const directMessageMethods = {
     return directMessageRepo.listContacts(this.db, ownerGhii, opts);
   },
 
-  async deleteContact(this: SqliteStorage, ownerGhii: string, contactId: string): Promise<boolean> {
-    return directMessageRepo.deleteContact(this.db, ownerGhii, contactId);
+  async deleteContact(this: SqliteStorage, ownerGhii: string, contactId: string, asRead?: Pick<ContactConsentRecord, 'state' | 'updatedAt'>): Promise<boolean> {
+    return directMessageRepo.deleteContact(this.db, ownerGhii, contactId, asRead);
   },
 };

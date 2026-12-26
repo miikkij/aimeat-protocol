@@ -16,6 +16,7 @@
  * @usage
  *   import { enrichSteps, buildStepGuide, buildOnboardingSummary } from './guide.js';
  * @version-history
+ *   v1.3.1 -- 2026-12-26 -- A `$` in a filled-in value is written as it is (security review portion 77).
  *   v1.3.0 -- 2026-12-15 -- enrichSteps(): `description` carries the resolved words in place of the
  *                            stored i18n key, on GET /v1/agents/:name/onboarding and on
  *                            aimeat_onboarding_status alike (ninth walk, 15.12).
@@ -61,7 +62,7 @@ export interface OnboardingSummary {
 function substituteVars<T>(value: T, vars: Record<string, string>): T {
   if (typeof value === 'string') {
     let out: string = value;
-    for (const [key, replacement] of Object.entries(vars)) out = out.replaceAll(`{${key}}`, replacement);
+    for (const [key, replacement] of Object.entries(vars)) out = out.replaceAll(`{${key}}`, () => replacement);
     return out as unknown as T;
   }
   if (Array.isArray(value)) return value.map(v => substituteVars(v, vars)) as unknown as T;

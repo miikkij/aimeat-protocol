@@ -8,6 +8,7 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-26 -- deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 -- The two retry lists moved to repos/direct-message-retry.ts. markMessageRead leaves the
  *     delivery state of the sender's own copy; listConversationsInvitingMailbox matches the exact name in
  *     the query and pages by id (security review portion 59, F-a8093bfd30 and F-735a81df22).
@@ -789,9 +790,9 @@ export function listAcceptedContacts(
   return rows.map(deserializeContact);
 }
 
-export function deleteContact(db: Database.Database, ownerGhii: string, contactId: string): boolean {
-  const result = db.prepare('DELETE FROM contact_consents WHERE ownerGhii = ? AND contactId = ?').run(ownerGhii, contactId);
-  return result.changes > 0;
+export function deleteContact(db: Database.Database, ownerGhii: string, contactId: string, asRead?: Pick<ContactConsentRecord, 'state' | 'updatedAt'>): boolean {
+  return db.prepare(`DELETE FROM contact_consents WHERE ownerGhii = ? AND contactId = ?${asRead ? ' AND state = ? AND updatedAt = ?' : ''}`)
+    .run(ownerGhii, contactId, ...(asRead ? [asRead.state, asRead.updatedAt] : [])).changes > 0;
 }
 
 export function listContacts(

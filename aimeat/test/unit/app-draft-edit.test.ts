@@ -11,6 +11,7 @@
  *   refusing.
  * @usage cd aimeat && pnpm vitest run test/unit/app-draft-edit.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A new text with dollar signs is stored as it was sent.
  *   v1.0.0 — 2026-08-16 — initial: write modes, lost-update guard, size ceiling, replace uniqueness,
  *     UTF-8 integrity, read bounds, seed from published (incl. a different filename).
  */
@@ -182,6 +183,19 @@ describe('replaceInAppDraft', () => {
     assert(await draftText(storage) === '<title>New</title>\n<h1>Keep</h1>', 'only the target changed');
 
     storage.close?.();
+  });
+
+  it('stores a new text with dollar signs as it was sent', async () => {
+    const code = "s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + $1 + $$ + $` + $' + '$<name>'";
+    for (const replaceAll of [undefined, true]) {
+      const storage = await withDraft('before HERE after');
+      const out = must(await replaceInAppDraft(storage, config, {
+        ...scope(), filename: APP, oldString: 'HERE', newString: code, replaceAll,
+      }), 'replace');
+      expect(out.replacements).toBe(1);
+      expect(await draftText(storage)).toBe(`before ${code} after`);
+      storage.close?.();
+    }
   });
 
   it('refuses when the text is not there, and says so', async () => {

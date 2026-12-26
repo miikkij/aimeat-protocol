@@ -40,6 +40,8 @@
  *   moveErasedLockHoldersOnce() · pseudonymiseLockEntry()
  * @usage await moveErasedLockHoldersOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The holder changes in one statement (storage setSchemaHolder), so a lock removed
+ *     meanwhile is not stored again (security review portion 77).
  *   2026-12-26 — The step does not finish when its incident could not be written (security review portion 59).
  *   v1.1.0 — 2026-11-08 — An ecosystem app's `eco:<app>#name@<node>` names its account, so an erased
  *     account's app locks move too, as the round-14 erasure moves them (developer, 2026-11-08).
@@ -100,14 +102,6 @@ function entryOf(l: SchemaRecord, account: string, registered: string, pseudonym
   };
 }
 
-/** Write `pseudonym` as the holder of one lock, only while it still names `holder`. Answers whether it did. */
-async function renameLock(storage: Storage, l: Pick<SchemaRecord, 'keyPattern' | 'applyTo'>, holder: string, pseudonym: string): Promise<boolean> {
-  const now = await storage.getSchema(l.keyPattern, l.applyTo);
-  if (!now || now.lockedBy !== holder) return false;
-  await storage.setSchema({ ...now, lockedBy: pseudonym, updatedAt: new Date().toISOString() });
-  return true;
-}
-
 /**
  * Move the locks of erased accounts to one pseudonym per name, and name the locks that may be a
  * previous holder's in one Security page incident. Throws when a write fails, and then leaves no
@@ -137,7 +131,7 @@ export async function moveErasedLockHoldersOnce(
     let moved = 0;
     for (const locks of gone.values()) {
       const pseudonym = erasedPartyPseudonym();
-      for (const l of locks) if (await renameLock(storage, l, l.lockedBy, pseudonym)) moved++;
+      for (const l of locks) if (await storage.setSchemaHolder(l, l.lockedBy, pseudonym)) moved++;
     }
 
     // One pseudonym per name among the asked locks too, so the locks of one previous holder read as one party.
@@ -184,9 +178,7 @@ export async function pseudonymiseLockEntry(storage: Storage, _config: AimeatCon
   const applyTo = p.applyTo === 'exact' ? 'exact' : 'prefix';
   const holder = String(p.holder ?? '');
   const pseudonym = String(p.pseudonym ?? '') || erasedPartyPseudonym();
+  if (await storage.setSchemaHolder({ keyPattern: pattern, applyTo }, holder, pseudonym)) return `the lock on ${pattern} now names ${pseudonym}, and no account holds it`;
   const now = await storage.getSchema(pattern, applyTo);
-  if (!now) return 'the lock was gone already';
-  if (now.lockedBy !== holder) return `the lock has another holder since (${now.lockedBy}), so nothing changed`;
-  await storage.setSchema({ ...now, lockedBy: pseudonym, updatedAt: new Date().toISOString() });
-  return `the lock on ${pattern} now names ${pseudonym}, and no account holds it`;
+  return now ? `the lock has another holder since (${now.lockedBy}), so nothing changed` : 'the lock was gone already';
 }

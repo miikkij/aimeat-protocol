@@ -22,6 +22,7 @@
  *   const spaPath = resolvePublicFile('spa.html');
  *   if (spaPath) serveSpa(res, spaPath, config, '/v1/glossary');
  * @version-history
+ *   v1.20.1 — 2026-12-26 — A `$` in the operator's site links or themes is written as it is (security review portion 77).
  *   v1.20.0 — 2026-12-22 — On the shared app host the shell answers with a redirect to the same page on the node.
  *   v1.19.0 — 2026-12-02 — The shell's stylesheet links are joined, run by run, into one file each
  *     (utils/stylesheet-bundle.ts): a first visit made 273 stylesheet requests. The modules the shell
@@ -259,7 +260,9 @@ export function serveSpa(
     `Promise.all([import("/lib/live-updates.js"),import("/js/services/auth.js")])` +
     `.then(function(m){m[0].watchBuild(function(){var s=m[1].getSession();return s&&s.jwt;});})` +
     `.catch(function(){});},{once:true});})();`;
-  html = html.replace('</head>', `<script${nonceAttr}>${bootScript}</script>\n</head>`);
+  // A function here and for the themes: they carry the operator's text, and a `$` in a replacement
+  // string is a pattern.
+  html = html.replace('</head>', () => `<script${nonceAttr}>${bootScript}</script>\n</head>`);
 
   // A node whose footer hides the developer links (site.dev_links; 'auto' hides them on a customer's
   // node, site.purchase_plan) keeps the agent-facing links in the markup for a reader without
@@ -272,7 +275,7 @@ export function serveSpa(
   // chooses, before the first paint: the shell's look script reads window.__AIMEAT_THEMES. The
   // snapshot is ThemeService's, refreshed on every theme write and every config change.
   const themesJson = JSON.stringify(themeSnapshot()).replace(/</g, '\\u003c');
-  html = html.replace('<!-- __AIMEAT_THEMES__ -->', `<script${nonceAttr}>window.__AIMEAT_THEMES=${themesJson};</script>`);
+  html = html.replace('<!-- __AIMEAT_THEMES__ -->', () => `<script${nonceAttr}>window.__AIMEAT_THEMES=${themesJson};</script>`);
   // The faces the operator added (the font manager), right after the base faces' sheet: the address
   // carries its own hash, so a face added or removed reaches the next page load. None, no link.
   const fontsHref = fontsSheetHref();

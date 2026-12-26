@@ -15,6 +15,7 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  *   v1.1.0 — 2026-08-12 — Spanish (es) defaults added for both templates.
  *   v1.1.1 — 2026-12-23 — The approved wording of the waiting messages.
+ *   v1.1.2 — 2026-12-26 — A `$` in a filled-in value is written as it is (security review portion 77).
  */
 
 import type { Storage } from '../../storage/interface.js';
@@ -116,7 +117,7 @@ export function substitutePlaceholders(text: string, vars: Record<string, string
   let result = text;
   for (const [key, value] of Object.entries(vars)) {
     const placeholder = key.startsWith('{') ? key : `{${key}}`;
-    result = result.replaceAll(placeholder, String(value));
+    result = result.replaceAll(placeholder, () => String(value));
   }
   return result;
 }

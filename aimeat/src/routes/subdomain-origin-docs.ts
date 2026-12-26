@@ -24,6 +24,8 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   2026-12-26 — appOriginFor takes a name and a port number from the Host header and nothing else
+ *     (security review portion 77, F-613ea08f37).
  *   2026-12-25 — The app's face names the reader's address, whose share of the extension run slots its run takes.
  *   2026-12-23 — /privacy tells about the owner's analytics tag the app carries (appAnalyticsNoticeFor).
  *   2026-12-22 — A legal page clears a former holder's browser storage, as the app's page does
@@ -94,13 +96,19 @@ export interface AppOriginDocDeps {
   isRestricted: (app: AppRecord) => boolean;
 }
 
+/** The name and the port at the start of a Host header; the port only when it ends the header. */
+const HOST_AND_PORT = /^(?:\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::\d{1,5}$)?/i;
+
 /**
  * The app's own origin, e.g. `https://nuotta.apps.aimeat.io`. Built from the request host so a
  * node on a different domain, or a dev box on http, describes itself correctly. Falls back to the
  * apex when there is no host to read.
+ *
+ * The address goes into pages and documents another person may read, so only a name (or an IPv6
+ * literal) and a port number are taken from the header, and anything written after them is left out.
  */
 export function appOriginFor(req: Request, config: AimeatConfig): string {
-  const host = req.get('host');
+  const host = HOST_AND_PORT.exec(req.get('host') ?? '')?.[0];
   if (!host) return config.baseUrl.replace(/\/$/, '');
   const proto = config.baseUrl.startsWith('https') ? 'https' : (req.protocol || 'http');
   return `${proto}://${host}`;

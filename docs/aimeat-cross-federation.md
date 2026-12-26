@@ -45,8 +45,9 @@ What a peer may tell this node, and what it is told:
   peer. A node on an older version gets the first page.
 - **The end.** Removing a peer deletes its catalogue entries and cached answers.
 - **Switched off.** With `AIMEAT_CROSS_FEDERATION_ENABLED=false` new peerings, pushes and memory reads
-  are refused with 403 `CROSS_FEDERATION_OFF`, no round runs, and no entry of a peer is listed. The
-  operator still sees, suspends and removes peers. The setting takes effect at once.
+  are refused with 403 `CROSS_FEDERATION_OFF`, no cross-federation round runs, and no entry of a peer is
+  listed. The operator still sees, suspends and removes peers. The setting takes effect at once. The
+  networks a node belongs to are a separate feature, and their round runs with the switch off too.
 
 ## Configuration
 

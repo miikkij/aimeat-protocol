@@ -33,15 +33,19 @@
  *   settleCommerceOfOlderErasuresOnce()
  * @usage const c = await eraseCommerceNames(storage, ghii, pseudonym);   // before the person's memory goes
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The settling keeps the stored time of a split and a plans record, so one that names
+ *     two erased people loses both (security review portion 77).
+ *   v1.1.0 — 2026-12-26 — The settling may run while the node serves: a split or a plan that its seller
+ *     stores meanwhile is judged again on the fresh record (security review portion 77).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43, F-f6de789c9a, F-a96b89f7f4).
  */
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { MemoryRecord, Storage } from '../storage/interface.js';
 import { heldSince } from '../services/account/instance.js';
 import { readDoc } from '../services/compliance/docs.js';
 import { notify } from '../services/notify.js';
 import { claimOnceOnlyStep } from '../services/once-only-step.js';
-import { updateMemoryRecord, updateRecord, UNCHANGED } from '../services/record-cas.js';
+import { CAS_ATTEMPTS, casPause, updateMemoryRecord, updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../storage/erased-party.js';
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
@@ -94,32 +98,73 @@ function renamed(value: unknown, ghii: string, pseudonym: string, before: number
 }
 
 /**
+ * Delete a listed split while `goes` says so of it, and only on the version that was read: one its seller
+ * stored meanwhile is read again and asked again. Throws when it changed at every try.
+ */
+async function deleteSplitWhile(storage: Storage, listed: MemoryRecord, goes: (split: BeneficiarySplit) => Promise<boolean>): Promise<boolean> {
+  let rec: MemoryRecord | null = listed;
+  for (let tries = 0; tries < CAS_ATTEMPTS; tries++) {
+    if (!rec || !await goes(rec.value as BeneficiarySplit)) return false;
+    if (await storage.deleteMemoryIfVersion(NS_BENEFICIARY_SPLIT, listed.key, rec.version)) return true;
+    rec = await storage.getMemory(NS_BENEFICIARY_SPLIT, listed.key);
+  }
+  throw new Error('a revenue split changed at every try; try again');
+}
+
+/**
+ * Take the person out of an extension's subscription plans that were stored before `before`, on the version
+ * that was read. Answers the titles of the plans they left. Throws when the record changed at every try.
+ */
+async function leavePlans(storage: Storage, ownerGaii: string, ghii: string, before: number): Promise<string[]> {
+  for (let tries = 0; tries < CAS_ATTEMPTS; tries++) {
+    if (tries) await casPause(tries - 1);
+    const rec = await storage.getMemory(ownerGaii, PLANS_KEY);
+    const value = rec?.value as { plans?: unknown } | null | undefined;
+    if (!rec || !(Date.parse(rec.updatedAt) < before) || !Array.isArray(value?.plans)) return [];
+    const titles: string[] = [];
+    const plans = (value.plans as Array<Partial<SubscriptionPlan> | null>).map((p) => {
+      if (!Array.isArray(p?.beneficiaries) || !p.beneficiaries.some(b => b?.ghii === ghii)) return p;
+      titles.push(String(p.title || p.id || ownerGaii.slice('ext:'.length)).slice(0, 200));
+      return { ...p, beneficiaries: p.beneficiaries.filter(b => b?.ghii !== ghii) };
+    });
+    if (!titles.length) return [];
+    const updatedAt = before === Infinity ? new Date().toISOString() : rec.updatedAt;
+    if (await storage.setMemoryIfVersion({ ...rec, value: { ...value, plans }, version: rec.version + 1, updatedAt }, rec.version)) return titles;
+  }
+  throw new Error('the subscription plans of an extension changed at every try; try again');
+}
+
+/**
  * Take the person out of the commerce records other accounts keep, delete their own splits and move the
  * shares booked to them. Run it before the person's own memory is deleted. `before` (ms) limits it to what
  * was written earlier than that, for an erasure that ran before this existed; the person's own records went
- * with that erasure, so nothing is moved then.
+ * with that erasure, so nothing is moved then. A split and a plans record keep their stored time then: the
+ * time says when the seller decided on them, and the next older erasure is judged by it.
  */
 export async function eraseCommerceNames(
   storage: Storage, ghii: string, pseudonym: string, before = Infinity,
 ): Promise<{ splits: number; left: SplitLeft[]; records: number }> {
   const out = { splits: 0, left: [] as SplitLeft[], records: 0 };
+  const settling = before !== Infinity;
 
   for (const row of await storage.listAllMemoryByKeyShape(SPLIT_PREFIX, '', { valueContains: ghii })) {
     if (row.ownerGaii !== NS_BENEFICIARY_SPLIT) continue;
     const split = row.value as BeneficiarySplit;
     // A split that was written again after an older erasure is the present holder's own decision.
-    if (!(Date.parse(split?.updatedAt ?? row.updatedAt) < before)) continue;
+    const older = (s: BeneficiarySplit | null) => Date.parse(s?.updatedAt ?? row.updatedAt) < before;
+    if (!older(split)) continue;
     if (split.providerGhii === ghii) {
-      if (await storage.deleteMemory(NS_BENEFICIARY_SPLIT, row.key)) out.splits++;
+      if (await deleteSplitWhile(storage, row, async s => older(s))) out.splits++;
       continue;
     }
     let left = false;
     await updateRecord<BeneficiarySplit | null>(storage, NS_BENEFICIARY_SPLIT, row.key, v => (v as BeneficiarySplit | null) ?? null, (cur) => {
-      left = !!cur && [...(cur.beneficiaries ?? []), ...(cur.roles ?? [])].some(r => r.ghii === ghii);
+      left = !!cur && older(cur) && [...(cur.beneficiaries ?? []), ...(cur.roles ?? [])].some(r => r.ghii === ghii);
       if (!cur || !left) return UNCHANGED;
       return {
         ...cur, beneficiaries: (cur.beneficiaries ?? []).filter(b => b.ghii !== ghii),
-        roles: (cur.roles ?? []).map(r => (r.ghii === ghii ? { ...r, ghii: null } : r)), updatedAt: new Date().toISOString(),
+        roles: (cur.roles ?? []).map(r => (r.ghii === ghii ? { ...r, ghii: null } : r)),
+        updatedAt: settling ? cur.updatedAt ?? row.updatedAt : new Date().toISOString(),
       };
     }, { tag: 'beneficiary-split' });
     if (left) out.left.push({ provider: split.providerGhii, capability: split.capabilityLabel ?? `${split.ext}/${split.action}` });
@@ -131,18 +176,7 @@ export async function eraseCommerceNames(
     const seller = (await storage.getExtension(ext))?.installedBy ?? null;
     // The person's own extension goes with the account.
     if (isSameAccount(seller, ghii)) continue;
-    let titles: string[] = [];
-    await updateMemoryRecord(storage, row.ownerGaii, PLANS_KEY, (rec) => {
-      titles = [];
-      const value = rec?.value as { plans?: unknown } | null | undefined;
-      if (!Array.isArray(value?.plans)) return UNCHANGED;
-      const plans = (value.plans as Array<Partial<SubscriptionPlan> | null>).map((p) => {
-        if (!Array.isArray(p?.beneficiaries) || !p.beneficiaries.some(b => b?.ghii === ghii)) return p;
-        titles.push(String(p.title || p.id || ext).slice(0, 200));
-        return { ...p, beneficiaries: p.beneficiaries.filter(b => b?.ghii !== ghii) };
-      });
-      return titles.length ? { value: { ...value, plans } } : UNCHANGED;
-    });
+    const titles = await leavePlans(storage, row.ownerGaii, ghii, before);
     if (seller) for (const title of titles) out.left.push({ provider: seller.includes('@') ? seller : `${seller}${ghii.slice(ghii.lastIndexOf('@'))}`, capability: title });
   }
 
@@ -207,9 +241,7 @@ export async function settleCommerceOfOlderErasuresOnce(
       typeof ghii !== 'string' || !ghii.endsWith(mine) || ghii.startsWith(ERASED_PARTY_PREFIX) || await heldSince(storage, ghii, at);
     for (const row of await storage.listAllMemoryByKeyShape(SPLIT_PREFIX, '')) {
       if (row.ownerGaii !== NS_BENEFICIARY_SPLIT) continue;
-      const split = row.value as BeneficiarySplit;
-      if (await seller(split.providerGhii, split.updatedAt ?? row.updatedAt)) continue;
-      if (await storage.deleteMemory(NS_BENEFICIARY_SPLIT, row.key)) out.splits++;
+      if (await deleteSplitWhile(storage, row, async split => !await seller(split.providerGhii, split.updatedAt ?? row.updatedAt))) out.splits++;
     }
     const pseudonyms = new Map<string, string>();
     for (const row of await storage.listAllMemoryByKeyShape(BENEFIT_PREFIX, '', { includeArchived: true })) {

@@ -41,6 +41,7 @@
  *   cd aimeat && pnpm check:identity-shortening          # the gate
  *   cd aimeat && pnpm check:identity-shortening --list   # every finding, allowed or not
  * @version-history
+ *   2026-12-26 — The entry of env-config/shared.ts is gone: utils/db-url-mask.ts masks a database address (security review portion 77).
  *   2026-12-26 — Seven ALLOWED entries gone: those files read a typed name through one shared helper now (security review portion 76).
  *   v1.0.0 — 2026-09-26 — Initial (secaudit 2026-09, F-1 as a class).
  *   v1.0.1 — 2026-10-25 — ALLOWED: component-address.ts takes a version pin off an extension name (secaudit2026oct22).
@@ -354,9 +355,6 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   },
   'src/services/component/versions.ts': {
     "raw.slice(0, at) ← raw.lastIndexOf('@')": 'A pinned component reference, `name@1.2.0`; not an identity.',
-  },
-  'src/utils/env-config/shared.ts': {
-    '/\\/\\/([^@]+)@/': 'Masks the credentials in a connection URL (//user:pass@host) for display; a URL, not an identity.',
   },
 
   // ── An email address, not an identity ──

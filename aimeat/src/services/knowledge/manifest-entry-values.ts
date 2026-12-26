@@ -40,6 +40,8 @@
  *   await moveManifestEntryValuesOnce(storage, config);              // once-only-keep-steps.ts
  *   await moveManifestEntryValues(storage, ownerGaii, manifestKey);   // after a restore from the bin
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A package deleted while the step runs gets no entry record (security review
+ *     portion 77).
  *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26 F4, the records stored before the fix).
  */
@@ -125,6 +127,7 @@ export async function moveManifestEntryValues(storage: Storage, ownerGaii: strin
 
     // The lines whose content now has a home in an entry record, by the line's own key.
     const placed = new Set<unknown>();
+    const created: MemoryRecord[] = [];
     for (const line of manifest.entries) {
         if (!isObject(line) || !('value' in line)) continue;
         const entryKey = entryKeyOf(packageId, line.key);
@@ -138,7 +141,7 @@ export async function moveManifestEntryValues(storage: Storage, ownerGaii: strin
                 ttlHours: null, version: 1, createdAt: now, updatedAt: now,
             });
             // Another writer created the record meanwhile: its content stands, as for an existing record.
-            if (written) out.created++;
+            if (written) created.push(written);
         } else if (isEmptyContent(entry.value) && !isEmptyContent(content)) {
             const filled = await updateMemoryRecord(storage, ownerGaii, entryKey,
                 r => (r && isEmptyContent(r.value) ? { value: content } : UNCHANGED));
@@ -148,7 +151,9 @@ export async function moveManifestEntryValues(storage: Storage, ownerGaii: strin
     }
     if (placed.size === 0) return out;
 
+    let packageGone = false;
     await updateMemoryRecord(storage, ownerGaii, manifestKey, r => {
+        packageGone = !r;
         if (!r || !isObject(r.value) || !Array.isArray(r.value.entries)) return UNCHANGED;
         let moved = 0;
         const entries = r.value.entries.map(e => {
@@ -161,6 +166,13 @@ export async function moveManifestEntryValues(storage: Storage, ownerGaii: strin
         out.moved = moved;
         return moved ? { value: { ...r.value, entries } } : UNCHANGED;
     });
+    // The package was deleted after its lines were read, so the delete did not see the records made here.
+    // Each one goes, unless somebody wrote it since.
+    if (packageGone) {
+        for (const r of created) await storage.deleteMemoryIfVersion(ownerGaii, r.key, r.version);
+    } else {
+        out.created = created.length;
+    }
     return out;
 }
 

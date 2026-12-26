@@ -30,7 +30,7 @@ There is no single on switch. A node's place in a federation comes from:
 | `AIMEAT_RL_FEDERATION` | the rate limit on introductions |
 | `AIMEAT_FEDERATION_CATALOGUE_MAX_PER_PEER`, `AIMEAT_FEDERATION_REPLICAS_MAX_PER_PEER` | how many catalogue entries and how many replicated records this node keeps of one peer |
 | `AIMEAT_FEDERATION_REPLICATES_PER_MINUTE`, `AIMEAT_FEDERATION_BROADCASTS_PER_HOUR` | how many replicated records and how many broadcasts one peer may send in that time |
-| `AIMEAT_CROSS_FEDERATION_ENABLED` and the `AIMEAT_GENESIS_*` settings | the genesis catalogue and memory exchange ([cross-federation](../aimeat-cross-federation.md)) |
+| `AIMEAT_CROSS_FEDERATION_ENABLED` and the `AIMEAT_GENESIS_*` settings | the genesis catalogue and memory exchange ([cross-federation](../aimeat-cross-federation.md)). The networks this node belongs to do not follow them: with the switch off, the node still fetches a network's rules and withdrawals every five minutes |
 
 Values and defaults: [configuration reference](../b-config.md) and `aimeat/.env.example`.
 

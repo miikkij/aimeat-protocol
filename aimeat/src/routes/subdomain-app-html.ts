@@ -9,6 +9,7 @@
  * @structure injectAppScript(data, src) · relaxAppCspMeta(data, apexOrigin) · cspEnsure (internal)
  * @usage import { relaxAppCspMeta } from './subdomain-app-html.js';
  * @version-history
+ *   2026-12-26 — A `$` in an author's policy is written as it is (security review portion 77, F-812141b198).
  *   2026-12-16 — relaxAppCspMeta finds the meta tags with replaceTags (utils/html-tag-scan.ts), one
  *     pass: `/<meta\b[^>]*>/gi` took 2.5 s on a 256 kB page of openers with no `>`, on every serve
  *     of the app (secaudit 2026-12, portion 23). Same output.
@@ -67,7 +68,8 @@ export function relaxAppCspMeta(data: Buffer | Uint8Array | string, apexOrigin: 
     cspEnsure(dirs, 'frame-src', apexOrigin);
     cspEnsure(dirs, 'connect-src', apexOrigin);
     const rebuilt = [...dirs.entries()].map(([n, v]) => (v.length ? `${n} ${v.join(' ')}` : n)).join('; ');
-    return tag.replace(cm[0], cm[0].replace(cm[2], rebuilt));
+    // Functions: the policy is the author's text, and a `$` in a replacement string is a pattern.
+    return tag.replace(cm[0], () => cm[0].replace(cm[2], () => rebuilt));
   });
   return Buffer.from(out, 'utf-8');
 }

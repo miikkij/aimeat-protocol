@@ -14,11 +14,14 @@
  *   `[^>]+` or `[^>]*?` from each `<meta`, so a page of many openers cost the square of its size per
  *   pattern (secaudit2026oct31w2 round 10, f-2026aug-dos-ratelimit-1).
  * @structure replaceTags(html, name, replace) · tagAttributes(html, name) · metaTagsNamed(html, name) · metaMatchAfterName(html, name, content) ·
- *   metaTags(html) · tagSpans(html, name) · metaContentOf(tags, attrs, key) · titleText(html)
+ *   metaTags(html) · tagSpans(html, name) · metaContentOf(tags, attrs, key) · titleText(html) ·
+ *   tagEndAfter(text, nameEnd) · scanPage(text, textElements, visit) — every tag, comment and text element of a page
  * @usage for (const attrs of tagAttributes(html, 'link')) { ... }
  *   const title = metaContentOf(metaTags(head), ['property', 'name'], 'og:title');
  *   const track = metaMatchAfterName(head, 'aimeat-track', /content\s*=\s*["'](classic|atelier)["']/i)?.[1];
  * @version-history
+ *   2026-12-26 — scanPage and tagEndAfter: a tag ends where a browser ends it, so a `<` or a `>` in an
+ *     attribute value is a character of that value (security review portion 77).
  *   2026-12-16 — tagAttributes reads `<meta>` tags too, and metaTagsNamed / metaMatchAfterName read a
  *     named declaration from them, for the publish-time and serve-time readers of a page's head that
  *     ran `<meta\b[^>]*name…[^>]*content…`; replaceTags rewrites tags in the same pass (secaudit
@@ -29,6 +32,8 @@
  *     its `<title>` (secaudit2026oct31w2 round 10, f-2026aug-dos-ratelimit-1).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
+
+import { asciiLower } from './html-blocks.js';
 
 /** The tags the pass reads by their first `>`. */
 export type ScannedTag = 'script' | 'link' | 'meta';
@@ -155,6 +160,107 @@ function readTagAttributes(html: string, i: number): { attrs: MetaAttributes; en
     }
   }
   return { attrs, end: n };
+}
+
+/**
+ * One past the `>` that ends a tag whose name ends at `nameEnd`: a `>` in a quoted value does not end
+ * it. When a quote never closes, the first `>`; -1 when there is none.
+ */
+export function tagEndAfter(text: string, nameEnd: number): number {
+  const { end } = readTagAttributes(text, nameEnd);
+  if (end < text.length) return end + 1;
+  const gt = text.indexOf('>', nameEnd);
+  return gt < 0 ? -1 : gt + 1;
+}
+
+/**
+ * One part of a page: a tag, `[start, end)` from its `<` to one past its `>` with its name in lower
+ * case, or the text inside a comment or a text element, which holds no tags.
+ */
+export type PagePart =
+  | { kind: 'tag'; name: string; closing: boolean; start: number; end: number }
+  | { kind: 'text'; start: number; end: number };
+
+const endsTagName = (c: string | undefined): boolean => c !== undefined && (isSpace(c) || c === '/' || c === '>');
+
+/** Where the comment that opens at `at` ends: the place of its closer, and the place after it. Null when it never closes. */
+function commentEnd(text: string, at: number): { stop: number; next: number } | null {
+  // `<!-->` and `<!--->` are whole comments.
+  for (const short of [at + 2, at + 3]) if (text.startsWith('-->', short)) return { stop: at + 4, next: short + 3 };
+  const closer = /--!?>/g;
+  closer.lastIndex = at + 4;
+  const m = closer.exec(text);
+  return m && { stop: m.index, next: closer.lastIndex };
+}
+
+/** Where the closing tag of the text element `name` starts, at or after `from`, or -1. */
+function textElementEnd(lower: string, name: string, from: number): number {
+  const close = `</${name}`;
+  let at = lower.indexOf(close, from);
+  while (at >= 0 && !endsTagName(lower[at + close.length])) at = lower.indexOf(close, at + close.length);
+  return at;
+}
+
+/**
+ * Every tag of a page, and every stretch of text that holds none, in document order and in one pass,
+ * as a browser splits the page. `textElements` are the elements whose content is text. `visit` answers
+ * true to stop.
+ *
+ * An attribute value may hold a `<` (`<meta content="Makes an <iframe>">`), so a tag is read to its
+ * own `>` over its quoted values. A comment or a text element that never closes runs to the end.
+ *
+ * A TAG THAT NEVER ENDS (a quote that never closes) is no tag: a browser drops it at the end of the
+ * page. The marks must still find the page's own `</body>`, so from there on the page is read `<` by
+ * `<`, each tag to the next `>`. That also keeps the pass linear: at most one tag is read to the end
+ * of the page for nothing.
+ */
+export function scanPage(text: string, textElements: readonly string[], visit: (part: PagePart) => boolean): void {
+  const lower = asciiLower(text);
+  const n = lower.length;
+  let ended = true;
+  let gt = -2;
+  // Asked from later and later places, so each `>` is searched for once.
+  const nextGt = (from: number): number => {
+    if (gt !== -1 && gt < from) gt = lower.indexOf('>', from);
+    return gt;
+  };
+  let at = lower.indexOf('<');
+  while (at >= 0) {
+    if (lower.startsWith('<!--', at)) {
+      const close = commentEnd(lower, at);
+      if (visit({ kind: 'text', start: at + 4, end: close ? close.stop : n }) || !close) return;
+      at = lower.indexOf('<', close.next);
+      continue;
+    }
+    const closing = lower[at + 1] === '/';
+    const nameAt = closing ? at + 2 : at + 1;
+    if (!/[a-z]/.test(lower[nameAt] ?? '')) {
+      // `<!doctype …>`, `<?…>` and `</…>` with no name run to the next `>`; another `<` is a character.
+      const to = closing || lower[nameAt] === '!' || lower[nameAt] === '?' ? nextGt(nameAt) : -1;
+      at = lower.indexOf('<', to < 0 ? at + 1 : to + 1);
+      continue;
+    }
+    let nameEnd = nameAt + 1;
+    while (nameEnd < n && !endsTagName(lower[nameEnd]) && (ended || lower[nameEnd] !== '<')) nameEnd++;
+    let end: number;
+    if (ended) {
+      end = readTagAttributes(lower, nameEnd).end + 1;
+      if (end > n) { ended = false; continue; }
+    } else {
+      if (!endsTagName(lower[nameEnd])) { at = lower.indexOf('<', nameEnd); continue; }
+      end = nextGt(nameEnd) + 1;
+      if (end === 0) return;
+    }
+    const name = lower.slice(nameAt, nameEnd);
+    if (visit({ kind: 'tag', name, closing, start: at, end })) return;
+    if (!closing && textElements.includes(name)) {
+      const close = textElementEnd(lower, name, end);
+      if (visit({ kind: 'text', start: end, end: close < 0 ? n : close })) return;
+      at = close;
+      continue;
+    }
+    at = lower.indexOf('<', ended ? end : nameEnd);
+  }
 }
 
 /**

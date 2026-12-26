@@ -30,6 +30,11 @@
  * @usage
  *   text = applyAppHeadMeta(text, { owner, filename, appName, description, origin, baseUrl, tools });
  * @version-history
+ *   v1.5.3 — 2026-12-26 — A page whose only `</head>` is text (in a script, a comment or a value) gets its
+ *     tags as a page without a head does; it got none (security review portion 77).
+ *   v1.5.2 — 2026-12-26 — An app's own legal link and its description tag are found in one pass, the
+ *     origin is escaped like every other value, and a `$` in the owner's search description is written
+ *     as it is (security review portion 77, F-aeec5abd20, F-613ea08f37, F-beee2ca2a7).
  *   v1.5.1 — 2026-12-16 — The tags go before the first `</head>` outside raw text and comments
  *     (injectBeforeHeadClose), never into a head script's string, and a `$` in an app's own text is
  *     no longer read as a replacement pattern.
@@ -63,8 +68,10 @@
  *   v1.0.0 — 2026-07-28 — Initial (agent-readability phase 12)
  */
 
-import { findOpenTag, injectBeforeHeadClose } from './html-inject.js';
+import { asciiLower } from './html-blocks.js';
+import { findPageTag, injectBeforeHeadClose } from './html-inject.js';
 import { escapeHtml } from './html-escape.js';
+import { tagAttributes } from './html-tag-scan.js';
 
 export interface AppPricedTool {
   name: string;
@@ -154,7 +161,7 @@ const has = (html: string, re: RegExp) => re.test(html);
  * the document is a file somebody uploaded (CodeQL js/polynomial-redos 1581/1582).
  */
 function findLiteralTag(doc: string, opening: string): { start: number; end: number } | null {
-  const at = doc.toLowerCase().indexOf(opening.toLowerCase());
+  const at = asciiLower(doc).indexOf(opening.toLowerCase());
   if (at < 0) return null;
   const gt = doc.indexOf('>', at);
   return gt < 0 ? null : { start: at, end: gt + 1 };
@@ -162,11 +169,29 @@ function findLiteralTag(doc: string, opening: string): { start: number; end: num
 
 /** The `<title>…</title>` span, by index. Same reason: `[\s\S]*?` rescans from every `<title>`. */
 function findTitleSpan(doc: string): { start: number; end: number } | null {
-  const lower = doc.toLowerCase();
+  const lower = asciiLower(doc);
   const open = lower.indexOf('<title>');
   if (open < 0) return null;
   const close = lower.indexOf('</title>', open + 7);
   return close < 0 ? null : { start: open, end: close + 8 };
+}
+
+/**
+ * The first `<meta name="description" content="…">` span, what
+ * `/<meta name="description" content="[^"]*"\s*\/?>/i` matched, by index: the pattern read to the end
+ * of the document from every opening whose value had no closing quote.
+ */
+function findDescriptionTag(doc: string): { start: number; end: number } | null {
+  const opening = '<meta name="description" content="';
+  const lower = asciiLower(doc);
+  const tagEnd = /\s*\/?>/y;
+  for (let at = lower.indexOf(opening); at >= 0; at = lower.indexOf(opening, at + opening.length)) {
+    const quote = doc.indexOf('"', at + opening.length);
+    if (quote < 0) return null;
+    tagEnd.lastIndex = quote + 1;
+    if (tagEnd.test(doc)) return { start: at, end: tagEnd.lastIndex };
+  }
+  return null;
 }
 
 /** Add the tags the document does not already carry. Returns the input unchanged if it is not a document. */
@@ -220,15 +245,15 @@ export function applyAppHeadMeta(text: string, spec: AppHeadSpec): string {
     const own = findTitleSpan(text);
     if (own) text = text.slice(0, own.start) + `<title>${esc(spec.seoTitle)}</title>` + text.slice(own.end);
   }
-  if (spec.seoDescription && has(text, /<meta name="description" content="[^"]*"\s*\/?>/i)) {
-    text = text.replace(/<meta name="description" content="[^"]*"\s*\/?>/i,
-      `<meta name="description" content="${esc(spec.seoDescription)}">`);
+  if (spec.seoDescription) {
+    const own = findDescriptionTag(text);
+    if (own) text = `${text.slice(0, own.start)}<meta name="description" content="${esc(spec.seoDescription)}">${text.slice(own.end)}`;
   }
   if (!has(text, /<meta property="og:description"/i)) {
     add.push(`<meta property="og:description" content="${esc(desc)}">`);
   }
   if (!has(text, /<meta property="og:url"/i)) {
-    add.push(`<meta property="og:url" content="${origin}/">`);
+    add.push(`<meta property="og:url" content="${esc(origin)}/">`);
   }
   if (!has(text, /<meta property="og:type"/i)) {
     add.push(`<meta property="og:type" content="website">`);
@@ -253,7 +278,7 @@ export function applyAppHeadMeta(text: string, spec: AppHeadSpec): string {
   }
   if (!has(text, /<link rel="canonical"/i)) {
     // The app's OWN origin, never the apex. The app is the page here.
-    add.push(`<link rel="canonical" href="${origin}/">`);
+    add.push(`<link rel="canonical" href="${esc(origin)}/">`);
   }
   // Installable from its own origin: the manifest (served per-app by subdomains.ts) is what lets
   // a browser offer "install" for THIS app, with its own name and its own icon, without the
@@ -274,7 +299,7 @@ export function applyAppHeadMeta(text: string, spec: AppHeadSpec): string {
     // which is what the apps installed before this line could ever wear. Rasterizing the emoji
     // instead would need a font pipeline in the node, which is a bigger thing than a picture upload.
     add.push(spec.hasIconImage
-      ? `<link rel="apple-touch-icon" href="${spec.origin.replace(/\/$/, '')}/apple-touch-icon.png">`
+      ? `<link rel="apple-touch-icon" href="${esc(origin)}/apple-touch-icon.png">`
       : `<link rel="apple-touch-icon" href="${spec.baseUrl.replace(/\/$/, '')}/icons/apple-touch-icon.png">`);
   }
   if (spec.installChip !== false && !has(text, /install-chip\.js/i)) {
@@ -284,13 +309,17 @@ export function applyAppHeadMeta(text: string, spec: AppHeadSpec): string {
     add.push(`<script src="/js/install-chip.js" defer></script>`);
   }
   if (!has(text, /<link rel="alternate" type="text\/markdown"/i)) {
-    add.push(`<link rel="alternate" type="text/markdown" href="${origin}/?format=md">`);
+    add.push(`<link rel="alternate" type="text/markdown" href="${esc(origin)}/?format=md">`);
   }
   // The app's own legal pages, for the relations the platform registry has a word for. An app
   // that already declares one keeps its own.
+  // The link tags are read once: a `<link[^>]+rel=` pattern ran from every `<link` to the end of a
+  // document that closed none, once per relation, on every serve.
+  const ownLinks = spec.legal?.some((l) => l.rel) ? tagAttributes(text, 'link').map(asciiLower) : [];
   for (const l of spec.legal ?? []) {
     if (!l.rel) continue;
-    if (has(text, new RegExp(`<link[^>]+rel="${l.rel}"`, 'i'))) continue;
+    const rel = `rel="${asciiLower(l.rel)}"`;
+    if (ownLinks.some((attrs) => attrs.indexOf(rel, 1) > 0)) continue;
     add.push(`<link rel="${esc(l.rel)}" href="${esc(l.href)}" title="${esc(l.title)}">`);
   }
   if (!has(text, /application\/ld\+json/i)) {
@@ -339,16 +368,15 @@ export function applyAppHeadMeta(text: string, spec: AppHeadSpec): string {
         : {}),
       ...(offers.length ? { offers } : {}),
     };
-    add.push(`<script type="application/ld+json"${spec.nonceAttr ?? ''}>${JSON.stringify(ld)}</script>`);
+    // `<` as its JSON escape: a name that holds `</script>` stays inside this script.
+    add.push(`<script type="application/ld+json"${spec.nonceAttr ?? ''}>${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`);
   }
 
-  let out: string;
-  if (hasHeadEl) {
-    // The first </head> outside a script, a style and a comment, built with slices: a head script
-    // that held the string '</head>' got the tags inside that string, and a `$&` or `$'` in an app's
-    // own name or description was read by String.replace as a pattern (utils/html-inject.ts).
-    out = add.length ? (injectBeforeHeadClose(text, `${add.join('\n')}\n`) ?? text) : text;
-  } else {
+  // The first </head> outside a script, a style and a comment, built with slices: a head script
+  // that held the string '</head>' got the tags inside that string, and a `$&` or `$'` in an app's
+  // own name or description was read by String.replace as a pattern (utils/html-inject.ts).
+  let out = injectBeforeHeadClose(text, add.length ? `${add.join('\n')}\n` : '');
+  if (out === null) {
     // No head element: open the document properly and let the parser close the head where it
     // always did — at the first flow content. The app's own <meta> and <title> stay in the head
     // exactly as before; the document simply now has a doctype, a lang and our tags.
@@ -362,7 +390,7 @@ export function applyAppHeadMeta(text: string, spec: AppHeadSpec): string {
   // asserting something plainly false to every search engine and screen reader that read it.
   // `spec.lang` carries what the app declares about ITSELF — its own `aimeat-locales` meta, or the
   // owner's override. 'en' is the last resort it always was, not the first answer.
-  const htmlTag = hasHtmlEl ? findOpenTag(out, 'html') : null;
+  const htmlTag = hasHtmlEl ? findPageTag(out, 'html') : null;
   if (htmlTag && !/\slang\s*=/i.test(out.slice(htmlTag.start, htmlTag.end))) {
     const lang = esc(spec.lang?.trim() || 'en');
     // Straight after `<html`, which is where the old replace put it: `<html lang="fi">` for a bare

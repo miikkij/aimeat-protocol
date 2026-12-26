@@ -13,28 +13,30 @@
  *   now on; this step rebuilds the text of the records already stored.
  *
  *   HOW. Each organism's workspace registry names its workspaces; each copy of each share record is
- *   stored again with storage.setMemory, which recomputes the search text (the PostgreSQL searchBlob,
- *   the SQLite searchValues and its FTS row). The value is unchanged; the stored version goes up by one,
- *   as on any write. Nothing else is written.
+ *   stored again on the version that was read (record-cas.ts storeAgain), which recomputes the search text
+ *   (the PostgreSQL searchBlob, the SQLite searchValues and its FTS row). The value is unchanged; the stored
+ *   version goes up by one, as on any write. A share changed meanwhile is read again, and a deleted one
+ *   stays deleted. Nothing else is written.
  *
- *   WHEN. Once, recorded under `system@<nodeId>` (SHARE_SEARCH_REINDEX_KEY), before the node serves
- *   (server-bootstrap/once-only-keep-steps.ts).
+ *   WHEN. Once, recorded under `system@<nodeId>` (SHARE_SEARCH_REINDEX_KEY), before the node serves; a run
+ *   that failed is tried again while it serves (server-bootstrap/closing-step.ts).
  * @structure SHARE_SEARCH_REINDEX_KEY · reindexShareSearchTextOnce(storage, config)
  * @usage await reindexShareSearchTextOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Stores on the version read; the organisms and the copies of a share are read
+ *     whole, so a change meanwhile moves none out of the read (security review portion 77).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { workspaceRegistrations } from '../place/meta-read.js';
+import { storeAgain } from '../record-cas.js';
 
 /** The record under `system@<nodeId>` that says the step has run. */
 export const SHARE_SEARCH_REINDEX_KEY = 'migrations.secaudit2026oct22.share-search-reindex';
-
-/** How many organisms one read takes. */
-const PAGE = 200;
 
 /**
  * Store every copy of every workspace share record again, so its search text is rebuilt without the
@@ -49,20 +51,13 @@ export async function reindexShareSearchTextOnce(
   if (!claim) return null;
   try {
     let written = 0;
-    for (let page = 1; ; page++) {
-      const orgs = await storage.listOrganisms({ page, perPage: PAGE, archived: 'include' });
-      for (const org of orgs) {
-        for (const wsId of (await workspaceRegistrations(storage, org.id)).keys()) {
-          const key = `organism.${org.id}.w.${wsId}.meta.share`;
-          const { items } = await storage.listAllMemory({ prefix: key, limit: 50, archived: 'include' });
-          for (const rec of items) {
-            if (rec.key !== key) continue;
-            await storage.setMemory(rec);
-            written++;
-          }
-        }
+    // One read of the organisms: both providers read them all and cut the page from the result.
+    for (const org of await storage.listOrganisms({ perPage: Number.MAX_SAFE_INTEGER, archived: 'include' })) {
+      for (const wsId of (await workspaceRegistrations(storage, org.id)).keys()) {
+        const key = `organism.${org.id}.w.${wsId}.meta.share`;
+        const { items } = await listAllMemoryPages(storage, { prefix: key, archived: 'include' });
+        for (const rec of items) if (rec.key === key && await storeAgain(storage, rec)) written++;
       }
-      if (orgs.length < PAGE) break;
     }
     await claim.finish({ at: new Date().toISOString(), written });
     if (written) logger.info(`Rebuilt the search text of ${written} workspace share record(s) without the password hash`);

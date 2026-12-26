@@ -176,9 +176,6 @@
     "src/routes/sitemaps.ts": {
       "listSubdomainSites": 1
     },
-    "src/server-bootstrap/config-init.ts": {
-      "getAllConfigValues": 1
-    },
     "src/server-bootstrap/middleware-guards.ts": {
       "listOwners": 1
     },

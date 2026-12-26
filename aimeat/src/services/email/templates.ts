@@ -9,6 +9,7 @@
  * @structure i18n string table + wrapHtml() layout + per-template builder functions.
  * @usage import { inviteEmailHtml, inviteEmailSubject } from './templates.js';
  * @version-history
+ *   2026-12-26 — A `$` in an organisation's or an inviter's name is written as it is, never as a pattern.
  *   2026-12-23 — The approved wording in en, fi and es; the code and sign-in subjects are in the string table.
  *   2026-12-21 — The key mail calls its code an invitation code (kutsukoodi, código de invitación), the
  *     word the sign-in window uses; Finnish "pääsyavain" is a passkey. A code too short to sign in alone
@@ -425,7 +426,7 @@ export interface InviteEmailArgs {
 
 /** Subject line for an invitation email. */
 export function inviteEmailSubject(orgName: string, locale?: string): string {
-  return t(locale, 'inviteSubject').replace('{org}', orgName);
+  return t(locale, 'inviteSubject').replace('{org}', () => orgName);
 }
 
 /** An address in a person's own message: http(s) or a bare www. host, as a mail program links them. */
@@ -471,8 +472,8 @@ function inviteActionText(acceptUrl: string, expiresLabel: string | undefined, l
 export function inviteEmailHtml(args: InviteEmailArgs, locale?: string): { html: string; text: string } {
   const roleLabel = (role: string) => t(locale, role === 'contributor' ? 'roleContributor' : 'roleViewer');
   const sentence = t(locale, 'inviteSentence')
-    .replace('{inviter}', esc(args.inviterName))
-    .replace('{org}', `<strong>${esc(args.orgName)}</strong>`);
+    .replace('{inviter}', () => esc(args.inviterName))
+    .replace('{org}', () => `<strong>${esc(args.orgName)}</strong>`);
 
   const wsHtml = args.workspaces.length > 0
     ? `<p style="margin-top:16px;">${t(locale, 'inviteWorkspacesLabel')}</p>
@@ -500,7 +501,7 @@ export function inviteEmailHtml(args: InviteEmailArgs, locale?: string): { html:
   const text = [
     t(locale, 'inviteHeading'),
     '',
-    t(locale, 'inviteSentence').replace('{inviter}', args.inviterName).replace('{org}', args.orgName),
+    t(locale, 'inviteSentence').replace('{inviter}', () => args.inviterName).replace('{org}', () => args.orgName),
     '',
     t(locale, 'inviteNewAccount'),
     '',
@@ -530,8 +531,8 @@ export interface ContactInviteEmailArgs {
  * sentence, which names the inviter and nothing else, because there is nothing else.
  */
 export function contactInviteEmail(args: ContactInviteEmailArgs, locale?: string): { subject: string; html: string; text: string } {
-  const subject = t(locale, 'contactInviteSubject').replace('{inviter}', args.inviterName);
-  const sentence = t(locale, 'contactInviteSentence').replace('{inviter}', `<strong>${esc(args.inviterName)}</strong>`);
+  const subject = t(locale, 'contactInviteSubject').replace('{inviter}', () => args.inviterName);
+  const sentence = t(locale, 'contactInviteSentence').replace('{inviter}', () => `<strong>${esc(args.inviterName)}</strong>`);
   const message = inviteMessageParts(args.message, locale);
   const html = wrapHtml(t(locale, 'inviteHeading'), `
     <p>${sentence}</p>
@@ -545,7 +546,7 @@ export function contactInviteEmail(args: ContactInviteEmailArgs, locale?: string
   const text = [
     t(locale, 'inviteHeading'),
     '',
-    t(locale, 'contactInviteSentence').replace('{inviter}', args.inviterName),
+    t(locale, 'contactInviteSentence').replace('{inviter}', () => args.inviterName),
     '',
     t(locale, 'inviteNewAccount'),
     '',
@@ -654,7 +655,7 @@ export interface KeyInviteEmailArgs {
 
 /** Subject line for a provisioned-code invitation ("key") email. */
 export function keyInviteEmailSubject(orgName: string, locale?: string): string {
-  return t(locale, 'keySubject').replace('{org}', orgName);
+  return t(locale, 'keySubject').replace('{org}', () => orgName);
 }
 
 /** A provisioned-code invitation ("key") email: the M-ROOM-style explanation (from `message`) + the
@@ -718,7 +719,7 @@ export interface KeyCredentialsEmailArgs {
 
 /** Subject line for the first-login credentials email. */
 export function keyCredentialsEmailSubject(orgName: string, locale?: string): string {
-  return t(locale, 'credSubject').replace('{org}', orgName);
+  return t(locale, 'credSubject').replace('{org}', () => orgName);
 }
 
 /** First-login credentials email: after a provisioned-code account's FIRST successful sign-in, it

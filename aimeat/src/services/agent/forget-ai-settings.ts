@@ -44,9 +44,9 @@ import { DECIDE_AGENTS_RECORD } from '../decide/gate.js';
 import { PROVIDER_CHOICE_RECORD } from '../decide/providers.js';
 import { emitChange } from '../event-bus.js';
 import { updatePrivateRecord } from '../private-record.js';
-import { UNCHANGED } from '../record-cas.js';
+import { deleteFrom, UNCHANGED } from '../record-cas.js';
 import { agentKeyRecord } from './ai-keys.js';
-import { clearStep, deleteFrom, type ClearingScope, type RemovalStep } from './clearing.js';
+import { clearStep, type ClearingScope, type RemovalStep } from './clearing.js';
 
 /** The records that hold every agent's setting in one map, and the field the map is in. */
 const SHARED: ReadonlyArray<readonly [what: RemovalStep, key: string, field: string]> = [

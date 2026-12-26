@@ -14,22 +14,26 @@
  *   value out from now on; this step rebuilds the text of the records already stored.
  *
  *   HOW. Each credential key prefix is listed across every namespace and each record found is stored
- *   again with storage.setMemory, which recomputes the search text. The value is unchanged. Nothing
- *   else is written.
+ *   again on the version that was read (record-cas.ts storeAgain), which recomputes the search text. The
+ *   value is unchanged. A record its owner changed meanwhile is read again, and a removed one stays
+ *   removed. Nothing else is written.
  *
  *   WHEN. Once, recorded under `system@<nodeId>` (CREDENTIAL_SEARCH_REINDEX_KEY), before the node
- *   serves (server-bootstrap/once-only-keep-steps.ts).
+ *   serves; a run that failed is tried again while it serves (server-bootstrap/closing-step.ts).
  * @structure CREDENTIAL_SEARCH_REINDEX_KEY · reindexCredentialSearchTextOnce(storage, config)
  * @usage await reindexCredentialSearchTextOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Stores on the version read, and pages by key (security review portion 77).
  *   2026-12-25 — The records are read in pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { isIndexedCredentialKey } from '../storage/search-text.js';
 import { logger } from '../utils/logger.js';
 import { claimOnceOnlyStep } from './once-only-step.js';
+import { storeAgain } from './record-cas.js';
 
 /** The record under `system@<nodeId>` that says the step has run. */
 export const CREDENTIAL_SEARCH_REINDEX_KEY = 'migrations.secaudit2026oct26.credential-search-reindex';
@@ -53,16 +57,9 @@ export async function reindexCredentialSearchTextOnce(
   try {
     let written = 0;
     for (const prefix of PREFIXES) {
-      for (let after: { key: string; ownerGaii: string } | undefined; ;) {
-        const { items } = await storage.listAllMemory({ prefix, limit: PAGE, after, archived: 'include', excludeVersionRows: true });
-        for (const rec of items) {
-          if (!isIndexedCredentialKey(rec.key)) continue;
-          await storage.setMemory(rec);
-          written++;
-        }
-        if (items.length < PAGE) break;
-        after = items.at(-1);
-      }
+      // Paged by key: a record removed meanwhile moves no other one out of the read.
+      const { items } = await listAllMemoryPages(storage, { prefix, archived: 'include', excludeVersionRows: true }, PAGE);
+      for (const rec of items) if (isIndexedCredentialKey(rec.key) && await storeAgain(storage, rec)) written++;
     }
     await claim.finish({ at: new Date().toISOString(), written });
     if (written) logger.info(`Rebuilt the search text of ${written} credential record(s) without their value`);

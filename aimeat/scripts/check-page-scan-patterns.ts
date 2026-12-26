@@ -11,8 +11,9 @@
  *   `metaContentOf`, `tagAttributes`, `tagSpans`) and utils/html-blocks.ts (`elementBodies`,
  *   `scriptElements`, `withoutComments`, `withoutBlockComments`). This check keeps them there.
  *
- *   WHAT IT REFUSES, in a regular expression literal:
- *     1. `after-tag`: once the pattern has named `<meta` or `<script`, a quantifier with no upper bound
+ *   WHAT IT REFUSES, in a regular expression literal and in a pattern built with `RegExp(...)` from text
+ *   in the code (a part known only at run time counts as one letter, and as a tag name after a `<`):
+ *     1. `after-tag`: once the pattern has named a tag of TAG_OPENERS, a quantifier with no upper bound
  *        (`*`, `+`, `{n,}`) on a class that runs past a tag boundary: a negated class (`[^>]*`,
  *        `[^}]*`, `[^"']*`), `.`, or a class holding a pair such as `[\s\S]`. A whitespace class
  *        (`\s*`), a run of named characters (`[a-z]+`) and a negated class that leaves out `<`
@@ -41,12 +42,18 @@
  *     src/utils/app-agent-discovery.ts, src/utils/app-protect.ts, src/utils/app-mobile-lint.ts,
  *     src/utils/scope-coverage.ts, src/services/protected-resource.ts,
  *     src/services/ai/provenance-marks.ts, src/services/markdown-negotiation.ts,
- *     src/services/internet-opening/opening-mark.ts, src/utils/quoted-runs.ts
+ *     src/services/internet-opening/opening-mark.ts, src/utils/quoted-runs.ts,
+ *     src/utils/app-frame-assets.ts, src/utils/app-head-meta.ts, src/utils/app-obfuscate.ts,
+ *     src/utils/html-document-element.ts, src/utils/markdown-lite.ts, src/utils/page-body.ts,
+ *     src/services/ai/internal/disclosure-author.ts
  *
- *   WHAT IT DOES NOT READ: a pattern built with `new RegExp(...)` from a string (none of these files
- *   builds one from page bytes today), and a pattern's input size, which the baseline reason states.
+ *   WHAT IT DOES NOT READ: a pattern's input size, which the baseline reason states.
  * @usage cd aimeat && pnpm check:page-scan-patterns
  * @version-history
+ *   v1.2.0 -- 2026-12-26 -- `<link`, `<head`, `<html` and `<body` open the first shape too, a pattern
+ *     built with `RegExp(...)` is read, and seven more files are listed: the head pass, the frame
+ *     support script and the legal page had these shapes and nothing reported them (security review
+ *     portion 77, F-10e2b93e44, F-aeec5abd20, F-461886feef).
  *   v1.1.0 -- 2026-12-17 -- The third shape, `quoted-run`, which the first two did not see in the
  *     hand-rolled hint (security review portion 24, F-943ecf5717); shapesOf takes the flags.
  *   v1.0.0 -- 2026-12-17 -- Initial (security review portion 24, decision f of portion 23).
@@ -72,7 +79,13 @@ export const SCAN_FILES = [
   'src/utils/scope-coverage.ts', 'src/services/protected-resource.ts',
   'src/services/ai/provenance-marks.ts', 'src/services/markdown-negotiation.ts',
   'src/services/internet-opening/opening-mark.ts', 'src/utils/quoted-runs.ts',
+  'src/utils/app-frame-assets.ts', 'src/utils/app-head-meta.ts', 'src/utils/app-obfuscate.ts',
+  'src/utils/html-document-element.ts', 'src/utils/markdown-lite.ts', 'src/utils/page-body.ts',
+  'src/services/ai/internal/disclosure-author.ts',
 ];
+
+/** The tags that open the first shape: a pattern that names one is tried again at each of them. */
+const TAG_OPENERS = ['<meta', '<script', '<link', '<head', '<html', '<body'];
 
 /** One atom of a pattern's source and the quantifier after it. */
 interface Atom { text: string; kind: 'class' | 'dot' | 'escape' | 'char' | 'group-open' | 'group-close' | 'alt'; quant: string; at: number }
@@ -167,7 +180,7 @@ export function shapesOf(source: string, flags = ''): Shape[] {
   const atoms = atomsOf(source);
   const shapes: Shape[] = [];
   const lower = source.toLowerCase();
-  const tagAt = Math.min(...['<meta', '<script'].map(t => lower.indexOf(t)).filter(n => n >= 0).concat([Infinity]));
+  const tagAt = Math.min(...TAG_OPENERS.map(t => lower.indexOf(t)).filter(n => n >= 0).concat([Infinity]));
   if (Number.isFinite(tagAt) && atoms.some(a => a.at > tagAt && unbounded(a.quant) && crossesTags(a))) shapes.push('after-tag');
   // Something to reach after the lazy run: a character, an escape or a class; `$` alone is the end.
   const reaches = (b: Atom): boolean => (b.kind === 'char' && b.text !== '$') || b.kind === 'escape' || b.kind === 'class';
@@ -177,11 +190,40 @@ export function shapesOf(source: string, flags = ''): Shape[] {
   return shapes;
 }
 
-/** Every refused regular expression literal in one file. */
+/**
+ * The pattern a string expression gives to `RegExp(...)`: a string, a template (`String.raw` too) or a
+ * sum of them. A part known only at run time counts as `x`, and as a tag name right after a `<`.
+ */
+function patternText(n: ts.Expression): string {
+  const runTime = (before: string): string => before + (before.endsWith('<') ? 'meta' : 'x');
+  if (ts.isStringLiteralLike(n)) return n.text;
+  if (ts.isParenthesizedExpression(n)) return patternText(n.expression);
+  if (ts.isTaggedTemplateExpression(n) && n.tag.getText() === 'String.raw') {
+    // The text between the backticks as written, with each `${...}` replaced below.
+    if (ts.isNoSubstitutionTemplateLiteral(n.template)) return n.template.getText().slice(1, -1);
+    return n.template.templateSpans.reduce(
+      (s, p) => runTime(s) + p.literal.getText().slice(1).replace(/(?:`|\$\{)$/, ''), n.template.head.getText().slice(1, -2));
+  }
+  if (ts.isTemplateExpression(n)) return n.templateSpans.reduce((s, p) => runTime(s) + p.literal.text, n.head.text);
+  if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const left = patternText(n.left);
+    const right = patternText(n.right);
+    return right === 'x' ? runTime(left) : left + right;
+  }
+  return 'x';
+}
+
+/** Every refused regular expression in one file: a literal, or one that `RegExp(...)` builds from text in the code. */
 export function patternFindings(file: string, text: string): Finding[] {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const out: Finding[] = [];
   const visit = (n: ts.Node): void => {
+    if ((ts.isNewExpression(n) || ts.isCallExpression(n)) && n.expression.getText(sf) === 'RegExp' && n.arguments?.[0]) {
+      const [source, flags] = n.arguments;
+      for (const shape of shapesOf(patternText(source), flags ? patternText(flags) : '')) {
+        out.push({ file, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, shape, pattern: n.getText(sf) });
+      }
+    }
     if (n.kind === ts.SyntaxKind.RegularExpressionLiteral) {
       const literal = n.getText(sf);
       const slash = literal.lastIndexOf('/');

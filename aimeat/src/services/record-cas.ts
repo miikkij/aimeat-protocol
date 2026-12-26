@@ -9,10 +9,12 @@
  *   than one request writes has one way to do it (secaudit 2026-10, PKG-7: the package entitlement
  *   and claim records were written as a stale copy plus one change, so concurrent grants wiped each
  *   other's).
- * @structure CAS_ATTEMPTS · casPause() · UNCHANGED · updateRecord() · updateMemoryRecord()
+ * @structure CAS_ATTEMPTS · casPause() · storeAgain() · deleteFrom() · UNCHANGED · updateRecord() · updateMemoryRecord()
  * @usage await updateRecord(storage, 'package-entitlements', key, parse, cur => ({ ...cur, n: 1 }), { tag: 'x' });
  *   await updateMemoryRecord(storage, owner, key, rec => rec ? { tags: [...rec.tags, 't'] } : UNCHANGED);
  * @version-history
+ *   2026-12-26 — storeAgain(): a listed record stored again unchanged, on the version read; deleteFrom() from
+ *     services/agent/clearing.ts (portion 77).
  *   2026-12-23 — updateRecord and updateMemoryRecord wait a short random time between tries and take more of
  *     them: eight purchases of one seller at the same moment used up ten tries on PostgreSQL, and some were
  *     refused, also after payment (security review portion 48). `opts.firstVersion` for a key that is deleted
@@ -43,6 +45,35 @@ const UPDATE_ATTEMPTS = 60;
 /** Wait a short random time after lost try number `attempt` (from 0), longer at each one, so that writers of one record do not go on losing to each other. */
 export const casPause = (attempt: number): Promise<void> =>
   new Promise(resolve => { setTimeout(resolve, Math.floor(Math.random() * Math.min(250, 4 * (attempt + 1) ** 2))); });
+
+/**
+ * Store `listed` again with its content unchanged, so that what the storage computes from it (its search
+ * text) is computed again. Only on the version that was read: a record that changed since is read again, and
+ * one that was deleted stays deleted. Answers whether it was stored; throws when it changed at every try.
+ */
+export async function storeAgain(storage: Storage, listed: MemoryRecord): Promise<boolean> {
+  let rec: MemoryRecord | null = listed;
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    if (await storage.setMemoryIfVersion({ ...rec, version: rec.version + 1 }, rec.version)) return true;
+    await casPause(attempt);
+    rec = await storage.getMemory(listed.ownerGaii, listed.key);
+    if (!rec) return false;
+  }
+  throw new Error(`${listed.ownerGaii} ${listed.key} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
+}
+
+/**
+ * Delete the record `key`, unless it was written after `before`: then only on the version that was read, and
+ * one that changed since is read again. Throws when it changed at every try, so the step stays open.
+ */
+export async function deleteFrom(storage: Storage, ownerGaii: string, key: string, before?: string): Promise<void> {
+  if (before === undefined) { await storage.deleteMemory(ownerGaii, key); return; }
+  for (let tries = 0; tries < CAS_ATTEMPTS; tries++) {
+    const rec = await storage.getMemory(ownerGaii, key);
+    if (!rec || rec.updatedAt > before || await storage.deleteMemoryIfVersion(ownerGaii, key, rec.version)) return;
+  }
+  throw new Error(`${ownerGaii} ${key} changed at every try; try again`);
+}
 
 /** A wait of a random part of `most` milliseconds, so writers that met do not meet again. */
 const randomWait = (most: number): Promise<void> => new Promise((r) => { setTimeout(r, Math.random() * most); });

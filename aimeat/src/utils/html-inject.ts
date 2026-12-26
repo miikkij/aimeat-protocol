@@ -13,9 +13,18 @@
  *   fallback last </html>, else append.
  *   injectBeforeHeadClose(text, snippet) — first </head> outside raw text, or null.
  *   injectIntoHead(text, snippet) — before </head>, else after <body …>, else prepend.
- *   findOpenTag(text, name) — where an opening tag starts and ends, by index scan.
+ *   headCloseEnd(text) — one past the head's own </head>, or -1.
+ *   findPageTag(text, name) — the page's own opening tag, never one written as text.
+ *   findOpenTag(text, name) — the first opening tag anywhere, also in a script, by index scan.
  * @usage import { injectBeforeClosingTag } from './html-inject.js';
  * @version-history
+ *   v1.4.1 — 2026-12-26 — The places are read with scanPage (utils/html-tag-scan.ts): a tag name in an
+ *     attribute value opens nothing, and findPageTag finds `<body>` the same way. A page whose
+ *     description named an `<iframe>` got no head tags (security review portion 77).
+ *   v1.4.0 — 2026-12-26 — The raw-text elements are the shared list and `<noscript>`: a `</body>` inside
+ *     an iframe, noframes, noembed, xmp or noscript took the marks where no reader sees them. The text
+ *     is lowered with asciiLower, so `İ` moves no place (security review portion 77, F-106a1581b3,
+ *     F-beee2ca2a7).
  *   v1.3.0 — 2026-12-16 — injectBeforeHeadClose() and injectIntoHead(): the head end gets the same
  *     scan as the body end, the first `</head>` outside raw text and comments. The app subdomain's
  *     sign-in shim, the standalone portfolio and the head metadata had each matched the first
@@ -30,40 +39,46 @@
  *   v1.0.0 — 2026-07-16 — Initial: last-match injection extracted from app-badge/app-protect
  *     first-match replaces that broke apps whose JS contains '</body>'.
  */
-
-/** The elements whose content is raw text: a `</body>` inside one is a string, never the tag. */
-const RAW_TEXT = ['script', 'style', 'textarea', 'title'] as const;
+import { asciiLower, RAW_TEXT_ELEMENTS } from './html-blocks.js';
+import { scanPage } from './html-tag-scan.js';
 
 /**
- * Where each closing tag of `name` starts, outside raw text and comments, in document order.
- *
- * One linear pass: at each `<` it either skips a comment to its `-->`, skips a raw-text element to
- * its own closing tag, or notes a `</name>`. The last-match rule alone failed for a page that puts
- * a script AFTER its `</body>` (browsers accept it): a `'</body>'` string in that script was the
- * last match, and the snippet landed inside the script's string, which is a SyntaxError.
+ * The elements whose content is raw text: a `</body>` inside one is a string, never the tag. A browser
+ * that runs scripts reads the content of `<noscript>` as text too.
  */
-function closingTagsOutsideRawText(text: string, name: string): number[] {
-    const lower = text.toLowerCase();
-    const close = `</${name}`;
-    const found: number[] = [];
-    let at = lower.indexOf('<');
-    while (at >= 0) {
-        if (lower.startsWith('<!--', at)) {
-            const end = lower.indexOf('-->', at + 4);
-            if (end < 0) break;
-            at = lower.indexOf('<', end + 3);
-            continue;
-        }
-        const raw = RAW_TEXT.find(tag => lower.startsWith(`<${tag}`, at) && /[\s/>]/.test(lower[at + tag.length + 1] ?? ''));
-        if (raw) {
-            const end = lower.indexOf(`</${raw}`, at + raw.length + 1);
-            if (end < 0) break;
-            at = lower.indexOf('<', end + raw.length + 2);
-            continue;
-        }
-        if (lower.startsWith(close, at) && /^\s*>/.test(lower.slice(at + close.length, at + close.length + 64))) found.push(at);
-        at = lower.indexOf('<', at + 1);
-    }
+const RAW_TEXT = [...RAW_TEXT_ELEMENTS, 'noscript'] as const;
+
+/** Where a tag starts, and one past its `>`. */
+interface TagPlace { start: number; end: number }
+
+/**
+ * The first or the last closing tag of `name` outside raw text, comments and attribute values.
+ *
+ * The last-match rule alone failed for a page that puts a script AFTER its `</body>` (browsers accept
+ * it): a `'</body>'` string in that script was the last match, and the snippet landed inside the
+ * script's string, which is a SyntaxError.
+ */
+function closingTag(text: string, name: string, which: 'first' | 'last'): TagPlace | null {
+    let found: TagPlace | null = null;
+    scanPage(text, RAW_TEXT, (part) => {
+        if (part.kind !== 'tag' || !part.closing || part.name !== name) return false;
+        found = { start: part.start, end: part.end };
+        return which === 'first';
+    });
+    return found;
+}
+
+/**
+ * The page's own first `<name …>` opening tag: outside raw text, comments and attribute values, and
+ * read to its own `>` over its quoted values. Null when the page has none.
+ */
+export function findPageTag(text: string, name: string): TagPlace | null {
+    let found: TagPlace | null = null;
+    scanPage(text, RAW_TEXT, (part) => {
+        if (part.kind !== 'tag' || part.closing || part.name !== name) return false;
+        found = { start: part.start, end: part.end };
+        return true;
+    });
     return found;
 }
 
@@ -74,13 +89,8 @@ function closingTagsOutsideRawText(text: string, name: string): number[] {
  * Pure — returns a new string, the original closing tag is kept intact.
  */
 export function injectBeforeClosingTag(text: string, snippet: string): string {
-    const bodies = closingTagsOutsideRawText(text, 'body');
-    const bodyIdx = bodies.length ? bodies[bodies.length - 1]! : -1;
-    if (bodyIdx >= 0) return text.slice(0, bodyIdx) + snippet + text.slice(bodyIdx);
-    const htmls = closingTagsOutsideRawText(text, 'html');
-    const htmlIdx = htmls.length ? htmls[htmls.length - 1]! : -1;
-    if (htmlIdx >= 0) return text.slice(0, htmlIdx) + snippet + text.slice(htmlIdx);
-    return text + snippet;
+    const at = (closingTag(text, 'body', 'last') ?? closingTag(text, 'html', 'last'))?.start ?? text.length;
+    return text.slice(0, at) + snippet + text.slice(at);
 }
 
 /**
@@ -92,10 +102,13 @@ export function injectBeforeClosingTag(text: string, snippet: string): string {
  * of the page. Built with slices, so a `$` in the snippet is never read as a replacement pattern.
  */
 export function injectBeforeHeadClose(text: string, snippet: string): string | null {
-    const heads = closingTagsOutsideRawText(text, 'head');
-    if (!heads.length) return null;
-    const at = heads[0]!;
-    return text.slice(0, at) + snippet + text.slice(at);
+    const head = closingTag(text, 'head', 'first');
+    return head && text.slice(0, head.start) + snippet + text.slice(head.start);
+}
+
+/** One past the `>` of the head's own `</head>` (the first outside raw text and comments), or -1. */
+export function headCloseEnd(text: string): number {
+    return closingTag(text, 'head', 'first')?.end ?? -1;
 }
 
 /**
@@ -106,14 +119,15 @@ export function injectBeforeHeadClose(text: string, snippet: string): string | n
 export function injectIntoHead(text: string, snippet: string): string {
     const headed = injectBeforeHeadClose(text, snippet);
     if (headed !== null) return headed;
-    const body = findOpenTag(text, 'body');
+    const body = findPageTag(text, 'body');
     if (body) return text.slice(0, body.end) + snippet + text.slice(body.end);
     return snippet + text;
 }
 
 /**
  * Where the first `<name …>` opening tag starts, and where it ends (one past its `>`). Null when
- * the document has no such tag, or when the tag never closes.
+ * the document has no such tag, or when the tag never closes. A tag a script holds as text counts
+ * too: an app that writes its `<h1>` from its script has one. For the page's own tag: findPageTag.
  *
  * An index scan rather than `/<name[^>]*>/i`, and the difference is not style. That regex has no
  * anchor, so the engine retries it at every position, and at each `<name` it finds it scans forward
@@ -124,7 +138,7 @@ export function injectIntoHead(text: string, snippet: string): string {
  * The name must end where a tag name ends: whitespace, `/` or `>`. `<bodyguard>` is not a body.
  */
 export function findOpenTag(text: string, name: string): { start: number; end: number } | null {
-    const lower = text.toLowerCase();
+    const lower = asciiLower(text);
     const needle = `<${name.toLowerCase()}`;
     for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
         const after = lower[at + needle.length];

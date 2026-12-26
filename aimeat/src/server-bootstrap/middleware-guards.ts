@@ -12,6 +12,8 @@
  *   - maintenancePageHtml(nodeId, message): renders the auto-refreshing maintenance page
  *
  * @version-history
+ *   v1.3.0 — 2026-12-26 — A mirror's guard names the writes it lets through (MIRROR_ALLOWS), because it runs
+ *     before every route now (security review portion 77, F-11690c49f8).
  *   v1.2.2 — 2026-11-04 — GET /v1/health/live and /v1/health/ready pass a maintenance stop, as /v1/health does (codebase analysis 2026-11-03, HA stage 1).
  *   v1.2.1 — 2026-10-05 — HTML is escaped with escapeHtml (utils/html-escape.ts), which escapes all five characters (secaudit 2026-10, C8).
  *   v1.2.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
@@ -31,6 +33,24 @@ import type { Storage, MaintenanceState } from '../storage/interface.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml as esc } from '../utils/html-escape.js';
+
+/**
+ * What a mirror node answers besides reads and its peers' replication: the first setup, signing in and
+ * out, app permissions, the tickets of the live streams, and taking a credential away. None of them
+ * writes a person's data. Each names its whole path, so a route added later is refused until it is
+ * listed here.
+ */
+const MIRROR_ALLOWS: Array<[methods: string[], path: RegExp]> = [
+  [['POST'], /^\/v1\/setup\/(?:settings|init)\/?$/i],
+  [['POST'], /^\/v1\/auth\/(?:anonymous|token|refresh|revoke|token\/exchange)\/?$/i],
+  [['DELETE'], /^\/v1\/auth\/sessions(?:\/[^/]+)?\/?$/i],
+  [['POST', 'PUT', 'PATCH', 'DELETE'], /^\/v1\/app-grants(?:\/.*)?$/i],
+  [['POST'], /^\/v1\/(?:events\/ticket|events\/visitor-ticket|ws\/ticket)\/?$/i],
+  [['DELETE'], /^\/v1\/access\/tokens\/[^/]+\/?$/i],
+  [['DELETE'], /^\/v1\/secrets\/[^/]+(?:\/approvals)?\/?$/i],
+  [['POST'], /^\/v1\/secret-shares\/[^/]+\/revoke\/?$/i],
+  [['DELETE'], /^\/v1\/vault\/device-keys\/[^/]+\/?$/i],
+];
 
 /**
  * Resolve the server-bootstrap directory for path resolution.
@@ -137,7 +157,8 @@ export function setupGuards(
   const mirrorReadOnly: express.RequestHandler = (req, res, next) => {
     if (config.nodeType === 'mirror' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       // Allow federation replication inbound (mirror receives data from peers)
-      if (req.path.startsWith('/v1/federation/replicate') || req.path.startsWith('/v1/federation/catalogue-sync')) {
+      if (req.path.startsWith('/v1/federation/replicate') || req.path.startsWith('/v1/federation/catalogue-sync')
+        || MIRROR_ALLOWS.some(([methods, path]) => methods.includes(req.method) && path.test(req.path))) {
         next();
         return;
       }

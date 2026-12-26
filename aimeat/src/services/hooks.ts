@@ -48,6 +48,8 @@
  *   2026-12-26 — A gate refuses when the body of a 2xx answer breaks off, passes the ceiling or is a JSON
  *     object that does not parse; a hook's `reason` is passed on only as text of at most 200 characters
  *     (security review portion 66, F-a165048d1e, F-18251ee03e).
+ *   2026-12-26 — A gate whose stored binding could not be read at start refuses
+ *     (services/config/unreadable-binding.ts; security review portion 77, F-fb53750a7a).
  *   2026-11-19 — Header counts corrected: five hooks decide and eight are told (comment only).
  *   2026-11-19 — A gate whose bound action is missing (not published, or no address) tells the
  *     operators once per binding per day, and refuses instead of letting the event through when its
@@ -84,6 +86,7 @@ const HOOK_ANSWER_MAX_BYTES = 256 * 1024;
 import { recordHookRun, type HookAnswer } from './hook-log.js';
 import { opsEvent } from './node-admin/ops-events.js';
 import { whenMissingOf, tellOperatorsActionMissing } from './hooks/when-missing.js';
+import { bindingUnreadable } from './config/unreadable-binding.js';
 
 /**
  * Every moment, in the order a person meets them. THE canonical list: config.ts seeds the same
@@ -221,12 +224,18 @@ export async function executeHooks(
     context: HookContext,
 ): Promise<HookResult> {
     const actions = config.extensionHooks[hookName];
+    const kind = hookKind(hookName);
+    const subject = subjectOf(context);
+    // A gate whose stored binding could not be read does not know what to ask, so it refuses, as one
+    // does that cannot read the actions below.
+    if (kind === 'gate' && bindingUnreadable(config, hookName)) {
+        const reason = 'The stored binding of this hook could not be read';
+        await record(storage, hookName, '', undefined, 'missing', null, 0, false, subject, reason);
+        return { allowed: false, reason };
+    }
     if (!actions || actions.length === 0) {
         return { allowed: true };
     }
-
-    const kind = hookKind(hookName);
-    const subject = subjectOf(context);
 
     // ONCE, not once per bound action. This runs on the critical path of every registration, work
     // request and board post; the old shape scanned the whole actions table for each bound action.

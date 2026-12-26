@@ -18,6 +18,7 @@
  *   agent-removal-unfinished.test.ts and agent-grants-races.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-removal-entry.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The delete that fails is mocked for a delete on a version too; no assertion changed.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 11).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -278,10 +279,16 @@ describe('a name whose removed agent has a step still open', () => {
       if (k === agentRefusalsKey('scout')) throw new Error('SQLITE_BUSY: database is locked');
       return real(o, k, by);
     });
+    const realOnVersion = storage.deleteMemoryIfVersion.bind(storage);
+    const spyOnVersion = vi.spyOn(storage, 'deleteMemoryIfVersion').mockImplementation(async (o, k, version, by) => {
+      if (k === agentRefusalsKey('scout')) throw new Error('SQLITE_BUSY: database is locked');
+      return realOnVersion(o, k, version, by);
+    });
     expect(await remove()).toMatchObject({ ok: true });
     expect((await entries()).map(e => e.steps)).toEqual([['refusals']]);
     expect(await approve()).toMatchObject({ ok: true, existing: false });
     spy.mockRestore();
+    spyOnVersion.mockRestore();
     await clearRemovedAgentGrantsOnce(storage, config);
     expect(await entries()).toEqual([]);
     expect(await storage.getAgent(SCOUT)).not.toBeNull();

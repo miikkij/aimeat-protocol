@@ -16,9 +16,9 @@
  *   extension. See docs/app-developer-ai-guide.md.
  * @structure
  *   - sanitizeProtection() / hasAnyProtection() — validate/inspect the flags
- *   - applyAppProtection() — obfuscate + domainLock (cached per version) + watermark
+ *   - applyAppProtection() — obfuscate (each script's text is kept) + domainLock + watermark
  *   - makeWatermark() / decodeWatermark() — encrypt/decrypt the fingerprint token
- *   - invalidateProtectionCache() — drop cached bases on republish/delete
+ *   - invalidateProtectionCache() — let go of the kept scripts on republish/delete
  * @usage routes/apps.ts (apex inline serve) + routes/subdomains.ts (app-origin serve)
  * @version-history
  *   v1.0.0 — 2026-07-07 — Initial: domainLock, watermark, obfuscate (Phase 3).
@@ -28,11 +28,16 @@
  *     (`v3u:<kid>:`) too (codebase analysis 2026-11-03, item B9).
  *   v1.2.0 — 2026-12-01 — domainLock lets the app run at its own addresses too (services/app-domains/);
  *     they are part of the cache key, so an address added or removed changes the script.
+ *   v1.3.0 — 2026-12-26 — Every serve builds its own page: the stored page of the first visitor went to
+ *     the next ones, with the first one's address and marks. Only the obfuscated scripts are kept, and
+ *     they are made outside the node's thread, so applyAppProtection is async (security review portion
+ *     77, F-2a536986e0, F-56486afe38, F-62fbf87e79).
  */
 import type { AimeatConfig } from '../config.js';
 import type { AppProtection } from '../storage/interface.js';
 import { encrypt, decrypt, getEncryptionKey } from '../services/encryption.js';
-import { obfuscateInlineScripts } from './app-obfuscate.js';
+import { dropObfuscatedScripts, obfuscatedScripts } from '../services/isolation/script-obfuscator.js';
+import { OBFUSCATOR_OPTIONS, obfuscatableScripts, obfuscateInlineScripts } from './app-obfuscate.js';
 import { injectBeforeClosingTag } from './html-inject.js';
 import { servedDomainsOf } from '../services/app-domains/registry.js';
 
@@ -66,11 +71,6 @@ export interface ProtectContext {
   version: number;
   servedAt: string;      // ISO timestamp of this serve
 }
-
-// obfuscate + domainLock output is deterministic per (app version, flags), and
-// obfuscation is expensive — cache it. The watermark is per-serve, applied on top.
-const baseCache = new Map<string, string>();
-const BASE_CACHE_MAX = 200;
 
 /**
  * Build an invisible, operator-decodable watermark comment for this serve. The
@@ -123,26 +123,24 @@ function domainLockScript(config: AimeatConfig, ownHosts: string[]): string {
 }
 
 /**
- * Apply the inline-HTML protections for one serve. obfuscate + domainLock are cached
- * per (app version, active flags); the watermark is added per serve. On ANY error the
- * ORIGINAL html is returned unchanged — protection must never break an app.
+ * Apply the inline-HTML protections for one serve. The page is this request's own (its address, its
+ * language, its marks), so the only thing kept between serves is the obfuscated text of a script,
+ * which is expensive (services/isolation/script-obfuscator.ts). On ANY error the ORIGINAL html is
+ * returned unchanged — protection must never break an app.
  */
-export function applyAppProtection(html: Buffer, ctx: ProtectContext): Buffer {
+export async function applyAppProtection(html: Buffer, ctx: ProtectContext): Promise<Buffer> {
   const p = ctx.protection;
   if (!p || (!p.obfuscate && !p.domainLock && !p.watermark)) return html;
   try {
-    const ownHosts = p.domainLock ? servedDomainsOf(ctx.appOwner, ctx.appFilename).map(d => d.domain) : [];
-    const cacheKey = `${ctx.appOwner}/${ctx.appFilename}@${ctx.version}:${p.obfuscate ? 'o' : ''}${p.domainLock ? 'd' : ''}:${ownHosts.join(',')}`;
-    let base = baseCache.get(cacheKey);
-    if (base === undefined) {
-      let text = html.toString('utf8');
-      if (p.obfuscate) text = obfuscateInlineScripts(text);
-      if (p.domainLock) text = injectBeforeClosingTag(text, domainLockScript(ctx.config, ownHosts));
-      base = text;
-      if (baseCache.size >= BASE_CACHE_MAX) baseCache.clear();
-      baseCache.set(cacheKey, base);
+    let out = html.toString('utf8');
+    if (p.obfuscate) {
+      const texts = await obfuscatedScripts(`${ctx.appOwner}/${ctx.appFilename}`, obfuscatableScripts(out), OBFUSCATOR_OPTIONS);
+      out = obfuscateInlineScripts(out, (code) => texts.get(code) ?? null);
     }
-    let out = base;
+    if (p.domainLock) {
+      const ownHosts = servedDomainsOf(ctx.appOwner, ctx.appFilename).map(d => d.domain);
+      out = injectBeforeClosingTag(out, domainLockScript(ctx.config, ownHosts));
+    }
     if (p.watermark) {
       const wm = makeWatermark(ctx);
       if (wm) out = injectBeforeClosingTag(out, wm);
@@ -153,8 +151,7 @@ export function applyAppProtection(html: Buffer, ctx: ProtectContext): Buffer {
   }
 }
 
-/** Drop cached protected bases for an app (call on republish / delete). */
+/** Let go of an app's obfuscated scripts (call on republish / delete). */
 export function invalidateProtectionCache(appOwner: string, appFilename: string): void {
-  const prefix = `${appOwner}/${appFilename}@`;
-  for (const k of [...baseCache.keys()]) if (k.startsWith(prefix)) baseCache.delete(k);
+  dropObfuscatedScripts(`${appOwner}/${appFilename}`);
 }

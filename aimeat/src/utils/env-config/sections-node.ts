@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Node identity, storage, security, modes, economy, features, quota config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.0.4 — 2026-12-26 — The admin password prints as ****, and the database address through maskDbUrl
+ *     (security review portion 77, F-71bbe41e9b, F-b8b0ff8c9d).
  *   v1.0.3 — 2026-12-23 — A secret entry gives its unset words and its partial form only; formatConfig
  *     masks by the setting's row (security review portion 50, C7).
  *   v1.0.2 — 2026-10-16 — AIMEAT_BURN_RATE states its default as the loader prints it (QA audit D8-04).
@@ -13,7 +15,7 @@
 
 import type { AimeatConfig } from '../../config.js';
 import type { ConfigSection } from './shared.js';
-import { mask, maskUrl } from './shared.js';
+import { maskDbUrl } from '../db-url-mask.js';
 
 export function nodeSections(config: AimeatConfig): ConfigSection[] {
   return [
@@ -68,7 +70,7 @@ export function nodeSections(config: AimeatConfig): ConfigSection[] {
             ? `(not set — required for ${config.storageProvider})`
             : '(n/a — not using postgres-kysely)',
           defaultVal: '(none)',
-          masked: config.storageProvider === 'postgres-kysely' ? maskUrl(config.dbUrl ?? '') : '(n/a — not using postgres-kysely)',
+          masked: config.storageProvider === 'postgres-kysely' ? maskDbUrl(config.dbUrl ?? '') : '(n/a — not using postgres-kysely)',
         },
       ],
     },
@@ -80,7 +82,6 @@ export function nodeSections(config: AimeatConfig): ConfigSection[] {
           description: 'Password for the operator admin panel',
           value: '(auto-generated on startup)',
           defaultVal: '(auto-generated)',
-          masked: mask(config.adminPassword ?? ''),
         },
         {
           envVar: 'AIMEAT_JWT_TTL',

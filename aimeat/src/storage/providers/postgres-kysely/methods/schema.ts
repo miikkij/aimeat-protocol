@@ -9,6 +9,7 @@
  * @version-history
  *   2026-12-25 — setAccountSchemas writes 500 rows to a statement: with one statement a lock, an account
  *     that sets thousands held its advisory lock for as many round trips.
+ *   2026-12-26 — setSchemaHolder (security review portion 77). Parity with SQLite.
  *   2026-12-25 — The locks of one account are in AccountSchemaLock (Core 6.6); the matching moved to
  *     storage/schema-lock-match.ts. setAccountSchemas counts and stores under one lock per account.
  *   2026-10-16 — deleteSchema(keyPattern, applyTo?): with applyTo it deletes that one row (QA audit S2-04).
@@ -95,6 +96,14 @@ export const schemaMethods = {
     } as any)).execute();
     invalidateSchemaLockCache();
     return record;
+  },
+
+  async setSchemaHolder(this: PostgresKyselyStorage, lock: Pick<SchemaRecord, 'keyPattern' | 'applyTo'>, from: string, to: string): Promise<boolean> {
+    const r = await this.db.updateTable('SchemaLock').set({ lockedBy: to, updatedAt: new Date() })
+      .where('keyPattern', '=', lock.keyPattern).where('applyTo', '=', lock.applyTo).where('lockedBy', '=', from).executeTakeFirst();
+    const changed = Number(r.numUpdatedRows ?? 0) > 0;
+    if (changed) invalidateSchemaLockCache();
+    return changed;
   },
 
   async getSchema(this: PostgresKyselyStorage, keyPattern: string, applyTo?: 'exact' | 'prefix', account?: string): Promise<SchemaRecord | null> {

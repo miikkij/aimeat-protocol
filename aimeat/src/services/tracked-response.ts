@@ -25,6 +25,7 @@
  *     stored cancel (F-96bb79c1e7). One automatic reply per message that arrived is outside the send
  *     limit, more of them count (F-9024ea54ee). A round of the reconciler gives every account its turn
  *     (F-17bac3aef5). A new contract answers to the memory limits (coherence C3).
+ *   v1.6.2 -- 2026-12-26 -- A `$` in a filled-in value is written as it is (security review portion 77).
  *   v1.6.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.tracked_response_ready).
  *   v1.6.0 -- 2026-11-04 -- The reconciler runs in one node process per round (process-lease.ts claimedSweep;
@@ -288,10 +289,11 @@ function injectResult(value: unknown, inject?: TrackedResponseResponse['inject']
 
 function renderTemplate(c: TrackedResponse, result: string): string {
   const tpl = c.response.template || 'Done — {{title}}. {{result}}';
+  // Functions: the values are people's text, and a `$` in a replacement string is a pattern.
   return tpl
-    .replaceAll('{{title}}', c.title || '')
-    .replaceAll('{{result}}', result || '')
-    .replaceAll('{{sourcePreview}}', c.source.preview || '');
+    .replaceAll('{{title}}', () => c.title || '')
+    .replaceAll('{{result}}', () => result || '')
+    .replaceAll('{{sourcePreview}}', () => c.source.preview || '');
 }
 
 // ── Create ───────────────────────────────────────────────────────────────────

@@ -23,6 +23,8 @@
  * @structure RESTRICT_AUDIENCE_STEP_KEY · narrowRestrictedAudiencesOnce(storage, config)
  * @usage await narrowRestrictedAudiencesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A package approved while the step runs keeps its audience (security review
+ *     portion 77).
  *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.1.0 — 2026-12-13 — The step writes the record's visibility private as well, exactly what a
  *     restrict writes now (decision 10 of 2026-12-13).
@@ -69,12 +71,15 @@ export async function narrowRestrictedAudiencesOnce(
     let narrowed = 0;
     for (const [key, owners] of holders) {
       for (const owner of owners) {
-        const standing = await standingReview(storage, key, localAccountName(owner));
-        if (standing?.action !== 'restrict') continue;
+        const restricted = async () => (await standingReview(storage, key, localAccountName(owner)))?.action === 'restrict';
+        if (!await restricted()) continue;
         // Exactly what a restrict writes now (routes/knowledge/admin.ts reviewedManifest): the record
         // private, off the catalogue, the audience its owner. A manifest already there is not written.
-        const written = await updateMemoryRecord(storage, owner, key, (rec) => {
+        // The review is asked again after the manifest is read: an approve is stored first and then raises the
+        // manifest's version, so one that comes meanwhile is seen here or makes this write read again.
+        const written = await updateMemoryRecord(storage, owner, key, async (rec) => {
           if (!rec || (rec.visibility === 'private' && packageAudienceOf(rec.value) === 'owner')) return UNCHANGED;
+          if (!await restricted()) return UNCHANGED;
           const value = { ...(rec.value as Record<string, unknown>) };
           value.sharing = { ...((value.sharing as Record<string, unknown> | undefined) ?? {}), catalog_listed: false, audience: 'owner' };
           return { value, visibility: 'private' };

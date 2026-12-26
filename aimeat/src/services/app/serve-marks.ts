@@ -46,6 +46,10 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-12-26 — The reviewer's tags and the app's description go to the head's own `</head>` and the
+ *     body after it, never into a script that holds those tags as text, and `İ` moves no place
+ *     (security review portion 77, F-beee2ca2a7). A `>` in an attribute value of `<html>`, `<head>` or
+ *     `<body>` does not end the tag.
  *   2026-12-17 — Whether a mark is already in the page is the strip's answer (placedServedMarks in
  *     serve-marks-strip.ts): the node's own placed element, not the marker text anywhere, so an app
  *     that names a marker in a script no longer turns its AI disclosure or another mark off
@@ -111,7 +115,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import { createT, type Locale } from '../../i18n.js';
-import { findOpenTag, injectBeforeClosingTag } from '../../utils/html-inject.js';
+import { asciiLower } from '../../utils/html-blocks.js';
+import { findOpenTag, findPageTag, headCloseEnd, injectBeforeClosingTag, injectIntoHead } from '../../utils/html-inject.js';
+import { tagEndAfter } from '../../utils/html-tag-scan.js';
 import { BADGE_WORDS_EN, badgeSnippet, type BadgeWords } from '../../utils/app-badge.js';
 import { aiUseBadgeSnippet, type AppAiUse } from '../../utils/app-ai-use-badge.js';
 import { appInfoBadgeSnippet } from '../../utils/app-info-badge.js';
@@ -217,14 +223,14 @@ function infoMarkup(info: NonNullable<ServeMarksSpec['info']>): string {
 
 /**
  * One past the `<body …>` tag that directly follows the head, or -1. "Directly" is the guard: only a
- * `<body>` with nothing but whitespace and comments between it and the first `</head>` is taken for
- * the real one, so a `<body>` written inside an app's script or template is never a place to write.
+ * `<body>` with nothing but whitespace and comments between it and the head's own `</head>` (never one
+ * a script holds as text) is taken for the real one, so a `<body>` written inside an app's script or
+ * template is never a place to write.
  * A document without that shape gets -1, and its caller writes at the end of the body instead.
  */
 function bodyOpenEnd(html: string): number {
-  const head = /<\/head\s*>/i.exec(html);
-  if (!head) return -1;
-  let at = head.index + head[0].length;
+  let at = headCloseEnd(html);
+  if (at < 0) return -1;
   for (;;) {
     while (at < html.length && /\s/.test(html[at])) at++;
     if (!html.startsWith('<!--', at)) break;
@@ -232,16 +238,8 @@ function bodyOpenEnd(html: string): number {
     if (end < 0) return -1;
     at = end + 3;
   }
-  const tag = findOpenTag(html.slice(at, at + 2048), 'body');
+  const tag = findPageTag(html.slice(at, at + 2048), 'body');
   return tag && tag.start === 0 ? at + tag.end : -1;
-}
-
-/** Before `</head>` when there is one; else before the body opens; else at the front. */
-function injectIntoHead(html: string, snippet: string): string {
-  if (/<\/head\s*>/i.test(html)) return html.replace(/<\/head\s*>/i, (m) => snippet + m);
-  const body = findOpenTag(html, 'body');
-  if (body) return html.slice(0, body.end) + snippet + html.slice(body.end);
-  return snippet + html;
 }
 
 /**
@@ -253,7 +251,7 @@ function injectIntoHead(html: string, snippet: string): string {
  * the snippet at its front, where the parser opens the head for it.
  */
 function headStart(html: string): number {
-  const lower = html.toLowerCase();
+  const lower = asciiLower(html);
   let at = 0;
   const skipBlankAndComments = (): void => {
     for (;;) {
@@ -270,8 +268,7 @@ function headStart(html: string): number {
     if (!lower.startsWith(needle, at)) return -1;
     const after = lower[at + needle.length];
     if (after === undefined || (after !== '>' && after !== '/' && !/\s/.test(after))) return -1;
-    const gt = lower.indexOf('>', at);
-    return gt < 0 ? -1 : gt + 1;
+    return tagEndAfter(lower, at + needle.length);
   };
   skipBlankAndComments();
   const doctype = openTagEnd('!doctype');

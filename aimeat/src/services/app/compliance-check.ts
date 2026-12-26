@@ -24,6 +24,7 @@
  * @structure ComplianceMatter · AppCompliance · appCompliance() · ownAppsCompliance() · compliancePrompt()
  * @usage const view = await appCompliance({ storage, config }, record);
  * @version-history
+ *   v1.2.1 — 2026-12-26 — An app's name goes into a matter's text as it is, a `$` in it too (security review portion 77).
  *   v1.2.0 — 2026-12-24 — What the stored compliance records say goes only to a caller that may read
  *     them (F-e0c20c7be6); a part that could not be read is said as `unread` (F-7e88f1e0c8), and one app
  *     that cannot be checked does not stop the list (F-0a949213ed); the data map is read by
@@ -153,11 +154,11 @@ const FIX: Record<ComplianceMatterId, string> = {
   sale_unfinished: 'The sale works with gaps. Read aimeat_app_manage, action sale_check, and tell me what each warning means before the sale opens to buyers.',
 };
 
-const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('{n}', String(n)));
+const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('{n}', () => String(n)));
 
 /** One matter from its parts. */
 function matter(id: ComplianceMatterId, level: ComplianceLevel, facts: ComplianceMatter['facts'], says: string, app: string, law?: ComplianceLaw): ComplianceMatter {
-  return { id, level, law: law ?? LAW[id], section: SECTION[id], facts, says, fix: FIX[id].replaceAll('{app}', app) };
+  return { id, level, law: law ?? LAW[id], section: SECTION[id], facts, says, fix: FIX[id].replaceAll('{app}', () => app) };
 }
 
 /** The scope gaps of one app, grouped into matters. A failed read is logged, gives none and is said (`unread`). */

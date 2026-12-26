@@ -5,7 +5,10 @@
  * @description CLI config validator — checks environment, file configs, and DB for
  *   errors, warnings, and info. Usage: aimeat validate (or aimeat check).
  *   Exit 0 = pass (warnings/info only), Exit 1 = errors found.
- * @version-history v1.7.1 -- 2026-12-26 -- The example admin password is named as insecure: its entry in
+ * @version-history v1.8.0 -- 2026-12-26 -- A number setting is judged by the start's own check alone, a
+ *   private or local base address over http is no public one, and a database address that does not parse is
+ *   printed through maskDbUrl (security review portion 77, F-72b1a689a0 and C11).
+ *   v1.7.1 -- 2026-12-26 -- The example admin password is named as insecure: its entry in
  *   the list had capitals and never matched (security review portion 76).
  *   v1.7.0 -- 2026-12-23 -- A switch is read as the start reads it (True, 1, yes, on; False,
  *   0, no, off), an empty one is no error, and another text is named (security review portion 45, F-ee597c8be2).
@@ -40,6 +43,8 @@ import { HIDDEN_VALUE, REFUSE_ON_INVALID, dropEmptySettings, normaliseFixedSetSe
 import { isSecretField } from '../services/config/sealing.js';
 import { loadFileSource } from '../services/config/loader.js';
 import { logger } from '../utils/logger.js';
+import { hostScope } from './blocked-ip.js';
+import { maskDbUrl } from './db-url-mask.js';
 
 interface ValidationResult {
   level: 'error' | 'warning' | 'info';
@@ -99,7 +104,7 @@ export function validateEnv(): ValidationResult[] {
   if (baseUrl) {
     try {
       const u = new URL(baseUrl);
-      if (u.protocol === 'http:' && !['localhost', '127.0.0.1', '::1'].includes(u.hostname)) {
+      if (u.protocol === 'http:' && hostScope(u.hostname) === 'public') {
         results.push({ level: 'warning', variable: 'AIMEAT_BASE_URL', message: 'HTTP on a public address. Use HTTPS in production.' });
       }
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
@@ -139,7 +144,7 @@ export function validateEnv(): ValidationResult[] {
       new URL(dbUrl);
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
     } catch {
-      results.push({ level: 'error', variable: 'DATABASE_URL', message: `Invalid URL format: "${dbUrl.replace(/\/\/.*@/, '//<credentials>@')}"` });
+      results.push({ level: 'error', variable: 'DATABASE_URL', message: `Invalid URL format: "${maskDbUrl(dbUrl)}"` });
     }
   }
 
@@ -171,79 +176,23 @@ export function validateEnv(): ValidationResult[] {
   }
 
   // ── Numeric fields ──
-  const numericFields: Array<{ key: string; name: string; defaultVal: string; min?: number; max?: number }> = [
-    { key: 'AIMEAT_JWT_TTL', name: 'JWT TTL', defaultVal: '3600', min: 60 },
-    { key: 'AIMEAT_ACCESS_TTL', name: 'Owner access token TTL', defaultVal: '900', min: 60 },
-    { key: 'AIMEAT_REFRESH_IDLE_DAYS', name: 'Refresh idle window (days)', defaultVal: '30', min: 1 },
-    { key: 'AIMEAT_REFRESH_ABSOLUTE_DAYS', name: 'Refresh absolute cap (days)', defaultVal: '90', min: 1 },
-    { key: 'AIMEAT_REFRESH_GRACE_MS', name: 'Refresh rotation grace (ms)', defaultVal: '60000', min: 0 },
-    { key: 'AIMEAT_WELCOME_BONUS', name: 'Welcome Bonus', defaultVal: '100', min: 0 },
-    { key: 'AIMEAT_DAILY_ALLOWANCE', name: 'Daily Allowance', defaultVal: '50', min: 0 },
-    { key: 'AIMEAT_DAILY_ALLOWANCE_CAP', name: 'Daily Allowance Cap', defaultVal: '500', min: 0 },
-    { key: 'AIMEAT_MAX_RELAY_HOPS', name: 'Max Relay Hops', defaultVal: '3', min: 1, max: 10 },
-    { key: 'AIMEAT_MEMORY_QUOTA_MB', name: 'Memory Quota MB', defaultVal: '10', min: 1 },
-    { key: 'AIMEAT_STORAGE_QUOTA_MB', name: 'Storage Quota MB', defaultVal: '100', min: 1 },
-    { key: 'AIMEAT_SITE_MAX_TEMPLATE_SIZE_KB', name: 'Site Max Template Size KB', defaultVal: '512', min: 1 },
-    { key: 'AIMEAT_SITE_CACHE_TTL_SECONDS', name: 'Site Cache TTL Seconds', defaultVal: '60', min: 0 },
-    { key: 'AIMEAT_PUSH_COOLDOWN_MIN', name: 'Push Cooldown', defaultVal: '5', min: 1, max: 1440 },
-    { key: 'AIMEAT_PUSH_MAX_SUBSCRIPTIONS_PER_NODE', name: 'Push Max Subscriptions', defaultVal: '5', min: 1, max: 100 },
-    { key: 'AIMEAT_PUSH_MAX_FAILURES', name: 'Push Max Failures', defaultVal: '3', min: 1, max: 50 },
-    { key: 'AIMEAT_EMAIL_RATE_LIMIT_MIN', name: 'Email Rate Limit', defaultVal: '30', min: 1, max: 1440 },
-    { key: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER', name: 'Max Extensions Per Owner', defaultVal: '10', min: 1, max: 100 },
-  ];
-
-  for (const field of numericFields) {
-    const raw = env[field.key];
-    if (raw !== undefined) {
-      const val = parseInt(raw, 10);
-      if (isNaN(val)) {
-        results.push({ level: 'error', variable: field.key, message: `Non-numeric value "${raw}" for ${field.name}.` });
-      } else {
-        if (field.min !== undefined && val < field.min) {
-          results.push({ level: 'error', variable: field.key, message: `${field.name} value ${val} is below minimum ${field.min}.` });
-        }
-        if (field.max !== undefined && val > field.max) {
-          results.push({ level: 'error', variable: field.key, message: `${field.name} value ${val} exceeds maximum ${field.max}.` });
-        }
-      }
-    } else {
-      results.push({ level: 'info', variable: field.key, message: `Not set. Default: ${field.defaultVal}` });
-    }
-  }
-
-  // ── Burn Rate ──
-  const burnRateRaw = env.AIMEAT_BURN_RATE;
-  if (burnRateRaw !== undefined) {
-    const br = parseFloat(burnRateRaw);
-    if (isNaN(br)) {
-      results.push({ level: 'error', variable: 'AIMEAT_BURN_RATE', message: `Non-numeric value "${burnRateRaw}".` });
-    } else if (br < 0 || br > 1) {
-      results.push({ level: 'error', variable: 'AIMEAT_BURN_RATE', message: `Burn rate ${br} is outside valid range 0-1.` });
-    }
-  } else {
-    results.push({ level: 'info', variable: 'AIMEAT_BURN_RATE', message: 'Not set. Default: 0.10' });
+  // Only the default that runs when one is not set. Which value is valid is the row's own check in
+  // services/config/schema.ts, asked for every setting below (startSettingProblems), never a list here.
+  const numericDefaults: Record<string, string> = {
+    AIMEAT_JWT_TTL: '3600', AIMEAT_ACCESS_TTL: '900', AIMEAT_REFRESH_IDLE_DAYS: '30', AIMEAT_REFRESH_ABSOLUTE_DAYS: '90',
+    AIMEAT_REFRESH_GRACE_MS: '60000', AIMEAT_WELCOME_BONUS: '100', AIMEAT_DAILY_ALLOWANCE: '50', AIMEAT_DAILY_ALLOWANCE_CAP: '500',
+    AIMEAT_MAX_RELAY_HOPS: '3', AIMEAT_MEMORY_QUOTA_MB: '10', AIMEAT_STORAGE_QUOTA_MB: '100', AIMEAT_SITE_MAX_TEMPLATE_SIZE_KB: '512',
+    AIMEAT_SITE_CACHE_TTL_SECONDS: '60', AIMEAT_PUSH_COOLDOWN_MIN: '5', AIMEAT_PUSH_MAX_SUBSCRIPTIONS_PER_NODE: '5',
+    AIMEAT_PUSH_MAX_FAILURES: '3', AIMEAT_EMAIL_RATE_LIMIT_MIN: '30', AIMEAT_MAX_EXTENSIONS_PER_OWNER: '100', AIMEAT_BURN_RATE: '0.10',
+  };
+  for (const [variable, defaultVal] of Object.entries(numericDefaults)) {
+    if (env[variable] === undefined) results.push({ level: 'info', variable, message: `Not set. Default: ${defaultVal}` });
   }
 
   // ── Marketplace fee policy (TARGET-033) ──
   const feeMode = env.AIMEAT_MARKETPLACE_FEE_MODE;
   if (feeMode !== undefined && feeMode !== 'operator' && feeMode !== 'burn') {
     results.push({ level: 'error', variable: 'AIMEAT_MARKETPLACE_FEE_MODE', message: `Invalid value "${feeMode}". Use "operator" or "burn".` });
-  }
-  const commerceFee = env.AIMEAT_COMMERCE_FEE_PERCENT;
-  if (commerceFee !== undefined && commerceFee !== '') {
-    const cf = parseInt(commerceFee, 10);
-    if (isNaN(cf)) {
-      results.push({ level: 'error', variable: 'AIMEAT_COMMERCE_FEE_PERCENT', message: `Non-numeric value "${commerceFee}".` });
-    } else if (cf < 0 || cf > 50) {
-      results.push({ level: 'error', variable: 'AIMEAT_COMMERCE_FEE_PERCENT', message: `Fee percent ${cf} is outside valid range 0-50.` });
-    }
-  }
-  const commerceTtl = env.AIMEAT_COMMERCE_SESSION_TTL_MINUTES;
-  if (commerceTtl !== undefined) {
-    const ttl = parseInt(commerceTtl, 10);
-    if (isNaN(ttl) || ttl < 5 || ttl > 10080) {
-      results.push({ level: 'error', variable: 'AIMEAT_COMMERCE_SESSION_TTL_MINUTES', message: `Invalid value "${commerceTtl}". Use minutes in range 5-10080.` });
-    }
   }
 
   // ── Cookie Consent ──

@@ -21,9 +21,13 @@
  *   const el = findDocumentElement(text);
  *   if (el) text.slice(el.start, el.end)   // the whole `<html …>` tag
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The text is lowered with asciiLower, so `İ` before the tag moves no place
+ *     (security review portion 77, F-beee2ca2a7). A tag ends after its quoted values (tagEndAfter).
  *   v1.0.0 — 2026-10-25 — Initial. One scan for markDocumentElement, the author-attribute reader and
  *     the publish strip, which each matched a `<html>` inside a comment.
  */
+import { asciiLower } from './html-blocks.js';
+import { tagEndAfter } from './html-tag-scan.js';
 
 /** The `<html>` tag is looked for only if it starts in this many characters. */
 export const DOCUMENT_ELEMENT_WINDOW = 512;
@@ -40,7 +44,7 @@ export interface DocumentElementTag { start: number; end: number; attrs: string 
  * it is not markup to a browser either.
  */
 export function findDocumentElement(text: string): DocumentElementTag | null {
-  const lower = text.toLowerCase();
+  const lower = asciiLower(text);
   let at = 0;
   while (at < DOCUMENT_ELEMENT_WINDOW) {
     const lt = lower.indexOf('<', at);
@@ -52,7 +56,7 @@ export function findDocumentElement(text: string): DocumentElementTag | null {
       continue;
     }
     const name = /^<([a-z][a-z0-9]*)/.exec(lower.slice(lt, lt + 12))?.[1];
-    const gt = lower.indexOf('>', lt);
+    const gt = name ? tagEndAfter(lower, lt + 1 + name.length) - 1 : lower.indexOf('>', lt);
     if (gt < 0) return null;
     if (name === 'html') {
       const after = lower[lt + 5];

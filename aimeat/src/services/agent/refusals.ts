@@ -86,9 +86,9 @@ import { parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { deleteFrom, updateRecord, UNCHANGED } from '../record-cas.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
-import { clearStep, deleteFrom, type ClearingScope, type RemovalStep } from './clearing.js';
+import { clearStep, type ClearingScope, type RemovalStep } from './clearing.js';
 
 export const AGENT_REFUSALS_SPEC = 'aimeat.agent-refusals/v1';
 export const AGENT_SCOPE_REQUEST_SPEC = 'aimeat.agent-scope-request/v1';

@@ -23,6 +23,8 @@
  *   const own = authorDisclosure(text);
  *   if (own.meta !== null) skip the node's meta and the attribute
  * @version-history
+ *   v1.0.4 — 2026-12-26 — The head is lowered with asciiLower, so `İ` before the author's tag moves no
+ *     place (security review portion 77, F-beee2ca2a7).
  *   v1.0.3 — 2026-12-23 — The trace keeps and logs the first 100 characters of an author value (security
  *     review portion 38, F-72af1e7451).
  *   v1.0.2 — 2026-11-05 — Moved unchanged from src/services/ai-disclosure-author.ts to src/services/ai/internal/disclosure-author.ts (codebase analysis 2026-11-03, item D-h).
@@ -33,6 +35,7 @@
  */
 import { logger } from '../../../utils/logger.js';
 import { W3C_AI_DISCLOSURE_VALUES } from '../provenance-adapters.js';
+import { asciiLower } from '../../../utils/html-blocks.js';
 import { findDocumentElement } from '../../../utils/html-document-element.js';
 
 /** What the author declared. null means the author did not declare it there. */
@@ -72,7 +75,7 @@ function attributes(tag: string): Map<string, string> {
  * taken to have declared. A document with neither boundary is read to its end.
  */
 function headMeta(html: string): string | null {
-  const lower = html.toLowerCase();
+  const lower = asciiLower(html);
   let at = 0;
   for (;;) {
     const lt = lower.indexOf('<', at);

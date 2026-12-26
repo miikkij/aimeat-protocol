@@ -12,10 +12,13 @@
  *   the claim's version (finish); a step that throws removes its claim (release), so the next start
  *   runs it again, as before.
  *
- *   A LAPSED CLAIM. A process that stops between the claim and finish leaves a `running` record. After
- *   ONCE_ONLY_LEASE_MS it counts as lapsed and the next start takes it over. Until then a restart skips
- *   the step and a later start runs it: a step that runs late is a smaller harm than one that runs
- *   twice. The steps take seconds.
+ *   A LAPSED CLAIM. A process that stops between the claim and finish leaves a `running` record. The
+ *   claim names its process (services/process-lease.ts), so the next start sees that the process ended
+ *   and takes the claim over at once. A claim that names none (made by a CLI command, or before
+ *   2026-12-26), or one read by a process that keeps no lease, counts as lapsed after
+ *   ONCE_ONLY_LEASE_MS. Until then a start skips the step and a later one runs it: a step that runs late
+ *   is a smaller harm than one that runs twice. A step that may not be late waits
+ *   (server-bootstrap/closing-step.ts). The steps take seconds.
  *
  *   The done record keeps the value each step always wrote, so whatever reads it reads it unchanged.
  *
@@ -26,12 +29,14 @@
  *   while the step is unfinished, and a keep step keeps only what was made before it
  *   (keptBefore, madeBefore; secaudit2026oct26, late-rerun-keeps-state-made-under-new-rule).
  * @structure ONCE_ONLY_LEASE_MS · OnceOnlyClaim · ruleSinceKey · firstTriedAt · keptBefore · madeBefore ·
- *   claimOnceOnlyStep(storage, owner, key, now?)
+ *   claimOnceOnlyStep(storage, owner, key, now?) · onceOnlyStepState(storage, owner, key)
  * @usage
  *   const claim = await claimOnceOnlyStep(storage, `system@${nodeId}`, KEY);
  *   if (!claim) return { ran: false };
  *   try { ...work...; await claim.finish({ at, ... }); } catch (err) { await claim.release(); throw err; }
  * @version-history
+ *   2026-12-26 — A claim names its process, and one whose process ended is taken over at once;
+ *     onceOnlyStepState (security review portion 77, F-5b6f8e418d).
  *   2026-12-22 — firstTriedAt: a reader of what a step moves asks when the step was first tried
  *     (services/service-records.ts; security review portion 31).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
@@ -43,12 +48,21 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, MemoryRecord } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
+import { leaseKeeper, processEnded, type ProcessRef } from './process-lease.js';
 
-/** How long a claim stands before another start may take it over. */
+/** How long a claim stands before another start may take it over, when its process cannot be asked. */
 export const ONCE_ONLY_LEASE_MS = 15 * 60_000;
 
 /** The value of a claim that is still running. A record without `state: 'running'` is a step that ran. */
-interface RunningClaim { state: 'running'; claimId: string; claimedAt: string }
+interface RunningClaim { state: 'running'; claimId: string; claimedAt: string; by?: ProcessRef }
+
+/** The node whose steps `owner` (`system@<node>`) keeps. */
+const nodeOf = (owner: string): string => owner.slice(owner.indexOf('@') + 1);
+
+/** Whether a claim still stands: it is younger than the lease and its process has not ended. */
+async function stands(storage: Storage, owner: string, held: RunningClaim, now: number): Promise<boolean> {
+  return Date.parse(held.claimedAt) + ONCE_ONLY_LEASE_MS > now && !await processEnded(storage, nodeOf(owner), held.by);
+}
 
 function runningClaim(value: unknown): RunningClaim | null {
   if (!value || typeof value !== 'object') return null;
@@ -109,22 +123,32 @@ export function madeBefore(at: string | undefined | null, cutoff: number): boole
   return Number.isNaN(t) || t < cutoff;
 }
 
+/** Where the step recorded under `owner`'s `key` is: it ran, a live claim stands on it, or neither. */
+export async function onceOnlyStepState(storage: Storage, owner: string, key: string): Promise<'done' | 'held' | 'open'> {
+  const rec = await storage.getMemory(owner, key);
+  if (!rec) return 'open';
+  const held = runningClaim(rec.value);
+  if (!held) return 'done';
+  return await stands(storage, owner, held, Date.now()) ? 'held' : 'open';
+}
+
 /**
- * Claim the once-only step recorded under `owner`'s `key`. Null when it has run, or another process
- * holds a claim younger than ONCE_ONLY_LEASE_MS, or another process claimed it first.
+ * Claim the once-only step recorded under `owner`'s `key`. Null when it has run, or a claim on it
+ * stands (stands), or another process claimed it first.
  */
 export async function claimOnceOnlyStep(storage: Storage, owner: string, key: string, now: number = Date.now()): Promise<OnceOnlyClaim | null> {
   const prior = await storage.getMemory(owner, key);
   if (prior) {
     const held = runningClaim(prior.value);
     if (!held) return null;
-    if (Date.parse(held.claimedAt) + ONCE_ONLY_LEASE_MS > now) return null;
+    if (await stands(storage, owner, held, now)) return null;
   }
+  const by = leaseKeeper(nodeOf(owner));
   const claimId = randomUUID();
   const at = new Date(now).toISOString();
   const since = await ruleSince(storage, owner, key, at);
   const claim: MemoryRecord = {
-    key, ownerGaii: owner, value: { state: 'running', claimId, claimedAt: at }, visibility: 'private', tags: ['migration'],
+    key, ownerGaii: owner, value: { state: 'running', claimId, claimedAt: at, ...(by ? { by } : {}) }, visibility: 'private', tags: ['migration'],
     // Never swept: a record that expired would run the step again at the next start.
     ttlHours: null, version: (prior?.version ?? 0) + 1, createdAt: prior?.createdAt ?? at, updatedAt: at,
   };

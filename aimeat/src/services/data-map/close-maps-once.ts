@@ -16,6 +16,8 @@
  * @usage
  *   await closeMapsOfClosedAppsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A closed app is read again before its map is closed: the step may run while the
+ *     node serves (security review portion 77).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -28,8 +30,6 @@ import { closeMapWithApp, mapIsClosed } from './data-map-store.js';
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const CLOSED_APP_MAPS_KEY = 'migrations.2026-12-25.closed-app-maps';
 
-const PAGE = 500;
-
 /**
  * Make the public map record of every closed app private, once on this node. Throws when a write fails,
  * and then leaves no finished record, so the next start tries again.
@@ -40,13 +40,14 @@ export async function closeMapsOfClosedAppsOnce(storage: Storage, config: Aimeat
   if (!claim) return null;
   let closed = 0;
   try {
-    for (let offset = 0; ; offset += PAGE) {
-      // adminView: parked and operator-hidden apps are apps too.
-      const page = await storage.listApps({ adminView: true, limit: PAGE, offset });
-      for (const app of page.apps) {
-        if (mapIsClosed(app) && await closeMapWithApp(storage, config, app, appDataMapId(app.filename))) closed++;
-      }
-      if (page.apps.length === 0 || offset + PAGE >= page.total) break;
+    // adminView: parked and operator-hidden apps are apps too. One read, so an app deleted meanwhile moves
+    // none out of it.
+    const { apps } = await storage.listApps({ adminView: true, limit: Number.MAX_SAFE_INTEGER });
+    for (const listed of apps) {
+      if (!mapIsClosed(listed)) continue;
+      // Read again: its owner may have opened it since.
+      const app = await storage.getApp(listed.ownerGaii, listed.filename);
+      if (app && await closeMapWithApp(storage, config, app, appDataMapId(app.filename))) closed++;
     }
     await claim.finish({ at: new Date().toISOString(), closed });
   } catch (err) {

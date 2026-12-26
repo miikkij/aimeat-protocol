@@ -572,8 +572,12 @@
       "count": 1,
       "reason": "nothing; a constant set of three action names, the same in every process"
     },
+    "src/server-bootstrap/federation-rounds.ts :: interval :: startFederationRounds": {
+      "count": 2,
+      "reason": "nothing; each process ticks, and claimedSweep lets one of them run the round"
+    },
     "src/server-bootstrap/service-init.ts :: interval :: initializeServices": {
-      "count": 10,
+      "count": 8,
       "reason": "DEBT"
     },
     "src/server-bootstrap/static-files.ts :: let :: nodeRobotsTxt": {
@@ -1488,6 +1492,18 @@
       "count": 1,
       "reason": "A copy of the stored openings in each process, read again when another process changes one (its `internet-openings` event over services/bus-relay.ts, PostgreSQL)."
     },
+    "src/services/isolation/script-obfuscator.ts :: let :: keptChars": {
+      "count": 1,
+      "reason": "The size of `kept` in this process."
+    },
+    "src/services/isolation/script-obfuscator.ts :: map :: kept": {
+      "count": 1,
+      "reason": "Obfuscated scripts named by the hash of their text; a second process obfuscates the same script once more, to a text that runs the same."
+    },
+    "src/services/isolation/script-obfuscator.ts :: map :: running": {
+      "count": 1,
+      "reason": "The jobs this process runs; a second process starts its own for the same script and serves its own result."
+    },
     "src/services/marketplace-fee.ts :: map :: operatorCache": {
       "count": 1,
       "reason": "DEBT"
@@ -2221,10 +2237,6 @@
       "reason": "DEBT"
     },
     "src/utils/app-frame-assets.ts :: map :: cache": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/utils/app-protect.ts :: map :: baseCache": {
       "count": 1,
       "reason": "DEBT"
     },
