@@ -53,6 +53,8 @@ export function applyExtensionColumns(safeAddColumn: SafeAddColumn): void {
   // Postgres 0189.
   safeAddColumn('extensions', 'nameSince', 'TEXT');
   safeAddColumn('cortex_extensions', 'nameSince', 'TEXT');
+  // The same date of an uninstalled record, for its reinstall. Mirrors Postgres 0191.
+  safeAddColumn('released_component_names', 'nameSince', 'TEXT');
 
   // The hosts a vault secret may be sent to, bound at its first use. Mirrors Postgres 0078.
   safeAddColumn('secrets', 'hosts', "TEXT NOT NULL DEFAULT '[]'");

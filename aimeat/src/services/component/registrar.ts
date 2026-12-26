@@ -140,7 +140,7 @@ import { componentCollision, cortexComponentsOf, packageTag } from '../packages/
 import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from '../packages/install/package-schema-lock.js';
 import type { SchemaLockCaller } from '../schema-lock-rule.js';
 import { rewriteComponentRefs } from './ref-rewrite.js';
-import { releaseBareName } from './address.js';
+import { releaseName } from './address.js';
 import { installRoleRefusal } from '../extension/install-role.js';
 import { EXTENSION_CODE_HOLD_KEY, askOperatorsForExtensionCode, requesterFromPrincipal } from '../extension/code-hold.js';
 import { csmVisibilityDefault } from '../content-defaults.js';
@@ -500,7 +500,7 @@ export async function registerComponent(
         const visibility = marked && previous ? previous.visibility : 'private';
         const place = partsPlace({ installedBy: owner, visibility, partsFollowVisibility: marked },
           { gaii: ownerGaii, identity: ownerGaii }, input.config.nodeId);
-        if (place.level === 'owner') artifacts.partsOwner = place.owner;
+        if (place.level === 'owner') artifacts.partsHolders = [place.owner];
         await storage.createCortexExtension({
           name: registeredAs,
           namespace: owner,
@@ -835,7 +835,7 @@ export async function deleteComponent(
         const nodeId = pkg?.config.nodeId ?? currentNodeId();
         if (nodeId) await bindExtensionProviderKeys(storage, nodeId, installed ?? null);
         const deleted = await storage.deleteExtension(registeredAs);
-        if (deleted && holder) await releaseBareName(storage, 'extension', registeredAs, holder);
+        if (deleted && holder) await releaseName(storage, 'extension', registeredAs, holder, installed?.nameSince);
         // A rolled-back install frees the place its name reserved (install/quotas.ts).
         await releaseInstallReservation(storage, 'extension', registeredAs);
         return deleted;

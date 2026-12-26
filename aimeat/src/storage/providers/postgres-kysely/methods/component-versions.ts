@@ -9,6 +9,7 @@
  *   getComponentVersion · deleteComponentVersions · recordReleasedComponentName ·
  *   getReleasedComponentName · deleteReleasedComponentName
  * @version-history
+ *   v1.3.0 — 2026-12-26 — "ReleasedComponentName"."nameSince" (migration 0191).
  *   v1.2.0 — 2026-10-25 — The released bare names, table "ReleasedComponentName" (migration 0120;
  *     owner namespaces wish, secaudit2026oct22).
  *   v1.1.0 — 2026-09-24 — saveComponentVersion keeps a version once (ON CONFLICT DO NOTHING) and
@@ -59,15 +60,15 @@ export const componentVersionMethods = {
   async recordReleasedComponentName(this: PostgresKyselyStorage, record: ReleasedComponentNameRecord): Promise<void> {
     const releasedAt = new Date(record.releasedAt);
     await this.db.insertInto('ReleasedComponentName')
-      .values({ kind: record.kind, name: record.name, holder: record.holder, releasedAt })
-      .onConflict(oc => oc.columns(['kind', 'name']).doUpdateSet({ holder: record.holder, releasedAt }))
+      .values({ kind: record.kind, name: record.name, holder: record.holder, releasedAt, nameSince: record.nameSince ?? null })
+      .onConflict(oc => oc.columns(['kind', 'name']).doUpdateSet({ holder: record.holder, releasedAt, nameSince: record.nameSince ?? null }))
       .execute();
   },
 
   async getReleasedComponentName(this: PostgresKyselyStorage, kind: ComponentKind, name: string): Promise<ReleasedComponentNameRecord | null> {
     const r = await this.db.selectFrom('ReleasedComponentName').selectAll()
       .where('kind', '=', kind).where('name', '=', name).executeTakeFirst();
-    return r ? { kind: r.kind as ComponentKind, name: r.name, holder: r.holder, releasedAt: iso(r.releasedAt) } : null;
+    return r ? { kind: r.kind as ComponentKind, name: r.name, holder: r.holder, releasedAt: iso(r.releasedAt), ...(r.nameSince ? { nameSince: r.nameSince } : {}) } : null;
   },
 
   async deleteReleasedComponentName(this: PostgresKyselyStorage, kind: ComponentKind, name: string): Promise<boolean> {

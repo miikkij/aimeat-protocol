@@ -1,0 +1,11 @@
+-- 0191_released_name_since.sql
+-- When an uninstalled extension or cortex "<owner>/<name>" took its name.
+--
+-- A plain name in an app published after its owner installed their own means the owner's own (0189). An
+-- uninstall followed by an install of the same name gave the record a new date, so the app published in
+-- between reached another account's record. The uninstall writes the date here and the reinstall by the
+-- same account takes it back (services/component/address.ts releaseName).
+-- NULL = a bare name, or a record that had no date.
+--
+-- Mirrors the SQLite column added in schema-columns-extensions.ts. This file only adds.
+ALTER TABLE "ReleasedComponentName" ADD COLUMN IF NOT EXISTS "nameSince" TEXT;

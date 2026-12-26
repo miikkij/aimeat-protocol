@@ -40,6 +40,8 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-26 — An install whose name another one took since it was placed is placed once more, so two
+ *     accounts that install one free name at the same moment both get one; the second got a 500.
  *   2026-12-22 — uninstallExtension binds the keys of the AI providers it served to its hosts
  *     (services/ai/key-binding.ts; security review portion 31, F-203609c363).
  *   2026-12-21 — uninstallExtension frees the place the install reserved (install/quotas.ts
@@ -112,7 +114,8 @@ import { carryHostFieldValues } from './network-hosts.js';
 import { carrySharedVaultSecrets } from './shared-vault-secrets.js';
 import { carryFirstUseKeep } from './first-use-keep.js';
 import { carryOwnerConfig, OWNER_SET_KEY } from './owner-config.js';
-import { releaseBareName, settleReclaimed } from '../component/address.js';
+import { placeExtensionInstall, releaseName, settleReclaimed } from '../component/address.js';
+import { isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { forgetTrials } from '../extension-access/trial.js';
 import { currentNodeId } from '../../utils/gaii.js';
@@ -147,6 +150,8 @@ export type ExtensionWriteOutcome =
         configKept?: string[];
         /** Fields the owner had set that the new manifest no longer declares. */
         configDropped?: string[];
+        /** Set when the name was taken while this was written: what the caller's own notice would say now. */
+        notice?: string | null;
     }
     | { ok: false; status: number; code: string; message: string; details?: unknown };
 
@@ -179,10 +184,33 @@ function recordSignature(r: ExtensionRecord, encKey: Buffer | null): string {
  * Mutates `record.config` in place with the storage-ready value, as both doors always have.
  */
 export async function writeExtensionRecord(
-    deps: ExtensionLifecycleDeps,
-    record: ExtensionRecord,
-    ctx: ExtensionWriteContext,
+    deps: ExtensionLifecycleDeps, record: ExtensionRecord, ctx: ExtensionWriteContext,
 ): Promise<ExtensionWriteOutcome> {
+    const { config } = record;
+    let notice: string | null | undefined;
+    // The caller placed the record before this write. Another install can take the name in between, and
+    // the unique name in the store refuses the second one: it is placed once more, by the same rule.
+    for (let attempt = 0; attempt < PLACE_ATTEMPTS; attempt++) {
+        const taken = record.name;
+        const out = await writeRecordOnce(deps, record, ctx);
+        if (out !== NAME_TAKEN) return out.ok && notice !== undefined ? { ...out, notice } : out;
+        await releaseInstallReservation(deps.storage, 'extension', taken);
+        record.config = config;
+        const place = await placeExtensionInstall(deps.storage, { owner: ctx.ownerName, operator: ctx.isOperator }, record);
+        if (place.existing) break;
+        notice = place.notice;
+    }
+    return { ok: false, status: 409, code: 'ALREADY_EXISTS', message: `Extension "${record.name}" is already installed` };
+}
+
+/** How many times an install is placed: a third collision means its own account is installing it too. */
+const PLACE_ATTEMPTS = 3;
+const NAME_TAKEN = Symbol('name taken');
+
+/** One write of the record under the name it has. NAME_TAKEN: another install stored that name first. */
+async function writeRecordOnce(
+    deps: ExtensionLifecycleDeps, record: ExtensionRecord, ctx: ExtensionWriteContext,
+): Promise<ExtensionWriteOutcome | typeof NAME_TAKEN> {
     const { storage, config, scheduler } = deps;
     const { existing } = ctx;
     const name = record.name;
@@ -221,7 +249,12 @@ export async function writeExtensionRecord(
         if (prepared === null) return encryptionRefusal();
         record.config = prepared;
 
-        const created = await storage.createExtension(record);
+        const created = await storage.createExtension(record).catch((err: unknown) => {
+            // SQLite's error is worded by its provider and keeps the store's own as the cause.
+            if (isUniqueViolation(err) || isUniqueViolation((err as Error).cause)) return null;
+            throw err;
+        });
+        if (!created) return NAME_TAKEN;
         // A bare name its holder installed again is no longer released (services/component/address.ts).
         await settleReclaimed(storage, 'extension', created.name);
         // Every version is kept: this one too, so `name@<version>` keeps serving it after an update.
@@ -455,7 +488,7 @@ export async function uninstallExtension(
     const deleted = await storage.deleteExtension(name);
     // A bare name stays its holder's: written down so only they install under it again, and an old
     // `/v1/ext/<name>/<instance>/…` address keeps reading as this extension's (services/component/address.ts).
-    if (deleted && holder) await releaseBareName(storage, 'extension', name, holder);
+    if (deleted && holder) await releaseName(storage, 'extension', name, holder, installed?.nameSince);
     // The place its install reserved is free at once, not when the reservation ages out
     // (install/quotas.ts): an owner at the last place uninstalls and installs another.
     await releaseInstallReservation(storage, 'extension', name)

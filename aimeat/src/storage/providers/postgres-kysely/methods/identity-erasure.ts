@@ -17,6 +17,7 @@
  *     rows issued in the account name
  * @usage import { cascadeDeleteIdentityData } from './identity-erasure.js';
  * @version-history
+ *   2026-12-26 — The prompts and ontologies an operator's activation stored under the operator go too.
  *   2026-12-22 — The replies under the identity's board posts go with them (board-threads.ts)
  *     (security review portion 32).
  *   2026-12-11 — PublishAttempt and PublishMetric of the identity's own connections join the
@@ -281,6 +282,9 @@ export async function deleteInstalledCortexesDb(
       await db.deleteFrom('Memory').where('key', 'in', parts.memoryKeys)
         .where(eb => eb.or([eb('ownerGaii', 'in', exact), ...suffixPatterns.map(p => eb('ownerGaii', 'like', p))]))
         .execute();
+    }
+    if (parts.ownKeys.length && parts.partsHolders.length) {
+      await db.deleteFrom('Memory').where('key', 'in', parts.ownKeys).where('ownerGaii', 'in', parts.partsHolders).execute();
     }
   }
   const names = rows.map(r => r.name);

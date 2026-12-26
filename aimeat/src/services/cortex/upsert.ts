@@ -10,7 +10,8 @@
  * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers)
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
- *   2026-12-26 — One it creates carries the mark cortex.private_parts gives (services/cortex/parts.ts).
+ *   2026-12-26 — One it creates carries the mark cortex.private_parts gives (services/cortex/parts.ts), and
+ *     is placed once more when another install took its plain name meanwhile (create-placed.ts).
  *   2026-12-25 — A redeploy makes the parts at the visibility the stored record says (services/cortex/parts.ts).
  *   2026-12-25 — A new cortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
  *   2026-12-25 — A plain name another account holds is no longer refused 403: the redeploy lands on the
@@ -72,7 +73,8 @@
 import type { CortexExtensionRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
-import { newCortexMark } from './parts.js';
+import { keptPartsHolders } from './parts.js';
+import { createPlacedCortex } from './create-placed.js';
 import { cortexInstallRefusal } from '../install/quotas.js';
 import {
   libsWithoutContent, missingLibsMessage, reservedNameRefusal, type CortexCaller,
@@ -242,20 +244,15 @@ export async function upsertCortex(
     // Claim the name FIRST, then write the bytes, as installCortex does. The lib table is keyed on
     // (name, file) with no owner, so a lib written before the insert replaced the bytes of whoever
     // took the name between the read above and the insert (the boot seeder or another install).
-    let record: CortexExtensionRecord;
-    try {
-      record = await storage.createCortexExtension({ ...parsed, ...newCortexMark(config) });
-    } catch (e: unknown) {
-      if ((e as Error).message?.includes('already exists')) {
-        return upsertRefusal(409, 'CONFLICT', `Extension "${name}" is already installed`);
-      }
-      throw e;
-    }
+    const made = await createPlacedCortex(deps, installer, parsed);
+    if (!made.ok) return upsertRefusal(made.status, made.code, made.message);
+    const { record } = made;
+    if (made.notice) (result.warnings ??= []).push(made.notice);
     // A name an erasure or a settlement freed asks the earlier library's callers first (cortex-holder-change.ts).
     await noteCortexHolderChange(deps, record, caller.gaii);
     await settleReclaimed(storage, 'cortex', record.name);
     for (const [filename, content] of Object.entries(newLibs)) {
-      await storage.setCortexLibFile(name, filename, content);
+      await storage.setCortexLibFile(record.name, filename, content);
     }
     // Kept like every install, so `name@version` answers for what this created (A6-7).
     await snapshotCortexVersion(storage, record, newLibs, caller.gaii)
@@ -360,7 +357,7 @@ export async function upsertCortex(
         boardIds: [],
         ontologyKeys: [],
         seedDataKeys: existing.activationArtifacts.seedDataKeys,  // preserve user seed-data tracking
-        ...(existing.activationArtifacts.partsOwner ? { partsOwner: existing.activationArtifacts.partsOwner } : {}),
+        ...keptPartsHolders(existing),
         libFiles: [],  // repopulated from the new lib components
       },
     };

@@ -34,6 +34,7 @@
  *   const place = partsPlace(ext, actor, config.nodeId);
  *   await storage.setMemory({ key, ownerGaii: place.owner, visibility: place.level, ... });
  * @version-history
+ *   v1.1.2 — 2026-12-26 — keptPartsHolders: a part an operator's activation stored is moved with the others.
  *   v1.1.1 — 2026-12-26 — A part is written again only while nobody wrote it meanwhile (rewritePart, storeSeed), so
  *     an edit made at the same moment as an activation or a change of visibility stays.
  *   v1.1.0 — 2026-12-26 — The setting cortex.private_parts (off) decides whether a new cortex gets the mark
@@ -82,6 +83,15 @@ export function partsPlace(ext: Marked, actor: { gaii: string; identity: string 
   const installer = localAccountName(ext.installedBy);
   const holder = localAccountName(actor.identity) === installer ? actor.identity : `${installer}@${nodeId}`;
   return { owner: holder, level: 'owner', provider: holder };
+}
+
+/** The `partsHolders` of the record: those it has, and `storedNow` when it is not the installer's bare name. */
+export function keptPartsHolders(
+  ext: Pick<CortexExtensionRecord, 'installedBy' | 'activationArtifacts'>, storedNow?: string,
+): { partsHolders?: string[] } {
+  const holders = new Set(ext.activationArtifacts.partsHolders ?? []);
+  if (storedNow && storedNow !== ext.installedBy) holders.add(storedNow);
+  return holders.size ? { partsHolders: [...holders] } : {};
 }
 
 /** Write the prompts of a package's cortex part where `place` says, and answer their keys. */
@@ -195,9 +205,8 @@ const isClosedByMove = (board: { visibility: string; allowedGaiis: string[] }, h
 
 /** Every principal a part of this cortex may be stored under. */
 async function partHolders({ storage, config }: Deps, ext: CortexExtensionRecord): Promise<string[]> {
-  const recorded = ext.activationArtifacts.partsOwner;
   return [...new Set([
-    ...await accountPrincipals(storage, ext.installedBy), `${localAccountName(ext.installedBy)}@${config.nodeId}`, ...(recorded ? [recorded] : []),
+    ...await accountPrincipals(storage, ext.installedBy), `${localAccountName(ext.installedBy)}@${config.nodeId}`, ...(ext.activationArtifacts.partsHolders ?? []),
   ])];
 }
 

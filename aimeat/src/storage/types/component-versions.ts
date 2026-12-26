@@ -10,6 +10,7 @@
  * @structure ComponentKind · ComponentVersionRecord · ComponentVersionSummary · ReleasedComponentNameRecord ·
  *   FREED_RELEASE_PREFIX · isFreedRelease
  * @version-history
+ *   2026-12-26 — ReleasedComponentNameRecord.nameSince: the date a namespaced record took its name.
  *   2026-10-29 — FREED_RELEASE_PREFIX and isFreedRelease: a name freed by account erasure or the held-name
  *     settlement (secaudit2026oct26 round 8c).
  *   2026-10-25 — ReleasedComponentNameRecord: a bare name released by uninstall and the account that
@@ -54,6 +55,11 @@ export interface ReleasedComponentNameRecord {
   /** The account that held the name: an installedBy value (a bare account name, or `system@<node>`). */
   holder: string;
   releasedAt: string;
+  /**
+   * Of a name `<owner>/<name>`: when the uninstalled record took it (ExtensionRecord.nameSince), which a
+   * reinstall takes back. Absent for a bare name and for a record that had no date.
+   */
+  nameSince?: string;
 }
 
 /**

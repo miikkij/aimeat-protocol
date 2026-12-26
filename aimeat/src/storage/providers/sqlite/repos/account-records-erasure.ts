@@ -11,6 +11,7 @@
  *   eraseNamedPlaces(db, name, ghiis, upTo)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.6.0 — 2026-12-26 — The names `<account>/<name>` its uninstalls wrote down are deleted.
  *   v1.5.0 — 2026-12-25 — removedActors: the rows of an agent removed before the account go too (change-prover).
  *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentities is a function of its own, for what removed apps of
  *     erased accounts left (repos/erased-app-remains.ts; security review, decisions of portions 53 and 54).
@@ -151,7 +152,9 @@ export function eraseAccountRecords(
   const actors = [...listed, ...removedActors(db, name, ghiis, listed)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   stopUsageRuns(db);
-  let touched = eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis) + eraseRecordsOfIdentities(db, ids);
+  // A released `<account>/<name>` names the person and serves their reinstall alone; a bare one stays below.
+  let touched = db.prepare('DELETE FROM released_component_names WHERE substr(name, 1, ?) = ?').run(name.length + 1, `${name}/`).changes;
+  touched += eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis) + eraseRecordsOfIdentities(db, ids);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = receiverPrincipals(db, name, ghiis);
   const receiverIds = erasedIdentities(name, ghiis, [...actors, ...receivers], pseudonym).slice(ids.length);

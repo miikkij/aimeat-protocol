@@ -569,6 +569,7 @@ async function handleExtensionUpload(
         return;
     }
     let saved: ExtensionRecord = written.record;
+    const stored = written.notice ?? notice;
     // `activate: true` switches it on the way aimeat_extension_activate does: the status, the
     // manifest's schedules and its @activate jobs, and the capability rows its app tools resolve to.
     if (wantActivate && saved.status !== 'active') {
@@ -599,7 +600,7 @@ async function handleExtensionUpload(
         actions: saved.actions.map(a => ({ id: a.id, method: a.method, path: a.path })),
         // Non-blocking sandbox-capability notes (no crypto.subtle in QuickJS, non-deterministic
         // Date.now/Math.random). Surfaced here so a ZIP upload is not a way to miss them.
-        ...(result.warnings?.length || notice ? { warnings: [...(notice ? [notice] : []), ...(result.warnings ?? [])] } : {}),
+        ...(result.warnings?.length || stored ? { warnings: [...(stored ? [stored] : []), ...(result.warnings ?? [])] } : {}),
     });
 }
 

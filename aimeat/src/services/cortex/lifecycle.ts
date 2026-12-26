@@ -45,6 +45,8 @@
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
  *   2026-12-26 — An installed cortex carries the mark cortex.private_parts gives (services/cortex/parts.ts).
+ *     One whose plain name another install took meanwhile is placed once more (create-placed.ts). An
+ *     uninstall takes the untouched seed records an operator's activation stored under the operator.
  *   2026-12-25 — Uninstall leaves a private seed record the person changed, of a cortex with that mark.
  *   2026-12-25 — installCortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
  *   2026-12-25 — installCortex stores a cortex whose plain name another account holds as
@@ -137,15 +139,17 @@ import { snapshotCortexVersion, forgetVersions } from '../component/versions.js'
 import { accountPrincipals } from '../db/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
-import { newCortexMark, seedUntouched } from './parts.js';
+import { keptPartsHolders, seedUntouched } from './parts.js';
+import { createPlacedCortex } from './create-placed.js';
 import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
 import { bundledCortexNames } from './seeder.js';
-import { placeCortexInstall, releaseBareName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE } from '../component/address.js';
+import { placeCortexInstall, releaseName, settleReclaimed, findCortex, shortNameOf, SYSTEM_NAMESPACE } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
 import { noteCortexHolderChange } from './holder-change.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 
@@ -453,16 +457,10 @@ export async function installCortex(
     // collided on the insert and answered 409 CONFLICT, leaving the node serving the caller's bytes
     // for a name it did not win. The insert is the only check that cannot be raced, so it goes
     // first: a collision now refuses with nothing written.
-    let record: CortexExtensionRecord;
-    try {
-        record = await storage.createCortexExtension({ ...ext, ...newCortexMark(config) });
-    } catch (e: unknown) {
-        const msg = (e as Error).message;
-        if (msg.includes('already exists')) {
-            return refuse(409, 'CONFLICT', `Extension "${ext.name}" is already installed`);
-        }
-        throw e;
-    }
+    const made = await createPlacedCortex(deps, { owner: caller.ownerName, operator: caller.isOperator }, ext);
+    if (!made.ok) return refuse(made.status, made.code, made.message);
+    const { record } = made;
+    if (made.notice) (result.warnings ??= []).push(made.notice);
 
     // A name an erasure or a settlement freed: the apps that loaded the earlier holder's library ask
     // their owner first (cortex-holder-change.ts), then the released row is settled.
@@ -567,7 +565,7 @@ export async function deactivateCortex(
             actionIds: [],
             boardIds: [],
             seedDataKeys: ext.activationArtifacts.seedDataKeys,  // preserve
-            ...(ext.activationArtifacts.partsOwner ? { partsOwner: ext.activationArtifacts.partsOwner } : {}),
+            ...keptPartsHolders(ext),
             ontologyKeys: [],
             libFiles: ext.activationArtifacts.libFiles,  // preserve
         },
@@ -678,16 +676,18 @@ export async function removeCortex(
     // (`recipes.welcome`), so under the principals other than the bare account name only a record
     // this cortex seeded goes: the activation tags it `seed-data` and the cortex's name. Of a cortex whose
     // parts take its visibility, a private seed the person changed since is their own record and stays
-    // (parts.ts seedUntouched).
-    const { seedDataKeys: seedKeys, partsOwner } = ext.activationArtifacts;
+    // (parts.ts seedUntouched), and so does one an operator who activated the cortex changed.
+    const { seedDataKeys: seedKeys, partsHolders = [] } = ext.activationArtifacts;
     const others = seedKeys.length > 0
-        ? new Set([...(partsOwner ? [partsOwner] : []), ...await accountPrincipals(storage, ext.installedBy)].filter(p => p !== ext.installedBy)) : [];
+        ? new Set([...partsHolders, ...await accountPrincipals(storage, ext.installedBy)].filter(p => p !== ext.installedBy)) : [];
+    const installer = localAccountName(ext.installedBy);
     for (const key of seedKeys) {
         await storage.deleteMemory(ext.installedBy, key);
         for (const owner of others) {
             const seeded = await storage.getMemory(owner, key);
             if (!seeded?.tags?.includes('seed-data') || !seeded.tags.includes(name)) continue;
-            if (!ext.partsFollowVisibility || seeded.visibility === 'public' || seedUntouched(seeded, name)) await storage.deleteMemory(owner, key);
+            const ofAccount = localAccountName(owner) === installer && (!ext.partsFollowVisibility || seeded.visibility === 'public');
+            if (ofAccount || seedUntouched(seeded, name)) await storage.deleteMemory(owner, key);
         }
     }
 
@@ -701,8 +701,8 @@ export async function removeCortex(
 
     const removed = await storage.deleteCortexExtension(name);
     // A bare name stays its holder's: written down so only they install under it again
-    // (services/component/address.ts). A namespaced name needs nothing.
-    if (removed) await releaseBareName(storage, 'cortex', name, ext.installedBy);
+    // (services/component/address.ts).
+    if (removed) await releaseName(storage, 'cortex', name, ext.installedBy, ext.nameSince);
     // The place its install reserved is free at once (install/quotas.ts).
     await releaseInstallReservation(storage, 'cortex', name)
         .catch(err => logger.warn('removeCortex: install reservation not freed', { name, error: String(err) }));

@@ -1921,6 +1921,8 @@ export interface ReleasedComponentName {
   name: string;
   holder: string;
   releasedAt: Generated<Timestamp>;
+  /** 0191: when the uninstalled `<owner>/<name>` took its name. */
+  nameSince: Generated<string | null>;
 }
 
 export interface Passkey {

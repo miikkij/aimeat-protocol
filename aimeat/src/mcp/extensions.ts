@@ -494,7 +494,8 @@ export function registerExtensionsTools(
                 }
                 // A manifest schedule left out at schedules.max_per_owner is said beside the manifest's warnings.
                 const limited = scheduleLimitWarning(result.name, refusedSchedules, config.scheduleMaxPerOwner);
-                const warnings = [...(notice ? [notice] : []), ...(built.warnings ?? []), ...(limited ? [limited] : [])];
+                const stored = written.notice ?? notice;
+                const warnings = [...(stored ? [stored] : []), ...(built.warnings ?? []), ...(limited ? [limited] : [])];
                 // Actions may have changed (or just went live) — refresh aggregated capabilities.
                 if (status === 'active') {
                     import('../services/capabilities/aggregator.js')

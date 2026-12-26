@@ -10,6 +10,7 @@
  * @structure deleteInstalledCortexes(db, name, ghiis, opts)
  * @usage deleteInstalledCortexes(this.db, name, ghiiRows.map(r => r.ghii));
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The prompts and ontologies an operator's activation stored under the operator go too.
  *   v1.2.0 — 2026-10-29 — Each bare cortex name deleted is written down as freed (`freed:<pseudonym>`):
  *     free for the next install, and the apps that loaded it ask their owner first (secaudit2026oct26
  *     round 8c, services/cortex-holder-change.ts).
@@ -85,6 +86,10 @@ export function deleteInstalledCortexes(
       const by = theirs('ownerGaii');
       db.prepare(`DELETE FROM memory WHERE key IN (${marks(parts.memoryKeys)}) AND ${by.sql}`)
         .run(...parts.memoryKeys, ...by.params);
+    }
+    if (parts.ownKeys.length && parts.partsHolders.length) {
+      db.prepare(`DELETE FROM memory WHERE key IN (${marks(parts.ownKeys)}) AND ownerGaii IN (${marks(parts.partsHolders)})`)
+        .run(...parts.ownKeys, ...parts.partsHolders);
     }
     db.prepare('DELETE FROM cortex_lib_files WHERE extName = ?').run(row.name);
     db.prepare("DELETE FROM component_versions WHERE kind = 'cortex' AND name = ?").run(row.name);

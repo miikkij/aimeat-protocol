@@ -301,7 +301,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       logger.info(`Extension installed: ${created.name}`, { version: created.version, by: req.auth!.owner });
 
       res.status(201).json(success(config.nodeId, {
-        extension: shownExtension(created), ...warningsOf(notice, built.warnings),
+        extension: shownExtension(created), ...warningsOf(written.notice ?? notice, built.warnings),
         ...await manifestGrantAsk(req, manifestYaml, isOperator, created, null),
       }, [
         { description: 'Activate extension', method: 'POST', url: `/v1/extensions/${addressSegment(created.name)}/activate` },
@@ -392,8 +392,9 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         res.status(written.status).json(error(config.nodeId, written.code, written.message, written.status, 'details' in written ? written.details : undefined));
         return;
       }
+      name = written.record.name;
       const warned = {
-        ...warningsOf(placed?.notice, built.warnings),
+        ...warningsOf(written.notice ?? placed?.notice, built.warnings),
         ...await manifestGrantAsk(req, manifestYaml, isOperator, written.record, existing ?? null),
       };
 

@@ -19,7 +19,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { loadConfig } from '../../src/config.js';
 import { newAppId } from '../../src/utils/app-id.js';
 import type { CapabilityRecord, CortexExtensionRecord, ExtensionRecord, Storage } from '../../src/storage/interface.js';
-import { findBackingCapability, findExtension, releaseBareName } from '../../src/services/component/address.js';
+import { findBackingCapability, findExtension, releaseName } from '../../src/services/component/address.js';
 import { appNameContext } from '../../src/services/component/app-name-context.js';
 import { writtenInCapability } from '../../src/services/component/name-context.js';
 import { membersOnlyRefusalForCapability } from '../../src/services/members-only.js';
@@ -274,7 +274,7 @@ describe('an app backup', () => {
         await storage.setCortexLibFile(n, 'kit.js', 'window.kit = 1');
         const parsed = await backupOf(storage, ann);
         await storage.deleteCortexExtension(n);
-        await releaseBareName(storage, 'cortex', n, bea);
+        await releaseName(storage, 'cortex', n, bea);
         expect((await restore(storage, ann, parsed, n)).extensions_created, at).toEqual([`${ann}/${n}`]);
     }));
 });

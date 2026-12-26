@@ -41,7 +41,10 @@
  *   extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
- *   2026-12-26 — The account of an installer is read with localAccountOf.
+ *   2026-12-26 — The account of an installer is read with localAccountOf. An uninstall keeps the date a
+ *     namespaced record took its name, and a reinstall by its account takes it back (releaseName), so an
+ *     app published in between goes on reaching its owner's own. An operator's update of a plain name
+ *     lands on the operator's own record when there is one.
  *   2026-12-25 — Two levels of names: an install of a name another account holds is stored as
  *     `<owner>/<name>` in place of the refusal; a name several accounts hold answers the first holder in
  *     place of 409 AMBIGUOUS_NAME; the finders take a NameContext for a name written in code;
@@ -128,7 +131,7 @@ export type BareNameReading = 'call' | 'manage';
  * changed: the name stays free for the next install, as it was before the row existed, and the apps
  * that loaded it ask their owner first (services/cortex/holder-change.ts; secaudit2026oct26 round 8c).
  */
-async function releasedName(storage: Storage, kind: ComponentKind, name: string): Promise<{ holder: string } | null> {
+async function releasedName(storage: Storage, kind: ComponentKind, name: string): Promise<{ holder: string; nameSince?: string } | null> {
   const row = typeof storage.getReleasedComponentName === 'function' ? await storage.getReleasedComponentName(kind, name) : null;
   return row && !isFreedRelease(row) ? row : null;
 }
@@ -412,8 +415,11 @@ function staysInTheWay(kind: ComponentKind, bare: Named, by: Installer): boolean
 /** The record an install by this account meets under a plain name: the bare one, else the account's own. */
 async function heldUnderPlainName<T extends Named>(kind: ComponentKind, get: Getter<T>, by: Installer, name: string): Promise<T | null> {
   const bare = await get(name);
-  if (bare && staysInTheWay(kind, bare, by)) return bare;
-  return OWNER_SEGMENT.test(by.owner) ? get(namespacedName(by.owner, name)) : null;
+  const own = (): Promise<T | null> => (OWNER_SEGMENT.test(by.owner) ? get(namespacedName(by.owner, name)) : Promise.resolve(null));
+  if (!bare || !staysInTheWay(kind, bare, by)) return own();
+  // An operator may replace another account's record, and with one of their own the plain name means
+  // that one: the other account's is then reached by its exact address only.
+  return (by.replacesOthers && !staysInTheWay(kind, bare, { ...by, replacesOthers: false }) ? await own() : null) ?? bare;
 }
 
 /**
@@ -442,12 +448,12 @@ async function placeInstall<T extends Named>(
   if (!parts) {
     const held = await heldUnderPlainName(kind, get, by, askedName);
     if (held) return { existing: held, name: held.name, shortName, notice: null };
-    if (await get(askedName)) return newPlace(namespacedName(by.owner, askedName), shortName);
+    if (await get(askedName)) return newPlace(storage, kind, by, namespacedName(by.owner, askedName), shortName);
   }
   const placed = await installNameFor(storage, kind, by, askedName);
   const existing = await get(placed.name);
   if (existing) return { existing, name: existing.name, shortName, notice: null };
-  return { ...newPlace(placed.name, shortName, placed.reclaimed), ...(parts ? { notice: null } : {}) };
+  return { ...await newPlace(storage, kind, by, placed.name, shortName, placed.reclaimed), ...(parts ? { notice: null } : {}) };
 }
 
 /** What an install is told about where it lands. */
@@ -455,16 +461,24 @@ export interface InstallPlace<T> {
   existing: T | null;
   /** The stored name: the existing record's, or the one a new record takes. */
   name: string;
-  /** For a new record: when it takes the name. Absent for a plain name its holder takes back. */
+  /** For a new record: when it takes the name. A name its holder takes back has the date it had, or none. */
   nameSince?: string;
   /** For a new record stored under the owner's own name though the plain one was asked for: what that means. */
   notice: string | null;
 }
 
-/** A new record's place. A reclaimed plain name carries no date: it is the one it was before. */
-function newPlace(name: string, shortName: string, reclaimed = false): { existing: null; name: string; shortName: string; nameSince?: string; notice: string | null } {
+/**
+ * A new record's place. A name its holder takes back is the one it was before: a plain name carries no
+ * date, and `<owner>/<name>` the one its uninstall wrote down (releaseName), so the code its owner wrote
+ * since goes on meaning it.
+ */
+async function newPlace(
+  storage: Storage, kind: ComponentKind, by: Installer, name: string, shortName: string, reclaimed = false,
+): Promise<{ existing: null; name: string; shortName: string; nameSince?: string; notice: string | null }> {
+  const kept = isNamespacedName(name) ? await releasedName(storage, kind, name) : null;
+  const nameSince = reclaimed ? undefined : kept && holds(kept.holder, by.owner) ? kept.nameSince : new Date().toISOString();
   return {
-    existing: null, name, shortName, ...(reclaimed ? {} : { nameSince: new Date().toISOString() }),
+    existing: null, name, shortName, ...(nameSince ? { nameSince } : {}),
     notice: name === shortName ? null : ownNameNotice(name, shortName),
   };
 }
@@ -484,7 +498,7 @@ export async function placeExtensionInstall(
 ): Promise<InstallPlace<ExtensionRecord>> {
   const place = await placeInstall(storage, 'extension', n => storage.getExtension(n), installer, record.name);
   record.name = place.name;
-  if (place.nameSince) record.nameSince = place.nameSince;
+  if (place.nameSince) record.nameSince = place.nameSince; else delete record.nameSince;
   return place;
 }
 
@@ -505,23 +519,27 @@ export async function placeCortexInstall(
     ? `The name "${ext.name}" is in the namespace of the account "${asked.owner}". It was installed in your own namespace, as "${place.name}".`
     : null;
   ext.name = place.name;
-  if (place.nameSince) ext.nameSince = place.nameSince;
+  if (place.nameSince) ext.nameSince = place.nameSince; else delete ext.nameSince;
   if (foreign) ext.shortName = place.shortName;
   return { ...place, takenByOther: !!place.existing && !holds(place.existing.installedBy, ownerName), warning };
 }
 
-/** After a new install took a reclaimed bare name: it is no longer released. */
+/** After a new install took a released name back: it is no longer released. */
 export async function settleReclaimed(storage: Storage, kind: ComponentKind, name: string): Promise<void> {
-  if (!isNamespacedName(name) && typeof storage.deleteReleasedComponentName === 'function') await storage.deleteReleasedComponentName(kind, name);
+  if (typeof storage.deleteReleasedComponentName === 'function') await storage.deleteReleasedComponentName(kind, name);
 }
 
 /**
- * An uninstall of a bare-named component writes the name down with its holder. A namespaced name
- * needs nothing: nobody else can create a name under another account's prefix.
+ * An uninstall writes the name down with its holder. A bare name is kept for that holder. Nobody else
+ * can create `<owner>/<name>`, so of that one only `nameSince`, the date the record took it, is kept for
+ * the reinstall (newPlace).
  */
-export async function releaseBareName(storage: Storage, kind: ComponentKind, name: string, holder: string): Promise<void> {
-  if (isNamespacedName(name) || name.includes('/') || !holder || typeof storage.recordReleasedComponentName !== 'function') return;
-  await storage.recordReleasedComponentName({ kind, name, holder, releasedAt: new Date().toISOString() });
+export async function releaseName(storage: Storage, kind: ComponentKind, name: string, holder: string, nameSince?: string): Promise<void> {
+  const namespaced = isNamespacedName(name);
+  if ((!namespaced && name.includes('/')) || !holder || typeof storage.recordReleasedComponentName !== 'function') return;
+  await storage.recordReleasedComponentName({
+    kind, name, holder, releasedAt: new Date().toISOString(), ...(namespaced && nameSince ? { nameSince } : {}),
+  });
 }
 
 /**

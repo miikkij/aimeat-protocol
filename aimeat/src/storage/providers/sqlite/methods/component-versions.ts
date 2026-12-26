@@ -8,6 +8,7 @@
  *   getComponentVersion · deleteComponentVersions · recordReleasedComponentName ·
  *   getReleasedComponentName · deleteReleasedComponentName
  * @version-history
+ *   v1.3.0 — 2026-12-26 — released_component_names.nameSince.
  *   v1.2.0 — 2026-10-25 — The released bare names, table released_component_names (owner namespaces
  *     wish, secaudit2026oct22).
  *   v1.1.0 — 2026-09-24 — saveComponentVersion keeps a version once (ON CONFLICT DO NOTHING) and
@@ -58,15 +59,15 @@ export const componentVersionMethods = {
 
   async recordReleasedComponentName(this: SqliteStorage, record: ReleasedComponentNameRecord): Promise<void> {
     this.db.prepare(
-      `INSERT INTO released_component_names (kind, name, holder, releasedAt) VALUES (?, ?, ?, ?)
-       ON CONFLICT (kind, name) DO UPDATE SET holder = excluded.holder, releasedAt = excluded.releasedAt`,
-    ).run(record.kind, record.name, record.holder, record.releasedAt);
+      `INSERT INTO released_component_names (kind, name, holder, releasedAt, nameSince) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (kind, name) DO UPDATE SET holder = excluded.holder, releasedAt = excluded.releasedAt, nameSince = excluded.nameSince`,
+    ).run(record.kind, record.name, record.holder, record.releasedAt, record.nameSince ?? null);
   },
 
   async getReleasedComponentName(this: SqliteStorage, kind: ComponentKind, name: string): Promise<ReleasedComponentNameRecord | null> {
-    const row = this.db.prepare('SELECT kind, name, holder, releasedAt FROM released_component_names WHERE kind = ? AND name = ?')
-      .get(kind, name) as ReleasedComponentNameRecord | undefined;
-    return row ? { kind: row.kind as ComponentKind, name: row.name, holder: row.holder, releasedAt: row.releasedAt } : null;
+    const row = this.db.prepare('SELECT kind, name, holder, releasedAt, nameSince FROM released_component_names WHERE kind = ? AND name = ?')
+      .get(kind, name) as (Omit<ReleasedComponentNameRecord, 'nameSince'> & { nameSince: string | null }) | undefined;
+    return row ? { kind: row.kind as ComponentKind, name: row.name, holder: row.holder, releasedAt: row.releasedAt, ...(row.nameSince ? { nameSince: row.nameSince } : {}) } : null;
   },
 
   async deleteReleasedComponentName(this: SqliteStorage, kind: ComponentKind, name: string): Promise<boolean> {

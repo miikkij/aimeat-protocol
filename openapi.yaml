@@ -76271,6 +76271,7 @@ paths:
         Called from a published app (an app session, or a page whose Origin or Referer is the app's), a
         bare name is read for the app's owner, for every visitor and without a sign-in: the owner's own
         `<owner>/<name>` when the app was first published after it was installed, else the bare record.
+        An uninstall followed by an install of the same name by the same account keeps the first date.
         The page address only chooses the extension; it gives no right to call it.
 
         A person registered to an app without an account (the app party token from

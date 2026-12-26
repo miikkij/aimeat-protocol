@@ -24,6 +24,8 @@
  * @usage
  *   const parts = erasedCortexParts(row.activationArtifacts);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — ownKeys and partsHolders: the prompts and ontologies an operator's activation
+ *     stored under the operator go with the installer's account.
  *   v1.0.1 — 2026-09-26 — The description names where the Postgres function lives now, and its other
  *     callers. No change to the rule.
  *   v1.0.0 — 2026-09-26 — Initial: an account deletion takes the cortexes it installed (secaudit
@@ -43,6 +45,10 @@ export interface ErasedCortexParts {
   boardIds: string[];
   /** Its prompt, ontology and seed records, written under the principal that activated it. */
   memoryKeys: string[];
+  /** Those of them whose key carries the cortex's name (prompts and ontologies), so no one else's record has it. */
+  ownKeys: string[];
+  /** The identities the activations stored them under, other than the installer's account name. */
+  partsHolders: string[];
 }
 
 /**
@@ -65,5 +71,7 @@ export function erasedCortexParts(raw: unknown): ErasedCortexParts {
     schemaKeys: list(a.schemaKeys),
     boardIds: list(a.boardIds),
     memoryKeys: [...new Set([...list(a.promptKeys), ...list(a.ontologyKeys), ...list(a.seedDataKeys)])],
+    ownKeys: [...new Set([...list(a.promptKeys), ...list(a.ontologyKeys)])],
+    partsHolders: list(a.partsHolders),
   };
 }

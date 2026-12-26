@@ -11,6 +11,7 @@
  *   eraseNamedPlacesDb(db, name, ghiis, holderSince)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.6.0 — 2026-12-26 — The names `<account>/<name>` its uninstalls wrote down are deleted.
  *   v1.5.0 — 2026-12-25 — removedActorsDb: the rows of an agent removed before the account go too (change-prover).
  *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentitiesDb is a function of its own, for what removed apps of
  *     erased accounts left (methods/erased-app-remains.ts; security review, decisions of portions 53 and 54).
@@ -180,7 +181,10 @@ export async function eraseAccountRecordsDb(
   const actors = [...listed, ...await removedActorsDb(db, name, ghiis, listed)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   await stopUsageRunsDb(db);
-  let touched = await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);
+  // A released `<account>/<name>` names the person and serves their reinstall alone; a bare one stays below.
+  const released = await sql`DELETE FROM "ReleasedComponentName" WHERE left("name", ${name.length + 1}::int) = ${`${name}/`}`.execute(db);
+  let touched = Number(released.numAffectedRows ?? 0);
+  touched += await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);
   touched += await eraseRecordsOfIdentitiesDb(db, ids);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = await receiverPrincipalsDb(db, name, ghiis);

@@ -6,7 +6,8 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-26 — A seed row is written on the version that was read (parts.ts storeSeed).
+ *   2026-12-26 — A seed row is written on the version that was read (parts.ts storeSeed). Every activation
+ *     records under whom it stored the parts (partsHolders), an operator's of another account's cortex too.
  *   2026-12-25 — A board is stored only while the activating account stands (security review portion 58, C1).
  *   2026-12-25 — The limit is the account's own number where it held more before locks were per account
  *     (accountLockMax), so its cortex redeploys.
@@ -72,7 +73,7 @@ import { accountsNow } from '../account/late-write.js';
 import { idStemOf } from '../component/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
-import { partsArePrivate, partsPlace, storeSeed } from './parts.js';
+import { keptPartsHolders, partsArePrivate, partsPlace, storeSeed } from './parts.js';
 import { accountPrincipals } from '../db/owner-identity.js';
 import { schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
@@ -348,11 +349,10 @@ export async function activateExtension(
     seedDataKeys: [...ext.activationArtifacts.seedDataKeys],  // carry over from previous
     ontologyKeys: [],
     libFiles: [...ext.activationArtifacts.libFiles],  // carry over from previous
-    ...(ext.activationArtifacts.partsOwner ? { partsOwner: ext.activationArtifacts.partsOwner } : {}),
   };
   // Under whom, and for whom, the memory records, actions and boards are made (parts.ts).
   const place = partsPlace(ext, actor, config.nodeId);
-  if (partsArePrivate(ext)) artifacts.partsOwner = place.owner;
+  Object.assign(artifacts, keptPartsHolders(ext, place.owner));
 
   const now = new Date().toISOString();
 
@@ -584,7 +584,7 @@ export async function deactivateExtension(
   // under the deactivating principal and under every principal of the installing account. The keys
   // are this cortex's own (`__cortex__/<name>/…`), so nothing else is stored under them.
   if (artifacts.promptKeys.length + artifacts.ontologyKeys.length > 0) {
-    const owners = [...new Set([gaii, ...(artifacts.partsOwner ? [artifacts.partsOwner] : []), ...await installerPrincipals()])];
+    const owners = [...new Set([gaii, ...(artifacts.partsHolders ?? []), ...await installerPrincipals()])];
     for (const key of artifacts.promptKeys) {
       for (const owner of owners) await storage.deleteMemory(owner, key);
       logger.info(`Cortex deactivated prompt: ${key}`, { extension: ext.name });
@@ -611,7 +611,7 @@ export async function deactivateExtension(
   // account (or the deactivator) holds. An activation recorded another account's board of the same
   // derived id as its own, and this loop deleted it with its posts (secaudit2026oct22).
   if (artifacts.boardIds.length > 0) {
-    const holders = new Set([gaii, ...(artifacts.partsOwner ? [artifacts.partsOwner] : []), ...await installerPrincipals()]);
+    const holders = new Set([gaii, ...(artifacts.partsHolders ?? []), ...await installerPrincipals()]);
     for (const boardId of artifacts.boardIds) {
       const board = await storage.getBoard(boardId);
       if (!board) continue;

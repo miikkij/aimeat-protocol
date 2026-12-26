@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility and CortexActivationArtifacts.partsOwner
+ *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility and CortexActivationArtifacts.partsHolders
  *     (migration 0190; services/cortex/parts.ts).
  *   2026-12-25 — ExtensionRecord.nameSince and CortexExtensionRecord.nameSince (migration 0189).
  *   2026-12-25 — PendingApprovalRecord moved to types/approvals.ts (pure extraction at the 800-line
@@ -783,11 +783,12 @@ export interface CortexActivationArtifacts {
    */
   actionProvider?: string;
   /**
-   * The identity the memory parts (prompts, ontologies, seed data) were stored under, where that is not
-   * the bare account name: the parts of a private cortex (services/cortex/parts.ts). Carried through a
-   * deactivation with `seedDataKeys`, since the seed data stays.
+   * Every identity the memory parts (prompts, ontologies, seed data) and boards were stored under, other
+   * than the installer's bare account name: the account's full identity for a private cortex, one of its
+   * agents, or an operator who activated it (services/cortex/parts.ts). Carried through a deactivation
+   * with `seedDataKeys`, since the seed data stays.
    */
-  partsOwner?: string;
+  partsHolders?: string[];
   boardIds: string[];
   seedDataKeys: string[];
   ontologyKeys: string[];
