@@ -10,6 +10,7 @@
  *       passes, it never takes the extension path, and its own principal is what is stored.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-rows-receiver-schema.test.ts
  * @version-history
+ *   2026-12-26 — A person outside the organism is answered as for a workspace that does not exist (WS_NOT_FOUND).
  *   2026-11-07 — Initial (developer ruling 2026-11-07; wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -138,11 +139,13 @@ describe('a receiver decides as its owner in person, never more', () => {
   });
 
   it('a non-member\'s receiver is refused both ways, as the non-member is', async () => {
-    // The organism is private and carol has no relation to it: the answer is a missing organism's.
-    expect(await codeOf(appendTo(inPerson('carol'), 'free', [{ body: { t: 1 } }]))).toBe('NOT_FOUND/404');
-    expect(await codeOf(appendTo(receiverOf('carol'), 'free', [{ body: { t: 1 } }]))).toBe('NOT_FOUND/404');
+    // The organism is private and carol has no relation to it: the answer is that of a missing one, which holds no workspace.
+    expect(await codeOf(readRows(deps(), receiverOf('carol'), { organismId: 'org-none', wsId: WS, space: 'free', reader: systemReader(deps(), 'x') })))
+      .toBe('WS_NOT_FOUND/404');
+    expect(await codeOf(appendTo(inPerson('carol'), 'free', [{ body: { t: 1 } }]))).toBe('WS_NOT_FOUND/404');
+    expect(await codeOf(appendTo(receiverOf('carol'), 'free', [{ body: { t: 1 } }]))).toBe('WS_NOT_FOUND/404');
     expect(await codeOf(readRows(deps(), receiverOf('carol'), { organismId: ORG, wsId: WS, space: 'free', reader: systemReader(deps(), 'x') })))
-      .toBe('NOT_FOUND/404');
+      .toBe('WS_NOT_FOUND/404');
   });
 
   it('a plain member\'s receiver without the workspace grant is refused the write, as the member in person is', async () => {
