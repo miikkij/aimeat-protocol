@@ -6,6 +6,7 @@
  *   2026-12-23: when the identifier can be changed, and the way to the federation page.
  *   2026-12-25: "No AI on this computer" and what each state of it shows; the local AI switch.
  *   2026-12-26: what a restore left out, and the address of each AI service.
+ *   2026-12-27: who reaches the server when other devices are allowed.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -415,6 +416,30 @@ test('backup reminders respect off, the selected age and future timestamps', asy
   assert.equal(s.run("backupReminderKey({created_at:'2026-11-01'},7,Date.parse('2026-11-09'))"), 'backupReminderDue');
   assert.equal(s.run("backupReminderKey({created_at:'2026-11-01'},30,Date.parse('2026-11-09'))"), null);
   assert.equal(s.run("backupReminderKey({created_at:'2026-11-10'},7,Date.parse('2026-11-09'))"), null);
+});
+
+test('the setting for other devices says who reaches the server, and that is what the server does', async () => {
+  const s = screen(); await settle();
+  // The same network; what is public without a sign-in; an account of one's own; what is private with the owner's sign-in.
+  const says = {
+    en: /same network.* public .*without signing in.*account of their own.*private content.*your account/,
+    fi: /samassa verkossa.*julkis.*kirjautumatta.*oman tilin.*yksityi.*sinun tilillesi/,
+    es: /misma red.* público sin iniciar sesión.*cuenta propia.*privado.*tu cuenta/,
+  };
+  const { default: help } = await import('../src/help-strings.js');
+  for (const [lang, words] of Object.entries(says)) {
+    s.run(`lang='${lang}'; applyLanguage();`);
+    const sentences = s.elements.get('t-setBindHint').textContent.split('. ').filter(line => words.test(line));
+    assert.equal(sentences.length, 1, lang + ': one sentence says it');
+    // The explanation behind the question mark does not say that nothing is seen without an account.
+    assert.doesNotMatch(help[lang].topics.access.what, /everyone still needs|jokainen tarvitsee|cada persona necesita/, lang);
+  }
+  // The server answers every network with that choice, and anyone may make an account until the owner changes it.
+  const manager = readFileSync(new URL('../src-tauri/src/node_manager.rs', import.meta.url), 'utf8');
+  assert.match(manager, /const BIND_HOSTS: \[&str; 2\] = \["127\.0\.0\.1", "0\.0\.0\.0"\];/);
+  assert.doesNotMatch(manager, /AIMEAT_REGISTRATION_MODE|AIMEAT_CONTENT_ACCESS/, 'an install that closes these changes the sentence too');
+  const config = readFileSync(new URL('../../aimeat/src/config.ts', import.meta.url), 'utf8');
+  assert.match(config, /AIMEAT_REGISTRATION_MODE\) \?\? 'open'/);
 });
 
 test('visible results and all labels have every language version', async () => {

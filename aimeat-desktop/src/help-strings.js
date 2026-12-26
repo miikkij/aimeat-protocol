@@ -9,6 +9,7 @@
  * @version-history 2026-12-23: first version.
  *   2026-12-24: finding data and content, and sharing a folder of this computer.
  *   2026-12-25: an AI on this computer can slow it down, and how to turn it off.
+ *   2026-12-27: what a person without an account sees on a server that other devices reach.
  */
 const DESKTOP_HELP = {
   en: {
@@ -138,7 +139,7 @@ const DESKTOP_HELP = {
         tip: 'Change it before you make the first account, or leave it. After the first account you can no longer change it, because it is part of the accounts’ names.' },
       port: { title: 'Port', what: 'One computer can run many programs that answer at an address. The port is the number that tells them apart. It is the last part of the address, as in http://localhost:41050.',
         tip: 'Change it only if another program already uses the same number. After a change, add the new address to your AI tools again.' },
-      access: { title: 'Who can reach it', what: 'This decides which devices can open your AIMEAT. Reaching it is not the same as getting in: everyone still needs an account and a password.',
+      access: { title: 'Who can reach it', what: 'This decides which devices can open your AIMEAT. A device that can open it does not see everything: without an account, a person sees only what is public.',
         figure: { type: 'rings', caption: 'Each choice, and how far it reaches.', items: [['The internet', 'cannot be opened from this setting'], ['Your local network', 'phones and computers in the same network'], ['This computer', 'the safe choice']] },
         tip: 'Choose the local network only at home or in another network you trust. Do not use it in a café or a hotel.' },
       log: { title: 'Log', what: 'AIMEAT writes here what it does, line by line. You do not need to read it in normal use. When something does not work, the last lines often say why.',
@@ -298,7 +299,7 @@ const DESKTOP_HELP = {
         tip: 'Vaihda tunniste ennen kuin luot ensimmäisen tilin, tai jätä se ennalleen. Sen jälkeen sitä ei voi enää vaihtaa, koska se on osa tilien nimiä.' },
       port: { title: 'Portti', what: 'Koneella voi olla käynnissä monta ohjelmaa, joiden osoite alkaa samalla tavalla. Osoitteen lopussa oleva numero eli portti kertoo, mikä niistä avataan. Esimerkiksi osoitteessa http://localhost:41050 portti on 41050.',
         tip: 'Vaihda portti vain, jos toinen ohjelma käyttää jo samaa numeroa. Lisää vaihdon jälkeen uusi osoite tekoälyohjelmiisi.' },
-      access: { title: 'Kuka siihen pääsee', what: 'Tällä asetuksella valitset, millä laitteilla AIMEATisi voi avata. Pelkkä osoite ei riitä sisään pääsyyn: jokainen tarvitsee myös tilin ja salasanan.',
+      access: { title: 'Kuka siihen pääsee', what: 'Tällä asetuksella valitset, millä laitteilla AIMEATisi voi avata. Avaaja ei silti näe kaikkea: ilman tiliä hän näkee vain sen, mikä on julkista.',
         figure: { type: 'rings', caption: 'Mistä AIMEATisi voi avata.', items: [['Internet', 'tällä asetuksella AIMEATia ei voi avata internetiin'], ['Lähiverkko', 'saman verkon puhelimet ja tietokoneet'], ['Tämä kone', 'turvallinen valinta']] },
         tip: 'Valitse lähiverkko vain kotona tai muussa verkossa, johon luotat. Älä käytä sitä kahvilassa tai hotellissa.' },
       log: { title: 'Loki', what: 'AIMEAT kirjoittaa tänne rivi riviltä, mitä se tekee. Tavallisessa käytössä lokia ei tarvitse lukea. Kun jokin ei toimi, viimeiset rivit kertovat usein syyn.',
@@ -458,7 +459,7 @@ const DESKTOP_HELP = {
         tip: 'Cámbialo antes de crear la primera cuenta, o déjalo como está. Después ya no lo puedes cambiar, porque forma parte de los nombres de las cuentas.' },
       port: { title: 'Puerto', what: 'En una computadora pueden funcionar muchos programas con dirección propia. El puerto es el número que los distingue. Va al final de la dirección, como en http://localhost:41050.',
         tip: 'Cámbialo solo si otro programa ya usa el mismo número. Después agrega la dirección nueva a tus herramientas de IA.' },
-      access: { title: 'Quién puede llegar', what: 'Aquí decides qué dispositivos pueden abrir tu AIMEAT. Abrirlo no basta para entrar: cada persona necesita además una cuenta y una contraseña.',
+      access: { title: 'Quién puede llegar', what: 'Aquí decides qué dispositivos pueden abrir tu AIMEAT. Quien lo abre no lo ve todo: sin una cuenta, una persona ve solo lo que es público.',
         figure: { type: 'rings', caption: 'Hasta dónde llega cada opción.', items: [['Internet', 'no se abre con este ajuste'], ['Tu red local', 'teléfonos y computadoras de la misma red'], ['Esta computadora', 'la opción segura']] },
         tip: 'Elige la red local solo en tu casa o en otra red de confianza. No la uses en un café ni en un hotel.' },
       log: { title: 'Registro', what: 'AIMEAT escribe aquí, línea por línea, lo que hace. En el uso normal no hace falta leerlo. Cuando algo no funciona, las últimas líneas suelen decir por qué.',

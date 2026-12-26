@@ -8,6 +8,7 @@
  *   2026-12-24: the button that opens the search for data and content.
  *   2026-12-25: what an AI on this computer costs, the choice to use none, and the local AI switch.
  *   2026-12-26: what a restored backup did not change on this computer.
+ *   2026-12-27: who reaches the server when other devices are allowed, in one sentence.
  */
 const STRINGS = {
   en: {
@@ -129,7 +130,7 @@ const STRINGS = {
     bindLocal: 'This computer only',
     bindNetwork: 'Also other devices on the local network',
     bindAsBefore: 'Every network, as set before this choice existed',
-    setBindHint: 'This computer only is the safe choice. On the local network, anyone who reaches this computer can open its sign-in page, and it then uses the safety rules of a public server. The AI server on this computer that you chose above keeps working; nothing else on this computer is in its reach. A change takes effect the next time you start it.',
+    setBindHint: 'This computer only is the safe choice. If you also allow other devices, anyone in the same network as this computer can open your AIMEAT, see what is public in it without signing in and make an account of their own, but your private content opens only with your account. It then uses the safety rules of a public server. The AI server on this computer that you chose above keeps working; nothing else on this computer is in its reach. A change takes effect the next time you start it.',
     fedTitle: 'Federation',
     fedLead: 'Join your AIMEAT to one on the internet where you have an account, such as aimeat.io. This computer opens the connection itself, and you allow it once in your browser. Messages and files then go both ways, and each side sees what the other has published.',
     fedSees: 'The messages and the work go through the other AIMEAT, and whoever runs it can see them. Your memory is not copied, and no payments go between them.',
@@ -282,7 +283,7 @@ const STRINGS = {
     bindLocal: 'Vain tämä kone',
     bindNetwork: 'Myös muut laitteet lähiverkossa',
     bindAsBefore: 'Kaikki verkot, kuten ennen tätä valintaa',
-    setBindHint: 'Vain tämä kone on turvallinen valinta. Lähiverkossa kuka tahansa, joka yltää tähän koneeseen, voi avata sen kirjautumissivun. Silloin se noudattaa julkisen palvelimen turvasääntöjä. Ylempänä valitsemasi tekoälypalvelin tällä koneella toimii edelleen, mutta mihinkään muuhun tällä koneella se ei yllä. Muutos tulee voimaan, kun käynnistät sen seuraavan kerran.',
+    setBindHint: 'Vain tämä kone on turvallinen valinta. Jos sallit myös muut laitteet, kuka tahansa samassa verkossa voi avata AIMEATisi, nähdä sen julkisen sisällön kirjautumatta ja luoda sinne oman tilin, mutta yksityinen sisältösi avautuu vain sinun tilillesi kirjautumalla. Silloin AIMEATisi noudattaa julkisen palvelimen turvasääntöjä. Ylempänä valitsemasi tekoälypalvelin tällä koneella toimii edelleen, mutta mihinkään muuhun tällä koneella se ei yllä. Muutos tulee voimaan, kun käynnistät sen seuraavan kerran.',
     fedTitle: 'Federaatio',
     fedLead: 'Liitä oma AIMEATisi internetissä olevaan AIMEATiin, jossa sinulla on tili, esimerkiksi aimeat.ioon. Tämä kone avaa yhteyden itse, ja sinä annat sille luvan kerran selaimessa. Sen jälkeen viestit ja tiedostot kulkevat molempiin suuntiin, ja kumpikin puoli näkee, mitä toinen on julkaissut.',
     fedSees: 'Viestit ja työt kulkevat toisen AIMEATin kautta, ja sen ylläpitäjä voi nähdä ne. Muistiasi ei kopioida, eikä maksuja kulje.',
@@ -435,7 +436,7 @@ const STRINGS = {
     bindLocal: 'Solo esta computadora',
     bindNetwork: 'También otros dispositivos de la red local',
     bindAsBefore: 'Todas las redes, como estaba antes de que existiera esta opción',
-    setBindHint: 'Solo esta computadora es la opción segura. En la red local, cualquiera que llegue a esta computadora puede abrir su página de inicio de sesión, y entonces aplica las reglas de seguridad de un servidor público. El servidor de IA de esta computadora que elegiste arriba sigue funcionando; nada más de esta computadora queda a su alcance. Un cambio se aplica la próxima vez que lo inicies.',
+    setBindHint: 'Solo esta computadora es la opción segura. Si permites también otros dispositivos, cualquiera que esté en la misma red que esta computadora puede abrir tu AIMEAT, ver su contenido público sin iniciar sesión y crear en él una cuenta propia, pero tu contenido privado solo se abre con tu cuenta. Entonces aplica las reglas de seguridad de un servidor público. El servidor de IA de esta computadora que elegiste arriba sigue funcionando; nada más de esta computadora queda a su alcance. Un cambio se aplica la próxima vez que lo inicies.',
     fedTitle: 'Federación',
     fedLead: 'Une tu AIMEAT a uno en internet donde tienes una cuenta, por ejemplo aimeat.io. Esta computadora abre la conexión por sí misma, y tú la permites una vez en tu navegador. Después, los mensajes y archivos van en ambos sentidos, y cada lado ve lo que el otro publicó.',
     fedSees: 'Los mensajes y el trabajo pasan por el otro AIMEAT, y quien lo administra puede verlos. Tu memoria no se copia y no pasan pagos.',
