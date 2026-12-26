@@ -11,6 +11,7 @@
  *   window, and nothing is lost: hot plus archive holds every row. On each provider.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-events-app-share.test.ts
  * @version-history
+ *   2026-12-27 — Each owner has an account: an event is recorded only for one that is there.
  *   2026-12-15 — The `fails` mark is off: one app's share of the window is a fifth (the developer's
  *     decision). Runs on SQLite and, with DATABASE_URL, on PostgreSQL, because the trim is a storage
  *     method of each; each test has an owner of its own.
@@ -23,6 +24,7 @@ import type { AddressInfo } from 'node:net';
 import type { Storage, AccountEventKind } from '../../src/storage/interface.js';
 import { accountEventsRouter } from '../../src/routes/account-events.js';
 import { recordAccountEvent, readAccountEvents, readAccountEventArchive, appShare } from '../../src/services/account/events.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';
 
@@ -34,8 +36,9 @@ const NODE = 'events-share-node';
 const config = { nodeId: NODE, accountEventWindow: 100 } as never;
 
 /** A fresh owner on the shared storage. */
-const owner = (): { name: string; ghii: string } => {
+const owner = async (storage: Storage): Promise<{ name: string; ghii: string }> => {
   const name = `alice${randomUUID().slice(0, 8)}`;
+  await standingAccount(storage, name);
   return { name, ghii: `${name}@${NODE}` };
 };
 
@@ -77,7 +80,7 @@ async function nodeRows(storage: Storage, ghii: string, n: number): Promise<void
 describe.each(names)('an app\'s burst of events and the node\'s own rows (F-6b7b3042ff), %s', (backend) => {
   it('the node\'s own rows stay in the window', async () => {
     const storage = storageOf(backend);
-    const who = owner();
+    const who = await owner(storage);
     await nodeRows(storage, who.ghii, 10);
     await postAsApp(storage, who, 'shop.html', 120);
     const window = await readAccountEvents(storage, who.ghii, { limit: 500 }, config);
@@ -86,7 +89,7 @@ describe.each(names)('an app\'s burst of events and the node\'s own rows (F-6b7b
 
   it('every write of the app is recorded, its newest row is in the window, and nothing is lost (the designed use)', async () => {
     const storage = storageOf(backend);
-    const who = owner();
+    const who = await owner(storage);
     await nodeRows(storage, who.ghii, 10);
     const statuses = await postAsApp(storage, who, 'shop.html', 120);
     expect(new Set(statuses)).toEqual(new Set([201]));
@@ -98,7 +101,7 @@ describe.each(names)('an app\'s burst of events and the node\'s own rows (F-6b7b
 
   it('one app holds a fifth of the window, its newest rows; its older rows are read from the archive', async () => {
     const storage = storageOf(backend);
-    const who = owner();
+    const who = await owner(storage);
     await postAsApp(storage, who, 'shop.html', 30);
     const window = await readAccountEvents(storage, who.ghii, { limit: 500 }, config);
     const share = appShare(config);
@@ -114,7 +117,7 @@ describe.each(names)('an app\'s burst of events and the node\'s own rows (F-6b7b
 
   it('two apps each keep their own share; an app\'s burst does not move the other app\'s rows', async () => {
     const storage = storageOf(backend);
-    const who = owner();
+    const who = await owner(storage);
     await postAsApp(storage, who, 'notes.html', 5);
     await postAsApp(storage, who, 'shop.html', 60);
     const window = await readAccountEvents(storage, who.ghii, { limit: 500 }, config);

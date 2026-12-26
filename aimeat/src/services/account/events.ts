@@ -30,6 +30,8 @@
  * @usage
  *   void recordAccountEvent(storage, { ownerGhii, kind: 'app_published', data: { name } });
  * @version-history
+ *   2026-12-27 — An event is recorded only while its account stands. Many callers do not wait for it, so a
+ *     row could land after the account was erased and stay under its name.
  *   2026-12-25 — agent_acted_for_you holds at most a fifth of the window too (security review, item E1.4).
  *   2026-12-24 — service_read_entries holds at most a fifth of the window, as one app does (security review, item 49.5).
  *   2026-12-15 — One app holds at most a fifth of the window (appShare): its own oldest rows go to the
@@ -45,6 +47,7 @@ import type {
   Storage, AccountEventInput, AccountEventRecord, AccountEventFilter,
 } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
+import { AccountGoneError, accountsNow } from './late-write.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -110,8 +113,13 @@ export async function recordAccountEvent(
   };
 
   try {
-    await storage.appendAccountEvent(event);
+    const accounts = await accountsNow(storage, event.ownerGhii);
+    await accounts.write(() => storage.appendAccountEvent(event));
   } catch (err) {
+    if (err instanceof AccountGoneError) {
+      logger.debug('account-events: the account is gone, so nothing is recorded', { kind: event.kind });
+      return;
+    }
     // Logged rather than swallowed: an operator who sees this knows things are happening that the
     // person's feed will not show, which is exactly the kind of quiet wrong worth fixing.
     logger.warn('account-events: could not record', { kind: event.kind, error: String(err) });

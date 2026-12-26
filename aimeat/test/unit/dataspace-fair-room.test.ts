@@ -8,6 +8,7 @@
  *   ended agreement always has its archive line; the account's events and its own outside parties are not
  *   used up. On a real in-memory storage; only the messages to the consumer are replaced.
  * @version-history
+ *   2026-12-27 — The owner has an account: an event is recorded only for one that is there.
  *   2026-12-23 — Initial (security review portion 48).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -24,6 +25,7 @@ vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
 import { MAX_PARTIES, type PartyRecord } from '../../src/services/parties/contract.js';
@@ -76,6 +78,7 @@ async function until(what: string, ok: () => Promise<boolean>): Promise<void> {
 
 beforeEach(async () => {
     storage = new SqliteStorage(':memory:') as unknown as Storage;
+    await standingAccount(storage, OWNER);
     config = {
         ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceTrustedIssuers: '',
         dataspaceMaxProcessesPerParticipant: 100, accountEventWindow: 100,

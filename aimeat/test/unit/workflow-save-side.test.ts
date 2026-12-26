@@ -10,6 +10,7 @@
  *     answer is the same whether it exists or not.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-save-side.test.ts
  * @version-history
+ *   v1.0.1 -- 2026-12-27 -- The owner has an account: an event is recorded only for one that is there.
  *   v1.0.0 -- 2026-12-23 -- Initial (security review portion 40, F-bebf4c3985, coherence C2 and C6).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,7 @@ import { readAccountEvents } from '../../src/services/account/events.js';
 import { afterWorkflowDelete, afterWorkflowSave, noteRunStarted } from '../../src/services/workflow/after-save.js';
 import { TIMER_PAUSED_WARNING, schedIdFor } from '../../src/services/workflow/lifecycle.js';
 import { deleteTeamWorkflow, saveTeamDraft } from '../../src/services/workflow/team-store.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { until, aiStep, workflowUnit } from '../helpers/workflow-engine-unit.js';
 import { questionStep, spaceKey, workflowTeamUnit } from '../helpers/workflow-team-unit.js';
 
@@ -81,6 +83,7 @@ describe('the timer of a workflow at a save', () => {
 describe('the activity row of a save, a delete and a start', () => {
   it('names the principal that did it, a first save as created and the next as updated', async () => {
     const u = workflowUnit();
+    await standingAccount(u.storage, u.owner);
     const by = `bot#${u.owner}`;
     const rows = async () => (await readAccountEvents(u.storage, u.owner)).filter(e => e.kind.startsWith('workflow_'));
     for (const n of [1, 2]) {

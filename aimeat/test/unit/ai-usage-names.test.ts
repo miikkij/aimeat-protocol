@@ -13,11 +13,13 @@
  *   - F-c4fbaa162f: a cap saved for one author's app wins over a cap saved under the bare file name.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-usage-names.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-27 — Alice has an account: an event is recorded only for one that is there.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { emptyUsage, getTodayUsage, recordAiUsage, todayKey } from '../../src/services/ai/usage-record.js';
 import { getUsageHistory } from '../../src/services/ai/usage-history.js';
@@ -35,10 +37,11 @@ let sqlite: SqliteStorage;
 let storage: Storage;
 const cleanPrototype = new Set(Object.getOwnPropertyNames(Object.prototype));
 
-beforeEach(() => {
+beforeEach(async () => {
     setThisNodeId(NODE);
     sqlite = new SqliteStorage(':memory:');
     storage = sqlite as unknown as Storage;
+    await standingAccount(storage, ALICE);
 });
 afterEach(() => {
     sqlite.close();

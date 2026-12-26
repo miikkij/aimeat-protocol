@@ -10,6 +10,7 @@
  *   and one owner never sees another's events.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-events.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-27 — Alice and Bob have accounts: an event is recorded only for one that is there.
  *   v1.0.0 — 2026-08-17 — Initial.
  *   v1.1.0 — 2026-09-24 — The link an app gives its event stays on this node, as safeRedirectPath
  *     reads a path (secaudit 2026-09 A2-3/A5-5, the same check in a third place).
@@ -20,6 +21,7 @@ import express from 'express';
 import { accountEventsRouter } from '../../src/routes/account-events.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, AccountEventKind } from '../../src/storage/interface.js';
+import { standingAccount, standingAccountReads } from '../helpers/standing-account.js';
 import {
   recordAccountEvent, readAccountEvents, readAccountEventArchive, KEEP_HOT, windowSize,
 } from '../../src/services/account/events.js';
@@ -28,8 +30,9 @@ const ALICE = 'alice@node';
 const BOB = 'bob@node';
 let storage: Storage;
 
-beforeEach(() => {
+beforeEach(async () => {
   storage = new SqliteStorage(':memory:') as unknown as Storage;
+  for (const who of [ALICE, BOB]) await standingAccount(storage, who);
 });
 
 /** `at` is supplied so ordering is deterministic rather than dependent on how fast the test runs. */
@@ -142,6 +145,7 @@ describe('recording never breaks the thing it reports', () => {
     // The caller's work has already succeeded by the time this runs. A feed row is not worth
     // failing a published app for.
     const broken = {
+      ...standingAccountReads,
       appendAccountEvent: () => Promise.reject(new Error('disk on fire')),
       trimAccountEvents: () => Promise.resolve({ archived: 0 }),
     } as unknown as Storage;
@@ -152,6 +156,7 @@ describe('recording never breaks the thing it reports', () => {
   it('keeps the event when only the trim fails', async () => {
     let appended = 0;
     const halfBroken = {
+      ...standingAccountReads,
       appendAccountEvent: () => { appended++; return Promise.resolve(); },
       trimAccountEvents: () => Promise.reject(new Error('trim exploded')),
     } as unknown as Storage;
