@@ -6,11 +6,13 @@
  *   invoice gets an organism, the invoice, its credit note and its payment stay that company's.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-mg5-company-gets-organism.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes the owner's account; no assertion changed.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { InvoiceRecord } from '../../src/models/finance-schemas.js';
@@ -32,6 +34,7 @@ afterAll(async () => { await storage.close(); });
 beforeEach(async () => {
   resetVatSeedCache();
   owner = `alice${randomUUID().slice(0, 8)}@${NODE}`;
+  await standingAccount(storage, owner);
   other = await company();
   sender = await company();
 });

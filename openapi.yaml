@@ -38898,7 +38898,9 @@ paths:
             an extension or cortex replace brings other code under a version already kept
             (`VERSION_EXISTS`).
         '410':
-          description: Token expired (60 min TTL)
+          description: >-
+            Token expired (60 min TTL), or ACCOUNT_GONE when the account an app, an extension or a cortex was for
+            was erased while the file was stored; nothing is stored.
         '422':
           description: >-
             `ODPS_FIELD_TOO_LONG` (extension uploads): an action flagged for EXCHANGE has changed text that
@@ -52430,7 +52432,7 @@ paths:
       parameters:
         - { in: query, name: category, required: false, schema: { type: string } }
         - { in: query, name: q, required: false, schema: { type: string }, description: Search query }
-        - { in: query, name: tag, required: false, schema: { type: string }, description: One entry of the app's tags list, compared exactly }
+        - { in: query, name: tag, required: false, schema: { type: string }, description: "One entry of the app's tags list, compared exactly" }
         - { in: query, name: sort, required: false, schema: { type: string, enum: [newest, popular] } }
         - { in: query, name: limit, required: false, schema: { type: integer, default: 50, minimum: 1, maximum: 200 }, description: "A number outside the range answers the nearest page size in it, and 0 answers the default" }
         - { in: query, name: offset, required: false, schema: { type: integer, default: 0, minimum: 0 } }
@@ -52698,6 +52700,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409': { description: 'APP_CHANGED — the app was moved to another owner or deleted while this version was being published, or another app arrived under a name that was free; nothing was stored.' }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413': { description: File too large }
         '429': { description: Per-owner app quota exceeded }
 
@@ -54237,6 +54240,7 @@ paths:
         '200': { description: '`{ app_id, app, moved, failed }`' }
         '404': { description: NOT_FOUND }
         '409': { description: 'FILENAME_TAKEN, OFFER_STALE or OFFER_CHANGED' }
+        '410': { description: 'ACCOUNT_GONE: the account that accepts was erased while the accept ran, and nothing moved' }
   /v1/apps/{appId}/transfer/decline:
     post:
       operationId: declineAppTransfer
@@ -54745,6 +54749,7 @@ paths:
         '403': { description: APP_DOMAINS_OFF or APP_HIDDEN }
         '404': { description: "Unknown app, or not the caller's" }
         '409': { description: 'DOMAIN_TAKEN (`error.details.proof` is the TXT record, `name` and `value`, that proves another account''s domain is the caller''s), DOMAIN_ALREADY_ADDED, TOO_MANY_DOMAINS or NO_APP_ADDRESS' }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '429': { description: RATE_LIMITED }
         '503': { description: APP_DOMAINS_NOT_SET_UP }
     patch:
@@ -57185,6 +57190,7 @@ paths:
         '400': { description: INVALID_INPUT }
         '403': { description: 'PARTY_REGISTRATION_OFF, PARTY_REGISTRATION_CLOSED or ACCOUNT_DISABLED' }
         '404': { description: No such app }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '429': { description: 'TOO_MANY_PARTIES, or RATE_LIMITED (consent.app_party_signups_per_hour)' }
         '503': { description: MAIL_NOT_CONFIGURED }
   /v1/apps/{owner}/{filename}/parties/signin:
@@ -59075,6 +59081,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '422': { description: 'APP_ARTIFACT_BROKEN: the version''s bytes would not publish today; details.findings names why.' }
   /v1/apps/{owner}/{filename}/move:
     post:
@@ -59945,6 +59952,7 @@ paths:
                           served_marks_note: { type: string, description: "The same, in one sentence for whoever saved." }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413': { description: Draft exceeds the app size limit }
     delete:
       operationId: discardAppDraft
@@ -60110,6 +60118,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
           description: DRAFT_CHANGED - the draft is not the size the caller expected; nothing was written
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: TOO_LARGE - the write would exceed the node's app size ceiling; nothing was written
   /v1/apps/{owner}/{filename}/draft/replace:
@@ -60175,6 +60184,7 @@ paths:
           description: NO_DRAFT, or NOT_FOUND when old_string does not appear in the draft
         '409':
           description: NOT_UNIQUE - old_string appears more than once and replace_all was not set
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/apps/{owner}/{filename}/draft/lines:
     get:
       operationId: readAppDraftLines
@@ -60301,6 +60311,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: NOT_FOUND - no published app, or no such version, to copy from
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: TOO_LARGE - the published app exceeds the node's current app size ceiling
   /v1/apps/{owner}/{filename}/draft/preview-token:
@@ -60481,6 +60492,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: No draft to publish }
         '403': { description: The scoped principal lacks app:write; the draft and live app are unchanged }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '429': { description: Publishing a first-version draft would exceed the published-app quota }
 
   /v1/apps/{owner}/{filename}/fork:
@@ -60565,6 +60577,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The caller already has an app with the requested new_filename }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '429': { description: "The caller has reached their published-app quota, or TOO_MANY_TRIES: ten wrong access codes from this address in 15 minutes (refused until they end, the right code included)." }
 
   /v1/apps/{owner}/{filename}/forks:
@@ -61401,6 +61414,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '422':
           description: ZIP rejected by safety checks and quarantined
           content:
@@ -72437,6 +72451,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Already licensed (lifetime)
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/app-store/purchases:
     get:
@@ -75855,6 +75870,7 @@ paths:
             install a new extension under it; or LIMIT_EXCEEDED, the node holds as many extensions as
             it may (extensions.max_installed; -1 lets the limit grow with the number of accounts, and
             0 refuses every new install).
+        '410': { $ref: '#/components/responses/AccountGone' }
         '422':
           $ref: '#/components/responses/OdpsFieldTooLong'
         '429':
@@ -75974,6 +75990,7 @@ paths:
             Install limit exceeded; VERSION_EXISTS, this version is already kept with other code; or
             NAME_RESERVED, a new extension under a name that starts with aimeat-, which only an
             operator may create.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '422':
           $ref: '#/components/responses/OdpsFieldTooLong'
         '429':
@@ -76584,6 +76601,7 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '503':
           $ref: '#/components/responses/FeatureDisabled'
     get:
@@ -78096,6 +78114,7 @@ paths:
           description: >-
             CONFLICT, you already have a cortex of that name; or NAME_RESERVED, the name is a
             library this node ships, or starts with aimeat-, and only an operator may install it.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: >-
             Manifest or lib too large; or QUOTA_EXCEEDED, the node holds as many cortexes as
@@ -78198,6 +78217,7 @@ paths:
             CONFLICT, another install took the free name first, and nothing was written; or
             NAME_RESERVED, the name is a library this node ships, or starts with aimeat-, and only an
             operator may create it.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: >-
             Manifest, lib, or quota limit exceeded. QUOTA_EXCEEDED also when the node holds as many
@@ -84780,6 +84800,7 @@ paths:
           $ref: '#/components/responses/PackageInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: Package exceeds size or component count limit
           content:
@@ -84936,6 +84957,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: A cortex could not be read back for packaging
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: Package exceeds size, component count or per-author limit
         '503':
@@ -85048,6 +85070,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -85137,6 +85160,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/package-distribution/groups/{id}:
     get:
@@ -86294,6 +86318,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AccountGone' }
     delete:
       operationId: revokePackageEntitlement
       summary: Stop serving a private package to a node
@@ -86482,6 +86507,7 @@ paths:
           description: That node does not serve a package by that name that this caller may read
         '409':
           description: A name conflict (CONFLICT, also when the caller's copy of that name came from another node or is the copy of another author's package of the same name), the source is signing with a different key than the pinned one, or OWN_PACKAGE (the caller publishes a package of this name here themselves; install that one)
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: Over this node's package size or per-author limit
         '502':
@@ -86636,6 +86662,7 @@ paths:
           $ref: '#/components/responses/PackageInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: Package exceeds size or component count limit
           content:
@@ -86888,6 +86915,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: Package exceeds size or component count limit
           content:
@@ -87107,6 +87135,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Package not found
+        '410': { $ref: '#/components/responses/AccountGone' }
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -87306,6 +87335,7 @@ paths:
           description: Package not found
         '409':
           description: LIMIT_EXCEEDED. An extension part would pass the node's extension ceiling (extensions.max_installed), as a direct install would; nothing of the package is kept.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would, or the account would hold more schema locks on its own records than it can (5000, or the larger number it held when locks became per account; the message names it) with the ones all cortex parts set together; nothing of the package is kept.
         '429':
@@ -87878,7 +87908,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '410':
-          description: '`EXPIRED`: seven days passed before anyone decided it.'
+          description: '`EXPIRED`: seven days passed before anyone decided it; or `ACCOUNT_GONE`: the account was erased while the package installed, and nothing is stored.'
           content:
             application/json:
               schema:
@@ -88516,6 +88546,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Instance or target version not found
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account.
         '503':
@@ -88625,6 +88656,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Instance not found, or the package has no published version
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account.
         '503':
@@ -88664,6 +88696,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '503':
           $ref: '#/components/responses/FeatureDisabled'
     get:
@@ -89776,6 +89809,7 @@ paths:
           description: INVALID_INPUT, for example a source type a person may not name, an extension ref outside ext:<name>[@<version>][:<action>], or a visibility other than private, owner or public.
         '403':
           description: Not the owner or their agent, the agent lacks capability:write, or the publishing policy refuses.
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/capabilities/{id}:
     get:
@@ -89927,6 +89961,7 @@ paths:
           description: INVALID_INPUT, a changed source that POST would refuse, a webhookUrl that is neither a string nor null, or a changed visibility other than private, owner or public (the stored word sent back unchanged passes). SOURCE_FIXED, another source for an entry the node made. INVALID_WEBHOOK_URL, a changed webhook that is no URL on an allowlist node.
         '403':
           description: Not the owner or their agent, the agent lacks capability:write, or not the capability's owner. PUBLIC_DISABLED, a change to public visibility on a self_only node by a non-operator. WEBHOOKS_DISABLED or WEBHOOK_DOMAIN_NOT_ALLOWED, a changed webhook the node's policy refuses.
+        '410': { $ref: '#/components/responses/AccountGone' }
     delete:
       operationId: capabilityDelete
       tags: [Capabilities]
@@ -113784,6 +113819,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/admin/extensions/available/{name}/reinstall:
     post:
       operationId: reinstallAdminExtension
@@ -117576,6 +117612,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/signals/behaviour:
     post:
@@ -117824,6 +117861,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/companies/available:
     get:
       operationId: checkCompanyAddressAvailable
@@ -118006,6 +118044,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '503':
           description: This node cannot store an SMTP password (AIMEAT_ENCRYPTION_KEY is unset)
           content:

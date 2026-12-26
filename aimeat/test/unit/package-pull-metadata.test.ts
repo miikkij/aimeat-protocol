@@ -15,6 +15,7 @@
  * @version-history
  *   v1.1.2 -- 2026-12-25 -- The last case expects the refusal whatever version the file runs as: the
  *     window before 4.3.0 is gone from the source.
+ *   v1.1.2 -- 2026-12-25 -- The storage double answers that the account is there; no assertion changed.
  *   v1.1.1 -- 2026-11-10 -- The last case reads the running version, so the nightly's 4.0.0 run
  *     (AIMEAT_TEST_SOFTWARE_VERSION) expects the pull and 4.3.0 the refusal.
  *   v1.1.0 -- 2026-11-10 -- Node 4.3.0 closes the unsigned-metadata window: the last case expects
@@ -22,6 +23,7 @@
  *   v1.0.0 -- 2026-10-27 -- Initial (secaudit2026oct26).
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
@@ -50,7 +52,7 @@ vi.mock('../../src/services/packages/compose/package-import.js', async (importOr
 const { pullPackage } = await import('../../src/services/packages/peer/package-pull.js');
 
 const config = { packageFederationEnabled: true, packageMaxSizeMb: 5, packageMaxComponents: 50, federationTimeoutMs: 5000 } as unknown as AimeatConfig;
-const storage = { getLatestPublished: async () => null, getNodeKey: async () => null } as unknown as Storage;
+const storage = { ...standingAccountReads, getLatestPublished: async () => null, getNodeKey: async () => null } as unknown as Storage;
 let peers: Map<string, PeerInfo>;
 let privateKey = '';
 const NODE = { nodeId: 'peer-node', baseUrl: 'https://peer.example' };

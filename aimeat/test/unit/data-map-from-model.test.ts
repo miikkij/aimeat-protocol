@@ -5,10 +5,12 @@
  * @description The data map a publish writes from the app's data model: a map the node's own check
  *   accepts, with nothing guessed, and never over a map somebody wrote.
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { afterEach, describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { readAppDataMap } from '../../src/services/data-map/data-map-store.js';
@@ -58,6 +60,7 @@ describe('a publish of a page with a data model', () => {
     for (const caller of ['alice@node-test', 'claude#alice@node-test']) {
       const storage = new SqliteStorage(':memory:');
       stores.push(storage);
+      await standingAccount(storage, 'alice');
       const out = await publish(storage, caller);
       if ('refusal' in out) throw new Error(JSON.stringify(out.refusal));
       const map = await readAppDataMap(storage, 'alice@node-test', 'lent');
@@ -68,6 +71,7 @@ describe('a publish of a page with a data model', () => {
   it('says the app has no map when it could not be stored', async () => {
     const storage = new SqliteStorage(':memory:');
     stores.push(storage);
+    await standingAccount(storage, 'alice');
     const real = storage.setMemory.bind(storage);
     storage.setMemory = (async (...a: Parameters<typeof real>) => { if (JSON.stringify(a[0]).includes('.datamap')) throw new Error('no room'); return real(...a); }) as typeof storage.setMemory;
     const real3 = storage.createMemoryIfAbsent.bind(storage);

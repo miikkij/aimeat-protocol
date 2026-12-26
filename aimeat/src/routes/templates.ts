@@ -21,6 +21,8 @@
  *   import { templatesRouter } from '../routes/templates.js';
  *   app.use(templatesRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A listing is stored only while the account that lists it stands, 410 ACCOUNT_GONE
+ *     (services/account/late-write.ts; security review portion 60).
  *   2026-12-24 — A filter given twice to the list answers 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   v1.9.0 — 2026-12-05 — POST /v1/templates asks packages:publish, which packages:write covers.
  *   v1.8.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
@@ -55,6 +57,7 @@ import { requireAuth, requireOperator, requireScope } from '../auth/middleware.j
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { emitChange } from '../services/event-bus.js';
+import { accountsNow, AccountGoneError } from '../services/account/late-write.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 
@@ -75,6 +78,7 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
   // packages:write covers (utils/scope-coverage.ts): listing a package is publishing it.
   router.post('/v1/templates', requireAuth(), requireScope('packages:publish'), async (req, res) => {
     const owner = req.auth!.owner;
+    const accounts = await accountsNow(storage, owner);
     // The operator in person, or the operator's agent holding operator:admin (the MCP answer).
     const isOperator = await isOperatorCaller(storage, req.auth);
 
@@ -146,10 +150,11 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
         updatedAt: now,
       };
 
-      const created = await storage.createTemplateListing(record);
+      const created = await accounts.write(() => storage.createTemplateListing(record));
       emitChange('templates');
       res.status(201).json(success(config.nodeId, { listing: created }));
     } catch (err) {
+      if (err instanceof AccountGoneError) throw err;
       res.status(500).json(error(config.nodeId, 'INTERNAL', (err as Error).message));
     }
   });

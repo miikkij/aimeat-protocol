@@ -6,9 +6,11 @@
  *   writes nothing, while its dry run answers the problems and also writes nothing.
  * @usage pnpm exec vitest run test/unit/package-validate.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The storage double answers that the author's account is there; no assertion changed.
  *   v1.0.0 — 2026-12-03 — Initial (aimeat-apps RELEASE.md V1).
  */
 import { describe, it, expect } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord } from '../../src/storage/interface.js';
 import { validatePackageComponents, dependencyCycles } from '../../src/services/packages/compose/package-validate.js';
@@ -24,6 +26,7 @@ const config = {
 function fakeStorage() {
     const written: PackageRecord[] = [];
     const storage = {
+        ...standingAccountReads,
         countPackageGroups: async () => 0,
         listVersions: async () => ({ versions: [], total: 0 }),
         getLatestPublished: async () => null,

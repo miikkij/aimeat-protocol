@@ -8,11 +8,13 @@
  *   is written, and too many components answer COMPONENT_LIMIT_EXCEEDED as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-import-ceilings.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes the accounts; no assertion changed.
  *   2026-12-21 — Initial (security review portion 29, coherence C1).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { importParsedPackage } from '../../src/services/packages/compose/package-import.js';
@@ -24,6 +26,7 @@ let config: AimeatConfig;
 
 beforeAll(async () => {
     storage = await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH });
+    for (const name of ['alice', 'bob']) await standingAccount(storage, name);
     config = { ...loadConfig().config, nodeId: 'node-1', baseUrl: 'https://node.test', packageMaxSizeMb: 1, packageMaxComponents: 3 };
 }, 60_000);
 afterAll(async () => {

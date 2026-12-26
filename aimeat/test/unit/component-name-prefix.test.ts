@@ -12,6 +12,7 @@
  *   account taking back a prefixed bare name it released itself are not refused
  * @usage pnpm exec vitest run test/unit/component-name-prefix.test.ts
  * @version-history
+ *   2026-12-25 — The storage double answers that the installer's account is there; no assertion changed.
  *   2026-12-21 — The storage double answers getMemory and createMemoryIfAbsent, which the ceiling's name
  *     reservation writes (install/quotas.ts; F-5b86eef8f8). No assertion changed.
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c).
@@ -19,6 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import { installCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import { bundledCortexNames } from '../../src/services/cortex/seeder.js';
 import { BUILTIN_EXTENSIONS } from '../../src/data/builtin-extensions/index.js';
 import { nodePrefixRefusal, hasNodePrefix } from '../../src/services/component/name-prefix.js';
@@ -41,6 +43,7 @@ const manifest = (name: string, namespace: string) => [
 function emptyStorage(released: { holder: string } | null = null) {
     const writes: string[] = [];
     const storage = {
+        ...standingAccountReads,
         listCortexExtensions: async () => [],
         getCortexExtension: async () => null,
         getReleasedComponentName: async () => released,

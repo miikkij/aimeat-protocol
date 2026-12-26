@@ -20,6 +20,9 @@
  *
  * @version-history
  *   2026-12-25 — The code for the 3.x receipt mirrors (`price_morsels`, `transaction_fee_morsels`) is gone.
+ *   2026-12-25 — A purchase charges its pacing and stores its receipt only while the buyer's and the
+ *     seller's accounts are the ones it started with, 410 ACCOUNT_GONE (commerce/payment-accounts.ts;
+ *     security review portion 60).
  *   2026-12-25 — The purchase and sales lists read receipts page by page, without the copy of the app each
  *     keeps (services/app/purchase-receipts.ts; security review portion 60, F-0346e883b7).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
@@ -76,6 +79,8 @@ import { sign } from '../auth/keypair.js';
 import { appSpendRefusal } from '../services/metered/access.js';
 import { chargePacing, pacingReceipt, resolvePacingToll } from '../services/metered/settlement.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
+import { paymentAccounts } from '../commerce/payment-accounts.js';
+import { AccountGoneError } from '../services/account/late-write.js';
 import { paymentChallenge } from '../commerce/x402.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
 import { appToll } from '../services/app/pacing.js';
@@ -103,6 +108,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
 
         const buyerGaii = coordinateOf(req);
         const buyerOwner = req.auth!.owner;
+        const accounts = await paymentAccounts(storage, [buyerGaii]);
         const { app_filename: namedApp, app_owner } = req.body ?? {};
 
         if (!namedApp || typeof namedApp !== 'string') {
@@ -122,6 +128,8 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${app_filename}" not found for owner "${app_owner}"`));
             return;
         }
+        await accounts.add(app.ownerGaii);
+        const parties = [buyerGaii, app.ownerGaii];
         // The app's own gates, before anything else is said about it and before any morsel moves: the
         // operator's hiding and who the app opens for refuse as the apex read does; without the right
         // access code the receipt carries no copy of the app (services/app/purchase-gate.ts;
@@ -205,11 +213,11 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         // the rest is credited to the app owner. One storage transaction writes the debit, the
         // credits and the pacing_* ledger rows together, so the old app_purchase / app_sale legs are
         // not written for a new take (old rows stay readable). Null = the balance is short, nothing moved.
-        const charge = await chargePacing({
+        const charge = await accounts.write(parties, () => chargePacing({
             config, storage, caller: buyerGaii, providerGhii: app.ownerGaii, amount: toll,
             label: `app-store:${app.ownerName}/${app_filename}`,
             feePercent: config.marketplaceTransactionFeePercent ?? 5,
-        });
+        }));
         if (!charge) {
             res.status(402).json({
                 ...error(config.nodeId, 'INSUFFICIENT_MORSELS', insufficientMorselsMessage(config, toll)),
@@ -232,7 +240,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
                 licenseType, tollMorsels: charge.morsels, purchasedAt: now,
             });
             const signature = nodeKey ? await sign(nodeKey.privateKey, sigPayload) : '';
-            purchase = await storage.createAppPurchase({
+            purchase = await accounts.write(parties, () => storage.createAppPurchase({
                 transactionId: txId,
                 buyerGaii,
                 buyerOwner,
@@ -251,9 +259,12 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
                 signature,
                 nodeId: config.nodeId,
                 nodePublicKey: nodeKey?.publicKey ?? '',
-            });
+            }));
         } catch (err) {
-            await charge.reverse();
+            // A buyer whose account was erased meanwhile has no balance to give the pacing back to.
+            await charge.reverse(work => accounts.write([buyerGaii], work)).catch(e => {
+                if (!(e instanceof AccountGoneError)) throw e;
+            });
             throw err;
         }
 

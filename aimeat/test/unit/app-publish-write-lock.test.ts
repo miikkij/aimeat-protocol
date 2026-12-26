@@ -12,6 +12,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-publish-write-lock.test.ts
  *        DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/app-publish-write-lock.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes the owner's account; no assertion changed.
  *   2026-12-17 — Initial (security review portion 25, F-34f87f51fd). Red on the code before the app's
  *     write lock, on PostgreSQL only: the operator hide, the access code and unlisting, the audience
  *     and the owner's about text made in the window were missing from version 2; the deleted app came
@@ -27,6 +28,7 @@ import { publishApp } from '../../src/services/app/publish.js';
 import { exportAppsBackup } from '../../src/services/apps-backup-export.js';
 import { parseAppsBackup, restoreAppsBackup } from '../../src/services/apps-backup-import.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const PG_URL = process.env.DATABASE_URL ?? '';
 requirePostgresWhenAsked('app-publish-write-lock');
@@ -104,6 +106,7 @@ function racedAtInsert(storage: Storage, meanwhile: (s: Storage) => Promise<unkn
 
 async function setup(storage: Storage) {
   const n = names();
+  await standingAccount(storage, n.owner);
   const first = await publish(storage, n, 'v1');
   if ('refusal' in first) throw new Error(JSON.stringify(first.refusal));
   return n;

@@ -21,6 +21,8 @@
  * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-25 — A sending identity is stored only while the company's owner has the account it had when the
+ *     save started, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-23 — The stored password or client secret is not kept when the host changes: it went to the
  *     new server at the next send. A password save answers password_needed and a note; an app
  *     registration without a new secret is refused (security review portion 31, decision D4).
@@ -62,6 +64,7 @@ import { toPublicSmtp } from '../../models/company-smtp-schemas.js';
 import type { EmailAttachment } from '../email.js';
 import { withoutAddresses } from '../email/transport-health.js';
 import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
+import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { CompanyError, requireOwnCompany } from './company-service.js';
@@ -97,6 +100,8 @@ export interface CompanySmtpInput {
 export async function setCompanySmtp(
   config: AimeatConfig, storage: Storage, ownerGhii: string, companyId: string, input: CompanySmtpInput,
 ): Promise<CompanySmtpSaved> {
+  // Before the host is looked up over DNS, which is where the account can go.
+  const accounts = await accountsNow(storage, ownerGhii);
   await requireOwnCompany(storage, ownerGhii, companyId);
 
   const host = (input.host ?? '').trim();
@@ -171,7 +176,7 @@ export async function setCompanySmtp(
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
-  await storage.setCompanySmtp(row);
+  await accounts.write(() => storage.setCompanySmtp(row));
   return {
     smtp: toPublicSmtp(row),
     ...(secretStaysBehind ? {

@@ -13,6 +13,7 @@
  *     a dry run lists it; a package within the ceilings is checked and written as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-group-reach.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes alice's account; no assertion changed.
  *   2026-12-21 — Initial (security review portion 29).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -20,6 +21,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord } from '../../src/storage/interface.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 vi.mock('../../src/services/packages/peer/package-pull.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../src/services/packages/peer/package-pull.js')>()),
@@ -62,7 +64,7 @@ async function installs(p: PackageRecord, count: number, at: number): Promise<st
     return ids;
 }
 
-beforeEach(async () => { storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as TestStorage; });
+beforeEach(async () => { storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as TestStorage; await standingAccount(storage, 'alice'); });
 afterEach(async () => { await storage.close(); });
 
 describe('F-8ae9d5a119: a visibility change reaches every version', () => {

@@ -13,6 +13,7 @@
  *   security incident for it, once
  * @usage pnpm exec vitest run test/unit/cortex-bundled-names.test.ts
  * @version-history
+ *   2026-12-25 — The storage double answers that the installer's account is there; no assertion changed.
  *   2026-12-21 — The storage double answers getMemory and createMemoryIfAbsent, which the ceiling's name
  *     reservation writes (install/quotas.ts; F-5b86eef8f8). No assertion changed.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
@@ -20,6 +21,7 @@
 import { describe, it, expect } from 'vitest';
 import { installCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import { seedBundledCortexes } from '../../src/services/cortex/seeder.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, CortexExtensionRecord } from '../../src/storage/interface.js';
@@ -37,6 +39,7 @@ const manifest = (name: string, namespace: string) => [
 function emptyStorage() {
     const writes: string[] = [];
     const storage = {
+        ...standingAccountReads,
         listCortexExtensions: async () => [],
         getCortexExtension: async () => null,
         createCortexExtension: async (r: CortexExtensionRecord) => { writes.push(`record:${r.name}`); return r; },

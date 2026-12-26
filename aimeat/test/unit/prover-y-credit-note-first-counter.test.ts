@@ -6,11 +6,13 @@
  *   its invoices are from before the company had a counter of its own (invoice-service.ts issue).
  * @usage node node_modules/vitest/vitest.mjs run test/unit/prover-y-credit-note-first-counter.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes the owner's account; no assertion changed.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { createCompany, updateCompany } from '../../src/services/company/company-service.js';
@@ -25,7 +27,7 @@ let owner: string;
 
 beforeAll(async () => { storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as typeof storage; }, 60_000);
 afterAll(async () => { await storage.close(); });
-beforeEach(() => { resetVatSeedCache(); owner = `alice${randomUUID().slice(0, 8)}@${NODE}`; });
+beforeEach(async () => { resetVatSeedCache(); owner = `alice${randomUUID().slice(0, 8)}@${NODE}`; await standingAccount(storage, owner); });
 
 const company = async (name: string): Promise<string> => {
   const c = await createCompany(storage, owner, { name, slug: `c-${randomUUID().slice(0, 8)}`, businessId: '1234567-1' } as never);

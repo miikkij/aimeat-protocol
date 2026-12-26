@@ -16,6 +16,10 @@
  *   2026-12-25 — A new cortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
  *   2026-12-25 — A plain name another account holds is no longer refused 403: the redeploy lands on the
  *     caller's own `<caller>/<name>`, made when there is none (component/address.ts).
+ *   2026-12-26 — A new cortex whose account is erased before its first version is kept answers 410 too, and
+ *     a refused one frees its reserved place at once (security review portion 60).
+ *   2026-12-25 — A cortex this creates, its library files and its first kept version are stored only
+ *     while the installing account stands, 410 ACCOUNT_GONE (security review portion 60).
  *   2026-12-25 — A redeploy by the operator keeps the cortex's schema locks node-wide (Core 6.6), and so
  *     does one by the operator's agent for the locks that were. One that finds no room for its locks at
  *     the last step answers 413 and leaves the cortex inactive with the new version stored.
@@ -77,11 +81,12 @@ import { keptPartsHolders } from './parts.js';
 import { createPlacedCortex } from './create-placed.js';
 import { cortexInstallRefusal } from '../install/quotas.js';
 import {
-  libsWithoutContent, missingLibsMessage, reservedNameRefusal, type CortexCaller,
+  accountGoneRefusal, libsWithoutContent, missingLibsMessage, reservedNameRefusal, type CortexCaller,
   type CortexDeps, type CortexOutcome, type CortexRefusal,
 } from './lifecycle.js';
 import { activateExtension, activationRefusal, deactivateExtension, schemaLocksOf, type ActivationLocks } from './activation.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { refreshCortexDependencies } from '../dependency-map.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
@@ -134,12 +139,14 @@ const upsertRefusal = (status: number, code: string, message: string, details?: 
 export async function upsertCortex(
   deps: CortexDeps,
   caller: CortexCaller,
-  /** `publishGate`: the door's caller; a new cortex whose manifest asks for `public` asks the gate. */
-  input: { name?: string; manifest: unknown; libs?: unknown; publishGate?: DoorGate },
+  /** `publishGate`: the door's caller; a new cortex whose manifest asks for `public` asks the gate.
+   *  `accounts`: the installing account, read by a caller that did other work first. */
+  input: { name?: string; manifest: unknown; libs?: unknown; publishGate?: DoorGate; accounts?: AccountsNow },
   mayReplaceOthers: boolean = caller.isOperator,
 ): Promise<CortexOutcome<CortexUpsertResult>> {
   const { storage, config } = deps;
   const { manifest, libs } = input;
+  const accounts = input.accounts ?? await accountsNow(storage, caller.ownerName);
 
   if (!manifest || typeof manifest !== 'string') {
     return upsertRefusal(400, 'INVALID_INPUT', 'manifest is required and must be a YAML string');
@@ -244,19 +251,32 @@ export async function upsertCortex(
     // Claim the name FIRST, then write the bytes, as installCortex does. The lib table is keyed on
     // (name, file) with no owner, so a lib written before the insert replaced the bytes of whoever
     // took the name between the read above and the insert (the boot seeder or another install).
-    const made = await createPlacedCortex(deps, installer, parsed);
-    if (!made.ok) return upsertRefusal(made.status, made.code, made.message);
-    const { record } = made;
-    if (made.notice) (result.warnings ??= []).push(made.notice);
+    let record: CortexExtensionRecord;
+    try {
+      const made = await createPlacedCortex(deps, installer, parsed, accounts);
+      if (!made.ok) return upsertRefusal(made.status, made.code, made.message);
+      record = made.record;
+      if (made.notice) (result.warnings ??= []).push(made.notice);
+    } catch (e: unknown) {
+      return accountGoneRefusal(e, storage, parsed.name);
+    }
     // A name an erasure or a settlement freed asks the earlier library's callers first (cortex-holder-change.ts).
     await noteCortexHolderChange(deps, record, caller.gaii);
     await settleReclaimed(storage, 'cortex', record.name);
-    for (const [filename, content] of Object.entries(newLibs)) {
-      await storage.setCortexLibFile(record.name, filename, content);
+    try {
+      await accounts.write(async () => {
+        for (const [filename, content] of Object.entries(newLibs)) {
+          await storage.setCortexLibFile(record.name, filename, content);
+        }
+      });
+      // Kept like every install, so `name@version` answers for what this created (A6-7).
+      await accounts.write(() => snapshotCortexVersion(storage, record, newLibs, caller.gaii)).catch(err => {
+        if (err instanceof AccountGoneError) throw err;
+        logger.warn('PUT /v1/cortex/:name: version not kept', { name: record.name, version: parsed.version, error: String(err) });
+      });
+    } catch (e) {
+      return accountGoneRefusal(e, storage, record.name);
     }
-    // Kept like every install, so `name@version` answers for what this created (A6-7).
-    await snapshotCortexVersion(storage, record, newLibs, caller.gaii)
-      .catch(err => logger.warn('PUT /v1/cortex/:name: version not kept', { name, version: parsed.version, error: String(err) }));
     emitChange('cortex');
     const asked = await fileCortexAsk(deps, input.publishGate, ask, record);
     return { ok: true, value: { action: 'created', record, warnings: result.warnings, asked } };
@@ -315,9 +335,16 @@ export async function upsertCortex(
   }
 
   // 1) Swap lib bytes in place FIRST. Files present in both old and new are overwritten
-  //    atomically (per-row), so the live app sees new code immediately and never 404s.
-  for (const [filename, content] of Object.entries(newLibs)) {
-    await storage.setCortexLibFile(name, filename, content);
+  //    atomically (per-row), so the live app sees new code immediately and never 404s. A lib row names
+  //    no owner, so one stored after an erasure would stay under a name that is free.
+  try {
+    await accounts.write(async () => {
+      for (const [filename, content] of Object.entries(newLibs)) {
+        await storage.setCortexLibFile(name, filename, content);
+      }
+    });
+  } catch (e) {
+    return accountGoneRefusal(e, storage, name);
   }
 
   // 2) Persist the new manifest + components while preserving identity (status stays as-is,

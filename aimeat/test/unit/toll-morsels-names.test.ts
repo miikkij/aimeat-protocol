@@ -13,6 +13,7 @@
  *   test/unit/removals-4-0-0.test.ts does it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/toll-morsels-names.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-10-13 — Initial (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
@@ -30,6 +31,7 @@ import { legacyPacingWriteRefusal } from '../../src/services/legacy-pacing-write
 import { validateManifest } from '../../src/services/knowledge/manifest-validator.js';
 import { createCapability, updateCapability } from '../../src/services/capabilities/record.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { MORSEL_PRICE_NAMES_REMOVED_IN } from '../../src/config/pacing.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { CapabilityRecord } from '../../src/storage/interface.js';
@@ -130,7 +132,7 @@ describe('a capability cost.toll_morsels', () => {
     const config = { nodeId: 'aimeat-toll-test', capabilityPublishing: 'open', capabilityWebhooks: 'disabled', capabilityWebhookDomainAllowlist: [] } as unknown as AimeatConfig;
     const owner = { gaii: 'alice@aimeat-toll-test', isOperator: false };
     let storage: SqliteStorage;
-    beforeEach(() => { storage = new SqliteStorage(':memory:'); });
+    beforeEach(async () => { storage = new SqliteStorage(':memory:'); await standingAccount(storage, 'alice'); });
 
     it('stores the new name as it is and counts nothing', async () => {
         const before = deprecatedCount('capability_cost_morsels');

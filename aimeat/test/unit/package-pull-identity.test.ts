@@ -14,9 +14,11 @@
  *     record's address when it is one; a pinned copy is asked signed, as before (F-7ebfd4f5ed).
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-pull-identity.test.ts
  * @version-history
+ *   2026-12-25 — The storage double answers that the account is there; no assertion changed.
  *   2026-12-21 — Initial (security review portion 29, F-de5c7a7be2, F-e0c6806dad, F-7ebfd4f5ed).
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
@@ -59,6 +61,7 @@ const { pullPackage, checkUpstream } = await import('../../src/services/packages
 const config = { packageFederationEnabled: true, packageMaxSizeMb: 5, packageMaxComponents: 50, federationTimeoutMs: 5000 } as unknown as AimeatConfig;
 let existing: PackageRecord | null = null;
 const storage = {
+    ...standingAccountReads,
     getLatestPublished: async () => existing,
     getNodeKey: async () => null,
     updatePackage: async (id: string, u: Partial<PackageRecord>) => { updated.push({ id, upstream: u.upstream }); return null; },

@@ -6,10 +6,12 @@
  *   document names with company_id has no organism.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-mg4-vat-no-organism.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { createCompany } from '../../src/services/company/company-service.js';
@@ -24,7 +26,7 @@ const lines = [{ description: 'Pihatyö', quantityMilli: 1000, unit: 'h', unitPr
 const seller = { name: 'Puutarha Alice', iban: 'FI2112345600000785' };
 let storage: Storage;
 const deps = () => ({ config: {} as AimeatConfig, storage });
-beforeEach(() => { resetVatSeedCache(); storage = new SqliteStorage(':memory:') as unknown as Storage; });
+beforeEach(async () => { resetVatSeedCache(); storage = new SqliteStorage(':memory:') as unknown as Storage; await standingAccount(storage, OWNER); });
 afterEach(() => { (storage as unknown as SqliteStorage).close(); });
 
 async function company(organismId: string | null, vatStatus: string, createdAt: string) {

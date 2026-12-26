@@ -5,6 +5,8 @@
  * @description Extension instance REST routes — create, list, get, update (PATCH), delete, and
  *   public per-instance translations. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A new instance is stored only while the account that makes it stands, 410 ACCOUNT_GONE
+ *     (services/account/late-write.ts; security review portion 60).
  *   2026-12-17 — The installer's routes read a bare `:name` the manager's way (the caller's own
  *     `<owner>/<name>` first), as every other manage route does; it was read the caller's way, so an
  *     owner was refused on her own extension when another account held the bare name (security
@@ -36,6 +38,7 @@ import { getEncryptionKey } from '../../services/encryption.js';
 import {
   getInstanceSecretKeys, encryptSecretFields, maskSecretFields, preserveMaskedSecrets, stripClientEncryptedValues,
 } from '../../services/extension/secrets.js';
+import { accountsNow, AccountGoneError } from '../../services/account/late-write.js';
 import { mayManageInstalledExt } from './permissions.js';
 import { canSeeExtensionInstanceAs } from '../../services/extension-access/manage.js';
 import { findExtension } from '../../services/component/address.js';
@@ -46,6 +49,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
   // ── POST /v1/extensions/:name/instances — Create instance ──────────
   router.post('/v1/extensions/:name/instances', requireAuth(), requireScope('ext:write'), async (req, res) => {
     try {
+      const accounts = await accountsNow(storage, req.auth!.owner);
       const ext = await findExtension(storage, req.params.name as string, req.auth?.owner, 'manage');
       const name = ext?.name ?? (req.params.name as string);
       if (!ext) {
@@ -127,7 +131,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
         updatedAt: now,
       };
 
-      const created = await storage.createExtensionInstance(record);
+      const created = await accounts.write(() => storage.createExtensionInstance(record));
       logger.info(`Extension instance created: ${name}/${id}`, { by: req.auth!.sub });
 
       res.status(201).json(success(config.nodeId, {
@@ -138,6 +142,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
       ]));
       emitChange('extensions');
     } catch (err) {
+      if (err instanceof AccountGoneError) throw err;
       logger.error('Failed to create extension instance', { error: (err as Error).message });
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', 'Failed to create extension instance'));
     }

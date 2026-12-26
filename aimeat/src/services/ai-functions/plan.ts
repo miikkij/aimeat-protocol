@@ -22,6 +22,8 @@
  * @structure UpdatePlan · startUpdatePlans · plansFor
  * @version-history
  *   v1.0.3 — 2026-12-25 — A plan's version keeps the words the node kept for the version it copies.
+ *   2026-12-25 — The version a plan publishes and its row are written only while the account stands, held to
+ *     the write itself (services/account/late-write.ts; security review portion 60).
  *   v1.0.2 — 2026-12-22 — A plan's version keeps the writer of the version it copies and the time its grants
  *     were given (security review portion 33, F-9036d5c202).
  *   v1.0.1 — 2026-12-22 — A plan whose account is erased while its tests run asks for no further case,
@@ -35,6 +37,7 @@ import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { principalCaller } from '../caller-facts.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
+import { accountsNow, type AccountsNow } from '../account/late-write.js';
 import { serviceRecords } from '../service-records.js';
 import { readEvalSet } from '../evals/eval-sets.js';
 // grade.ts, not eval-run.ts: the eval runner runs functions, and importing it closed a cycle back here.
@@ -120,6 +123,7 @@ async function write(storage: Storage, ownerGhii: string, name: string, plan: Up
 export async function startUpdatePlans(deps: Deps, actor: PlanActor, dependency: string, to: string): Promise<UpdatePlan[]> {
   const started: UpdatePlan[] = [];
   const account = watchAccount(deps.storage, actor.ownerGhii);
+  const accounts = await accountsNow(deps.storage, actor.ownerGhii);
   // The tests run the account's functions, so only the account's own side runs them: an operator who
   // published another owner's function starts no run in that owner's name (secreview phase 2, finding 3).
   const ownersSide = ownerGhiiOf(actor.principal) === actor.ownerGhii;
@@ -140,14 +144,16 @@ export async function startUpdatePlans(deps: Deps, actor: PlanActor, dependency:
     started.push(plan);
     if (runs) {
       setImmediate(() => {
-        runPlan(deps, actor, a, def, plan, account).catch(err => logger.warn('ai-function update plan failed', { function: plan.function, error: String(err) }));
+        runPlan(deps, actor, a, def, plan, account, accounts).catch(err => logger.warn('ai-function update plan failed', { function: plan.function, error: String(err) }));
       });
     }
   }
   return started;
 }
 
-async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: AiFunctionDefinition, plan: UpdatePlan, account: AccountWatch): Promise<void> {
+async function runPlan(
+  deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: AiFunctionDefinition, plan: UpdatePlan, account: AccountWatch, accounts: AccountsNow,
+): Promise<void> {
   // A plan of an account that was erased meanwhile has no place to be written to.
   const end = async (change: Partial<UpdatePlan>): Promise<void> => {
     if (await account.gone()) { logger.info('ai-function update plan ended: the account was removed while its tests ran'); return; }
@@ -198,11 +204,11 @@ async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: A
     // stay: a run in the owner's name asks what that writer holds now (run.ts ownerWordsNow), and a name in
     // the grants holds for the account that held it then (reach.ts). The words it kept at an update stay too.
     const copied = a.versions.find(v => v.version === def.version);
-    const rec = await publishFunctionVersion(deps.storage, a.ownerGhii, next, copied?.publishedBy ?? actor.principal,
-      copied ? { grantedAt: grantedAtOf(copied), ...(copied.keptWords ? { keptWords: copied.keptWords } : {}) } : {});
+    const rec = await accounts.write(() => publishFunctionVersion(deps.storage, a.ownerGhii, next, copied?.publishedBy ?? actor.principal,
+      copied ? { grantedAt: grantedAtOf(copied), ...(copied.keptWords ? { keptWords: copied.keptWords } : {}) } : {}));
     const cap = await deps.storage.getCapability(plan.function);
     const current = rec.versions.find(v => v.version === rec.current)?.def ?? next;
-    if (cap) await upsertRow(deps.storage, rowFor(localAccountOf(a.ownerGhii) ?? a.ownerGhii, a.ownerGhii, current, { visibility: cap.visibility, status: cap.status, now: new Date().toISOString(), createdAt: cap.createdAt }));
+    if (cap) await accounts.write(() => upsertRow(deps.storage, rowFor(localAccountOf(a.ownerGhii) ?? a.ownerGhii, a.ownerGhii, current, { visibility: cap.visibility, status: cap.status, now: new Date().toISOString(), createdAt: cap.createdAt })));
   } catch (err) {
     return end({ status: 'error', passed, of: set.cases.length, reason: `The tests passed, but the new version was not published: ${String((err as Error)?.message ?? err).slice(0, 300)}` });
   }

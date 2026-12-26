@@ -5,10 +5,12 @@
  *   answers as it always has.
  * @usage pnpm exec vitest run test/unit/package-author-quota.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The storage double answers that the author's account is there; no assertion changed.
  *   v1.0.0 — 2026-10-10 — Initial.
  *   v1.1.0 — 2026-12-03 — An import of a new version of one's own group at the ceiling (Q1).
  */
 import { describe, it, expect } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord } from '../../src/storage/interface.js';
 import { checkAuthorQuota } from '../../src/services/packages/compose/package-create.js';
@@ -38,6 +40,7 @@ describe('importParsedPackage and the quota', () => {
         const written: PackageRecord[] = [];
         const own = { packageGroupId: 'crm::alice', author: 'alice', version: 'v2026-12-01-1200' } as PackageRecord;
         const storage = {
+            ...standingAccountReads,
             countPackageGroups: async () => 10,
             listVersions: async (groupId: string) => groupId === 'crm::alice'
                 ? { versions: [own], total: 1 } : { versions: [], total: 0 },

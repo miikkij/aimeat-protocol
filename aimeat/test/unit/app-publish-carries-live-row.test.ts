@@ -8,6 +8,7 @@
  *   when the publish opens its transaction, after its first read of the live row.
  * @usage pnpm exec vitest run test/unit/app-publish-carries-live-row.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes alice's account; no assertion changed.
  *   2026-12-17 — Initial (security review portion 25). Red on the old code: the search block was false
  *     after the republish and the rollback; the hide, the code, the listing and the marks set during
  *     the publish were gone from the new version; the transferred app's publish stored version 1 under
@@ -15,6 +16,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { rollbackAppFor } from '../../src/services/app/rollback-ops.js';
@@ -45,6 +47,7 @@ function publish(storage: SqliteStorage, title: string) {
 async function setup() {
   const storage = new SqliteStorage(':memory:');
   stores.push(storage);
+  await standingAccount(storage, ALICE);
   const first = await publish(storage, 'v1');
   if ('refusal' in first) throw new Error(JSON.stringify(first.refusal));
   return storage;

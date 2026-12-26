@@ -19,6 +19,8 @@
  *   fixerPrompt · findingsOnPage · elementInHtml · BehaviourFixError
  * @usage const run = await runBehaviourFix(storage, config, ownerGhii, 'shop.html', 'owner');
  * @version-history
+ *   2026-12-25 — The draft is stored only while the account the run started for stands, held to the write
+ *     itself (security review portion 60).
  *   2026-12-22 — The call is held against what is really spent today, so the owner's calls in flight
  *     neither refuse it nor stop the weekly loop (ai/budget-hold.ts; portion 31, round 5).
  *   2026-12-22 — A run whose account is erased while the model works writes no draft and keeps no run
@@ -48,6 +50,7 @@ import { getBehaviourSettings, nodeWatchesBehaviour } from './behaviour-settings
 import { watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
 import { AiCompletionError } from '../ai/errors.js';
+import { accountsNow } from '../account/late-write.js';
 import { stageAppDraft } from '../app/lifecycle.js';
 import { recordAccountEvent } from '../account/events.js';
 import { fencedBlocks } from '../llm-strip.js';
@@ -206,6 +209,7 @@ export async function runBehaviourFix(
   }
 
   const account = watchAccount(storage, ownerGhii);
+  const accounts = await accountsNow(storage, ownerGhii);
   let answer: string;
   try {
     const r = await completeForOwner(storage, config, ownerGhii, {
@@ -226,7 +230,7 @@ export async function runBehaviourFix(
   if (!fixed) return done('The AI did not answer with a complete HTML file, so no draft was written.');
   if (fixed === html.trim()) return done('The AI found nothing to change, so no draft was written.');
   const staged = await stageAppDraft(storage, config, {
-    ownerName, ownerGhii, filename, data: Buffer.from(fixed, 'utf-8'), requested: {},
+    ownerName, ownerGhii, filename, data: Buffer.from(fixed, 'utf-8'), requested: {}, accounts,
   });
   if ('refusal' in staged) return done(`The draft was refused: ${staged.refusal.message}`);
   run.draft = true;

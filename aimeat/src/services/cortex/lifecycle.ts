@@ -51,6 +51,11 @@
  *   2026-12-25 — installCortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
  *   2026-12-25 — installCortex stores a cortex whose plain name another account holds as
  *     `<owner>/<name>`, and says so in `warnings`, where it answered 403.
+ *   2026-12-26 — An install whose account is erased before its first version is kept answers 410 too, and a
+ *     refused one frees its reserved place at once (security review portion 60).
+ *   2026-12-25 — A new cortex, its library files and its first kept version are stored only while the
+ *     installing account stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review
+ *     portion 60).
  *   2026-12-25 — activateCortex answers 413 QUOTA_EXCEEDED when another request took the account's last
  *     places for structure locks after the first question (services/schema-lock/limit.ts).
  *   2026-12-25 — Activate, deactivate and uninstall answer another account's private cortex as a missing
@@ -152,6 +157,7 @@ import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './library.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 
 export interface CortexDeps {
     storage: Storage;
@@ -243,6 +249,17 @@ export type CortexOutcome<T> =
 
 function refuse(status: number, code: string, message: string, details?: unknown): { ok: false; refusal: CortexRefusal } {
     return { ok: false, refusal: { status, code, message, details } };
+}
+
+/**
+ * The 410 of a write whose installing account was erased meanwhile; any other error is thrown on. The
+ * place a new cortex `name` reserved is freed, so it does not count for the next holder of the account name.
+ */
+export async function accountGoneRefusal(err: unknown, storage: Storage, name: string): Promise<{ ok: false; refusal: CortexRefusal }> {
+    if (!(err instanceof AccountGoneError)) throw err;
+    await releaseInstallReservation(storage, 'cortex', name)
+        .catch(e => logger.warn('cortex install: the install reservation could not be freed', { name, error: String(e) }));
+    return refuse(err.status, err.code, err.message);
 }
 
 /** The answer for a name that reaches no cortex. `name` is the address the caller sent. */
@@ -339,11 +356,13 @@ export async function installCortex(
     // Install publishes nothing, so it does not take the resolved identity.
     caller: Omit<CortexCaller, 'identity'>,
     /** `publishGate`: the door's caller. A manifest asking for `public` by one the node asks the owner
-     *  about installs the cortex private (services/cortex/visibility.ts). */
-    input: { manifest: unknown; libs?: unknown; publishGate?: DoorGate },
+     *  about installs the cortex private (services/cortex/visibility.ts). `accounts`: the installing
+     *  account, read by a caller that did other work first (an upload reads its body). */
+    input: { manifest: unknown; libs?: unknown; publishGate?: DoorGate; accounts?: AccountsNow },
 ): Promise<CortexOutcome<CortexInstallResult>> {
     const { storage, config } = deps;
     const { manifest } = input;
+    const accounts = input.accounts ?? await accountsNow(storage, caller.ownerName);
 
     if (!manifest || typeof manifest !== 'string') {
         return refuse(400, 'INVALID_INPUT', 'manifest is required and must be a YAML string');
@@ -457,22 +476,35 @@ export async function installCortex(
     // collided on the insert and answered 409 CONFLICT, leaving the node serving the caller's bytes
     // for a name it did not win. The insert is the only check that cannot be raced, so it goes
     // first: a collision now refuses with nothing written.
-    const made = await createPlacedCortex(deps, { owner: caller.ownerName, operator: caller.isOperator }, ext);
-    if (!made.ok) return refuse(made.status, made.code, made.message);
-    const { record } = made;
-    if (made.notice) (result.warnings ??= []).push(made.notice);
+    let record: CortexExtensionRecord;
+    try {
+        const made = await createPlacedCortex(deps, { owner: caller.ownerName, operator: caller.isOperator }, ext, accounts);
+        if (!made.ok) return refuse(made.status, made.code, made.message);
+        record = made.record;
+        if (made.notice) (result.warnings ??= []).push(made.notice);
+    } catch (e: unknown) {
+        return accountGoneRefusal(e, storage, ext.name);
+    }
 
     // A name an erasure or a settlement freed: the apps that loaded the earlier holder's library ask
     // their owner first (cortex-holder-change.ts), then the released row is settled.
     await noteCortexHolderChange(deps, record, caller.gaii);
     await settleReclaimed(storage, 'cortex', record.name);
-    for (const [filename, content] of Object.entries(libs)) {
-        await storage.setCortexLibFile(ext.name, filename, content);
+    try {
+        await accounts.write(async () => {
+            for (const [filename, content] of Object.entries(libs)) {
+                await storage.setCortexLibFile(ext.name, filename, content);
+            }
+        });
+        // Every version is kept, this first one too, so `name@<version>` keeps serving it after an update.
+        await accounts.write(() => snapshotCortexVersion(storage, record, libs, caller.gaii)).catch(err => {
+            if (err instanceof AccountGoneError) throw err;
+            logger.warn('installCortex: version not kept', { name: ext.name, version: ext.version, error: String(err) });
+        });
+    } catch (e) {
+        return accountGoneRefusal(e, storage, ext.name);
     }
 
-    // Every version is kept, this first one too, so `name@<version>` keeps serving it after an update.
-    await snapshotCortexVersion(storage, record, libs, caller.gaii)
-        .catch(err => logger.warn('installCortex: version not kept', { name: ext.name, version: ext.version, error: String(err) }));
     // What the libraries call (extensions) goes into the dependency map from the bytes just stored.
     await refreshCortexDependencies(storage, ext.name, ext.version, libs)
         .catch(err => logger.warn('installCortex: dependency map not refreshed', { name: ext.name, error: String(err) }));

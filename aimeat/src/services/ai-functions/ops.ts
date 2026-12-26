@@ -19,6 +19,8 @@
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
  *   v1.6.1 — 2026-12-25 — The owner's side reads the words a version kept at an update (`kept_words`).
+ *   2026-12-25 — A function's record and its row are written only while the account they belong to stands,
+ *     410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   v1.6.0 — 2026-12-22 — A sold function's instructions show to a buyer with a contract, not to every reader
  *     of its card; the card says who really pays (paid_by) (security review portion 33, F-05e40bc1fa, F-be45e47a3d).
  *   v1.5.0 — 2026-12-13 — A removed sold function's contracts end with it (endSoldContracts); `sale` shows in the detail view.
@@ -38,6 +40,7 @@ import { checkDefinition, functionRef, parseFunctionRef, type AiFunctionDefiniti
 import { createFunctionRecord, FunctionRecordRefusal, loadFunctionForRow, publishFunctionVersion, readFunction, removeFunction, rowFor, upsertRow } from './store.js';
 import { isCapabilityOwnersSide } from '../capabilities/reach.js';
 import { logger } from '../../utils/logger.js';
+import { accountsNow, type AccountsNow } from '../account/late-write.js';
 import { checkReferences, dependentsOf } from './references.js';
 import { plansFor, removePlansNaming, startUpdatePlans } from './plan.js';
 import { removeQuotaOf } from './quota.js';
@@ -50,7 +53,8 @@ type Refusal = { ok: false; status: number; code: string; message: string };
 type Result<T> = { ok: true; value: T } | Refusal;
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
-interface Deps { storage: Storage; config: AimeatConfig }
+/** `accounts`: the function's account, read by a caller that did other work first (a package install). Absent: read when the call starts. */
+interface Deps { storage: Storage; config: AimeatConfig; accounts?: AccountsNow }
 /** `aiAllowed`: the writer may make model calls (the owner in person, or ai:use), which an update plan's tests do. */
 interface Writer { gaii: string; isOperator: boolean; aiAllowed?: boolean; holds?: (word: string) => boolean }
 
@@ -82,6 +86,7 @@ export async function createFunctionCapability(
 ): Promise<Result<CapabilityRecord>> {
   const account = accountOf(deps.config, writer.gaii);
   if (!account.ok) return account;
+  const accounts = deps.accounts ?? await accountsNow(deps.storage, account.value.ownerGhii);
   const checked = checkDefinition(input.function, {
     name: input.name, summary: input.summary, inputSchema: input.inputSchema, outputSchema: input.outputSchema, tags: input.tags,
   });
@@ -99,11 +104,11 @@ export async function createFunctionCapability(
   if (await deps.storage.getCapability(id)) return refuse(409, 'CAPABILITY_EXISTS', `Capability '${id}' already exists`);
   // The record first, and only when the name has none: of two creates at the same moment one wins,
   // and the other is answered 409 here rather than overwriting the winner's definition.
-  const created = await createFunctionRecord(deps.storage, ownerGhii, def, writer.gaii);
+  const created = await accounts.write(() => createFunctionRecord(deps.storage, ownerGhii, def, writer.gaii));
   if (!created) return exists((await readFunction(deps.storage, ownerGhii, def.name))?.current ?? '?');
   const row = rowFor(ownerName, ownerGhii, def, { visibility: input.visibility ?? 'private', status, now: new Date().toISOString() });
   try {
-    const made = await deps.storage.createCapability(row);
+    const made = await accounts.write(() => deps.storage.createCapability(row));
     if (def.sale) await relist(deps, ownerGhii, def.name);
     return { ok: true, value: made };
   } catch (err) {
@@ -133,6 +138,7 @@ export async function updateFunctionCapability(
   decideStatus: (visibility: string | undefined, requested: CapabilityRecord['status']) => CapabilityRecord['status'],
 ): Promise<Result<CapabilityRecord>> {
   if (!mayChange(cap, writer)) return refuse(403, 'FORBIDDEN', 'Not the owner');
+  const accounts = deps.accounts ?? await accountsNow(deps.storage, cap.ownerGhii);
   const rec = await loadFunctionForRow(deps.storage, cap);
   if (!rec) return refuse(404, 'NOT_FOUND', 'The function behind this capability is gone.');
   const ownerName = parseFunctionRef(cap.source.ref)!.ownerName;
@@ -157,7 +163,7 @@ export async function updateFunctionCapability(
     // The newer-version check runs on the record the write reads (store.ts publishFunctionVersion).
     let published: AiFunctionRecord;
     try {
-      published = await publishFunctionVersion(deps.storage, rec.ownerGhii, def, writer.gaii);
+      published = await accounts.write(() => publishFunctionVersion(deps.storage, rec.ownerGhii, def, writer.gaii));
     } catch (err) {
       if (err instanceof FunctionRecordRefusal) return refuse(err.status, err.code, err.message);
       throw err;
@@ -165,7 +171,7 @@ export async function updateFunctionCapability(
     // The row follows the record's current version, which is this one unless a newer publish won.
     const currentDef = published.versions.find(v => v.version === published.current)?.def ?? def;
     const row = rowFor(ownerName, rec.ownerGhii, currentDef, { visibility, status, now, createdAt: cap.createdAt });
-    const written = await upsertRow(deps.storage, row);
+    const written = await accounts.write(() => upsertRow(deps.storage, row));
     // The functions of this account that lock this one are tested with the new version (plan.ts).
     if (published.current === def.version) {
       await startUpdatePlans(deps, { principal: writer.gaii, ownerGhii: rec.ownerGhii, aiAllowed: writer.aiAllowed === true }, functionRef(ownerName, rec.name), def.version)

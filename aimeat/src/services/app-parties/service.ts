@@ -43,6 +43,8 @@
  * @structure AppPartyCtx · signUp · signIn · previewLink · verifyLink · partyMe · signOut · appPartyFromRequest · signInWith
  * @usage const out = await signUp(deps, { owner, filename }, body);
  * @version-history
+ *   2026-12-25 — A signup is stored only while the account that has the app stands, 410 ACCOUNT_GONE
+ *     (services/account/late-write.ts; security review portion 60).
  *   v1.7.0 — 2026-12-25 — previewLink says whose link it is without spending it (security review portion
  *     56, F-3c5988a471).
  *   v1.6.1 — 2026-12-23 — The link mail's words are corrected in Finnish, English and Spanish.
@@ -93,6 +95,7 @@ import {
 } from './contract.js';
 import { appIdOf, changeAppParty, findParty, partyLimit, readAppParties, readParty, registrationMode, signupOpen } from './store.js';
 import { deactivatedSince } from '../account/deactivated.js';
+import { accountsNow } from '../account/late-write.js';
 import { appClosedNow } from '../app/access.js';
 import { takeSignInLinkMail } from '../email/sign-in-mail-limit.js';
 import { pseudonymKey } from '../classification/pseudonymise.js';
@@ -230,6 +233,8 @@ export async function signUp(deps: Deps, ref: AppRef, body: Record<string, unkno
     const app = await appOf(deps, ref);
     if (!app.ok) return app;
     const { ownerGhii, appId } = app;
+    // The account that has the app: the row holds a person's address, and nobody else may get it.
+    const accounts = await accountsNow(deps.storage, ownerGhii);
     const waits = await ownerWaits(deps, ownerGhii, 'the app does not take new registrations now.');
     if (waits) return waits;
     const record = await readAppParties(deps.storage, ownerGhii, appId);
@@ -257,7 +262,7 @@ export async function signUp(deps: Deps, ref: AppRef, body: Record<string, unkno
             status: 'pending', createdAt: at, createdBy: `app:${appId}`, keys: [], failedAttempts: 0, lastSeenAt: null,
             app: appId, emailHash: hash, verifiedAt: null, link: null, epoch: 0,
         };
-        const out = await deps.storage.insertAppPartyCapped(toPartyRow(made, ownerGhii), cap, liveRuleOf(deps.config.appPartyPendingHours ?? 24, Date.now()));
+        const out = await accounts.write(() => deps.storage.insertAppPartyCapped(toPartyRow(made, ownerGhii), cap, liveRuleOf(deps.config.appPartyPendingHours ?? 24, Date.now())));
         if (out.outcome === 'full') return full();
         if (out.outcome === 'created') emitChange('app-parties', ownerGhii);
         // A dropped signup never signed in; a roster row the owner gave it names a party that is gone.

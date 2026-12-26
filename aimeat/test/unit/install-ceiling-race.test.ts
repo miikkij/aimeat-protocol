@@ -11,12 +11,14 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/install-ceiling-race.test.ts
  * @version-history
  *   2026-12-25 — The cortex limit of one account, with the operator past it (Jouni, 2026-12-25).
+ *   2026-12-25 — The setup makes alice's account; no assertion changed.
  *   2026-12-21 — Initial (security review portion 29, F-5b86eef8f8).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import { writeExtensionRecord } from '../../src/services/extension/lifecycle.js';
 import { extensionInstallRefusal, cortexInstallRefusal } from '../../src/services/install/quotas.js';
@@ -45,7 +47,7 @@ function record(name: string): ExtensionRecord {
 const write = (name: string) => writeExtensionRecord({ storage, config, scheduler: null }, record(name),
     { existing: null, ownerName: 'alice', actor: 'alice@test-node', isOperator: false });
 
-beforeEach(async () => { storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as TestStorage; });
+beforeEach(async () => { storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as TestStorage; await standingAccount(storage, 'alice'); });
 afterEach(async () => { await storage.close(); });
 
 describe('F-5b86eef8f8: the last free place is taken once', () => {

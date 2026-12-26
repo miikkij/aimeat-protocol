@@ -7,10 +7,12 @@
  *   too when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-update-mcp-concurrent.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes alice's account; no assertion changed.
  *   2026-12-23 — Initial: red while the tool sent back every field of the record it had read.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { standingAccount } from '../helpers/standing-account.js';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -58,6 +60,7 @@ function updateTool(storage: Storage): Handler {
 beforeAll(async () => {
   provs.push({ name: 'sqlite', storage: await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH }) });
   if (PG_URL) provs.push({ name: 'postgres-kysely', storage: await createStorage({ provider: 'postgres-kysely', dbUrl: PG_URL }) });
+  for (const { storage } of provs) await standingAccount(storage, OWNER);
 }, 60_000);
 afterAll(async () => {
   for (const { storage, id } of made) await storage.deleteCompany(id).catch(() => false);

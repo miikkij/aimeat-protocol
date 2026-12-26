@@ -7,11 +7,13 @@
  *   list of at most 50 strings; a stored value of another shape is ignored.
  * @usage pnpm exec vitest run test/unit/capability-redaction.test.ts
  * @version-history
+ *   v1.0.1, 2026-12-25, The setup makes alice's account; no assertion changed.
  *   v1.0.0, 2026-12-22, Initial (F-139e704883).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createCapability, updateCapability, recordCapabilityInvocation } from '../../src/services/capabilities/record.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { CapabilityRecord } from '../../src/storage/interface.js';
 
@@ -23,8 +25,9 @@ const config = { nodeId: NODE, capabilityPublishing: 'open', capabilityWebhooks:
 
 let storage: SqliteStorage;
 
-beforeEach(() => {
+beforeEach(async () => {
     storage = new SqliteStorage(':memory:');
+    await standingAccount(storage, 'alice');
     // An inherited property of this test's own, so a walk that follows the prototype writes here and
     // never over a method the test process needs.
     Object.defineProperty(Object.prototype, PROBE, { value: 'intact', configurable: true, writable: true, enumerable: false });

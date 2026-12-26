@@ -24,6 +24,8 @@
  *   checkOwnDomain · changed (re-exported from remove-all.ts)
  * @usage const r = await addDomain(ctx, actor, { filename: 'calendar.html', domain: 'calendar.example.com' });
  * @version-history
+ *   2026-12-25 — addDomain reads the account first and hands it to insertDomain: an address added while the
+ *     account was erased is not stored (security review portion 60).
  *   v1.1.0 — 2026-12-22 — An account that proves a name gets it; an operator's suspension stands when the name
  *     comes back; the limits are counted with the insert; one removal for the owner, the operator and the
  *     node; a check and a removal ask the app that was named (security review portion 30, F-039001aab5,
@@ -35,6 +37,7 @@
 import { randomBytes } from 'node:crypto';
 import { recordAppAudit } from '../app/audit.js';
 import { ensureAppSubdomain } from '../subdomain/names.js';
+import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { changed } from './remove-all.js';
 import { normalizeDomain } from './names.js';
@@ -102,6 +105,7 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
   if (!ready.ready) return fail(503, 'APP_DOMAINS_NOT_SET_UP', `This server is not set up to serve apps on own domains yet (missing: ${ready.missing.join(', ')}). Its operators set it up.`);
   const name = normalizeDomain(ctx.config, input.domain, !!ctx.config.appDomainsDnsFake);
   if (!name.ok) return fail(400, name.code, name.message);
+  const accounts = await accountsNow(ctx.storage, `${actor.owner}@${ctx.config.nodeId}`);
   const bad = await ownApp(ctx, actor.owner, input.filename);
   if (bad) return bad;
   // The address stands in for the app's own origin, so the app needs one (services/subdomain/names.ts).
@@ -159,7 +163,7 @@ export async function addDomain(ctx: DomainCtx, actor: DomainActor, input: AddIn
       ...(suspension ? [{ at, kind: 'suspended', by: suspension.by, note: suspension.reason }] : []),
     ],
   };
-  switch (await insertDomain(ctx, record, existing && row ? row : undefined)) {
+  switch (await insertDomain(ctx, record, accounts, existing && row ? row : undefined)) {
     case 'taken': return taken;
     case 'app_full': return fail(409, 'TOO_MANY_DOMAINS', `An app may have ${ctx.config.appDomainsMaxPerApp} own domains on this server.`);
     case 'owner_full': return fail(409, 'TOO_MANY_DOMAINS', `One person may give their apps ${ctx.config.appDomainsMaxPerOwner} own domains on this server.`);

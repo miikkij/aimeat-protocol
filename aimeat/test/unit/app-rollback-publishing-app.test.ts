@@ -7,11 +7,13 @@
  *   to a version that app published, is stamped as the owner's and signs in silently.
  * @usage pnpm exec vitest run test/unit/app-rollback-publishing-app.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26). The app-grant case failed before the fix: the
  *     new version carried no publishedByApp and the consent check answered null.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { rollbackAppFor } from '../../src/services/app/rollback-ops.js';
@@ -53,6 +55,7 @@ async function ownerPublish(storage: SqliteStorage, title: string, scopes: strin
 async function setup() {
   const storage = new SqliteStorage(':memory:');
   stores.push(storage);
+  await standingAccount(storage, 'alice');
   await ownerPublish(storage, 'v1 wide', WIDE);
   await ownerPublish(storage, 'v2 narrow', NARROW);
   return storage;

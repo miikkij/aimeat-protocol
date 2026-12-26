@@ -26,6 +26,8 @@
  * @version-history
  *   2026-12-25 — A ZIP under a plain name another account holds is installed as `<owner>/<name>` in place
  *     of 409 and 403, and the answer says so (component/address.ts).
+ *   2026-12-25 — The account an upload is for is read before its body, and an app, extension or cortex is
+ *     stored only while it stands, 410 ACCOUNT_GONE (security review portion 60).
  *   2026-12-19 — A cortex ZIP is read with the uploader's operator answer, so an operator's library
  *     for the node's shelf takes its own size ceiling (services/cortex/library.ts).
  *   2026-12-16 — The app publish answer carries `listing` (listed, community, unlisted).
@@ -209,6 +211,7 @@ import { receiveFontUpload } from '../services/themes/fonts.js';
 import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
 import { publishAskOf, type PublishAsk } from '../services/publish-requests/ask.js';
 import { uploadPrincipalRefusal } from '../services/upload/principal.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from '../services/account/late-write.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
 import { installRoleRefusal } from './extensions/permissions.js';
 import { placeExtensionInstall, cortexToUpdate } from '../services/component/address.js';
@@ -240,6 +243,8 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
             return;
         }
 
+        // Read before the principal check and the body, which can take long to arrive.
+        const accounts = await accountsNow(storage, localAccountName(verified.sub));
         // The token is a credential this route verifies itself, so it asks here what every bearer is
         // asked per request: is the agent (or ecosystem app) it was minted for still there and not
         // replaced, and does its account still stand? Asked before a byte is read, so a URL kept by a
@@ -282,16 +287,16 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
         try {
             switch (verified.utype) {
                 case 'app':
-                    await handleAppUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data, verified.actorIsAgent);
+                    await handleAppUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data, verified.actorIsAgent);
                     return;
                 case 'storage':
                     await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data, verified.actorIsAgent);
                     return;
                 case 'extension':
-                    await handleExtensionUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data);
+                    await handleExtensionUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data);
                     return;
                 case 'cortex':
-                    await handleCortexUpload(res, config, storage, verified.sub, verified.meta, data);
+                    await handleCortexUpload(res, config, storage, accounts, verified.sub, verified.meta, data);
                     return;
                 case 'skill':
                     await handleSkillUpload(res, config, storage, verified.sub, verified.meta, data);
@@ -305,6 +310,10 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
                     res.status(400).json({ success: false, error: 'INVALID_TYPE', message: `Unknown upload type` });
             }
         } catch (err) {
+            if (err instanceof AccountGoneError) {
+                res.status(err.status).json({ success: false, error: err.code, message: err.message });
+                return;
+            }
             logger.error('Upload processing failed', { error: (err as Error).message, stack: (err as Error).stack, type: verified.utype });
             // The caller holds a presigned token they minted for this exact upload, so naming the
             // failure tells them nothing about anyone else's data — and a bare "Upload processing
@@ -325,7 +334,7 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
 // ── Handler: App ──
 
 async function handleAppUpload(
-    res: Response, config: AimeatConfig, storage: Storage,
+    res: Response, config: AimeatConfig, storage: Storage, accounts: AccountsNow,
     sub: string, actor: string, meta: Record<string, unknown>, data: Buffer, actorIsAgent: boolean,
 ): Promise<void> {
     // `sub` is the presigned token subject: a full GAII (agent#owner@node) for
@@ -375,6 +384,7 @@ async function handleAppUpload(
     const out = await publishApp(storage, config, {
         ownerName,
         ownerGhii: ownerGaii,
+        accounts,
         // `actor`, not `sub`: an app always lands in the OWNER's bucket, so `sub` is the owner even
         // when an agent is the one publishing. Attributing off `sub` here meant a MINT-3 stamp could
         // never fire on this path at all.
@@ -487,7 +497,7 @@ async function uploaderIsOperator(storage: Storage, sub: string): Promise<boolea
 // ── Handler: Extension ──
 
 async function handleExtensionUpload(
-    res: Response, config: AimeatConfig, storage: Storage,
+    res: Response, config: AimeatConfig, storage: Storage, accounts: AccountsNow,
     sub: string, actor: string, meta: Record<string, unknown>, data: Buffer,
 ): Promise<void> {
     // Derived BEFORE the manifest is parsed, because the manifest check for config.app compares
@@ -558,7 +568,7 @@ async function handleExtensionUpload(
     // the manifest's schedules at all.
     const deps = { storage, config, scheduler: nodeContext().scheduler };
     const written = await writeExtensionRecord(deps, record, {
-        existing: existing ?? null, ownerName, actor, isOperator,
+        existing: existing ?? null, ownerName, actor, isOperator, accounts,
     });
     if (!written.ok) {
         if (written.status >= 500) logger.error(`Extension upload wrote nothing: ${record.name}`, { by: sub, code: written.code });
@@ -609,7 +619,7 @@ async function handleExtensionUpload(
 // ── Handler: Cortex ──
 
 async function handleCortexUpload(
-    res: Response, config: AimeatConfig, storage: Storage,
+    res: Response, config: AimeatConfig, storage: Storage, accounts: AccountsNow,
     sub: string, meta: Record<string, unknown>, data: Buffer,
 ): Promise<void> {
     const ownerName = localAccountName(sub);
@@ -650,6 +660,7 @@ async function handleCortexUpload(
             manifest: incoming.manifest,
             libs: result.libs,
             publishGate,
+            accounts,
         });
         if (!out.ok) {
             res.status(out.refusal.status).json({
@@ -680,7 +691,7 @@ async function handleCortexUpload(
     //    account name is completed to the account's GHII, as resolveIdentity completes an owner's.
     const identity = sub.includes('#') || sub.includes('@') ? sub : `${ownerName}@${config.nodeId}`;
     const out = await upsertCortex({ storage, config }, { ownerName, gaii: sub, identity, isOperator }, {
-        name: incoming.name, manifest: incoming.manifest, libs: result.libs, publishGate,
+        name: incoming.name, manifest: incoming.manifest, libs: result.libs, publishGate, accounts,
     }, false);
     if (!out.ok) {
         res.status(out.refusal.status).json({

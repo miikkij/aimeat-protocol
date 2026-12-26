@@ -6,10 +6,12 @@
  *   changing what the node is served. On a real in-memory SQLite store.
  * @version-history
  *   2026-12-25 — Another account's group and private package answer as missing ones (404).
+ *   v1.0.1 — 2026-12-25 — The setup makes the account of who creates a group; no assertion changed.
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage, PackageRecord, DistributionGroupRow, DistributionMemberRow, DistributionPackageRow } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { PackageEntitlement } from '../../src/services/packages/sale/package-entitlements.js';
@@ -56,6 +58,7 @@ async function grantOf(s: Storage, node: string): Promise<PackageEntitlement | u
 }
 
 async function groupWith(s: Storage, nodes: string[], until: string | null = null): Promise<string> {
+  await standingAccount(s, 'alice');
   const made = await createGroup(s, ALICE, { name: 'Pilots' });
   if (!made.ok) throw new Error(made.message);
   for (const n of nodes) {
@@ -125,6 +128,7 @@ describe('a group decides what its AIMEATs get', () => {
     expect(await addMember(deps(s), BOB, id, { node_id: N2 })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     expect(await removeMember(s, BOB, id, N1)).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     expect(await getGroup(s, BOB, id)).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    await standingAccount(s, 'bob');
     const bobs = await createGroup(s, BOB, { name: 'Bob' });
     if (!bobs.ok) throw new Error('create');
     expect(await distributePackage(s, BOB, bobs.data.group.id, { package_group_id: G })).toMatchObject({ ok: false, status: 404 });
@@ -134,6 +138,7 @@ describe('a group decides what its AIMEATs get', () => {
 
   it('an AIMEAT that is not a peer and names no key is refused, and nothing is written', async () => {
     const s = repo();
+    await standingAccount(s, 'alice');
     const made = await createGroup(s, ALICE, { name: 'P' });
     if (!made.ok) throw new Error('create');
     expect(await addMember(deps(s), ALICE, made.data.group.id, { node_id: 'aimeat-stranger-009' })).toMatchObject({ ok: false, code: 'NODE_KEY_REQUIRED' });

@@ -30,6 +30,8 @@
  * @usage
  *   await seedBuiltinExtensions(storage, config, scheduler);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-25 — The write says that `system` has no account to hold, so the shipped extensions install
+ *     as before (services/account/late-write.ts; security review portion 60).
  *   2026-12-23 — The incident of a held name is looked up among the node's own incidents, all of them
  *     (security review portion 45, F-8f1793a9b7).
  *   v1.1.0 — 2026-10-27 — A record under a shipped name that another account holds (not `system`,
@@ -46,6 +48,7 @@ import { writeExtensionRecord, activateExtension } from './extension/lifecycle.j
 import { BUILTIN_EXTENSIONS, type BuiltinExtension } from '../data/builtin-extensions/index.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
+import { accountsNow } from './account/late-write.js';
 import { isOperatorCaller } from './operator/override.js';
 import { recordSecurityIncident, hasIncidentFromSource } from './security-incident.js';
 
@@ -204,6 +207,8 @@ export async function seedBuiltinExtensions(
         ownerName: existing ? existing.installedBy : BUILTIN_EXTENSION_OWNER,
         actor: `${BUILTIN_EXTENSION_OWNER}@${config.nodeId}`,
         isOperator: true,
+        // The node installs its own extensions under `system`, a name with no account.
+        accounts: await accountsNow(storage, null, [BUILTIN_EXTENSION_OWNER]),
       });
       if (!written.ok) {
         result.refused.push(builtin.name);

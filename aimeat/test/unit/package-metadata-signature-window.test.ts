@@ -18,11 +18,13 @@
  * @version-history
  *   v1.2.0 -- 2026-12-25 -- The window before 4.3.0 is gone from the source, and its cases and the
  *     version mock with it; the pull that pins an unpinned copy is of a fully signed package.
+ *   v1.1.1 -- 2026-12-25 -- The storage double answers that the account is there; no assertion changed.
  *   v1.1.0 -- 2026-10-31 -- An unpinned copy pulls and refreshes from its known peer and gets pinned;
  *     a pinned copy under another key is still KEY_CHANGED, another node still CONFLICT (inv-26).
  *   v1.0.0 -- 2026-10-31 -- Initial (secaudit 2026-10-31 inv-26).
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
@@ -68,6 +70,7 @@ const config = { packageFederationEnabled: true, packageMaxSizeMb: 5, packageMax
 /** alice's own copy of shop, when a case gives her one (getPackageFor reads it through getLatestPublished). */
 let localCopy: PackageRecord | null = null;
 const storage = {
+    ...standingAccountReads,
     getLatestPublished: async (groupId: string) => (localCopy && localCopy.packageGroupId === groupId ? localCopy : null),
     getNodeKey: async () => null,
 } as unknown as Storage;

@@ -23,6 +23,8 @@
  * @version-history
  *   2026-12-25 — Propose, delete and archive answer a package the caller has no relation to as a missing
  *     one (knownHere; consumer accounts phase 1, row 7).
+ *   2026-12-25 — A package proposed for the gallery is listed only while its author's account stands, 410
+ *     ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-24 — A text parameter given twice to the list or the export answers 400 and names it, and a
  *     `limit` or `offset` that is no number is the default; both answered 500 (Jouni, 2026-12-24).
  *   2026-12-23 — `places` and the sheet name what an install makes in the language of the reader's
@@ -113,6 +115,7 @@ import { singleQuery, wholeQuery } from '../middleware/single-query.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { createPackagesTabService } from '../services/db/packages-tab-db-service.js';
 import { emitChange } from '../services/event-bus.js';
+import { accountsNow } from '../services/account/late-write.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { buildZip, parseZip, ZipValidationError } from '../services/packages/compose/package-zip.js';
 import { catalogOf } from '../services/packages/catalogue/package-catalog.js';
@@ -500,6 +503,7 @@ export function packagesRouter(
   // POST /v1/packages/:groupId/propose — propose package as template for gallery
   router.post('/v1/packages/:groupId/propose', requireAuth(), requireRole('owner'), async (req, res) => {
     const groupId = decodeURIComponent(req.params.groupId as string);
+    const accounts = await accountsNow(storage, req.auth!.owner);
     const ghii = await resolveGhii(storage, req.auth!.owner, config);
 
     // Verify the package has at least one published version
@@ -559,7 +563,7 @@ export function packagesRouter(
       proposedBy: ghii,
     };
 
-    const created = await storage.createTemplateListing(record);
+    const created = await accounts.write(() => storage.createTemplateListing(record));
     emitChange('templates');
     res.status(201).json(success(config.nodeId, { listingId: created.id, status: 'pending_review' }));
   });

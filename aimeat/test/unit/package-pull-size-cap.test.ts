@@ -14,6 +14,7 @@
  *   - readBodyCapped: under the cap, at the cap, over the cap, and no body at all
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-pull-size-cap.test.ts
  * @version-history
+ *   v1.1.2 — 2026-12-25 — The storage stub answers that the account is there; no assertion changed.
  *   v1.1.1 — 2026-09-28 — The storage stub answers getNodeKey: the pull is signed as the node now.
  *   v1.1.0 — 2026-09-26 — The node card and the upstream statement stop at their own caps (secaudit
  *     2026-09, N3). Both failed on the old code first.
@@ -21,6 +22,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageRecord } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
@@ -61,7 +63,7 @@ const { readBodyCapped } = await import('../../src/utils/read-capped.js');
 
 const config = { packageFederationEnabled: true, packageMaxSizeMb: CAP_MB, federationTimeoutMs: 5000 } as unknown as AimeatConfig;
 // No node key: the pull is sent unsigned, which is what a node without a key does.
-const storage = { getLatestPublished: async () => null, getNodeKey: async () => null } as unknown as Storage;
+const storage = { ...standingAccountReads, getLatestPublished: async () => null, getNodeKey: async () => null } as unknown as Storage;
 const peers = new Map<string, PeerInfo>([['peer', {
     nodeId: 'peer-node', url: 'https://peer.example', publicKey: 'peer-key', status: 'active',
 } as unknown as PeerInfo]]);

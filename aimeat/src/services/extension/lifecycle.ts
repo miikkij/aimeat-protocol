@@ -42,6 +42,10 @@
  * @version-history
  *   2026-12-26 — An install whose name another one took since it was placed is placed once more, so two
  *     accounts that install one free name at the same moment both get one; the second got a 500.
+ *   2026-12-26 — An install whose account is erased before its first version is kept answers 410 too, and a
+ *     refused one frees its reserved place at once (security review portion 60).
+ *   2026-12-25 — A new extension and its first kept version are stored only while the installing account
+ *     stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-22 — uninstallExtension binds the keys of the AI providers it served to its hosts
  *     (services/ai/key-binding.ts; security review portion 31, F-203609c363).
  *   2026-12-21 — uninstallExtension frees the place the install reserved (install/quotas.ts
@@ -98,6 +102,7 @@ import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import type { Scheduler } from '../scheduler.js';
 import { upsertExtensionInPlace } from './upsert.js';
 import { recordAccountEvent } from '../account/events.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 import { registerExtensionSchedules } from './schedules.js';
 import { aggregateExtensionNow } from '../capabilities/aggregator.js';
 import { reconcileAfterExtensionWrite } from '../exchange/projection.js';
@@ -141,6 +146,11 @@ export interface ExtensionWriteContext {
     actor: string;
     /** Operators bypass the per-owner ceiling and not the node-wide one. */
     isOperator: boolean;
+    /**
+     * The installing account, read by a caller that did other work first (an upload reads its body), or
+     * the node's own `system`, which has none. Absent: read when the write starts.
+     */
+    accounts?: AccountsNow;
 }
 
 export type ExtensionWriteOutcome =
@@ -187,12 +197,14 @@ export async function writeExtensionRecord(
     deps: ExtensionLifecycleDeps, record: ExtensionRecord, ctx: ExtensionWriteContext,
 ): Promise<ExtensionWriteOutcome> {
     const { config } = record;
+    // Read once, before the first attempt: a later one is for the same account.
+    const held = { ...ctx, accounts: ctx.accounts ?? await accountsNow(deps.storage, ctx.ownerName) };
     let notice: string | null | undefined;
     // The caller placed the record before this write. Another install can take the name in between, and
     // the unique name in the store refuses the second one: it is placed once more, by the same rule.
     for (let attempt = 0; attempt < PLACE_ATTEMPTS; attempt++) {
         const taken = record.name;
-        const out = await writeRecordOnce(deps, record, ctx);
+        const out = await writeRecordOnce(deps, record, held);
         if (out !== NAME_TAKEN) return out.ok && notice !== undefined ? { ...out, notice } : out;
         await releaseInstallReservation(deps.storage, 'extension', taken);
         record.config = config;
@@ -209,11 +221,12 @@ const NAME_TAKEN = Symbol('name taken');
 
 /** One write of the record under the name it has. NAME_TAKEN: another install stored that name first. */
 async function writeRecordOnce(
-    deps: ExtensionLifecycleDeps, record: ExtensionRecord, ctx: ExtensionWriteContext,
+    deps: ExtensionLifecycleDeps, record: ExtensionRecord, ctx: ExtensionWriteContext & { accounts: AccountsNow },
 ): Promise<ExtensionWriteOutcome | typeof NAME_TAKEN> {
     const { storage, config, scheduler } = deps;
     const { existing } = ctx;
     const name = record.name;
+    const { accounts } = ctx;
     const encKey = getEncryptionKey(config);
 
     // A flagged action whose CHANGED text would publish an ODPS document past a schema cap is refused
@@ -249,17 +262,29 @@ async function writeRecordOnce(
         if (prepared === null) return encryptionRefusal();
         record.config = prepared;
 
-        const created = await storage.createExtension(record).catch((err: unknown) => {
-            // SQLite's error is worded by its provider and keeps the store's own as the cause.
-            if (isUniqueViolation(err) || isUniqueViolation((err as Error).cause)) return null;
-            throw err;
-        });
-        if (!created) return NAME_TAKEN;
-        // A bare name its holder installed again is no longer released (services/component/address.ts).
-        await settleReclaimed(storage, 'extension', created.name);
-        // Every version is kept: this one too, so `name@<version>` keeps serving it after an update.
-        await snapshotExtensionVersion(storage, created, ctx.actor)
-            .catch(err => logger.warn('writeExtensionRecord: version not kept', { name, version: created.version, error: String(err) }));
+        let created: ExtensionRecord | null;
+        try {
+            created = await accounts.write(() => storage.createExtension(record)).catch((err: unknown) => {
+                // SQLite's error is worded by its provider and keeps the store's own as the cause.
+                if (isUniqueViolation(err) || isUniqueViolation((err as Error).cause)) return null;
+                throw err;
+            });
+            if (!created) return NAME_TAKEN;
+            const kept = created;
+            // A bare name its holder installed again is no longer released (services/component/address.ts).
+            await settleReclaimed(storage, 'extension', kept.name);
+            // Every version is kept: this one too, so `name@<version>` keeps serving it after an update.
+            await accounts.write(() => snapshotExtensionVersion(storage, kept, ctx.actor)).catch(err => {
+                if (err instanceof AccountGoneError) throw err;
+                logger.warn('writeExtensionRecord: version not kept', { name, version: kept.version, error: String(err) });
+            });
+        } catch (err) {
+            if (!(err instanceof AccountGoneError)) throw err;
+            // The erasure took the row with it; the place reserved above would count for the name's next holder.
+            await releaseInstallReservation(storage, 'extension', name)
+                .catch(e => logger.warn('writeExtensionRecord: the install reservation could not be freed', { name, error: String(e) }));
+            return { ok: false, status: err.status, code: err.code, message: err.message };
+        }
         // TARGET-050: an action flagged `commercial.exchange` is projected onto the market from here.
         await reconcileAfterExtensionWrite(storage, listingOwner, config.nodeId, created.name);
         emitChange('extensions');

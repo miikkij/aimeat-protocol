@@ -19,6 +19,8 @@
  *   2026-12-26 — The prompts of a package's cortex part are public, or with cortex.private_parts on the
  *     installing account's alone; an update keeps what the replaced cortex had (services/cortex/parts.ts).
  *   2026-12-25 — A cortex part past the account's own limit answers 429 CORTEX_LIMIT (install/quotas.ts).
+ *   2026-12-25 — An app, extension, cortex or function part is stored only while the installing account
+ *     stands: `refusal` 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-25 — A package's schema lock governs the installer's own records; the operator's governs
  *     every account (Core 6.6; services/schema-lock/place.ts). The locks of a cortex part are stored
  *     together inside the account's limit (413 QUOTA_EXCEEDED), and an update by the operator's agent
@@ -145,6 +147,7 @@ import { installRoleRefusal } from '../extension/install-role.js';
 import { EXTENSION_CODE_HOLD_KEY, askOperatorsForExtensionCode, requesterFromPrincipal } from '../extension/code-hold.js';
 import { csmVisibilityDefault } from '../content-defaults.js';
 import { extensionInstallRefusal, cortexInstallRefusal, releaseInstallReservation } from '../install/quotas.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -270,6 +273,8 @@ export interface ComponentRegistrationInput {
   previousConfig?: Record<string, unknown>;
   /** The install a skill component belongs to, and each app component's name in it (package-skill-component.ts). */
   packageContext?: { groupId: string; instanceId: string; appNames: Map<string, string> };
+  /** The installing account as it was when the install or the update started; absent: read here. */
+  accounts?: AccountsNow;
 }
 
 // ── Hash utility ─────────────────────────────────────────────────────
@@ -323,6 +328,7 @@ export async function registerComponent(
   input: ComponentRegistrationInput,
 ): Promise<ComponentRegistrationResult> {
   const { config, componentId, type, registeredAs, content, label, owner, ownerGaii, packageName } = input;
+  const accounts = input.accounts ?? await accountsNow(storage, owner);
   const now = new Date().toISOString();
   // Set inside cortex / extension cases below; surfaced in the result so the
   // installer can build a "originalShortName → registeredAs" map for app rewrites.
@@ -421,7 +427,7 @@ export async function registerComponent(
         // The install role applies here as on every /v1/extensions door: an account that may not install
         // extension code gets it switched off, waiting for an operator (extension-code-hold.ts; round 8c).
         const roleHeld = (await installRoleRefusal(storage, config, owner)) !== null;
-        const created = await storage.createExtension({
+        const created = await accounts.write(() => storage.createExtension({
           ...built.record,
           config: roleHeld ? { ...extConfig, [EXTENSION_CODE_HOLD_KEY]: 'pending' } : extConfig,
           name: registeredAs,
@@ -430,7 +436,7 @@ export async function registerComponent(
           // activate step in that flow.
           status: roleHeld ? 'inactive' : 'active',
           ...(input.codeWriter ? { installedByPrincipal: input.codeWriter } : {}),
-        });
+        }));
         await aggregateExtensionNow(config, storage, registeredAs); // its tools answer when the install does
         if (roleHeld) {
           const requestId = await askOperatorsForExtensionCode({ storage, config }, created, requesterFromPrincipal(input.callerGaii ?? ownerGaii), packageName);
@@ -501,7 +507,7 @@ export async function registerComponent(
         const place = partsPlace({ installedBy: owner, visibility, partsFollowVisibility: marked },
           { gaii: ownerGaii, identity: ownerGaii }, input.config.nodeId);
         if (place.level === 'owner') artifacts.partsHolders = [place.owner];
-        await storage.createCortexExtension({
+        await accounts.write(() => storage.createCortexExtension({
           name: registeredAs,
           namespace: owner,
           shortName: (metadata.name as string) ?? label,
@@ -520,7 +526,7 @@ export async function registerComponent(
           manifest: manifestStr,
           components: cortexComponents as unknown as CortexComponent[],
           activationArtifacts: { ...artifacts, libFiles: [...artifacts.libFiles] },
-        });
+        }));
 
         // Store lib files — rewrite extension and cortex short-name
         // references so they hit the per-instance registered names. Without
@@ -535,7 +541,7 @@ export async function registerComponent(
             input.urlRewrites?.cortexNames,
             input.urlRewrites?.extensionNames,
           );
-          await storage.setCortexLibFile(registeredAs, libName, rewrittenLib);
+          await accounts.write(() => storage.setCortexLibFile(registeredAs, libName, rewrittenLib));
         }
 
         // Auto-activate: process components that need native registration. The structure locks first, all
@@ -598,7 +604,7 @@ export async function registerComponent(
         // per-owner quota and the delegated-settings check are its refusals, and a second reading of
         // them here would be the drift this file's own comment above already names.
         const published = await publishApp(storage, input.config, {
-            ...(input.dryRun ? { dryRun: true as const } : {}),
+            ...(input.dryRun ? { dryRun: true as const } : {}), accounts,
           ownerName: owner,
           ownerGhii: ownerGaii,
           callerGaii: input.callerGaii ?? ownerGaii,
@@ -787,7 +793,7 @@ export async function registerComponent(
         // An AI function made in the installer's own account; the installer's own function of the
         // same name is never replaced (package-function-component.ts).
         const out = await registerFunctionComponent(storage, {
-          config, ownerGaii, content, ...(input.packageContext ? { packageContext: input.packageContext } : {}), ...(input.dryRun ? { dryRun: true } : {}),
+          config, ownerGaii, content, accounts, ...(input.packageContext ? { packageContext: input.packageContext } : {}), ...(input.dryRun ? { dryRun: true } : {}),
         });
         if (!out.ok) return { success: false, componentId, registeredAs, error: out.error };
         if (out.skipped) return { success: true, componentId, registeredAs, skipped: out.skipped };
@@ -804,7 +810,10 @@ export async function registerComponent(
     if (!input.dryRun && (type === 'extension' || type === 'cortex')) {
       await releaseInstallReservation(storage, type, registeredAs).catch(e => logger.warn('component-registrar: the install reservation could not be freed', { name: registeredAs, error: String(e) }));
     }
-    return { success: false, componentId, registeredAs, error: err instanceof Error ? err.message : String(err) };
+    return {
+      success: false, componentId, registeredAs, error: err instanceof Error ? err.message : String(err),
+      ...(err instanceof AccountGoneError ? { refusal: { status: err.status, code: err.code, message: err.message } } : {}),
+    };
   }
 }
 

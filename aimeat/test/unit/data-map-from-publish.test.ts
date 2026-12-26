@@ -6,12 +6,14 @@
  *   publish runs stays, the map of an app that is not open to anyone is private, and an app without a map
  *   may add its model.
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.1.0 — 2026-12-25 — A version that closes the app closes the owner's own map, and the records stored
  *     public before the rule become private once.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { applyOwnerSettingsUpdate } from '../../src/services/app/settings.js';
@@ -46,6 +48,7 @@ const publish = (storage: SqliteStorage, title: string, callerGaii = ALICE, road
 async function setup() {
   const storage = new SqliteStorage(':memory:');
   stores.push(storage);
+  await standingAccount(storage, ALICE);
   const first = await publish(storage, 'v1');
   if ('refusal' in first) throw new Error(JSON.stringify(first.refusal));
   return storage;

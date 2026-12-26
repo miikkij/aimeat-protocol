@@ -11,12 +11,14 @@
  *   of an app that discloses nothing used to publish with its transparency gap hidden.
  * @usage pnpm exec vitest run test/unit/app-publish-served-copy.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-09-13 — Initial. All three publishing cases failed against the publish that stored
  *     the upload as sent (stored bytes carried the marks, the posture read `disclosureCallFound`
  *     true from the node's label, the result named no removals).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp, type PublishAppInput, type PublishAppResult } from '../../src/services/app/publish.js';
 import { applyServeMarks } from '../../src/services/app/serve-marks.js';
@@ -66,6 +68,7 @@ function input(data: Buffer, callerGaii = 'builder#alice@node-test'): PublishApp
 async function publish(data: Buffer): Promise<{ storage: SqliteStorage; out: PublishAppResult }> {
   const storage = new SqliteStorage(':memory:');
   stores.push(storage);
+  await standingAccount(storage, 'alice');
   const out = await publishApp(storage, config, input(data));
   if ('refusal' in out) throw new Error(`refused: ${JSON.stringify(out.refusal)}`);
   return { storage, out };
@@ -110,6 +113,7 @@ describe('publishApp: a served copy is stored as its source', () => {
   it('leaves a non-HTML bundle alone even when its bytes contain a mark', async () => {
     const storage = new SqliteStorage(':memory:');
     stores.push(storage);
+    await standingAccount(storage, 'alice');
     const bytes = Buffer.from('<div id="aimeat-app-badge">x</div>', 'utf-8');
     const out = await publishApp(storage, config, { ...input(bytes), filename: 'blob.bin', mimeType: 'application/octet-stream' });
     if ('refusal' in out) throw new Error(out.refusal.message);

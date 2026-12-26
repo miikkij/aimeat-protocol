@@ -10,6 +10,8 @@
  * @usage Registered by mcp/index.ts per agent session; the shared write lives in
  *   services/capabilities/record.ts, which the REST routes call as well.
  * @version-history
+ *   2026-12-25 — aimeat_capabilities_invoke reads the caller's account before the call, as its REST route does
+ *     (security review portion 60).
  *   2026-12-22 — aimeat_capabilities_get answers another owner's row in its public form, and the list takes
  *     its declared filters only (security review portion 33).
  *   2026-12-16 — aimeat_capabilities_list also lists the capabilities for the network and its tags a caller from the network reaches (federation phase C.2).
@@ -66,6 +68,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { capabilityFor } from '../services/capabilities/capability-for.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
+import { accountsNow } from '../services/account/late-write.js';
 import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
 import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
 import { capabilityForReader } from '../services/capabilities/public-view.js';
@@ -241,6 +244,7 @@ export function registerCapabilitiesTools(
             // keeps the input's field names only, as on the REST twin.
             const isFunction = cap.source.type === 'ai-function';
             const logged = isFunction ? fieldNamesOf(input, cap.inputSchema) : input;
+            const accounts = await accountsNow(storage, callerGhii);
 
             try {
                 const { invokeCapability } = await import('../services/capabilities/invoke.js');
@@ -258,7 +262,7 @@ export function registerCapabilitiesTools(
                 // Stats AND a line in the capability's call log. This door wrote the counters only,
                 // so the log an owner reads to see who has been calling them was missing every
                 // invocation an agent made.
-                await recordCapabilityInvocation({ storage }, cap, callerGhii, logged, { ok: true, durationMs: result.duration_ms });
+                await recordCapabilityInvocation({ storage }, cap, callerGhii, logged, { ok: true, durationMs: result.duration_ms }, accounts);
 
                 return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
             } catch (err) {
@@ -266,7 +270,7 @@ export function registerCapabilitiesTools(
                 const code = (err as { code?: unknown })?.code;
                 // A function's failure is logged by its code alone, as on the REST twin.
                 await recordCapabilityInvocation({ storage }, cap, callerGhii, logged,
-                    { ok: false, message: isFunction ? (typeof code === 'string' ? code : 'INVOKE_FAILED') : message });
+                    { ok: false, message: isFunction ? (typeof code === 'string' ? code : 'INVOKE_FAILED') : message }, accounts);
                 const prefix = isFunction && typeof code === 'string' ? `${code}: ` : '';
                 return withCaughtError({ content: [{ type: 'text' as const, text: `Invoke failed: ${prefix}${message}` }], isError: true }, err);
             }

@@ -26,6 +26,8 @@
  * @version-history
  *   2026-12-25 — An attestation without the metadata signature is refused with no version to ask; the
  *     branch that took one on an older node is gone.
+ *   2026-12-25 — The caller's account is read before the other node is asked, so a package fetched while the
+ *     account was erased is not stored (security review portion 60).
  *   2026-12-24 — A package of a home computer is read through its connection (safeFetch `toPeer`).
  *   2026-12-21 — Security review portion 29. A pull over the caller's copy of another package of the
  *     same name from the same node is refused (409 CONFLICT) before anything is fetched: the copy is
@@ -89,6 +91,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord, UpstreamRef } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
+import { accountsNow, type AccountsNow } from '../../account/late-write.js';
 import { gatePeer } from '../../federation/peer-gate.js';
 import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
@@ -115,6 +118,8 @@ export interface PackagePullCaller {
     owner: string;
     /** Operator role is what the arbitrary-URL branch requires. */
     isOperator: boolean;
+    /** The owner's account, read by a caller that did other work first. Absent: read when the pull starts. */
+    accounts?: AccountsNow;
 }
 
 export interface PackagePullInput {
@@ -227,6 +232,7 @@ export async function pullPackage(
 ): Promise<PackagePullResult> {
     const { storage, config, peers } = deps;
     const timeoutMs = config.federationTimeoutMs ?? 10000;
+    const accounts = caller.accounts ?? await accountsNow(storage, caller.owner);
 
     // 1. One switch, both directions. A pulled extension runs code in the sandbox and a pulled app
     //    gets an address, so an operator needs an inbound off switch and this is it. With the switch
@@ -539,7 +545,7 @@ export async function pullPackage(
 
     // 10. Only now.
     const written = await importParsedPackage({ storage, config },
-        { owner: caller.owner }, { parsed, upstream, via: 'pull' });
+        { owner: caller.owner, accounts }, { parsed, upstream, via: 'pull' });
     if (!written.ok) return written;
 
     return { ok: true, applied: true, package: written.package, upstream };

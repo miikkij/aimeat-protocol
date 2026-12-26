@@ -22,6 +22,8 @@
  *   forgetRetired
  * @usage const next = await updateDomain(ctx, 'calendar.example.com', r => ({ ...r, primary: true }));
  * @version-history
+ *   2026-12-25 — insertDomain stores the row only while the account it is for stands, 410 ACCOUNT_GONE
+ *     (services/account/late-write.ts; security review portion 60).
  *   v1.1.1 — 2026-12-22 — insertDomain writes what outlives the row it replaces only when it replaced it
  *     (change-prover, portion 30).
  *   v1.1.0 — 2026-12-22 — The record's owner and file name come from the row; removeRow is the one removal;
@@ -34,6 +36,7 @@ import { randomInt } from 'node:crypto';
 import type { Storage, AppDomainRow, AppDomainInsertOutcome } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
+import type { AccountsNow } from '../account/late-write.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { keepSuspension, dropSuspension } from './suspensions.js';
 import { parseRecord, stateOf, appIdOf, hasCertificate, suspendedByOperator, type AppDomainRecord } from './contract.js';
@@ -100,12 +103,14 @@ export async function listAllDomains(ctx: DomainCtx): Promise<AppDomainRecord[]>
  * named (claim.ts decides when). What outlives that row is written in the same transaction and only
  * when the insert took its place: on a refusal the row was read before somebody changed it, and a mark
  * from it could bring back a suspension an operator had just lifted.
+ *
+ * `accounts` is the account of the new address, read before the name was proven over DNS.
  */
-export async function insertDomain(ctx: DomainCtx, r: AppDomainRecord, replaces?: AppDomainRow): Promise<AppDomainInsertOutcome> {
+export async function insertDomain(ctx: DomainCtx, r: AppDomainRecord, accounts: AccountsNow, replaces?: AppDomainRow): Promise<AppDomainInsertOutcome> {
   const limits = { perApp: ctx.config.appDomainsMaxPerApp, perOwner: ctx.config.appDomainsMaxPerOwner };
   const former = replaces ? recordOf(replaces) : null;
-  if (!replaces || !former) return ctx.storage.insertAppDomainCapped(rowOf(ctx, r), limits);
-  return ctx.storage.transaction(async () => {
+  if (!replaces || !former) return accounts.write(() => ctx.storage.insertAppDomainCapped(rowOf(ctx, r), limits));
+  return accounts.write(async () => {
     const outcome = await ctx.storage.insertAppDomainCapped(rowOf(ctx, r), { ...limits, replaces: replaces.version });
     if (outcome === 'created') await outlive(ctx, former);
     return outcome;

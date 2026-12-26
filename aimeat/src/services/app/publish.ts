@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-25 — A version is stored only while the owner's account stands (services/account/late-write.ts):
+ *     one erased while the publish ran answers 410 ACCOUNT_GONE (security review portion 60).
  *   2026-12-25 — A first publish reads the name again at the write: an app that arrived under it meanwhile (a
  *     takeover, another publish) answers 409 APP_CHANGED (security review portion 60, F-f324b0eba6).
  *   2026-12-25 — A version that closes the app makes the owner's own data map private with it.
@@ -199,6 +201,7 @@ import { appListingOf } from '../../storage/interface.js';
 import { emitAppVersion } from '../event-bus.js';
 import { isAnnounceable, postAppBoardAnnouncement, recordAppActivity } from './announce.js';
 import { recordAccountEvent } from '../account/events.js';
+import { accountsNow } from '../account/late-write.js';
 import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
 import { sanitizeDescriptions } from './publish-helpers.js';
 import { lintAppAiDisclosure, type AppAiLintResult } from './ai-posture.js';
@@ -319,6 +322,7 @@ export async function publishApp(
   storage: Storage, config: AimeatConfig, input: PublishAppInput & { dryRun?: boolean },
 ): Promise<PublishAppResult | PublishAppRefusal | PublishAppWouldPass> {
   const { ownerName, ownerGhii, callerGaii, filename, mimeType, requested } = input;
+  const accounts = input.accounts ?? await accountsNow(storage, ownerGhii);
 
   // A SERVED COPY IS STORED AS ITS SOURCE (the developer's decision, 2026-09-13). The node's own
   // serve marks are taken out here, before anything reads the bytes, so the artifact check, the AI
@@ -686,7 +690,9 @@ export async function publishApp(
   // nothing: it would otherwise put a one-version app back under the former name (coherence C4). A first
   // publish asks the same: an app that took the name meanwhile is not overwritten (F-f324b0eba6).
   let changed = null as 'left' | 'arrived' | null;
-  await storage.transaction(async () => {
+  // The owner's account is held first, before the app's write lock, and inside this transaction, so a
+  // lost deadlock is not run a second time over the manifest it changed.
+  await storage.transaction(() => accounts.write(async () => {
     // Under the app's write lock until this transaction commits (storage getAppForWrite): a settings
     // change, a delete or a transfer either committed before this read or runs after the new version
     // row is in and reaches it.
@@ -722,7 +728,7 @@ export async function publishApp(
       createdAt: new Date().toISOString(),
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
-  });
+  }));
   if (changed === 'arrived') {
     return { refusal: { status: 409, code: 'APP_CHANGED', message: `An app named ${filename} arrived among ${ownerName}'s apps while this version was being published, so nothing was stored. Read the app, then publish again as its next version or under another name.` } };
   }

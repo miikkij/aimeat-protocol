@@ -10,10 +10,12 @@
  *   SQLite in memory; the operator is never reached.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/prover-fm3-einvoice-key-unreadable.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { createCompany } from '../../src/services/company/company-service.js';
@@ -34,6 +36,7 @@ const body = {
 let storage: Storage & { close(): void | Promise<void> };
 beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as typeof storage;
+  await standingAccount(storage, owner);
   const company = await createCompany(storage, owner, { name: 'Alice Remontti', slug: 'alice-remontti' } as never);
   await setCompanyEinvoiceAccount(config('a'), storage, owner, company.id, { accountId: 'acc-1', key: 'operator-key' });
 });

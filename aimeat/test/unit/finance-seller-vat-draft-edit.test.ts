@@ -7,6 +7,7 @@
  *   credit note keeps its original's seller when it is edited.
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-seller-vat-draft-edit.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes alice's account; no assertion changed.
  *   2026-12-23 — Initial: red on the first version of the VAT status, which stored the company's new
  *     status beside the old lines, so the send no longer saw the change.
  */
@@ -20,6 +21,7 @@ import { createCreditNote, send } from '../../src/services/finance/invoice-servi
 import { draftQuote, patchQuote } from '../../src/services/quotes/quote-requests.js';
 import { markQuoteSent } from '../../src/services/quotes/quote-service.js';
 import { resetVatSeedCache } from '../../src/services/finance/vat-codes.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const OWNER = 'alice@vat-node';
 const BUYER = { name: 'Bob Ostaja Oy', email: 'bob@example.test', country: 'FI' };
@@ -27,7 +29,7 @@ const REACH = { contacts: false };
 const line = (vatCodeId: string) => ({ description: 'Pihatyö', quantityMilli: 2000, unit: 'h', unitPriceMinor: 4500, vatCodeId });
 let storage: Storage;
 const deps = () => ({ config: {} as AimeatConfig, storage });
-beforeEach(() => { resetVatSeedCache(); storage = new SqliteStorage(':memory:') as unknown as Storage; });
+beforeEach(async () => { resetVatSeedCache(); storage = new SqliteStorage(':memory:') as unknown as Storage; await standingAccount(storage, OWNER); });
 afterEach(() => { (storage as unknown as SqliteStorage).close(); });
 
 const company = (vatStatus: string) => createCompany(storage, OWNER, {

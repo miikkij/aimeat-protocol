@@ -10,6 +10,7 @@
  *   1..200 rows from a start of 0 or more.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-catalogue-tag-filter.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The restore case makes its owner's account; no assertion changed.
  *   v1.0.0 — 2026-12-25 — Initial. Red on the old code: PostgreSQL threw a TypeError on the search,
  *     SQLite matched owner-only text of the manifest, the restored manifest had no tags, and a limit
  *     of -1 reached the storage.
@@ -18,6 +19,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, type TestStorage } from './erasure-test-kit.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { catalogueAppPage, cataloguePageBounds } from '../../src/services/app/catalogue-page.js';
 import { putDevGrant } from '../../src/services/app/dev-grant.js';
@@ -107,6 +109,7 @@ describe.each(names)('the tag filter of the catalogue: %s', which => {
   it('a restored backup without a valid list of tags is stored with an empty list, and one with a list keeps it', async () => {
     const s = storageOf(which);
     const { owner, tag } = fresh();
+    await standingAccount(s, owner);
     const version = (manifest: Record<string, unknown>) => {
       const data = Buffer.from('<p>old</p>');
       return [{ version: 1, mimeType: 'text/html', size: data.length, createdAt: new Date().toISOString(), data, manifest: { name: 'Old', description: 'd', version: '1.0.0', category: 'tool', ...manifest } as never }];

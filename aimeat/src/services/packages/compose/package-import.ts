@@ -23,6 +23,8 @@
  *   import { importParsedPackage } from './package-import.js';
  *   const out = await importParsedPackage({ storage, config }, caller, { parsed, via: 'zip' });
  * @version-history
+ *   2026-12-25 — An imported or pulled package is stored only while the account it is for stands, 410
+ *     ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-21 — The count and the total size are checkCeilings, the ceilings create asks: an import or
  *     a pull whose components total more than packageMaxSizeMb is refused 413 SIZE_EXCEEDED before any
  *     write, and listed among the problems on a dry run (security review portion 29, coherence C1).
@@ -59,6 +61,7 @@ import {
     type PackageWriteResult, type PackageCreateCaller,
 } from './package-create.js';
 import { emitChange } from '../../event-bus.js';
+import { accountsNow, AccountGoneError } from '../../account/late-write.js';
 import { manifestOf } from '../catalogue/package-catalog.js';
 import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
 
@@ -134,6 +137,7 @@ export async function importParsedPackage(
     const { storage, config } = deps;
     const { parsed } = input;
     const owner = caller.owner;
+    const accounts = caller.accounts ?? await accountsNow(storage, owner);
     const dryRun = input.dryRun === true && input.via === 'zip';
     const problems: string[] = [];
     /** A refusal: returned on a write, listed among the problems on a dry run. */
@@ -203,10 +207,11 @@ export async function importParsedPackage(
 
     if (dryRun) return { ok: true, dryRun: true, problems, package: record };
     try {
-        const created = await storage.createPackage(record);
+        const created = await accounts.write(() => storage.createPackage(record));
         emitChange('packages');
         return { ok: true, package: created };
     } catch (e) {
+        if (e instanceof AccountGoneError) return { ok: false, status: e.status, code: e.code, message: e.message };
         const err = e as { message?: string; code?: string };
         if (err.message === 'PACKAGE_EXISTS' || err.code === 'SQLITE_CONSTRAINT_UNIQUE' || err.code === 'P2002') {
             return {

@@ -9,11 +9,13 @@
  *   holds (a migration's replacement) is not counted, as a direct install counts only a new name.
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-registrar-ceilings.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes each installer's account; no assertion changed.
  *   2026-12-21 — Initial (security review portion 29, F-3a2878c7f4).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage, ExtensionRecord, CortexExtensionRecord } from '../../src/storage/interface.js';
 import { registerComponent, deleteComponent, type ComponentRegistrationInput } from '../../src/services/component/registrar.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
@@ -60,6 +62,7 @@ async function plantExtension(name: string, owner: string): Promise<void> {
 describe("a package's extension and cortex parts ask the install ceilings", () => {
     it('the per-owner extension ceiling refuses a new part on a dry run and on the run, and writes nothing', async () => {
         const owner = `alice${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const config = { ...base, maxExtensionsPerOwner: 1, extensionMaxInstalled: 1000 };
         await plantExtension(`${owner}-own-one`, owner);
         const name = `${owner}-pkg-ext`;
@@ -81,6 +84,7 @@ describe("a package's extension and cortex parts ask the install ceilings", () =
 
     it('the node-wide extension ceiling refuses a new part', async () => {
         const owner = `bob${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const installed = (await storage.listExtensions({ lean: true })).length;
         const config = { ...base, maxExtensionsPerOwner: 1000, extensionMaxInstalled: installed };
         const out = await registerComponent(storage, input(config, 'extension', `${owner}-pkg-ext`, owner));
@@ -92,6 +96,7 @@ describe("a package's extension and cortex parts ask the install ceilings", () =
 
     it("the node's cortex ceiling refuses a new cortex part, and one under it registers", async () => {
         const owner = `carol${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const installed = (await storage.listCortexExtensions({ lean: true })).length;
         const full = { ...base, cortexMaxInstalled: installed };
         const refused = await registerComponent(storage, input(full, 'cortex', `${owner}-pkg-cx`, owner));
@@ -108,6 +113,7 @@ describe("a package's extension and cortex parts ask the install ceilings", () =
 
     it('two package installs at the last free place: one registers, the other is refused (F-5b86eef8f8)', async () => {
         const owner = `erin${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const config = { ...base, maxExtensionsPerOwner: 1, extensionMaxInstalled: 1000 };
         const outs = await Promise.all([1, 2].map(i => registerComponent(storage, input(config, 'extension', `${owner}-race-${i}`, owner))));
         expect(outs.filter(o => o.success).length, JSON.stringify(outs)).toBe(1);
@@ -124,6 +130,7 @@ describe("a package's extension and cortex parts ask the install ceilings", () =
 
     it("a package install rolled back after its reservation does not block the owner's retry", async () => {
         const owner = `frank${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const config = { ...base, maxExtensionsPerOwner: 1, extensionMaxInstalled: 1000 };
         const first = await registerComponent(storage, input(config, 'extension', `${owner}-try-1`, owner));
         expect(first.success, JSON.stringify(first)).toBe(true);
@@ -137,6 +144,7 @@ describe("a package's extension and cortex parts ask the install ceilings", () =
 
     it('an extension part under the ceilings registers and is stored', async () => {
         const owner = `dave${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const config = { ...base, maxExtensionsPerOwner: 1000, extensionMaxInstalled: 1000 };
         const out = await registerComponent(storage, input(config, 'extension', `${owner}-pkg-ext`, owner));
         expect(out.success, JSON.stringify(out)).toBe(true);

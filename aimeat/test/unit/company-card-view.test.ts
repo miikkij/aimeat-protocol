@@ -9,12 +9,14 @@
  * @structure one company · two companies with one id · none
  * @usage pnpm vitest run test/unit/company-card-view.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-25 — The setup makes the owner's account; no assertion changed.
  *   v1.0.1 — 2026-12-24 — The companies of the fixture have a stored verified register check, without which
  *     nobody is named (test/unit/company-signatories-visible.test.ts). No assertion changed.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { CompanySignatory } from '../../src/models/company-verification-schemas.js';
 import { createCompany } from '../../src/services/company/company-service.js';
@@ -30,6 +32,7 @@ const signatory = (name: string, owner: string): CompanySignatory => ({
 });
 
 async function company(owner: string, slug: string, name: string, signs: string) {
+  await standingAccount(storage, owner);
   const c = await createCompany(storage, `${owner}@node-view`, { name, slug, businessId: ID } as Parameters<typeof createCompany>[2]);
   await storage.setCompanyVerification(c.id, {
     // The register confirms the company: since 2026-12-24 its signatories are named only then.

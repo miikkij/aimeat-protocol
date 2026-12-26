@@ -33,11 +33,11 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.13.0 — 2026-12-25 — The names on a gallery listing, its reviews and its discussions, and the owners an
+ *     app fork names, pseudonymised (security review portion 60, F-3169997f0c, F-7102cb10bc).
  *   v1.12.0 — 2026-12-25 — ClassificationAudit.reader joins the list, so an agent removed before the account
  *     is found and pseudonymised there too; each owner cascade had a statement of its own for the
  *     identities that still had a record (security review portion 58, F-f6a955a43e).
- *   v1.13.0 — 2026-12-25 — The names on a gallery listing, its reviews and its discussions, and the owners an
- *     app fork names, pseudonymised (security review portion 60, F-3169997f0c, F-7102cb10bc).
  *   v1.11.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the kept text of a post on a channel the person
  *     disconnected before the erasure.
  *   v1.10.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the text of a waiting post (security review, decisions

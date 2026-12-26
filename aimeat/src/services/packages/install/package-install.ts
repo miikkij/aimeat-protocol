@@ -22,6 +22,11 @@
  * @version-history
  *   2026-12-25 — What the package expects is asked for the installing account, whose own
  *     `<owner>/<name>` counts (package-expects.ts).
+ *   2026-12-26 — A stopped install takes its parts back with takeBackParts (package-remove.ts), an app's
+ *     tool list, data map and config included; a package installed as a dependency is stored for the
+ *     account the first install read (security review portion 60).
+ *   2026-12-25 — The installing account is read at the start; its parts and the install record are stored
+ *     only while it stands, 410 ACCOUNT_GONE with the parts taken back (security review portion 60).
  *   2026-12-25 — The structure locks of all cortex parts together are held to the account's limit before
  *     anything is written (package-schema-lock.ts packageLockLimitRefusal).
  *   2026-12-22 — A buyer whose purchase was a test payment reads in the 402 why it opens nothing now
@@ -122,7 +127,6 @@ import type {
 } from '../../../storage/interface.js';
 import {
     registerComponent,
-    deleteComponent,
     fetchComponentContent,
     computeHash,
 } from '../../component/registrar.js';
@@ -144,6 +148,7 @@ import type { AppRecord } from '../../../storage/types/apps.js';
 import type { Scheduler } from '../../scheduler.js';
 import { logger } from '../../../utils/logger.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
+import { accountsNow, ACCOUNT_GONE, AccountGoneError, type AccountsNow } from '../../account/late-write.js';
 import { installRoleRefusal } from '../../extension/install-role.js';
 import { packageLockCaller, cortexLockRuleRefusal, packageLockLimitRefusal } from './package-schema-lock.js';
 import { cortexComponentsOf } from '../compose/package-component-collisions.js';
@@ -152,7 +157,7 @@ import { ownerPrefixed } from '../../csm-service.js';
 import { htmlFilenameOf } from '../../app/app-ref.js';
 import type { PeerInfo } from '../../federation.js';
 import { resolveDependencies, dependencyChoiceOf, type DependencyEntry, type DependencyChoice, type DependencyBudget } from './package-dependencies.js';
-import { removePackageInstance } from './package-remove.js';
+import { removePackageInstance, takeBackParts } from './package-remove.js';
 import { INSTALL_LABEL_MAX } from './package-managed.js';
 
 export interface PackageInstallDeps {
@@ -358,14 +363,16 @@ export async function installPackage(
     caller: PackageInstallCaller,
     input: PackageInstallInput,
     /** `chain`: the packages whose install led here, for a package installed as another's dependency;
-     *  `budget`: what is left of that tree's MAX_DEPENDENCY_INSTALLS (package-dependencies.ts). */
-    internal: { chain?: string[]; budget?: DependencyBudget } = {},
+     *  `budget`: what is left of that tree's MAX_DEPENDENCY_INSTALLS (package-dependencies.ts);
+     *  `accounts`: the installing account as the first install or the update read it. */
+    internal: { chain?: string[]; budget?: DependencyBudget; accounts?: AccountsNow } = {},
 ): Promise<PackageInstallResult> {
     const { storage, config, scheduler } = deps;
     const { owner, ownerGhii } = caller;
     const ownerGaii = ownerGhii;
     const { groupId, label, version } = input;
     const isDryRun = input.dryRun === true;
+    const accounts = internal.accounts ?? await accountsNow(storage, owner);
 
     if (input.mode !== undefined && input.mode !== 'managed' && input.mode !== 'editable') {
         return {
@@ -449,13 +456,13 @@ export async function installPackage(
         // Who wrote the package and where it came from, for the skills it publishes (package-skill-component.ts).
         author: source.author_ghii, originNode: source.origin_node,
     };
-    const pkgRef = { config, groupId, instanceId };
     const warnings: string[] = [];
     // Who installs, for the schema lock rule on a cortex's schema parts (package-schema-lock.ts).
     const lockCaller = await packageLockCaller(storage, caller);
     const registrationOf = (comp: PackageComponent, registeredAs: string, dryRun: boolean) => ({
         lockCaller,
         config,
+        accounts,
         ...(dryRun ? { dryRun: true } : {}),
         componentId: comp.id,
         type: comp.type,
@@ -562,14 +569,14 @@ export async function installPackage(
         install: (g, o) => installPackage(deps, caller, {
             groupId: g, dryRun: o.dryRun, ...(mode === 'managed' ? { mode } : {}),
             ...(input.setInstall ? { setInstall: input.setInstall, ...(typeof label === 'string' && label ? { label } : {}) } : {}),
-        }, { chain: o.chain, budget: o.budget }),
+        }, { chain: o.chain, budget: o.budget, accounts }),
     });
     if (!dependencies.ok) return dependencies;
     const dependencyList = dependencies.entries.length ? { dependencies: dependencies.entries } : {};
     /** What this call installed for its dependencies, removed again when its own registration fails. */
     const undoDependencies = async (): Promise<void> => {
         for (const inst of [...dependencies.installed].reverse()) {
-            const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, inst.id, { removeComponents: true, skipDependents: true });
+            const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, inst.id, { removeComponents: true, skipDependents: true, takeBack: true });
             if (!out.ok) logger.warn('package-install: a dependency this install made could not be removed', { instance: inst.id, code: out.code });
         }
     };
@@ -681,13 +688,10 @@ export async function installPackage(
             }
         } else {
             // ── Rollback: delete already-registered components in reverse ──
-            const rollbackErrors: string[] = [];
-            for (const reg of [...registeredComponents].reverse()) {
-                const deleted = await deleteComponent(storage, reg.type, reg.registeredAs, ownerGaii, pkgRef);
-                if (!deleted) rollbackErrors.push(reg.registeredAs);
-            }
-
-            const partialRollback = rollbackErrors.length > 0;
+            const accountGone = result.refusal?.code === ACCOUNT_GONE;
+            const rollbackErrors = await takeBackParts({ storage, config }, ownerGaii, { groupId, instanceId }, registeredComponents, { accountGone });
+            // Of an erased account, a part that could not be deleted went with the account.
+            const partialRollback = rollbackErrors.length > 0 && !accountGone;
             await undoDependencies();
             // A rule the direct install answers with its own status and code (an install ceiling,
             // registrar.ts `refusal`) is answered the same here, not as a failed install.
@@ -730,7 +734,7 @@ export async function installPackage(
     };
 
     try {
-        const created = await storage.createInstance(instanceRecord);
+        const created = await accounts.write(() => storage.createInstance(instanceRecord));
         // What this install was approved to do, and by whom: the owner in person, or the agent holding
         // packages:install-code. A later update that adds to it waits for the owner (package-approvals.ts).
         await recordApproval(storage, created.id, caps, pkg.version, caller.roles.includes('agent') || caller.roles.includes('app') ? caller.sub : ownerGhii);
@@ -781,10 +785,9 @@ export async function installPackage(
         return { ok: true, kind: 'installed', instance: created, warnings, agentsProposed, ownPackage, ...(awaitingOperator.length ? { awaitingOperator } : {}), ...dependencyList };
     } catch (e) {
         // Instance record creation failed — rollback all registered components
-        for (const reg of [...registeredComponents].reverse()) {
-            await deleteComponent(storage, reg.type, reg.registeredAs, ownerGaii, pkgRef);
-        }
+        await takeBackParts({ storage, config }, ownerGaii, { groupId, instanceId }, registeredComponents, { accountGone: e instanceof AccountGoneError });
         await undoDependencies();
+        if (e instanceof AccountGoneError) return { ok: false, status: e.status, code: e.code, message: e.message };
         const msg = e instanceof Error ? e.message : String(e);
         return { ok: false, status: 500, code: 'INSTALL_FAILED', message: msg || 'Failed to create instance' };
     }

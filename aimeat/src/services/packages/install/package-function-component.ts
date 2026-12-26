@@ -25,6 +25,8 @@
  * @structure FUNCTION_TAG_PREFIX · functionComponentName · functionComponentProblems · registerFunctionComponent ·
  *   fetchFunctionComponentContent · deleteFunctionComponent
  * @version-history
+ *   2026-12-25 — registerFunctionComponent takes the installing account as the install read it
+ *     (services/account/late-write.ts; security review portion 60).
  *   v1.2.0 — 2026-12-12 — A copy carries each install that uses it (`install:<instance id>`): a second install, or one that lost a race, joins it, a
  *     removal or a rollback takes only its own tag, and the copy goes with the last (change-prover run on phase 5).
  *   v1.1.0 — 2026-12-12 — A component's own tags may not start with `package:` (security review of phase 5).
@@ -33,6 +35,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
+import type { AccountsNow } from '../../account/late-write.js';
 import { checkDefinition, compareSemver, functionRef, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from '../../ai-functions/definition.js';
 import { createFunctionCapability, updateFunctionCapability, deleteFunctionCapability } from '../../ai-functions/ops.js';
 import { readFunction, functionRecords } from '../../ai-functions/store.js';
@@ -105,7 +108,7 @@ export function functionComponentProblems(id: string, content: string): string[]
 /** Make the function in the installer's account, or publish its newer version on this package's copy. */
 export async function registerFunctionComponent(
   storage: Storage,
-  input: { config: AimeatConfig; ownerGaii: string; content: string; packageContext?: { groupId: string; instanceId: string }; dryRun?: boolean },
+  input: { config: AimeatConfig; ownerGaii: string; content: string; packageContext?: { groupId: string; instanceId: string }; dryRun?: boolean; accounts?: AccountsNow },
 ): Promise<{ ok: true; skipped?: string; name: string } | { ok: false; error: string }> {
   const ctx = input.packageContext;
   if (!ctx) return { ok: false, error: 'FUNCTION_NEEDS_PACKAGE: a function component installs only as part of a package install' };
@@ -118,7 +121,7 @@ export async function registerFunctionComponent(
   const own = () => ({ ok: true as const, name: parsed.def.name, skipped: `The AI function ${functionRef(ownerName, parsed.def.name)} is your own, so this package did not replace it.` });
   if (existing && !isPackageCopy(existing, ctx)) return own();
   if (input.dryRun) return { ok: true, name: parsed.def.name };
-  const deps = { storage, config: input.config };
+  const deps = { storage, config: input.config, ...(input.accounts ? { accounts: input.accounts } : {}) };
   // The installer in person: the copy is theirs, and it asks no word a person does not hold.
   const writer = { gaii: input.ownerGaii, isOperator: false, aiAllowed: false, holds: () => true };
   if (!existing) {

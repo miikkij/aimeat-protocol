@@ -9,10 +9,12 @@
  *   fix and failed at the step its comment names.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-distribution-bounds.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes the accounts; no assertion changed.
  *   2026-12-17 — Initial (security review portion 28).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { createGroup, addMember, MAX_GROUPS, MAX_MEMBERS } from '../../src/services/packages/distribution/distribution-groups.js';
@@ -24,6 +26,7 @@ let storage: Storage;
 
 beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' });
+  for (const name of ['alice', 'bob', 'carol']) await standingAccount(storage, name);
 });
 afterAll(async () => { await (storage as unknown as { close?: () => void | Promise<void> }).close?.(); });
 

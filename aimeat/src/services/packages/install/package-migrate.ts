@@ -31,6 +31,11 @@
  * @version-history
  *   2026-12-26 — An update keeps whether the parts of a cortex take its visibility (registrar.ts
  *     `replacedCortex`).
+ *   2026-12-26 — An update whose account is erased while it runs takes back every part it registered
+ *     (takeBackParts), and its record is written only while the account stands: 410 ACCOUNT_GONE, also
+ *     when the last part is one no write holds (security review portion 60).
+ *   2026-12-25 — The install's account is read before the queue; a part an update registers is stored only
+ *     while it stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-25 — An update by the operator's agent keeps the node-wide structure locks of a replaced cortex
  *     part node-wide (registrar.ts `nodeWideLocks`).
  *   2026-12-21 — A component the dry run finds over an install ceiling answers that ceiling's status
@@ -109,6 +114,7 @@ import { packageCapabilities, widenedItems, CODE_COMPONENT_TYPES } from './packa
 import { approvedItems, codeInstallRefusal, recordApproval, INSTALL_CODE_SCOPE } from './package-approvals.js';
 import { grantApprovedAppScopes } from './package-update-grants.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
+import { accountsNow, ACCOUNT_GONE, AccountGoneError, type AccountsNow } from '../../account/late-write.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { serialByKey } from '../../../utils/serial-by-key.js';
 import { emitChange } from '../../event-bus.js';
@@ -120,6 +126,7 @@ import { packageLockCaller } from './package-schema-lock.js';
 import { schemaLocksOf } from '../../cortex/activation.js';
 import { operatorNodeWideLocks } from '../../schema-lock/place.js';
 import { installPackage } from './package-install.js';
+import { takeBackParts } from './package-remove.js';
 import {
     resolveDependencies, shortNameOf, dependencyChoiceOf, nameMapsFrom,
     type DependencyDeps, type DependencyEntry, type DependencyResolution, type DependencyChoice,
@@ -261,7 +268,7 @@ function rewritesFor(
  */
 async function dependenciesOf(
     deps: PackageMigrateDeps, caller: PackageMigrateCaller, instance: PackageInstanceRecord, targetPkg: PackageRecord, dryRun: boolean,
-    named: unknown,
+    named: unknown, accounts?: AccountsNow,
 ): Promise<DependencyResolution> {
     const chosen = dependencyChoiceOf(named);
     if (!chosen.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: chosen.message };
@@ -272,7 +279,7 @@ async function dependenciesOf(
         install: (g, o) => installPackage(deps, caller, {
             groupId: g, dryRun: o.dryRun, ...(instance.mode === 'managed' ? { mode: 'managed' } : {}),
             ...(set ? { setInstall: set, label: instance.label } : {}),
-        }, { chain: o.chain, budget: o.budget }),
+        }, { chain: o.chain, budget: o.budget, ...(accounts ? { accounts } : {}) }),
     });
 }
 
@@ -306,18 +313,20 @@ function relink(
  * the second one waits and reads what the first one wrote (F-01db3e7c22). The node runs one active
  * process (IT adoption page 18), which is where the queue holds.
  */
-export function applyInstanceMigration(
+export async function applyInstanceMigration(
     deps: PackageMigrateDeps,
     caller: PackageMigrateCaller,
     input: PackageMigrateInput,
 ): Promise<PackageMigrateResult> {
-    return serialByKey(`package-migrate ${typeof input?.instanceId === 'string' ? input.instanceId : ''}`, () => migrateNow(deps, caller, input));
+    const accounts = await accountsNow(deps.storage, caller.owner);
+    return serialByKey(`package-migrate ${typeof input?.instanceId === 'string' ? input.instanceId : ''}`, () => migrateNow(deps, caller, input, accounts));
 }
 
 async function migrateNow(
     deps: PackageMigrateDeps,
     caller: PackageMigrateCaller,
     input: PackageMigrateInput,
+    accounts: AccountsNow,
 ): Promise<PackageMigrateResult> {
     const { storage, config } = deps;
     const { owner, ownerGhii } = caller;
@@ -545,9 +554,16 @@ async function migrateNow(
 
     // Every check has passed and nothing is deleted yet: install what the target's declared packages
     // lack for this owner, and point the rewrites at their copies (package-dependencies.ts).
-    const dependencies = await dependenciesOf(deps, caller, instance, targetPkg, false, input.dependencyInstances);
+    const dependencies = await dependenciesOf(deps, caller, instance, targetPkg, false, input.dependencyInstances, accounts);
     if (!dependencies.ok) return dependencies;
     relink(urlRewrites, instance, installedPkg ?? targetPkg, new Set(targetCompMap.keys()), dependencies);
+
+    /** What this run registered, taken back when the account was erased meanwhile. */
+    const registered: Array<{ type: PackageComponentType; registeredAs: string }> = [];
+    const accountGone = async (gone: { status: number; code: string; message: string }): Promise<PackageMigrateResult> => {
+        await takeBackParts({ storage, config }, ownerGhii, { groupId: instance.packageGroupId, instanceId }, registered, { accountGone: true });
+        return { ok: false, status: gone.status, code: gone.code, message: gone.message };
+    };
 
     for (const action of actions) {
         const compId = action?.componentId;
@@ -587,7 +603,7 @@ async function migrateNow(
                     ...(previousConfig ? { previousConfig } : {}),
                     ...(nodeWideLocks ? { nodeWideLocks } : {}),
                     ...(previousCortex ? { replacedCortex: previousCortex } : {}),
-                    config,
+                    config, accounts,
                     componentId: compId,
                     type,
                     registeredAs,
@@ -612,12 +628,14 @@ async function migrateNow(
                     skippedComponents.push(compId);
                     break;
                 }
+                if (result.refusal?.code === ACCOUNT_GONE) return accountGone(result.refusal);
                 if (!result.success) {
                     // The old copy was already deleted, so there is nothing to keep; saying so is the
                     // only honest answer, and the instance keeps no entry claiming it is there.
                     failedComponents.push({ componentId: compId, error: result.error ?? 'registration failed' });
                     break;
                 }
+                registered.push({ type, registeredAs });
                 noteHeld(compId, result.awaitingOperator);
 
                 // A reinstall of byte-identical extension code keeps the old-code first-use mark the
@@ -645,7 +663,7 @@ async function migrateNow(
                 const registeredAs = nameFor(compId, targetComp.type);
 
                 const result = await registerComponent(storage, {
-                    config,
+                    config, accounts,
                     componentId: compId,
                     type: targetComp.type,
                     registeredAs,
@@ -669,10 +687,12 @@ async function migrateNow(
                     skippedComponents.push(compId);
                     break;
                 }
+                if (result.refusal?.code === ACCOUNT_GONE) return accountGone(result.refusal);
                 if (!result.success) {
                     failedComponents.push({ componentId: compId, error: result.error ?? 'registration failed' });
                     break;
                 }
+                registered.push({ type: targetComp.type, registeredAs });
                 noteHeld(compId, result.awaitingOperator);
 
                 newInstalledComponents.push({
@@ -694,14 +714,20 @@ async function migrateNow(
         if (!actions.some(a => a?.componentId === ic.componentId)) newInstalledComponents.push({ ...ic });
     }
 
-    const updated = await storage.updateInstance(instanceId, {
-        packageVersion: targetVersion,
-        packageRecordId: targetPkg.id,
-        installedComponents: newInstalledComponents,
-        // The copies of the named packages this install now uses; its next update reads them.
-        ...(Object.keys(dependencies.uses).length ? { dependencyInstances: dependencies.uses } : {}),
-        updatedAt: new Date().toISOString(),
-    });
+    let updated: PackageInstanceRecord | null;
+    try {
+        updated = await accounts.write(() => storage.updateInstance(instanceId, {
+            packageVersion: targetVersion,
+            packageRecordId: targetPkg.id,
+            installedComponents: newInstalledComponents,
+            // The copies of the named packages this install now uses; its next update reads them.
+            ...(Object.keys(dependencies.uses).length ? { dependencyInstances: dependencies.uses } : {}),
+            updatedAt: new Date().toISOString(),
+        }));
+    } catch (e) {
+        if (e instanceof AccountGoneError) return accountGone(e);
+        throw e;
+    }
 
     if (!updated) {
         return { ok: false, status: 500, code: 'MIGRATION_FAILED', message: 'Failed to update instance record' };

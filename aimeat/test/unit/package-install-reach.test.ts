@@ -14,11 +14,13 @@
  *   - F-52dd475c77: a carried tool bound to a person's decision is left out.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-install-reach.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes the accounts; no assertion changed.
  *   2026-12-17 — A part's meta is typed as the create service's (check:test-types).
  *   2026-12-17 — Initial (security review portion 28).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage, PackageRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createPackageGroup, addPackageVersion } from '../../src/services/packages/compose/package-create.js';
@@ -36,6 +38,7 @@ let config: AimeatConfig;
 
 beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' });
+  for (const name of ['alice', 'bob', 'carol', 'dave', 'erin']) await standingAccount(storage, name);
   config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test' } as AimeatConfig;
 });
 afterAll(async () => { await (storage as unknown as { close?: () => void | Promise<void> }).close?.(); });

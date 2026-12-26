@@ -21,6 +21,8 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-25 — A company is stored only while its owner's account stands, 410 ACCOUNT_GONE
+ *     (services/account/late-write.ts; security review portion 60).
  *   2026-12-24 — updateCompany tells the owner once when a changed name or business id makes the confirmed
  *     signatories visible by the business id (company-verification/signatory-lookup.ts).
  *   2026-12-23 — vatStatus: whether the company is in the VAT register, checked before the write.
@@ -61,6 +63,7 @@ import { VAT_STATUSES, type VatStatus } from '../../models/finance-schemas.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE } from '../subdomain/names.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
+import { AccountGoneError, accountsNow } from '../account/late-write.js';
 import { resolveAppFilename } from '../app/app-ref.js';
 import { tellSignatoriesShown } from '../company-verification/signatory-lookup.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
@@ -244,6 +247,7 @@ async function descriptionProvenance(
 }
 
 export async function createCompany(storage: Storage, ownerGhii: string, input: NewCompanyInput, provenance?: CompanyProvenanceInput): Promise<CompanyRecord> {
+  const accounts = await accountsNow(storage, ownerGhii);
   const name = (input.name ?? '').trim();
   if (name.length < 2 || name.length > 140) throw new CompanyError('INVALID_NAME', 400, 'name must be 2-140 characters');
   const slug = (input.slug?.trim().toLowerCase()) || slugify(name);
@@ -280,8 +284,9 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
     createdAt: now, updatedAt: now,
   };
   try {
-    await storage.createCompany(record);
+    await accounts.write(() => storage.createCompany(record));
   } catch (e) {
+    if (e instanceof AccountGoneError) throw e;
     // The unique index is the arbitration; a duplicate surfaces here and only here.
     const taken = await storage.getCompanyBySlug(slug);
     if (taken) throw new CompanyError('SLUG_TAKEN', 409, `The address "${slug}" is already taken`);

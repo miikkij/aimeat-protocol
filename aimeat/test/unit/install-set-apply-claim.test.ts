@@ -10,11 +10,13 @@
  *   claim behind, so the next apply is not refused.
  * @usage cd aimeat && pnpm exec vitest run test/unit/install-set-apply-claim.test.ts
  * @version-history
+ *   2026-12-25 — The storage double answers that the accounts are there; no assertion changed.
  *   2026-11-15 — The set's repository key is a generated Ed25519 public key; the text it was is
  *     refused by linkRepository since audit 2026-11 L056. Test input only.
  *   v1.0.0 — 2026-10-31 — Initial (secaudit 2026-10-31 inv-22).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord, PackageRecord } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
@@ -72,6 +74,7 @@ function memoryStorage() {
     const id = (o: string, k: string) => `${o}\u0000${k}`;
     const saveFederationPeer = vi.fn(async () => undefined);
     const storage = {
+        ...standingAccountReads,
         getMemory: async (o: string, k: string) => rows.get(id(o, k)) ?? null,
         setMemory: async (r: MemoryRecord) => { rows.set(id(r.ownerGaii, r.key), r); return r; },
         createMemoryIfAbsent: async (r: MemoryRecord) => {

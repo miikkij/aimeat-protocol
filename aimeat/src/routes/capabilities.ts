@@ -9,6 +9,8 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   2026-12-25 — An invoke reads the caller's account before the call, so an account erased while it ran
+ *     gets no line in the call log (security review portion 60).
  *   2026-12-24 — A filter given twice to the list answers 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-12-24 — Telemetry and the test call answer 404 for a capability the caller may not read, as the read
  *     does and as a missing id does (F-d22a50e729).
@@ -102,6 +104,7 @@ import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
 import { callerOf } from '../middleware/caller.js';
+import { accountsNow } from '../services/account/late-write.js';
 import { aiCallerOf } from './ai-policy.js';
 import { networkWordsFor } from '../services/federation/network/visibility-reach.js';
 
@@ -279,6 +282,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     }
     if (!found.ok) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
     const cap = found.capability;
+    const accounts = await accountsNow(storage, callerGhii);
     const jwt = (req.headers.authorization || '').replace('Bearer ', '');
     const mode = (req.query.mode as string) === 'raw' ? 'raw' as const : 'normal' as const;
     const input = req.body.input || {};
@@ -305,7 +309,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
 
       // The call log of a function keeps the input's field names only: its owner reads the log, and
       // never another caller's input (decision-ai-functions-seeing-and-using-are-separate-...).
-      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input, cap.inputSchema) : input, { ok: true, durationMs: result.duration_ms });
+      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input, cap.inputSchema) : input, { ok: true, durationMs: result.duration_ms }, accounts);
 
       res.json(success(config.nodeId, result));
     } catch (err) {
@@ -317,7 +321,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       const isFunction = cap.source.type === 'ai-function';
       // A function's failure is logged by its code alone: the message can carry words of the caller's
       // input or of the model's answer, and the row's stats and log are read by others.
-      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input, cap.inputSchema) : input, { ok: false, message: isFunction ? code : message });
+      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input, cap.inputSchema) : input, { ok: false, message: isFunction ? code : message }, accounts);
 
       // This refusal names the node setting that asked in details; a function's refusal names what was
       // wrong with the input or the answer; other throws keep their old shape.

@@ -9,11 +9,13 @@
  *   refuses a second install while the first is installed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/install-ceiling-release.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes each installer's account; no assertion changed.
  *   2026-12-21 — Initial (security review portion 29, F-5b86eef8f8).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage, ExtensionRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { writeExtensionRecord, uninstallExtension } from '../../src/services/extension/lifecycle.js';
@@ -51,6 +53,7 @@ const cortexCaller = (owner: string) => ({ ownerName: owner, gaii: owner, identi
 describe('an uninstall frees the place its install reserved', () => {
     it('an owner at the last place uninstalls an extension and installs another at once', async () => {
         const owner = `alice${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const config = { ...base, maxExtensionsPerOwner: 1, extensionMaxInstalled: 1000 };
         const first = await install(config, `${owner}-one`, owner);
         expect(first.ok, JSON.stringify(first)).toBe(true);
@@ -65,6 +68,7 @@ describe('an uninstall frees the place its install reserved', () => {
 
     it('a cortex at the node\'s last place is uninstalled and another installs at once', async () => {
         const owner = `bob${Date.now().toString(36)}`;
+        await standingAccount(storage, owner);
         const installed = (await storage.listCortexExtensions({ lean: true })).length;
         const config = { ...base, cortexMaxInstalled: installed + 1 };
         const libs = { 'v.js': 'window.V = 1;' };

@@ -11,11 +11,13 @@
  *   is made between the load and the promotion, which is the same order without the timing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-draft-promotion-keeps-newer.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 24, F-7d50e9f90f). Red on the code before
  *     the change: the slot was empty after the promotion.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AppDraftRecord } from '../../src/storage/interface.js';
 import { publishAppDraft } from '../../src/services/app/lifecycle.js';
@@ -44,6 +46,7 @@ function draft(word: string, updatedAt: string): AppDraftRecord {
 async function storageWith(first: AppDraftRecord): Promise<SqliteStorage> {
   const storage = new SqliteStorage(':memory:');
   stores.push(storage);
+  await standingAccount(storage, OWNER);
   expect(await storage.saveAppDraft(first)).toBe(true);
   return storage;
 }

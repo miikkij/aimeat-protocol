@@ -8,11 +8,14 @@
  * @structure RequestedManifest · PublishAppInput · PublishAppRefusal
  * @usage import type { PublishAppInput } from './publish.js';
  * @version-history
+ *   2026-12-25 — PublishAppInput.accounts: the owner's account as a caller read it before its own wait
+ *     (security review portion 60, the account hold).
  *   v1.2.0 — 2026-11-26 — PublishAppInput.source `rollback`.
  *   v1.1.0 — 2026-10-27 — PublishAppInput.publishingApp, the app whose grant publishes (secaudit2026oct26).
  *   v1.0.0 — 2026-10-25 — Moved unchanged from services/app-publish.ts.
  */
 import type { AppManifest, AppProtection } from '../../storage/interface.js';
+import type { AccountsNow } from '../account/late-write.js';
 import type { DeclaredProvenance } from '../ai/provenance.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 
@@ -89,6 +92,8 @@ export interface PublishAppInput {
   specToken?: string;
   /** `skipped-by-owner` when the owner decided to publish without the spec. Recorded, not silent. */
   specAck?: string;
+  /** The owner's account, read by a caller that waited before this call (an upload's body, a package's earlier components). Absent: read when publishApp starts. */
+  accounts?: AccountsNow;
   /** A NEW app counts against the per-owner quota. Always on; the parameter exists for tests. */
   enforceQuota?: boolean;
 }

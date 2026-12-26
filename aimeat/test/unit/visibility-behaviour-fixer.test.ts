@@ -14,11 +14,13 @@
  *   lines in the prompt); the use test was green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/visibility-behaviour-fixer.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The storage double answers that the owner's account is there; no assertion changed.
  *   v1.0.0 — 2026-12-13 — Initial (finding F-e2c470d66f).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import { BEHAVIOUR_SETTINGS_KEY, behaviourAppKey, emptyBehaviourDay } from '../../src/models/behaviour-schemas.js';
 import { dayOf } from '../../src/models/signal-schemas.js';
 
@@ -43,6 +45,7 @@ function fakeStorage(dead: Record<string, number>, rage: Record<string, number> 
   const day = { ...emptyBehaviourDay(), views: 30, dead, rage };
   put(behaviourAppKey(APP), { type: 'aimeat.behaviour.app', app: APP, days: { [dayOf(new Date().toISOString())]: day }, updatedAt: '' });
   return {
+    ...standingAccountReads,
     getApp: async (_o: string, f: string) => (f === APP ? { mimeType: 'text/html', data: Buffer.from(HTML), manifest: {} } : null),
     getAppDraft: async () => null,
     getMemory: async (_o: string, key: string) => mem.get(key) ?? null,

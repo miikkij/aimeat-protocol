@@ -5,6 +5,7 @@
  *   for the capabilities its approval showed; an aliased or computed call and the raw `__*` host
  *   functions get nothing. PKG-4: the package approval and the grant read an app's scopes the same way.
  * @version-history
+ *   v1.3.1 — 2026-12-25 — The fake stores answer that the accounts are there; no assertion changed.
  *   v1.3.0 — 2026-12-04 — The fake stores carry the AIMEAT group tables (groupTables): a grant is written
  *     through a one-member group. The assertions are unchanged.
  *   v1.2.0 — 2026-11-28 — The granted nodes are peers, because a grant is bound to its node's key, and a
@@ -13,6 +14,7 @@
  *   v1.0.0 — 2026-10-05 — Initial.
  */
 import { describe, it, expect } from 'vitest';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, PackageComponent } from '../../src/storage/interface.js';
 import { executeExtensionAction } from '../../src/services/extension/runtime.js';
@@ -142,6 +144,7 @@ describe('PKG-2: a sale onto a grant another seller or the author made keeps its
         const mem = new Map<string, any>();
         return {
             ...groupTables(),
+            ...standingAccountReads,
             listVersions: async () => ({ versions: [{ author: 'alice' }] }),
             getMemory: async (ns: string, key: string) => mem.get(`${ns}/${key}`) ?? null,
             setMemory: async (rec: any) => { mem.set(`${rec.ownerGaii}/${rec.key}`, rec); },
@@ -201,6 +204,7 @@ describe('PKG-7: concurrent grants and redeems do not overwrite each other', () 
         const id = (o: string, k: string) => `${o}/${k}`;
         return {
             ...groupTables(),
+            ...standingAccountReads,
             listVersions: async () => { await tick(); return { versions: [{ author: 'alice' }] }; },
             getMemory: async (o: string, k: string) => { await tick(); return mem.get(id(o, k)) ?? null; },
             setMemory: async (rec: any) => { await tick(); mem.set(id(rec.ownerGaii, rec.key), rec); },
@@ -250,6 +254,7 @@ describe('PKG-8: a grant adds no peer on a node that is not a repository, and ne
         const mem = new Map<string, any>();
         return {
             ...groupTables(),
+            ...standingAccountReads,
             listVersions: async () => ({ versions: [{ author: 'alice' }] }),
             getMemory: async (ns: string, key: string) => mem.get(`${ns}/${key}`) ?? null,
             setMemory: async (rec: any) => { mem.set(`${rec.ownerGaii}/${rec.key}`, rec); },

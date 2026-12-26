@@ -11,6 +11,7 @@
  *   as before, VAT rows included.
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-seller-outside-vat-register.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-12-23 — Initial (wish-laskun-pdf-ei-alv-rivej-myyj-lle-joka-ei-ole-alv-rekisteriss).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -32,6 +33,7 @@ import { createCreditNote, send } from '../../src/services/finance/invoice-servi
 import { draftQuote, patchQuote, quoteOfferView } from '../../src/services/quotes/quote-requests.js';
 import { invoiceDraftFromQuote, markQuoteAccepted, markQuoteSent } from '../../src/services/quotes/quote-service.js';
 import { resetVatSeedCache } from '../../src/services/finance/vat-codes.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { readPdfBounded, DEFAULT_PDF_READ_LIMITS } from '../../src/services/file-text/pdf-bounded.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +46,7 @@ const line = (vatCodeId: string) => ({ description: 'Pihatyö', quantityMilli: 2
 let storage: Storage;
 const deps = () => ({ config: {} as AimeatConfig, storage });
 
-beforeEach(() => { resetVatSeedCache(); storage = new SqliteStorage(':memory:') as unknown as Storage; });
+beforeEach(async () => { resetVatSeedCache(); storage = new SqliteStorage(':memory:') as unknown as Storage; await standingAccount(storage, OWNER); });
 afterEach(() => { (storage as unknown as SqliteStorage).close(); });
 
 const company = (vatStatus?: string, more: Record<string, unknown> = {}) => createCompany(storage, OWNER, {

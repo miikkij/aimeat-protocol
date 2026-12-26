@@ -26,6 +26,9 @@
  * @version-history
  *   2026-12-25 — A version, a status and a group change of a package the caller has no relation to answer
  *     as on a missing one (package-read.ts knowsPackage; consumer accounts phase 1, row 7).
+ *   2026-12-25 — A package version is stored only while its author's account stands, 410 ACCOUNT_GONE
+ *     (services/account/late-write.ts); `accounts` on the caller is that account as it was read before a
+ *     wait (security review portion 60).
  *   2026-12-21 — Create and a new version hold the count and size ceilings before the content checks: a
  *     real write over one is refused before any component is linted or probed, and a dry run lists the
  *     ceiling without them (F-08c2ce89b0). updatePackageGroup writes every version of the group, a page
@@ -81,6 +84,7 @@ import type {
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import { checkAudienceWrite, writerAuthOf } from '../../audience-write.js';
 import { emitChange } from '../../event-bus.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from '../../account/late-write.js';
 import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
 import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
 import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
@@ -174,6 +178,8 @@ export interface PackageCreateDeps {
  */
 export interface PackageCreateCaller {
     owner: string;
+    /** The owner's account, read by a caller that did other work first (a pull from another node). Absent: read when the write starts. */
+    accounts?: AccountsNow;
 }
 
 export interface PackageCreateInput {
@@ -314,12 +320,13 @@ export async function checkAuthorQuota(
 }
 
 /** The one place a package row is written, so the storage layer's uniqueness error reads the same. */
-async function persist(storage: Storage, record: PackageRecord, name: string): Promise<PackageWriteResult> {
+async function persist(storage: Storage, accounts: AccountsNow, record: PackageRecord, name: string): Promise<PackageWriteResult> {
     try {
-        const created = await storage.createPackage(record);
+        const created = await accounts.write(() => storage.createPackage(record));
         emitChange('packages');
         return { ok: true, package: created };
     } catch (e) {
+        if (e instanceof AccountGoneError) return { ok: false, status: e.status, code: e.code, message: e.message };
         const err = e as { message?: string; code?: string };
         if (err.message === 'PACKAGE_EXISTS' || err.code === 'SQLITE_CONSTRAINT_UNIQUE' || err.code === 'P2002') {
             return {
@@ -344,6 +351,7 @@ export async function createPackageGroup(
 ): Promise<PackageWriteResult> {
     const { storage, config } = deps;
     const { owner } = caller;
+    const accounts = caller.accounts ?? await accountsNow(storage, owner);
 
     if (!input.name || typeof input.name !== 'string') {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'name is required and must be a string' };
@@ -416,7 +424,7 @@ export async function createPackageGroup(
     };
 
     if (input.dryRun) return { ok: true, dryRun: true, problems, package: record };
-    return persist(storage, record, input.name);
+    return persist(storage, accounts, record, input.name);
 }
 
 /**
@@ -433,6 +441,7 @@ export async function addPackageVersion(
 ): Promise<PackageWriteResult> {
     const { storage, config } = deps;
     const { groupId } = input;
+    const accounts = caller.accounts ?? await accountsNow(storage, caller.owner);
 
     const latest = await storage.getLatestPublished(groupId);
     const anyVersion = latest ?? (await storage.listVersions(groupId, 1, 0)).versions[0];
@@ -495,7 +504,7 @@ export async function addPackageVersion(
     };
 
     if (input.dryRun) return { ok: true, dryRun: true, problems, package: record };
-    return persist(storage, record, anyVersion.name);
+    return persist(storage, accounts, record, anyVersion.name);
 }
 
 /**

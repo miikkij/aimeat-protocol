@@ -13,11 +13,13 @@
  *   - F-01db3e7c22: two migrations of one install run one after the other.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-install-order.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes the accounts; no assertion changed.
  *   2026-12-17 — Initial (security review portion 28).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage, PackageRecord, PackageInstanceRecord } from '../../src/storage/interface.js';
 import type { Scheduler } from '../../src/services/scheduler.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
@@ -33,6 +35,7 @@ let config: AimeatConfig;
 
 beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' });
+  for (const name of ['alice', 'bob', 'carol', 'dave', 'erin']) await standingAccount(storage, name);
   config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test' } as AimeatConfig;
 });
 afterAll(async () => { await (storage as unknown as { close?: () => void | Promise<void> }).close?.(); });

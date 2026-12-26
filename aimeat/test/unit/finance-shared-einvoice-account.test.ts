@@ -10,6 +10,7 @@
  *   The services on a SQLite storage in memory with the mock operator. The two registers are stand-ins.
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-shared-einvoice-account.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The setup makes the owner's account; no assertion changed.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +35,7 @@ import { verifyCompany } from '../../src/services/company-verification/checks.js
 import { deliverInvoice, deliveryOptions, draftInvoice, sendInvoice } from '../../src/services/finance/invoice-requests.js';
 import { refreshDeliveryStatus } from '../../src/services/finance/finvoice-operator.js';
 import { resetVatSeedCache } from '../../src/services/finance/vat-codes.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { encrypt } from '../../src/services/encryption.js';
 
 const NODE = 'unit-shared-einvoice-001';
@@ -48,11 +50,12 @@ let deps: { config: AimeatConfig; storage: Storage };
 
 beforeAll(async () => { storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as typeof storage; }, 60_000);
 afterAll(async () => { await storage.close(); });
-beforeEach(() => {
+beforeEach(async () => {
   resetVatSeedCache();
   register.ytj.clear();
   register.vies.clear();
   owner = `alice${randomUUID().slice(0, 8)}@${NODE}`;
+  await standingAccount(storage, owner);
   config.finvoiceOperator = 'mock';
   config.finvoiceSharedAccountConfirmedOnly = true;
   deps = { config, storage };

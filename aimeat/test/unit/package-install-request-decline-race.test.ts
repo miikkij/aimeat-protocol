@@ -7,10 +7,12 @@
  *   approval settles once and the second decision is told DECISION_IN_PROGRESS.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-install-request-decline-race.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes the accounts; no assertion changed.
  *   2026-12-21 — Initial (change-prover run on secaudit portion 28).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createPackageGroup } from '../../src/services/packages/compose/package-create.js';
@@ -21,6 +23,7 @@ let config: AimeatConfig;
 
 beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' });
+  for (const name of ['alice', 'bob']) await standingAccount(storage, name);
   config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test' } as AimeatConfig;
 });
 afterAll(async () => { await (storage as unknown as { close?: () => void | Promise<void> }).close?.(); });

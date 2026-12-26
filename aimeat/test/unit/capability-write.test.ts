@@ -17,6 +17,7 @@
  *   green E2E run: the E2E suite drives the HTTP door, and three of the four drifted on the other.
  * @usage pnpm exec vitest run test/unit/capability-write.test.ts
  * @version-history
+ *   2026-12-25 — The setup makes alice's account; no assertion changed.
  *   2026-12-24 — A capability the caller may not read answers 404 to a change, a delete and a vouch
  *     (F-d22a50e729); a failed input is redacted as a successful one is (F-b158fa16bf).
  *   v1.0.0 — 2026-08-11 — Written with the extraction into services/capability-record.ts.
@@ -28,6 +29,7 @@ import {
     createCapability, updateCapability, deleteCapability, vouchCapability, unvouchCapability, recordCapabilityInvocation,
 } from '../../src/services/capabilities/record.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { CapabilityRecord } from '../../src/storage/interface.js';
 
@@ -48,7 +50,7 @@ const owner = { gaii: OWNER, isOperator: false };
 const operator = { gaii: OWNER, isOperator: true };
 
 let storage: SqliteStorage;
-beforeEach(() => { storage = new SqliteStorage(':memory:'); });
+beforeEach(async () => { storage = new SqliteStorage(':memory:'); await standingAccount(storage, OWNER); });
 
 /** A capability that already exists, owned by OWNER, for the update and delete paths. */
 async function seed(overrides: Partial<CapabilityRecord> = {}): Promise<CapabilityRecord> {

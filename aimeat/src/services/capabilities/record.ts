@@ -35,6 +35,9 @@
  *   const out = await createCapability({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-25 — A capability is stored only while the account of its owner stands, 410 ACCOUNT_GONE; a call
+ *     whose caller's account was erased while it ran leaves no line in the call log, and its answer stays
+ *     (services/account/late-write.ts; security review portion 60).
  *   v1.9.0 — 2026-12-24 — The owner's agents holding capability:write change and delete every capability of
  *     the account. A change, a delete, a vouch and an unvouch on a capability the caller may not read answer
  *     404 as a missing id does (F-d22a50e729). A failed input is logged through the owner's redaction rules
@@ -88,6 +91,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { AccountGoneError, accountsNow, type AccountsNow } from '../account/late-write.js';
 import { normalizeCapabilityCost } from '../toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
 import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from './reach.js';
@@ -355,6 +359,7 @@ export async function createCapability(
     input: CapabilityCreateInput,
 ): Promise<CapabilityResult<CapabilityRecord>> {
     const { storage, config } = deps;
+    const accounts = await accountsNow(storage, caller.gaii);
 
     // The visibility word first: a word the node does not know was stored as given, and the read
     // and the list then read it two ways (services/capabilities/reach.ts; secaudit2026oct22). Absent
@@ -453,7 +458,7 @@ export async function createCapability(
     );
 
     try {
-        return { ok: true, value: await storage.createCapability(record) };
+        return { ok: true, value: await accounts.write(() => storage.createCapability(record)) };
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (message.includes('UNIQUE') || message.includes('duplicate')) {
@@ -750,6 +755,9 @@ export async function countCapabilityCall(
  * are what a failure is read from. The log is read through the operator's route only
  * (routes/admin/capabilities.ts) and goes with the caller's account.
  *
+ * `accounts` is the caller's account, read before the call ran. When it is gone, the line is not written:
+ * the next holder of the name would have it.
+ *
  * Never throws: the call already happened and its answer is owed to the caller either way.
  */
 export async function recordCapabilityInvocation(
@@ -758,6 +766,7 @@ export async function recordCapabilityInvocation(
     callerGhii: string,
     input: Record<string, unknown>,
     outcome: { ok: true; durationMs: number } | { ok: false; message: string },
+    accounts?: AccountsNow,
 ): Promise<void> {
     const { storage } = deps;
 
@@ -770,7 +779,7 @@ export async function recordCapabilityInvocation(
     }
 
     try {
-        await storage.addCapabilityLog({
+        const line = () => storage.addCapabilityLog({
             id: randomUUID(),
             capabilityId: cap.id,
             callerGhii,
@@ -780,7 +789,9 @@ export async function recordCapabilityInvocation(
             error: outcome.ok ? null : outcome.message,
             timestamp: new Date().toISOString(),
         });
+        await (accounts ? accounts.write(line) : line());
     } catch (err) {
+        if (err instanceof AccountGoneError) return;
         logger.warn('capability call log not written', { capabilityId: cap.id, error: String(err) });
     }
 }

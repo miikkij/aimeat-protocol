@@ -7,6 +7,7 @@
  *   an in-memory storage double: the function needs no server.
  * @usage pnpm exec vitest run test/unit/cortex-lifecycle.test.ts
  * @version-history
+ *   2026-12-25 — The install double answers that the installer's account is there; no assertion changed.
  *   2026-12-25 — The activation double answers the account and the agent, which an activation now reads
  *     when it starts. No assertion changed.
  *   2026-12-21 — The install double answers getMemory and createMemoryIfAbsent, which the ceiling's name
@@ -35,6 +36,7 @@ import {
     installCortex, activateCortex, deactivateCortex, deleteCortex, libsWithoutContent,
 } from '../../src/services/cortex/lifecycle.js';
 import { deleteComponent } from '../../src/services/component/registrar.js';
+import { standingAccountReads } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, CortexExtensionRecord } from '../../src/storage/interface.js';
 
@@ -61,6 +63,7 @@ const MANIFEST = [
 function fakeStorage() {
     const writes: string[] = [];
     const storage = {
+        ...standingAccountReads,
         listCortexExtensions: async () => [],
         getCortexExtension: async () => null,
         createCortexExtension: async (r: CortexExtensionRecord) => { writes.push(`record:${r.name}`); return r; },
