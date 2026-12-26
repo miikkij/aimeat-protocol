@@ -238,9 +238,13 @@ async function refusedAfterPaid(
 
 /** Whether the app has a guest purchase with this id. */
 export async function hasGuestPurchase(storage: Storage, id: unknown, appId: string): Promise<boolean> {
-  if (typeof id !== 'string' || !isGuestMembershipId(id)) return false;
-  const p = parse((await storage.getMemory(NS_PURCHASE, keyOf(id)))?.value);
-  return !!p && equalAppId(appId, p.appId);
+  return typeof id === 'string' && await guestPurchaseOf(storage, id, appId) !== null;
+}
+
+/** The guest purchase with this id, of `appId` when the caller names one, or null. */
+async function guestPurchaseOf(storage: Storage, id: string, appId?: string): Promise<GuestPurchase | null> {
+  const p = isGuestMembershipId(id) ? parse((await storage.getMemory(NS_PURCHASE, keyOf(id)))?.value) : null;
+  return p && (!appId || equalAppId(appId, p.appId)) ? p : null;
 }
 
 /**
@@ -251,10 +255,8 @@ export async function hasGuestPurchase(storage: Storage, id: unknown, appId: str
 export async function completeGuestPurchase(
   storage: Storage, config: AimeatConfig, id: string, instrument: unknown, opts: { handler?: string; sellerGhii?: string; appId?: string } = {},
 ): Promise<{ status: 'delivered'; already: boolean }> {
-  if (!isGuestMembershipId(id)) throw new CommerceError('NOT_FOUND', 404, 'No such purchase.');
-  const p = parse((await storage.getMemory(NS_PURCHASE, keyOf(id)))?.value);
+  const p = await guestPurchaseOf(storage, id, opts.appId);
   if (!p) throw new CommerceError('NOT_FOUND', 404, 'No such purchase.');
-  if (opts.appId && !equalAppId(opts.appId, p.appId)) throw new CommerceError('NOT_FOUND', 404, 'No such purchase.');
   if (p.status === 'delivered') return { status: 'delivered', already: true };
   if (p.status === 'failed') throw new CommerceError('FULFILLMENT_FAILED', 409, p.failure ?? 'This purchase could not be delivered.');
   const handlerId = opts.handler === TEST_MONEY_HANDLER_ID ? TEST_MONEY_HANDLER_ID : STRIPE_CHECKOUT_HANDLER_ID;

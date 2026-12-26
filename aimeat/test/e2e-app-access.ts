@@ -186,11 +186,11 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
             ] } }) });
         assert(tools.status === 201, `tools ${tools.status}: ${JSON.stringify(tools.body.error)}`);
         const face = await json(`${at}/agent-face`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ markdown: `# ${TITLE}\n\nWhat an AI reads about it.` }) });
-        assert(face.status === 200 || face.status === 201, `agent face ${face.status}: ${JSON.stringify(face.body.error)}`);
+        assert(face.status === 200, `agent face ${face.status}: ${JSON.stringify(face.body.error)}`);
         const conf = await json('/v1/memory', { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ key: `apps.${file}.config`, visibility: 'public', value: { spec: 'aimeat.app-config/1', values: { heading: TITLE } } }) });
         assert(conf.status === 201, `config ${conf.status}: ${JSON.stringify(conf.body.error)}`);
         const shot = await json(`${at}/screenshot`, { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ screenshot: PNG, screenshot_mime_type: 'image/png' }) });
-        assert(shot.status === 200 || shot.status === 201, `screenshot ${shot.status}: ${JSON.stringify(shot.body.error)}`);
+        assert(shot.status === 200, `screenshot ${shot.status}: ${JSON.stringify(shot.body.error)}`);
         const dev = await json(`${at}/dev-grants/${erin.name}`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ level: 'drafter' }) });
         assert(dev.status === 200, `dev grant ${dev.status}: ${JSON.stringify(dev.body.error)}`);
 
