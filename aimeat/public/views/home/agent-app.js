@@ -25,6 +25,8 @@
  * @structure default AgentAppView({ navigate })
  * @usage routed at /v1/home?agent=<name>&new-app=1[&say=<sentence>] by spa.html
  * @version-history
+ *   v1.0.3 — 2026-12-26 — A sentence in the address alone fills the box; the model writes the options after
+ *     a press (security review portion 81).
  *   v1.0.2 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.0.1 — 2026-11-28 — Both prompts copy under PromptCard's default words, common.copyForAi ("Copy the
  *     prompt for your AI"); they read home.agentApp.copy.
@@ -53,6 +55,7 @@ import { PageSection } from '/components/PageSection.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { readHomeAgents } from '/js/services/agent-draft.js';
 import { draftAppOptions, plainOption, buildRequest, readFullBuildPrompt } from '/js/services/agent-ties.js';
+import { takePressed } from '/js/services/pressed-sentence.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const p = (key, fallback) => tr('home.agentApp.' + key, fallback);
@@ -61,8 +64,9 @@ export default function AgentAppView({ navigate }) {
   const session = useSession();
   const query = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
   const name = query.get('agent') || '';
-  // `say` present, even empty, means "show me options now"; absent means "ask me first".
-  const asked = query.has('say');
+  // `say`, even empty, from a press on the agent's page means "show me options now". The options use
+  // the person's AI allowance, so an address alone only fills the box.
+  const [asked] = useState(() => takePressed(query.get('say')));
 
   const [worker, setWorker] = useState(undefined);
   const [loadError, setLoadError] = useState('');

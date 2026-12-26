@@ -5,7 +5,7 @@
  * @description Waiting for a connect round at a provider to finish, for every page that starts one
  *   (Email, Access). Two signals, and no timer that asks the server again:
  *   - the done page (connection-done.html) announces on the same-origin BroadcastChannel
- *     'aimeat-connect', which the node's Cross-Origin-Opener-Policy does not cut;
+ *     'aimeat-connect', which needs no handle between the two windows (js/connect-window.js clears it);
  *   - the node announces every change to the owner's connections on the `connections` live domain
  *     (src/services/connections/live.ts), which the page hears as the `aimeat-live-update` event; the
  *     list is then read once and compared with the list before the round (connectionChanged). This
@@ -15,9 +15,10 @@
  * @structure connectionChanged(before, now) · needsSignIn(conn) · snapshot(list) · waitForConnection(before, listFn, opts)
  * @usage
  *   const before = snapshot(connections);
- *   window.open(url, 'aimeat-connect');
+ *   openConnectWindow(url);
  *   const ok = await waitForConnection(before, () => email.mailConnections(providers));
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Comments only: the window is opened by js/connect-window.js.
  *   v1.0.0 — 2026-11-27 — Initial: one wait for the Email and Access pages, which each polled the list every
  *     1.2 s and noticed only a new row, never a renewed sign-in.
  */

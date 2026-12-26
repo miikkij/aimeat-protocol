@@ -18,6 +18,8 @@
  *   </script>
  *
  * @version-history
+ *   1.0.3 — 2026-12-26 — import(), load() and create({ data }) draw a graph's node cards from plain markup
+ *     only, because a graph may come from another person (security review portion 82).
  *   1.0.2 — 2026-12-19 — Colours fall back to the Atelier theme tokens (--color-base-*, --color-primary);
  *     borders no longer read --border, which the theme defines as a width.
  */
@@ -71,6 +73,71 @@
     var d = document.createElement('div');
     d.textContent = String(text == null ? '' : text);
     return d.innerHTML;
+  }
+
+  /* ── An imported graph ─────────────────────────────────────────────────────────────────────
+   * The engine writes the `html` a graph holds for each node with innerHTML, and a graph may come
+   * from another person (a shared record, live co-editing). So import() rebuilds that markup from
+   * the elements and attributes listed here before the engine reads it. What addNode() writes, and
+   * the text, form fields, links and pictures of a raw engine export, come through unchanged; an
+   * element that is not listed leaves its text. */
+  var TAGS = /^(a|abbr|b|br|button|caption|code|div|em|h[1-6]|hr|i|img|input|kbd|label|li|mark|ol|option|p|pre|s|select|small|span|strong|sub|sup|table|tbody|td|textarea|tfoot|th|thead|tr|u|ul)$/;
+  var VOID_TAGS = /^(br|hr|img|input)$/;
+  var SILENT_TAGS = /^(iframe|noembed|noframes|noscript|script|style|template|title|xmp)$/;
+  /** `df-*` names the node data a form field shows; the engine fills it. */
+  var ATTRS = /^(df-[^"'<=]+|aria-[a-z]+|align|alt|checked|class|cols|colspan|contenteditable|dir|disabled|height|lang|max|maxlength|min|multiple|placeholder|readonly|role|rows|rowspan|selected|size|step|target|title|type|value|width)$/;
+  /** A style that loads an address, or takes the card out of its place, is left out. */
+  var STYLE_OUT = /url|image-set|position|expression|behavior|binding|[\\@]|\/\*/i;
+
+  /** Whether a link or a picture may have this address: a web address, one of this page, or picture data. */
+  function safeAddress(value, picture) {
+    var address = value.replace(/[\u0000-\u0020]+/g, '');   // a browser ignores these when it reads the scheme
+    var scheme = (/^([a-z][a-z0-9+.-]*):/i.exec(address) || ['', ''])[1].toLowerCase();
+    if (!scheme || scheme === 'http' || scheme === 'https') return true;
+    return picture ? scheme === 'blob' || /^data:image\//i.test(address) : scheme === 'mailto' || scheme === 'tel';
+  }
+
+  function keepsAttr(tag, name, value) {
+    if (name === 'href') return tag === 'a' && safeAddress(value, false);
+    if (name === 'src') return tag === 'img' && safeAddress(value, true);
+    if (name === 'style') return !STYLE_OUT.test(value);
+    return ATTRS.test(name);
+  }
+
+  /** The children of a parsed element as markup, with only what the lists above name. */
+  function plainMarkup(parent) {
+    var out = '';
+    for (var i = 0; i < parent.childNodes.length; i++) {
+      var child = parent.childNodes[i];
+      if (child.nodeType === 3) out += esc(child.nodeValue);
+      if (child.nodeType !== 1 || child.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+      var tag = child.localName;
+      if (SILENT_TAGS.test(tag)) continue;
+      if (!TAGS.test(tag)) { out += plainMarkup(child); continue; }
+      out += '<' + tag;
+      for (var j = 0; j < child.attributes.length; j++) {
+        var a = child.attributes[j];
+        if (keepsAttr(tag, a.name, a.value)) out += ' ' + a.name + '="' + esc(a.value).replace(/"/g, '&quot;') + '"';
+      }
+      out += VOID_TAGS.test(tag) ? '>' : '>' + plainMarkup(child) + '</' + tag + '>';
+    }
+    return out;
+  }
+
+  /** A copy of the graph whose nodes hold only plain markup. A document of DOMParser runs and loads nothing. */
+  function plainGraph(graph) {
+    var copy = JSON.parse(JSON.stringify(graph));
+    var modules = (copy && copy.drawflow) || {};
+    Object.keys(modules).forEach(function (name) {
+      var nodes = (modules[name] && modules[name].data) || {};
+      Object.keys(nodes).forEach(function (id) {
+        var node = nodes[id];
+        // With another typenode, `html` is the name of a card the app registered, not markup.
+        if (!node || node.typenode !== false) return;
+        node.html = plainMarkup(new global.DOMParser().parseFromString(String(node.html == null ? '' : node.html), 'text/html').body);
+      });
+    });
+    return copy;
   }
 
   /**
@@ -182,11 +249,10 @@
         return { format: 'drawflow@0', graph: editor.export() };
       },
 
-      /** Import a graph previously produced by export() (raw engine exports also accepted). */
+      /** Import a graph previously produced by export() (raw engine exports also accepted). It may be another person's. */
       import: function (data) {
         if (!data) return;
-        var graph = data.graph || data;
-        editor.import(graph);
+        editor.import(plainGraph(data.graph || data));
         emitChange();
       },
 

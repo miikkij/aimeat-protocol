@@ -9,6 +9,10 @@
  * @structure loadToastUI (internal), DocumentView, DocumentEditor
  * @usage import { DocumentView, DocumentEditor } from '/views/profile/organisms/document.js';
  * @version-history
+ *   2026-12-26 — A document's images are found in one pass, and an image or a file link is asked for with
+ *     the session only when the browser resolves it to a file route of this node; any other link opens
+ *     as an ordinary link (js/services/node-file-address.js). A file link's tab shows the file; it
+ *     stayed empty (security review portions 81 and 82).
  *   2026-12-05 — A handed-over document's facts name who handed it over and when (its `handover`
  *     field; NextGen 2026-12, feature 18).
  *   2026-11-27 — The image upload button drops its camera emoji; its words stand alone. Open in its
@@ -86,6 +90,7 @@ import { List, Row, Name, Doors } from '/components/List.js';
 import { dt } from '/js/format.js';
 import * as orgService from '/js/services/organisms.js';
 import { handoverDay } from '/js/services/handover.js';
+import { FILE_ROUTES, nodeAddress, nodeImages, showImages } from '/js/services/node-file-address.js';
 import { swallowed } from '/js/swallowed.js';
 
 // Lazy-load the vendored Toast UI Editor (MIT, /lib/toastui/) only when a document is edited —
@@ -131,14 +136,14 @@ export function DocumentView({ page, busy, onEdit, onPublish, onWikiLink, onPopO
     const raw = shown.markdown || '';
     setRendered(raw);   // show text/structure at once; images swap in a moment later
     (async () => {
-      const urls = [...new Set([...raw.matchAll(/!\[[^\]]*\]\((\/v1\/(?:storage|memory\/files|pub)\/[^\s)]+)\)/g)].map(m => m[1]))];
-      if (!urls.length) return;
-      let out = raw;
-      for (const su of urls) {
-        try { const bu = await orgService.fetchStorageObjectUrl(su); created.push(bu); out = out.split(su).join(bu); }
+      const files = nodeImages(raw, FILE_ROUTES);
+      if (!files.length) return;
+      const drawn = new Map();
+      for (const { written, file } of files) {
+        try { const bu = await orgService.fetchStorageObjectUrl(file); created.push(bu); drawn.set(written, bu); }
         catch (err) { swallowed('document: shown', err); }
       }
-      if (!cancelled) setRendered(out);
+      if (!cancelled) setRendered(showImages(raw, FILE_ROUTES, drawn));
     })();
     return () => { cancelled = true; created.forEach(u => { try { URL.revokeObjectURL(u); } catch (err) { swallowed('document: shown', err); } }); };
   }, [shown.markdown]);
@@ -151,9 +156,11 @@ export function DocumentView({ page, busy, onEdit, onPublish, onWikiLink, onPopO
     const a = e.target?.closest?.('a');
     if (!a) return;
     const href = a.getAttribute('href') || '';
-    if (!/\/v1\/(?:storage|memory\/files|pub)\//.test(href) || href.startsWith('blob:')) return;
+    if (!nodeAddress(href, FILE_ROUTES)) return;   // another site or another route: an ordinary link
     e.preventDefault();
-    const tab = window.open('', '_blank', 'noopener');
+    // With `noopener` the browser gives no handle, and the tab would stay empty: the way back is cut by hand.
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
     // The inert fetch: a file another member stored as HTML, SVG or XML opens as text on this origin.
     orgService.fetchStorageTabUrl(href).then(bu => {
       if (tab) tab.location.href = bu; else window.open(bu, '_blank', 'noopener');

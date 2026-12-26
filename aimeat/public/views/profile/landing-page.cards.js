@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — "Continue" opens an app with no handle on this page (security review portion 82).
  *   2026-12-22 — AI spending names the row of the apps past a day's 200 names "Other apps".
  *   2026-12-23 — "Rules for your AI" (learned-rules) in Information, after Contexts.
  *   2026-12-23 — "Past conversations" (past-chats) in Activity, after the chat sessions.
@@ -165,7 +166,7 @@ export function ContinueCard() {
   const openItem = (it) => {
     if (it.type === 'workspace' && it.data?.orgId) gotoWorkspace(it.data.orgId, it.data.wsId);
     else if (it.type === 'organism' && it.data?.orgId) gotoOrganism(it.data.orgId);
-    else if (it.type === 'app' && it.data?.filename) window.open(`/v1/apps/${encodeURIComponent(it.data.owner)}/${encodeURIComponent(it.data.filename)}?mode=inline`, '_blank');
+    else if (it.type === 'app' && it.data?.filename) window.open(`/v1/apps/${encodeURIComponent(it.data.owner)}/${encodeURIComponent(it.data.filename)}?mode=inline`, '_blank', 'noopener');
   };
   return html`
     <${Card} tone="panel" title=${t('profile.landing.continueTitle') || 'Continue'}>

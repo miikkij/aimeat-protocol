@@ -15,6 +15,8 @@
  * @structure GoalsPart({ navigate })
  * @usage html`<${GoalsPart} navigate=${navigate} />`   // views/home/agents-band.js
  * @version-history
+ *   v1.0.2 — 2026-12-26 — The new goal's page plans the sentence at once only after this press
+ *     (js/services/pressed-sentence.js; security review portion 81).
  *   v1.0.1 — 2026-10-25 — The live-update handler reads the domains with .has: they are a Set, and
  *     .includes threw, so the goals never refreshed on their own.
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
@@ -31,6 +33,7 @@ import { TextField } from '/components/TextField.js';
 import { Loud } from '/components/Action.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { listGoals, waitingGoals } from '/js/services/goals.js';
+import { navigateWith } from '/js/services/pressed-sentence.js';
 import { StepCard, NobodyCard, ProposalCard } from './goal-steps.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -74,7 +77,7 @@ export function GoalsPart({ navigate }) {
 
   const give = () => {
     const sentence = say.trim();
-    navigate?.('/v1/home?new-goal=1' + (sentence ? '&say=' + encodeURIComponent(sentence) : ''));
+    navigateWith(navigate, '/v1/home?new-goal=1' + (sentence ? '&say=' + encodeURIComponent(sentence) : ''), sentence);
   };
   const label = g('label', 'Goals');
 

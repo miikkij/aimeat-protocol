@@ -26,6 +26,8 @@
  * @usage Registered in views/profile.js TABS as { id: 'storage', key: 'profile.tabs.storage' }; menu
  *   entry in landing-page.cards.js (the Account group, after Data Wallet).
  * @version-history
+ *   v1.7.0 — 2026-12-26 — A move back to this server names the files that stayed because they are larger
+ *     than it takes (security review, decision U3-14).
  *   v1.6.0 — 2026-11-27 — The connect form is a closed row until the loud action, the start's button
  *     or its own row opens it (open of itself, it repeated the loud action); the strip's stores word
  *     agrees with its number (tn); the section and fold headings no longer repeat "storage".
@@ -141,7 +143,7 @@ export default function StorageTab({ showToast }) {
    */
   const moveAll = async (body, at) => {
     stopRef.current = false;
-    let sum = { running: true, at, moved: 0, remaining: null, failed: [], failedCount: 0, refusal: null };
+    let sum = { running: true, at, moved: 0, remaining: null, failed: [], failedCount: 0, tooLarge: null, refusal: null };
     setMoving(sum);
     try {
       for (let round = 0; round < MOVE_ROUNDS_MAX; round++) {
@@ -152,6 +154,8 @@ export default function StorageTab({ showToast }) {
           remaining: r.remaining,
           failed: [...sum.failed, ...r.failed].slice(0, FAILURES_SHOWN),
           failedCount: sum.failedCount + r.failed.length,
+          // Every answer names all of them, so the last one is the list and nothing is added up.
+          tooLarge: r.too_large ? { count: r.too_large.count, files: r.too_large.files.slice(0, FAILURES_SHOWN) } : null,
         };
         setMoving(sum);
         // A batch that moved and skipped nothing failed on every file it tried; the next would repeat it.

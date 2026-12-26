@@ -15,6 +15,8 @@
  * @structure StepCard({ item, onDone }) · NobodyCard({ item, navigate }) · goalPrompt(goal)
  * @usage html`<${StepCard} item=${{ goal_id, goal, work }} onDone=${reload} />`
  * @version-history
+ *   v1.0.2 — 2026-12-26 — "Create agent" marks its sentence as pressed (js/services/pressed-sentence.js;
+ *     security review portion 81).
  *   v1.0.1 — 2026-11-28 — The step prompts copy under PromptCard's default words, common.copyForAi ("Copy
  *     the prompt for your AI"); they read home.goal.copyPrompt.
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
@@ -33,6 +35,7 @@ import { ErrorNote } from '/components/ErrorNote.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { Markdown } from '/components/Markdown.js';
 import { answerStep } from '/js/services/goals.js';
+import { navigateWith } from '/js/services/pressed-sentence.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const g = (key, fallback) => tr('home.goal.' + key, fallback);
@@ -160,7 +163,7 @@ export function NobodyCard({ item, navigate }) {
         : g('nobodyAny', 'No agent took it. Choose how it gets done:')}<//>
       <${PromptCard} label=${g('nobodyOwnAi', 'Prompt for your own AI')} prompt=${prompt} />
       <${Actions}>
-        <${Action} control onClick=${() => navigate?.('/v1/home?new-agent=1&say=' + encodeURIComponent(sentence))}>${g('nobodyMake', 'Create agent')}<//>
+        <${Action} control onClick=${() => navigateWith(navigate, '/v1/home?new-agent=1&say=' + encodeURIComponent(sentence), sentence)}>${g('nobodyMake', 'Create agent')}<//>
       <//>
     <//>`;
 }

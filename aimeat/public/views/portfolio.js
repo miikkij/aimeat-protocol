@@ -5,6 +5,8 @@
  * @description Portfolio view — builder (select content, generate AI prompt,
  *   upload HTML) and public viewer (sandboxed iframe render).
  * @version-history
+ *   v1.7.4 — 2026-12-26 — The page is read again when somebody signs in or out on it, and the owner's session
+ *     reads for it only after the node said to the owner that it may (security review portion 82).
  *   v1.7.3 — 2026-12-02 — /v1/portfolio without a session shows the Settings & Controls sign-in door;
  *     the builder loads nothing without one and stayed at its loading text in every browser.
  *   v1.7.2 — 2026-10-31 — The fetch bridge reads for the page without the owner's session while the node
@@ -61,7 +63,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t, getLocale } from '/js/i18n.js';
 import { listApps } from '/js/services/apps.js';
-import { NODE_URL, tr, stampCspNonce, getSession } from './portfolio/shared.js';
+import { NODE_URL, tr, stampCspNonce, getSession, readerFor } from './portfolio/shared.js';
 import { onAuthChange } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { PortfolioBuilder } from './portfolio/builder.js';
@@ -78,6 +80,7 @@ function PortfolioViewer({ username, navigate }) {
   // Apps the owner promoted (their PUBLIC app-catalog.promoted doc), joined to app metadata.
   const [promotedApps, setPromotedApps] = useState([]);
   const frameRef = useRef(null);
+  const person = useSession()?.ghii || '';
 
   // ── Portfolio bridge ──
   // The sandboxed portfolio (opaque origin) cannot see the visitor's session.
@@ -115,9 +118,7 @@ function PortfolioViewer({ username, navigate }) {
         reply(false, null);
         return;
       }
-      // The owner's own page reads with the owner's session only when the node says it may: a page a
-      // writer without memory:read wrote waits for the owner first (audit H-9), and reads signed out.
-      const s = data.viewer_reads_memory === false ? null : getSession();
+      const s = readerFor(data, getSession());
       try {
         const resp = await fetch(`/v1/memory/${encodeURIComponent(d.gaii)}/${encodeURIComponent(d.key)}`,
           s ? { headers: { Authorization: 'Bearer ' + s.jwt } } : undefined);
@@ -143,23 +144,27 @@ function PortfolioViewer({ username, navigate }) {
   useEffect(() => {
     // With the visitor's session when there is one: a page that opens only for signed-in people or
     // one organism's members is read with it (GET /v1/portfolio/data answers 401/403 without).
+    // The answer is for one person: who may open the page, and whether it may read the owner's memory
+    // now. So it is read again when somebody signs in or out on the page.
     const s = getSession();
+    let gone = false;
     fetch(`${NODE_URL}/v1/portfolio/data/${encodeURIComponent(username)}`,
       s ? { headers: { Authorization: 'Bearer ' + s.jwt } } : undefined)
       .then(r => r.json())
       .then(result => {
-        if (result.ok === false) {
-          setErrMsg(result.error?.message || 'Not found');
-        } else {
-          setData(result.data);
-        }
+        if (gone) return;
+        const refused = result.ok === false;
+        setErrMsg(refused ? result.error?.message || 'Not found' : null);
+        setData(refused ? null : result.data);
         setLoading(false);
       })
       .catch(() => {
+        if (gone) return;
         setErrMsg('Network error');
         setLoading(false);
       });
-  }, [username]);
+    return () => { gone = true; };
+  }, [username, person]);
 
   // Load the owner's promoted apps once we know their GHII (data.owner_gaiis[0]). The doc is PUBLIC,
   // read anonymously via /v1/memory/:gaii/:key; app names/icons come from the public /v1/apps list.

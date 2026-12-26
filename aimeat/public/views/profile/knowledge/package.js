@@ -11,6 +11,8 @@
  * @structure renderPackage · entryRow · sourceRows · relationDoors
  * @usage import { renderPackage } from './package.js';
  * @version-history
+ *   v1.19.2 -- 2026-12-26 -- A source is a link when its address is one a page may link to (Markdown.js
+ *     sanitizeHref); any other is shown as text (security review portions 81 and 82).
  *   v1.19.1 -- 2026-11-27 -- A source link and Show in library draw the external Glyph after their words instead of ↗;
  *     an entry's visibility switch draws the small down Chevron instead of ▾.
  *   v1.19.0 -- 2026-11-08 -- The sharing rows explain themselves: each row's name opens its question
@@ -66,6 +68,7 @@ import { Select } from '/components/Select.js';
 import { AudienceBadge } from '/components/AudienceBadge.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { Note } from '/components/Note.js';
+import { sanitizeHref } from '/components/Markdown.js';
 import { Tab } from '/components/Tabs.js';
 import { Action, Actions, Loud, Glyph, Chevron } from '/components/Action.js';
 import { List, Row, Name, Cell, Doors, Panel } from '/components/List.js';
@@ -77,12 +80,15 @@ const VIS_CYCLE = ['private', 'owner', 'public'];
 const libraryUrl = (id) => '/v1/publicknowledgeviewer?id=' + encodeURIComponent(id);
 
 /** An entry's sources: verified (green) or unchecked (coral), the title (a link that opens beside when it has an address), its type. */
-function sourceRows(refs) {
+export function sourceRows(refs) {
   return html`<${List} cols="tag-name" keepCols dense>
-    ${refs.map((r, j) => html`<${Row} key=${j}>
+    ${refs.map((r, j) => {
+      const href = r.url ? sanitizeHref(r.url) : null;
+      return html`<${Row} key=${j}>
       <${Cell} meta><${Tinted} tone=${r.verified ? 'fine' : 'notice'}>${r.verified ? c('verified') : c('unverified')}<//><//>
-      ${r.url ? html`<${Name} href=${r.url} newTab tag=${r.type || null}>${r.title || r.url} <${Glyph} name="external" /><//>` : html`<${Name} tag=${r.type || null}>${r.title || c('untitled')}<//>`}
-    <//>`)}
+      ${href ? html`<${Name} href=${href} newTab tag=${r.type || null}>${r.title || r.url} <${Glyph} name="external" /><//>` : html`<${Name} tag=${r.type || null}>${r.title || r.url || c('untitled')}<//>`}
+    <//>`;
+    })}
   <//>`;
 }
 

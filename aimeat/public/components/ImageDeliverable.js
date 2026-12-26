@@ -22,6 +22,9 @@
  *   import { detectImage, ImageView, DeliverableBody } from '/components/ImageDeliverable.js';
  *   const desc = detectImage(value, 'prompt'); desc && html`<${ImageView} desc=${desc} />`;
  * @version-history
+ *   v1.2.1 -- 2026-12-26 -- A picture is asked for with the session only when the browser resolves its
+ *     address to an owner-only route of this node, on that address; one on another site is drawn as any
+ *     outside picture. findImageUrls trims an address in one pass (security review portions 81 and 82).
  *   v1.0.1 -- 2026-11-27 -- The failed line drops its warning emoji; the words stand alone.
  *   v1.0.0 -- 2026-06-13 -- Initial: shared image deliverable detector + renderer across the four
  *     agent surfaces (task result, memory, offers/inbox, workflow run). Pairs with the new
@@ -40,6 +43,8 @@ import { t } from '/js/i18n.js';
 import { authHeaders } from '/js/services/auth.js';
 import { Markdown } from '/components/Markdown.js';
 import { JsonNode } from '/components/JsonView.js';
+import { trimEndOf } from '/js/services/markdown-links.js';
+import { nodeAddress } from '/js/services/node-file-address.js';
 
 const html = htm.bind(h);
 
@@ -104,7 +109,7 @@ export function findImageUrls(text) {
   const out = [];
   const seen = new Set();
   for (const m of text.matchAll(URL_TOKEN_RE)) {
-    const u = m[0].replace(/[.,;:!?]+$/, ''); // strip trailing sentence punctuation
+    const u = trimEndOf(m[0], '.,;:!?'); // strip trailing sentence punctuation
     const before = text.slice(Math.max(0, m.index - 2), m.index);
     if (before === '](') continue; // already a markdown image/link target
     if (isImageUrl(u) && !seen.has(u)) { seen.add(u); out.push(u); }
@@ -131,14 +136,10 @@ export function collectImages(value, altFallback) {
 }
 
 // Owner-only AIMEAT routes a browser <img> can't read without the session JWT. The public /v1/pub
-// route (and external/data URLs) load directly; these are fetched as an auth'd blob.
-function needsAuth(url) {
-  if (/^data:/i.test(url)) return false;
-  let path = url;
-  try { path = new URL(url, window.location.origin).pathname; } catch { /* keep relative */ }   // eslint-disable-line aimeat/no-silent-catch -- keep relative
-  if (path.includes('/v1/pub/')) return false;            // public, anon-readable
-  return /\/v1\/(memory|storage|deliverables)\b/.test(path);
-}
+// route (and external/data URLs) load directly; these are fetched as an auth'd blob. The answer is the
+// address to ask with the session, or null when the picture needs none.
+const OWNER_ROUTES = ['/v1/memory/', '/v1/storage/', '/v1/deliverables/'];
+const ownerAddress = (url) => (/^data:/i.test(url) ? null : nodeAddress(url, OWNER_ROUTES));
 
 /** One image thumbnail: lazy-loaded, click-to-open in a new tab, size-capped, failure-safe.
  *  Anon-readable sources (`/v1/pub`, external, data:) render directly; owner-only AIMEAT keys are
@@ -146,7 +147,7 @@ function needsAuth(url) {
 export function ImageView({ desc }) {
   const url = desc?.url;
   const alt = desc?.alt || '';
-  const authed = url ? needsAuth(url) : false;
+  const authed = url ? ownerAddress(url) : null;
   const [src, setSrc] = useState(authed ? null : url);
   const [failed, setFailed] = useState(false);
   const objUrlRef = useRef(null);
@@ -157,7 +158,7 @@ export function ImageView({ desc }) {
     let cancelled = false;
     setSrc(null); setFailed(false);
     const headers = /** @type {Record<string,string>} */ ({ ...authHeaders() });
-    fetch(url, { headers })
+    fetch(authed, { headers })
       .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
       .then(blob => {
         if (cancelled) return;

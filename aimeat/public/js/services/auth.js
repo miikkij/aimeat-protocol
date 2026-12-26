@@ -40,6 +40,8 @@
  *   // In a Preact view prefer the hook: import { useSession } from '/js/use-session.js';
  *
  * @version-history
+ *   v2.6.0 — 2026-12-26 — A session of another person first clears what the former person left in this tab
+ *     (leave-browser.js settleTab; security review portion 82).
  *   v2.5.0 — 2026-12-26 — At Log out the person's unsent messages leave this browser (leave-browser.js);
  *     a session that only ended keeps them (Jouni, 2026-12-26).
  *   v2.4.0 — 2026-12-25 — openSignIn(): one handler for a page's own "Sign in".
@@ -59,7 +61,7 @@
 
 /* eslint-disable aimeat/no-direct-auth -- THIS is the module the rule points everything else to;
    it is the one place allowed to touch the auth lib. */
-import { PRIVATE_COPY_PREFIX, leaveBrowser, mayKeep, personOf } from '/js/leave-browser.js';
+import { PRIVATE_COPY_PREFIX, leaveBrowser, mayKeep, personOf, settleTab } from '/js/leave-browser.js';
 
 /**
  * The localStorage prefix for a copy of the signed-in person's own data that a page keeps to draw
@@ -266,6 +268,7 @@ function signatureOf(s) {
 
 /** Re-read the session and notify subscribers, but only when it actually differs. */
 function publish() {
+  settleTab();   // before a view reads this tab's store for the person who is here now
   const s = getSession();
   const sig = signatureOf(s);
   if (sig === lastSignature) return;

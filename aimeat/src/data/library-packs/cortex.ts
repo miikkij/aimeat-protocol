@@ -54,6 +54,8 @@
  *     active option on BottomNav, which never had one. The i18n aiDoc names the morsel currency codes
  *     without quotes, so no server source quotes MORSEL as a code (test/unit/no-morsel-currency).
  *   v1.5.7 - 2026-12-24 - aimeat-i18n 1.4.4: setLocale changes a ?lang= in the address to the pick.
+ *   v1.5.8 - 2026-12-26 - aimeat-flow 1.0.3 draws an imported graph from plain markup only; aimeat-dag
+ *     1.1.8 and aimeat-ui-motion 1.0.4 escape quotes (security review portion 82).
  */
 import type { LibraryPack } from '../library-packs.js';
 
@@ -491,7 +493,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/v1/cortex/aimeat-flow/libs/aimeat-flow.js"></script>',
     ],
     requires: [],
-    version: '1.0.2',
+    version: '1.0.3',
     license: 'MIT',
     apiSurface: 'AIMEAT.flow',
     aiDoc: [
@@ -500,7 +502,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       "  presets: 'process' (default, 1-in/1-out nodes) | 'mindmap' (bubbles) | 'orgchart'",
       'flow.addNode({ label, x, y, inputs?, outputs?, data? }) → nodeId',
       'flow.connect(fromId, toId, output? (default \'output_1\'), input? (default \'input_1\')) · flow.addChild(parentId, label) → nodeId (mindmap helper) · flow.clear() · flow.destroy()',
-      'flow.export() → { format, graph } · flow.import(envelope)',
+      'flow.export() → { format, graph } · flow.import(envelope): another person\'s graph is safe to draw. Labels, links, pictures, form fields and plain styles stay; scripts, frames and handlers in a card are left out.',
       'flow.save(\'flow:my-graph\', opts?) → what AIMEAT.data.set answers (private, tagged flow, unless opts says otherwise) / flow.load(\'flow:my-graph\') → the envelope or null; both use AIMEAT.data (flow:* keys) and reject without aimeat-data.js.',
       'onChange(envelope) option fires debounced after any edit — wire autosave only if asked.',
       'create(host, { preset?, onChange?, toolbar? (default true: zoom buttons), data? (an envelope to start from) }) throws when /lib/drawflow@0.min.js is not loaded or the host is not found. AIMEAT.flow.PRESETS lists the preset names.',
@@ -510,6 +512,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'broadcast export() envelopes over the realtime pack and import() on receive (last-writer-wins).',
     ].join('\n'),
     changelog: [
+      { version: '1.0.3', date: '2026-12-26', summary: 'Security fix: import(), load() and create({ data }) draw the cards of a graph from plain markup only, because a graph may come from another person. Labels, links, pictures, form fields, classes and plain styles stay as they were; scripts, frames, event handlers and script addresses are left out. A graph made with addNode() draws exactly as before. An app that names version 1.0.2 in the library address keeps the old code: remove the version from the address, or change it to 1.0.3. No API change.' },
       { version: '1.0.2', date: '2026-12-19', summary: 'The editor takes the page theme colours. Each colour still reads the old variable first (--card, --text, --bg, --accent), then the theme token (--color-base-200, --color-base-content, --color-base-100, --color-primary), then the old fixed value. Borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the editor now follows the look and dark mode; on a page with the old variables nothing changes. No API change.' },
       { version: '1.0.0', date: '2026-07-16', summary: 'Initial release. Engine: vendored Drawflow 0.0.60 (an internal detail behind AIMEAT.flow — apps that stick to the wrapper API survive an engine swap). Graph envelopes carry a format tag for future migration.' },
       { version: '1.0.1', date: '2026-07-16', summary: 'Fix: the engine mount now fills the host element — previously the editor container was 0-high and node drag/rename pointer events never landed. No API change; existing apps pick the fix up automatically (the wrapper is served live).' },
@@ -531,7 +534,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-dag/libs/aimeat-dag.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-dag/libs/aimeat-dag.js"></script>'],
     requires: [],
-    version: '1.1.7',
+    version: '1.1.8',
     license: 'MIT',
     apiSurface: 'AIMEAT.dag',
     aiDoc: [
@@ -552,10 +555,11 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'READ/INSPECT-oriented (select → inspector panel). Freeform user-drawn diagrams → aimeat-flow instead.',
       'dag.viewport exposes the underlying aimeat-viewport camera; prefer fit()/zoomTo() over it.',
       'The handle also has el, select(id | null), getPositions() → { id: { x, y } }, relayout() (drops dragged positions and fits) and destroy(); fit (default true) fits the graph on first render; onSelect receives { type: \'node\', node } | { type: \'edge\', edge } | null.',
-      'node.html and the string renderNode(node) returns are inserted as HTML: escape other people\'s text in them.',
+      'node.html and the string renderNode(node) returns are inserted as HTML: escape other people\'s text in them. Do not pass a node record another person can write as it is: copy id, label, sub, badges and state from it, never html.',
       'AIMEAT.dag.layout(nodes, edges, { direction?, gapMain? (90), gapCross? (26), sizes?, nodeWidth? (170), nodeHeight? (62) }) → { positions: { id: { x, y } }, ranks: { id: rank } } is the same layered layout without a canvas. This file also defines AIMEAT.viewport.',
     ].join('\n'),
     changelog: [
+      { version: '1.1.8', date: '2026-12-26', summary: 'Fix: a badge tone with a quote in it stays inside its class attribute. No API change.' },
       { version: '1.1.7', date: '2026-12-19', summary: 'Node cards, edges and badges take the page theme colours. Each colour still reads the old variable first (--card, --text, --bg, --accent), then the theme token (--color-base-200, --color-base-content, --color-base-100, --color-primary), then the old fixed value. Edges and card borders read --color-base-300 and never --border, which the Atelier theme defines as a width. On an Atelier page the graph now follows the look and dark mode; on a page with the old variables nothing changes. No API change.' },
       { version: '1.1.6', date: '2026-11-25', summary: 'Picks up aimeat-viewport 1.2.0: a real mouse click on a button inside a node card (renderNode) reaches the button instead of the canvas. No change to the dag API.' },
       { version: '1.1.5', date: '2026-11-21', summary: 'Picks up aimeat-viewport 1.1.0: the camera\'s onTap(ev, target) names the element under the pointer. No change to the dag API.' },
@@ -578,7 +582,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-motion/libs/aimeat-ui-motion.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-motion/libs/aimeat-ui-motion.js"></script>'],
     requires: [],
-    version: '1.0.3',
+    version: '1.0.4',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.motion',
     aiDoc: [
@@ -599,6 +603,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
       '  the rest of that entrance and the content stays visible.',
     ].join('\n'),
     changelog: [
+      { version: '1.0.4', date: '2026-12-26', summary: 'Fix: a trend direction with a quote in it stays inside its class attribute. No API change.' },
       { version: '1.0.3', date: '2026-12-19', summary: 'Stat tiles, sparklines, skeletons and the highlight take the page theme colours. Each colour still reads the old variable first (--card, --text, --bg-dim, --accent), then the theme token (--color-base-200, --color-base-content, --color-base-100, --color-primary), then the old fixed value. The tile border reads --color-base-300 and never --border, which the Atelier theme defines as a width. On a page with the old variables nothing changes. No API change.' },
       { version: '1.0.0', date: '2026-07-16', summary: 'Initial release: countUp, statTiles (+sparkline, trend badge), skeleton/unskeleton, staggerIn, viewTransition (View Transitions API + fallback), pulse/glow/confettiTick/highlightRow.' },
       { version: '1.0.2', date: '2026-09-13', summary: 'staggerIn then highlightRow or pulse on the same element left it at opacity 0 for good. The entrance now hides only inside its keyframes, and staggerIn and highlightRow take their classes off when their animations end.' },

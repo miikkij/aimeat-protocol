@@ -11,6 +11,7 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller (security review portion 63, CB1).
  *   2026-12-26 — GET /v1/cortex answers `owner`, `full_name` and `stored_name` on each row, as the detail does.
  *   2026-12-25 — GET /:name/libs/:libFile answers every failed read with one sentence, so the address does
@@ -91,6 +92,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope, requireAnyScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { cortexCallerOf } from './cortex/caller.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import {
@@ -130,7 +132,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     ({ caller: requestCaller(req, config.nodeId, storage), ...(req.auth?.app ? { app: req.auth.app } : {}) });
 
   // ── GET /v1/cortex — list installed cortex extensions ──
-  router.get('/v1/cortex', requireAuth(), requireScope('catalogue:read'), async (req, res) => {
+  router.get('/v1/cortex', requireAuth(), requireScope('catalogue:read'), singleQuery(config.nodeId, 'status', 'namespace', 'visibility'), async (req, res) => {
     const status = req.query.status as string | undefined;
     const namespace = req.query.namespace as string | undefined;
     const visibility = req.query.visibility as string | undefined;

@@ -21,6 +21,7 @@
  *     focused SPA can run it with the owner's session (a lock screen can't hold the JWT).
  *
  * @version-history
+ *   v1.4.1 — 2026-12-26 — The offline page changed, so its cache has a new name (security review portion 82).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  *   v1.1.0 — 2026-07-18 — Render notification action buttons + route action clicks to the SPA.
  *   v1.2.0 — 2026-08-16 — Classic-worker compatible again: every register('/sw.js') call runs this
@@ -53,13 +54,14 @@ self.AIMEAT_SWALLOWED = () => swallowedRing.slice();
 
 // The one thing cached on this node: the page shown when a NAVIGATION fails offline.
 // Everything else stays live — see the file comment.
-const OFFLINE_CACHE = 'aimeat-offline-v1';
+const OFFLINE_CACHE = 'aimeat-offline-v2';
 const OFFLINE_URL = '/offline.html';
 // The page and its script — the node CSP refuses inline script, so the page cannot be one file.
 const OFFLINE_ASSETS = [OFFLINE_URL, '/offline.js'];
 
 // The intake queue's writer half. The contract (db/store/item shape) is documented once, in
-// /js/intake.js; this copy exists because a classic worker cannot import an ES module.
+// /js/intake.js; this copy exists because a classic worker cannot import an ES module. A worker has no
+// localStorage, so it cannot name the writer (`by`): the first page that knows the person does.
 function intakeAdd(item) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('aimeat-intake', 1);

@@ -22,6 +22,8 @@
  *   stateWords(worker)
  * @usage html`<${AgentsBand} data=${homeAgents} navigate=${ctx.navigate} />`
  * @version-history
+ *   2026-12-26 — The new agent's page writes the draft at once only after this press
+ *     (js/services/pressed-sentence.js; security review portion 81).
  *   2026-12-12 — An agent's row opens it on the Agents page (/v1/home?agents=1&a=<name>), the one page
  *     for agents; the agent's own long page stays one press further, from its panel.
  *   2026-12-10 — The row "From your own AI" lists the agents the person connected from their own AI
@@ -55,6 +57,7 @@ import { NamedRow } from '/components/NamedRow.js';
 import { LineList } from '/components/LineList.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { apiPost } from '/js/api.js';
+import { navigateWith } from '/js/services/pressed-sentence.js';
 import { AgentAvatar, avatarOf } from '/components/AgentAvatar.js';
 import { TextField } from '/components/TextField.js';
 import { Action, Loud } from '/components/Action.js';
@@ -186,7 +189,7 @@ export function AgentsBand({ data, navigate }) {
   const newAgentPath = (extra) => '/v1/home?new-agent=1' + (extra || '');
   const make = () => {
     const sentence = say.trim();
-    navigate?.(newAgentPath(sentence ? '&say=' + encodeURIComponent(sentence) : ''));
+    navigateWith(navigate, newAgentPath(sentence ? '&say=' + encodeURIComponent(sentence) : ''), sentence);
   };
 
   const title = tr('home.agents.title', 'Your agents');

@@ -28,10 +28,12 @@
  *   page's own nonce, or none of them would run. Handlers written into attributes (onclick="…") still
  *   do not run in a preview here, which the old page (script-src 'unsafe-inline') allowed.
  * @structure openViewer({ title, html, target }) · closeViewer() · isViewerOpen() · previewTarget(owner, filename) ·
- *   answerPreview(data, target, deps) (pure)
+ *   answerPreview(data, target, deps) (pure) · withSupport(code, shim, nonce) (pure)
  * @usage import { openViewer, previewTarget } from '/views/appcat/viewer.js';
  *        openViewer({ title: name + ' — ' + x('wc.previewTitle'), html, target: previewTarget(owner, file) });
  * @version-history
+ *   v1.3.1 — 2026-12-26 — The nonce and the shim are put in with one pass over the code: the time grew with
+ *     the square of its length when it had many open tags (security review portion 81).
  *   v1.3.0 — 2026-12-22 — The consent window is asked as unpublished code, as the silent grant is: it gave
  *     previewed code a token of the published app, with no screen for the app's owner (review portion 30).
  *   v1.2.0 — 2026-10-05 — Secaudit 2026-10, WEB-1 and WEB-2: each preview frame gets a secret in its
@@ -117,15 +119,42 @@ function pageNonce() {
   return (el && (el.nonce || el.getAttribute('nonce'))) || '';
 }
 
-/** The code with the shim in front of its own markup, every script carrying the page's nonce. */
-function withSupport(code, shim, nonce) {
+/** `add` after the name of every <script tag that has no nonce of its own, in one pass over the text. */
+function stampScripts(text, add) {
+  let out = '';
+  let from = 0;
+  let open = [];   // where the names of the script tags end that no '>' has closed yet
+  const stamp = () => {
+    for (const at of open) { out += text.slice(from, at) + add; from = at; }
+    open = [];
+  };
+  for (const m of text.matchAll(/<script\b|\bnonce=|>/gi)) {
+    if (m[0] === '>') stamp();
+    else if (m[0][0] === '<') open.push(m.index + m[0].length);
+    else open = [];   // a nonce before the '>' belongs to every tag still open
+  }
+  stamp();
+  return out + text.slice(from);
+}
+
+/** Where the first tag of this name ends, 0 when there is none. @param {string} text @param {RegExp} start */
+function tagEnd(text, start) {
+  const at = text.search(start);
+  return at < 0 ? 0 : text.indexOf('>', at) + 1;
+}
+
+/**
+ * The code with the shim in front of its own markup, every script carrying the page's nonce. The code can
+ * come from another account (a copied app), so the time it takes grows with its length only.
+ * Exported for the tests.
+ */
+export function withSupport(code, shim, nonce) {
   let text = String(code || '');
   const n = nonce ? ' nonce="' + nonce.replace(/"/g, '') + '"' : '';
-  if (n) text = text.replace(/<script\b(?![^>]*\bnonce=)/gi, '<script' + n);
+  if (n) text = stampScripts(text, n);
   if (!shim) return text;
   const tag = '<script data-aimeat-frame-support' + n + '>' + shim + '</' + 'script>';
-  const at = /<head\b[^>]*>/i.exec(text) || /<html\b[^>]*>/i.exec(text) || /^\s*<!doctype[^>]*>/i.exec(text);
-  const cut = at ? at.index + at[0].length : 0;
+  const cut = tagEnd(text, /<head\b/i) || tagEnd(text, /<html\b/i) || tagEnd(text, /^\s*<!doctype/i);
   return text.slice(0, cut) + tag + text.slice(cut);
 }
 

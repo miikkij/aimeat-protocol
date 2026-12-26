@@ -5,6 +5,8 @@
  * @description Profile tab for memory entries and file management — CRUD, search,
  *   visibility cycling, tag editing, sharing rules, and file upload with drag-and-drop.
  * @version-history
+ *   v3.8.7 -- 2026-12-26 -- The collection is kept under the person's own key and leaves at Log out
+ *     (memory-tab/cart-store.js; security review portion 82).
  *   v3.8.6 -- 2026-12-23 -- An answer that arrives late is dropped: a search's (moved to
  *     memory-tab/content-search.js) when another agent or another search was chosen meanwhile, the key
  *     list's (loadFull) when a later read was started. The rows of one agent's memory were put on the
@@ -143,6 +145,7 @@ import { useConfirm } from '/components/Modal.js';
 import { Note } from '/components/Note.js';
 import { Space } from '/components/Layout.js';
 import { shortTok } from './memory-tab/helpers.js';
+import { cartKey, loadCart, saveCart } from './memory-tab/cart-store.js';
 import { fetchFileBytes, uploadFilesPresigned, userFiles, CONTENT_TEXT_PREFIX } from './memory-tab/file-helpers.js';
 
 /** The files the mount reads, and how many more a press of "show more" adds. */
@@ -192,11 +195,8 @@ export default function MemoryTab({ session, showToast, onStats }) {
   const [orgNames, setOrgNames] = useState({});         // organism uuid → display name
   // Collection "cart": gather memory entries + files across sub-tabs, then export (URL list / ZIP /
   // send to a workspace's Sources). Persisted in localStorage per owner so it survives reloads.
-  const cartStoreKey = `aimeat.mem.cart.${session?.owner || 'anon'}`;
-  const [cart, setCart] = useState(() => {
-    // eslint-disable-next-line aimeat/no-silent-catch -- a browser API refusing here IS the answer
-    try { const raw = localStorage.getItem(`aimeat.mem.cart.${session?.owner || 'anon'}`); const a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a : []; } catch { return []; }
-  });
+  const [cartStoreKey] = useState(cartKey);
+  const [cart, setCart] = useState(() => loadCart(session?.owner));
   const [cartOrgs, setCartOrgs] = useState([]);         // organisms the user can send a collection into
   const [collapsedGroups, setCollapsedGroups] = useState(() => {
     try { return new Set(JSON.parse(sessionStorage.getItem('aimeat.mem.groups.collapsed') || '[]')); } catch { return new Set(); }
@@ -269,7 +269,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
   // ── Collection cart ───────────────────────────────────────────────────────
   // Persist on every change so the cart survives reloads (and cross-tab within the same owner).
   useEffect(() => {
-    try { localStorage.setItem(cartStoreKey, JSON.stringify(cart)); } catch { /* quota/private mode — cart is best-effort */ }   // eslint-disable-line aimeat/no-silent-catch -- quota/private mode — cart is best-effort
+    saveCart(cartStoreKey, cart);
   }, [cart, cartStoreKey]);
 
   const cartIdOf = (it) => `${it.kind}:${it.ownerGaii || ''}:${it.key}`;

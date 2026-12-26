@@ -18,6 +18,8 @@
  * @structure default GoalNewView({ navigate })
  * @usage routed at /v1/home?new-goal=1 by spa.html (optional say=<sentence>)
  * @version-history
+ *   v2.0.4 — 2026-12-26 — A sentence in the address alone fills the box; the model plans it after a press
+ *     (security review portion 81).
  *   v2.0.3 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v2.0.2 — 2026-12-11 — Signed out, the page asks for a sign-in instead of showing the form.
  *   v2.0.1 — 2026-11-28 — The own-AI prompt copies under PromptCard's default words, common.copyForAi
@@ -50,6 +52,7 @@ import { PromptCard } from '/components/PromptCard.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { createGoal } from '/js/services/goals.js';
 import { goalPlanContext, draftGoal, planToGoal, ownAiGoalRequest } from '/js/services/goal-draft.js';
+import { takePressed } from '/js/services/pressed-sentence.js';
 import { PlanView, MissingAgents } from './goal-plan.js';
 import { ManualGoalForm } from './goal-new-form.js';
 
@@ -63,7 +66,9 @@ export default function GoalNewView({ navigate }) {
   const [statement, setStatement] = useState(said);
   // ask: the sentence · drafting: the model plans · plan: the proposal · nomodel: no model answered ·
   // started: the goal runs and the plan lacked agents
-  const [phase, setPhase] = useState(said ? 'drafting' : 'ask');
+  // Planning uses the person's AI allowance, so an address with a sentence only fills the box.
+  const [pressed] = useState(() => !!said && takePressed(said));
+  const [phase, setPhase] = useState(pressed ? 'drafting' : 'ask');
   const [ctx, setCtx] = useState(null);
   const [plan, setPlan] = useState(null);
   const [started, setStarted] = useState(null);
@@ -93,8 +98,8 @@ export default function GoalNewView({ navigate }) {
     }
   }, [ctx]);
 
-  // Arriving with a sentence from the home: plan it once the agents are known.
-  useEffect(() => { if (said && ctx && phase === 'drafting' && !plan) makePlan(said); }, [said, ctx]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Arriving from a press on the home: plan the sentence once the agents are known.
+  useEffect(() => { if (pressed && ctx && phase === 'drafting' && !plan) makePlan(said); }, [said, ctx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async () => {
     setBusy(true); setErr('');

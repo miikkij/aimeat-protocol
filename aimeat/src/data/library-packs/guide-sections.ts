@@ -11,6 +11,7 @@
  * @structure GUIDE_SECTIONS: pack id → [{ at, title, what }]
  * @usage import { GUIDE_SECTIONS } from './guide-sections.js';
  * @version-history
+ *   2026-12-26 — aimeat-commerce: the checkout part starts at openCheckout with its idempotencyKey (security review portion U4).
  *   2026-12-26 — aimeat-atelier: a part for importer, composer and lineItems.
  *   2026-12-24 — aimeat-agents: its guide passed 7 000 characters with an app's answer to an agent's question, so it has four parts.
  *   2026-12-24 — aimeat-data: its guide passed 7 000 characters with model(), so it has two parts and a
@@ -122,7 +123,7 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'TRIGGERS: a save records its principal as def.savedBy', title: 'Triggers and refused runs', what: 'Whose permissions a run answers to, and why a run is refused or stops before a step.' },
   ],
   'aimeat-commerce': [
-    { at: 'CHECKOUT: openCheckout(items, { note?, currency? })', title: 'Checkout sessions', what: 'Open, change, complete and list checkout sessions, buy an offer, and buy and run a priced app tool.' },
+    { at: 'CHECKOUT: openCheckout(items, { note?, currency?, idempotencyKey? })', title: 'Checkout sessions', what: 'Open, change, complete and list checkout sessions, buy an offer, and buy and run a priced app tool.' },
     { at: 'CARD: payByCard(id, { returnUrl? (default this page)', title: 'Card and subscription calls', what: 'Arguments and answers of the card page, subscription and pacing pack calls.' },
     { at: 'PRODUCTS (no sign-in; app defaults to this page\'s app', title: 'Product calls', what: 'Arguments and answers of every call that sells one product to a buyer with no account.' },
     { at: 'A PERSON PAYS BY CARD with payByCard(sessionId', title: 'Card payment in practice', what: 'The card page flow and return, the adult check a card payment records, and subscription renewal.' },

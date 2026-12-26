@@ -11,6 +11,8 @@
  * @structure PublicKnowledgeViewer · DetailView · entryToMarkdown · buildFullMarkdown (the library:
  *   views/public-knowledge-library.js)
  * @version-history
+ *   v2.6.1 -- 2026-12-26 -- A source is a link when its address is one a page may link to (http, https,
+ *     mailto, or a path of this node: Markdown.js sanitizeHref); any other is shown as text (security review portions 81 and 82).
  *   v2.6.0 -- 2026-11-02 -- The library is views/public-knowledge-library.js, the one catalogue of
  *     knowledge and data by the reader's reach; the reading room reads with the reader's session when
  *     signed in, so a package shared with them opens (WP11).
@@ -35,6 +37,7 @@ import { t } from '/js/i18n.js';
 import { date as fmtDate } from '/js/format.js';
 import { CopyButton } from '/components/CopyButton.js';
 import { AiLabel } from '/components/ai-label.js';
+import { sanitizeHref } from '/components/Markdown.js';
 import { getSession, getJwt } from '/js/services/auth.js';
 import { apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
@@ -59,6 +62,12 @@ const getPackageManifest = (id) => fetchPublic(`/v1/knowledge/${encodeURICompone
 const getPackageReputation = (id) => fetchPublic(`/v1/knowledge/${encodeURIComponent(id)}/reputation`);
 const getPackageLinks = (id) => fetchPublic(`/v1/knowledge/${encodeURIComponent(id)}/links`);
 const exportPackage = (id) => fetchPublic(`/v1/knowledge/${encodeURIComponent(id)}/export`);
+
+/** A source's name, a link when its address is one a page may link to. The author wrote the address. */
+export function sourceName(r, untitled) {
+  const href = r.url ? sanitizeHref(r.url) : null;
+  return href ? html`<a href=${href} target="_blank" rel="noopener">${r.title || r.url} ↗</a>` : html`<span>${r.title || r.url || untitled}</span>`;
+}
 
 /* ── An entry's content as text, and as Markdown ── */
 const formatKey = (key) => key.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
@@ -250,11 +259,11 @@ function DetailView({ packageId, onBack }) {
             ${isClosed ? null : html`
               <${AiLabel} record=${entryProvenance[entryName]?.record} recordUrl=${entryProvenance[entryName]?.record_url} />
               ${content ? html`<p>${entryToText(content)}</p>` : html`<p class="og-empty">${t('pkv.entryUnavailable')}</p>`}
-              ${erefs.length ? html`<div class="kp-refs">${erefs.map((r, j) => html`<div class="kp-ref" key=${j}><i class=${r.verified ? '' : 'kp-ref--no'}>${r.verified ? c('verified') : c('unverified')}</i>${r.url ? html`<a href=${r.url} target="_blank" rel="noopener">${r.title || r.url} ↗</a>` : html`<span>${r.title || c('untitled')}</span>`}</div>`)}</div>` : null}
+              ${erefs.length ? html`<div class="kp-refs">${erefs.map((r, j) => html`<div class="kp-ref" key=${j}><i class=${r.verified ? '' : 'kp-ref--no'}>${r.verified ? c('verified') : c('unverified')}</i>${sourceName(r, c('untitled'))}</div>`)}</div>` : null}
               ${rels.length ? html`<div class="kp-rels">${rels.map((r, j) => { const tg = target(r.key); return html`<span class="kp-rel" key=${j}><b>${relWord(r.relation)}</b>${tg ? (tg.title || r.key) : r.key}</span>`; })}</div>` : null}`}
           </section>`;
         })}
-        ${manifest.references?.length ? html`<section class="og-sec"><div class="og-sec-h"><h2 class="poster-section-title">${t('pkv.references')}</h2></div><div class="kp-refs">${manifest.references.map((r, j) => html`<div class="kp-ref" key=${j}><i class=${r.verified ? '' : 'kp-ref--no'}>${r.verified ? c('verified') : c('unverified')}</i>${r.url ? html`<a href=${r.url} target="_blank" rel="noopener">${r.title || r.url} ↗</a>` : html`<span>${r.title}</span>`}</div>`)}</div></section>` : null}
+        ${manifest.references?.length ? html`<section class="og-sec"><div class="og-sec-h"><h2 class="poster-section-title">${t('pkv.references')}</h2></div><div class="kp-refs">${manifest.references.map((r, j) => html`<div class="kp-ref" key=${j}><i class=${r.verified ? '' : 'kp-ref--no'}>${r.verified ? c('verified') : c('unverified')}</i>${sourceName(r)}</div>`)}</div></section>` : null}
         ${links.length ? html`<section class="og-sec"><div class="og-sec-h"><h2 class="poster-section-title">${c('pubRelated')}</h2></div><div class="kp-rels">${links.map((l, j) => html`<span class="kp-rel" key=${j}><b>${relWord(l.relation)}</b>${l.target_name || l.target}</span>`)}</div></section>` : null}
       </div>
       <nav class="og-rail">

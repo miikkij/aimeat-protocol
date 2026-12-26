@@ -15,6 +15,8 @@
  *   version recorded here alongside a hash of the pack's bytes. Change the code and the hash moves,
  *   and this fails until the version is bumped with it.
  * @version-history
+ *   v1.2.1 -- 2026-12-26 -- aimeat-flow 1.0.3, aimeat-dag 1.1.8 and aimeat-ui-motion 1.0.4 recorded
+ *     (security review portion 82).
  *   v1.2.0 -- 2026-12-24 -- aimeat-i18n 1.4.4 recorded: setLocale changes a ?lang= in the address.
  *   v1.1.9 -- 2026-12-19 -- Eleven packs recorded at their theme-token versions (canvas 1.0.3 also
  *     has destroy()), and aimeat-surface 1.2.1 with its timeline text fix.
@@ -73,15 +75,15 @@ const dir = fileURLToPath(new URL('../../public/cortex-bundled/', import.meta.ur
 const KNOWN: Record<string, { version: string; sha256: string }> = {
     'aimeat-canvas': { version: '1.0.3', sha256: 'e75d9ef01ff0d8b5' },
     'aimeat-charts': { version: '1.1.4', sha256: '283a6f60eb5cc029' },
-    'aimeat-dag': { version: '1.1.7', sha256: '874e832850d1f4cb' },
-    'aimeat-flow': { version: '1.0.2', sha256: 'bb5a902dcba4650a' },
+    'aimeat-dag': { version: '1.1.8', sha256: 'e5251fe31f60b9c4' },
+    'aimeat-flow': { version: '1.0.3', sha256: '9387079c725dd6b4' },
     'aimeat-i18n': { version: '1.4.4', sha256: '8650f64a0a6abb64' },
     'aimeat-input': { version: '1.2.0', sha256: '05f87a3d51e5b993' },
     'aimeat-surface': { version: '1.2.1', sha256: '7dcb35e65bea81f6' },
     'aimeat-ui-dialogs': { version: '1.0.2', sha256: '755c168a0d8d2ae4' },
     'aimeat-ui-forms': { version: '1.0.1', sha256: 'fe467f245da7d222' },
     'aimeat-ui-layout': { version: '1.0.1', sha256: '039e401890da6139' },
-    'aimeat-ui-motion': { version: '1.0.3', sha256: '5e4867d1ab56cb9d' },
+    'aimeat-ui-motion': { version: '1.0.4', sha256: 'd25c765deda504ec' },
     'aimeat-ui-nav': { version: '1.0.2', sha256: '0aca5c1282255c30' },
     'aimeat-ui-viewers': { version: '1.1.1', sha256: '48745c1e89496245' },
     'aimeat-viewport': { version: '1.2.0', sha256: 'aa11f59c9610091a' },

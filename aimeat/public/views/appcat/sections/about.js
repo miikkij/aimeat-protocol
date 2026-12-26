@@ -15,6 +15,7 @@
  * @structure meta (with doors) · AboutSection({ d }) · OwnText({ about })
  * @usage loaded by the detail view: import('./sections/about.js')
  * @version-history
+ *   v1.5.1 — 2026-12-26 — "Copied from" says "deleted account" when the source's owner deleted theirs.
  *   v1.5.0 — 2026-12-21 — The Accessibility fact, for every reader: how far the app meets WCAG 2.2 AA,
  *     when and by whom it was checked, and the way to the statement, read from the app's public legal
  *     state (GET /v1/apps/{owner}/{filename}/legal; wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
@@ -41,7 +42,7 @@ import { Markdown } from '/components/Markdown.js';
 import { Fields } from '/components/Field.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { dateTime } from '/js/format.js';
-import { x } from '/views/appcat/i18n.js';
+import { x, ownerWord } from '/views/appcat/i18n.js';
 import { translateText } from '/views/appcat/ai-calls.js';
 import { setSessionEdit } from '/views/appcat/detail-state.js';
 import { fmtSize } from '/views/appcat/detail-head.js';
@@ -190,7 +191,7 @@ export default function AboutSection({ d }) {
     // "Added" is when this page opened the app, as the old page counted it (F315).
     { k: x('detail.created'), v: d.work.shotAt ? dateTime(d.work.shotAt) : '—' },
     { k: x('detail.usesCortex'), v: m.usesCortex && m.usesCortex.length ? m.usesCortex.join(', ') : '—' },
-    f && f.owner && f.filename ? { k: x('detail.forkedFrom'), v: f.owner + '/' + f.filename + (f.version ? ' v' + f.version : '') } : null,
+    f && f.owner && f.filename ? { k: x('detail.forkedFrom'), v: ownerWord(f.owner) + '/' + f.filename + (f.version ? ' v' + f.version : '') } : null,
     // Who answers ?format=md: the app's own extension action (aimeat-format-md), or the node's
     // fallback. A builder's fact: the owner and the people building the app read it.
     d.isOwn || d.isBuilder

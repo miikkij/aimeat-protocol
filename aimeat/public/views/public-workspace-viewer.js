@@ -14,6 +14,8 @@
  * @structure PublicWorkspaceViewer (default export)
  * @usage route /v1/publicworkspaceviewer?org=<id>&ws=<ws>[&type=<space>&id=<docId>[&view=page]]
  * @version-history
+ *   v1.7.2 — 2026-12-26 — A page's pictures are found in one pass, and one is asked for only when the
+ *     browser resolves its address to a file of this node (js/services/node-file-address.js; security review portions 81 and 82).
  *   v1.7.1 — 2026-12-20 — The document column is a div: the shell's .page-content is the page's one
  *     main region (WCAG 1.3.1).
  *   v1.7.0 — 2026-11-03 — A share for an organism's members refuses a signed-in outsider with 403
@@ -56,40 +58,39 @@ import { swallowed } from '/js/swallowed.js';
 import { authHeaders, getOwner } from '/js/services/auth.js';
 import { HtmlPageFrame } from '/components/HtmlPageFrame.js';
 import { AiLabel } from '/components/ai-label.js';
+import { PUBLIC_FILES, nodeImages, showImages } from '/js/services/node-file-address.js';
 
 const html = htm.bind(h);
-
-/** The image addresses a page's Markdown embeds from the node (`![…](/v1/pub/…)`). */
-const PUB_IMG_RE = /!\[[^\]]*\]\((\/v1\/pub\/[^\s)]+)\)/g;
 
 /**
  * A shared Markdown page's own pictures. They are scoped to the workspace's members, so a plain
  * <img> gets nothing for a visitor; asked with the page they are in (?share=) and with the share's
  * token or the session, the node serves them to whoever may read the page (share-file-pass.ts), and
- * they are shown from blob: addresses. A picture that does not load keeps its address.
+ * they are shown from blob: addresses. A picture that does not load keeps its address. Exported for its
+ * test (test/unit/page-file-addresses.test.ts).
  */
-function SharedMarkdown({ org, ws, doc, readHeaders, onWikiLink }) {
+export function SharedMarkdown({ org, ws, doc, readHeaders, onWikiLink }) {
   const [text, setText] = useState(doc.markdown || '');
   useEffect(() => {
     let cancelled = false; const made = [];
     const raw = doc.markdown || '';
     setText(raw);
-    const urls = [...new Set([...raw.matchAll(PUB_IMG_RE)].map(m => m[1]))];
-    if (!urls.length) return undefined;
+    const files = nodeImages(raw, PUBLIC_FILES);
+    if (!files.length) return undefined;
     const ref = [org, ws, doc.type, doc.id].map(encodeURIComponent).join('/');
     const headers = readHeaders();
     (async () => {
-      let out = raw;
-      for (const u of urls) {
+      const drawn = new Map();
+      for (const { written, file } of files) {
         try {
-          const res = await fetch(`${u}${u.includes('?') ? '&' : '?'}share=${encodeURIComponent(ref)}`, { headers });
+          const res = await fetch(`${file}${file.includes('?') ? '&' : '?'}share=${encodeURIComponent(ref)}`, { headers });
           if (!res.ok) continue;
           const blobUrl = URL.createObjectURL(await res.blob());
           made.push(blobUrl);
-          out = out.split(u).join(blobUrl);
+          drawn.set(written, blobUrl);
         } catch (err) { swallowed('public-workspace-viewer: image', err); }
       }
-      if (!cancelled) setText(out);
+      if (!cancelled) setText(showImages(raw, PUBLIC_FILES, drawn));
     })();
     return () => { cancelled = true; made.forEach(b => URL.revokeObjectURL(b)); };
   }, [org, ws, doc.type, doc.id, doc.markdown, readHeaders]);

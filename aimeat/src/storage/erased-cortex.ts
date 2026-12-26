@@ -17,13 +17,16 @@
  *   made: its actions, its schema locks, its boards and its prompt, ontology and seed records. They
  *   go with the record, so none of them stays with nothing that knows why it is there. The lib files,
  *   the kept versions and the dependency edges are keyed by the cortex's name, which the next install
- *   of that name takes, so they go too.
+ *   of that name takes, so they go too. A lock on an organism's keys is the organism's before this runs
+ *   (services/workspace/place-held.ts), and a lock another holder has is never deleted here.
  * @structure
  *   - ErasedCortexParts: what one record's activation made, as the cascades delete it
  *   - erasedCortexParts(raw): read from the stored activationArtifacts (a JSON object or its text)
  * @usage
  *   const parts = erasedCortexParts(row.activationArtifacts);
  * @version-history
+ *   v1.1.1 — 2026-12-26 — The description says what happens to a lock on an organism's keys. No change to
+ *     the rule (security review portion 66, U4-18).
  *   v1.1.0 — 2026-12-26 — ownKeys and partsHolders: the prompts and ontologies an operator's activation
  *     stored under the operator go with the installer's account.
  *   v1.0.1 — 2026-09-26 — The description names where the Postgres function lives now, and its other

@@ -17,6 +17,7 @@
  * @usage import { getMyFileStore } from '/js/services/file-store.js';
  *        const r = await getMyFileStore(); r.data.stores
  * @version-history
+ *   v1.3.1 — 2026-12-26 — Comment only: a move answers `too_large` (security review, decision U3-14).
  *   v1.3.0 — 2026-10-31 — testMyStore: test one's own store again, for the browser check after a CORS rule
  *     was added.
  *   v1.2.0 — 2026-10-30 — Named stores (wish-useampi-tiedostos-il-yksi-oletus-ja-tallentaja-voi-valita-s-):
@@ -79,7 +80,8 @@ export const removeMyFileStore = (name) => apiDelete(`/v1/file-store${name ? `?n
 /**
  * Move up to `limit` of the person's files to `to` ('home', 'own:<name>' or 'node:<name>'); `from`
  * ('own:<name>', 'node:<name>', 'database') narrows to the files of one place. Answers
- * `{ to, moved, skipped, failed, remaining }`.
+ * `{ to, moved, skipped, failed, too_large: { count, files }, remaining }`; `too_large` names the files
+ * that stay because the destination takes no file that large, and `remaining` leaves them out.
  */
 export const moveMyFiles = ({ to, from, limit }) => apiPost('/v1/file-store/move', given({ to, from, limit }));
 

@@ -25,6 +25,8 @@
  *   placeWords(place)
  * @usage html`<${AgentApps} name=${name} owner=${owner} worker=${worker} navigate=${navigate} onChanged=${load} />`
  * @version-history
+ *   v1.2.1 — 2026-12-26 — The app offer marks its sentence as pressed (js/services/pressed-sentence.js;
+ *     security review portion 81).
  *   v1.2.0 — 2026-10-14 — The offer opens the ideas dialog on its app tab ("Ideas: what an app could
  *     show"); an app idea chosen there is written into "What do you want to see?" (ideas-dialog.js,
  *     wish-esimerkit-agenteista-ja-sovelluksista-kotiruudulle-mielikuvi).
@@ -55,13 +57,14 @@ import { PageSection } from '/components/PageSection.js';
 import { Spinner } from '/components/Spinner.js';
 import { Space } from '/components/Layout.js';
 import { tieApp, untieApp, setWorkplace, clearWorkplace, readTieChoices } from '/js/services/agent-ties.js';
+import { navigateWith } from '/js/services/pressed-sentence.js';
 import { IdeasDialog } from './ideas-dialog.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 const p = (key, fallback) => tr('home.agentTies.' + key, fallback);
 
 const HOME = '/v1/home';
-// With `say` (even empty) the page shows options at once; without it the page asks the sentence first.
+// With `say` (even empty) and a press (navigateWith) the page shows options at once; without either it asks the sentence first.
 const appPage = (name, say) => `${HOME}?agent=${encodeURIComponent(name)}&new-app=1${say === undefined ? '' : `&say=${encodeURIComponent(say)}`}`;
 
 /** A workplace as the words a person reads: the workspace, and the organism it is in. */
@@ -114,7 +117,7 @@ export function AppOffer({ name, fresh, navigate }) {
   const [ideasOpen, setIdeasOpen] = useState(false);
   const [hidden, setHidden] = useState(() => !fresh && isPutAway(name));
   if (hidden) return null;
-  const go = (e) => { e?.preventDefault?.(); navigate(appPage(name, say.trim())); };
+  const go = (e) => { e?.preventDefault?.(); navigateWith(navigate, appPage(name, say.trim()), say.trim()); };
   // The air under the box keeps its shadow clear of the facts that follow it.
   return html`
     <${Space} above="small" below="part">

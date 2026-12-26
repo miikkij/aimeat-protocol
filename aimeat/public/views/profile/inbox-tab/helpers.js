@@ -7,6 +7,8 @@
  *   pixel defense), tracked-state labels, attachment classification, the interactive-answer summary +
  *   poll tally, and the lazy Toast UI editor loader. Extracted from inbox-tab.js to satisfy max-file-lines.
  * @version-history
+ *   v1.10.1 — 2026-12-26 — prepareBody and quoteSnippet read a message's images in one pass
+ *     (js/services/markdown-links.js), in time in proportion to its size (security review portions 81 and 82).
  *   v1.10.0 — 2026-11-27 — statusTick draws the clock and warning Glyph marks for a queued or failed
  *     message instead of emoji; quoteSnippet writes an image as the word [image]
  *     (inbox.quoteImage) instead of the picture emoji.
@@ -40,6 +42,7 @@ import { swallowed } from '/js/swallowed.js';
 import { parkMessageToNotebook } from '/js/services/notebook.js';
 import { firstLine } from '../notebook-helpers.js';
 import { agentLabel } from '/js/services/agents.js';
+import { replaceLinks } from '/js/services/markdown-links.js';
 import { h } from 'preact';
 import htm from 'htm';
 import { Glyph } from '/components/Action.js';
@@ -259,19 +262,19 @@ export function dayLabel(s) {
  * presigned URLs, and strip external http(s) images (tracking-pixel defense — DECISION #11). */
 export function prepareBody(body, urlMap, expiredIds) {
   let out = String(body || '');
-  out = out.replace(/!\[([^\]]*)\]\(cid:([a-zA-Z0-9_-]+)\)/g, (m, alt, id) => {
+  out = replaceLinks(out, { open: '![', accept: (_alt, address) => /^cid:[a-zA-Z0-9_-]+$/.test(address) }, (alt, address) => {
+    const id = address.slice(4);
     if (expiredIds && expiredIds.has(id)) return `*[${alt ? alt + ' — ' : ''}${t('inbox.attachmentExpired')}]*`;
     const url = urlMap[id];
     return url ? `![${alt}](${url})` : `*[${alt || t('inbox.attachmentPending')}]*`;
   });
-  out = out.replace(/!\[([^\]]*)\]\((https?:[^)]+)\)/g, (m, alt) => (alt ? `\`${alt}\`` : ''));
+  out = replaceLinks(out, { open: '![', accept: (_alt, address) => /^https?:[^]/.test(address) }, alt => (alt ? `\`${alt}\`` : ''));
   return out;
 }
 
 /** One-line plain-text excerpt of a message body for a reply-quote (images/code/markdown marks stripped). */
 export function quoteSnippet(body, max = 140) {
-  const s = String(body || '')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, `[${t('inbox.quoteImage')}]`)
+  const s = replaceLinks(String(body || ''), { open: '![' }, () => `[${t('inbox.quoteImage')}]`)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[*_`>#]+/g, '')
     .replace(/\s+/g, ' ')

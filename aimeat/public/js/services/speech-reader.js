@@ -21,6 +21,8 @@
  * @usage import { speak, stop, subscribeSpeech } from '/js/services/speech-reader.js';
  *   speak('msg-42', textToParagraphs(msg.body));
  * @version-history
+ *   v1.1.2 — 2026-12-26 — textToParagraphs reads the images, links and tags of a text in one pass
+ *     (markdown-links.js), in time in proportion to its size (security review portions 81 and 82).
  *   v1.1.1 — 2026-12-11 — The voice list listener uses onvoiceschanged where speechSynthesis has no
  *     addEventListener (Safari 15), instead of throwing at import.
  *   v1.1.0 — 2026-08-16 — primeSpeech(): one silent utterance inside a user gesture, so automatic
@@ -29,6 +31,8 @@
  *   v1.0.0 — 2026-07-31 — Initial version: extracted the Sanomat read-aloud pacing into a shared SPA
  *     service so the Inbox thread (and any later view) can speak its content.
  */
+
+import { dropTags, replaceLinks } from '/js/services/markdown-links.js';
 
 // ── Chunking constants (tuned in Sanomat; short pieces keep Chrome's onend reliable) ──
 const MAX_LEN = 160;      // hard ceiling for one utterance
@@ -115,9 +119,9 @@ function pickVoice(lang) {
 export function textToParagraphs(markdown) {
   let s = String(markdown || '');
   s = s.replace(/```[\s\S]*?```/g, ' ');            // fenced code
-  s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');      // images (incl. cid: inline attachments)
-  s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');    // links → their text
-  s = s.replace(/<[^>]+>/g, ' ');                   // stray html
+  s = replaceLinks(s, { open: '![' }, () => ' ');   // images (incl. cid: inline attachments)
+  s = replaceLinks(s, { open: '[' }, text => text); // links → their text
+  s = dropTags(s);                                  // stray html
   s = s.replace(/\bhttps?:\/\/\S+/gi, ' ');         // bare URLs
   // Line-prefix patterns match [ \t] and never \s — `\s` also matches the newline BEFORE the line, so
   // `^\s{0,3}[-*+]\s+` would eat the blank line separating a paragraph from the list that follows it.

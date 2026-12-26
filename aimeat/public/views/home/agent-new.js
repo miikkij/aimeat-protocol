@@ -23,6 +23,8 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.17.1 — 2026-12-26 — A sentence in the address alone fills the box; the model writes the draft after
+ *     a press (security review portion 81).
  *   v1.17.0 — 2026-12-20 — A waiting proposal whose permissions no crew runtime counted (`scope_check.checked`
  *     false) says so above the form, and names the tool permissions the proposing AI could not give
  *     (`scope_check.left_out`); approving sends the list the page showed (`seen_scopes`).
@@ -142,6 +144,7 @@ import {
 import { namedIn, recordSpacesOf, RECORDS_FEATURE, BACKFILL_FEATURE, llmChoiceOf, joinsAgentList } from '/js/services/agent-draft-known.js';
 import { decodeEntities } from '/js/utils.js';
 import { readTieChoices, setWorkplace } from '/js/services/agent-ties.js';
+import { takePressed } from '/js/services/pressed-sentence.js';
 import { activateEngagement, attachAgent, getOrganism } from '/js/services/organisms.js';
 import { WorkplaceChoice } from '/views/home/agent-ties-parts.js';
 import { WatchChoice, WatchedFacts } from '/views/home/agent-watch-parts.js';
@@ -235,7 +238,9 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
   }, [ideas, ideaId, said]);
   // ask: the sentence or a ready definition · drafting: the model writes · form: the choices ·
   // ownAi: no model here, the request to copy · gone: the proposal is not waiting any more
-  const [phase, setPhase] = useState(proposalId ? 'loading' : said ? 'drafting' : 'ask');
+  // The draft uses the person's AI allowance, so an address with a sentence only fills the box.
+  const [pressed] = useState(() => !!said && takePressed(said));
+  const [phase, setPhase] = useState(proposalId ? 'loading' : pressed ? 'drafting' : 'ask');
   const [problem, setProblem] = useState('');
   const [when, setWhen] = useState('ask');
   const [days, setDays] = useState('weekdays');
@@ -372,14 +377,14 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     }
   }, [takeDraft]);
 
-  // Arriving with a sentence: write the draft once the machines are known (the tool list is read
-  // from one of the person's connected agents).
+  // Arriving from a press with a sentence: write the draft once the machines are known (the tool list
+  // is read from one of the person's connected agents).
   const [started, setStarted] = useState(false);
   useEffect(() => {
-    if (!said || started || !home || proposalId) return;
+    if (!pressed || started || !home || proposalId) return;
     setStarted(true);
     write(said);
-  }, [said, started, home, proposalId, write]);
+  }, [said, pressed, started, home, proposalId, write]);
 
   const machines = home?.connectors ?? [];
   const chosen = machines.find((c) => c.id === machine) ?? null;

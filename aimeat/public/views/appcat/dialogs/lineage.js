@@ -10,6 +10,7 @@
  * @structure default LineageDialog({ owner, filename }) · Level({ ids, depth, tree })
  * @usage openDialog('lineage', { owner, filename })  — props: owner, filename (the app whose forks show).
  * @version-history
+ *   2026-12-26 — An app whose owner deleted the account shows as "deleted account/filename".
  *   2026-12-16 — A fork the reader may not open arrives as `{ visible: false }` and shows as one line,
  *     "A fork you cannot open", in its place in the tree (security review portion 22, F-8436852617).
  *   2026-12-16 — The lineage is read with the session, as the version list is: the route now answers
@@ -29,7 +30,7 @@ import { Note } from '/components/Note.js';
 import { Stack } from '/components/Layout.js';
 import { List, Row, Name } from '/components/List.js';
 import { date } from '/js/format.js';
-import { x } from '/views/appcat/i18n.js';
+import { x, ownerWord } from '/views/appcat/i18n.js';
 import { Dialog } from '/views/appcat/dialogs/host.js';
 import { Status } from '/views/appcat/dialogs/parts.js';
 import { appUrl } from '/views/appcat/dialogs/app-io.js';
@@ -59,7 +60,7 @@ function Level({ ids, depth, tree }) {
     return html`<${Row} key=${id} below=${below}>
       <${Name} attention=${self} tag=${html`<${Mark} kind="status" tone=${TONE[n.status]}>${word === 'appcat.lineage.status.' + n.status ? n.status : word}<//>`}
         after=${when ? html` <${Note} kind="meta" inline>${when}<//>` : null}>
-        ${depth > 0 ? '↳ ' : ''}${n.owner}/${n.filename}${self ? ' ●' : ''}
+        ${depth > 0 ? '↳ ' : ''}${ownerWord(n.owner)}/${n.filename}${self ? ' ●' : ''}
       <//>
     <//>`;
   });

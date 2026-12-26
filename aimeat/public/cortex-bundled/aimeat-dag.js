@@ -41,6 +41,8 @@
  *     button inside a node card (renderNode) reaches the button.
  *   v1.1.7 — 2026-12-19 — Colours fall back to the Atelier theme tokens; edges and borders read
  *     --color-base-300, never --border (a width in the theme).
+ *   v1.1.8 — 2026-12-26 — A badge tone with a quote in it stays inside its class attribute (security
+ *     review portion 82).
  */
 
 /* The camera lives in aimeat-viewport.js and is copied in verbatim below so this pack keeps
@@ -579,7 +581,7 @@
   function esc(text) {
     var d = document.createElement('div');
     d.textContent = String(text == null ? '' : text);
-    return d.innerHTML;
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');   // innerHTML leaves quotes, and an attribute needs them
   }
 
   /**

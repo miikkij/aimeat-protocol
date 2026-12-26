@@ -41,6 +41,8 @@
  * @usage html`<${PageStart} id="memory" done=${hasEntries} action=${{ onClick: openForm }} />`
  *        In a Settings page: SettingsPage's `start` slot draws it under the head.
  * @version-history
+ *   v1.5.1 — 2026-12-26 — The person's role in "Explain this page to me" is read again when another person
+ *     signs in on the open page (security review portion 82).
  *   v1.5.0 — 2026-12-09 — The window event `aimeat-page-start-open` ({ detail: { id } }) opens the
  *     page's start: Messages folds it out of sight on a phone and opens it from More. Additive.
  *   v1.4.1 — 2026-11-28 — Both prompt copies read PromptCard's default, common.copyForAi ("Copy the
@@ -70,7 +72,7 @@ import { PromptCard } from '/components/PromptCard.js';
 import { explainOf } from '/components/ExplainDialog.js';
 import { buildPagePrompt, EXPLAIN_PROFILE_KEY } from '/js/ask-ai-prompt.js';
 import { getMemory } from '/js/services/memory.js';
-import { hasSession } from '/js/services/auth.js';
+import { getGhii, hasSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 
 const html = htm.bind(h);
@@ -95,16 +97,23 @@ function writeChoice(id, folded) {
 /** What the page tells its start about itself: { title, desc, help } (SettingsPage, the admin frame). */
 export const PageInfo = createContext(null);
 
-/** The person's own profile.explain record ({ role, level }), read once per page load; null without one. */
+/**
+ * The person's own profile.explain record ({ role, level }), read once per page load and person; null
+ * without one. Another person can sign in with no page load, so the read is kept with whose it is.
+ * Exported for the tests.
+ */
 let aboutRead = null;
-function readAbout() {
+export function readAbout() {
   if (!hasSession()) return Promise.resolve(null);
-  if (!aboutRead) {
-    aboutRead = getMemory(EXPLAIN_PROFILE_KEY, { soft: true })
+  const person = getGhii();
+  if (aboutRead?.person !== person) {
+    const read = { person, record: null };
+    aboutRead = read;
+    read.record = getMemory(EXPLAIN_PROFILE_KEY, { soft: true })
       .then((r) => { const v = r?.data?.value; return v && typeof v === 'object' ? v : null; })
-      .catch((err) => { swallowed('page-start: profile.explain', err); aboutRead = null; return null; });
+      .catch((err) => { swallowed('page-start: profile.explain', err); if (aboutRead === read) aboutRead = null; return null; });
   }
-  return aboutRead;
+  return aboutRead.record;
 }
 
 /** A page's own words as plain text for the prompt; a node (a link, a mark) gives nothing. */

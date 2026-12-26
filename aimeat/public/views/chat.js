@@ -16,6 +16,7 @@
  *   - ChatView — the page: status, conversations, one live turn
  * @usage import ChatView from '/views/chat.js'
  * @version-history
+ *   2026-12-26: The intake queue gives the person their own items only (security review portion 82; Jouni, 2026-12-26).
  *   2026-12-24: The note after a delete says that AIMEAT deletes the chat tool's copy when the tool stops.
  *   2026-12-23: A message the node refuses goes back to the box with its files (security review portion 42).
  *   2026-11-28: No "New conversation" button while no conversation can start (the chat is off or has
@@ -117,7 +118,7 @@ import { BUYER_STARTERS, startersFor } from './chat-starters.js';
 import { withoutToolMarkers, conversationAsText, sessionTokenCap, sessionTokensOf, spokenThreads } from './chat-text.js';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
-import { hasSession, getSession } from '/js/services/auth.js';
+import { hasSession, getSession, getGhii } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { apiPut } from '/js/api.js';
 import { Spinner } from '/components/Spinner.js';
@@ -543,15 +544,16 @@ export default function ChatView() {
         if (!hasSession()) return undefined;
         let gone = false;
         const drain = () => (async () => {
-            const items = await readIntake();
-            if (gone || items.length === 0) return;
+            const who = getGhii();
+            const items = await readIntake(who);
+            if (gone || items.length === 0 || getGhii() !== who) return;
             const texts = items.map(intakeText).filter(Boolean);
             if (texts.length) setDraft((d) => [d.trim(), ...texts].filter(Boolean).join('\n\n'));
             const files = items.flatMap((it) => (it.files ?? [])
                 .filter((f) => f && f.blob)
                 .map((f) => new File([f.blob], f.name || 'shared', { type: f.type || 'application/octet-stream' })));
             if (files.length) attach(files);
-            await clearIntake();
+            await clearIntake(items);
         })().catch((err) => console.warn('[chat] the intake queue could not be drained:', err.message));
         drain();
         window.addEventListener('online', drain);

@@ -11,6 +11,8 @@
  * @structure EmailTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'email'.
  * @version-history
+ *   v2.4.2 -- 2026-12-26 -- The provider's window gets no handle on this page (js/connect-window.js;
+ *     security review portion 82).
  *   v2.4.1 -- 2026-11-27 -- contactName says nothing for a contact the person's list does not hold;
  *     it answered the contact's id, a UUID on the sent mail's row.
  *   v2.4.0 -- 2026-11-27 -- connect(p, renew): "Connect again" on a mailbox that needs a new sign-in runs the
@@ -43,6 +45,7 @@ import { updateProfile } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalText } from '/js/refusal-words.js';
 import { waitForConnection, snapshot } from '/js/connection-wait.js';
+import { openConnectWindow } from '/js/connect-window.js';
 import { c, providerWord } from './email/frame.js';
 import { renderCover } from './email/cover.js';
 
@@ -157,7 +160,7 @@ export default function EmailTab({ showToast }) {
       const url = await email.startConnection(p.id);
       if (!url) { showToast?.(c('connectFailed'), true); return; }
       const before = snapshot(connections);
-      const win = window.open(url, 'aimeat-connect', 'width=620,height=760');
+      const win = openConnectWindow(url);
       if (!win) { showToast?.(c('popupBlocked'), true); return; }
       const ok = await waitForConnection(before, () => email.mailConnections(providers));
       if (ok) showToast?.(c(renew ? 'reconnected' : 'connected', { name: providerWord(p) }));

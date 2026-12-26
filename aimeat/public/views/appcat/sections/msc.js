@@ -25,6 +25,7 @@
  * @structure meta · mscOf(map) · MscSection({ d })
  * @usage const mod = await import('./sections/msc.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.0.1 — 2026-12-26 — An application's link opens the site its text names (security review portion 81).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
 import { h } from 'preact';
@@ -37,6 +38,7 @@ import { Space } from '/components/Layout.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { swallowed } from '/js/swallowed.js';
 import { apiGet } from '/js/api.js';
+import { parseUrl } from '/js/parse-url.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { getCatalog, setState, appRef } from '/views/appcat/store.js';
 import { x } from '/views/appcat/i18n.js';
@@ -54,6 +56,20 @@ const NONE = Object.freeze({ shown: [], services: [] });
 const isHttps = (s) => typeof s === 'string' && /^https:\/\/[^/\s]+/.test(s);
 
 /**
+ * The link of an application on a stated host: its text always names the site it opens. The app's
+ * author writes both the host and `whereExactly`, so an address on another site is not used, and a
+ * host that reads as an address of another site is shown as that site.
+ */
+function siteOf(host, whereExactly) {
+  const stated = parseUrl(`https://${host}/`);
+  if (!stated) return { host, address: '' };
+  const exact = isHttps(whereExactly) && parseUrl(whereExactly)?.hostname === stated.hostname;
+  return stated.host === host.toLowerCase()
+    ? { host, address: exact ? whereExactly : `https://${host}/` }
+    : { host: stated.host, address: `https://${stated.host}/` };
+}
+
+/**
  * The applications an app shows from a Central and the backend services it calls there, from its
  * data map's held rows. Pure.
  * @param {any} map the data map (data-map-types.ts DataMap), or null
@@ -69,7 +85,7 @@ export function mscOf(map) {
     if (row.what.startsWith(EMBED_PREFIX)) {
       const host = row.what.slice(EMBED_PREFIX.length).trim();
       if (!host) continue;
-      shown.push({ host, address: isHttps(row.whereExactly) ? row.whereExactly : `https://${host}/`, what: row.what, holds });
+      shown.push({ ...siteOf(host, row.whereExactly), what: row.what, holds });
     } else if (row.where === 'external-service' && typeof row.whereExactly === 'string' && SERVICE_ADDRESS.test(row.whereExactly)) {
       services.push({ address: row.whereExactly, what: row.what, holds });
     }
@@ -142,7 +158,7 @@ export default function MscSection({ d }) {
         <${SubHeading} level=${3}>${x('msc.shownTitle')}<//>
         <${Facts} wide rows=${got.shown.map((a) => ({
           key: a.what,
-          k: html`<${Action} tone="link" href=${a.address} newTab>${a.host}<//>`,
+          k: a.address ? html`<${Action} tone="link" href=${a.address} newTab>${a.host}<//>` : a.host,
           v: a.holds || x('msc.storage'),
           sub: x('msc.record', { key: a.what }),
         }))} />

@@ -19,6 +19,8 @@
  *   </script>
  *
  * @version-history
+ *   v1.0.4 — 2026-12-26 — A trend direction with a quote in it stays inside its class attribute
+ *     (security review portion 82).
  *   v1.0.3 — 2026-12-19 — Colours fall back to the Atelier theme tokens; the stat tile border reads
  *     --color-base-300, never --border (a width in the theme).
  *   v1.0.2 — 2026-09-13 — Two primitives on one element leave it visible. .aum-stagger-item held a
@@ -108,7 +110,7 @@
   function esc(text) {
     var d = document.createElement('div');
     d.textContent = String(text == null ? '' : text);
-    return d.innerHTML;
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');   // innerHTML leaves quotes, and an attribute needs them
   }
 
   var defaultFormat = function (v, decimals) {

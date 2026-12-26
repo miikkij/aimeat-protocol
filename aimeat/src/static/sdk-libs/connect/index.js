@@ -25,6 +25,8 @@
  *   await AIMEAT.connect.measure(sent[0].id);   // costs a provider request, and money on X
  *   const said = await AIMEAT.connect.replies(sent[0].id, { limit: 50 });   // read now, nothing stored; money on X
  * @version-history
+ *   v1.4.4 — 2026-12-26 — start(): the provider's window gets no handle on the app's page (security review
+ *     portion 82).
  *   v1.4.2 — 2026-12-25 — publish() takes retryUnconfirmed, for a post whose first outcome is not known
  *     (security review portion 54).
  *   v1.4.1 — 2026-12-14 — setClient() and removeClient() raise the node's refusal with its code
@@ -60,6 +62,7 @@ import { attach } from '../_core/namespace.js';
 import { mountConnectPanel } from './panel.js';
 import { providerNotes } from './notes.js';
 import { pageLang } from '../_core/lang.js';
+import { openConnectWindow } from '../../../../public/js/connect-window.js';
 
 const { authFetch } = makeSession('aimeat-connect.js');
 
@@ -404,7 +407,7 @@ async function start(provider, opts = {}) {
   const url = must(res, 'the connection could not be started').authorize_url;
   if (!url) throw new Error('the server did not return an authorization URL');
 
-  const win = window.open(url, 'aimeat-connect', 'width=620,height=760,noopener=no');
+  const win = openConnectWindow(url);
   if (!win) throw new Error('the connect window was blocked; allow pop-ups for this site');
 
   await waitForRound(before.length, opts.signal);
@@ -426,13 +429,12 @@ async function start(provider, opts = {}) {
 /**
  * Wait for the round to finish, WITHOUT touching the pop-up window.
  *
- * This node sets a Cross-Origin-Opener-Policy, which severs the opener relationship as soon as the
- * pop-up navigates to the provider. `win.closed` is then unreadable — the first version of this
- * polled it and logged ten "COOP would block the window.closed call" errors per connection while
- * appearing to work, because the flow completed for other reasons.
+ * A provider's page may cut the relationship between the two windows (Cross-Origin-Opener-Policy), and
+ * `win.closed` is then unreadable — the first version of this polled it and logged ten errors per
+ * connection. The window gets no handle on this page either (public/js/connect-window.js).
  *
  * Two signals instead, and neither goes near the window:
- *   - the done page announces on a same-origin BroadcastChannel, which COOP does not affect
+ *   - the done page announces on a same-origin BroadcastChannel, which needs no handle
  *   - the connection list is polled, which is what ACTUALLY decides success and also covers the
  *     user who closes the pop-up before it ever reaches the done page
  *

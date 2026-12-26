@@ -6,6 +6,7 @@
  *   nonce stamping for srcdoc iframes, and session accessor. Extracted from
  *   portfolio.js to satisfy max-file-lines.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — readerFor(): with whose session the page's code reads (security review portion 82).
  *   v1.0.0 — 2026-07-13 — Extracted from portfolio.js (max-file-lines)
  */
 import { t } from '/js/i18n.js';
@@ -32,6 +33,22 @@ export function stampCspNonce(htmlStr) {
   }
   if (!nonce) return htmlStr;
   return htmlStr.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
+}
+
+/**
+ * With whose session the page's own code reads a record, or null for a read as anyone signed out.
+ *
+ * The owner's own page reads with the owner's session only when the node said to the owner that it may: a
+ * page a writer without memory:read wrote waits for the owner first (audit H-9). The node says it only to
+ * the owner, so an answer it gave before the owner signed in does not count as a yes.
+ * @param {{ owner_gaiis?: string[], viewer_reads_memory?: boolean }} data GET /v1/portfolio/data/:username
+ * @param {{ ghii?: string|null, owner?: string|null, jwt: string }|null} session
+ */
+export function readerFor(data, session) {
+  if (!session || data.viewer_reads_memory === false) return null;
+  const ownerGhii = Array.isArray(data.owner_gaiis) ? data.owner_gaiis[0] : null;
+  const own = session.ghii ? session.ghii === ownerGhii : session.owner === ownerGhii?.split('@')[0];
+  return !own || data.viewer_reads_memory === true ? session : null;
 }
 
 /* ── Auth helpers ──

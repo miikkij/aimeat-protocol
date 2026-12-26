@@ -12,6 +12,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-commerce.js"></script>
  *   const s = await AIMEAT.commerce.buyOffer('vendor#alice@node', 'translate-doc');
  * @version-history
+ *   v1.8.0 — 2026-12-26 — openCheckout() and completeCheckout() take `idempotencyKey`: the same call with the
+ *     same key is the same purchase (security review portion U4).
  *   v1.7.1 — 2026-12-26 — getAppTools() asks as the signed-in person when there is one: an app that opens
  *     for some people answers its tools to them only.
  *   v1.7.0 — 2026-12-26 — Two presses are one purchase: buyOffer(), invokeAppTool() with a price and
@@ -347,9 +349,12 @@ const commerce = {
    * opts: { note?, currency? } — currency 'EUR'/'USD'; omitted, the
    * node uses the first money currency every item is priced in. The session carries `total` (money
    * micro-units, 0 = free), `currency` and `pacingMorsels` (fmtSession shows both).
+   * opts.idempotencyKey (1 to 200 characters): your own name for this purchase. The same call with the same
+   * key, also after a reload, gives the checkout it opened; other items under it throw IDEMPOTENCY_CONFLICT.
    */
   async openCheckout(items, opts) {
     const body = /** @type {Record<string, any>} */ ({ items: normalizeItems(items) });
+    if (opts && opts.idempotencyKey) body.idempotency_key = opts.idempotencyKey;
     if (opts && opts.note) body.note = opts.note;
     if (opts && opts.currency) body.currency = opts.currency;
     const attribution = pageAttribution();
@@ -402,10 +407,17 @@ const commerce = {
    * 'aimeat-morsel-topup' names the daily allowance and the pacing pack (buyPacingPack).
    * Returns the completed session: session.receipt { handler, charged, fee, pacing?: { morsels,
    * burned, fee, providerEarned, trackingCode } }, session.fulfillment.
+   * opts.idempotencyKey: the same call with the same key gives the completed session with its receipt and
+   * charges nothing again; another payment under it throws IDEMPOTENCY_CONFLICT.
+   * @param {string} id
+   * @param {{ handler?: string, instrument?: any }} [payment]
+   * @param {{ idempotencyKey?: string }} [opts]
    */
-  async completeCheckout(id, payment) {
+  async completeCheckout(id, payment, opts) {
+    const body = /** @type {Record<string, any>} */ (payment ? { payment: payment } : {});
+    if (opts && opts.idempotencyKey) body.idempotency_key = opts.idempotencyKey;
     const res = await authFetch('/v1/commerce/checkout-sessions/' + encodeURIComponent(id) + '/complete', {
-      method: 'POST', body: JSON.stringify(payment ? { payment: payment } : {}),
+      method: 'POST', body: JSON.stringify(body),
     });
     if (!res.ok) throw commerceError(res, 'Failed to complete checkout');
     return res.data.session;

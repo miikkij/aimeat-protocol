@@ -18,6 +18,7 @@
  * @usage import { ownKey, readOwn, writeOwn } from '/js/person-copies.js';
  *   writeOwn('aimeat.recents', JSON.stringify(list));  const raw = readOwn('aimeat.recents');
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The hidden link cards of the messages are the person's own (security review portion 82).
  *   v1.1.0 — 2026-12-26 — What is kept leaves at Log out and with the account, and a late save writes
  *     nothing back: saveAt() (Jouni, 2026-12-26). It stayed at Log out before.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 55).
@@ -27,7 +28,7 @@ import { OWN_PREFIX, mayKeep } from '/js/leave-browser.js';
 import { swallowed } from '/js/swallowed.js';
 
 /** The keys that named no person: whole keys, and the prefixes of a key per conversation. */
-const UNNAMED = ['aimeat.recents', 'aimeat.inbox.broadcasts'];
+const UNNAMED = ['aimeat.recents', 'aimeat.inbox.broadcasts', 'aimeat.inbox.linkcard.dismissed'];
 const UNNAMED_PREFIXES = ['aimeat.inbox.draft.', 'aimeat.agents-hub.draft.'];
 /** The home page keeps one of these for each person who has opened it here (views/home/index.js). */
 const HOME_PREFIX = 'aimeat.home.initialized.';

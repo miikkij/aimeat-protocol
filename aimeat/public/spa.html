@@ -604,6 +604,7 @@
       "/js/field-errors.js": "/js/field-errors.js",
       "/js/refusal-words.js": "/js/refusal-words.js",
       "/js/connection-wait.js": "/js/connection-wait.js",
+      "/js/connect-window.js": "/js/connect-window.js",
       "/js/hooks.js": "/js/hooks.js",
       "/js/load-state.js": "/js/load-state.js",
       "/js/recents.js": "/js/recents.js",
@@ -669,6 +670,8 @@
       "/js/services/messages.js": "/js/services/messages.js",
       "/js/services/messages-ai-prompts.js": "/js/services/messages-ai-prompts.js",
       "/js/services/speech-reader.js": "/js/services/speech-reader.js",
+      "/js/services/markdown-links.js": "/js/services/markdown-links.js",
+      "/js/services/node-file-address.js": "/js/services/node-file-address.js",
       "/js/services/unfurl.js": "/js/services/unfurl.js",
       "/js/services/tracked-responses.js": "/js/services/tracked-responses.js",
       "/js/services/presence.js": "/js/services/presence.js",
@@ -856,6 +859,7 @@
       "/views/home/goal-new.js": "/views/home/goal-new.js",
       "/js/services/goals.js": "/js/services/goals.js",
       "/js/services/goal-draft.js": "/js/services/goal-draft.js",
+      "/js/services/pressed-sentence.js": "/js/services/pressed-sentence.js",
       "/views/home/agent-app.js": "/views/home/agent-app.js",
       "/views/home/agent-ties-parts.js": "/views/home/agent-ties-parts.js",
       "/views/home/agent-watch-parts.js": "/views/home/agent-watch-parts.js",
@@ -1308,7 +1312,7 @@
     import { PageTour } from '/components/PageTour.js';
     import { Tooltip } from '/components/Tooltip.js';
     import { NodeUpdateNotice } from '/components/NodeUpdateNotice.js';
-    import { useSession } from '/js/use-session.js';
+    import { usePersonKey, useSession } from '/js/use-session.js';
     import { CommandPalette } from '/views/command-palette.js';
     import { openAppSandboxed, isAppHtmlUrl } from '/js/app-sandbox.js';
     // generateStars no longer needed for light theme
@@ -1788,6 +1792,8 @@
       // opens the page the visitor came for at the same address, and a sign-out puts the sign-in
       // page back. The first run is the initial load, which the effect above already routed.
       const signedIn = !!useSession();
+      // When another person signs in, the view is drawn anew: what it holds is the former person's.
+      const personKey = usePersonKey();
       const sessionSeen = useRef(false);
       useEffect(() => {
         if (!sessionSeen.current) { sessionSeen.current = true; return; }
@@ -1817,7 +1823,7 @@
       const bare = window.location.pathname === '/v1/design-lab/frame';
       if (bare) {
         return View
-          ? html`<${ErrorBoundary} onRetry=${retryView}><${View} navigate=${navigate} locale=${locale} /></${ErrorBoundary}>`
+          ? html`<${ErrorBoundary} key=${personKey} onRetry=${retryView}><${View} navigate=${navigate} locale=${locale} /></${ErrorBoundary}>`
           : html`<div class="empty"><div class="spinner"></div></div>`;
       }
 
@@ -1844,7 +1850,7 @@
                 <button class="btn-primary" onClick=${retryView} style="animation:none;">${failureWords().retry}</button>
               </div>`
             : View
-              ? html`<${ErrorBoundary} onRetry=${retryView}><${View} navigate=${navigate} locale=${locale} /></${ErrorBoundary}>`
+              ? html`<${ErrorBoundary} key=${personKey} onRetry=${retryView}><${View} navigate=${navigate} locale=${locale} /></${ErrorBoundary}>`
               : html`<div class="empty"><div class="spinner"></div></div>`
           }
           ${View && !viewError && html`<${SiteFooter} navigate=${navigate} />`}

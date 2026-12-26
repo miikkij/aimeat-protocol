@@ -90,6 +90,9 @@
  *   v1.14.0 — 2026-12-22 — Every screen of the window says when the code that asks is a draft or other code
  *     than the app's published version, and that somebody with the right to edit the app may have
  *     written it (`unpublished` on the request; Jouni, 2026-12-22). The sign-in dialog says it too.
+ *   v1.15.0 — 2026-12-26 — The owner's own app shows the screen once after the owner ended its whole
+ *     grant, with one line that says so (Jouni, 2026-12-26; security review portion 81). A publisher
+ *     whose account was deleted reads "a deleted account".
  */
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -100,7 +103,7 @@ import { swallowed } from '/js/swallowed.js';
 import { showLoginModal, getStoredGhii, getNodeUrl, restoreSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { scopeSentence, areaLine, boundaryLines } from '/js/consent-vocab.js';
-import { grantHolds, isOwnApp, autoApproves, ownAppAsks, onlyContinues } from './app-grant-auto.js';
+import { grantHolds, isOwnApp, autoApproves, ownAppAsks, endedByOwner, onlyContinues } from './app-grant-auto.js';
 import { AskPage } from '/components/AskPage.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
@@ -134,6 +137,7 @@ export default function AppGrant() {
   const [details, setDetails] = useState(false); // exact per-scope list + checkboxes, collapsed by default
   const [selected, setSelected] = useState(() => new Set());
   const [existingGrant, setExistingGrant] = useState(null); // the grant this app already holds (manage mode)
+  const [ended, setEnded] = useState(false); // the signed-in person ended this app of theirs themselves, and has given no grant since
   const [managing, setManaging] = useState(false); // the person opened the management screen from the one-press sign-in
   const [ownApp, setOwnApp] = useState(false); // server-verified: origin-bound request for the signed-in owner's own app
 
@@ -207,9 +211,11 @@ export default function AppGrant() {
         // If this app already holds a grant, this is "manage mode": pre-check the currently granted
         // scopes and offer Revoke. Best-effort — a failed lookup just falls back to first-consent.
         let grant = null;
+        let revokedByMe = false;
         try {
           const list = await api('/v1/app-grants');
           grant = (list.data?.grants || []).find((g) => g.app === res.data.app) || null;
+          revokedByMe = endedByOwner(list.data, res.data.app);
         } catch (err) { swallowed('app-grant: doLogin', err); }
         if (!live) return;
         const reqScopes = (res.data.scopes || []).map((s) => s.scope);
@@ -224,14 +230,15 @@ export default function AppGrant() {
         // without noticing (the Band Jam scope-upgrade trap).
         const granted = grant ? [...new Set([...grant.scopes, ...reqScopes])] : reqScopes;
         setExistingGrant(grant);
+        setEnded(revokedByMe);
         setSelected(new Set(granted));
         setOwnApp(isOwnApp(res.data, myOwner));
         // Pass-through: when NOT explicitly managing (the gear), the owner's own app, and an app whose
         // live grant covers what it asks for, are approved with no second prompt (app-grant-auto.js).
-        if (autoApproves(res.data, myOwner, grant)) { setState({ status: 'autoapprove', request: res.data }); return; }
+        if (autoApproves(res.data, myOwner, grant, revokedByMe)) { setState({ status: 'autoapprove', request: res.data }); return; }
         // manage / add-scopes, or the owner's own app asking after all → the exact list + checkboxes up
         // front, so the scopes the notice calls "marked new below" are in view.
-        if (grant || (isOwnApp(res.data, myOwner) && ownAppAsks(res.data, grant))) setDetails(true);
+        if (grant || (isOwnApp(res.data, myOwner) && ownAppAsks(res.data, grant, revokedByMe))) setDetails(true);
         setState({ status: 'ready', request: res.data });
       })
       .catch((e) => {
@@ -354,7 +361,7 @@ export default function AppGrant() {
     ? reqScopeNames.filter((s) => !grantHolds(existingGrant, s))
     : [];
   // The owner's own app asks its owner after all (app-grant-auto.js ownAppAsks): say why.
-  const ownAsks = ownApp && ownAppAsks(req, existingGrant);
+  const ownAsks = ownApp && ownAppAsks(req, existingGrant, ended);
   const icon = String(req.app_icon || '').trim();
   const iconIsUrl = /^(https?:\/\/|\/)/.test(icon);
   const monogram = (Array.from(String(req.app_name || '?').trim())[0] || '?').toUpperCase();
@@ -407,7 +414,8 @@ export default function AppGrant() {
       ${!existingGrant && html`<${Note} kind="lead">${tr('consent.priming.appGrant', '{app} is asking to use part of your AIMEAT account.', { app: req.app_name })}<//>`}
       ${ownAsks
         ? html`<${Box} tone="edge"><${Note} kind="lead">${req.published_by_other
-          ? tr('appGrant.publisherNotice', 'This version of your app was published by {who}, who may publish it for you. It asks for permissions you have not given it, marked new below. Nothing changes until you allow them.', { who: req.published_by_other })
+          ? tr('appGrant.publisherNotice', 'This version of your app was published by {who}, who may publish it for you. It asks for permissions you have not given it, marked new below. Nothing changes until you allow them.', { who: req.published_by_other.startsWith('erased:') ? tr('appGrant.deletedAccount', 'a deleted account') : req.published_by_other })
+          : !existingGrant ? tr('appGrant.endedNotice', 'You took away all permissions of this app. It asks for them again. When you allow them, the app next signs you in without this question.')
           : tr('appGrant.narrowedNotice', 'You took permissions away from this app by hand. It asks for them again, marked new below. Nothing changes until you allow them.')}<//><//>`
         : addedScopes.length > 0 && html`<${Box} tone="edge"><${Note} kind="lead">${tr(
           'appGrant.updatedNotice',
@@ -429,7 +437,7 @@ export default function AppGrant() {
               <${Check} checked=${selected.has(s.scope)} onChange=${() => toggle(s.scope)} ariaLabel=${s.scope}
                 hint=${html`<${Code}>${s.scope}<//>`}>
                 ${scopeSentence(s.scope, t, s.description)}
-                ${(existingGrant ? !grantHolds(existingGrant, s.scope) : ownAsks) && html` <${Mark} tone="coral">${tr('appGrant.newScope', 'new')}<//>`}
+                ${(existingGrant ? !grantHolds(existingGrant, s.scope) : ownAsks && !!req.published_by_other) && html` <${Mark} tone="coral">${tr('appGrant.newScope', 'new')}<//>`}
               <//>
             <//>`)}
         <//>

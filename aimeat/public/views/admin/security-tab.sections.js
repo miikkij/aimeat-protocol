@@ -238,8 +238,11 @@ const targetParts = (target) => {
   return slash > 0 && !target.includes('://') ? { owner: target.slice(0, slash), app: target.slice(slash + 1) } : {};
 };
 
+/** When an account was registered, as a date of the reader's; the record keeps the exact time. */
+const registeredPart = (registered) => (registered ? { registered: fmtDate(registered) } : {});
+
 /** One record of such an incident in the page's language: its kind's sentence with its values. */
-export const entryLine = (e) => tOr('admin.security.incidents.entries.kind.' + e.kind, e.what, { ...targetParts(e.params?.target), ...(e.params || {}) });
+export const entryLine = (e) => tOr('admin.security.incidents.entries.kind.' + e.kind, e.what, { ...targetParts(e.params?.target), ...(e.params || {}), ...registeredPart(e.params?.registered) });
 
 /**
  * The two full addresses of a subdomain label: under the node's own domain, and under the app host,

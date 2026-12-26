@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-26 — approveTemplate sends the listing's updatedAt as it was read (security review portion 63).
  *   2026-12-24 — getGhiiProfile and clearGhiiProfile; deleteGhii goes, nothing called it (security review, item 45.1).
  *   2026-12-24 — The backups of the whole server: getBackups, makeBackup, restoreBackup, removeBackup and
  *     the upload in parts; getBackup goes with its partial file.
@@ -583,7 +584,8 @@ export const reviewKnowledgePackage = (packageId, reason, action, customText) =>
 // ── Template Moderation ──
 export const listPendingTemplates  = ()           => apiGet('/v1/templates/pending');
 export const reviewTemplate        = (id)         => apiGet(`/v1/templates/${encodeURIComponent(id)}/review`);
-export const approveTemplate       = (id, comment) => apiPost(`/v1/templates/${encodeURIComponent(id)}/approve`, { comment });
+/** `seenAt`: the listing's updatedAt as it was read, so only that text is approved. */
+export const approveTemplate       = (id, comment, seenAt) => apiPost(`/v1/templates/${encodeURIComponent(id)}/approve`, { comment, seen_at: seenAt });
 export const rejectTemplate        = (id, reason) => apiPost(`/v1/templates/${encodeURIComponent(id)}/reject`, { reason });
 export const suspendTemplate       = (id, reason) => apiPost(`/v1/templates/${encodeURIComponent(id)}/suspend`, { reason });
 export const relistTemplate        = (id, comment) => apiPost(`/v1/templates/${encodeURIComponent(id)}/relist`, { comment });

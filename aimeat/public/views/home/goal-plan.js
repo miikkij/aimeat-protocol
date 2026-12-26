@@ -13,6 +13,8 @@
  * @structure PlanView({ plan, onPlan, onStart, onRedo, busy }) · MissingAgents({ goalId, missing, navigate }) · doerWords(doer)
  * @usage html`<${PlanView} plan=${plan} onPlan=${setPlan} onStart=${start} onRedo=${redo} busy=${busy} />`
  * @version-history
+ *   v1.0.1 — 2026-12-26 — "Create agent" marks its sentence as pressed (js/services/pressed-sentence.js;
+ *     security review portion 81).
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals; Jouni, 2026-10-25: the AI decides and
  *     advises, the person sees what happens and approves).
  */
@@ -33,6 +35,7 @@ import { TextField } from '/components/TextField.js';
 import { Check } from '/components/Check.js';
 import { Fields } from '/components/Field.js';
 import { HelpTip } from '/components/HelpTip.js';
+import { navigateWith } from '/js/services/pressed-sentence.js';
 import { kindWord } from './goal-steps.js';
 
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -107,7 +110,7 @@ export function PlanView({ plan, onPlan, onStart, onRedo, busy }) {
 
 /** After the start: one press per missing agent, which comes back to the goal when it is made. */
 export function MissingAgents({ goalId, missing, navigate }) {
-  const open = (m) => navigate(`/v1/home?new-agent=1&say=${encodeURIComponent(m.sentence)}&tag=${encodeURIComponent(m.tag)}&goal=${encodeURIComponent(goalId)}`);
+  const open = (m) => navigateWith(navigate, `/v1/home?new-agent=1&say=${encodeURIComponent(m.sentence)}&tag=${encodeURIComponent(m.tag)}&goal=${encodeURIComponent(goalId)}`, m.sentence);
   return html`
     <${PageSection} group ends title=${g('startedTitle', 'The goal is running')}>
       <${Note}>${g('startedNote', 'It started with what you have. Make these agents, and each takes the work that waits for it:')}<//>

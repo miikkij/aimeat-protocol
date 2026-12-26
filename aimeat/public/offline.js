@@ -11,6 +11,8 @@
  * @structure language table → text fill → IndexedDB writer → save/retry/online handlers
  * @usage <script src="/offline.js"></script> (from /offline.html only)
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A note names its writer, and the count is of the person's own (security review portion
+ *     82; Jouni, 2026-12-26).
  *   v1.0.1 — 2026-12-23 — Clearer words for the lead text and the saved line, in the three languages.
  *   v1.0.0 — 2026-08-16 — Initial: offline notice + note box feeding the intake queue.
  */
@@ -88,11 +90,29 @@
     });
   }
 
+  // Whose browser this is: the stored session, else the last person who signed in here, '' for nobody.
+  // The same reading as storedPerson() in /js/leave-browser.js, which this document cannot import.
+  function writer() {
+    var keys = ['aimeat_session', 'aimeat_last_identity'];
+    for (var i = 0; i < keys.length; i++) {
+      try {
+        var s = JSON.parse(localStorage.getItem(keys[i]) || 'null');
+        if (s && (s.ghii || s.owner)) return s.ghii || s.owner + '@unknown';
+      } catch (err) { console.warn('[aimeat] a stored sign-in record could not be read:', err); }
+    }
+    return '';
+  }
+
+  // How many notes wait for this person. One without a writer (`by`) counts too: it goes to the person
+  // who signs in next. Another person's note is not counted, because it is not shown to anybody else.
   var statusEl = document.getElementById('status');
   function showCount() {
-    withStore('readonly', function (store) { return store.count(); })
-      .then(function (n) { if (n > 0) statusEl.textContent = T.queued + n; })
-       
+    var by = writer();
+    withStore('readonly', function (store) { return store.getAll(); })
+      .then(function (items) {
+        var n = (items || []).filter(function (item) { return !item.by || item.by === by; }).length;
+        if (n > 0) statusEl.textContent = T.queued + n;
+      })
       .catch(function (err) { void err; });
   }
   showCount();
@@ -100,8 +120,11 @@
   document.getElementById('save').addEventListener('click', function () {
     var text = note.value.trim();
     if (!text) { statusEl.textContent = T.empty; return; }
+    var item = { at: new Date().toISOString(), source: 'offline', text: text };
+    var by = writer();
+    if (by) item.by = by;
     withStore('readwrite', function (store) {
-      return store.add({ at: new Date().toISOString(), source: 'offline', text: text });
+      return store.add(item);
     }).then(function () {
       note.value = '';
       statusEl.textContent = T.saved;

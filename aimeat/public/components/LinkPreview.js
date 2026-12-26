@@ -12,6 +12,9 @@
  * @structure extractUrls(text,max) · useSeenInViewport(ref) · LinkPreview({url,onDismiss}) · MessageLinkPreviews({msg})
  * @usage html`<${MessageLinkPreviews} msg=${msg} />`
  * @version-history
+ *   v1.2.4 — 2026-12-26 — The list of hidden cards names its person (js/person-copies.js; security review portion 82).
+ *   v1.2.3 — 2026-12-26 — extractUrls trims the end of an address in one pass (js/services/markdown-links.js
+ *     trimEndOf; security review portions 81 and 82).
  *   v1.2.2 — 2026-11-27 — The hide button draws the close Glyph instead of the ✕ letter and has an
  *     accessible name (inbox.linkPreview.hide).
  *   v1.2.1 — 2026-09-28 — No escHtml() on text preact renders: preact escapes text itself, so a
@@ -31,7 +34,9 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { Glyph } from '/components/Action.js';
+import { readOwn, writeOwn } from '/js/person-copies.js';
 import * as unfurl from '/js/services/unfurl.js';
+import { trimEndOf } from '/js/services/markdown-links.js';
 
 /** True once `ref`'s element has been near the viewport (within 200px) at least once, then stays true.
  *  Drives lazy unfurling: a message deep in a long thread fetches its preview only when scrolled to,
@@ -58,19 +63,20 @@ export function extractUrls(text, max = 3) {
   const re = /(?:^|[\s(<[])(https?:\/\/[^\s<>()[\]]+)/gi;
   let m;
   while ((m = re.exec(text)) !== null && urls.length < max) {
-    let u = m[1].replace(/[.,;:!?'"]+$/, '');
+    const u = trimEndOf(m[1], '.,;:!?\'"');
     if (u && !urls.includes(u)) urls.push(u);
   }
   return urls;
 }
 
 // Dismissed cards persist across reloads: a Set of `${messageId}::${url}` keys in localStorage (capped).
+// The addresses are from the person's messages, so the list is kept for them alone and leaves at Log out.
 const DISMISS_KEY = 'aimeat.inbox.linkcard.dismissed';
 function loadDismissed() {
-  try { return new Set(JSON.parse(localStorage.getItem(DISMISS_KEY) || '[]')); } catch { return new Set(); }
+  try { return new Set(JSON.parse(readOwn(DISMISS_KEY) || '[]')); } catch { return new Set(); }
 }
 function saveDismissed(set) {
-  try { localStorage.setItem(DISMISS_KEY, JSON.stringify([...set].slice(-500))); } catch { /* quota */ }   // eslint-disable-line aimeat/no-silent-catch -- quota
+  writeOwn(DISMISS_KEY, JSON.stringify([...set].slice(-500)));
 }
 
 /** One preview card. Renders nothing while loading, or if the link has no usable metadata. */

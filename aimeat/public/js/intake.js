@@ -15,43 +15,48 @@
  *   their own small copies of the open/add code because a classic worker and an offline document
  *   cannot import an ES module):
  *     database 'aimeat-intake' v1, object store 'items' (autoIncrement).
- *     item: { at: ISO string, source: 'share' | 'offline',
+ *     item: { at: ISO string, source: 'share' | 'offline', by?: string,
  *             title?: string, text?: string, url?: string,
  *             files?: [{ name: string, type: string, blob: Blob }] }
  *
- * @structure readIntake() — all queued items, oldest first · clearIntake() — empty the store ·
- *   intakeText(item) — one item's text parts joined for a composer draft
+ *   WHOSE AN ITEM IS. `by` is the GHII of its writer, and only that account's chat takes it: it waits,
+ *   also over a Log out, until its writer is back (Jouni, 2026-12-26). The offline page knows the last
+ *   person of this browser and writes `by`. The service worker cannot know, so a share gets its writer from
+ *   the first page that does: this module when it loads, the reader, or leave-browser.js at a Log out and at
+ *   a change of person. An item from before `by` goes the same way, to the account that is signed in at the
+ *   first load. The code that opens the queue is in leave-browser.js, which imports nothing.
+ *
+ * @structure readIntake(person) — the person's queued items, oldest first · clearIntake(items) — take
+ *   those out of the queue · intakeText(item) — one item's text parts joined for a composer draft
  * @usage
  *   import { readIntake, clearIntake, intakeText } from '/js/intake.js';
+ *   const items = await readIntake(getGhii());  …take them over…  await clearIntake(items);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Each item names its writer, and nobody else is given it (security review
+ *     portion 82; Jouni, 2026-12-26).
  *   v1.0.0 — 2026-08-16 — Initial: share-target + offline-note queue, drained by the chat.
  */
 
-const DB_NAME = 'aimeat-intake';
-const STORE = 'items';
+import { eachIntake, nameIntake, storedPerson } from '/js/leave-browser.js';
 
-function openDb() {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => {
-            if (!req.result.objectStoreNames.contains(STORE)) {
-                req.result.createObjectStore(STORE, { autoIncrement: true });
-            }
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
-}
+/** What waited when the page opened is the last person's here, also when somebody else signs in on it. */
+const named = nameIntake(storedPerson());
 
-/** Every queued item, oldest first. Resolves [] where IndexedDB is unavailable (private mode). */
-export async function readIntake() {
+/**
+ * The items of this person, oldest first, each with its `key` in the queue. An item that still has no
+ * writer becomes theirs. Resolves [] for nobody, and where IndexedDB is unavailable (private mode).
+ * @param {string|null|undefined} person the signed-in person's GHII
+ * @returns {Promise<any[]>}
+ */
+export async function readIntake(person) {
+    if (!person) return [];
     try {
-        const db = await openDb();
-        return await new Promise((resolve, reject) => {
-            const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
-            req.onsuccess = () => resolve(req.result || []);
-            req.onerror = () => reject(req.error);
-        });
+        await named;
+        await nameIntake(person);
+        /** @type {any[]} */
+        const items = [];
+        await eachIntake((cursor) => { if (cursor.value.by === person) items.push({ ...cursor.value, key: cursor.key }); });
+        return items;
     } catch {
         // No IndexedDB means nothing could have been queued on this browser either.
         // eslint-disable-next-line aimeat/no-silent-catch -- empty store and empty answer are the same thing
@@ -59,15 +64,14 @@ export async function readIntake() {
     }
 }
 
-/** Empty the queue — called by the consumer AFTER it has taken the items over. */
-export async function clearIntake() {
-    const db = await openDb();
-    await new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, 'readwrite');
-        tx.objectStore(STORE).clear();
-        tx.oncomplete = resolve;
-        tx.onerror = () => reject(tx.error);
-    });
+/**
+ * Take these items out of the queue, called by the consumer AFTER it has taken them over. Another
+ * person's items, and one that arrived meanwhile, stay.
+ * @param {any[]} items as readIntake() gave them
+ */
+export async function clearIntake(items) {
+    const taken = new Set(items.map((item) => item.key));
+    await eachIntake((cursor) => { if (taken.has(cursor.key)) cursor.delete(); });
 }
 
 /** One item's text parts (title, text, url), joined for a composer draft. '' when it was files-only. */

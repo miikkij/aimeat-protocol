@@ -15,6 +15,8 @@
  * @structure ConnectionsSection — GET /v1/connections + /providers + /clients, connect via a
  *   pop-up, revoke · OwnApp — one service's own-app credentials.
  * @version-history
+ *   v1.15.1 — 2026-12-26 — The provider's window gets no handle on this page (js/connect-window.js), and a
+ *     window the browser blocked is said as that, as the Email page says it (security review portion 82).
  *   v1.15.0 — 2026-12-25 — With connections switched off on the server, the stored accounts are listed
  *     with Disconnect, the calendars among them, and nothing offers a new connection. The posts that
  *     wait for the person's answer stand first (waiting-posts.js). (Security review, decisions of
@@ -80,6 +82,7 @@ import { Row as Line, Stack, Split, Space } from '/components/Layout.js';
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { waitForConnection, snapshot } from '/js/connection-wait.js';
+import { openConnectWindow } from '/js/connect-window.js';
 import { CalendarsBlock, isCalendarProvider } from './calendars.js';
 import { WaitingPosts } from './waiting-posts.js';
 
@@ -179,9 +182,8 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
   }, [load]);
 
   /**
-   * The round finishes WITHOUT anything touching the pop-up window: this node sets a
-   * Cross-Origin-Opener-Policy, which makes `win.closed` unreadable once the pop-up reaches the
-   * provider. js/connection-wait.js waits on the done page's BroadcastChannel and on the node's
+   * The round finishes WITHOUT anything touching the pop-up window, which gets no handle on this page
+   * either (js/connect-window.js). js/connection-wait.js waits on the done page's BroadcastChannel and on the node's
    * `connections` live domain, and notices a renewed sign-in (the same row made active again) as
    * well as a new row; it polls nothing.
    */
@@ -206,8 +208,12 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
       const url = res?.data?.authorize_url;
       if (!url) throw new Error('no authorize url');
       const before = snapshot(await listConnections());
-      const win = window.open(url, 'aimeat-connect', 'width=620,height=760');
-      if (!win) throw new Error('popup blocked');
+      const win = openConnectWindow(url);
+      if (!win) {
+        showToast(t('profile.access.cxPopupBlocked'));
+        setBusy('');
+        return;
+      }
       await waitForConnection(before, listConnections);
       await load();
     } catch (err) {
