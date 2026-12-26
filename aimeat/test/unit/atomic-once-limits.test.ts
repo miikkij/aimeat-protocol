@@ -31,6 +31,7 @@ import { SECURITY_INCIDENT_PREFIX, securityOwner } from '../../src/services/secu
 import { firstNoticeFor } from '../../src/services/packages/compose/internal/package-notices.js';
 import { appendInboundEcosystemLog } from '../../src/services/ecosystem/events.js';
 import { appendMailLog, readMailLog, MAIL_LOG_KEY } from '../../src/services/notifications/settings.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { writeMarkerOnce, recordAiModelDetected, recordWelcomeMatPasted, ONBOARDING_KEYS } from '../../src/services/onboarding/funnel.js';
 import { putOwnerProvider, PROVIDER_PREFIX } from '../../src/services/decide/providers.js';
 import { pulseInstanceServer } from '../../src/services/living/pulse.js';
@@ -157,6 +158,7 @@ describe.each(names)('%s: two at the same moment', provider => {
 
     it('writeMarkerOnce: of two writers, one is answered true', async () => {
         const owner = `onb-${tag()}@n`;
+        await standingAccount(real(), owner);
         const s = slow();
         const out = await Promise.all([writeMarkerOnce(s, owner, 'onboarding.x', { at: 1 }), writeMarkerOnce(s, owner, 'onboarding.x', { at: 2 })]);
         expect(out.filter(Boolean)).toHaveLength(1);

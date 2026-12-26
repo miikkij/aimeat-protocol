@@ -14,6 +14,8 @@
  *   recordOnboardingEvent (with FEED_KIND_FOR_MARKER, FEED_LINK_FOR_MARKER, feedDataFor)
  * @usage await recordOnboardingEvent(storage, config, owner, ONBOARDING_KEYS.roomEntered, { room });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A marker is written only while its account stands. The markers are written after
+ *     the answer, so one could land after the account was erased and stay under a name that is free again.
  *   v1.1.0 — 2026-11-30 — ONBOARDING_KEYS.firstMcpCall: home/state.ts reads the first-MCP-call marker
  *     with the others, and funnel.ts's FIRST_MCP_CALL_KEY is this value.
  *   v1.0.0 — 2026-11-13 — Moved unchanged from services/onboarding-funnel.ts (its history stays there),
@@ -24,6 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AccountEventKind } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
+import { AccountGoneError, accountsNow } from '../account/late-write.js';
 
 /**
  * EVERY remake funnel key, in one place (05-mittaus.md). Nothing outside this module spells one of
@@ -79,7 +82,7 @@ export type OnboardingRoom = 'create' | 'organise' | 'monetise' | 'company' | 'm
 export const ownerGhii = (config: AimeatConfig, owner: string): string => `${owner}@${config.nodeId}`;
 
 /**
- * Write a marker key once; returns false when it already existed.
+ * Write a marker key once; returns false when it already existed, and when the account is gone.
  *
  * Exported so a sibling job (the inactivity nudge) uses THIS implementation rather than a
  * second copy: the ttlHours:null matters — a marker with a TTL is swept by the memory cleanup
@@ -104,7 +107,14 @@ export async function writeMarkerOnce(
     };
     // Created only if still absent (createMemoryIfAbsent): of two callers at once, one writes the
     // marker and is answered true, and the other is answered false.
-    return !!await storage.createMemoryIfAbsent(marker);
+    try {
+        const accounts = await accountsNow(storage, ownerGaii);
+        return !!await accounts.write(() => storage.createMemoryIfAbsent(marker));
+    } catch (err) {
+        if (!(err instanceof AccountGoneError)) throw err;
+        logger.debug('onboarding: the account of a marker is gone, so nothing is written', { key });
+        return false;
+    }
 }
 
 /**
