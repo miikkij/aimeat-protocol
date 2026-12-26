@@ -6,6 +6,7 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — The typed name is read by utils/login-identifier.ts readAccountName; the answers are
  *     unchanged (security review portion 76, coherence C9).
  *   2026-12-25 — A new app agent is stored while its account stands (services/account/late-write.ts;
@@ -139,7 +140,8 @@ import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { sendLoginLink, LOGIN_LINK_TTL_MS, redeemLoginLink } from '../../services/login-link.js';
 import { registerLoginLinkOpenRoute } from './login-link-open.js';
-import { validateOwnerName, buildGAII } from '../../utils/gaii.js';
+import { buildGAII } from '../../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from '../../services/account-name/account-name.js';
 import { generateSessionId, issueJWT } from '../../auth/jwt.js';
 import { createHash } from 'node:crypto';
 import { GhiiWebRegistrationSchema, validateBody } from '../../models/schemas.js';
@@ -315,7 +317,7 @@ export function registerWebVerifyRoutes(
             return;
         }
 
-        const nameError = validateOwnerName(username);
+        const nameError = accountNameRefusal(config, username);
         if (nameError) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameError));
             return;
@@ -339,8 +341,7 @@ export function registerWebVerifyRoutes(
         }
 
         // Check if owner name is already taken
-        const existingOwner = await storage.getOwner(username);
-        if (existingOwner) {
+        if (await accountNameTaken(storage, config, username)) {
             res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${username}" is already registered`));
             return;
         }

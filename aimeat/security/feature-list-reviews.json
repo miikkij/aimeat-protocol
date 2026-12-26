@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:cbbd0bec540f9e05f44c4b48"
+      "digest": "sha256:7dcb7473824e736328bf2e2a"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-26",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:ca734d25d2fb9274fe6fc8a6"
+      "digest": "sha256:c8f0ff8852489829cf1adeca"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-26",
@@ -846,7 +846,7 @@
       "aimeat/src/mcp/oauth.ts": "aff4f0576aa0ec91",
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "f57eb3836e14df1e",
-      "aimeat/src/routes/bootstrap.ts": "6a8eb3630a206f23",
+      "aimeat/src/routes/bootstrap.ts": "01fddd9d3ce07d05",
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/mcp/tasks-extension.ts": "ef9e3abaac54ea08",
       "aimeat/src/routes/mcp-servers.ts": "b48ee3624530b49c",
@@ -874,15 +874,15 @@
     },
     "2. Accounts and sign-in": {
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108",
-      "aimeat/src/services/external-login.ts": "002f36ed02970730",
+      "aimeat/src/services/external-login.ts": "3beb3124056c694e",
       "aimeat/src/services/oidc-providers.ts": "edeb36484413fd7c",
       "aimeat/src/services/two-step-setup.ts": "6b8ecec215f6e613",
       "aimeat/src/services/passkeys.ts": "07fe54b24e6f00ab",
       "aimeat/src/services/login-link.ts": "a79ced6e33aaff5f",
       "aimeat/src/services/totp.ts": "9a92ca37a4cb195c",
       "aimeat/src/services/saml-sp.ts": "2caf45ed1e77f382",
-      "aimeat/src/services/scim-users.ts": "6bcf8428eb636adf",
-      "aimeat/src/services/sso/adoption-notice.ts": "1629546205fdf48e",
+      "aimeat/src/services/scim-users.ts": "740180d8fa4ee729",
+      "aimeat/src/services/sso/adoption-notice.ts": "42c7af5c10275ddc",
       "aimeat/src/services/sso/connections.ts": "5ff78c8b6d2fd232",
       "aimeat/src/services/sso/directory-groups.ts": "b13af0752f0665a5",
       "aimeat/src/services/sso/ema/grant.ts": "608391dd964edc93",

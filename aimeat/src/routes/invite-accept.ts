@@ -25,6 +25,7 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — An accept that names a person of another node is refused as registration refuses it, and the
  *     invitation stays open (security review portion 76, coherence C9).
  *   2026-12-26 — A temporary team member's last day, given for this invitation, becomes the account's at the
@@ -118,7 +119,7 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { validateBody } from '../models/schemas.js';
 import { InviteAcceptSchema } from '../models/invite-accept-schemas.js';
 import { usageLimitOptions } from '../config/usage-limits.js';
-import { validateOwnerName } from '../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from '../services/account-name/account-name.js';
 import { emitChange } from '../services/event-bus.js';
 import { organismLink } from '../services/notifications/links.js';
 import { hashPassword } from '../services/password.js';
@@ -494,7 +495,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         res.status(400).json(error(config.nodeId, remote.code, remote.message));
         return;
       }
-      const nameErr = validateOwnerName(username);
+      const nameErr = accountNameRefusal(config, username);
       if (nameErr) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameErr)); return; }
       // TWO WAYS IN. With `code` (the six digits `request_code` mailed to the invited address) the account
       // gets no password: the code proves the address, so it is made verified and signs in by email
@@ -512,7 +513,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         const pwErr = validatePasswordStrength(password);
         if (pwErr) { res.status(400).json(error(config.nodeId, 'WEAK_PASSWORD', pwErr)); return; }
       }
-      if (await storage.getOwner(username)) { res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${username}" is already registered`)); return; }
+      if (await accountNameTaken(storage, config, username)) { res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${username}" is already registered`)); return; }
       if (byCode) {
         // Every refusal that needs no code comes first, so a right code is spent only on an account
         // that will be made. An address another account holds is the exception: only the right code

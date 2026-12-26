@@ -15,6 +15,7 @@
  *   - Cleanup + metrics: idle-room reaper, message/peer counters, getStats()
  *
  * @version-history
+ *   2026-12-26 — A room made without a level starts at AIMEAT_REALTIME_ROOM_DEFAULT (consumer accounts phase 4).
  *   2026-12-24 — A room made with showAccounts tells everyone who joins and names each participant's account
  *     beside the chosen name; removeParticipant() closes a participant's connections and joinRoom keeps the
  *     account out while the room lives (./removal.ts). A room without the option sends the frames it sent
@@ -159,7 +160,7 @@ export class RealtimeManager {
       name: opts.name,
       createdBy: opts.createdBy,
       maxPeers: Math.min(opts.maxPeers ?? this.config.realtimeMaxPeersPerRoom, this.config.realtimeMaxPeersPerRoom),
-      isPublic: opts.isPublic ?? true,
+      isPublic: opts.isPublic ?? this.config.realtimeRoomDefault !== 'private',
       openToVisitors: opts.openToVisitors === true,
       showAccounts: opts.showAccounts === true,
       removals: newRemovals(),

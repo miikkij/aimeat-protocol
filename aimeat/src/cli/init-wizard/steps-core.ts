@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core-settings wizard step (identity, storage, admin, network role, push/SMTP/metrics/site) for `aimeat init`. Extracted from src/cli/init-wizard.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.4.0 — 2026-12-26 — An .env that names a node mode (AIMEAT_NODE_MODE) keeps it, and the settings the mode gives a default are
+ *     left to the mode: a value written here is the operator's own and would win over it (consumer accounts phase 4).
  *   v1.3.0 — 2026-12-26 — The SMTP password and the VAPID private key are asked with the hidden-input prompt
  *     (p.password), as the admin password is; an empty answer keeps the VAPID key the .env holds, as Enter on
  *     its default did (security review portion 74, F-2838f7e697).
@@ -15,6 +17,7 @@
 
 import * as p from '@clack/prompts';
 import type { TFunction } from '../../i18n.js';
+import { NODE_MODE_DEFAULTS, nodeModeOf } from '../../config/node-mode.js';
 import { NEW_NODE_CONTENT_DEFAULTS, type Preset, type UseCase } from './presets.js';
 import {
   checkCancel,
@@ -199,15 +202,20 @@ export async function askCoreSettings(
     settings.AIMEAT_DEV_MODE = 'true';
   }
 
+  // A mode the .env names stays, and its defaults are not written: a written value would win over the mode.
+  const mode = nodeModeOf(env.AIMEAT_NODE_MODE);
+  if (mode !== 'standard') settings.AIMEAT_NODE_MODE = mode;
+  const fromMode = new Set(NODE_MODE_DEFAULTS[mode].map(d => d.variable));
+
   // A new node starts with agents and apps asking the owner before they make something public
   // (plan doc-mvcn6c7e4e5q, V4). The code default stays off, so a running node does not change.
-  if (!env.AIMEAT_PUBLISH_GATE) settings.AIMEAT_PUBLISH_GATE = 'agents-and-apps';
+  if (!env.AIMEAT_PUBLISH_GATE && !fromMode.has('AIMEAT_PUBLISH_GATE')) settings.AIMEAT_PUBLISH_GATE = 'agents-and-apps';
   // A new node intermediates no data until its operator decides to (plan doc-mvwxcas3dom3, D7.1). The
   // code default stays report, so a running node does not change.
   if (!env.AIMEAT_DATA_INTERMEDIATION) settings.AIMEAT_DATA_INTERMEDIATION = 'none';
   // A new node starts with the recommended levels for content nobody named a level for (plan V5).
   // The code defaults keep what a node did before these settings, so a running node does not change.
-  for (const [k, v] of Object.entries(NEW_NODE_CONTENT_DEFAULTS)) if (!env[k]) settings[k] = v;
+  for (const [k, v] of Object.entries(NEW_NODE_CONTENT_DEFAULTS)) if (!env[k] && !fromMode.has(k)) settings[k] = v;
 
   // Extended features — ask for public
   if (useCase === 'public') {

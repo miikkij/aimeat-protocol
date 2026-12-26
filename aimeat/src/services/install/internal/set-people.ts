@@ -24,6 +24,7 @@
  *   the set's; the record's welcomed list keeps it to one mail per set.
  * @structure checkOwner() · ensureOwner() · joinMember() · ownerToWelcome() · welcomeCreated() · MemberOutcome · CreatedOrganisms
  * @version-history
+ *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-22 — A set's own people do not count toward the invitation limit of the account that applies
  *     it: the operator approved the whole list as one act (security review portion 37, F-cd8bb6df68).
  *   2026-12-15 — createEmailInvitation is imported from invitation/email.ts, where it moved.
@@ -41,7 +42,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, OrganismRecord, GHIIRecord } from '../../../storage/interface.js';
-import { validateOwnerName } from '../../../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from '../../account-name/account-name.js';
 import { provisionOwner, emailHashOf, registrationRefusal, ProvisionEmailTakenError, RegistrationClosedError } from '../../owner/provisioning.js';
 import { deriveUniqueUsername } from '../../external-login.js';
 import { addOrganismMember, InvitationError } from '../../invitations.js';
@@ -68,7 +69,8 @@ export async function checkOwner(storage: Storage, config: AimeatConfig, owner: 
         }
         return { ok: true, exists: true };
     }
-    const nameError = validateOwnerName(owner.name);
+    const nameError = accountNameRefusal(config, owner.name)
+        ?? (await accountNameTaken(storage, config, owner.name) ? `The account name "${owner.name}" is taken.` : null);
     if (nameError) return { ok: false, status: 400, code: 'INVALID_INPUT', message: `owner.name: ${nameError}` };
     if (byEmail) {
         return { ok: false, status: 409, code: 'EMAIL_TAKEN', message: `${owner.email} belongs to the account "${byEmail.username}". Name that account as the owner, or give another email.` };
@@ -119,10 +121,10 @@ export async function joinMember(
     const out: MemberOutcome = { email: user.email, account: null, created: false, joined: [], invited: [], already: [], errors: [] };
     let account = await accountOfEmail(storage, user.email);
     if (!account && user.join === 'account') {
-        const username = user.name ?? await deriveUniqueUsername(storage, user.email, 'user');
+        const username = user.name ?? await deriveUniqueUsername(storage, config, user.email, 'user');
         if (user.name) {
-            const nameError = validateOwnerName(user.name);
-            if (nameError || await storage.getOwner(user.name)) {
+            const nameError = accountNameRefusal(config, user.name);
+            if (nameError || await accountNameTaken(storage, config, user.name)) {
                 out.errors.push(nameError ?? `The account name "${user.name}" is taken.`);
                 return out;
             }

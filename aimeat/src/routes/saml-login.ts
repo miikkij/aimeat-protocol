@@ -244,7 +244,7 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
         if (!mapped) { fail('SAML_NO_SUBJECT'); return; }
 
         // The shared mapping tree, with this connection's adoption key and domain fence (R11, R5).
-        const result = await mapExternalIdentity(storage, {
+        const result = await mapExternalIdentity(storage, config, {
           providerId: samlKey(conn.id),
           sub: mapped.sub,
           email: mapped.email,

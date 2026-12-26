@@ -492,7 +492,8 @@ export function bootstrapRouter(
           register_and_start: {
             description: 'User wants full access with their own identity',
             // 'open' = anyone can register; 'invite' = only a member-sent invitation creates an
-            // account; 'closed' = this node takes no new accounts. Read this BEFORE sending
+            // account; 'provisioned' = only the node's administration makes accounts, as a shop does;
+            // 'closed' = this node takes no new accounts. Read this BEFORE sending
             // someone to the portal — on an invite/closed node the registration doors answer 403.
             registration_mode: config.registrationMode,
             guide: 'Direct them to the portal to create a GHII identity. After registration they receive a wallet with welcome bonus (100 morsels), can create and manage AI agents, access all features, and build with full permissions.',

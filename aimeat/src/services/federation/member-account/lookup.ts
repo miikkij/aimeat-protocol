@@ -7,11 +7,13 @@
  *   (account.ts says why). Kept apart from account.ts, which makes and closes accounts, so a
  *   service that only looks one up (invitations.ts, the notice handler, the Owners list) imports no
  *   account lifecycle and closes no import cycle.
- * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · sameTime() · memberAccountName() ·
+ * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · sameTime() · memberAccountName() · memberAccountNames() ·
  *   findMemberAccount() · homeOfMemberAccount()
  * @usage
  *   const account = await findMemberAccount(storage, 'alice@home-node');
  * @version-history
+ *   2026-12-26 — memberAccountNames(): every name a member account may get, in one place. With account names protected each
+ *     deletion retires one, and after four the same person got no account.
  *   2026-12-24 — HOME_BOOKKEEPING_KEYS: the keys that sign nobody in, for the sign-in policy (security review portion 53).
  *   2026-12-23 — sameTime moved here from account.ts, which re-exports it: the notice handler asks it without the lifecycle
  *     (security review portion 46).
@@ -49,6 +51,11 @@ export function sameTime(a: string | undefined, b: string | undefined): boolean 
 export function memberAccountName(homeGhii: string, extra = 0): string {
   const hash = BigInt('0x' + createHash('sha256').update(homeGhii).digest('hex')).toString(36);
   return `fx-${hash.slice(0, 10 + extra)}`;
+}
+
+/** The names a member account for `homeGhii` may have, in the order they are tried. */
+export function memberAccountNames(homeGhii: string): string[] {
+  return Array.from({ length: 32 }, (_, extra) => memberAccountName(homeGhii, extra));
 }
 
 /**

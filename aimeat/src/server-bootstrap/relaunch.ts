@@ -44,11 +44,13 @@
  *   relaunchProcess({ [SETUP_CODE_CARRY_ENV]: digest });   // index-start.ts, at the end of a restart
  *   watchRelaunchParent(() => void handleShutdown('...')); // index-start.ts, at start
  * @version-history
+ *   v1.0.2 — 2026-12-26 — The new process gets no default of the node's mode as a setting: it applies the mode itself.
  *   v1.0.1 — 2026-12-25 — The new process watches every process of the chain, not only the last one: after two
  *     restarts a SIGTERM to the first process left the node running (e2e-node-backup on Linux).
  *   v1.0.0 — 2026-12-16 — Initial: the setup wizard restarts the node before it creates the first account.
  */
 import { spawnSync } from 'node:child_process';
+import { withoutModeDefaults } from '../config/node-mode.js';
 import { logger } from '../utils/logger.js';
 
 /** The environment variable that tells a new process which processes wait for it, comma-separated. */
@@ -85,7 +87,7 @@ export function relaunchProcess(extraEnv: Record<string, string>): never {
   const result = spawnSync(process.execPath, args, {
     stdio: 'inherit',
     cwd: process.cwd(),
-    env: { ...process.env, ...extraEnv, [RELAUNCH_PARENT_ENV]: [...startedFrom, process.pid].join(',') },
+    env: { ...withoutModeDefaults(process.env), ...extraEnv, [RELAUNCH_PARENT_ENV]: [...startedFrom, process.pid].join(',') },
     windowsHide: true,
   });
   if (result.error) {

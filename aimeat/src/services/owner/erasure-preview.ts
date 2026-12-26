@@ -12,6 +12,7 @@
  * @structure ERASURE_STAYS · organismsAtErasure · erasurePreviewFor
  * @usage const out = await erasurePreviewFor({ storage, config }, caller, name, sessionId);
  * @version-history
+ *   2026-12-26 — On a node that protects account names, the reserved name is among what stays.
  *   2026-12-25 — The outside apps' records and files are counted by the export's own measure (security
  *     review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
@@ -42,6 +43,9 @@ export const ERASURE_STAYS = [
   { id: 'outside', what: 'What is not on this server: files in the person\'s own file store, data an app keeps on another service, and copies another AIMEAT server or a partner holds.' },
   { id: 'request_line', what: 'One line with the account name and the time of the deletion, as proof that it was done.' },
 ] as const;
+
+/** Only on a node that protects account names (registration.protect_names; services/account-name/). */
+const NAME_STAYS = { id: 'name_reserved', what: 'The account name stays reserved: nobody else gets it, and the person cannot take it again either. For this the server keeps a keyed hash of the name.' } as const;
 
 export interface OrganismAtErasure {
   id: string; name: string;
@@ -115,7 +119,7 @@ export async function erasurePreviewFor(deps: Deps, caller: CallerContext, name:
       stays: {
         places: await countPlaceContent(deps, who),
         places_what: 'What this account wrote into the workspaces of shared places stays there, with "former member" in place of the name, and so do the files it uses, which goes.files still counts. Delete beforehand what should go.',
-        other: ERASURE_STAYS,
+        other: config.protectAccountNames ? [...ERASURE_STAYS, NAME_STAYS] : ERASURE_STAYS,
       },
       export: job ? { state: job.state, ...(job.finished_at ? { finished_at: job.finished_at } : {}), ...(job.expires_at ? { expires_at: job.expires_at } : {}) } : null,
       only_operator: onlyOperator,

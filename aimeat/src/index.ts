@@ -6,6 +6,7 @@
  * @description Main AIMEAT CLI entry point, including node management commands and agent connector dispatch.
  * @structure Parses top-level CLI flags, routes subcommands, starts the server, and delegates connector commands.
  * @usage Executed through the published `aimeat` binary.
+ * @version-history 2026-12-26 — A value the node's mode gave is marked as such in the settings' provenance (consumer accounts phase 4).
  * @version-history 2026-12-23 — The start hands on the config files it could not read, for the Security page (security review portion 50, F-a16d8ed388).
  * @version-history 2026-12-22 — `aimeat join [url] [--tier contact|visiting|member]` joins through the same service as the Federation page (services/federation/join.ts); --tier skips the question.
  * @version-history 2026-12-16 — The .env search records what it found (config/env-file-at-start.ts), which the setup route reads before it saves the server settings.
@@ -230,9 +231,11 @@ if (subcommand === 'config') {
   // Default: show config
   const { formatConfig } = await import('./utils/env-config.js');
   const { ConfigProvenance } = await import('./services/config/provenance.js');
-  const { ALL_CONFIG_MAP } = await import('./services/config/schema.js');
+  const { ALL_CONFIG_MAP, ENV_TO_DOT_PATH } = await import('./services/config/schema.js');
+  const { nodeModeVariables } = await import('./config/node-mode.js');
   const prov = new ConfigProvenance();
   prov.initDefaults(Object.keys(ALL_CONFIG_MAP));
+  prov.markMode(nodeModeVariables().map(v => ENV_TO_DOT_PATH[v]));
   if (envKeys.length > 0) prov.markEnv(envKeys);
   if (fileKeys.length > 0) prov.markFile(fileKeys);
   if (cliKeys.length > 0) prov.markEnv(cliKeys); // CLI overrides show as 'env' in display

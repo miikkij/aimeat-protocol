@@ -12,6 +12,7 @@
  *   import { visibilityDefaults } from './visibility.js';
  *   const config = { ...visibilityDefaults(), ... };
  * @version-history
+ *   2026-12-26 — appDefaultAccess takes `owner` (consumer accounts phase 4).
  *   v1.11.0 — 2026-11-24 — appOwedOnPublish (AIMEAT_APP_OWED_ON_PUBLISH): an update of an app that
  *     lacks what it owes is refused (services/app/internal/owed-gate.ts).
  *   v1.10.0 — 2026-11-07 — receiversMode (AIMEAT_RECEIVERS_MODE): who may make a receiver.
@@ -91,8 +92,8 @@ export interface VisibilityConfig extends ContentDefaultsConfig {
    * publish keeps whatever the owner chose. Listing: listed (default), community or unlisted.
    */
   appDefaultListing: 'listed' | 'community' | 'unlisted';
-  /** Who may open a new app: anyone (default) or signed-in (accounts of this node). */
-  appDefaultAccess: 'anyone' | 'signed-in';
+  /** Who may open a new app: anyone (default), signed-in (accounts of this node) or owner (nobody else). */
+  appDefaultAccess: 'anyone' | 'signed-in' | 'owner';
   /** A new app gets an access code of its own (generated, returned to the publisher). Off by default. */
   appDefaultAccessCode: boolean;
   /**
@@ -162,7 +163,8 @@ export function visibilityDefaults(env: NodeJS.ProcessEnv = process.env): Visibi
     contentAccess: env.AIMEAT_CONTENT_ACCESS === 'signed-in' ? 'signed-in' : 'open',
     appDefaultListing: env.AIMEAT_APP_DEFAULT_LISTING === 'community' || env.AIMEAT_APP_DEFAULT_LISTING === 'unlisted'
       ? env.AIMEAT_APP_DEFAULT_LISTING : 'listed',
-    appDefaultAccess: env.AIMEAT_APP_DEFAULT_ACCESS === 'signed-in' ? 'signed-in' : 'anyone',
+    appDefaultAccess: env.AIMEAT_APP_DEFAULT_ACCESS === 'signed-in' || env.AIMEAT_APP_DEFAULT_ACCESS === 'owner'
+      ? env.AIMEAT_APP_DEFAULT_ACCESS : 'anyone',
     appDefaultAccessCode: env.AIMEAT_APP_DEFAULT_ACCESS_CODE === 'true',
     appOwedOnPublish: env.AIMEAT_APP_OWED_ON_PUBLISH === 'warn' ? 'warn' : 'refuse',
     publishGate: env.AIMEAT_PUBLISH_GATE === 'agents' || env.AIMEAT_PUBLISH_GATE === 'agents-and-apps'

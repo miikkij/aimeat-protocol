@@ -145,6 +145,7 @@ const PLUMBING = /^src[\\/](config[^\\/]*\.ts|config[\\/][^\\/]*\.ts|services[\\
  */
 const READ_ANOTHER_WAY: Record<string, string> = {
   'file_store.prefix': 'read through nodeFilePrefix() in config/file-store.ts, which services/file-store/internal/file-store-specs.ts calls: an empty folder means aimeat/<node id>/files/',
+  'node.mode': 'config/node-mode.ts applies it: applyNodeMode() reads AIMEAT_NODE_MODE at start and gives other settings their default, and nodeModeConflicts() names what contradicts it. No other code asks the mode',
   'decide.jeff_key': 'the provider reads AIMEAT_DECIDE_JEFF_KEY from the environment by name (services/decide/providers.ts); the row shows whether it is set',
   'decide.laya_key': 'the provider reads AIMEAT_DECIDE_LAYA_KEY from the environment by name; the row shows whether it is set',
   'decide.von_key': 'the provider reads AIMEAT_DECIDE_VON_KEY from the environment by name; the row shows whether it is set',

@@ -9,6 +9,7 @@
  *   without a new case.
  * @usage pnpm exec vitest run test/unit/config-start-check.test.ts
  * @version-history
+ *   2026-12-26 — The node's mode refuses the start on a word it does not know (config/node-mode.ts).
  *   v2.2.0 -- 2026-11-01 -- aimeat validate accepts the data key alone for two-step sign-in, and names
  *     both keys when neither is set (the source was broken: it demanded the TOTP key and said secrets
  *     were stored unencrypted, both false since 2026-10-09).
@@ -126,7 +127,7 @@ describe('a setting the node does not accept runs its default', () => {
 
 describe('the settings whose default is unsafe or meaningless still refuse the start', () => {
     it('the list is short, and each entry says why', () => {
-        expect(Object.keys(REFUSE_ON_INVALID).sort()).toEqual(['AIMEAT_NODE_TYPE', 'AIMEAT_REGISTRATION_MODE', 'AIMEAT_STORAGE']);
+        expect(Object.keys(REFUSE_ON_INVALID).sort()).toEqual(['AIMEAT_NODE_MODE', 'AIMEAT_NODE_TYPE', 'AIMEAT_REGISTRATION_MODE', 'AIMEAT_STORAGE']);
         for (const reason of Object.values(REFUSE_ON_INVALID)) expect(reason.length).toBeGreaterThan(20);
     });
 

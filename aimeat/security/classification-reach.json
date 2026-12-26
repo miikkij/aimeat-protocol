@@ -753,6 +753,12 @@
       },
       "why": "Reviewed 2026-10-22 (secaudit 2026-10, v88 and v89), the node's own read: the once-only step's own record under system@<node>, which lists the app grants that keep task titles; no content is shown to anyone from here."
     },
+    "src/services/account-name/account-name.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (consumer accounts phase 4), the node's own read: keyed hashes of the names of deleted accounts under system@<node>, read to refuse such a name to a new account; no content is shown to anyone from here."
+    },
     "src/services/account/external-round.ts": {
       "reads": {
         "listAllMemoryPages": 1

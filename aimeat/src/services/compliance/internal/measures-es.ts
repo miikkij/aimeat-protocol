@@ -13,6 +13,7 @@
  * @structure measuresInLanguage()
  * @usage const safeguards = measuresInLanguage(config, 'es');
  * @version-history
+ *   2026-12-26 — The registration mode `provisioned` in words (consumer accounts phase 4).
  *   v1.0.0 — 2026-12-23 — Initial: a Spanish balancing test printed the English sentences.
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -25,6 +26,7 @@ const REGISTRATION: Record<AimeatConfig['registrationMode'], string> = {
   open: 'abierto a cualquiera',
   oauth: 'solo mediante un proveedor de identidad o por invitación',
   invite: 'solo por invitación',
+  provisioned: 'solo las crea el sistema de la administración o una tienda',
   closed: 'cerrado a cuentas nuevas',
 };
 const FEDERATION: Record<AimeatConfig['federationAuthPolicy'], string> = {

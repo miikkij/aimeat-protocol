@@ -23,7 +23,7 @@
  *   a bell notice that says so, once, at the sign-in that linked the organisation's identity.
  * @structure SSO_SIGNED_IN_PAST_CODE_TYPE · tellSignedInPastCode · adoptedMarkerKey · adoptionAsksCode
  * @usage if (result.adoptedNow && twoStepArmed(result.ghii)) void tellSignedInPastCode(storage, result.ghii, conn);
- *   mapExternalIdentity(storage, { …, adoptionAsksCode: (a) => adoptionAsksCode(storage, conn, a, providerId) });
+ *   mapExternalIdentity(storage, config, { …, adoptionAsksCode: (a) => adoptionAsksCode(storage, conn, a, providerId) });
  * @version-history
  *   2026-10-29 — adoptedMarkerKey and adoptionAsksCode: the first organisation sign-in into an adopted
  *     account with two-step sign-in asks the code once (secaudit2026oct26 round 8c, adoption-skips-second-factor).

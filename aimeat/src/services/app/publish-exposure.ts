@@ -11,6 +11,7 @@
  * @structure publishExposure() · generateAccessCode()
  * @usage const { parked, community, forkable, accessCode, access } = publishExposure(config, live, input.accessCode);
  * @version-history
+ *   2026-12-26 — A new app may start as its owner's alone (apps.default_access `owner`).
  *   v1.0.1 -- 2026-10-19 -- generateAccessCode draws each character with crypto.randomInt instead of a random byte modulo 31 (CodeQL 1751).
  *   v1.0.0 — 2026-10-17 — Initial (moved the carry-forward out of app-publish.ts and added the first-publish defaults).
  */
@@ -25,7 +26,7 @@ export interface PublishExposure {
   community: boolean;
   forkable: boolean;
   accessCode: string | undefined;
-  /** Who may open it, as stored: undefined for anyone, 'signed-in', or 'organism:<id>'. */
+  /** Who may open it, as stored: undefined for anyone, 'signed-in', 'owner', or 'organism:<id>'. */
   access: string | undefined;
 }
 
@@ -39,7 +40,7 @@ export function generateAccessCode(): string {
 }
 
 export function publishExposure(
-  config: { appDefaultListing?: 'listed' | 'community' | 'unlisted'; appDefaultAccess?: 'anyone' | 'signed-in'; appDefaultAccessCode?: boolean },
+  config: { appDefaultListing?: 'listed' | 'community' | 'unlisted'; appDefaultAccess?: 'anyone' | 'signed-in' | 'owner'; appDefaultAccessCode?: boolean },
   live: AppRecord | null | undefined,
   codeInput: PublishAccessCodeInput,
 ): PublishExposure {
@@ -59,6 +60,6 @@ export function publishExposure(
     community: listing === 'community',
     forkable: false,
     accessCode: codeInput.mode === 'explicit' ? explicit : (config.appDefaultAccessCode ? generateAccessCode() : undefined),
-    access: config.appDefaultAccess === 'signed-in' ? 'signed-in' : undefined,
+    access: config.appDefaultAccess && config.appDefaultAccess !== 'anyone' ? config.appDefaultAccess : undefined,
   };
 }

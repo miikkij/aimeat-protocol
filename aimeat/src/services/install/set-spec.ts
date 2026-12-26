@@ -52,7 +52,7 @@ export const BUNDLE_SPEC = 'aimeat.install-bundle/1';
 export const INSTALL_SET_SPEC = 'aimeat.install-set/1';
 
 const KEY_RE = /^[a-z][a-z0-9-]{0,39}$/;
-/** The shape of an account name; apply asks validateOwnerName (utils/gaii.ts) for the reserved ones. */
+/** The shape of an account name; apply asks accountNameRefusal (services/account-name/account-name.ts) for the refused ones. */
 const NAME_RE = /^[a-z0-9-]{3,64}$/;
 const NAME_RULE = '3 to 64 lowercase letters, digits and hyphens';
 const MAX_ITEMS = 50;

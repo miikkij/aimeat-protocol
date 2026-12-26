@@ -21,6 +21,7 @@
  * @structure GeneratedAnnexes · generateAnnexes() · operatorParty() · measuresFromConfig() · subprocessorsFor() · DEFAULT_PROCESSING
  * @usage const g = await generateAnnexes({ storage, config }, input);
  * @version-history
+ *   2026-12-26 — The registration mode `provisioned` in words (consumer accounts phase 4).
  *   v1.0.5 — 2026-12-23 — The operator's placeholder and the registration and federation settings are
  *     written in the document's language, and five Finnish terms are corrected.
  *   v1.0.4 — 2026-11-22 — generateAnnexes reads the product's default processing only from a key the
@@ -61,6 +62,7 @@ const REGISTRATION: Record<AimeatConfig['registrationMode'], [string, string]> =
   open: ['avoin kaikille', 'open to everyone'],
   oauth: ['vain tunnistuspalvelun kautta tai kutsulla', 'only through an identity provider or by invitation'],
   invite: ['vain kutsulla', 'by invitation only'],
+  provisioned: ['vain ylläpidon tai kaupan luomina', 'made only by the administrator\'s system or a shop'],
   closed: ['suljettu', 'closed to new accounts'],
 };
 const FEDERATION: Record<AimeatConfig['federationAuthPolicy'], [string, string]> = {

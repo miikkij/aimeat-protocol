@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Realtime, load-balancer, extensions, generator, app-origin, cortex, portfolio, agent-scope, moderation, setup, consul, metrics config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — AIMEAT_PROTECT_ACCOUNT_NAMES (consumer accounts phase 4).
  *   v1.1.9 — 2026-12-26 — AIMEAT_CORTEX_PRIVATE_PARTS (off).
  *   v1.1.8 — 2026-12-25 — AIMEAT_MAX_CORTEX_PER_OWNER; it, AIMEAT_CORTEX_MAX_INSTALLED and
  *     AIMEAT_EXT_MAX_INSTALLED default to -1, automatic.
@@ -307,9 +308,15 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         },
         {
           envVar: 'AIMEAT_REGISTRATION_MODE',
-          description: 'Who may get a new account: open, oauth (identity-provider sign-in or invitation), invite (member invitations only), or closed',
+          description: 'Who may get a new account: open, oauth (identity-provider sign-in or invitation), invite (member invitations only), provisioned (only the administration makes accounts), or closed',
           value: config.registrationMode,
           defaultVal: 'open',
+        },
+        {
+          envVar: 'AIMEAT_PROTECT_ACCOUNT_NAMES',
+          description: 'A new account cannot take a name that looks like this service, or the name of a deleted account',
+          value: String(config.protectAccountNames),
+          defaultVal: 'false',
         },
         {
           envVar: 'AIMEAT_MEMBERS_SEE_EACH_OTHER',

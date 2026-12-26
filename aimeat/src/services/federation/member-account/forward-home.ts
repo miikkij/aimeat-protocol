@@ -18,7 +18,7 @@
  *   server is refused (federated-intake.ts SENDER_NOT_OF_PEER), with one exception, decided here
  *   (memberAccountCopyAccepted): the home trusts the member account's server for this one person's
  *   member account. The copy names that account as its recipient, the account's name is the one that
- *   server makes for this person (memberAccountName), the person's own membership map
+ *   server makes for this person (memberAccountNames), the person's own membership map
  *   (member-act/memberships.ts) names that server, and the person lets it sign them in now. A sender of the
  *   HOME itself is taken only when the home holds that very message as sent to the member account. The
  *   stored copy keeps the server it came through (originNodeId), and the readers name it (utils/messaging.ts
@@ -28,6 +28,7 @@
  *   by the outbox (work/outbox.ts) for up to seven days; the member account holds it all along.
  * @structure homeOfMemberAccount() · forwardToHome() · memberAccountCopyAccepted()
  * @version-history
+ *   2026-12-26 — Every name a member account may get is recognised (lookup.ts memberAccountNames), not the first four.
  *   2026-12-25 — A copy kept for an account erased meanwhile goes by its own row, also when the name has a new holder,
  *     and what the new holder has waiting stays (security review, item 51.4b).
  *   2026-12-23 — A copy of an account that was erased meanwhile is not kept for another try (security review portion 47).
@@ -45,7 +46,7 @@ import type { DirectMessageRecord, Storage } from '../../../storage/interface.js
 import type { PeerInfo } from '../../federation.js';
 import { localAccountName, parseGaiiLoose } from '../../../utils/gaii.js';
 import { readMemberships } from '../member-act/memberships.js';
-import { memberAccountName } from './lookup.js';
+import { memberAccountNames } from './lookup.js';
 import { copyBody, copyId, sendCopyHome } from './internal/copy-home.js';
 import { hasNodeAuthConsent } from '../internal/auth-consent-read.js';
 import { conversationIdFor } from '../../../utils/messaging.js';
@@ -106,7 +107,7 @@ export async function memberAccountCopyAccepted(
   if (!await storage.getGHII(home)) return false;
   // The name the member account's server makes for this person, with the longer names of a rare clash.
   const name = account.slice(0, account.lastIndexOf('@'));
-  if (![0, 1, 2, 3].some(extra => memberAccountName(home, extra) === name)) return false;
+  if (!memberAccountNames(home).includes(name)) return false;
   const map = await readMemberships(storage, home);
   // An own entry only: a peer named "constructor" read a property every object has (secaudit portion 28, C6).
   if (!Object.hasOwn(map.nodes, sourceNode) || !map.nodes[sourceNode]) return false;

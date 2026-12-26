@@ -6,6 +6,7 @@
  *   preview-token, DELETE .../draft, POST .../publish-draft. Edit + test the next version without
  *   touching the live one. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 -- The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-25 -- The step that added the 3.x `priceMorsels` mirror to the publish-draft answer is gone; the answer is unchanged.
  *   v2.13.1 -- 2026-12-16 -- The publish-draft answer carries `listing` beside the older `parked`.
  *   v2.13.0 -- 2026-11-27 -- POST .../draft/seed takes `template`: a shipped genre or shell as the source.
@@ -80,6 +81,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { generateFrameToken } from '../../services/draft-token.js';
 import { mintDraftPreview } from '../../services/app/draft-preview.js';
+import { openToAnswer } from '../../services/app/access.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { sanitizeProtection } from '../../utils/app-protect.js';
@@ -591,6 +593,7 @@ export function registerDraftRoutes(
             manifest: out.manifest,
             size: out.size,
             listing: out.listing,
+            ...openToAnswer(out.openTo),
             parked: out.parked,
             forkable: out.forkable,
             download_url: out.downloadUrl,

@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-26 -- Add e2e-realtime-anonymous-upgrade-count.ts: a realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74, F-6deb2f4833).
  *   2026-12-26 -- Add e2e-cli-dispatch-route-decides.ts: the CLI dispatch handlers leave the storage key and the company fields to the route.
+ *   2026-12-26 -- Add e2e-consumer-mode.ts: a new account on a consumer node publishes nothing by accident.
  *   2026-12-26 -- check-stranger-questions.ts is on NOT_SUITES: it is a check that reads the stranger helpers.
  *   2026-12-26 -- A local run on SQLite says that the PostgreSQL run comes first (Jouni, 2026-12-26).
  *   2026-12-26 -- Add e2e-extension-source-answer.ts: the source of a large extension is read whole, one answer at a time.
@@ -2761,6 +2762,9 @@ const ALL_SUITES = [
     // An install set applied to a customer node: a bundle from a repository, the owner, the members
     // (an account now or an email invitation), the organism, the config, and the crew agent.
     'test/e2e-install-sets.ts',
+    // A node in consumer mode: accounts made of e-mail addresses alone, new content closed until its
+    // owner opens it, and a deleted account's name given to nobody else.
+    'test/e2e-consumer-mode.ts',
     // The install set records the owner's grant for each app it installs and lands the welcome link on
     // an app, which then signs in with no click; sign-in and registration from an app are refused.
     'test/e2e-install-set-grants.ts',

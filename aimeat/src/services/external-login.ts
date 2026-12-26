@@ -24,8 +24,12 @@
  * @structure PendingSignup + cookie/token helpers; maskOwnerName/emailHashOf/normalizeUsername/
  *   deriveUniqueUsername; externalIdUpdate; createOwnerForProvider; establishForGhii;
  *   mapExternalIdentity; finalizeExternalSignup. (safeRedirectPath is utils/same-origin-path.ts.)
- * @usage const mapped = await mapExternalIdentity(storage, { providerId: 'google', … });
+ * @usage const mapped = await mapExternalIdentity(storage, config, { providerId: 'google', … });
  * @version-history
+ *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
+ *     On a node that protects account names deriveUniqueUsername writes letters with marks as plain letters and gives
+ *     a taken name a random ending, because `matti-2` tells that there is a `matti`. No name is suggested in the
+ *     `provisioned` mode: the account is refused there, and the suggestion told which names are taken.
  *   2026-12-26 — normalizeUsername reads the name with utils/login-identifier.ts readAccountName; the
  *     answers are unchanged (security review portion 76, coherence C9).
  *   2026-12-15 — A deactivated account, and one whose home is another node, are refused before any
@@ -67,7 +71,7 @@
  *   v1.1.0 — 2026-09-24 — safeRedirectPath moved to utils/same-origin-path.ts, hardened there, so
  *     every door that sends a browser to an address a request named asks one function.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { SignJWT } from 'jose';
 import { signFor, verifyFor } from '../auth/node-signer.js';
 import type { Request, Response } from 'express';
@@ -79,7 +83,7 @@ import { establishOwnerSession, refuseSignIn } from './owner/session.js';
 import { emailInConnectionDomains } from './sso/connections.js';
 import { provisionOwner, registrationRefusal, RegistrationClosedError, type RegistrationVia } from './owner/provisioning.js';
 import { emitChange } from './event-bus.js';
-import { validateOwnerName } from '../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from './account-name/account-name.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { safeRedirectPath } from '../utils/same-origin-path.js';
 import { twoStepArmed } from './passkeys.js';
@@ -252,27 +256,33 @@ export function externalIdUpdate(existing: GHIIRecord | null, providerId: string
   return update;
 }
 
+const plainLetters = (s: string): string =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss');
+
 /**
  * Derive a valid, unique owner name from an email address (or display name fallback).
  * Owner names are `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$` (3-64 chars). We sanitize the email
- * local-part, then append a numeric suffix until the name is free + passes validation.
+ * local-part, then append a numeric suffix until the name is free + passes validation. On a node that
+ * protects account names a letter with a mark becomes the plain letter, and the suffix is four random
+ * characters.
  */
-export async function deriveUniqueUsername(storage: Storage, email: string | undefined, fallback: string): Promise<string> {
-  const base = (email?.split('@')[0] || fallback || 'user')
-    .toLowerCase()
+export async function deriveUniqueUsername(
+  storage: Storage, config: Pick<AimeatConfig, 'protectAccountNames' | 'nodeId'>, email: string | undefined, fallback: string,
+): Promise<string> {
+  const wanted = (email?.split('@')[0] || fallback || 'user').toLowerCase();
+  const base = (config.protectAccountNames ? plainLetters(wanted) : wanted)
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '');
   let stem = base.length >= 3 ? base.slice(0, 60) : `${base || 'user'}-acct`;
   // Ensure the bare stem itself is valid; if not, fall back to a generic stem.
-  if (validateOwnerName(stem)) stem = 'user';
+  if (accountNameRefusal(config, stem)) stem = 'user';
 
   let candidate = stem;
   let n = 1;
-  // Append a numeric suffix until the name is both free and valid.
-  while (await storage.getOwner(candidate) || validateOwnerName(candidate)) {
+  while (accountNameRefusal(config, candidate) || await accountNameTaken(storage, config, candidate)) {
     n += 1;
-    candidate = `${stem}-${n}`;
+    candidate = `${stem.slice(0, 59)}-${config.protectAccountNames ? randomBytes(2).toString('hex') : n}`;
   }
   return candidate;
 }
@@ -372,6 +382,7 @@ export type ExternalMapResult =
  */
 export async function mapExternalIdentity(
   storage: Storage,
+  config: Pick<AimeatConfig, 'protectAccountNames' | 'nodeId' | 'registrationMode'>,
   opts: {
     providerId: string;
     sub: string;
@@ -458,7 +469,8 @@ export async function mapExternalIdentity(
   // 4) No match — a brand-new user. Do NOT silently create an account with an email-derived
   //    username: the pending cookie carries the identity to the one-time username choice.
   if (!ghiiRecord) {
-    const suggested = await deriveUniqueUsername(storage, email ?? undefined, displayName);
+    const suggested = config.registrationMode === 'provisioned' ? ''
+      : await deriveUniqueUsername(storage, config, email ?? undefined, displayName);
     return {
       outcome: 'pending',
       pending: {
@@ -517,11 +529,11 @@ export async function finalizeExternalSignup(
     if (remoteNode) {
       return { ok: false, status: 400, code: 'INVALID_INPUT', message: `Cannot register here with a remote identity (node ${remoteNode})` };
     }
-    const nameError = validateOwnerName(username);
+    const nameError = accountNameRefusal(config, username);
     if (nameError) {
       return { ok: false, status: 400, code: 'INVALID_INPUT', message: nameError };
     }
-    if (await storage.getOwner(username)) {
+    if (await accountNameTaken(storage, config, username)) {
       return { ok: false, status: 409, code: 'NAME_TAKEN', message: `Username "${username}" is already registered` };
     }
 

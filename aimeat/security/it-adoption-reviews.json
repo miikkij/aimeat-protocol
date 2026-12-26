@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:3d856f1cd86d9d4f067e1eb8"
+      "digest": "sha256:ebe76c06c1335f7c93855e72"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-25",
@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:8a265edee5a6e1a38096e43b"
+      "digest": "sha256:b5767ff076b2a8ef613136e5"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-26",
@@ -296,7 +296,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:c1af1a3ebf4bae9dc2cbfca9"
+      "digest": "sha256:43a7458785c3dcf0113deeb1"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-26",
@@ -340,14 +340,14 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:68e374709d19966244a908ce"
+      "digest": "sha256:c5786d70014f44acbaffebfc"
     },
     "README.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "docs/operations/README.md"
       ],
-      "digest": "sha256:56156e4304b4175162d4cbf0"
+      "digest": "sha256:0b8a7b263364e7a531b88d11"
     },
     "templates/application-register-entry.md": {
       "reviewedOn": "2026-11-24",
@@ -444,7 +444,7 @@
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
-      "aimeat/src/config/visibility.ts": "ff5f461a6ca029c9",
+      "aimeat/src/config/visibility.ts": "cb04ab2405cfd74d",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "7d3506293c1200ea",
       "aimeat/src/services/job-seeding.ts": "515810a9f8479bd2",
       "aimeat/src/services/packages/catalogue/internal/place-buy.ts": "2e7efcbfe6d8ae4a",
@@ -466,10 +466,10 @@
       "aimeat/src/services/federation/network/internal/roles-organism.ts": "9a5ac6834d8cb734",
       "aimeat/src/services/federation/network/store.ts": "c766476b4e821c45",
       "aimeat/src/services/federation/home-attestation.ts": "b8bed2d552463a18",
-      "aimeat/src/services/external-login.ts": "002f36ed02970730",
+      "aimeat/src/services/external-login.ts": "3beb3124056c694e",
       "aimeat/src/services/oidc-providers.ts": "edeb36484413fd7c",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
-      "aimeat/src/routes/saml-login.ts": "6f835862608310d8",
+      "aimeat/src/routes/saml-login.ts": "5343c39ac9818eec",
       "aimeat/src/config/types-account-security.ts": "898fd01938a22e69",
       "aimeat/src/routes/setup.ts": "bf5996a9cd9807de",
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108",
@@ -659,7 +659,7 @@
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
-      "aimeat/src/config/visibility.ts": "ff5f461a6ca029c9",
+      "aimeat/src/config/visibility.ts": "cb04ab2405cfd74d",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "7d3506293c1200ea",
       "aimeat/src/services/job-seeding.ts": "515810a9f8479bd2"
     },
@@ -671,7 +671,7 @@
       "aimeat/src/services/app/transfer/erasure-plan.ts": "1415ebde9694a18a"
     },
     "README.md": {
-      "docs/operations/README.md": "e1a38a7cccb9e0c5"
+      "docs/operations/README.md": "d568d0f656e124cd"
     },
     "templates/application-register-entry.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
@@ -709,7 +709,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "e63a1e181e22aa1d",
       "docs/coding-guidelines/environment-configs.md": "ec9e482ed4765e61",
-      "aimeat/security/process-local-baseline.json": "0205351017e76b22",
+      "aimeat/security/process-local-baseline.json": "7acc96ec4bad80c6",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

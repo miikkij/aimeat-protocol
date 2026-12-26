@@ -10,6 +10,8 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-26 — registrationRefusal has a fifth mode, `provisioned`: only the node's administration (SCIM, an install
+ *     set) makes accounts (consumer accounts phase 4).
  *   2026-12-25 — The proven address is linked in address books only while the account it was made for stands
  *     (security review portion 59, F-e8f33f27eb).
  *   2026-12-23 — createAccountRows writes the first operator of the setup wizard and of the
@@ -234,12 +236,14 @@ export function announceOwnerRegistered(
  *   open        yes      yes      yes           yes
  *   oauth       no       yes      yes           yes
  *   invite      no       no       yes           yes
+ *   provisioned no       no       no            yes
  *   closed      no       no       no            no
  */
 export function registrationRefusal(config: AimeatConfig, via: RegistrationVia): string | null {
   const mode = config.registrationMode;
   if (mode === 'closed') return 'This server does not accept new accounts.';
   if (via === 'provisioning') return null;  // the operator configured the connection; only `closed` refuses
+  if (mode === 'provisioned') return 'Nobody registers an account here: this server\'s administration makes the accounts.';
   if (mode === 'invite' && via !== 'invitation') {
     return 'This server creates new accounts by invitation only. Ask a member of this server to send you an invitation.';
   }

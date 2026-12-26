@@ -8,9 +8,10 @@
  *   rest: an entry with a comma, or a list of objects. Every loader line of a list setting reads with
  *   textList, so a file `aimeat config export` wrote, now or in an earlier version, starts the node
  *   with the values it was written from.
- * @structure textList · listAsText
+ * @structure textList · scopeCeiling · listAsText
  * @usage corsAllowedOrigins: textList(process.env.AIMEAT_CORS_ALLOWED_ORIGINS ?? '*'),
  * @version-history
+ *   2026-12-26 — scopeCeiling moved here unchanged from config.ts, which passed the 800-line limit.
  *   v1.0.0 — 2026-12-23 — Initial: the export wrote a JSON array for the rows without the `list` mark,
  *     and the start split it at its commas (security review portion 50, C1).
  */
@@ -36,6 +37,12 @@ export function textList(raw: string | undefined): string[] {
   const text = (raw ?? '').trim();
   const array = arrayIn(text);
   return array ? array.filter((s): s is string => typeof s === 'string').map(s => s.trim()).filter(Boolean) : listFromText(text);
+}
+
+/** The most a scope list may hold. Set and empty admits no word; an empty array would read as no ceiling. */
+export function scopeCeiling(raw: string | undefined): string[] {
+  const words = textList(raw ?? '*');
+  return words.length > 0 ? words : [''];
 }
 
 /** A list as the text textList reads back unchanged: commas when every entry survives them, else JSON. */

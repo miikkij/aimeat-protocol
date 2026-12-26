@@ -9,6 +9,7 @@
  * @version-history
  *   v1.0.0 — 2026-08-21 — Initial: the four-mode rule table incl. `oauth`, and the tenant gate's
  *     allowlist / single-GUID / ungated / malformed-entry behaviour.
+ *   v1.1.0 — 2026-12-26 — The fifth mode, `provisioned`: only the node's administration makes accounts.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -30,6 +31,7 @@ const EXPECTED: Record<AimeatConfig['registrationMode'], Record<RegistrationVia,
   open: { direct: true, oauth: true, invitation: true, provisioning: true },
   oauth: { direct: false, oauth: true, invitation: true, provisioning: true },
   invite: { direct: false, oauth: false, invitation: true, provisioning: true },
+  provisioned: { direct: false, oauth: false, invitation: false, provisioning: true },
   closed: { direct: false, oauth: false, invitation: false, provisioning: false },
 };
 

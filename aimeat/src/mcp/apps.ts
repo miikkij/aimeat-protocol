@@ -11,6 +11,7 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-25 — aimeat_app_get's step that added the 3.x `priceMorsels` mirror is gone; the answer is unchanged.
  *   2026-12-25 — aimeat_app_list takes its page bounds from cataloguePageBounds, which GET /v1/apps takes too.
  *   2026-12-16 — aimeat_app_list lists an app opened to signed-in people or to one organism only to the
@@ -161,6 +162,7 @@ import { annotationsFor } from './annotations.js';
 import { requirementsOf, appRef as depAppRef } from '../services/dependency-map.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { publishApp } from '../services/app/publish.js';
+import { openToAnswer } from '../services/app/access.js';
 import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
 import { modelResponse } from '../services/app/data-model-report.js';
 import {
@@ -397,6 +399,7 @@ export function registerAppsTools(
                             size: out.size,
                             is_update: out.isUpdate,
                             listing: out.listing,
+                            ...openToAnswer(out.openTo),
                             url: await publishedAppUrl(config, storage, scope.ownerName, filename),
                             download_url: out.downloadUrl,
                             inline_url: `${out.downloadUrl}?mode=inline`,
@@ -545,7 +548,7 @@ export function registerAppsTools(
                         type: 'text' as const,
                         text: JSON.stringify({
                             filename, version_number: out.versionNumber, is_update: out.isUpdate,
-                            listing: out.listing, url: await publishedAppUrl(config, storage, scope.ownerName, filename),
+                            listing: out.listing, ...openToAnswer(out.openTo), url: await publishedAppUrl(config, storage, scope.ownerName, filename),
                             download_url: out.downloadUrl, inline_url: `${out.downloadUrl}?mode=inline`,
                             note: 'Draft published as the new live version; the draft slot is cleared.',
                             ...(out.roadmapHint ? { roadmap_hint: out.roadmapHint } : {}),

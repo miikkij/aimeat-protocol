@@ -1,0 +1,206 @@
+# A node for customers who do not know each other, step by step
+
+For the operator, or the operator's AI, that sets up one AIMEAT node and sells accounts on it to
+people who do not know each other. No customer sees another customer's content, or that another
+customer exists, unless a customer shares something or makes it public. The setting that does this is
+`AIMEAT_NODE_MODE=consumer`. What it changes, setting by setting:
+[One node for many customers](../it-adoption/18-scope-and-deployment-patterns.md#one-node-for-many-customers).
+
+Steps 3 to 7 were run on 2026-12-26 on a node process with an empty PostgreSQL database and a test
+mail server, at a local address. Step 2 (DNS, certificates, proxy) follows the production guide and was
+not part of that run.
+
+## Before you start
+
+- **Use a new node.** Do not turn the mode on on a node that already has people. The mode gives new
+  content other defaults and changes nothing that exists: what was public stays public, and accounts
+  that people registered themselves stay.
+- **On a server that already runs a node**, the new one gets its own folder with its own `.env`, its
+  own database, its own port, its own node id, its own service unit and its own names in DNS. Change
+  nothing in the other node's files.
+- **The node version must have the setting.** Run `aimeat config` in the folder of step 3, after you
+  wrote the `.env`. It must print `AIMEAT_NODE_MODE [env]`. An older version does not know the setting,
+  and starts as an ordinary node where anybody can register.
+- You need: a PostgreSQL database, a domain name, a reverse proxy with certificates, and an account at
+  a mail service that the node can send with. A customer signs in with a link sent by email, so
+  without mail nobody but the operator gets in.
+
+## 1. Install the node
+
+Install it as in [Build and operate a node](../coding-guidelines/getting-started.md#build-and-operate-a-node).
+The service unit to adapt is [aimeat.service](../../aimeat/deploy/aimeat.service).
+
+With `docker compose`, the compose file passes only the settings its `environment:` list names. Add the
+settings of step 3 to that list, or in a `docker-compose.override.yml`. A setting that is only in the
+`.env` file beside the compose file does not reach the node.
+
+## 2. Names, certificates and the proxy
+
+Follow [Production deployment](production-deployment.md). Two names need extra care here:
+
+- **Apps need their own names** (`apps.example.org` and `*.apps.example.org`). Customers publish apps,
+  and one customer may open another's public app. On its own name an app cannot read the sign-in of the
+  person who opens it.
+- **The page host** (`AIMEAT_PAGE_HOST`) is for the HTML pages customers make in their workspaces.
+
+## 3. Write the settings
+
+One `.env` file in the folder the node starts in, readable by the node's user only (`chmod 600`):
+
+```bash
+AIMEAT_NODE_MODE=consumer
+
+AIMEAT_NODE_ID=<a node id of its own>
+AIMEAT_BASE_URL=https://example.org
+AIMEAT_PORT=40050
+AIMEAT_BIND_HOST=127.0.0.1            # when the proxy runs on the same machine
+AIMEAT_TRUST_PROXY=<hop count or proxy subnet>
+AIMEAT_SECURITY_PROFILE=public
+
+AIMEAT_STORAGE=postgres-kysely
+DATABASE_URL="postgresql://<user>:<password>@<host>:5432/<an empty database>?schema=public"
+
+AIMEAT_ADMIN_PASSWORD=<long and random>
+AIMEAT_ENCRYPTION_KEY=<64 hex characters: openssl rand -hex 32>
+AIMEAT_KEY_PASSPHRASE=<long and random>
+
+AIMEAT_APP_HOST=apps.example.org
+AIMEAT_APP_ORIGIN_ENABLED=true
+AIMEAT_PAGE_HOST=pages.example.org
+
+AIMEAT_EMAIL_ENABLED=true
+AIMEAT_SMTP_HOST=<mail server>
+AIMEAT_SMTP_PORT=587
+AIMEAT_SMTP_USER=<user>
+AIMEAT_SMTP_PASS=<password>
+AIMEAT_SMTP_FROM="Example <noreply@example.org>"
+
+AIMEAT_OPERATOR_NAME="<who runs this node>"
+AIMEAT_OPERATOR_EMAIL="<privacy contact>"
+```
+
+- **The name of the storage setting is `AIMEAT_STORAGE`.** Without it the node keeps everything in
+  memory and loses it at the next restart.
+- **Never change `AIMEAT_ENCRYPTION_KEY` after the first start**, and store it with
+  `AIMEAT_KEY_PASSPHRASE` outside the server too. With another key the node refuses to start.
+- **Do not set the settings the mode gives.** A value you set wins over the mode's. If you want one of
+  them different, set that one, and read what the start log says about it.
+- **Leave `AIMEAT_EMAIL_CONFIRMATION_REQUIRED` unset.** An account made in step 6 has a verified address
+  from the start, and the first operator has no address yet and could not sign in.
+- **Do not set `AIMEAT_CONTENT_ACCESS=signed-in`.** That is for a company node.
+
+Then run `aimeat validate` in the same folder and correct every error it prints. The rest of the operator's
+details are in `aimeat/.env.example`, and the hardening list is
+[09 Hardening guide](../it-adoption/09-hardening-guide.md).
+
+## 4. Start it and read the start log
+
+| The log says | It means |
+|---|---|
+| `Storage:   postgres-kysely` | The database is in use. With `memory`, stop and correct `AIMEAT_STORAGE` |
+| `Setup code: …` | The code for step 5. It works once |
+| `NODE MODE: …` | One of your settings takes something away from the mode. The line names it. No such line is the right answer |
+
+`GET /v1/health/ready` answers 200 when the node is ready.
+
+## 5. Make the first operator
+
+Open `https://example.org/v1/setup/wizard`, enter the setup code from the log, and choose the
+operator's name and password. Then sign in and:
+
+1. add an email address to the operator's account and verify it (this also shows that mail works),
+2. turn on two-step sign-in,
+3. open `/v1/admin?tab=config` and look at `registration.mode`. Its value is `provisioned` and its source is
+   the mode.
+
+## 6. Make a customer's account
+
+Nobody can register, and no invitation makes an account. The operator makes each account with an
+**install set**, or the operator's AI does it with the tool `aimeat_admin_install_set`.
+
+**Once: publish the package that says what every new account starts with.** It may be empty. It must be
+`public`, because the node reads it as the customer, so put nothing secret in it: its name, its text and
+its author can be read by anybody.
+
+```bash
+TOKEN=<the operator's token>
+curl -X POST https://example.org/v1/packages -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" --data-binary @bundle.json
+```
+
+```json
+{
+  "name": "customer-account",
+  "description": "What every customer account starts with",
+  "category": "utility",
+  "visibility": "public",
+  "components": [{
+    "id": "install-bundle", "type": "memory", "label": "Install bundle", "dependencies": [],
+    "content": "{\"spec\":\"aimeat.install-bundle/1\",\"name\":\"Customer account\",\"packages\":[],\"organisms\":[],\"agents\":[]}"
+  }]
+}
+```
+
+The answer has `packageGroupId`, for example `customer-account::<operator>`. To give every new account
+apps or a ready workspace, list them in `packages` and `organisms`.
+
+**For each customer: apply a set.** Send it first with `"dry_run": true`. That answer lists every problem
+and writes nothing.
+
+```bash
+curl -X POST https://example.org/v1/install-sets/apply -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" --data-binary @customer.json
+```
+
+```json
+{
+  "install_set": {
+    "spec": "aimeat.install-set/1",
+    "bundle": { "group_id": "customer-account::<operator>" },
+    "owner": { "name": "alice", "email": "alice@example.com", "display_name": "Alice" }
+  },
+  "dry_run": true
+}
+```
+
+The customer gets an email with a sign-in button that works once, for 7 days. Later the customer
+chooses "Email me a sign-in link" on the sign-in page. The same set applied again makes nothing twice.
+
+- **Send one set per customer.** The people listed in `members` of one set belong together, so never put
+  two customers in the same set.
+- **Do not use an organisation's directory (SCIM) for consumers.** It verifies only addresses in the
+  organisation's own domains, so a customer with an ordinary mailbox could not sign in by email.
+
+**To stop an account**, use the admin page or `POST /v1/admin/owners/<name>/disable`. It ends the customer's
+sessions at once and deletes nothing.
+
+## 7. Prove that customers are separate
+
+Make two test accounts with two addresses of your own, and check each line:
+
+| Do this | Right answer |
+|---|---|
+| Without signing in: `POST /v1/ghii` with a name and a password | 403 `REGISTRATION_CLOSED` |
+| As the second customer: `GET /v1/ghii/username-available?name=<the first customer>` | 403. The node does not tell which names exist |
+| As the first customer, make a board and give no visibility | the board is `private` |
+| As the second customer, open the list of boards and the contacts | nothing of the first customer. The operator may be there, because the welcome message comes from the operator |
+| As the operator: `GET /v1/admin/exposure` | what is public on the whole node, by kind. On a new node: the package of step 6 and what you published yourself |
+
+Delete the two test accounts afterwards. Their names are not given to anybody again, so do not use a name
+a customer could want.
+
+## 8. Before the first real customer
+
+- Turn on backups and restore one on another machine: [Backup and restore](backup-and-restore.md). A
+  restore brings back the whole node, not one customer.
+- Go through the [hardening guide](../it-adoption/09-hardening-guide.md).
+- Read the operator's texts on `/v1/privacy` and `/v1/terms`: they must name who runs this node.
+
+## What the node does not do yet
+
+| Not there | Until then |
+|---|---|
+| A shop that makes, stops and renews accounts by itself | The operator, or a program with an operator agent's `operator:admin` scope, applies the sets of step 6 |
+| Limits that depend on what each customer bought | The same quotas hold for everybody (`AIMEAT_STORAGE_QUOTA_MB`, `AIMEAT_MEMORY_QUOTA_MB`) |
+| Restoring one customer's data from a backup | The customer exports their own data in the account settings |
+| Moderation made for this use | The operator reads reports and disables an account on the admin pages |

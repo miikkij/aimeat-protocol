@@ -42,6 +42,7 @@
  * @version-history
  *   2026-12-26 — The data map of an app the operator hid stays private through a new version, and the app is read
  *     again after the store for it (security review portion 72, F-3785c13f85).
+ *   2026-12-26 — The result carries `openTo`: who may open the app.
  *   2026-12-26 — An app only its owner opens keeps its content reasons to its owner (shareable).
  *   2026-12-26 — The app's stable id is compared at the write too: a first publish from a draft that moved to
  *     another owner meanwhile answers 409 APP_CHANGED. The provenance record is stored with the version, so a
@@ -230,6 +231,7 @@ import { genreForkFindings } from './internal/genre-fork.js';
 import { handRolledFindings } from './hand-rolled.js';
 import { levelFindings } from './internal/build-level.js';
 import { recordBookParts } from './internal/book-parts.js';
+import { otherAppNow } from './internal/other-app-now.js';
 import { buildPublishNextSteps } from './internal/publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './internal/version-label.js';
@@ -257,6 +259,7 @@ import { decideBundledCrews } from './bundled-crews.js';
 import { onAppVersionPublished } from '../internet-opening/opening-version.js';
 import { parseFormatMdMeta, formatMdRefusal } from './format-md.js';
 import { delegatedSettingsRefusal } from './internal/publish-delegate.js';
+import { appAccessOf, type AppAccess } from './access.js';
 import { publishExposure, type PublishExposure } from './publish-exposure.js';
 import { carriedExposure, carriedOperatorState, carriedOwnerManifest } from './publish-carry.js';
 import { firstStoreExposure, gateRepublishExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
@@ -282,6 +285,8 @@ export interface PublishAppResult {
   parked: boolean;
   /** Where the app is listed: everywhere, to signed-in people of this node, or only in the owner's list. */
   listing: AppListing;
+  /** Who may open the app (access.ts). */
+  openTo: AppAccess;
   forkable: boolean;
   downloadUrl: string;
   /** Non-blocking phone-overflow hints (HTML only). */
@@ -307,21 +312,6 @@ export interface PublishAppResult {
   nextSteps?: Record<string, unknown>;
   /** The publish request the gate filed (or the warning that it could not be): the app is unlisted. */
   publishAsked?: AppPublishAsked;
-}
-
-/**
- * Whether the name holds another app than when the publish started, by the stable id, which a move takes
- * with the app; asked under the app's write lock. 'left': the app or draft it started from is gone from this
- * owner. 'arrived': one that had another owner came under a name that was free. Null for a new app, also when
- * its owner saved a draft of it meanwhile, and for a draft older than the stable ids that is still there.
- */
-async function otherAppNow(
-  storage: Storage, a: { ownerGhii: string; filename: string; appIdAtStart: string | null; firstFromDraft: boolean },
-): Promise<'left' | 'arrived' | null> {
-  const now = (await storage.getAppIdentityByApp(a.ownerGhii, a.filename))?.appId ?? null;
-  if (a.appIdAtStart) return now === a.appIdAtStart ? null : 'left';
-  if (now) return (await storage.listAppFormerNames(now)).length ? 'arrived' : null;
-  return a.firstFromDraft && !(await storage.getAppDraft(a.ownerGhii, a.filename)) ? 'left' : null;
 }
 
 /**
@@ -957,6 +947,7 @@ export async function publishApp(
     accessCode: exposure.accessCode,
     parked: exposure.parked,
     listing: appListingOf({ parked: exposure.parked, community: exposure.community }),
+    openTo: appAccessOf(exposure),
     forkable: exposure.forkable,
     downloadUrl,
     mobileHints: isHtml ? lintAppHtmlForMobile(data.toString('utf8')) : [],

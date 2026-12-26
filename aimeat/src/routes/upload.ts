@@ -24,6 +24,7 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-25 — A ZIP under a plain name another account holds is installed as `<owner>/<name>` in place
  *     of 409 and 403, and the answer says so (component/address.ts).
  *   2026-12-25 — The account an upload is for is read before its body, and an app, extension or cortex is
@@ -196,6 +197,7 @@ import { handleSkillUpload } from './upload-skill.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { operatorName } from '../services/operator/principal.js';
 import { publishApp } from '../services/app/publish.js';
+import { openToAnswer } from '../services/app/access.js';
 import { publishAskFromMeta, publishAskedFields, askedStatus } from '../services/app/publish-gate.js';
 import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
 import { modelResponse } from '../services/app/data-model-report.js';
@@ -452,6 +454,7 @@ async function handleAppUpload(
         size: out.size,
         is_update: out.isUpdate,
         listing: out.listing,
+        ...openToAnswer(out.openTo),
         download_url: out.downloadUrl,
         inline_url: `${out.downloadUrl}?mode=inline`,
         ...(out.mobileHints.length ? { mobile_hints: out.mobileHints } : {}),

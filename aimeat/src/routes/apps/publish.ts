@@ -8,6 +8,7 @@
  *   own business: validating the payload, decoding the base64, the optional screenshot, and this
  *   route's response document.
  * @version-history
+ *   2026-12-26 -- The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-25 -- The step that added the 3.x `priceMorsels` mirror to the answer is gone; the answer is unchanged.
  *   2026-12-16 -- The POST /v1/apps answer carries `listing` beside the older `parked`.
  *   2026-11-20 -- POST /v1/apps takes the app's name without `.html`: it updates the owner's
@@ -83,6 +84,7 @@ import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input
 import { resolveIdentity, localAccountName } from '../../utils/gaii.js';
 import { publishFilename } from '../../services/app/app-ref.js';
 import { publishApp } from '../../services/app/publish.js';
+import { openToAnswer } from '../../services/app/access.js';
 import { servedMarksResponse } from '../../services/app/serve-marks-strip.js';
 import { modelResponse } from '../../services/app/data-model-report.js';
 import { isSharedApp } from '../../services/app/dev-grant.js';
@@ -372,6 +374,7 @@ export function registerPublishRoutes(
             mime_type: out.mimeType,
             protected: !!out.accessCode,
             listing: out.listing,
+            ...openToAnswer(out.openTo),
             parked: out.parked,
             forkable: out.forkable,
             has_screenshot: hasScreenshot,

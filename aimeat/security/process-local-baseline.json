@@ -1589,6 +1589,10 @@
       "count": 1,
       "reason": "The processes that started this one, read once from its own environment and handed to the process a restart starts; another process has its own chain, or none, so nothing breaks."
     },
+    "src/config/node-mode.ts :: map :: written": {
+      "count": 1,
+      "reason": "Which variables of process.env the node's mode wrote in this process; each process has its own environment and applies the mode at its start."
+    },
     "src/config/env-file-at-start.ts :: let :: recorded": {
       "count": 1,
       "reason": "Which .env this process read at start; each process reads its own at its start."

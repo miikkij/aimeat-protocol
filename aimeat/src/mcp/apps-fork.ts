@@ -8,6 +8,7 @@
  * @structure registerAppForkTool(mcp, storage, config, getAgentGaii, emitResourceListChanged, caller)
  * @usage import { registerAppForkTool } from './apps-fork.js';
  * @version-history
+ *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-16 — A wrong access code is counted against the caller's account (the MCP call has no
  *     address); past ten in fifteen minutes the tool answers TOO_MANY_TRIES (security review portion
  *     22, F-b23b94a075).
@@ -49,6 +50,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { forkApp, resolveAppOwnerScope } from '../services/app/lifecycle.js';
 import { logger } from '../utils/logger.js';
 import { forkSourceFor } from '../services/app/fork-gate.js';
+import { openToAnswer } from '../services/app/access.js';
 import { APP_CODE_TOO_MANY } from '../services/app/access-code.js';
 import { SIGN_IN_REFUSAL } from '../services/app/read-gate.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -133,6 +135,7 @@ export function registerAppForkTool(
                             filename: out.filename,
                             version_number: out.versionNumber,
                             forked_from: out.forkedFrom,
+                            ...openToAnswer(out.openTo),
                             download_url: out.downloadUrl,
                             inline_url: `${out.downloadUrl}?mode=inline`,
                             note: `Forked "${filename}" into your catalogue as "${new_filename}".`,

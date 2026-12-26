@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-26 — Section 6: on a node that protects account names an erased name is given to nobody again.
  *   2026-12-26 — A record is opened only to a sharing group its writer owns or is in.
  *   2026-12-26 — Section 6: leaving a group withdraws the undecided sends and payments of the person's
  *     agents (services/team/departed-approvals.ts; security review portion 62).
@@ -746,7 +747,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   approved stays in the other person's own memory, as a message that person received does. Work that another person had drafted for them and not sent stays that person's own draft, without their name in the matter. Their posts on boards go, with the replies others wrote under them. The Cultivar parts they offered go too; a part that an app of another account holds is retired instead, names no account, and that app keeps its copy. A record that a session of theirs wrote while the erasure ran goes too: after the
   erasure the node deletes once more every record in their memory and their agents' memory, and every workflow run of theirs with its log, that was saved
   before the erasure ended, and leaves alone what someone who took the name since then made. A workflow run that was being worked on when the erasure removed it is not saved again and starts no further step. Their name becomes free for
-  someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,
+  someone else, unless the operator protects account names (\`registration.protect_names\`, on in consumer mode): then nobody gets it again, the person included, and \`stays.other\` names it as \`name_reserved\`. Say so before they erase. When one of the erasure's clean-up steps fails, their account is erased all the same,
   and their name stays reserved until the step runs again and succeeds, so nobody who registers it gets
   what the step left; the operator runs it again from the Security page. If that person later publishes an app at one of their old app addresses, or a
   portfolio at their old portfolio address, a visitor's browser clears what the old page stored there

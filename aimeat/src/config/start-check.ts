@@ -61,6 +61,7 @@
  *   const setAside = applyStartSettings(process.env);           // in loadConfig, before the config is built
  *   const fallbacks = startSettingFallbacks(setAside, config);  // after: one log line per setting
  * @version-history
+ *   2026-12-26 — AIMEAT_NODE_MODE is in REFUSE_ON_INVALID (consumer accounts phase 4).
  *   v2.3.0 — 2026-12-22 — A row with `keepValid` runs on the valid part of its value instead of the
  *     default (security review portion 31, F-03a779accd).
  *   v2.3.0 — 2026-12-23 — A boolean setting is read by its clear spellings, an empty one is the default
@@ -92,6 +93,7 @@ import type { AimeatConfig } from '../config-types.js';
 export const REFUSE_ON_INVALID: Readonly<Record<string, string>> = {
   AIMEAT_STORAGE: 'its default is an in-memory database, so the node would start empty and lose everything written to it at the next restart',
   AIMEAT_NODE_TYPE: 'its default is a full node, which serves the whole API and takes accounts where a relay or a mirror was meant',
+  AIMEAT_NODE_MODE: 'its default is an ordinary node, where anyone may register and new content starts public, where a stricter one was meant',
   AIMEAT_REGISTRATION_MODE: 'its default is open registration, so anyone could make an account where the value meant to limit who may',
 };
 

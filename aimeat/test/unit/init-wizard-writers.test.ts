@@ -7,6 +7,7 @@
  *   files use the paths the loader reads.
  * @usage pnpm exec vitest run test/unit/init-wizard-writers.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A node mode the .env names stays whole after `aimeat init` (consumer accounts phase 4).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D8-03).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -40,6 +41,7 @@ vi.mock('@clack/prompts', () => ({
 
 type CreateT = typeof import('../../src/i18n.js').createT;
 const { loadConfig } = await import('../../src/config.js');
+const { nodeModeConflicts } = await import('../../src/config/node-mode.js');
 const { buildPresets } = await import('../../src/cli/init-wizard/presets.js');
 const { askCoreSettings } = await import('../../src/cli/init-wizard/steps-core.js');
 const { askOperatorSettings } = await import('../../src/cli/init-wizard/steps-operator.js');
@@ -60,14 +62,14 @@ afterEach(() => {
 });
 
 /** The answers of a public node set up with "all advanced settings", every yes/no answered `answer`. */
-async function publicAnswers(answer: boolean): Promise<Record<string, string>> {
+async function publicAnswers(answer: boolean, env: Record<string, string> = {}): Promise<Record<string, string>> {
     confirmAnswer = answer;
     const t = ((key: string) => key) as ReturnType<CreateT>;
     const cfg = loadConfig({ checkSettings: false }).config;
     const preset = buildPresets(cfg).public;
-    const settings = await askCoreSettings(t, preset, 'public', {});
+    const settings = await askCoreSettings(t, preset, 'public', env);
     settings.AIMEAT_BASE_URL = 'https://node.example.test';
-    Object.assign(settings, await askOperatorSettings(t, 'public', {}));
+    Object.assign(settings, await askOperatorSettings(t, 'public', env));
     Object.assign(settings, await askAllAdvancedSettings(t, cfg, 'public', settings.AIMEAT_BASE_URL));
     // A public node runs on PostgreSQL in production; the test reads the file back without opening it.
     settings.AIMEAT_STORAGE = 'sqlite';
@@ -121,6 +123,15 @@ describe('the .env writer', () => {
         const { config } = loadConfig();
         expect(config.operator.name).toBe(settings.AIMEAT_OPERATOR_NAME);
         expect(config.operator.email).toBe(settings.AIMEAT_OPERATOR_EMAIL);
+    });
+
+    it('writes no value over the defaults of the mode the .env names', async () => {
+        const settings = await publicAnswers(false, { AIMEAT_NODE_MODE: 'consumer' });
+        Object.assign(process.env, parseEnv(generateEnvContent(settings)));
+        const { config } = loadConfig();
+        expect(config.nodeMode).toBe('consumer');
+        expect(nodeModeConflicts(config)).toEqual([]);
+        expect(config.defaultShareAccess).toBe('organism');
     });
 
     it('a "No" to extensions, push and the app origin turns them off on the running node', async () => {

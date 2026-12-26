@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-26 -- aimeat-node-guide, register: registration_mode says who may register (consumer accounts phase 4).
  *   2026-12-26 -- diagnose-a-workflow: a run whose reservation in the database fails three times does not
  *     run and is logged as skipped (security review portion 61a; the owner's decision of 2026-12-26).
  *   2026-12-25 -- aimeat-node-guide: an agent with a pinned post-quantum key renews at /v1/agents/v2/token
@@ -467,7 +468,9 @@ Fetch these in order of depth; each is self-describing:
   answered as a new one (201 and a \`verification_id\`), so the answer does not tell whether the
   address has an account: the new account keeps the address unconfirmed, no code goes out, and the
   account that confirmed the address gets a sign-in link instead. When the code never arrives, sign in to the existing account
-  or give another address.
+  or give another address. \`registration_mode\` in \`GET /?format=json\` says who may register: under \`oauth\`, \`invite\`,
+  \`provisioned\` (only the administrator's systems make accounts) and \`closed\` this call answers 403
+  \`REGISTRATION_CLOSED\`.
 - Log in (web/API): \`POST /v1/ghii/login\` with \`{ username, password }\` → a session JWT; or with \`{ key }\` alone, the invitation code an organism owner made, until its first sign-in (a code of 20 characters or more; a shorter one signs in with the username).
 - A person whose account is on another node (\`name@their-node\`) signs in at home and their home node
   vouches for them here; the password never comes here. Signed in at home, \`POST

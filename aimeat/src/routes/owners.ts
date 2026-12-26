@@ -11,6 +11,7 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — GET /v1/owners/:ownerName@:node/trust counts only the agents the caller may know of
  *     (visibility.hide_unlisted_agents; services/known/agent.ts).
  *   2026-12-25 — DELETE /v1/owners/:name answers `provider_access_left`: the connected accounts whose access
@@ -88,7 +89,8 @@ import { fromNodeMachine } from '../auth/loopback-pass.js';
 import { requireAuth, requireOwnerPrincipal, requireLocalSession } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { validateOwnerName, isForeignPrincipal, resolveIdentity } from '../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from '../services/account-name/account-name.js';
+import { isForeignPrincipal, resolveIdentity } from '../utils/gaii.js';
 import { calculateTrustScore } from '../services/trust.js';
 import { OwnerRegistrationSchema, validateBody } from '../models/schemas.js';
 import { registrationRefusal, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, createAccountRows, SetupCodeRefusedError } from '../services/owner/provisioning.js';
@@ -125,14 +127,13 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    const nameError = validateOwnerName(name);
+    const nameError = accountNameRefusal(config, name);
     if (nameError) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameError));
       return;
     }
 
-    const existing = await storage.getOwner(name);
-    if (existing) {
+    if (await accountNameTaken(storage, config, name)) {
       res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Owner name "${name}" is already registered`));
       return;
     }

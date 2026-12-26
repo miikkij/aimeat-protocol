@@ -7,6 +7,7 @@
  *   2026-12-26 — A realtime upgrade with no credential that anonymous mode lets in is counted per network
  *     address at REALTIME_UPGRADES_PER_MINUTE, as the shared anonymous agent is; it was counted by no limit
  *     (security review portion 74, F-6deb2f4833).
+ *   2026-12-26 — The start log names the node's mode and each setting that contradicts it (consumer accounts phase 4).
  *   2026-12-25 — An upgrade is authenticated without the wsQueryToken setting, and the Deprecation headers
  *     on the 101 answer are gone: a session token in the URL is always refused (auth/ws-upgrade.ts).
  *   2026-12-24 — A realtime and an echat socket join with who opened them (services/realtime/removal.ts whoJoins),
@@ -144,6 +145,7 @@ import { turnDeprecationWarning } from './services/turn-credentials.js';
 import { adminSetupSecretDir, syncAdminSetupSecretFile } from './services/node-admin/setup-secret.js';
 import { setupCodeGateFor, setupCodeRequired } from './services/setup-code.js';
 import { signedInOnly } from './config/visibility.js';
+import { nodeModeConflicts } from './config/node-mode.js';
 import { passwordOffLockoutWarning, twoStepWithoutTotpWarning } from './services/sign-in-policy.js';
 import { trackRequests, drainServer } from './server-bootstrap/drain.js';
 import { noteListeningServer } from './services/request/injector.js';
@@ -323,6 +325,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       logger.warn(`SECURITY: this node has ${postureWarnings.length} risky setting(s) — override deliberately or harden:`);
       for (const msg of postureWarnings) logger.warn(`  • ${msg}`);
     }
+    // A setting that takes away what the node's mode promises (config/node-mode.ts). Warned, and the node starts.
+    for (const conflict of nodeModeConflicts(config)) logger.warn(`NODE MODE: ${conflict}`);
     // Password sign-in off with no operator who can sign in another way: warned, and the node starts
     // (services/sign-in-policy.ts). It reads the store, so it is asked here, not in the sync check above.
     void passwordOffLockoutWarning(storage, config)

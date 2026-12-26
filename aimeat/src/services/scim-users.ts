@@ -26,6 +26,7 @@
  *   normalizeEntraPatchBody() (the string-boolean shim, unit-tested in scim-entra-compat).
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
+ *   2026-12-26 — A new user's account name follows the node's name protection (account-name/account-name.ts).
  *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
  *   2026-12-15 — `active: true` lifts only a closing this connection made: an account the operator or the
  *     person's home node switched off stays off, and the answer says `active: false` (F-7d38c4ccf6).
@@ -216,7 +217,7 @@ async function createUser(ctx: ScimContext, data: Record<string, unknown>): Prom
     }
   }
 
-  const username = await deriveUniqueUsername(ctx.storage, email ?? userName.split('@')[0], displayName);
+  const username = await deriveUniqueUsername(ctx.storage, ctx.config, email ?? userName.split('@')[0], displayName);
   const { ghii } = await provisionOwner(ctx.storage, ctx.config, {
     via: 'provisioning',
     username,

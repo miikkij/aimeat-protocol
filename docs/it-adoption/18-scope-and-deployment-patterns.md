@@ -1,6 +1,6 @@
 # 18 Scope and deployment patterns
 
-> Checked against AIMEAT node 4.9.0 (commit 8b20ed725) on 2026-12-26. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit cd4d62628) on 2026-12-26. Maintained with the code: see the README for how.
 
 This page is for the architect, IT and the system owner of the adopting organisation. It says what an AIMEAT node is built to do and what it leaves to other systems, and the deployment patterns that follow from that: one node, several node processes on one database, many separate nodes, a node of one's own, and the services that run beside a node. It then states availability and operator access from that architecture. Read it before [02 Architecture](02-architecture.md) when the question is "how big must this be, and how many".
 
@@ -47,6 +47,7 @@ Each box with its own database is a separate node with its own data, its own ope
 | Pattern | Use case | Section |
 |---|---|---|
 | One node | One organisation, one operator, one set of rules | [One node for an organisation](#one-node-for-an-organisation) |
+| One node for many customers | People who do not know each other buy an account each, and one operator runs the node | [One node for many customers](#one-node-for-many-customers) |
 | Several processes on one database, active or standby | One node must survive the loss of one process or host, or needs more than one process | [Several node processes on one database](#several-node-processes-on-one-database) |
 | Many nodes | Units, partners or people need their own data, operator or rules | [Many nodes](#many-nodes) |
 | A node of one's own | A person or a small team needs content no other operator can read | [A personal or local node](#a-personal-or-local-node) |
@@ -59,6 +60,25 @@ Each box with its own database is a separate node with its own data, its own ope
 **Capabilities.** One node process behind a reverse proxy, on PostgreSQL, with the organisation's identity provider ([02 Architecture](02-architecture.md), [Organisation node sign-in](../organisation-node-sign-in.md)). The process manager restarts the process after a crash (`aimeat/deploy/aimeat.service`: restart after 5 s). Every feature works in this shape, and it is the shape the guides describe ([Production deployment](../operations/production-deployment.md)).
 
 **Limitations.** A host or database failure is an outage until the process runs again or the database is restored ([11 Backup and recovery](11-backup-recovery.md)). Every team on the node shares one operator and one set of node settings.
+
+## One node for many customers
+
+**Use case.** One operator sells accounts to people who do not know each other. No customer sees another's content, or that another customer exists, unless a customer makes something public or shares it.
+
+**Capabilities.** `AIMEAT_NODE_MODE=consumer` (`node.mode`, read at start) gives the settings below another default. A mode is a set of defaults and nothing else: a value the operator sets wins, one setting at a time, and the start log names each setting whose value takes something away from the mode (`aimeat/src/config/node-mode.ts`).
+
+| What | Default in consumer mode | Settings |
+|---|---|---|
+| Accounts | nobody registers and no invitation makes an account; SCIM or an install set does. A name that looks like the service is refused, and the name of a deleted account is not given again | `AIMEAT_REGISTRATION_MODE=provisioned`, `AIMEAT_PROTECT_ACCOUNT_NAMES=true` |
+| Who sees whom | no common contact list; only a person's contacts see that the person is online; a new agent is in no public list and does not answer a stranger | `AIMEAT_MEMBERS_SEE_EACH_OTHER=false`, `AIMEAT_PRESENCE_DEFAULT=contacts`, `AIMEAT_DEFAULT_AGENT_LISTED=false`, `AIMEAT_HIDE_UNLISTED_AGENTS=true` |
+| New content | private: a file an app uploads, a board, an organism, a data package, a data description, a live room. A shared workspace opens to its organism | `AIMEAT_DEFAULT_APP_UPLOAD_VISIBILITY`, `AIMEAT_DEFAULT_BOARD_VISIBILITY`, `AIMEAT_DEFAULT_ORGANISM_VISIBILITY`, `AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY`, `AIMEAT_CSM_DEFAULT_VISIBILITY` and `AIMEAT_REALTIME_ROOM_DEFAULT`, all `private`; `AIMEAT_DEFAULT_SHARE_ACCESS=organism` |
+| A new app | in its owner's list only, and only its owner opens it, until the owner opens it to others | `AIMEAT_APP_DEFAULT_LISTING=unlisted`, `AIMEAT_APP_DEFAULT_ACCESS=owner` |
+| Making something public | an agent or an app asks the person first | `AIMEAT_PUBLISH_GATE=agents-and-apps` |
+| Extensions and cortexes | one account's parts take no name from another, and a private cortex keeps its parts private | `AIMEAT_EXT_COMPONENT_NAMES=own`, `AIMEAT_CORTEX_PRIVATE_PARTS=true` |
+| Users of an app | people can register as users of one app, without an account on the node | `AIMEAT_PARTY_SELF_REGISTRATION=on` |
+| What the operator watches | text that tries to steer a person's AI is marked; the usage watch records and limits nothing; only the operator reads the node's figures | `AIMEAT_CONTENT_RISK=on`, `AIMEAT_USAGE_WATCH=shadow`, `AIMEAT_STATS_ACCESS=operator`, `AIMEAT_METRICS_ACCESS=operator` |
+
+**Limitations.** What a customer makes public is public on the internet, because the choice is the customer's. The operator reads what the node stores ([Operator access is a design decision](#operator-access-is-a-design-decision)). Email confirmation is not in the mode: with `AIMEAT_EMAIL_CONFIRMATION_REQUIRED=true` the first operator cannot sign in before the node can send mail. The mode is not for a company node, which shows its content to signed-in accounts only (`AIMEAT_CONTENT_ACCESS=signed-in`): the start log says so when both are set. Turning the mode on changes no content that exists. How such a node is set up, step by step: [A node for customers who do not know each other](../operations/consumer-node.md).
 
 ## Several node processes on one database
 

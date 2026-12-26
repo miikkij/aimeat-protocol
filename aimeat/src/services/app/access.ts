@@ -16,13 +16,14 @@
  *   The decision itself is services/audience.ts, the same one every content kind asks. The owner and
  *   an operator are exempt the way they are exempt from the code: the caller of mayOpenApp decides
  *   that, because the operator pass writes a trail line (routes/apps/read.ts operatorReads).
- * @structure APP_ACCESS_VALUES · parseAppAccessInput · appAccessOf · appAccessLevelOf · appAudience · appNeedsCodeOrPayment · appNeedsSignIn · mayOpenApp ·
+ * @structure APP_ACCESS_VALUES · parseAppAccessInput · appAccessOf · appAccessLevelOf · openToAnswer · appAudience · appNeedsCodeOrPayment · appNeedsSignIn · mayOpenApp ·
  *   resolveAppTarget · resolveServableApp · appIsRestricted (which app an app origin serves, and whether it needs a grant) ·
  *   appIsOwnerOnly · ownerOnlyAppsAmong · appClosureOf · appClosedNow (whether the app is closed to everyone but its owner and
  *   an operator, for what an app carries beside its page)
  * @usage
  *   if (appNeedsSignIn(config, app) && !(await mayOpenApp(storage, config, app, req.auth))) → refuse
  * @version-history
+ *   v1.6.0 — 2026-12-26 — openToAnswer: a publish answers who may open the app (consumer accounts phase 4).
  *   v1.5.0 — 2026-12-26 — The value 'owner': only the app's owner opens it. appClosureOf says why an app is
  *     closed (an operator hid it, or its owner keeps it), and appClosedNow is true for both.
  *   v1.4.0 — 2026-12-22 — appClosedNow: the operator's hide, asked by the app's own space and its own
@@ -81,6 +82,18 @@ export function appAccessOf(app: Pick<AppRecord, 'access'> | null | undefined): 
 export function appAccessLevelOf(app: Pick<AppRecord, 'access'> | null | undefined): 'anyone' | 'signed-in' | 'organism' | 'owner' {
   const own = appAccessOf(app);
   return own === 'anyone' || own === 'signed-in' || own === 'owner' ? own : 'organism';
+}
+
+/**
+ * Who may open the app, as the answer of a publish, a draft publish and a fork carries it. An app that starts as its
+ * owner's alone (apps.default_access) says how it is opened to others, so nobody is given an address that does not open.
+ */
+export function openToAnswer(openTo: AppAccess): { open_to: AppAccess; open_to_note?: string } {
+  return openTo !== 'owner' ? { open_to: openTo } : {
+    open_to: openTo,
+    open_to_note: 'Only the owner, their agents and the apps they signed in to can open this app: its address opens for nobody else.'
+      + ' To open it to others, set open_to to signed-in, organism:<organism id> or anyone (aimeat_app_manage action settings, or PATCH /v1/apps/{filename}).',
+  };
 }
 
 /** Does only its owner open this app? */

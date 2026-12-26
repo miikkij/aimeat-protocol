@@ -34,6 +34,7 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-26 -- The source badge has a value the server's mode gave (consumer accounts phase 4).
  *   2026-12-25 -- A value refused inside its stated range is answered with the node's own reason
  *     (security review, item 52.3).
  *   2026-12-23 -- A refusal the node begins with "Not saved:" says so once.
@@ -171,6 +172,8 @@ import { DOMAINS, START_HERE, OTHER_PART, groupOfPath, domainOf, groupRank, part
 const SOURCE_BADGE = {
   database: 'healthy',
   env: 'info',
+  // The server's mode gave this default (node.mode): nobody set it.
+  mode: 'info',
   file: 'private',
   consul: 'watch',
   default: 'idle',

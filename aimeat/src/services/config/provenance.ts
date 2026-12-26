@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Config Provenance Registry — tracks which source layer each config dot-path came
- *   from (defaults → env → file → consul → database), built at startup and updated on runtime writes.
+ *   from (defaults → mode → env → file → consul → database), built at startup and updated on runtime writes.
  *
  * @structure
  *   - ConfigSource: the provenance layer union type
@@ -15,6 +15,7 @@
  *   - awaitsRestart: whether the running value differs from the one the next start uses
  *
  * @version-history
+ *   v1.4.0 — 2026-12-26 — The source `mode`: a default the node's mode gave (config/node-mode.ts).
  *   v1.3.0 — 2026-12-24 — revertToBelow(): a removed database override goes back to Consul when the value
  *     under it was Consul's; markInUse() (security review, item 50.2).
  *   v1.2.0 — 2026-10-25 — markDatabaseAtRestart(): a value saved for a row that takes effect at the
@@ -26,7 +27,7 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 
-export type ConfigSource = 'default' | 'env' | 'file' | 'consul' | 'database';
+export type ConfigSource = 'default' | 'mode' | 'env' | 'file' | 'consul' | 'database';
 
 /**
  * The registry of each running config, so a caller that holds the config and not the registry (the
@@ -51,6 +52,11 @@ export class ConfigProvenance {
   /** Mark all given dot-paths as coming from defaults */
   initDefaults(dotPaths: string[]): void {
     for (const p of dotPaths) this.sources.set(p, 'default');
+  }
+
+  /** Mark fields whose default the node's mode gave (config/node-mode.ts) */
+  markMode(dotPaths: string[]): void {
+    for (const p of dotPaths) this.sources.set(p, 'mode');
   }
 
   /** Mark fields that were overridden by env vars */
@@ -89,6 +95,8 @@ export class ConfigProvenance {
   revertToBelow(dotPath: string, envVarExists: boolean): void {
     const below = this.getSource(dotPath) === 'database' ? this.below.get(dotPath) : this.getSource(dotPath);
     this.revertSource(dotPath, envVarExists, false, below === 'consul');
+    // The mode's default stands in the environment too, and nobody set it there.
+    if (below === 'mode') this.sources.set(dotPath, 'mode');
   }
 
   /**

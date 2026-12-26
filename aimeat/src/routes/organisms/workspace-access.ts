@@ -6,6 +6,7 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — A key for a name of another node is refused as registration refuses it (security review
  *     portion 76, coherence C9).
  *   2026-12-25 — The code key cancel takes the key in one conditional write before it removes the account
@@ -154,14 +155,15 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { fromNodeMachine } from '../../auth/loopback-pass.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
-import { resolveIdentity, isSameOwner, validateOwnerName, localAccountName } from '../../utils/gaii.js';
+import { resolveIdentity, isSameOwner, localAccountName } from '../../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from '../../services/account-name/account-name.js';
 import { authorizeRead } from '../../services/access-guard.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { notify } from '../../services/notify.js';
 import { organismLink } from '../../services/notifications/links.js';
 import { hashPassword } from '../../services/password.js';
-import { provisionOwner, RegistrationClosedError } from '../../services/owner/provisioning.js';
+import { provisionOwner, registrationRefusal, RegistrationClosedError } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
 import { isOrganismOwner } from '../../services/place/owners.js';
 import { memberLimitReached, organismFullSentence } from '../../services/organism/member-limit.js';
@@ -652,6 +654,9 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only an owner of this organism can make a key, because a key makes a new account.'));
       return;
     }
+    // Before the name is looked up: a node that makes no account this way does not tell which exist.
+    const modeRefusal = registrationRefusal(config, 'invitation');
+    if (modeRefusal) { res.status(403).json(error(config.nodeId, 'REGISTRATION_CLOSED', modeRefusal)); return; }
 
     const { email, username, code, display_name, locale, message, landing_url, workspaces, org_role, expires_in_days } = req.body ?? {};
 
@@ -676,10 +681,10 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
       res.status(400).json(error(config.nodeId, remote.code, remote.message));
       return;
     }
-    const nameErr = validateOwnerName(uname);
+    const nameErr = accountNameRefusal(config, uname);
     if (nameErr) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameErr)); return; }
 
-    if (await storage.getOwner(uname)) { res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${uname}" is already registered`)); return; }
+    if (await accountNameTaken(storage, config, uname)) { res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${uname}" is already registered`)); return; }
     // An address another account has verified stays that account's, and the answer here does not tell the
     // minter that it has one: the key's account holds the address unverified, as every key's does.
     // A key makes its person a member at once, so a full organism refuses it before anything is made

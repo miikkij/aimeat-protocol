@@ -8,6 +8,7 @@
  *   every symbol so no consumer import changes.
  * @version-history
  *   2026-12-26 — StructureLockConfig mixed in (config/structure-locks.ts): the room of schema locks.
+ *   2026-12-26 — nodeMode, and the registration fields moved to config/types-registration.ts (consumer accounts phase 4).
  *   2026-12-26 — memoryArchivedQuotaMb (Jouni, 2026-12-26).
  *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
  *   2026-12-25 — complianceReportRetentionDays (security review, item 52.3; Jouni, 2026-12-24).
@@ -168,6 +169,7 @@ import type { ConnectionsConfig } from './config/types-connections.js';
 import type { McpProxyConfig } from './config/types-mcp-proxy.js';
 import type { EnterpriseSsoConfig } from './config/types-enterprise-sso.js';
 import type { AccountSecurityConfig } from './config/types-account-security.js';
+import type { RegistrationConfig } from './config/types-registration.js';
 import type { CapabilitiesConfig } from './config/types-capabilities.js';
 import type { ThemesConfig } from './config/themes.js';
 import type { PackagesConfig } from './config/types-packages.js';
@@ -193,8 +195,9 @@ import type { SupportUpstreamConfig } from './config/support-upstream.js';
 import type { FederationPeeringConfig } from './config/types-federation.js';
 import type { UsageWatchConfig } from './config/usage-watch.js';
 import type { StructureLockConfig } from './config/structure-locks.js';
+import type { NodeMode } from './config/node-mode.js';
 
-export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, RegistrationConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**
@@ -261,6 +264,8 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
   inactivityNudge: boolean;
   nodeId: string;
   nodeType: NodeType;
+  /** What kind of place this node is: a set of defaults for other settings (AIMEAT_NODE_MODE, config/node-mode.ts). */
+  nodeMode: NodeMode;
   dbUrl: string | null;
   storageProvider: 'memory' | 'sqlite' | 'postgres-kysely';
   sqlitePath: string;
@@ -510,24 +515,6 @@ export interface AimeatConfig extends UsageWatchConfig, StructureLockConfig, Sup
   rlAuthChallenge: number;
 
   // Security limits (configurable per security audit)
-  /**
-   * Who may get a NEW account on this node. 'open' (default) keeps every registration door
-   * working; 'oauth' refuses the password doors while a first sign-in through a configured
-   * identity provider still creates the account (the organisation-node shape: the IdP's own
-   * allowlist decides who exists, and nobody arrives with a password they chose themselves);
-   * 'invite' refuses the direct doors (API/web registration, OAuth first sign-in, the
-   * self-service invite request) while member-minted invitations still create accounts; 'closed'
-   * refuses account creation everywhere. Existing accounts always sign in. Enforced at the doors
-   * AND inside provisionOwner, so a door added later cannot forget it.
-   */
-  registrationMode: 'open' | 'oauth' | 'invite' | 'closed';
-  /**
-   * The organisation-node setting (AIMEAT_MEMBERS_SEE_EACH_OTHER, default false): every person of this
-   * node is in every other's address book, the member directory lists everyone without the opt-in, and
-   * a first message or group invitation between two people of the node needs no approval. Agents and
-   * apps still ask first, and a block still wins. services/colleagues.ts reads it.
-   */
-  membersSeeEachOther: boolean;
   loginRateLimitMax: number;
   loginRateLimitWindowMs: number;
   /**

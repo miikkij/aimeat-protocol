@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description .env / .json / .ini config-file generators for the `aimeat init` wizard. Extracted from src/cli/init-wizard.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — The Modes section names AIMEAT_NODE_MODE (consumer accounts phase 4).
  *   2026-12-25 — The Modes section names AIMEAT_HIDE_UNLISTED_AGENTS (consumer accounts phase 1, row 7).
  *   v1.6.0 — 2026-11-01 — The Modes section names AIMEAT_DATA_INTERMEDIATION (plan doc-mvwxcas3dom3, D7.1).
  *   v1.5.0 — 2026-10-18 — The Modes section names the content starting levels, AIMEAT_DEFAULT_* (plan doc-mvcn6c7e4e5q, V5).
@@ -89,6 +90,7 @@ export function generateEnvContent(settings: Record<string, string>): string {
     {
       title: 'Modes',
       vars: [
+        { key: 'AIMEAT_NODE_MODE', comment: 'What the node is for: standard | consumer (accounts sold to people who do not know each other). It gives other settings a default' },
         { key: 'AIMEAT_DEV_MODE' },
         { key: 'AIMEAT_ANONYMOUS' },
         { key: 'AIMEAT_PUBLISH_GATE', comment: 'Who asks the owner before making something public: off | agents | agents-and-apps' },

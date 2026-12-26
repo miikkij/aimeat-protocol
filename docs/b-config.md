@@ -222,7 +222,8 @@ Defaults as shipped in `.env.example`.
 | `security.password_lockout_attempts` | `AIMEAT_PASSWORD_LOCKOUT_ATTEMPTS` | `5` | Failures before an account locks; read only when `auth.sign_in_lockout` (`AIMEAT_SIGN_IN_LOCKOUT`) is `on`, and it is `off` by default |
 | `security.json_body_limit_mb` | `AIMEAT_JSON_BODY_LIMIT_MB` | `5` | Request body ceiling |
 | `features.extended_features_enabled` | `AIMEAT_EXTENDED_FEATURES` | `true` | The platform layer on top of the Core |
-| `registration.mode` | `AIMEAT_REGISTRATION_MODE` | `open` | Who may create an account: `open`, `oauth`, `invite` or `closed`. → `docs/organisation-node-sign-in.md` |
+| `registration.mode` | `AIMEAT_REGISTRATION_MODE` | `open` | Who may create an account: `open`, `oauth`, `invite`, `provisioned` or `closed`. → `docs/organisation-node-sign-in.md` |
+| `node.mode` | `AIMEAT_NODE_MODE` | `standard` | What the node is for: `standard`, or `consumer` for a node that sells accounts to people who do not know each other. A mode gives other defaults and nothing else; a setting you set wins. → `docs/it-adoption/18-scope-and-deployment-patterns.md`, and step by step `docs/operations/consumer-node.md` |
 | `node.sealed_config_keys` | `AIMEAT_SEALED_CONFIG_KEYS` | empty | Paths this node's host makes read-only |
 
 **The security posture is environment-only.** `AIMEAT_SECURITY_PROFILE` takes `local` or `public`.

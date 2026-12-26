@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-26 — quota.structure_lock_max_kb, quota.structure_locks_max_per_organism and
  *     quota.structure_locks_quota_mb, all mutable: the room of schema locks (security review portion 72).
+ *   2026-12-26 — node.mode and registration.protect_names; registration.mode takes `provisioned` (consumer accounts phase 4).
  *   2026-12-26 — quota.memory_archived_mb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB), mutable, default 0 = no limit:
  *     archived memory is outside the memory quota and gets a limit of its own (Jouni, 2026-12-26).
  *   2026-12-25 — cortex.max_installed and extensions.max_installed take -1, the default: the limit grows
@@ -207,6 +208,7 @@ import type { SiteLinksConfig } from '../../config/types-site-links.js';
 import type { OperatorConfig } from '../../config/types-operator.js';
 import type { ConfigFieldShape } from './internal/field-def.js';
 import { listAsText, textList } from '../../config/list-text.js';
+import { NODE_MODES } from '../../config/node-mode.js';
 import { logger } from '../../utils/logger.js';
 import { oneOf, isStringList, asList, relayClaimSetting, REMOVAL_SWITCHES, isBoolean, readSwitch } from './schema-validators.js';
 import { eudiwSettingAllowed, EUDIW_SETTING_REFUSAL } from '../../config/eudiw-guard.js';
@@ -263,6 +265,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'nodeId', dotPath: 'node.id', envVar: 'AIMEAT_NODE_ID', type: 'string', validate: v => typeof v === 'string' && (v as string).length > 0, immutable: true, description: 'Unique node identifier' },
   { key: 'port', dotPath: 'node.port', envVar: 'AIMEAT_PORT', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 65535, immutable: true, description: 'HTTP listen port', range: '1-65535' },
   { key: 'nodeType', dotPath: 'node.type', envVar: 'AIMEAT_NODE_TYPE', type: 'string', validate: v => ['full', 'relay', 'mirror', 'personal'].includes(v as string), immutable: true, description: 'Node type: full, relay, mirror, or personal' },
+  { key: 'nodeMode', dotPath: 'node.mode', envVar: 'AIMEAT_NODE_MODE', type: 'string', ...oneOf(...NODE_MODES), immutable: true, range: NODE_MODES.join('|'), description: 'What kind of place this server is. standard: every setting keeps its ordinary default. consumer: a server that sells accounts to people who do not know each other. New content starts private, nobody registers an account by themselves, and an agent or an app asks the person before it makes something public. The mode only changes defaults: a setting you set yourself wins, and the start log names each one that takes something away from the mode' },
   { key: 'storageProvider', dotPath: 'storage.type', envVar: 'AIMEAT_STORAGE', type: 'string', validate: v => ['sqlite', 'memory', 'postgres', 'postgresql', 'postgres-kysely'].includes(v as string), immutable: true, description: 'Storage backend type' },
   // Shown on the Config tab since 2026-10-25, under storage and setup; the old paths still name them
   // in a config file and on the command line (LEGACY_DOT_PATHS below).
@@ -671,7 +674,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   ...NODE_LIMITS_CONFIG_FIELDS,
 
   // ── Registration (mutable) ──
-  { key: 'registrationMode', dotPath: 'registration.mode', envVar: 'AIMEAT_REGISTRATION_MODE', type: 'string', ...oneOf('open', 'oauth', 'invite', 'closed'), immutable: false, description: 'Who may get a new account: open (everyone), oauth (first sign-in through a configured identity provider, or an invitation; no password registration), invite (member-minted invitations only), closed (nobody). Existing accounts always sign in.' },
+  { key: 'registrationMode', dotPath: 'registration.mode', envVar: 'AIMEAT_REGISTRATION_MODE', type: 'string', ...oneOf('open', 'oauth', 'invite', 'provisioned', 'closed'), immutable: false, description: 'Who may get a new account: open (everyone), oauth (first sign-in through a configured identity provider, or an invitation; no password registration), invite (member-minted invitations only), provisioned (only an administrator\'s system makes accounts: a directory over SCIM, an install set or a shop; nobody registers and no invitation makes one), closed (nobody). Existing accounts always sign in.' },
+  { key: 'protectAccountNames', dotPath: 'registration.protect_names', envVar: 'AIMEAT_PROTECT_ACCOUNT_NAMES', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'A new account cannot take a name that looks like this service (a name with support, admin, billing or a similar word in it), and the name of an account deleted while this is on is not given to anybody else: a new holder would get the old public addresses, and messages from them would continue the old conversations. Off by default. Accounts that exist keep their names' },
   { key: 'membersSeeEachOther', dotPath: 'registration.members_see_each_other', envVar: 'AIMEAT_MEMBERS_SEE_EACH_OTHER', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Members see each other (for a company node): every person of this node is in every other person\'s contacts, the member directory lists everyone, and a first message between two people of this node arrives without a request. Agents and apps still ask first; a block still applies. Off by default' },
 
   // ── Scoped Agent Capabilities (mutable) ──

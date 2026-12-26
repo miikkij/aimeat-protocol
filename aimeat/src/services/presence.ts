@@ -31,6 +31,7 @@
  *   - init / flush — wire deps + start the throttled push loop
  * @usage import { presence } from '../services/presence.js';
  * @version-history
+ *   2026-12-26 — A person who has not chosen is seen by whom AIMEAT_PRESENCE_DEFAULT says (consumer accounts phase 4).
  *   v1.0.0 — 2026-06-19 — Initial presence feature (local + federated, change-driven push).
  *   v1.1.0 — 2026-06-23 — Agent/app (GAII/GEAI) presence: a principal now reports its OWN liveness, not
  *     its owner's — a live connect-tunnel socket → available, recently-seen (lastSeen) → away, else
@@ -92,6 +93,7 @@ export interface PresenceView {
 /** Memory key under the owner's GHII namespace that stores their presence config. */
 export const PRESENCE_CONFIG_KEY = 'presence.config';
 
+/** The choice of a person who has made none, on a node whose visibility.presence_default is untouched. */
 export const DEFAULT_PRESENCE_CONFIG: PresenceConfig = {
   mode: 'auto',
   status: 'available',
@@ -143,13 +145,13 @@ interface RemoteEntry {
 interface ConfigEntry { cfg: PresenceConfig; exp: number; at: string; version: number }
 type ChoiceRecord = Pick<MemoryRecord, 'value' | 'version' | 'updatedAt'>;
 
-/** Coerce an arbitrary stored value into a valid PresenceConfig (per-field fallback). */
-export function normalizeConfig(value: unknown): PresenceConfig {
+/** Coerce an arbitrary stored value into a valid PresenceConfig (per-field fallback to `unset`). */
+export function normalizeConfig(value: unknown, unset: PresenceConfig = DEFAULT_PRESENCE_CONFIG): PresenceConfig {
   const v = (value && typeof value === 'object') ? value as Record<string, unknown> : {};
   return {
-    mode: MODES.has(v.mode as PresenceMode) ? v.mode as PresenceMode : DEFAULT_PRESENCE_CONFIG.mode,
-    status: MANUAL_STATUSES.has(v.status as ManualStatus) ? v.status as ManualStatus : DEFAULT_PRESENCE_CONFIG.status,
-    visibility: VISIBILITIES.has(v.visibility as Visibility) ? v.visibility as Visibility : DEFAULT_PRESENCE_CONFIG.visibility,
+    mode: MODES.has(v.mode as PresenceMode) ? v.mode as PresenceMode : unset.mode,
+    status: MANUAL_STATUSES.has(v.status as ManualStatus) ? v.status as ManualStatus : unset.status,
+    visibility: VISIBILITIES.has(v.visibility as Visibility) ? v.visibility as Visibility : unset.visibility,
   };
 }
 
@@ -222,6 +224,11 @@ export class PresenceTracker {
 
   // ── Config ──
 
+  /** The choice of a person who has made none: who sees them is the node's visibility.presence_default. */
+  private unset(): PresenceConfig {
+    return { ...DEFAULT_PRESENCE_CONFIG, visibility: this.config?.presenceDefault ?? DEFAULT_PRESENCE_CONFIG.visibility };
+  }
+
   async getConfig(ghii: string): Promise<PresenceConfig> {
     const cached = this.configCache.get(ghii);
     if (cached && cached.exp > Date.now()) return cached.cfg;
@@ -232,7 +239,7 @@ export class PresenceTracker {
       } catch (err) {
         // Not cached: choicesOf reads the same cache, and a default there would show a hidden agent.
         logger.warn('getConfig: defaults stand', { error: String(err) });
-        return DEFAULT_PRESENCE_CONFIG;
+        return this.unset();
       }
     }
     return this.keepChoice(ghii, rec);
@@ -249,7 +256,7 @@ export class PresenceTracker {
     const version = rec?.version ?? 0;
     const held = this.configCache.get(ghii);
     if (held && held.exp > now && (held.at > at || (held.at === at && held.version > version))) return held.cfg;
-    const cfg = rec ? normalizeConfig(rec.value) : DEFAULT_PRESENCE_CONFIG;
+    const cfg = rec ? normalizeConfig(rec.value, this.unset()) : this.unset();
     this.configCache.set(ghii, { cfg, exp: now + CONFIG_CACHE_TTL_MS, at, version });
     return cfg;
   }
@@ -259,14 +266,14 @@ export class PresenceTracker {
    * state. Two changes at the same moment, in one process or two, both stay (updateMemoryRecord).
    */
   async setConfig(ghii: string, partial: Partial<PresenceConfig>): Promise<PresenceConfig> {
-    if (!this.storage) return normalizeConfig({ ...DEFAULT_PRESENCE_CONFIG, ...partial });
+    if (!this.storage) return normalizeConfig({ ...this.unset(), ...partial });
     const written = await updateMemoryRecord(this.storage, ghii, PRESENCE_CONFIG_KEY, rec => ({
-      value: normalizeConfig({ ...normalizeConfig(rec?.value), ...partial }),
+      value: normalizeConfig({ ...normalizeConfig(rec?.value, this.unset()), ...partial }),
       visibility: 'private', tags: ['presence', 'settings'], ttlHours: null,
     }));
     this.keepChoice(ghii, written);
     await this.recompute(ghii);
-    return normalizeConfig(written?.value);
+    return normalizeConfig(written?.value, this.unset());
   }
 
   // ── Status computation ──

@@ -12,6 +12,7 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-26 — A value the node's mode gave is marked as such in the settings' provenance (consumer accounts phase 4).
  *   2026-12-26 — Security review portion 77: a hook binding that cannot be read makes a blocking hook
  *     refuse, and the bindings come from the one read of the rows (F-fb53750a7a); the process lease is
  *     written before the first once-only step (F-5b6f8e418d); the storage line prints the database
@@ -75,6 +76,7 @@
  */
 import type { AimeatConfig, HookName } from '../config.js';
 import { applyConfigOverrides } from '../config.js';
+import { nodeModeVariables } from '../config/node-mode.js';
 import { createStorage } from '../storage/storage-factory.js';
 import { instrumentStorage } from '../services/perf-trace.js';
 import { installBalanceEvents } from '../services/wallet/balance-events.js';
@@ -177,6 +179,7 @@ export async function initializeConfig(
     }
     if (envOverrides.length > 0) provenance.markEnv(envOverrides);
   }
+  provenance.markMode(nodeModeVariables().map(v => ENV_TO_DOT_PATH[v]));
 
   // ── Consul KV Config ──
   // Load Consul values (priority: above file/env, below DB)

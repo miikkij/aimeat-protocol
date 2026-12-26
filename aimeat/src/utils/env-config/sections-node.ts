@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Node identity, storage, security, modes, economy, features, quota config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — AIMEAT_NODE_MODE (consumer accounts phase 4).
  *   v1.0.4 — 2026-12-26 — The admin password prints as ****, and the database address through maskDbUrl
  *     (security review portion 77, F-71bbe41e9b, F-b8b0ff8c9d).
  *   v1.0.3 — 2026-12-23 — A secret entry gives its unset words and its partial form only; formatConfig
@@ -33,6 +34,12 @@ export function nodeSections(config: AimeatConfig): ConfigSection[] {
           description: 'Node role: full (all features), relay (forward only), mirror (read-only)',
           value: config.nodeType,
           defaultVal: 'full',
+        },
+        {
+          envVar: 'AIMEAT_NODE_MODE',
+          description: 'What kind of place this node is: standard, or consumer (accounts sold to people who do not know each other: new content starts private, nobody registers by themselves)',
+          value: config.nodeMode,
+          defaultVal: 'standard',
         },
         {
           envVar: 'AIMEAT_BASE_URL',

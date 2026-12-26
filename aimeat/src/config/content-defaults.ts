@@ -25,6 +25,7 @@
  *   import { contentDefaults } from './content-defaults.js';
  *   const config = { ...contentDefaults(), ... };
  * @version-history
+ *   2026-12-26 — realtimeRoomDefault and presenceDefault, both at today's behaviour (consumer accounts phase 4).
  *   2026-12-25 — hideUnlistedAgents (visibility.hide_unlisted_agents), default off (consumer accounts phase 1, row 7).
  *   v1.2.0 — 2026-11-07 — csmDefaultVisibility (csm.default_visibility): who may read a CSM registered
  *     without a visibility. Code default public, what GET /v1/csm answered for every CSM before.
@@ -42,6 +43,8 @@ export const CONTENT_DEFAULT_VALUES = {
   share: ['open', 'account', 'organism'],
   datapackage: ['public', 'members', 'private'],
   csm: ['public', 'members', 'private'],
+  room: ['public', 'private'],
+  presence: ['everyone', 'contacts', 'nobody'],
 } as const;
 
 export type DefaultMemoryVisibility = typeof CONTENT_DEFAULT_VALUES.memory[number];
@@ -52,6 +55,8 @@ export type DefaultOrganismVisibility = typeof CONTENT_DEFAULT_VALUES.organism[n
 export type DefaultShareAccess = typeof CONTENT_DEFAULT_VALUES.share[number];
 export type DefaultDatapackageVisibility = typeof CONTENT_DEFAULT_VALUES.datapackage[number];
 export type DefaultCsmVisibility = typeof CONTENT_DEFAULT_VALUES.csm[number];
+export type DefaultRoomVisibility = typeof CONTENT_DEFAULT_VALUES.room[number];
+export type DefaultPresence = typeof CONTENT_DEFAULT_VALUES.presence[number];
 
 export interface ContentDefaultsConfig {
   /** A memory record written without a visibility (POST/PATCH /v1/memory, bulk, aimeat_memory_write). Code default private. */
@@ -87,6 +92,16 @@ export interface ContentDefaultsConfig {
    * shape it must send without signing in, which is what every CSM answered before 2026-11-07.
    */
   csmDefaultVisibility: DefaultCsmVisibility;
+  /**
+   * A live room made without `is_public`. Code default public: the room is in GET /v1/realtime/rooms.
+   * A private room is in no list; whoever has its id still reads its facts and joins.
+   */
+  realtimeRoomDefault: DefaultRoomVisibility;
+  /**
+   * Who sees when a person is online, while the person has not chosen. Code default everyone (every
+   * account signed in here). The person's own choice on the presence page always wins.
+   */
+  presenceDefault: DefaultPresence;
 }
 
 function pick<T extends string>(values: readonly T[], raw: string | undefined, fallback: T): T {
@@ -106,5 +121,7 @@ export function contentDefaults(env: NodeJS.ProcessEnv = process.env): ContentDe
     defaultAgentListed: env.AIMEAT_DEFAULT_AGENT_LISTED !== 'false',
     hideUnlistedAgents: env.AIMEAT_HIDE_UNLISTED_AGENTS === 'true',
     csmDefaultVisibility: pick(v.csm, env.AIMEAT_CSM_DEFAULT_VISIBILITY, 'public'),
+    realtimeRoomDefault: pick(v.room, env.AIMEAT_REALTIME_ROOM_DEFAULT, 'public'),
+    presenceDefault: pick(v.presence, env.AIMEAT_PRESENCE_DEFAULT, 'everyone'),
   };
 }

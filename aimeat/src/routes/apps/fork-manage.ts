@@ -6,6 +6,7 @@
  *   PATCH /v1/apps/:filename (rename/access-code/parked/forkable/protection/cortex), DELETE /v1/apps/:filename.
  *   Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The fork's access code is counted against the request's address; past ten wrong codes
  *     in fifteen minutes the answer is 429 TOO_MANY_TRIES (security review portion 22, F-b23b94a075).
@@ -90,6 +91,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import { forkApp, deleteOwnedApp } from '../../services/app/lifecycle.js';
+import { openToAnswer } from '../../services/app/access.js';
 import { managedChangeRefusal } from '../../services/packages/install/package-managed.js';
 import { resolveIdentity, localAccountName, isOwnerInPerson } from '../../utils/gaii.js';
 import {
@@ -275,6 +277,7 @@ export function registerForkManageRoutes(
             manifest: out.manifest,
             forkable: false,
             forked_from: out.forkedFrom,
+            ...openToAnswer(out.openTo),
             download_url: out.downloadUrl,
             versions_url: `${out.downloadUrl}/versions`,
             note: `Forked "${sourceFilename}" into your catalogue as "${out.filename}".`,

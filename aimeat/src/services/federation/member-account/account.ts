@@ -27,12 +27,13 @@
  *   GHII (kept as `federation_former`, evidence only), and the newcomer gets an account of their own.
  *   A home node that sends no time (a release before 2026-12-13) is taken at its word, as before.
  * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · memberAccountsAllowed()
- *   · memberAccountName() · findMemberAccount() · ensureMemberAccount()
+ *   · memberAccountNames() · findMemberAccount() · ensureMemberAccount()
  * @usage
  *   if (memberAccountsAllowed(config, peer)) {
  *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   2026-12-26 — The name of a deleted account is passed over like a taken one (account-name/account-name.ts).
  *   2026-12-25 — A move the old home told of itself ends no sign-in, also when the person has a move key
  *     (security review portion 53, change-prover).
  *   2026-12-24 — A move with the person's move key ends the sign-in sessions the former home vouched for
@@ -55,16 +56,18 @@ import type { GHIIRecord, OwnerRecord } from '../../../storage/types/identity.js
 import type { PeerInfo } from '../../federation.js';
 import { coerceTier, tierRank } from '../tiers.js';
 import { provisionOwner } from '../../owner/provisioning.js';
+import { accountNameTaken } from '../../account-name/account-name.js';
 import { deactivateOwner } from '../../owner/lifecycle.js';
 import { endPersonSessions } from '../../owner/session.js';
 import { remoteLogOf } from '../../identity/person-store.js';
 import { logger } from '../../../utils/logger.js';
 import {
   FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, FEDERATION_ADDRESSES_KEY, PERSON_PROVIDER,
-  memberAccountName, findMemberAccount, findMemberAccountByPerson, sameTime,
+  memberAccountNames, findMemberAccount, findMemberAccountByPerson, sameTime,
 } from './lookup.js';
 
-export { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount, sameTime };
+export { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, findMemberAccount, sameTime };
+export { memberAccountName } from './lookup.js';
 
 /**
  * Close `account`, the member account of somebody who held `homeGhii` before: it gives the home
@@ -182,9 +185,8 @@ export async function ensureMemberAccount(
       }
     }
   }
-  for (let extra = 0; extra < 4; extra++) {
-    const username = memberAccountName(vouched.ghii, extra);
-    const taken = await storage.getOwner(username);
+  for (const username of memberAccountNames(vouched.ghii)) {
+    const taken = await accountNameTaken(storage, config, username);
     if (taken) {
       // The same person's account made a moment ago by another request, or a clash with a name that
       // is somebody else's: the first is taken as is, the second gets a longer name.

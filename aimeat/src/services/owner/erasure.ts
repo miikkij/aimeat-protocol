@@ -32,6 +32,8 @@
  * @version-history
  *   2026-12-26 — Step name_bound_grants also removes the right to open apps to the internet without an
  *     operator (security review portion 72, F-f94ca0f520).
+ *   2026-12-26 — The name of a deleted account is kept from the next one when the node protects account
+ *     names (account-name.ts retireAccountName), in the same transaction as the cascade.
  *   2026-12-26 — The steps device_auth, agent_enrolment_grants and agent_v2_* moved unchanged to
  *     erasure-agent-sign-ins.ts, because the file passed the 800-line limit.
  *   2026-12-26 — Step cultivar_parts: the person's Cultivar parts are deleted, or retired under a pseudonym
@@ -427,6 +429,7 @@ import { forgetPersonInTeams } from '../team/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { keepAnotherOperator } from '../operators.js';
+import { readyToRetireNames, retireAccountName } from '../account-name/account-name.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -478,6 +481,7 @@ export async function eraseOwner(
   const owedToBuyers = await owedByErasedSeller(storage, ghii, await listEntitlementsByProvider(storage, ghii));
   // The sellers whose revenue split the person leaves, told after the commit.
   let splitsLeft: SplitLeft[] = [];
+  await readyToRetireNames(storage, config);
   const cascade = (): Promise<void> => storage.transaction(async () => {
     // A second run after a lost deadlock starts from nothing: the first was rolled back whole.
     deletionLog.length = 0;
@@ -1028,6 +1032,7 @@ export async function eraseOwner(
 
     // 3. The per-identity cascade, agents, GHIIs and the owner record.
     await storage.deleteOwner(name, ghii);
+    await retireAccountName(storage, config, name);
     // 3a. A step that failed left rows under the name: the erasure finishes for the person, and the name
     // stays reserved until the steps run again and succeed (erasure-pending.ts; Jouni, 2026-12-15).
     if (failed.length) {

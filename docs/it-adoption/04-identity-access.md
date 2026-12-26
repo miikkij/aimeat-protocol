@@ -1,6 +1,6 @@
 # 04 Identity and access
 
-> Checked against AIMEAT node 4.9.0 (commit dceb98170) on 2026-12-26. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 6867ba83c) on 2026-12-26. Maintained with the code: see the README for how.
 
 This page answers how people, AI agents and apps sign in to a node, who may get an account, what each role may do, and what happens when a person leaves. It is for the identity and access management owner and the security officer. The setup steps for Entra, SAML and SCIM stay in [Organisation node sign-in](../organisation-node-sign-in.md); this page says what to decide and what the code does.
 
@@ -40,10 +40,13 @@ This page answers how people, AI agents and apps sign in to a node, who may get 
 | `open` (default) | yes | yes | yes |
 | `oauth` | no | yes | yes |
 | `invite` | no | no | yes |
+| `provisioned` | no | no | no: only an administrator's system makes accounts (a directory over SCIM, an install set) |
 | `closed` | no | no | no |
 
 - An invalid value stops the node from starting, because the default is not a safe fallback (`aimeat/.env.example`).
 - An operator can change the mode at runtime with `PUT /v1/admin/config` and `registration.mode` ([Organisation node sign-in](../organisation-node-sign-in.md), section 4).
+- `provisioned` is for a node whose accounts another system makes: nobody registers, no invitation makes an account, and the check whether a username is free (`GET /v1/ghii/username-available`) answers 403 `REGISTRATION_CLOSED`, so it tells nobody which accounts exist (`aimeat/src/services/owner/provisioning.ts`, `aimeat/src/routes/oauth-login.ts`). A person who has an account signs in as before, and an app can still have users of its own, who have no account on the node.
+- `AIMEAT_PROTECT_ACCOUNT_NAMES=true` (`registration.protect_names`, off by default) refuses a new account a name that looks like the service itself (a name with `support`, `admin`, `billing` or a similar word in it) and does not give the name of a deleted account to anybody else ([05 Data protection](05-data-protection.md#gdpr-export-and-account-deletion); `aimeat/src/services/account-name/account-name.ts`). Accounts that exist keep their names.
 - Under `oauth` and `invite`, any member can create an invitation, and the invited person gets an account with a password ([Organisation node sign-in](../organisation-node-sign-in.md), section 6), unless `AIMEAT_PASSWORD_SIGN_IN` is `operators` or `off`: then an invitation that sets a password is refused (403 `PASSWORD_SIGN_IN_OFF`, `aimeat/src/routes/invite-accept.ts`).
 - The node makes no account of its own for testing. From 2026-11-26 to 2026-11-28 a signed-in app playtest made a throwaway account named `playtest` followed by twelve hexadecimal characters; the playtest is removed, and an account a run left behind is erased with the account erasure at the next start (`aimeat/src/services/app/retired-playtest-members.ts`).
 - For an organisation node: `oauth` plus the Entra tenant allowlist, or `invite` when every person is named by hand. Pair it with `AIMEAT_CONTENT_ACCESS=signed-in` so that a visitor without an account sees nothing ([Organisation node sign-in](../organisation-node-sign-in.md), section 6b).

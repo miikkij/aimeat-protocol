@@ -17,6 +17,8 @@
  *   /v1/ghii/username-available, GET /v1/auth/providers (OIDC providers + listed SSO connections).
  * @usage const providers = buildOidcProviders(config); app.use(oauthLoginRouter(config, storage, providers));
  * @version-history
+ *   2026-12-26 — username-available asks services/account-name/account-name.ts, and answers 403 on a node where only an
+ *     administrator's system makes accounts: there it could only tell a stranger which accounts exist.
  *   2026-12-15 — The callback hands the mapped sign-in to the link-domain fence, so an Entra guest
  *     account of the tenant is not linked by address under the empty setting (F-8112d3c165).
  *   2026-12-15 — The callback and finalize answer SIGN_IN_AT_HOME for an account whose home is another
@@ -69,7 +71,7 @@ import {
 import { startLinkSecondFactor } from './ghii/login-link-second-factor.js';
 import { bindLoginRound, endLoginRound, loginRoundHeldBy } from '../middleware/login-round-binding.js';
 import { rateLimit } from '../middleware/rate-limit.js';
-import { validateOwnerName } from '../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from '../services/account-name/account-name.js';
 import { safeRedirectPath, withQueryParam } from '../utils/same-origin-path.js';
 import { logger } from '../utils/logger.js';
 
@@ -170,7 +172,7 @@ export function oauthLoginRouter(
           && (!p.emailLinkFence || p.emailLinkFence(mapped.email, mapped));
 
         // The shared account-mapping tree (services/external-login.ts).
-        const result = await mapExternalIdentity(storage, {
+        const result = await mapExternalIdentity(storage, config, {
           providerId: p.id,
           sub: mapped.sub,
           email: mapped.email,
@@ -286,17 +288,22 @@ export function oauthLoginRouter(
   router.get('/v1/ghii/username-available',
     rateLimit({ max: 60, windowMs: 60 * 1000 }),
     async (req, res) => {
+      // Nobody chooses a name of their own here, so the answer would only tell which accounts exist.
+      if (config.registrationMode === 'provisioned') {
+        res.status(403).json(error(config.nodeId, 'REGISTRATION_CLOSED', 'Nobody registers an account here: this server\'s administration makes the accounts.'));
+        return;
+      }
       const { username, remoteNode } = normalizeUsername(req.query.name, config.nodeId);
       if (remoteNode) {
         res.json(success(config.nodeId, { name: username, valid: false, available: false, reason: 'Remote node identity cannot be registered here' }));
         return;
       }
-      const reason = validateOwnerName(username);
+      const reason = accountNameRefusal(config, username);
       if (reason) {
         res.json(success(config.nodeId, { name: username, valid: false, available: false, reason }));
         return;
       }
-      const taken = !!(await storage.getOwner(username));
+      const taken = await accountNameTaken(storage, config, username);
       res.json(success(config.nodeId, { name: username, valid: true, available: !taken, reason: taken ? 'Username is already taken' : null }));
     });
 

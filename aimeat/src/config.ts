@@ -16,6 +16,7 @@
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
  *   2026-12-26 — structureLockDefaults(): AIMEAT_STRUCTURE_LOCK_MAX_KB, _LOCKS_MAX_PER_ORGANISM and _LOCKS_QUOTA_MB (config/structure-locks.ts).
+ *   2026-12-26 — nodeMode (AIMEAT_NODE_MODE), whose defaults are applied after the start check; protectAccountNames (consumer accounts phase 4).
  *   2026-12-26 — memoryArchivedQuotaMb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB, default 0: no limit; Jouni, 2026-12-26).
  *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
  *   2026-12-25 — cortexMaxInstalled and extensionMaxInstalled default to -1: the node-wide limits grow with the accounts; 0 still refuses every new install (Jouni, 2026-12-25).
@@ -180,7 +181,7 @@ import { usageLimitSettingsFromEnv, usageLimitTiersFrom } from './config/usage-l
 import { extensionLoadDefaults } from './config/extension-load.js';
 import { loadFileSource, unreadConfigFiles } from './services/config/loader.js';
 import { logger } from './utils/logger.js';
-import { textList } from './config/list-text.js';
+import { scopeCeiling, textList } from './config/list-text.js';
 import { DEFAULT_PACKAGE_REPOSITORY } from './config/types-packages.js';
 import { CONFIG_FIELDS, DOT_PATH_TO_ENV } from './services/config/schema.js';
 import { sealedKeysFromEnv } from './services/config/sealing.js';
@@ -213,6 +214,7 @@ import { defaultSecurityProfile } from './config/private-host.js';
 export { securityPostureWarnings } from './config/posture.js';
 import { applyStartSettings, startSettingFallbacks, type StartSettingProblem } from './config/start-check.js';
 import { consulDefaults } from './config/consul.js';
+import { applyNodeMode, clearNodeMode, nodeModeOf } from './config/node-mode.js';
 
 /**
  * The scopes an agent is approved with when nobody names any (AIMEAT_DEFAULT_AGENT_SCOPES unset).
@@ -224,14 +226,11 @@ import { consulDefaults } from './config/consul.js';
  */
 export const SHIPPED_DEFAULT_AGENT_SCOPES = 'memory:read,memory:write,memory:delete,catalogue:read,organism:read,agent:read,messages:send,storage:write';
 
-/** The most a scope list may hold. Set and empty admits no word; an empty array would read as no ceiling. */
-function scopeCeiling(raw: string | undefined): string[] {
-  const words = textList(raw ?? '*');
-  return words.length > 0 ? words : [''];
-}
-
 export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
   const { configPath, cliOverrides, checkSettings = true } = options ?? {};
+
+  // What an earlier load in this process wrote for the node's mode is no setting of the operator's.
+  clearNodeMode(process.env);
 
   // ── Source tracking for provenance ──
   const cliKeys: string[] = [];
@@ -277,6 +276,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
   // A value the Config tab would refuse is set aside and the default runs (config/start-check.ts);
   // only the settings in REFUSE_ON_INVALID refuse the start.
   const setAside: StartSettingProblem[] = checkSettings ? applyStartSettings(process.env) : [];
+  // The node's mode gives the settings nobody set, or whose value was set aside, another default.
+  applyNodeMode(process.env);
   const nodeType = (process.env.AIMEAT_NODE_TYPE ?? 'full') as NodeType;
   if (!['full', 'relay', 'mirror', 'personal'].includes(nodeType)) {
     throw new Error(`Invalid AIMEAT_NODE_TYPE: ${nodeType}. Must be 'full', 'relay', 'mirror', or 'personal'.`);
@@ -370,6 +371,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     ...fileStoreDefaults(),
     nodeId: process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev',
     nodeType,
+    nodeMode: nodeModeOf(process.env.AIMEAT_NODE_MODE),
     // Settings the party who STARTED this node nominated as read-only, for a node one party
     // runs on behalf of another. Empty on an ordinary self-hosted node, where every door then
     // behaves exactly as it did. Throws on an unknown path: services/config/sealing.ts says why.
@@ -516,7 +518,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     federationAvailabilityMinSamples: parseInt(process.env.AIMEAT_FEDERATION_AVAILABILITY_MIN_SAMPLES ?? '288', 10),
 
     // Security limits
-    registrationMode: (['open', 'oauth', 'invite', 'closed'] as const).find(m => m === process.env.AIMEAT_REGISTRATION_MODE) ?? 'open',
+    registrationMode: (['open', 'oauth', 'invite', 'provisioned', 'closed'] as const).find(m => m === process.env.AIMEAT_REGISTRATION_MODE) ?? 'open',
+    protectAccountNames: process.env.AIMEAT_PROTECT_ACCOUNT_NAMES === 'true',
     membersSeeEachOther: process.env.AIMEAT_MEMBERS_SEE_EACH_OTHER === 'true',
     loginRateLimitMax: parseInt(process.env.AIMEAT_LOGIN_RATE_LIMIT_MAX ?? '15', 10),
     loginRateLimitWindowMs: parseInt(process.env.AIMEAT_LOGIN_RATE_LIMIT_WINDOW_MS ?? '60000', 10),

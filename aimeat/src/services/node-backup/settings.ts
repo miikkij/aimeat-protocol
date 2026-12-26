@@ -22,12 +22,15 @@
  *   const plan = planSettings(backup.settings, config, process.env, envFile);
  *   if (plan.locked.length) refuse(); else undo = applySettings(plan, envFile, createdAt);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A default the node's mode gave is no setting of this server: a backup does not hold it, and a
+ *     restore fills in the backup's value over it (config/node-mode.ts withoutModeDefaults).
  *   v1.0.1 — 2026-12-26 — DATA_KEYS: the keys of KEY_SETTINGS that seal stored secrets.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AimeatConfig } from '../../config.js';
+import { withoutModeDefaults } from '../../config/node-mode.js';
 import { nodeKeyFiles } from '../../auth/node-keys.js';
 import { CONFIG_FIELDS } from '../config/schema.js';
 import { isSealed } from '../config/sealing.js';
@@ -95,7 +98,8 @@ export function parseEnvFile(text: string): Record<string, string> {
 const readEnv = (path: string | null): Record<string, string> => (path && existsSync(path) ? parseEnvFile(readFileSync(path, 'utf8')) : {});
 
 /** The settings this node runs with: everything its .env names, and every AIMEAT setting beside it. */
-export function captureSettings(config: SettingsOwner, env: Env, envFile: string | null): BackupSettings {
+export function captureSettings(config: SettingsOwner, running: Env, envFile: string | null): BackupSettings {
+  const env = withoutModeDefaults(running);
   const names = new Set([...Object.keys(readEnv(envFile)), ...Object.keys(env).filter(n => n.startsWith('AIMEAT_'))]);
   const variables: Record<string, string> = {};
   const machine: string[] = [];
@@ -131,7 +135,8 @@ const envLineFor = (name: string, value: string): string | null => {
 };
 
 /** What a restore of `from` writes, on the server of `config` that runs with `env` and reads `envFile`. */
-export function planSettings(from: BackupSettings, config: SettingsOwner, env: Env, envFile: string | null): SettingsPlan {
+export function planSettings(from: BackupSettings, config: SettingsOwner, running: Env, envFile: string | null): SettingsPlan {
+  const env = withoutModeDefaults(running);
   const inFile = readEnv(envFile);
   const plan: SettingsPlan = { write: {}, kept: [], locked: [], unwritable: [] };
   const must = new Set<string>([NODE_ID]);

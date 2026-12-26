@@ -41,6 +41,7 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-26 — A fork's result carries `openTo`: who may open it.
  *   2026-12-25 — A fork of the owner's own app keeps the date its plain extension and cortex names are
  *     judged by (forkedFrom.namesSince).
  *   2026-12-26 — A fork of an app only its owner opens names no public source in its provenance.
@@ -183,7 +184,7 @@ import { newAppNameRefusal } from './new-app-name.js';
 import { removeAppSpace } from '../app-space/remove.js';
 import { organismAppRefusal } from './organism-binding/internal/gate.js';
 import { appNamesSince } from '../component/app-name-context.js';
-import { appIsOwnerOnly } from './access.js';
+import { appAccessOf, appIsOwnerOnly, type AppAccess } from './access.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
 
 /**
@@ -498,6 +499,8 @@ export interface ForkedApp {
   manifest: AppManifest;
   downloadUrl: string;
   forkedFrom: { owner: string; filename: string; version: number };
+  /** Who may open the fork (access.ts). */
+  openTo: AppAccess;
   /** The publish request the gate filed, or the warning that it could not be filed. */
   publishAsked?: AppPublishAsked;
 }
@@ -752,6 +755,7 @@ export async function forkApp(
     manifest: forkedManifest,
     downloadUrl,
     forkedFrom: { owner: source.ownerName, filename: sourceFilename, version: source.versionNumber },
+    openTo: appAccessOf(exposure),
     ...(publishAsked ? { publishAsked } : {}),
   };
 }

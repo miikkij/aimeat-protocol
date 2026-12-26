@@ -6,6 +6,7 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — Registration reads the typed name with utils/login-identifier.ts readAccountName, as an
  *     invitation does; the answers are unchanged (security review portion 76, coherence C9).
  *   2026-12-25 — POST /v1/ghii/login has no code left that sends a password to another node: a person of
@@ -117,7 +118,7 @@ import { generateKeyPair } from '../../auth/keypair.js';
 import { fromNodeMachine } from '../../auth/loopback-pass.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
-import { validateOwnerName } from '../../utils/gaii.js';
+import { accountNameRefusal, accountNameTaken } from '../../services/account-name/account-name.js';
 import { issueJWT } from '../../auth/jwt.js';
 import { hashPassword } from '../../services/password.js';
 import { checkSignInPassword, checkSecondFactor } from '../../services/password-check.js';
@@ -183,7 +184,7 @@ export function registerRegisterLoginRoutes(
             return;
         }
 
-        const nameError = validateOwnerName(username);
+        const nameError = accountNameRefusal(config, username);
         if (nameError) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameError));
             return;
@@ -235,6 +236,10 @@ export function registerRegisterLoginRoutes(
                 res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${username}" is already registered`));
                 return;
             }
+        } else if (await accountNameTaken(storage, config, username)) {
+            // The name of a deleted account, kept from others: the answer a name in use gets.
+            res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${username}" is already registered`));
+            return;
         }
 
         // Generate keypair for the owner account

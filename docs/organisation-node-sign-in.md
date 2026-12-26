@@ -30,6 +30,7 @@ organisation node wants.
 | `open` (default) | yes | yes | yes |
 | `oauth` | no | yes | yes |
 | `invite` | no | no | yes |
+| `provisioned` | no | no | no (only SCIM or an install set makes accounts) |
 | `closed` | no | no | no |
 
 Existing accounts sign in under every mode. The mode decides account CREATION only.
