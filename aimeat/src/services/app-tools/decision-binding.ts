@@ -22,6 +22,9 @@
  *   const decided = await decisionToolRefusal(storage, targetGaii, key, value);
  *   if (decided) return decided;
  * @version-history
+ *   2026-12-26 — A value with more tool entries than a manifest may have (APP_TOOLS_MAX) reads
+ *     nothing, and each distinct action id is read once: the check ran a database read per entry
+ *     before the size ceilings (security review portion 71, F-2bcc12ba69).
  *   2026-12-25 — A plain extension name is read for the app the manifest belongs to, as its call reads it.
  *   v1.0.0 — 2026-11-21 — Initial (incident mwqdmtk8).
  */
@@ -33,6 +36,13 @@ import { writtenInCapability, type NameContext } from '../component/name-context
 import { resolveExtensionForCall } from '../component/versions.js';
 import { isPersonDecision, PERSON_DECIDES } from '../extension/decision-mark.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+
+/**
+ * The most tools a manifest may have: AppToolsDocSchema's `tools` bound (models/app-tool-schemas.ts).
+ * Written here as a number so the memory write does not parse the whole schema;
+ * test/unit/app-tools-decision-binding-bound.test.ts holds the two to each other.
+ */
+export const APP_TOOLS_MAX = 200;
 
 export interface DecisionToolRefusal {
   ok: false;
@@ -76,14 +86,26 @@ export async function decisionToolRefusal(
   if (!appId) return null;
   const tools = value && typeof value === 'object' && Array.isArray((value as { tools?: unknown }).tools)
     ? (value as { tools: unknown[] }).tools : [];
+  // More entries than a manifest may have is no manifest any reader accepts (every reader parses
+  // AppToolsDocSchema, whose `tools` stops at APP_TOOLS_MAX), so none of its tools can be called, and
+  // the check reads nothing for it. This runs before the memory write's size ceilings, so without the
+  // bound one large value made a database read per entry (security review portion 71, F-2bcc12ba69).
+  if (tools.length > APP_TOOLS_MAX) return null;
   const ownerName = localAccountName(ownerGhiiOf(namespace));
   const nodeId = ownerGhiiOf(namespace).split('@')[1];
   const app = appNameContext({ storage, ...(nodeId ? { config: { nodeId } } : {}) }, `${ownerName}/${appId}`, null);
+  // Each distinct action id is looked up once, however many tools name it.
+  const decided = new Map<string, boolean>();
   const hits: Array<{ tool: string; action_id: string }> = [];
   for (const t of tools) {
     const tool = t as { name?: unknown; action_id?: unknown } | null;
     if (!tool || typeof tool.action_id !== 'string' || !tool.action_id) continue;
-    if (await bindsPersonDecision(storage, tool.action_id, ownerName, app)) hits.push({ tool: String(tool.name ?? '?'), action_id: tool.action_id });
+    let person = decided.get(tool.action_id);
+    if (person === undefined) {
+      person = await bindsPersonDecision(storage, tool.action_id, ownerName, app);
+      decided.set(tool.action_id, person);
+    }
+    if (person) hits.push({ tool: String(tool.name ?? '?'), action_id: tool.action_id });
   }
   if (!hits.length) return null;
   return {
