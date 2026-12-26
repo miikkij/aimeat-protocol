@@ -170,7 +170,7 @@
       "note": "It names the recommended models; the rest is how to talk, which no file decides."
     },
     "node:aimeat-shared-matter": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/matters/types.ts",
         "aimeat/src/services/matters/actions.ts",
@@ -178,7 +178,7 @@
         "aimeat/src/services/matters/work.ts",
         "aimeat/src/services/matters/view.ts"
       ],
-      "digest": "sha256:305911f412c6176b63ee7583",
+      "digest": "sha256:30f10881b7ceca73c4c83969",
       "note": "The actions and their order, the limits, what each side reads, what needs the agreeing permission, and how work is handed over and returned are decided in these five files."
     },
     "node:aimeat-learned-rules": {
@@ -525,7 +525,7 @@
         "aimeat/src/services/cultivar/input.ts",
         "aimeat/src/tool-catalog/definitions/cultivar.ts"
       ],
-      "digest": "sha256:b1f723f34dfbe49534a36fde"
+      "digest": "sha256:11bfac9b436441c2ee988e8e"
     },
     "node:aimeat-msc-applications": {
       "reviewedOn": "2026-12-25",
@@ -596,7 +596,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:0104ba6d2ccfba0bce36da3b"
+      "digest": "sha256:168ab2b8b926f0289dd66bd3"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-26",
@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:ec6db02710a2281d331fdea2",
+      "digest": "sha256:5ffa9671c082a50603b30c1b",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1157,7 +1157,7 @@
       "aimeat/src/services/memory/bin.ts": "e61228aafc313ba5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "f2842ed2cb1b3a38",
+      "aimeat/src/services/owner/erasure.ts": "819f96611afc5fc7",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "19f20000fe66ff12",
       "aimeat/src/services/archive.ts": "58b5e3c98b31000f",
@@ -1188,7 +1188,7 @@
     },
     "node:aimeat-agent-capability": {
       "aimeat/src/models/app-tool-schemas.ts": "5319dd198cbb03ca",
-      "aimeat/src/commerce/app-tool-catalog.ts": "2e7abab384734867",
+      "aimeat/src/commerce/app-tool-catalog.ts": "5a644534b5e21d6f",
       "aimeat/src/services/extension/ctx-contract.ts": "636d94222bcb7990",
       "aimeat/src/services/connect-tunnel/push.ts": "8d6e5dde19f5f964",
       "aimeat/src/services/workspace-rows/row-service.ts": "b338ccb9d064beff",
@@ -1313,10 +1313,10 @@
       "aimeat/src/static/sdk-libs/iam/membership.js": "c8ba7b5b9781bfdc"
     },
     "node:aimeat-cultivar": {
-      "aimeat/src/services/cultivar/service.ts": "71c6c5b855ce3e7f",
+      "aimeat/src/services/cultivar/service.ts": "18be6b8c06063c5d",
       "aimeat/src/services/cultivar/copies.ts": "d8b583b042908942",
       "aimeat/src/services/cultivar/sign.ts": "e2d06c1415825443",
-      "aimeat/src/services/cultivar/marks.ts": "3963c0a752afdd7e",
+      "aimeat/src/services/cultivar/marks.ts": "bde839610c06b45b",
       "aimeat/src/services/cultivar/promise-page.ts": "71833cc9707e49b1",
       "aimeat/src/services/cultivar/input.ts": "f1d5b4ea3b36d03b",
       "aimeat/src/tool-catalog/definitions/cultivar.ts": "efed1b9d515cda3b"
@@ -1386,8 +1386,8 @@
       ".github/workflows/release-desktop.yml": "0ffe3a41c94fbf47"
     },
     "node:aimeat-shared-matter": {
-      "aimeat/src/services/matters/types.ts": "4616d94fbd5bf9e8",
-      "aimeat/src/services/matters/actions.ts": "e09c6743e4638eb9",
+      "aimeat/src/services/matters/types.ts": "62fa5050c1ef2420",
+      "aimeat/src/services/matters/actions.ts": "1b247bb0a9d88a80",
       "aimeat/src/services/matters/act.ts": "0f067ff198ddabb9",
       "aimeat/src/services/matters/work.ts": "a9e7834449427bed",
       "aimeat/src/services/matters/view.ts": "defbf476dae22c99"

@@ -281,7 +281,7 @@
       "digest": "sha256:1bfc74074d11403f2b38673d"
     },
     "16-known-limitations.md": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "docs/known_gaps.md",
         "docs/security/threat-model.md",
@@ -296,7 +296,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:2f077ede1e964339542bc33d"
+      "digest": "sha256:a96fd8bbbc21339ca13cc03e"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-26",
@@ -340,7 +340,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:31f86bcf827777b65865e8ef"
+      "digest": "sha256:8c84b3a9752ee1fdc5c8c495"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -653,7 +653,7 @@
       "docs/known_gaps.md": "21155484015b31c8",
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/services/operator/access-audit.ts": "294e11cb81c2b251",
-      "aimeat/src/services/schedule/fire-claim.ts": "e1c35baf6b7a74db",
+      "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
       "aimeat/src/services/eudiw.ts": "1c6129e520ccb8a7",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
@@ -696,7 +696,7 @@
     },
     "18-scope-and-deployment-patterns.md": {
       "aimeat/src/services/federation/network/member.ts": "812fe3a0b4ec09e5",
-      "aimeat/src/services/schedule/fire-claim.ts": "e1c35baf6b7a74db",
+      "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
       "aimeat/src/services/once-only-step.ts": "3a060ea61c45edb6",
       "aimeat/src/services/event-bus.ts": "4be5d90b85f91ce2",
       "aimeat/src/mcp/oauth.ts": "9ed5bf99a8844248",
@@ -709,14 +709,14 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "5952473a46026164",
       "docs/coding-guidelines/environment-configs.md": "ec9e482ed4765e61",
-      "aimeat/security/process-local-baseline.json": "54bfef83d3ca52b3",
+      "aimeat/security/process-local-baseline.json": "5f65ca902d2e5e84",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
       "aimeat/src/services/notifications/sweeps.ts": "b6e674d6d473c2db",
       "aimeat/src/services/bus-relay.ts": "d14b1289ad025eac",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "c755d75e66b08432",
-      "aimeat/src/services/process-lease.ts": "e9528f44db13a61c",
+      "aimeat/src/services/process-lease.ts": "e742b5f9d0c5e21e",
       "aimeat/src/services/ai-jobs/reclaim.ts": "008e0588ddffb9b0",
       "aimeat/src/services/workflow/engine-lock.ts": "51637ef3a2de157d",
       "aimeat/src/services/ephemeral-claims.ts": "668faab5fdc333e3",

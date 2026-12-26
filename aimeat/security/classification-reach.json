@@ -1583,9 +1583,9 @@
     "src/services/calibrator/projects.ts": {
       "reads": {
         "listMemory": 5,
-        "getMemory": 7
+        "getMemory": 8
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Projects, dimensions, versions and batches pass presentMemories/presentMemory; the rest are read-to-update, delete cascades and existence checks. 2026-11-19: moved unchanged from src/routes/calibrator.ts, so the MCP tool aimeat_calibrator runs the same reads with the caller's reader."
+      "why": "2026-12-26 (security review portion 69, F-844ba5766a): one more read, the record an update or a batch write reads first through the same reader check its reads ask. Reviewed 2026-09-29 (TARGET-082 V4), checked: Projects, dimensions, versions and batches pass presentMemories/presentMemory; the rest are read-to-update, delete cascades and existence checks. 2026-11-19: moved unchanged from src/routes/calibrator.ts, so the MCP tool aimeat_calibrator runs the same reads with the caller's reader."
     },
     "src/services/call-timing.ts": {
       "reads": {
@@ -2562,11 +2562,11 @@
     },
     "src/services/discovery/sources/memory-source.ts": {
       "reads": {
-        "searchText": 2,
+        "searchText": 3,
         "listAllMemory": 2,
         "listMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
+      "why": "2026-12-26 (security review portion 70, coherence C3): the public scope's search runs once per level publicLevelsServed gives, and its rows go through the same filter as before. Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
     },
     "src/services/discovery/sources/templates-source.ts": {
       "reads": {
@@ -3182,14 +3182,13 @@
     },
     "src/services/goals/goals-store.ts": {
       "reads": {
-        "getMemory": 1,
-        "listMemory": 1
+        "getMemory": 2,
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-10-25 (agent goals), the node's own read: the owner's goal records (agent-goals.*, a reserved prefix only services/goals writes), read to answer the owner and the owner's agents and to update the record on its version. No content anybody classified."
+      "why": "2026-12-26 (security review portion 71, F-948fe4d915 and F-1349dee65f): removeGoal reads the goal on its version before the conditional delete, and lists the goal's own run records to remove them with it; the owner's own goal records. Reviewed 2026-10-25 (agent goals), the node's own read: the owner's goal records (agent-goals.*, a reserved prefix only services/goals writes), read to answer the owner and the owner's agents and to update the record on its version. No content anybody classified."
     },
     "src/services/goals/goals-sweep.ts": {
       "reads": {
-        "listAllMemoryMeta": 1,
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-25 (agent goals), the node's own read: the minute sweep lists the goal records (agent-goals.*, reserved, written only by services/goals) to return stuck work, end expired goals and start clock rounds. Shown to nobody here."
@@ -3543,12 +3542,11 @@
     "src/services/living/pulse.ts": {
       "reads": {
         "getMemory": 5,
-        "listMemory": 1,
-        "listAllMemory": 2,
-        "listAllMemoryMeta": 1,
-        "listMemoryMeta": 1
+        "listMemoryMeta": 2,
+        "listMemory": 2,
+        "listAllMemoryMeta": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
+      "why": "2026-12-26 (security review portion 71, F-33a4da11f8 and F-5c5e9d84f6): the source copies and the due documents are read by the holder's own prefix and in pages; the holder's own records, and what reaches a prompt still passes the reader. Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
     },
     "src/services/mail-read-consent.ts": {
       "reads": {
@@ -5248,6 +5246,30 @@
         "getMemory": 4
       },
       "why": "Reviewed 2026-12-26, the node's own read: Read-to-update of the seed, prompt and ontology records a cortex made, when it is activated or its visibility changes. A record is written back or moved to the account's own identity as it was read; nothing is shown to anyone."
+    },
+    "src/services/cultivar/erasure.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71, F-4d7b20a80d), the node's own read: Cultivar's own records under the node's system identity, read by the account erasure to delete or retire the erased person's parts and to build their export section; nothing goes to a caller other than the person whose parts they are."
+    },
+    "src/services/cultivar/run-lease.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71, F-34313d6537), the node's own read: the lease record of one account's running promise run, under the node's system identity; it holds the account name and a time, no content."
+    },
+    "src/services/cultivar/service.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71), the node's own read: a part's card read on its version for a conditional removal (removePart); who may remove is decided before it, by the holders check."
+    },
+    "src/services/goals/goals-agents.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71, F-5d9615c533), the node's own read: the owner's daily AI usage total (ai-usage.<owner>.<day>), read to count a goal work's cost across days; a number, no content."
     }
   }
 }
