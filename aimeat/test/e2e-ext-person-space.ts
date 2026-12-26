@@ -7,7 +7,9 @@
  *
  *   WHO IS HERE. alice and bob, two strangers who use carol's extension. carol, who made it and also
  *   sells one of its actions. dave, who later installs the extension's short name, and a second carol,
- *   who registers the first one's account name after its erasure. An agent and an app of alice's.
+ *   who registers the first one's account name after its erasure. An agent and an app of alice's. gail,
+ *   who uses several extensions of one short name: the operator's plain one, her own, dave's, erin's and
+ *   frank's, whose account name somebody else registers later.
  *
  *   WHAT IT PROVES. Nothing is read or stored before the person allows it, and the refusal names the page.
  *   Allowed, the extension writes, reads back, lists and deletes in alice's memory under ext.space., always
@@ -19,6 +21,8 @@
  *   deletes as a choice of its own. Another installer of the name reads nothing of the earlier one's, also
  *   after a new permission. Two writes with one ifVersion: one lands. The export carries the space, the
  *   permission and the trail, and the erasure ends them. An extension without the block is as it was.
+ *   A plain name and `<account>/<name>` are two extensions: the permission, the space and every address
+ *   that reads or changes them reach the one that is named.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ext-person-space
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25).
@@ -27,7 +31,7 @@ import { randomBytes } from 'node:crypto';
 import { approveApp, appTokenByGrant } from './helpers/app-grant.js';
 import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
-import { registerOwner } from './helpers/owner-login.js';
+import { registerOwner, setupOperator } from './helpers/owner-login.js';
 
 const stamp = Date.now().toString(36) + randomBytes(2).toString('hex');
 const EXT = `persondata${stamp}`;
@@ -97,7 +101,7 @@ const RECEIPT = Buffer.from('coffee 3.20').toString('base64');
 
 console.log('\n=== An extension\'s own space in a person\'s memory, and the person\'s permission ===\n');
 
-const seed = await registerOwner(BASE, `pspop${stamp}`);
+const seed = await setupOperator(BASE, process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw', `pspop${stamp}`);
 const alice = await registerOwner(BASE, `pspalice${stamp}`);
 const bob = await registerOwner(BASE, `pspbob${stamp}`);
 const carol = await registerOwner(BASE, `pspcarol${stamp}`);
@@ -334,7 +338,133 @@ await test('15. The export carries the space, the permission with its areas, and
   assert(text.includes(`"accessor_gaii":"ext:${EXT}:run"`), 'the trail');
 });
 
-await test('16. Carol\'s account and extensions are gone, the records stay alice\'s. Who takes the name reads none of them, also after a new permission', async () => {
+// ── One short name, several extensions (services/component/address.ts) ─────────
+const withdraw = (token: string, name: string) => json(`/v1/extension-permissions/${encodeURIComponent(name)}`, { method: 'DELETE', headers: auth(token) });
+const dropSpace = (token: string, name: string, part: string) => json(`/v1/extension-permissions/${encodeURIComponent(name)}/space?part=${part}`, { method: 'DELETE', headers: auth(token) });
+const installs = async (token: string, name: string): Promise<string> => {
+  const r = await install(token, name, manifest(name, { person_data: PERSON_DATA }));
+  assert(r.status === 201, `install ${name}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+  return r.body.data.extension.full_name as string;
+};
+const rows = async (token: string): Promise<Record<string, any>> => {
+  const r = await json('/v1/extension-permissions', { headers: auth(token) });
+  assert(r.status === 200, `the list: ${r.status}`);
+  return Object.fromEntries(r.body.data.extensions.map((e: any) => [e.extension, e]));
+};
+const gail = await registerOwner(BASE, `pspgail${stamp}`);
+const erin = await registerOwner(BASE, `psperin${stamp}`);
+const frank = await registerOwner(BASE, `pspfrank${stamp}`);
+let secondFrank: typeof frank | null = null;
+
+await test('16. A plain name and an account\'s own extension of that name are two extensions: neither has the other\'s permission or space', async () => {
+  const NOTES = `notes${stamp}`;
+  const DAVES = `${dave.name}/${NOTES}`;
+  const GAILS = `${gail.name}/${NOTES}`;
+  await installs(seed.token, NOTES);
+  assert(await installs(dave.token, NOTES) === DAVES && await installs(gail.token, NOTES) === GAILS, 'the two others are stored under their account\'s name');
+  assert((await allow(gail.token, [SPACE], undefined, NOTES)).status === 200, 'gail allows the plain one');
+  assert((await runOn(NOTES, gail.token, 'set', 'note', 'plain')).ok, 'and it writes');
+  for (const name of [DAVES, GAILS]) {
+    const r = await runOn(name, gail.token, 'get', 'note');
+    refused(r, 'PERSON_PERMISSION');
+    assert(r.error!.includes(`extension=${encodeURIComponent(name)}`), `the refusal names ${name}: ${r.error}`);
+    const v = (await page(gail.token, name)).body.data;
+    assert(v.extension === name && v.state === 'none' && v.spaces.length === 0, `its page is its own: ${JSON.stringify(v)}`);
+    assert((await allow(gail.token, [SPACE], undefined, name)).status === 200, `gail allows ${name}`);
+    assert((await runOn(name, gail.token, 'get', 'note')).value === null, `${name} sees an empty space`);
+    assert((await runOn(name, gail.token, 'set', 'note', name)).ok, `${name} writes its own`);
+  }
+  const plain = (await page(gail.token, NOTES)).body.data;
+  assert(plain.extension === NOTES && plain.installer === seed.name && plain.spaces.length === 1 && plain.spaces[0].keys === 1, `the plain one's page: ${JSON.stringify(plain)}`);
+  assert((await withdraw(gail.token, DAVES)).status === 200, 'gail withdraws dave\'s');
+  refused(await runOn(DAVES, gail.token, 'get', 'note'), 'PERSON_PERMISSION');
+  assert((await runOn(NOTES, gail.token, 'get', 'note')).value === 'plain' && (await runOn(GAILS, gail.token, 'get', 'note')).value === GAILS, 'the two others go on with their own');
+  const davesPart = (await page(gail.token, DAVES)).body.data.spaces[0].part as string;
+  assert((await dropSpace(gail.token, DAVES, davesPart)).body.data.deleted === 1, 'and she deletes what dave\'s kept');
+  assert((await spaceKeys(gail.token)).length === 2, 'the others\' records stay');
+
+  // Uninstalled, and another account installs the same name: that one is stored as erin's.
+  assert((await json(`/v1/extensions/${NOTES}`, { method: 'DELETE', headers: auth(seed.token) })).status === 200, 'the plain one is uninstalled');
+  const ERINS = await installs(erin.token, NOTES);
+  assert(ERINS === `${erin.name}/${NOTES}`, `erin's is stored as ${ERINS}`);
+  refused(await runOn(ERINS, gail.token, 'get', 'note'), 'PERSON_PERMISSION');
+  assert((await allow(gail.token, [SPACE], undefined, ERINS)).status === 200, 'gail allows erin\'s');
+  assert((await runOn(ERINS, gail.token, 'list')).value.length === 0, 'erin\'s sees an empty space');
+  const left = (await rows(gail.token))[NOTES];
+  assert(left?.installed === false && left.spaces[0].keys === 1 && left.installer === seed.name, `the uninstalled one keeps a row of its own: ${JSON.stringify(left)}`);
+});
+
+await test('17. Frank\'s account is erased, erin and another frank install the same name: each starts with no permission and an empty space, and the first one\'s stay apart',async () => {
+  const LOG = `log${stamp}`;
+  await installs(frank.token, LOG);
+  assert((await allow(gail.token, [SPACE], undefined, LOG)).status === 200, 'gail allows frank\'s');
+  assert((await runOn(LOG, gail.token, 'set', 'line', 'for frank')).ok, 'and it writes');
+  assert((await json(`/v1/owners/${frank.name}`, { method: 'DELETE', headers: auth(frank.token) })).status === 200, 'frank erases his account');
+
+  // The erased account's plain name is nobody's: whoever installs it next has it under their own account,
+  // also the one who is called frank now (services/component/address.ts).
+  secondFrank = await registerOwner(BASE, frank.name);
+  for (const who of [erin, secondFrank]) {
+    const name = await installs(who.token, LOG);
+    assert(name === `${who.name}/${LOG}`, `${who.name}'s install: ${name}`);
+    refused(await runOn(name, gail.token, 'get', 'line'), 'PERSON_PERMISSION');
+    const v = (await page(gail.token, name)).body.data;
+    assert(v.extension === name && v.installed && v.state === 'none' && v.spaces.length === 0, `its page shows nothing of the first frank's: ${JSON.stringify(v)}`);
+    assert((await allow(gail.token, [SPACE], undefined, name)).status === 200, `gail allows ${name}`);
+    assert((await runOn(name, gail.token, 'list')).value.length === 0, 'and it sees an empty space');
+    assert((await runOn(name, gail.token, 'set', 'line', name)).ok, 'and writes its own');
+  }
+  const first = (await page(gail.token, LOG)).body.data;
+  assert(first.extension === LOG && !first.installed && first.spaces.length === 1 && first.spaces[0].keys === 1, `the plain name's page is the first frank's: ${JSON.stringify(first)}`);
+  assert((await dropSpace(gail.token, LOG, first.spaces[0].part)).body.data.deleted === 1 && (await withdraw(gail.token, LOG)).body.data.extension === LOG, 'gail deletes what it kept and withdraws it');
+  for (const who of [erin, secondFrank]) {
+    assert((await runOn(`${who.name}/${LOG}`, gail.token, 'get', 'line')).value === `${who.name}/${LOG}`, `${who.name}'s goes on with its own`);
+  }
+});
+
+await test('18. Gail has her own extension of a name the operator takes later: the page, the permission, the withdrawal and the deletion reach the one that asked', async () => {
+  const TRACK = `track${stamp}`;
+  const GAILS = `${gail.name}/${TRACK}`;
+  const naming = (value: string) => json('/v1/admin/config', { method: 'PUT', headers: auth(seed.token), body: JSON.stringify({ changes: [{ path: 'extensions.component_names', value }] }) });
+  const set = await naming('own');
+  assert(set.status === 200, `the setting: ${set.status} ${JSON.stringify(set.body?.error)}`);
+  try {
+    assert(await installs(gail.token, TRACK) === GAILS, 'gail installs hers');
+    assert((await allow(gail.token, [SPACE], undefined, GAILS)).status === 200 && (await runOn(GAILS, gail.token, 'set', 'line', 'hers')).ok, 'hers writes');
+    const OPS = await installs(seed.token, TRACK);
+    assert(OPS === `${seed.name}/${TRACK}`, `the operator holds the plain name: ${OPS}`);
+
+    const asked = await runOn(OPS, gail.token, 'get', 'line');
+    refused(asked, 'PERSON_PERMISSION');
+    const link = new URL(/https?:\/\/\S+\/v1\/extension-allow\?\S+?(?=[.,)]?(?:\s|$))/.exec(asked.error!)![0]).searchParams.get('extension')!;
+    const v = (await page(gail.token, link)).body.data;
+    assert(v.installer === seed.name && v.state === 'none' && v.waiting?.via === 'call', `the refusal's page is the operator's extension: ${link} ${JSON.stringify(v)}`);
+    assert((await allow(gail.token, [SPACE], undefined, link)).status === 200, 'gail allows it');
+    assert((await runOn(OPS, gail.token, 'set', 'line', 'the operator\'s')).ok, 'and the operator\'s writes');
+    const full = (await page(gail.token, OPS)).body.data;
+    assert(full.extension === v.extension && full.state === 'partial' && full.areas[0].allowed, `its full name opens the same page: ${JSON.stringify(full)}`);
+
+    const w = await withdraw(gail.token, v.extension);
+    assert(w.status === 200 && w.body.data.extension === v.extension, `the withdrawal: ${w.status} ${JSON.stringify(w.body?.data ?? w.body?.error)}`);
+    refused(await runOn(OPS, gail.token, 'get', 'line'), 'PERSON_PERMISSION');
+    assert((await runOn(GAILS, gail.token, 'get', 'line')).value === 'hers', 'hers goes on');
+    const d = await dropSpace(gail.token, v.extension, full.spaces[0].part);
+    assert(d.status === 200 && d.body.data.deleted === 1, `the deletion: ${d.status} ${JSON.stringify(d.body?.data ?? d.body?.error)}`);
+
+    // The operator's is uninstalled. Its plain name goes on meaning the row gail has of it, never hers.
+    assert((await allow(gail.token, [SPACE], undefined, v.extension)).status === 200, 'allowed once more');
+    assert((await json(`/v1/extensions/${encodeURIComponent(OPS)}`, { method: 'DELETE', headers: auth(seed.token) })).status === 200, 'the operator uninstalls it');
+    const gone = (await page(gail.token, v.extension)).body.data;
+    assert(gone.extension === v.extension && gone.installed === false, `the uninstalled one's page: ${JSON.stringify(gone)}`);
+    const left = await withdraw(gail.token, v.extension);
+    assert(left.status === 200 && left.body.data.extension === v.extension, `its withdrawal: ${left.status} ${JSON.stringify(left.body?.data ?? left.body?.error)}`);
+    const none = await withdraw(gail.token, `nothing${stamp}`);
+    assert(none.status === 404, `a name nobody has: ${none.status}`);
+    assert((await runOn(GAILS, gail.token, 'get', 'line')).value === 'hers', 'and hers still goes on');
+  } finally { await naming('shared'); }
+});
+
+await test('19. Carol\'s account and extensions are gone, the records stay alice\'s. Who takes the name reads none of them, also after a new permission', async () => {
   // A name somebody uninstalled stays theirs, so another account's install of it is stored as
   // `<account>/<name>`. That stored name comes back when another person registers the account name.
   const DIARY = `diary${stamp}`;
@@ -375,7 +505,7 @@ await test('16. Carol\'s account and extensions are gone, the records stay alice
   assert((await spaceKeys(alice.token)).length === 3, 'the first carol\'s records are still hers to keep or delete');
 });
 
-await test('17. The erasure of the account ends the space and the permission; bob\'s stay', async () => {
+await test('20. The erasure of the account ends the space and the permission; bob\'s stay', async () => {
   const gone = await json(`/v1/owners/${alice.name}`, { method: 'DELETE', headers: auth(alice.token) });
   assert(gone.status === 200, `erase: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
   const again = await registerOwner(BASE, `pspalice2${stamp}`);
@@ -385,5 +515,5 @@ await test('17. The erasure of the account ends the space and the permission; bo
   assert((await spaceKeys(bob.token)).length === 1, 'bob\'s record is there');
 });
 
-for (const o of [bob, dave, ...(secondCarol ? [secondCarol] : [])]) await json(`/v1/owners/${o.name}`, { method: 'DELETE', headers: auth(o.token) });
+for (const o of [bob, dave, erin, gail, secondFrank, secondCarol].filter(p => p !== null)) await json(`/v1/owners/${o.name}`, { method: 'DELETE', headers: auth(o.token) });
 finish();

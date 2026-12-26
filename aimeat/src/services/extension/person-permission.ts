@@ -29,6 +29,8 @@
  *   const install = await installOf(storage, ext);
  *   const held = await permissionFor(storage, ghii, ext.name, install);   // { consent, areas } | null
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An address names the extension stored under it before anything a plain name can
+ *     mean (resolveName), and a permission is stored only while both accounts stand (accountsNow).
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25).
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -36,7 +38,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, ConsentRecord, ExtensionRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { findExtension } from '../component/address.js';
+import { accountsNow } from '../account/late-write.js';
+import { findExtension, isNamespacedName } from '../component/address.js';
 import { consentGranted, revokeConsent } from '../consent/write.js';
 import { consentAuditOf } from '../consent/consent-read.js';
 import { getPendingConsentAudit } from '../consent/audit-buffer.js';
@@ -231,15 +234,29 @@ export interface PersonExtensionDetail extends PersonExtensionView {
     keys: Array<{ part: string; key: string; memory_key: string; bytes: number; updated_at: string }>;
 }
 
-/** The stored name an address means for this account: the installed extension, else the name as it is. */
-async function resolveName(deps: PersonPermissionDeps, ghii: string, address: string): Promise<{ name: string; ext: ExtensionRecord | null }> {
-    const ext = await findExtension(deps.storage, address, localAccountName(ghii));
-    return { name: ext?.name ?? address, ext };
+/**
+ * The one extension an address names here. A stored name comes first, installed or only held by this
+ * account, because the refusal, the list and the page all give the stored name: a plain name read as a
+ * call reads it can mean the person's own extension or the first holder's (services/component/address.ts),
+ * and the answer would land on that one. Then `<owner>/<name>` for the plain record that account holds.
+ * With `orMeant`, for showing only, a plain name that nothing here has is read as a call reads it, and
+ * the answer names what it found.
+ */
+async function resolveName(
+    deps: PersonPermissionDeps, ghii: string, address: string, orMeant = false,
+): Promise<{ name: string; ext: ExtensionRecord | null }> {
+    const stored = await deps.storage.getExtension(address);
+    if (stored) return { name: address, ext: stored };
+    const held = await collect(deps, ghii, address);
+    if (held.mine.length || held.spaces.size || held.asked.length) return { name: address, ext: null };
+    if (!orMeant && !isNamespacedName(address)) return { name: address, ext: null };
+    const meant = await findExtension(deps.storage, address, localAccountName(ghii));
+    return { name: meant?.name ?? address, ext: meant };
 }
 
 /** One extension as the allow page and the Data Wallet show it. Not found: nothing is installed and the account holds nothing of it. */
 export async function personExtensionView(deps: PersonPermissionDeps, ghii: string, address: string): Promise<PersonResult<PersonExtensionDetail>> {
-    const { name, ext } = await resolveName(deps, ghii, address);
+    const { name, ext } = await resolveName(deps, ghii, address, true);
     const all = await collect(deps, ghii, name);
     if (!ext && !all.mine.length && !all.spaces.size) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `No extension "${address}" is installed here, and your account holds nothing of one with that name.` };
@@ -277,6 +294,7 @@ export async function allowPersonAreas(
     if (!caller.inPerson) return notInPerson;
     const ghii = caller.ownerGhii;
     const { name, ext } = await resolveName(deps, ghii, address);
+    const accounts = await accountsNow(deps.storage, ghii, ext ? [ext.installedBy] : []);
     const declared = areasOf(personDataOf(ext?.config));
     if (!ext || !declared.length) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `No extension "${address}" that asks for a person's data is installed here.` };
@@ -295,13 +313,13 @@ export async function allowPersonAreas(
         [COLLECTION_METHOD_KEY]: 'extension allow page',
     };
     const held = await permissionFor(deps.storage, ghii, name, install);
-    const consent = held
-        ? await deps.storage.updateConsent(held.consent.id, { metadata })
-        : await deps.storage.createConsent({
+    const consent = await accounts.write<ConsentRecord | null>(() => (held
+        ? deps.storage.updateConsent(held.consent.id, { metadata })
+        : deps.storage.createConsent({
             id: randomUUID(), ownerGaii: ghii, dataPattern: `extension-data:${name}`, recipient: recipientOf(name),
             purpose: PERSON_PERMISSION_PURPOSE, scope: 'local', expires: null, status: 'active',
             grantedAt: new Date().toISOString(), revokedAt: null, metadata,
-        });
+        })));
     if (consent) await consentGranted(deps, ghii, consent);
     // Allowing a part is an answer too. A call that needs an area left out asks again when it is refused.
     await asks(deps.storage).delete(ghii, name);

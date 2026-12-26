@@ -63194,7 +63194,11 @@ paths:
       - name: extension
         in: path
         required: true
-        description: The extension's name, or `<owner>/<name>` with the slash as %2F.
+        description: |
+          The extension by the name the list gives it (`extension`), with a slash as %2F. A plain name and
+          `<owner>/<name>` are two extensions when both are installed. `<owner>/<name>` also names the plain
+          one that account holds, when nothing is stored under the full name. Only the GET reads a plain name
+          that nothing here has as a call reads it, and `extension` in its answer says which one it found.
         schema: { type: string }
     get:
       operationId: getExtensionPermission
@@ -63260,6 +63264,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'ASK_CHANGED: what the extension declares changed since the GET; nothing was allowed' }
+        '410': { description: 'ACCOUNT_GONE: the account that allows it, or the one that installed the extension, was erased while the request ran; nothing was allowed' }
     delete:
       operationId: withdrawExtensionPermission
       summary: Withdraw everything an extension was allowed

@@ -976,10 +976,10 @@
       "aimeat/src/routes/secrets.ts": "b8d5d8d6a400de89",
       "aimeat/src/services/group-shares.ts": "96d055f6d625f3aa",
       "aimeat/src/routes/sharing-groups.ts": "37e0dc7b3678141e",
-      "aimeat/src/services/db/data-wallet-db-service.ts": "cf2aec965e6cbd47",
+      "aimeat/src/services/db/data-wallet-db-service.ts": "a729da87a5b657d7",
       "aimeat/src/routes/parties.ts": "040ad92462335653",
       "aimeat/src/routes/account-events.ts": "8d72e9e3074424b0",
-      "aimeat/src/routes/permissions.ts": "cbf84ba6e47bd9d9"
+      "aimeat/src/routes/permissions.ts": "d0a183c11a0b4328"
     },
     "5. Memory, files and search": {
       "aimeat/src/routes/memory.ts": "7f04e5dd4346b09f",

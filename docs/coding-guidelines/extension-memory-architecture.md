@@ -115,6 +115,9 @@ ctx.person.status()                          → { allowed, allow_url, areas }; 
   address where the person allows it, until the person, signed in themselves, has done so. An app, an
   agent or the extension cannot. The person may allow a part of what is asked. The permission is bound to
   one install; a new version that declares more asks for the added part only.
+- **One extension, one permission.** `weather` and `alice/weather` are two extensions, each with a
+  permission and a space of its own. The allow page, the withdrawal and the deletion of a space go by the
+  stored name, so none of them reaches the other one.
 - **No credential gets more through the extension.** `read` and `readFile` also ask the word the direct
   route asks of the calling app, agent or token (`memory:read`, `storage:read`). The own space does not.
   A purchased run has no credential of the person, so the permission alone decides.
