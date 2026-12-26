@@ -23,6 +23,8 @@
  * @structure tableSections(deps, who) · usagePages · appRowPages · WhoExports
  * @usage for await (const [key, value] of tableSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-26 — Section cultivar_parts: the person's Cultivar parts, which the erasure step of the same name
+ *     takes (security review portion 71).
  *   2026-12-26 — A permission for an extension names its areas (services/extension/person-permission.ts).
  *   2026-12-22 — Sections capability_calls and capability_vouches: the person's traces in capabilities, which
  *     the erasure's step capability_use removes (security review portion 33, F-c9e676a2bc).
@@ -39,6 +41,7 @@ import { toPublicMcpServer } from '../../models/mcp-server-schemas.js';
 import { PERSON_PERMISSION_PURPOSE } from '../extension/person-space-key.js';
 import { listMcpGrants } from '../mcp-client/grants.js';
 import { ExportList } from './export-list.js';
+import { cultivarExportOf } from '../cultivar/erasure.js';
 
 /** The account an export reads, in every spelling its rows may name it by. */
 export interface WhoExports {
@@ -230,4 +233,5 @@ export async function* tableSections(
   yield ['usage_calls', new ExportList(() => usagePages(q => storage.listOwnerUsageCalls(q), who.ghii))];
   yield ['ai_usage_events', new ExportList(() => usagePages(q => storage.listOwnerUsageEvents(q), who.ghii))];
   yield ['app_rows_written', new ExportList(() => appRowPages(storage, who.ghii))];
+  yield ['cultivar_parts', await cultivarExportOf(storage, who.ghii)];
 }

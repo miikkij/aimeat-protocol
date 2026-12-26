@@ -19,6 +19,9 @@
  * @usage
  *   const out = await registryHealth({ storage, config }, caller);
  * @version-history
+ *   2026-12-26 — The caller's own queue names a part behind an urgent version only when the caller may
+ *     read that part (canRead, as copies.ts reads it): an app's marks with a guessed name told its owner
+ *     of a private part and its urgent reason (security review portion 71, F-9b64898ceb).
  *   v2.1.0 — 2026-12-04 — Each part's row lists the apps that use it (`used_by`, users.ts).
  *   v2.0.0 — 2026-12-04 — No pairs: the developer ruled the pair mechanism useless, so `same_job`
  *     and the same-job sign are gone. `unjudged` is gone with cannotJudge.
@@ -38,7 +41,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../usage/usage-read.js';
 import { DesignBookReasons } from '../design-book/reasons.js';
 import { summarise } from './promise-run.js';
-import { actorOf, refuse, recommendedVersion, versionStanding, type Outcome, type Refusal } from './service.js';
+import { actorOf, canRead, refuse, recommendedVersion, versionStanding, type Actor, type Outcome, type Refusal } from './service.js';
 import { removalOfLive, removalStillShown, signFrom, usedIn, SIGN_RULES, type AppSign } from './sign.js';
 import { usersOf } from './users.js';
 import { currentRun, listParts, newestOf, stageOf, type CultivarDeps, type CultivarPart } from './store.js';
@@ -101,12 +104,13 @@ async function signsOf(deps: CultivarDeps, apps: Array<{ ownerName: string; owne
   return out.sort((x, y) => rank[x.sign.state] - rank[y.sign.state] || x.app.localeCompare(y.app));
 }
 
-/** The apps holding a version older than one marked urgent, among the given parts. */
-async function behindUrgent(deps: CultivarDeps, parts: CultivarPart[], onlyOwner?: string): Promise<Array<Record<string, unknown>>> {
+/** The apps holding a version older than one marked urgent, among the given parts; with `reader`, the parts it may read. */
+async function behindUrgent(deps: CultivarDeps, parts: CultivarPart[], onlyOwner?: string, reader?: Actor): Promise<Array<Record<string, unknown>>> {
   const out: Array<Record<string, unknown>> = [];
   for (const part of parts) {
     const urgent = part.versions.filter((v) => v.urgent && versionStanding(part, v) !== 'failed');
     if (!urgent.length) continue;
+    if (reader && !(await canRead(deps, part, reader))) continue;
     const newestUrgent = urgent[urgent.length - 1]!;
     for (const e of await deps.storage.listDependencyEdges({ toKind: 'part', toName: part.name })) {
       if (onlyOwner && !e.fromRef.startsWith(`${onlyOwner}/`)) continue;
@@ -136,7 +140,7 @@ export async function harvestQueue(deps: CultivarDeps, c: CallerContext, opts: {
     ? { limit: QUEUE_APPS_MAX, offset: 0, adminView: true }
     : { ownerGaii: actor.ownerGhii, viewerGhii: actor.ownerGhii, limit: QUEUE_APPS_MAX, offset: 0 });
   const queue = await signsOf(deps, apps, !opts.node);
-  const behind = await behindUrgent(deps, await listParts(deps), opts.node ? undefined : account);
+  const behind = await behindUrgent(deps, await listParts(deps), opts.node ? undefined : account, opts.node ? undefined : actor);
   return {
     ok: true,
     data: {

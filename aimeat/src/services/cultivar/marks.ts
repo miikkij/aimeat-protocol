@@ -21,14 +21,17 @@
  *   outside this repository prints the same hashes; `normalise` and `hashOf` are held to its
  *   output by test/unit/cultivar-marks.test.ts. Change neither without changing both.
  *
- *   The marks are read with `indexOf`, never with one lazy pattern over the whole source: a source
+ *   The marks are read one mark at a time, never with one lazy pattern over the whole source: a source
  *   with many opening marks and no closing one would make such a pattern read the text once per
- *   mark. The count of blocks read from one source is capped for the same reason.
+ *   mark. The count of blocks read from one source is capped for the same reason. The closing marks
+ *   are found in one pass before the opening marks are read, so the whole read is linear in the text.
  * @structure normalise · hashOf · blocksIn · wrapInMarks · CultivarBlock · PART_NAME_RE · HASH_RE
  * @usage
  *   const blocks = blocksIn(html);            // every copied part in one source
  *   const name = hashOf(partText);            // the version's name
  * @version-history
+ *   2026-12-26 — blocksIn finds every closing mark in one pass: it searched the rest of the source once
+ *     per name of an unclosed opening mark, up to 2000 times (security review portion 71, F-ed7e23b51a).
  *   v1.2.0 — 2026-12-04 — jobsIn and the `cultivar:wrote` mark are gone with the pair mechanism.
  *   v1.1.0 — 2026-12-04 — jobsIn: the `cultivar:wrote` mark, the source of the same-job sign.
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -80,26 +83,46 @@ export interface CultivarBlock {
 }
 
 const BEGIN_RE = /\/\* cultivar:begin ([a-z0-9-]{1,64}) ([0-9a-f]{12}) \*\//g;
+const END_RE = /\/\* cultivar:end ([a-z0-9-]{1,64}) \*\//g;
 const CHANGED_OPEN = '/* cultivar:changed ';
 const COMMENT_CLOSE = ' */';
+
+/**
+ * Where each part's closing marks stand, by name, in the order they stand: one pass over the text.
+ * Each search starts one character after the last match, so a mark that begins at the closing slash
+ * of the one before is found too, as an indexOf of its text finds it.
+ */
+function closingMarks(text: string): Map<string, { at: number[]; next: number }> {
+  const out = new Map<string, { at: number[]; next: number }>();
+  END_RE.lastIndex = 0;
+  for (let m = END_RE.exec(text); m; m = END_RE.exec(text)) {
+    let e = out.get(m[1]!);
+    if (!e) { e = { at: [], next: 0 }; out.set(m[1]!, e); }
+    e.at.push(m.index);
+    END_RE.lastIndex = m.index + 1;
+  }
+  return out;
+}
 
 /** Every copied part in a source text, in the order they stand. */
 export function blocksIn(text: string): CultivarBlock[] {
   const out: CultivarBlock[] = [];
-  // Part names whose closing mark stands nowhere after a point already searched from: a later
-  // opening mark of the same name has none either, so the text is searched once per name.
-  const neverCloses = new Set<string>();
+  // Every closing mark is found once, before the opening marks are read: searching the rest of the
+  // text for each opening mark's name made the work grow with marks times length (F-ed7e23b51a).
+  // Opening marks are read forwards, so each name's position in its list only moves forwards.
+  const ends = closingMarks(text);
   let opened = 0;
   BEGIN_RE.lastIndex = 0;
   for (let m = BEGIN_RE.exec(text); m && out.length < MAX_BLOCKS_PER_SOURCE && opened < MAX_OPENING_MARKS; m = BEGIN_RE.exec(text)) {
     opened++;
     const part = m[1]!;
-    if (neverCloses.has(part)) continue;
     const bodyStart = m.index + m[0].length;
     const endMark = `/* cultivar:end ${part} */`;
-    const bodyEnd = text.indexOf(endMark, bodyStart);
+    const e = ends.get(part);
+    while (e && e.next < e.at.length && e.at[e.next]! < bodyStart) e.next++;
+    const bodyEnd = e && e.next < e.at.length ? e.at[e.next]! : -1;
     // An opening mark with no closing one is not a copy: the next opening mark is read on its own.
-    if (bodyEnd < 0) { neverCloses.add(part); continue; }
+    if (bodyEnd < 0) continue;
     const inner = text.slice(bodyStart, bodyEnd);
     let why: string | null = null;
     let code = inner;

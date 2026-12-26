@@ -30,6 +30,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-26 — Step cultivar_parts: the person's Cultivar parts are deleted, or retired under a pseudonym
+ *     when another account's app holds them, so the next holder of the name neither reads nor writes them
+ *     (services/cultivar/erasure.ts; security review portion 71, F-4d7b20a80d).
  *   2026-12-26 — The storage cascade gets the account's GHII from here: it read the profiles alone, and an account
  *     whose profile was deleted first has none (security review portion 59, change-prover).
  *   2026-12-25 — The account's row is held before the first step (holdAccountForErasure), so a write that
@@ -360,6 +363,7 @@ import { erasePublicActivityOf } from '../public-activity.js';
 import type { AimeatConfig } from '../../config.js';
 import { eraseCommerceNames, tellSplitProviders, type SplitLeft } from '../../commerce/commerce-erasure.js';
 import { eraseAppBuilderRecordsOf, eraseAppSpacesOf, eraseWholeAppsOf } from './erasure-app-records.js';
+import { eraseCultivarOf } from '../cultivar/erasure.js';
 import { eraseFeedbackGivenBy } from '../app/feedback.js';
 import { revokeEntitlementsOfAccount } from '../entitlement/erasure.js';
 import { listEntitlementsByProvider } from '../metered/entitlements.js';
@@ -903,6 +907,10 @@ export async function eraseOwner(
     // app id `<name>/<filename>`, which the cascade never sees and the next holder of the name reuses
     // (secaudit2026oct26, owner-erasure:app-builder-records-keyed-by-reusable-name-survive).
     await step('app_builder_records', async () => { const n = await eraseAppBuilderRecordsOf(storage, name, ghii); return n ? `app_builder_records:${n}` : null; }, deletionLog, storage, failed);
+
+    // The person's Cultivar parts: kept under `system@`, keyed by the part name and holding the GHII,
+    // which the next holder of the name would match (security review portion 71, F-4d7b20a80d).
+    await step('cultivar_parts', () => eraseCultivarOf(storage, nodeId, ghii), deletionLog, storage, failed);
 
     // The feedback this person gave on other people's apps: their words, kept in each app's record,
     // which the cascade never sees. The Messages threads go with the person's mailbox.

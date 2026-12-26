@@ -27,6 +27,12 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — Security review portion 71. A write of a part runs while the caller's account is the
+ *     one read when the request started (accountsNow), so a request of an erased account stores nothing
+ *     (F-4d7b20a80d). The first offer of a name claims it on the version read and answers NAME_TAKEN to
+ *     the later of two accounts, whose text and promises are then not kept (F-bce7bc238e). One promise
+ *     run at a time per account (run-lease.ts; F-34313d6537). A removal deletes the card only on the
+ *     version it read, and puts it back when an app took a copy meanwhile (coherence Q3).
  *   v1.3.1 — 2026-12-25 — The runs give the storage, so the operator is told when the browser runs without
  *     its sandbox (security review, decisions of portions 53 and 54).
  *   v1.3.0 — 2026-12-04 — The card names the apps that use the part, for its maker and the operator.
@@ -38,7 +44,9 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { accountsNow } from '../account/late-write.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { takeRunLease, RUN_BUSY_MESSAGE } from './run-lease.js';
 import { appFilenameCandidates, splitAppRef } from '../app/app-ref.js';
 import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.js';
 import { LIB_PATH_RE } from './promise-page.js';
@@ -47,7 +55,7 @@ import { scoreCard, situationWords } from './search.js';
 import { usersOf } from './users.js';
 import { OfferSchema, StatusSchema, TrySchema, firstIssue } from './input.js';
 import {
-  cultivarOwner, currentRun, isTried, listParts, newestOf, partRecordKey, promisesRecordKey, readPart, readPromises, readText,
+  cultivarOwner, currentRun, isTried, listParts, newestOf, partOf, partRecordKey, promisesRecordKey, readPart, readPromises, readText,
   stageOf, textRecordKey, writeTextOnce, LIMITS, USE_KINDS,
   type CultivarDeps, type CultivarPart, type PartStatus, type PartVersion, type StoredPromises,
 } from './store.js';
@@ -247,21 +255,34 @@ async function writePart(deps: CultivarDeps, name: string, change: (cur: Cultiva
  * most LIMITS.runsPerCall of them. A run that could not start (no browser, a busy node) ends the
  * round: the next version would get the same answer.
  */
-async function runMissing(deps: CultivarDeps, part: CultivarPart, promises: StoredPromises): Promise<Record<string, PromiseRun>> {
+async function runMissing(deps: CultivarDeps, part: CultivarPart, promises: StoredPromises, account: string): Promise<Record<string, PromiseRun>> {
   const runs: Record<string, PromiseRun> = {};
   const todo = [...part.versions].reverse().filter((v) => !currentRun(part, v.hash)?.ran).slice(0, LIMITS.runsPerCall);
-  for (const v of todo) {
-    const text = await readText(deps, part.name, v.hash);
-    if (text === null) continue;
-    const run = await runPromises(deps.config, {
-      text, script: promises.script, fixtures: promises.fixtures, libs: part.libs, label: v.label, promisesHash: part.promises_hash ?? '',
-    }, { storage: deps.storage });
-    runs[v.hash] = run;
-    if (!run.ran && !run.results) {
-      // Not this version's fault: say the same for the others, so the card does not show an old script's result.
-      for (const rest of todo) if (!runs[rest.hash]) runs[rest.hash] = { ...run };
-      break;
+  if (!todo.length) return runs;
+  // The run is named by the script it ran, read here: a script another offer writes meanwhile is not named by it.
+  const promisesHash = hashOf(promises.script);
+  const lease = await takeRunLease(deps, account);
+  if (!lease) {
+    const busy: PromiseRun = { ran: false, reason: RUN_BUSY_MESSAGE, at: new Date().toISOString(), promises_hash: promisesHash };
+    for (const v of todo) runs[v.hash] = { ...busy };
+    return runs;
+  }
+  try {
+    for (const v of todo) {
+      const text = await readText(deps, part.name, v.hash);
+      if (text === null) continue;
+      const run = await runPromises(deps.config, {
+        text, script: promises.script, fixtures: promises.fixtures, libs: part.libs, label: v.label, promisesHash,
+      }, { storage: deps.storage });
+      runs[v.hash] = run;
+      if (!run.ran && !run.results) {
+        // Not this version's fault: say the same for the others, so the card does not show an old script's result.
+        for (const rest of todo) if (!runs[rest.hash]) runs[rest.hash] = { ...run };
+        break;
+      }
     }
+  } finally {
+    await lease.release();
   }
   return runs;
 }
@@ -287,6 +308,8 @@ async function ownAppRef(deps: CultivarDeps, actor: Actor, app: string): Promise
 export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unknown): Promise<Outcome> {
   const actor = await actorOf(c);
   if (isRefusal(actor)) return actor;
+  // Read before every check: a part written for an account erased meanwhile would pass to the next holder of the name.
+  const accounts = await accountsNow(deps.storage, actor.ownerGhii);
   const parsed = OfferSchema.safeParse(raw);
   if (!parsed.success) return refuse(400, 'VALIDATION_ERROR', firstIssue(parsed.error));
   const input = parsed.data;
@@ -356,20 +379,23 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
     return refuse(413, 'FIXTURES_TOO_LARGE', `The promises read at most ${LIMITS.fixtures} files of ${Math.round(LIMITS.fixtureChars / 1024)} kB together, as base64.`);
   }
 
-  // The version: named by its text, stored once under that name.
-  if (offered?.isNew) await writeTextOnce(deps, name, offered.hash, normalise(input.text!));
+  // The version: named by its text, stored once under that name, before the card names it.
+  const storedText = offered?.isNew ? await accounts.write(() => writeTextOnce(deps, name, offered!.hash, normalise(input.text!))) : false;
 
-  // The promises: one script for the part, each promise saying the version it holds from.
-  let promisesHash = prev?.promises_hash ?? null;
-  if (input.promises) {
-    promisesHash = hashOf(input.promises.script);
-    const value: StoredPromises = { spec: 'aimeat.cultivar.promises/v1', name, script: input.promises.script, fixtures };
-    await updateMemoryRecord(deps.storage, cultivarOwner(deps.config), promisesRecordKey(name),
-      () => ({ value: JSON.stringify(value), visibility: 'private', tags: ['cultivar', 'promises'], ttlHours: null }));
-  }
-
+  const promisesHash = input.promises ? hashOf(input.promises.script) : prev?.promises_hash ?? null;
   const now = new Date().toISOString();
-  const build = (cur: CultivarPart | null): CultivarPart => {
+  // Why the card was not written: another account claimed the name, or retired it, after the read above.
+  let lost = null as Refusal | null;
+  const build = (cur: CultivarPart | null): CultivarPart | null => {
+    lost = null;
+    if (cur && cur.offered_by_owner !== actor.ownerGhii) {
+      lost = refuse(409, 'NAME_TAKEN', `The name "${name}" is already a part. A part's name is its address on this node: pick another.`);
+      return null;
+    }
+    if (cur?.status === 'retired') {
+      lost = refuse(409, 'PART_RETIRED', `"${name}" is retired, and a retired name stays retired. Offer the part under a new name.`);
+      return null;
+    }
     const versions = [...(cur?.versions ?? [])];
     if (offered) {
       const at = versions.findIndex((v) => v.hash === offered!.hash);
@@ -397,18 +423,36 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
     next.status = statusAfterOffer(next, cur);
     return next;
   };
-  let part = (await writePart(deps, name, build))!;
+  const claimed = await accounts.write(() => writePart(deps, name, build));
+  if (!claimed) {
+    // The text this call stored belongs to no part of this account: taken back, unless the part that won lists it too.
+    const winner = await readPart(deps, name);
+    if (storedText && !winner?.versions.some((v) => v.hash === offered!.hash)) {
+      await deps.storage.bulkDeleteMemory([{ ownerGaii: cultivarOwner(deps.config), key: textRecordKey(name, offered!.hash) }]);
+    }
+    return lost ?? refuse(409, 'NAME_TAKEN', `The name "${name}" is already a part. A part's name is its address on this node: pick another.`);
+  }
+  let part: CultivarPart = claimed;
+
+  // The promises: one script for the part, each promise saying the version it holds from. Written once
+  // the name is this account's, so a losing first offer never replaces the winner's script.
+  if (input.promises) {
+    const value: StoredPromises = { spec: 'aimeat.cultivar.promises/v1', name, script: input.promises.script, fixtures };
+    await accounts.write(() => updateMemoryRecord(deps.storage, cultivarOwner(deps.config), promisesRecordKey(name),
+      () => ({ value: JSON.stringify(value), visibility: 'private', tags: ['cultivar', 'promises'], ttlHours: null })));
+  }
 
   const promises = input.run === false ? null : await readPromises(deps, name);
   if (promises && part.promises_hash) {
-    const runs = await runMissing(deps, part, promises);
+    const runs = await runMissing(deps, part, promises, localAccountName(actor.ownerGhii));
     if (Object.keys(runs).length) {
-      part = (await writePart(deps, name, (cur) => {
-        if (!cur) return null;
+      part = (await accounts.write(() => writePart(deps, name, (cur) => {
+        // A part retired or passed out of this account while the promises ran keeps its status and account.
+        if (!cur || cur.offered_by_owner !== actor.ownerGhii) return null;
         const next = { ...cur, runs: { ...cur.runs, ...runs } };
-        next.status = statusAfterOffer(next, prev);
+        if (cur.status !== 'retired') next.status = statusAfterOffer(next, prev);
         return next;
-      })) ?? part;
+      }))) ?? part;
     }
   }
 
@@ -561,6 +605,7 @@ export async function takePart(deps: CultivarDeps, c: CallerContext, name: strin
 export async function setPartStatus(deps: CultivarDeps, c: CallerContext, name: string, raw: unknown): Promise<Outcome> {
   const actor = await actorOf(c);
   if (isRefusal(actor)) return actor;
+  const accounts = await accountsNow(deps.storage, actor.ownerGhii);
   const parsed = StatusSchema.safeParse(raw);
   if (!parsed.success) return refuse(400, 'VALIDATION_ERROR', firstIssue(parsed.error));
   const input = parsed.data;
@@ -586,8 +631,11 @@ export async function setPartStatus(deps: CultivarDeps, c: CallerContext, name: 
     if (!target) return refuse(404, 'VERSION_NOT_FOUND', `"${name}" has no version "${input.urgent.version}".`);
   }
   const previous = part.status;
-  const written = await writePart(deps, name, (cur) => {
-    if (!cur) return null;
+  let passedOn = false as boolean;
+  const written = await accounts.write(() => writePart(deps, name, (cur) => {
+    // Decided on the account the part had when it was read: one erased meanwhile is nobody's to change.
+    passedOn = !!cur && cur.offered_by_owner !== part.offered_by_owner;
+    if (!cur || passedOn) return null;
     return {
       ...cur,
       ...(input.status ? { status: input.status } : {}),
@@ -599,7 +647,8 @@ export async function setPartStatus(deps: CultivarDeps, c: CallerContext, name: 
       }),
       updated_at: new Date().toISOString(),
     };
-  });
+  }));
+  if (passedOn) return missing(name);
   return {
     ok: true,
     data: {
@@ -616,20 +665,30 @@ export async function setPartStatus(deps: CultivarDeps, c: CallerContext, name: 
 export async function removePart(deps: CultivarDeps, c: CallerContext, name: string): Promise<Outcome> {
   const actor = await actorOf(c);
   if (isRefusal(actor)) return actor;
+  const accounts = await accountsNow(deps.storage, actor.ownerGhii);
   if (!PART_NAME_RE.test(name)) return missing(name);
-  const part = await readPart(deps, name);
-  if (!part || !(await canRead(deps, part, actor))) return missing(name);
+  const owner = cultivarOwner(deps.config);
+  // The record and its version together: the card is deleted only as it was read here.
+  const rec = await deps.storage.getMemory(owner, partRecordKey(name));
+  const part = partOf(rec);
+  if (!rec || !part || !(await canRead(deps, part, actor))) return missing(name);
   if (part.offered_by_owner !== actor.ownerGhii && !actor.operator) {
     return refuse(403, 'NOT_ALLOWED', 'A part is removed by the account that offered it, or by the node\'s operator.');
   }
+  const inUse = (apps: number): Refusal => refuse(409, 'PART_IN_USE', `${apps} app${apps === 1 ? ' holds' : 's hold'} a copy of "${name}". Retire it (status "retired"): the apps keep their copies, and nobody new takes it.`);
   const holders = await holdersOf(deps, name);
-  if (holders.apps > 0) {
-    return refuse(409, 'PART_IN_USE', `${holders.apps} app${holders.apps === 1 ? ' holds' : 's hold'} a copy of "${name}". Retire it (status "retired"): the apps keep their copies, and nobody new takes it.`);
+  if (holders.apps > 0) return inUse(holders.apps);
+  if (!await accounts.write(() => deps.storage.deleteMemoryIfVersion(owner, partRecordKey(name), rec.version))) {
+    return refuse(409, 'PART_CHANGED', `"${name}" changed while it was being removed (a new version, its card or its status). Read its card again and remove it then.`);
   }
-  const owner = cultivarOwner(deps.config);
+  // An app that took a copy meanwhile keeps its part: the card comes back out of the bin.
+  const after = await holdersOf(deps, name);
+  if (after.apps > 0) {
+    await deps.storage.restoreMemory(owner, partRecordKey(name));
+    return inUse(after.apps);
+  }
   for (const v of part.versions) await deps.storage.deleteMemory(owner, textRecordKey(name, v.hash));
   await deps.storage.deleteMemory(owner, promisesRecordKey(name));
-  await deps.storage.deleteMemory(owner, partRecordKey(name));
   return { ok: true, data: { part: name, removed: true, versions: part.versions.length } };
 }
 
@@ -653,9 +712,17 @@ export async function tryText(deps: CultivarDeps, c: CallerContext, name: string
   if (!text) return refuse(422, 'TEXT_EMPTY', 'text is the code to try, and it is empty.');
   const hash = hashOf(text);
   const known = part.versions.find((v) => v.hash === hash);
-  const run = await runPromises(deps.config, {
-    text, script: promises.script, fixtures: promises.fixtures, libs: part.libs, label: known?.label ?? 0, promisesHash: part.promises_hash,
-  }, { storage: deps.storage });
+  // One run of an account at a time (run-lease.ts): it holds one of the node's headless slots.
+  const lease = await takeRunLease(deps, localAccountName(actor.ownerGhii));
+  if (!lease) return { ok: true, data: { part: name, ran: false, reason: RUN_BUSY_MESSAGE } };
+  let run: PromiseRun;
+  try {
+    run = await runPromises(deps.config, {
+      text, script: promises.script, fixtures: promises.fixtures, libs: part.libs, label: known?.label ?? 0, promisesHash: part.promises_hash,
+    }, { storage: deps.storage });
+  } finally {
+    await lease.release();
+  }
   if (!run.ran || !run.results) {
     return { ok: true, data: { part: name, ran: false, reason: run.reason ?? 'The promises did not run.' } };
   }

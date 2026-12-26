@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-26 — cultivar_parts: the person's Cultivar parts, which the erasure step of the same name takes
+ *     (security review portion 71).
  *   2026-12-25 — pending_approvals, direct_message_reactions: rows about the person in other people's
  *     places (security review portion 59).
  *   2026-12-25 — account_schema_locks: the structure locks on the person's own records (Core 6.6).
@@ -132,6 +134,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   compliance_docs: { sections: ['app_compliance_docs'] },
   app_membership: { sections: ['app_roster'] },
   app_builder_records: { sections: ['app_design_specs', 'app_design_spec_history', 'app_roadmaps', 'app_plans', 'app_products', 'app_product_purchases', 'app_feedback_received'] },
+  cultivar_parts: { sections: ['cultivar_parts'] },
   app_feedback_given: { sections: ['app_feedback_given'] },
   external_mark: { sections: ['outsider_mark'] },
   publication_notices: { out: 'The messages to other servers that an erasure itself writes: none exist while the account does. The publications and follows they are about are in publications.' },

@@ -44,6 +44,9 @@
  *   const part = await readPart(deps, 'zip-read');
  *   const text = await readText(deps, 'zip-read', part.versions.at(-1)!.hash);
  * @version-history
+ *   2026-12-26 — writeTextOnce answers whether this call stored the text, so an offer that lost the
+ *     name takes its own text back (security review portion 71, F-bce7bc238e). partOf reads a part from a
+ *     record the caller holds with its version (removePart; coherence Q3).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -163,7 +166,12 @@ function parse<T>(rec: MemoryRecord | null): T | null {
 
 /** One part as stored, or null. The caller applies the reach (service.ts). */
 export async function readPart(deps: CultivarDeps, name: string): Promise<CultivarPart | null> {
-  const part = parse<CultivarPart>(await deps.storage.getMemory(cultivarOwner(deps.config), partRecordKey(name)));
+  return partOf(await deps.storage.getMemory(cultivarOwner(deps.config), partRecordKey(name)));
+}
+
+/** The part a stored record holds, or null: for a caller that needs the record's version too. */
+export function partOf(rec: MemoryRecord | null): CultivarPart | null {
+  const part = parse<CultivarPart>(rec);
   return part && part.spec === 'aimeat.cultivar.part/v1' ? part : null;
 }
 
@@ -184,11 +192,11 @@ export async function readText(deps: CultivarDeps, name: string, hash: string): 
   return rec && typeof rec.text === 'string' ? rec.text : null;
 }
 
-/** Store a version's text under its name. A text already stored under that name is left as it is. */
-export async function writeTextOnce(deps: CultivarDeps, name: string, hash: string, text: string): Promise<void> {
+/** Store a version's text under its name. A text already stored under that name is left as it is. True when this call stored it. */
+export async function writeTextOnce(deps: CultivarDeps, name: string, hash: string, text: string): Promise<boolean> {
   const now = new Date().toISOString();
   const value: StoredText = { spec: 'aimeat.cultivar.text/v1', name, hash, text };
-  await deps.storage.createMemoryIfAbsent({
+  return !!await deps.storage.createMemoryIfAbsent({
     key: textRecordKey(name, hash), ownerGaii: cultivarOwner(deps.config), value: JSON.stringify(value),
     visibility: 'private', tags: ['cultivar', 'text'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
   });
