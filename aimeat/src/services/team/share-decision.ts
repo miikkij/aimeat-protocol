@@ -31,7 +31,7 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
-import { agentBarred, agentBarredMessage } from '../organism/agent-access.js';
+import { agentBarred, agentBarredMessage } from '../place/agent-access.js';
 import { readerFor } from '../classification/reader.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';

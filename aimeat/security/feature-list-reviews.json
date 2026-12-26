@@ -1199,7 +1199,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "757364cb3ff8abfc",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "a00b4b98286c52d5",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "1d6c821e65aebf0e",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "ff0201ed218e950b",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "40a2b08209c849fa",
       "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",

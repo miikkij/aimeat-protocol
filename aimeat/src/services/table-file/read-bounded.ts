@@ -50,7 +50,7 @@ const tsxApi = (): string => pathToFileURL(createRequire(import.meta.url).resolv
 
 // process-local: the cap is per process, because it bounds this process's children.
 const reads = new SlotPool(MAX_CONCURRENT);
-/** process-local: the bytes each account's waiting reads hold in this process. */
+// process-local: the bytes each account's waiting reads hold in this process, whose memory they bound.
 const waitingBytes = new Map<string, number>();
 
 export interface ReadBounds {

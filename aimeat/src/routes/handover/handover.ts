@@ -20,7 +20,7 @@
  * @version-history
  *   v1.0.2 — 2026-12-26 — A decision may name the `version` of the topic that was read. The team's side is
  *     read through the caller's own reader, and an agent the organism does not admit is refused.
- *   v1.0.1— 2026-12-06 — The decision's body is checked with DecideBody (validateBody): a decision that
+ *   v1.0.1 — 2026-12-06 — The decision's body is checked with DecideBody (validateBody): a decision that
  *     is not one of the three is 400 VALIDATION_ERROR with the field named.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  */

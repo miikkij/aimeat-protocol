@@ -17,6 +17,7 @@ import { MAX_WAITING_PER_ACCOUNT, readTable } from '../../src/services/table-fil
 import { readTableFile } from '../../src/services/table-file/reader.js';
 import { tableRefusal } from '../../src/services/dataproduct/sources-io.js';
 import { TableFileError } from '../../src/services/table-file/contract.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const LIMITS = tableFileLimits(undefined);
 /** The limits of a node whose largest table file is about 100 kB, so that the test itself stays small. */
@@ -79,11 +80,11 @@ describe('the cells of a table', () => {
 describe('headings that repeat', () => {
     it('get the names they had, in one pass over them', () => {
         expect(headerNames(['a', 'a_2', 'a', 'a', '', null, 'a_2'])).toEqual(['a', 'a_2', 'a_3', 'a_4', 'column_5', 'column_6', 'a_2_2']);
-        const t = performance.now();
+        const t = threadCpuMs();
         const names = headerNames(Array.from({ length: 40_000 }, () => 'x'));
         expect(new Set(names).size).toBe(40_000);
         expect(names[39_999]).toBe('x_40000');
-        expect(performance.now() - t).toBeLessThan(3000);
+        expect(threadCpuMs() - t).toBeLessThan(3000);
     });
 });
 

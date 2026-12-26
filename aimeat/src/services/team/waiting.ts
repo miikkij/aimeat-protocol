@@ -35,7 +35,7 @@ import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 import { teamDisplayName } from './record.js';
 import { sameAccount } from './matters-read.js';
 import { heldRecords } from '../content/risk-titles.js';
-import { isAgentPolicyAction, mayDecideAgentAct } from '../organism/agent-policy.js';
+import { isAgentPolicyAction, mayDecideAgentAct } from '../place/agent-policy.js';
 import { localAccountOf } from '../../utils/gaii.js';
 
 export interface WaitingItem {
