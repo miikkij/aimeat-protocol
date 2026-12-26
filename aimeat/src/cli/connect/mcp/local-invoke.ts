@@ -25,6 +25,10 @@
  *   // tunnel client: onInvoke: (frame) => inv.handleInvoke(frame)
  *   registerLocalInvokeRoutes(app, resolveAgent, invokeChannels);
  * @version-history
+ *   2026-12-26 — A frame's `timeout_ms` is held to INVOKE_TIMEOUT_MAX_MS (30 min, the top of the node's
+ *     crew_try_timeout_ms range), and past INVOKE_PENDING_MAX (1000) pending invokes the next is answered
+ *     at once as QUEUE_FULL: the node decided alone how long and how much the daemon held (security
+ *     review U7, decision item 8, lead 172).
  *   v1.0.3 — 2026-12-22 — SECURITY (CodeQL js/resource-exhaustion): the long-poll timer takes its
  *     duration from boundedWaitMs (./local-poll-guard.ts). Same 120 s bound.
  *   v1.0.2 — 2026-09-02 — An unresolvable poll is refused after a pause rather than instantly.
@@ -69,6 +73,22 @@ export const INVOKE_HANDLER_STALE_MS = 90_000;
 const DEFAULT_INVOKE_TIMEOUT_MS = 30_000;
 
 /**
+ * The longest the daemon keeps one invoke: 30 minutes, the top of the range of the node's longest
+ * invoke wait, `connect_tunnel.crew_try_timeout_ms` (10 000 to 1 800 000 ms, default 300 000). Every
+ * other invoke the node sends uses its forward-request timeout, far below this. A larger `timeout_ms`
+ * comes from no node setting, so it is held to this limit (security review U7, item 8, lead 172).
+ */
+export const INVOKE_TIMEOUT_MAX_MS = 1_800_000;
+
+/**
+ * The most invokes pending at once for one agent (queued or collected and not yet answered): the
+ * same 1000 as the daemon's other queues (./local-channel.ts QUEUE_MAX). The next one is answered at
+ * once as QUEUE_FULL, so the node stops waiting for it; the ones already queued stay, because their
+ * crew may be working on them (security review U7, item 8).
+ */
+export const INVOKE_PENDING_MAX = 1000;
+
+/**
  * Per-agent invoke queue. `handleInvoke` is fed by the tunnel client's `onInvoke`; `next` is the
  * long-poll read; `result` forwards the consumer's answer through `reply` (the tunnel's
  * `invoke_result`). A queued invoke is in flight until answered or expired; a reply for an unknown
@@ -99,8 +119,15 @@ export class InvokeChannel {
       });
       return;
     }
+    if (this.inflight.size >= INVOKE_PENDING_MAX) {
+      this.reply(id, false, {
+        code: 'QUEUE_FULL',
+        message: `This agent already has ${INVOKE_PENDING_MAX} calls waiting for its runtime, so this "${capability}" call was not queued. Try again once the runtime has answered the earlier ones.`,
+      });
+      return;
+    }
     const timeoutMs = Number.isFinite(frame.timeout_ms) && (frame.timeout_ms as number) > 0
-      ? (frame.timeout_ms as number) : DEFAULT_INVOKE_TIMEOUT_MS;
+      ? Math.min(frame.timeout_ms as number, INVOKE_TIMEOUT_MAX_MS) : DEFAULT_INVOKE_TIMEOUT_MS;
     const item: PendingInvoke = {
       id,
       capability,
