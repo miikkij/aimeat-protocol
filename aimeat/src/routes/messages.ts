@@ -21,6 +21,8 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-26 — An answer to a question asked in a group is checked as in a one-to-one thread
+ *     (services/interactive-answers.ts answersRefusal; security review portion 83).
  *   2026-12-25 — A transcript is stored on the message as it is then (coherence review portion 59, C5).
  *   2026-12-25 — The accept of a contact is services/contact/accept.ts: a name whose account is gone is
  *     not accepted (security review, item E2).
@@ -165,7 +167,7 @@ import { blockContact } from '../services/contact/block.js';
 import { sendDirectMessage, mapMessageAttachments } from '../services/message/send.js';
 import { takeSendTurn } from '../services/message/send-limit.js';
 import { resolveGroupTarget, soleParticipantNote } from '../services/message/alias.js';
-import { sendGroupMessage } from '../services/conversation/group.js';
+import { isParticipant, sendGroupMessage } from '../services/conversation/group.js';
 import { registerSendAsOwnerRoute } from './messages-as-owner.js';
 import { registerGroupRoutes } from './message-groups.js';
 import { registerMessageReactionRoutes } from './message-reactions.js';
@@ -190,7 +192,7 @@ import { assertStoredAudioSize, countCallBeforeFiles } from '../services/ai/call
 import { readerFor, warningsNote } from '../services/classification/reader.js';
 import { ClassificationError } from '../services/classification/labels.js';
 import { aiCallerOf } from './ai-policy.js';
-import { checkInteractiveAnswers } from '../services/interactive-answers.js';
+import { answersRefusal, type AnswersRefusal } from '../services/interactive-answers.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
 import { withRisk } from '../services/content/risk-read.js';
 import { conversationAddress, withConversationAddress, withMessageAddresses } from '../services/message/address.js';
@@ -215,6 +217,11 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   const refuseSendLimit = (res: Response, wait: { retryAfterSec?: number; message?: string }): void => {
     res.setHeader('Retry-After', wait.retryAfterSec ?? 60);
     res.status(429).json(error(config.nodeId, 'RATE_LIMITED', wait.message ?? 'This account has sent as many messages as it may this minute.'));
+  };
+
+  /** An answer to a structured question that is not stored, with what does not fit when the question was found. */
+  const refuseAnswers = (res: Response, refused: AnswersRefusal): void => {
+    res.status(400).json(error(config.nodeId, 'INVALID_INPUT', refused.message, 400, refused.problems ? { problems: refused.problems } : undefined));
   };
 
   /** The record a send carries, named in its answer: the id and the record itself, the writer's own. */
@@ -293,7 +300,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // door as starting one, so an agent that can send a DM can answer in a group without learning a
     // second tool. `support@operators` (a named group address) opens or continues such a thread.
     const group = await resolveGroupTarget(deliveryCtx, config, senderGhii, {
-      to: recipientGhii, conversationId: input.conversation_id, subject: input.subject,
+      to: recipientGhii, conversationId: input.conversation_id, subject: input.subject, answers: input.interactive?.role === 'answers',
     });
     if (group.kind === 'refused') {
       res.status(group.status).json(error(config.nodeId, group.code, group.message));
@@ -308,6 +315,14 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       threadSubject = group.subject ?? threadSubject;
     }
     if (group.kind === 'group') {
+      // An answer in a group is held to a question of this thread that the sender has. Somebody outside
+      // the thread is refused by the send below, which says so.
+      const groupAnswersRefused = isParticipant(group.conversation, senderGhii)
+        ? await answersRefusal(storage, senderGhii, input.interactive, q => q.conversationId === group.conversation.id) : null;
+      if (groupAnswersRefused) {
+        refuseAnswers(res, groupAnswersRefused);
+        return;
+      }
       const attachmentsForGroup = input.attachments ? mapMessageAttachments(input.attachments, senderGhii, config.nodeId) : undefined;
       const sent = await sendGroupMessage(deliveryCtx, {
         conversationId: group.conversation.id,
@@ -369,26 +384,14 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // the question landed in its OWNER's mailbox with recipientGhii = the agent. So resolve the mailbox via
     // deliveryTargetFor and require the question be addressed to (or owned by) the sender. The question spec
     // itself (role:'questions') is validated structurally by Zod.
-    if (input.interactive?.role === 'answers') {
-      const mailbox = deliveryTargetFor(senderGhii);
-      const question = await storage.getDirectMessage(input.interactive.answersFor, mailbox);
-      const visible = !!question && (question.recipientGhii === senderGhii || question.ownerGhii === senderGhii)
-        // A question a removed agent of the same name received is not this agent's (services/agent/dm-since.ts).
-        && await agentHolds(storage, senderGhii, question);
-      if (!question || !visible || question.interactive?.role !== 'questions') {
-        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'interactive.answersFor does not reference a question you received'));
-        return;
-      }
-      // The answers must fit the question: its options, single or multiple choice, the free-text
-      // answer and the required questions. Only the page checked this until 2026-10-15, and an agent
-      // answers without the page (feature-list audit #123).
-      const problems = checkInteractiveAnswers(question.interactive.questions, input.interactive.answers);
-      if (problems.length) {
-        res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
-          'These answers do not fit the questions they reply to. Fix what the details below name, then send again.',
-          400, { problems }));
-        return;
-      }
+    // The answers must also fit the question (services/interactive-answers.ts, feature-list audit #123).
+    const answersRefused = await answersRefusal(storage, senderGhii, input.interactive, async q =>
+      (q.recipientGhii === senderGhii || q.ownerGhii === senderGhii)
+      // A question a removed agent of the same name received is not this agent's (services/agent/dm-since.ts).
+      && await agentHolds(storage, senderGhii, q));
+    if (answersRefused) {
+      refuseAnswers(res, answersRefused);
+      return;
     }
 
     // Announcements are read-only: reject a reply to a non-respondable broadcast message. The flag travels

@@ -26,6 +26,7 @@
  * @usage
  *   if (isAliasAddress(to, config.nodeId)) { const t = await openSupportThread(ctx, sender, subject); }
  * @version-history
+ *   2026-12-26 — An answer to a structured question opens no new support thread (security review portion 83).
  *   v1.0.0 — 2026-08-11 — Initial: support@operators over group conversations.
  *   v1.1.0 — 2026-08-23 — soleParticipantNote(): on a one-operator node the operator's own support
  *     message reaches nobody, which is true rather than broken. Both send doors return the reason
@@ -232,7 +233,8 @@ export async function resolveGroupTarget(
   ctx: DeliveryCtx,
   config: AimeatConfig,
   senderGhii: string,
-  input: { to: string; conversationId?: string; subject?: string },
+  /** `answers`: the message answers a structured question. A thread that is opened now holds none, so it opens none. */
+  input: { to: string; conversationId?: string; subject?: string; answers?: boolean },
 ): Promise<GroupTarget> {
   const route = resolveSupportRoute(ctx.peers.values());
   const waits = route.kind === 'upstream' && route.away
@@ -281,6 +283,9 @@ export async function resolveGroupTarget(
       // request is a ticket, and gluing an unrelated question onto last week's is how a queue
       // becomes unreadable.
       return { kind: 'redirect', to: route.address, conversationId: randomUUID(), subject: input.subject, ...waits };
+    }
+    if (input.answers) {
+      return { kind: 'refused', status: 400, code: 'INVALID_INPUT', message: 'An answer goes to the thread that holds its question. Send it again with conversation_id set to that thread.' };
     }
     const opened = await openSupportThread(ctx, config, senderGhii, input.subject);
     if (!opened.ok) {

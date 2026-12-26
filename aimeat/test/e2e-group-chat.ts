@@ -16,6 +16,7 @@
 // Version history:
 //   2026-12-26 — 8, 9b: to somebody with no relation to the group its id answers as one that names no group
 //     (services/conversation/group.ts knowsGroup); it was 403.
+//   2026-12-26 — 15: an answer to a question asked in a group is held to that question, as in a 1:1 thread.
 //   2026-12-14 — 9: aimeat_dm_group_leave read back: Bob's view no longer names the agent or has it as manager,
 //     the agent's own group read is refused, and a second leave is refused.
 //   2026-12-14 — 9c: an agent holding messages:send-as-owner accepts its owner's group invitation over
@@ -415,6 +416,48 @@ await test('14. An agent that reads the thread in its person\'s name gets the gr
     assert(read.ok && read.data.conversation?.content_risk?.marked === true && typeof read.data.content_risk_warning === 'string', `the thread over MCP: ${read.text.slice(0, 500)}`);
     const person = await get(`/v1/messages/conversations/${encodeURIComponent(id)}`, ivan.token);
     assert(person.body.data.conversation?.subject === name && person.body.data.conversation.content_risk === undefined, `the person's own read: ${JSON.stringify(person.body.data.conversation)}`);
+});
+
+await test('15. A question asked in a group: an answer that does not fit it is refused and stored nowhere, one that fits reaches the asker', async () => {
+    const g = await post('/v1/messages/groups', alice.token, { members: [bob.ghii], subject: 'Which day', body: 'A question follows' });
+    const id = g.body.data.conversation_id as string;
+    const ask = (conversation: string) => post('/v1/messages', alice.token, {
+        conversation_id: conversation, body: 'Which day suits you?',
+        interactive: { role: 'questions', v: 1, questions: [{ id: 'day', header: 'Day', prompt: 'Which day?', multiSelect: false, allowOther: false, required: true, options: [{ id: 'sat', label: 'Saturday' }, { id: 'sun', label: 'Sunday' }] }] },
+    });
+    const asked = await ask(id);
+    assert(asked.status === 201, `ask: ${asked.status} ${JSON.stringify(asked.body.error)}`);
+    const answer = (token: string, over: Record<string, unknown>, answersFor = asked.body.data.message_id) => post('/v1/messages', token, {
+        conversation_id: id, body: 'My answer', interactive: { role: 'answers', v: 1, answersFor, answers: { day: { selected: ['sat'] } } }, ...over,
+    });
+    const said = (selected: string[]) => ({ interactive: { role: 'answers', v: 1, answersFor: asked.body.data.message_id, answers: { day: { selected } } } });
+
+    const unknown = await answer(bob.token, said(['monday']));
+    assert(unknown.status === 400 && unknown.body.error?.details?.problems?.[0]?.question === 'day', `an option never offered: ${unknown.status} ${JSON.stringify(unknown.body.error)}`);
+    const none = await answer(bob.token, said([]));
+    assert(none.status === 400, `a required question without an answer: ${none.status}`);
+    const orphan = await answer(bob.token, {}, '00000000-0000-0000-0000-000000000000');
+    assert(orphan.status === 400, `an answer to no question: ${orphan.status}`);
+    // A question of another group both are in is not this group's question.
+    const other = await post('/v1/messages/groups', alice.token, { members: [bob.ghii], subject: 'Another', body: 'Hello' });
+    const elsewhere = await ask(other.body.data.conversation_id);
+    const crossed = await answer(bob.token, {}, elsewhere.body.data.message_id);
+    assert(crossed.status === 400, `an answer to another group's question: ${crossed.status}`);
+    // Somebody outside the group learns nothing of the question: the refusal names the membership.
+    const outsider = await answer(carol.token, {});
+    assert(outsider.status === 403 && outsider.body.error?.code === 'NOT_A_PARTICIPANT', `an outsider: ${outsider.status} ${JSON.stringify(outsider.body.error)}`);
+    // A new support thread holds no question yet, so an answer opens none.
+    const threads = async () => ((await get('/v1/messages/conversations', bob.token)).body.data.conversations as any[]).length;
+    const before = await threads();
+    const support = await answer(bob.token, { to: 'support@operators', conversation_id: undefined });
+    assert(support.status === 400 && await threads() === before, `an answer to a new support thread: ${support.status}`);
+
+    const answersOf = async () => ((await get(`/v1/messages/conversations/${encodeURIComponent(id)}`, alice.token)).body.data.messages as any[]).filter(m => m.interactive?.role === 'answers');
+    assert((await answersOf()).length === 0, 'a refused answer reached the asker');
+    const fits = await answer(bob.token, {});
+    assert(fits.status === 201, `an answer that fits: ${fits.status} ${JSON.stringify(fits.body.error)}`);
+    const got = await answersOf();
+    assert(got.length === 1 && got[0].senderGhii === bob.ghii && got[0].interactive.answers.day.selected[0] === 'sat', `the asker reads: ${JSON.stringify(got)}`);
 });
 
 finish();
