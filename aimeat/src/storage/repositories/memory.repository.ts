@@ -14,6 +14,7 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-27 — The flag count of a deleted record follows its key while it is in the bin (security review portion 72/73, 72-3).
  *   2026-12-26 — setMemory states what a write that names no flag count or no origins keeps (security review portion 72, C2).
  *   2026-12-26 — skillVersionBytes, and the byte sums leave the kept skill versions out (Jouni, 2026-12-26).
  *   2026-12-26 — holdMemoryAtVersions: many rows held at the versions that were read, for a publish that
@@ -204,8 +205,10 @@ export interface MemoryRepository {
    *
    * THE FLAG COUNT AND THE CORS ORIGINS BELONG TO THE KEY. A record without `flagCount`, or without the
    * property `allowedOrigins`, keeps the ones stored at the moment of the write; a number sets the count,
-   * and `allowedOrigins` present as undefined clears the list. Over a record in the bin both start empty.
-   * setMemoryIfVersion and bulkSetMemory follow the same rule.
+   * and `allowedOrigins` present as undefined clears the list. Over a record in the bin the count goes on
+   * from the deleted record and the origins start empty: a deletion takes back what the holder set, and
+   * other people's reports on the key are not the holder's to clear. When the deleted record has left the
+   * bin, the count starts at 0. setMemoryIfVersion and bulkSetMemory follow the same rule.
    */
   setMemory(record: MemoryRecord): Promise<MemoryRecord>;
   /** Atomically update memory only if the current version matches expectedVersion. Returns null on conflict. */
@@ -221,7 +224,8 @@ export interface MemoryRepository {
    *
    * A record in the bin and an expired one are absent. The create removes either one with its kept
    * versions, because the new record begins at the version it names and its history is its own. A
-   * writer that wants the old history restores the record first and writes over it.
+   * writer that wants the old history restores the record first and writes over it. A record without
+   * `flagCount` takes the count of the deleted one that lay in the bin, as in setMemory.
    */
   createMemoryIfAbsent(record: MemoryRecord): Promise<MemoryRecord | null>;
   getMemory(ownerGaii: string, key: string): Promise<MemoryRecord | null>;

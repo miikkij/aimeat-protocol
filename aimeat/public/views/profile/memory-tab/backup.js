@@ -11,6 +11,8 @@
  *   const backup = useMemoryBackup({ selectedAgent, showToast, confirm, loadMemories });
  *   // spread into the render ctx
  * @version-history
+ *   v1.0.2 — 2026-12-27 — An import says how many records were stored without some of their tags
+ *     (security review portion 72, 72-4).
  *   v1.0.1 — 2026-12-22 — An import into a full memory says why entries did not fit, with the figures.
  *   v1.0.0 — 2026-08-11 — Extracted from memory-tab.js (max-file-lines). Pure move.
  */
@@ -70,10 +72,13 @@ export function useMemoryBackup({ selectedAgent, showToast, confirm, loadMemorie
           // The entries the full memory refused get their cause once; the others are counted as before.
           const full = quotaEntriesText(s.quota);
           const others = full ? failed - s.quota.entries : failed;
+          // Records that were stored without some of their tags (services/memory/batch-write.ts).
+          const cut = (s.warnings || []).filter((w) => w.code === 'TAGS_LEFT_OUT').length;
           showToast((t('profile.memory.importDone') || 'Imported: {c} new, {u} updated, {s} skipped')
             .replace('{c}', String(s.created || 0)).replace('{u}', String(s.updated || 0)).replace('{s}', String(s.skipped || 0))
             + (others > 0 ? ` · ${others} ${t('profile.error') || 'failed'}` : '')
-            + (full ? `. ${full}` : ''),
+            + (full ? `. ${full}` : '')
+            + (cut > 0 ? `. ${t('profile.memory.importTagsLeftOut').replace('{n}', String(cut))}` : ''),
             failed > 0);
           loadMemories();
         } catch (err) { showToast(err.message || t('profile.error'), true); }

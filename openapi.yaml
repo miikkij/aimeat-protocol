@@ -13929,8 +13929,9 @@ paths:
       operationId: getAccessOverview
       summary: Who holds a key to this account, and how far each key reaches
       description: >
-        The Access page in one read, and the answer behind `aimeat_access_list`: the consents, the
-        public key, the apps' grants as GET /v1/app-grants lists them (`can_spend`,
+        The Access page in one read, and the answer behind `aimeat_access_list`: the consents as
+        GET /v1/consent lists them, each with `holder` (the account, or the agent of it that gave the
+        consent; of those an agent gave, only the ones in force), the public key, the apps' grants as GET /v1/app-grants lists them (`can_spend`,
         `spend_cap_morsels`, `scopes_fixed_at`, `owner_added_scopes`; a grant given to an app of an
         earlier holder of the author's name is left out), the tokens (labels and levels, never the token),
         the sharing groups, the agent defaults, `base_package` (the eight scopes the boot migration
@@ -28095,6 +28096,9 @@ paths:
                       tags:
                         type: array
                         items: { type: string }
+                        description: >-
+                          As on POST /v1/memory, at most 20 tags of at most 64 characters each. A longer
+                          list fails that entry under failed[], unless it is the one the record already has.
                       ttl_hours:
                         type: [number, 'null']
                         description: >-
@@ -28189,6 +28193,11 @@ paths:
                       tags:
                         type: array
                         items: { type: string }
+                        description: >-
+                          The limit of 20 tags of 64 characters is for a new write: a record in a backup is
+                          restored with the tags it had, up to 200 tags of 200 characters each. Past that the
+                          record is stored with the first of them, and `warnings` names its key with the code
+                          TAGS_LEFT_OUT and says how many were left out.
                       ttl_hours:
                         type: [number, 'null']
                         description: >-
@@ -28216,7 +28225,8 @@ paths:
       responses:
         '200':
           description: >-
-            Import summary: { created, updated, skipped, failed[{ key, reason }], left_out?, quota? }. `quota` is there
+            Import summary: { created, updated, skipped, failed[{ key, reason }], left_out?, quota?, warnings? }.
+            `warnings` ({ key, code, message }) names each record that is stored but not as it was sent. `quota` is there
             when entries did not fit in the memory, with the fields POST /v1/memory/bulk gives. A workspace record
             whose space the workspace manifest does not declare is not written and is listed under
             failed[] with a reason starting "UNDECLARED_SPACE:" (see components/responses/UndeclaredSpace).
@@ -63468,6 +63478,9 @@ paths:
                                 created_at:
                                   type: string
                                   format: date-time
+                                holder:
+                                  type: string
+                                  description: Who gave the consent, and whose records it opens; the account, or an agent, access token or app of it.
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -68207,7 +68220,10 @@ paths:
         review read: when another reviewer decided the flag at the same moment, the second answers
         409 ALREADY_REVIEWED and changes nothing. A later review decides the flag again. A flag the
         operator actioned, or whose appeal the operator upheld, is decided again only by an operator:
-        an organism admin gets 403 FORBIDDEN.
+        an organism admin gets 403 FORBIDDEN. An organism admin whose own account holds the flagged
+        content gets 403 FORBIDDEN too when somebody else already decided the flag: another admin or an
+        operator changes that decision, and the admin can appeal the flag. A flag that nobody else
+        decided stays the admin's to decide.
       tags: [Flags]
       security:
         - BearerAuth: []
@@ -73073,7 +73089,8 @@ paths:
         whoever its owner is, and may not decide. That agent, a plain member and anyone outside the
         organism get 404 NOT_FOUND, the answer of an appeal that does not exist. An organism's
         creator or admin gets 403 FORBIDDEN when the operator actioned the flag: that appeal is the
-        operator's to decide. An appeal already decided answers 409
+        operator's to decide. They get it too when the content is their own account's and somebody
+        else decided the flag: another admin or the operator decides that appeal. An appeal already decided answers 409
         ALREADY_REVIEWED, and so does an overturn when the flag was decided again at the same moment;
         the appeal then stays pending.
       tags: [Appeals]

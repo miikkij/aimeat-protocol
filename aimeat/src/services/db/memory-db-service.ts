@@ -19,6 +19,8 @@
  *     listOwnerScope / listOwnerScopeMeta / countOwnerScope / searchOwnerScope / deleteRecordFamily
  * @usage const svc = createMemoryDbService(storage, config); await svc.listOwnerScope(owner, opts);
  * @version-history
+ *   2026-12-27 — writeMany fails an entry with more or longer tags than the single write takes, and restores
+ *     those of a backup (utils/memory-tags.ts; security review portion 72/73, 72-4).
  *   2026-12-26 — writeMany fails an entry whose lifetime would delete it at once (utils/memory-lifetime.ts;
  *     security review U8, C3), and restores a backup's lifetime as it was (`restoring`).
  *   2026-12-26 — writeMany measures an entry against the entry of the same key before it in the batch, and an
@@ -35,6 +37,7 @@ import type {
 } from '../../storage/adapter/memory-adapter.js';
 import { MemoryRepository } from '../../storage/repositories-impl/memory-repository.js';
 import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
+import { batchTags } from '../../utils/memory-tags.js';
 
 /** One entry of a bulk write. Shape mirrors the single POST /v1/memory body (minus protocol fields the
  *  route handles: agent targeting, group visibility resolution). */
@@ -62,7 +65,7 @@ export interface BulkWriteOptions {
   /** 'overwrite' (default): an existing key is updated (version bump). 'skip': an existing key is left
    *  untouched and reported skipped. */
   mode?: 'overwrite' | 'skip';
-  /** The entries come from a backup of stored records: a lifetime over the limit is kept as it was. */
+  /** The entries come from a backup of stored records: a lifetime and tags over the limit are kept as they were. */
   restoring?: boolean;
   quota: BulkWriteQuota;
   /** Per-item schema/write-guard validation (injected by the route so the memory service stays free of
@@ -89,6 +92,8 @@ export interface BulkWriteResult {
   skipped: number;
   failed: number;
   items: BulkItemResult[];
+  /** The restored entries stored without all of their tags (utils/memory-tags.ts). Empty for a bulk write. */
+  tagsLeftOut: Array<{ key: string; leftOut: number; sent: number }>;
 }
 
 /** Injected cross-domain resolver: the ordered identity list for an owner-scope operation — the owner's
@@ -141,6 +146,7 @@ export class MemoryDbService {
     let runningKeys = await this.repo.countForOwners([ownerGaii]);
     // What each key accepted so far in this batch holds: the last entry of a key is the one stored.
     const stagedBytes = new Map<string, number>();
+    const tagsLeftOut = new Map<string, BulkWriteResult['tagsLeftOut'][number]>();
 
     for (const item of items) {
       const key = item.key;
@@ -152,6 +158,9 @@ export class MemoryDbService {
       if (existing?.archived) { results.push({ key, status: 'failed', reason: 'record is archived (read-only)' }); continue; }
       const badLifetime = lifetimeRefusal(item.ttlHours, existing, { restoring: opts.restoring });
       if (badLifetime) { results.push({ key, status: 'failed', reason: badLifetime.message }); continue; }
+      const checkedTags = batchTags(item.tags, existing?.tags, { restoring: opts.restoring });
+      if ('refused' in checkedTags) { results.push({ key, status: 'failed', reason: checkedTags.refused }); continue; }
+      const { tags } = checkedTags;
 
       const valueBytes = Buffer.byteLength(JSON.stringify(item.value ?? null), 'utf8');
       if (valueBytes > opts.quota.maxValueSizeBytes) { results.push({ key, status: 'failed', reason: 'value too large' }); continue; }
@@ -172,7 +181,7 @@ export class MemoryDbService {
         ownerGaii,
         value: item.value,
         visibility: item.visibility ?? 'private',
-        tags: Array.isArray(item.tags) ? item.tags : [],
+        tags,
         ttlHours: item.ttlHours ?? null,
         version: existing ? existing.version + 1 : 1,
         createdAt: existing?.createdAt ?? now,
@@ -181,7 +190,9 @@ export class MemoryDbService {
         ...(item.workspaceRef ? { workspaceRef: item.workspaceRef } : {}),
       });
       results.push({ key, status: existing ? 'updated' : 'created' });
-      if (opts.waits?.(item, existing)) continue;
+      if (checkedTags.leftOut) tagsLeftOut.set(key, { key, leftOut: checkedTags.leftOut, sent: tags.length + checkedTags.leftOut });
+      else tagsLeftOut.delete(key);
+      if (opts.waits?.({ ...item, tags }, existing)) continue;
       runningBytes = projected;
       stagedBytes.set(key, valueBytes);
       if (isNewKey) runningKeys++;
@@ -198,6 +209,7 @@ export class MemoryDbService {
       skipped: results.filter(r => r.status === 'skipped').length,
       failed: results.filter(r => r.status === 'failed').length,
       items: results,
+      tagsLeftOut: [...tagsLeftOut.values()],
     };
   }
 

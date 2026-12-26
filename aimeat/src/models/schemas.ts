@@ -15,6 +15,7 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-27 — The memory schemas read the tag limit from utils/memory-tags.ts, unchanged (security review portion 72/73, 72-4).
  *   2026-12-26 — A memory write and update take ttl_hours null (no end) and 0 (the same) and refuse a
  *     negative one (utils/memory-lifetime.ts, which holds the limit); a published action's schemas and
  *     annotation have a size limit (security review U8).
@@ -81,6 +82,7 @@
 import { z } from 'zod';
 import { annotationErrors } from '../utils/onto-context.js';
 import { lifetimeFormProblem } from '../utils/memory-lifetime.js';
+import { MEMORY_TAGS_MAX, MEMORY_TAG_LENGTH_MAX } from '../utils/memory-tags.js';
 import { CONSENT_REACH_INPUTS } from '../utils/consent-reach.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
@@ -180,7 +182,7 @@ export const MemoryWriteSchema = z.object({
     // 'organism:<organism id>' too: the active members of one organism (utils/visibility-words.ts).
     visibility: memoryWriteVisibilitySchema.optional(),
     group_id: z.string().max(INPUT_LIMITS.id).optional(),
-    tags: z.array(z.string().max(64)).max(20).optional(),
+    tags: z.array(z.string().max(MEMORY_TAG_LENGTH_MAX)).max(MEMORY_TAGS_MAX).optional(),
     ttl_hours: MemoryLifetimeSchema.optional(),
     // Optimistic lock: the version the caller read; a write over a changed record is refused with
     // VERSION_CONFLICT. aimeat_memory_write publishes it on every surface (secaudit 2026-10 follow-up, Part B).
@@ -201,7 +203,7 @@ export const MemoryUpdateSchema = z.object({
     value: z.unknown().optional(),
     visibility: memoryWriteVisibilitySchema.optional(),
     group_id: z.string().max(INPUT_LIMITS.id).optional(),
-    tags: z.array(z.string().max(64)).max(20).optional(),
+    tags: z.array(z.string().max(MEMORY_TAG_LENGTH_MAX)).max(MEMORY_TAGS_MAX).optional(),
     ttl_hours: MemoryLifetimeSchema.optional(),
     version: z.number().int().nonnegative(),
     /** See MemoryWriteSchema.ai_provenance_id. Must belong to the caller's own account. */

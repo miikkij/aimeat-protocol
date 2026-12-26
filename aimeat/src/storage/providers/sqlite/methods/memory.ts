@@ -8,6 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../repos/memory-removal.ts).
@@ -74,7 +75,7 @@ import {
 import type { KeyActivityRow } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
 import { META_COLS, rowToMeta, allPaged, keptColumn, flagsAndOrigins } from '../repos/memory-meta.js';
-import { deleteAbsentRow, deleteRowAndVersions, deleteRowsAndVersions, deleteVersionsWithoutRecord, versionKeysWithoutRecord, EXPIRED_SQL } from '../repos/memory-removal.js';
+import { deleteRowAndVersions, deleteRowsAndVersions, deleteVersionsWithoutRecord, removeForNewRecord, replaceAbsentRow, versionKeysWithoutRecord, EXPIRED_SQL } from '../repos/memory-removal.js';
 
 export const memoryMethods = {
 
@@ -96,7 +97,8 @@ export const memoryMethods = {
     // value included, was read on every write). No read shows an expired row: the write replaces it.
     let probe = this.db.prepare(`SELECT version, trackable, groupId, ${EXPIRED_SQL} AS expired FROM memory WHERE ownerGaii = ? AND key = ?`)
       .get(new Date().toISOString(), record.ownerGaii, record.key) as { version: number; trackable: number; groupId: string | null; expired: number } | undefined;
-    if (probe?.expired) { deleteRowAndVersions(this.db, record.ownerGaii, record.key); probe = undefined; }
+    let binnedFlags = 0;
+    if (probe?.expired) { binnedFlags = removeForNewRecord(this.db, record.ownerGaii, record.key); probe = undefined; }
     const existing: MemoryRecord | Pick<MemoryRecord, 'version' | 'trackable' | 'groupId'> | null = !probe ? null
       : probe.trackable
         ? this.deserializeMemory(this.db.prepare('SELECT * FROM memory WHERE ownerGaii = ? AND key = ?').get(record.ownerGaii, record.key) as Record<string, unknown>)
@@ -155,7 +157,7 @@ export const memoryMethods = {
         valueStr, record.visibility, groupId, record.workspaceRef ?? null,
         JSON.stringify(record.tags), record.ttlHours,
         record.version, record.createdAt, record.updatedAt,
-        record.flagCount ?? 0,
+        record.flagCount ?? binnedFlags,
         record.allowedOrigins ? JSON.stringify(record.allowedOrigins) : null,
         trackable ? 1 : 0, byteSize,
         record.aiProvenanceId ?? null, record.writtenByApp ?? null,
@@ -201,25 +203,26 @@ export const memoryMethods = {
     // DO NOTHING against it answered null on every retry (the workspace append lost six times in a
     // row on a document whose draft a publish had just binned). A row past its time to live is absent
     // in the same way. Either one goes with its kept versions, because the new record begins at the
-    // version it names and its history is its own (F-a49a7a1ec5); a live row still wins.
+    // version it names and its history is its own (F-a49a7a1ec5); the flag count of a row in the bin
+    // goes to the new record. A live row still wins.
     const valueStr = JSON.stringify(record.value);
     const insert = this.db.prepare(
       `INSERT INTO memory (ownerGaii, key, value, visibility, groupId, workspaceRef, tags, ttlHours, version, createdAt, updatedAt, flagCount, allowedOrigins, trackable, byteSize, aiProvenanceId, writtenByApp, searchValues)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(ownerGaii, key) DO NOTHING`
     );
-    const run = (): number => insert.run(
+    const run = (binnedFlags = 0): number => insert.run(
       record.ownerGaii, record.key,
       valueStr, record.visibility, resolveGroupId(record, null), record.workspaceRef ?? null,
       JSON.stringify(record.tags), record.ttlHours,
       record.version, record.createdAt, record.updatedAt,
-      record.flagCount ?? 0,
+      record.flagCount ?? binnedFlags,
       record.allowedOrigins ? JSON.stringify(record.allowedOrigins) : null,
       record.trackable ? 1 : 0, Buffer.byteLength(valueStr, 'utf8'),
       record.aiProvenanceId ?? null, record.writtenByApp ?? null,
       searchValueText(record.value, record.key),
     ).changes;
-    const made = run() || this.db.transaction(() => (deleteAbsentRow(this.db, record.ownerGaii, record.key) ? run() : 0))();
+    const made = run() || replaceAbsentRow(this.db, record.ownerGaii, record.key, run);
     return made ? record : null;
   },
 

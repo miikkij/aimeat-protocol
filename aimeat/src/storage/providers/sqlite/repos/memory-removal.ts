@@ -6,10 +6,12 @@
  *   a row goes together with its kept earlier versions (memory_history), and a row that no read shows
  *   any more (in the bin, or past its time to live) leaves its key to a new record. The PostgreSQL twin
  *   is postgres-kysely/memory-rows.ts.
- * @structure EXPIRED_SQL · deleteRowsAndVersions · deleteRowAndVersions · deleteAbsentRow ·
- *   versionKeysWithoutRecord · deleteVersionsWithoutRecord
+ * @structure EXPIRED_SQL · deleteRowsAndVersions · deleteRowAndVersions · deleteAbsentRow · flagsInBin ·
+ *   removeForNewRecord · replaceAbsentRow · versionKeysWithoutRecord · deleteVersionsWithoutRecord
  * @usage import { deleteRowsAndVersions } from '../repos/memory-removal.js';   // in methods/memory.ts
  * @version-history
+ *   2026-12-27 — removeForNewRecord and replaceAbsentRow: a new record keeps the flag count of the deleted
+ *     one it replaces (security review portion 72/73, 72-3).
  *   v1.1.0 — 2026-12-26 — versionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions that final
  *     deletes before 2026-12-25 left behind (services/memory-versions/left-versions-once.ts).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-dcd75c545e, F-20a94978d1, F-a49a7a1ec5,
@@ -42,6 +44,31 @@ export function deleteRowAndVersions(db: Database.Database, ownerGaii: string, k
  */
 export function deleteAbsentRow(db: Database.Database, ownerGaii: string, key: string): number {
   return deleteRowsAndVersions(db, `ownerGaii = ? AND key = ? AND (deletedAt IS NOT NULL OR ${EXPIRED_SQL})`, ownerGaii, key, new Date().toISOString());
+}
+
+/**
+ * The flag count of the deleted record that waits in the bin under this key, 0 when there is none. Read
+ * before the row is removed, in the same transaction: the count follows the record that replaces it.
+ */
+function flagsInBin(db: Database.Database, ownerGaii: string, key: string): number {
+  const row = db.prepare('SELECT flagCount FROM memory WHERE ownerGaii = ? AND key = ? AND deletedAt IS NOT NULL')
+    .get(ownerGaii, key) as { flagCount: number | null } | undefined;
+  return row?.flagCount ?? 0;
+}
+
+/** Remove a row a write starts over, versions included. Answers the flag count the new record starts with. */
+export function removeForNewRecord(db: Database.Database, ownerGaii: string, key: string): number {
+  const flags = flagsInBin(db, ownerGaii, key);
+  deleteRowAndVersions(db, ownerGaii, key);
+  return flags;
+}
+
+/** Remove the absent row under a key and insert the new record with its flag count, in one transaction. 0: a live row is there. */
+export function replaceAbsentRow(db: Database.Database, ownerGaii: string, key: string, insert: (binnedFlags: number) => number): number {
+  return db.transaction(() => {
+    const flags = flagsInBin(db, ownerGaii, key);
+    return deleteAbsentRow(db, ownerGaii, key) ? insert(flags) : 0;
+  })();
 }
 
 /**

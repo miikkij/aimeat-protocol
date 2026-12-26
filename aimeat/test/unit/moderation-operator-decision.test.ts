@@ -9,6 +9,7 @@
  *   appeals the operator's decision and the operator decides that. On real storage, both providers.
  * @usage cd aimeat && pnpm exec vitest run test/unit/moderation-operator-decision.test.ts   (DATABASE_URL adds PostgreSQL)
  * @version-history
+ *   2026-12-27 — The writer of the content no longer changes another admin's decision (security review portion 72/73, 72-2).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 72, F-ce18dfd800).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -121,7 +122,8 @@ describe.each(names)('%s', (which) => {
 
   it('use kept: an admin decides a flag nobody decided, another admin changes that, and the operator changes both', async () => {
     expect(await reviewFlag(deps(), dave, flagId, 'actioned')).toMatchObject({ ok: true });
-    expect(await reviewFlag(deps(), alice, flagId, 'dismissed')).toMatchObject({ ok: true });
+    // The content is alice's, so dave's decision stands for alice (72-2; test/unit/moderation-own-content.test.ts).
+    expect(await reviewFlag(deps(), alice, flagId, 'dismissed')).toMatchObject(REFUSED);
     expect(await reviewFlag(deps(), dave, flagId, 'actioned')).toMatchObject({ ok: true });
     expect(await reviewFlag(deps(), carol, flagId, 'dismissed')).toMatchObject({ ok: true });
     // What the operator let stand is still the organism's to hide.

@@ -5,13 +5,15 @@
  * @description A write of a record that does not name its flag count or its CORS origins keeps both
  *   (security review portion 72, coherence C2): the storage methods, a partial update and the batch
  *   write, so a record that people's reports hide stays hidden when its owner writes it again. A write
- *   that names them sets them. On real storage, both providers.
+ *   that names them sets them. A record that is written again while the deleted one is in the bin keeps
+ *   the count of the deleted one. On real storage, both providers.
  * @usage cd aimeat && pnpm exec vitest run test/unit/memory-write-keeps-flags.test.ts   (DATABASE_URL adds PostgreSQL)
  * @version-history
+ *   2026-12-27 — The count follows a deleted record while it is in the bin (security review portion 72/73, 72-3).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 72, C2).
  */
 import { randomUUID } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
@@ -112,13 +114,50 @@ describe.each(names)('on %s', (backend) => {
     expect((await now()).allowedOrigins).toBeUndefined();
   });
 
-  it('use kept: a key that was deleted starts with no flags and no origins, whoever writes it again', async () => {
+  it('a key in the bin keeps its flags and starts with no origins, whoever writes it again', async () => {
     for (const again of [() => storage.setMemory(rec({ text: 'new' })), () => patch({ text: 'new' }), () => write({ text: 'new' }), () => storage.createMemoryIfAbsent(rec({ text: 'new' }))]) {
       await storage.setMemory({ ...rec({ text: 'old' }), flagCount: 4, allowedOrigins: ORIGINS });
       expect(await storage.deleteMemory(ALICE, KEY, ALICE)).toBe(true);
       await again();
-      expect(await now()).toMatchObject({ value: { text: 'new' }, flagCount: 0 });
+      expect(await now()).toMatchObject({ value: { text: 'new' }, flagCount: 4 });
       expect((await now()).allowedOrigins).toBeUndefined();
+    }
+  });
+
+  it('a record that a reviewer hid stays hidden after its owner deletes it and writes it again', async () => {
+    await storage.createFlag({ id: `flag-${randomUUID()}`, targetType: 'memory', targetId: `${ALICE}::${KEY}`, flaggedBy: 'bob', reason: 'spam', status: 'actioned', createdAt: new Date().toISOString() });
+    for (const again of [() => write({ text: 'new' }), () => storage.createMemoryIfAbsent(rec({ text: 'new' })), () => storage.bulkSetMemory([rec({ text: 'new' })])]) {
+      expect(await storage.deleteMemory(ALICE, KEY, ALICE)).toBe(true);
+      await again();
+      expect(await withoutFlagHiddenMemory({ storage, config }, [await now()])).toEqual([]);
+    }
+  });
+
+  it('a record in the bin whose lifetime ended there keeps its flags too, and an expired one outside it does not', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (const again of [() => storage.setMemory(rec({ text: 'new' })), () => storage.createMemoryIfAbsent(rec({ text: 'new' }))]) {
+        for (const [binned, flagCount] of [[true, 4], [false, 0]] as const) {
+          await storage.setMemory({ ...rec({ text: 'old' }), ttlHours: 1, flagCount: 4 });
+          if (binned) expect(await storage.deleteMemory(ALICE, KEY, ALICE)).toBe(true);
+          vi.setSystemTime(Date.now() + 2 * 3_600_000);
+          await again();
+          expect(await now()).toMatchObject({ value: { text: 'new' }, version: 1, flagCount });
+        }
+      }
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('use kept: a key whose deleted record left the bin starts with no flags, and a write that names a count sets it', async () => {
+    expect(await storage.deleteMemory(ALICE, KEY, ALICE)).toBe(true);
+    await storage.purgeDeletedMemory(new Date(Date.now() + 60_000).toISOString());
+    await write({ text: 'new' });
+    expect(await now()).toMatchObject({ value: { text: 'new' }, version: 1, flagCount: 0 });
+    for (const again of [storage.setMemory.bind(storage), storage.createMemoryIfAbsent.bind(storage)]) {
+      await storage.setMemory({ ...rec({ text: 'old' }), flagCount: 4 });
+      expect(await storage.deleteMemory(ALICE, KEY, ALICE)).toBe(true);
+      await again({ ...rec({ text: 'new' }), flagCount: 0 });
+      expect(await now()).toMatchObject({ value: { text: 'new' }, flagCount: 0 });
     }
   });
 });

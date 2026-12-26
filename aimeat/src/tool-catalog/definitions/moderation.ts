@@ -13,6 +13,8 @@
  * @structure moderationTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-27 — aimeat_appeal_review names the refusal on the owner's own content (security review portion
+ *     72, 72-2).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-11-19 — Initial: reviewing flags, appealing and reviewing appeals were REST only,
  *     with no page and no tool (feature audit 2026-11-19, 4.4 item 3).
@@ -81,7 +83,7 @@ export const moderationTools = [
     },
     {
         name: 'aimeat_appeal_review',
-        description: 'Decide one pending appeal your owner decides: "upheld" (the flag stays and the content stays hidden) or "overturned" (the flag is dismissed and the content shows again). `note` says why, for the person who appealed. Ask your owner before you decide unless they told you how. Refusals: VALIDATION_ERROR, NOT_FOUND (no such appeal, or your owner does not decide it), FORBIDDEN (the operator decided against this content, so only the operator changes it), ALREADY_REVIEWED. Same as POST /v1/appeals/:id/review.',
+        description: 'Decide one pending appeal your owner decides: "upheld" (the flag stays and the content stays hidden) or "overturned" (the flag is dismissed and the content shows again). `note` says why, for the person who appealed. Ask your owner before you decide unless they told you how. Refusals: VALIDATION_ERROR, NOT_FOUND (no such appeal, or your owner does not decide it), FORBIDDEN (the operator decided against this content, so only the operator changes it; or the content is your owner\'s own and somebody else decided the report, so another moderator or the operator decides the appeal), ALREADY_REVIEWED. Same as POST /v1/appeals/:id/review.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Decide an Appeal', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

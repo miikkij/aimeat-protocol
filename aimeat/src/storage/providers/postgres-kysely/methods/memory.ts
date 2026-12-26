@@ -9,6 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
@@ -82,7 +83,7 @@ import { clampKeyActivityLimit } from '../../../repositories/memory.repository.j
 import type { PostgresKyselyStorage } from '../index.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from '../helpers.js';
-import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, versionKeysWithoutRecord } from '../memory-rows.js';
+import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, flagsInBin, versionKeysWithoutRecord } from '../memory-rows.js';
 import { likePrefix } from '../../../key-prefix.js';
 import { skillVersionKeySql } from '../../../memory-totals.js';
 
@@ -208,9 +209,9 @@ const archiveKept = (column: 'archived' | 'archivedAt' | 'archivedBy' | 'archive
   sql`CASE WHEN "deletedAt" IS NULL THEN ${sql.ref(column)} ELSE ${column === 'archived' ? sql`false` : sql`NULL`} END`;
 
 /** The flag count and the CORS origins an UPDATE sets: the ones the record names, otherwise the row's own
- *  as it is now, and none for a row in the bin (repositories/memory.repository.ts setMemory). */
+ *  as it is now: the count of a row in the bin too, and none of its origins (repositories/memory.repository.ts setMemory). */
 const flagsAndOrigins = (record: MemoryRecord) => ({
-  flagCount: record.flagCount ?? sql<number>`CASE WHEN "deletedAt" IS NULL THEN "flagCount" ELSE 0 END`,
+  flagCount: record.flagCount ?? sql<number>`"flagCount"`,
   allowedOrigins: Object.hasOwn(record, 'allowedOrigins') ? record.allowedOrigins ?? null
     : sql<string[] | null>`CASE WHEN "deletedAt" IS NULL THEN "allowedOrigins" ELSE NULL END`,
 });
@@ -235,10 +236,13 @@ export const memoryMethods = {
   async setMemory(this: PostgresKyselyStorage, record: MemoryRecord): Promise<MemoryRecord> {
     // The write itself names the row it was decided on, and answers null when that row is no longer
     // there: another writer inserted, removed or changed it after the read. Then the row is read again.
+    let binnedFlags = 0;
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const existing = await this._rawMemory(record.ownerGaii, record.key);
       if (existing?.expired) {
-        // No read shows this row; the write starts a new record, as on SQLite and after the sweep.
+        // No read shows this row; the write starts a new record, as on SQLite and after the sweep. A
+        // deleted record's flag count goes to the new one.
+        binnedFlags = await flagsInBin(this, record.ownerGaii, record.key);
         await deleteAbsentRow(this, record.ownerGaii, record.key, { binned: false });
         continue;
       }
@@ -254,7 +258,7 @@ export const memoryMethods = {
             .where('ownerGaii', '=', record.ownerGaii).where('key', '=', record.key).forUpdate().executeTakeFirst();
           return locked ? this._writeMemoryRow(record, rowToRecord(locked)) : null;
         })
-        : await this._writeMemoryRow(record, existing);
+        : await this._writeMemoryRow(record, existing, binnedFlags);
       if (stored) return stored;
     }
     throw new Error('setMemory: the record changed at every attempt to write it, so nothing was stored');
@@ -263,8 +267,9 @@ export const memoryMethods = {
   /**
    * The body of setMemory once the current row is known (read FOR UPDATE for a trackable key). Null,
    * with nothing written and `record` unchanged, when the row is no longer the one that was read.
+   * `binnedFlags`: the flag count a first write starts with when the record names none.
    */
-  async _writeMemoryRow(this: PostgresKyselyStorage, record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null): Promise<MemoryRecord | null> {
+  async _writeMemoryRow(this: PostgresKyselyStorage, record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null, binnedFlags = 0): Promise<MemoryRecord | null> {
     // trackable is a property of the KEY: inherit the existing setting if the writer didn't specify.
     const trackable = record.trackable ?? existing?.trackable ?? false;
     if (existing) {
@@ -312,7 +317,7 @@ export const memoryMethods = {
     } else {
       // Two concurrent first writes of one (ownerGaii, key) must not raise a unique violation: the
       // loser inserts nothing, and setMemory reads the row and writes over it as its next version.
-      const res = await this.db.insertInto('Memory').values(insertCols({ ...record, trackable }) as never)
+      const res = await this.db.insertInto('Memory').values(insertCols({ ...record, trackable, flagCount: record.flagCount ?? binnedFlags }) as never)
         .onConflict(oc => oc.columns(['ownerGaii', 'key']).doNothing()).executeTakeFirst();
       if (!res.numInsertedOrUpdatedRows) return null;
     }
@@ -332,14 +337,17 @@ export const memoryMethods = {
     // kept versions and the record is inserted: the new record begins at the version it names, so an
     // old version left under that number would be shown as its history, and would keep the new
     // record's own version out of it (F-a49a7a1ec5). A writer that goes on from a deleted record
-    // restores it first (services/memory/write.ts). A LIVE row still wins.
-    const insert = async (): Promise<MemoryRecord | null> => {
-      const res = await this.db.insertInto('Memory').values(insertCols(record) as never)
+    // restores it first (services/memory/write.ts). The flag count of a row in the bin goes to the new
+    // record. A LIVE row still wins.
+    const insert = async (binnedFlags = 0): Promise<MemoryRecord | null> => {
+      const res = await this.db.insertInto('Memory').values(insertCols({ ...record, flagCount: record.flagCount ?? binnedFlags }) as never)
         .onConflict(oc => oc.columns(['ownerGaii', 'key']).doNothing()).executeTakeFirst();
       return res.numInsertedOrUpdatedRows ? record : null;
     };
-    return await insert() ?? this.transaction(async () =>
-      await deleteAbsentRow(this, record.ownerGaii, record.key, { binned: true }) ? insert() : null);
+    return await insert() ?? this.transaction(async () => {
+      const binnedFlags = await flagsInBin(this, record.ownerGaii, record.key);
+      return await deleteAbsentRow(this, record.ownerGaii, record.key, { binned: true }) ? insert(binnedFlags) : null;
+    });
   },
 
   async setMemoryIfVersion(this: PostgresKyselyStorage, record: MemoryRecord, expectedVersion: number): Promise<MemoryRecord | null> {

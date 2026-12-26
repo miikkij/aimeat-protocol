@@ -5,10 +5,11 @@
  * @description Taking memory rows out of the database, shared by the memory methods of this provider:
  *   a row goes together with its kept earlier versions ("MemoryVersion"), and a row that no read shows
  *   any more (in the bin, or past its time to live) leaves its key to a new record.
- * @structure RowHost · expiredRow · deleteRowsAndVersions · deleteAbsentRow · versionKeysWithoutRecord ·
- *   deleteVersionsWithoutRecord
+ * @structure RowHost · expiredRow · deleteRowsAndVersions · deleteAbsentRow · flagsInBin ·
+ *   versionKeysWithoutRecord · deleteVersionsWithoutRecord
  * @usage import { deleteRowsAndVersions } from '../memory-rows.js';   // in methods/memory.ts
  * @version-history
+ *   2026-12-27 — flagsInBin (security review portion 72/73, 72-3).
  *   v1.1.0 — 2026-12-26 — versionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions that final
  *     deletes before 2026-12-25 left behind (services/memory-versions/left-versions-once.ts).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-dcd75c545e, F-20a94978d1, F-a49a7a1ec5,
@@ -58,6 +59,17 @@ export async function deleteAbsentRow(host: RowHost, ownerGaii: string, key: str
   const expired = expiredRow(new Date());
   return deleteRowsAndVersions(host, q => q.where('ownerGaii', '=', ownerGaii).where('key', '=', key)
     .where(opts.binned ? sql<boolean>`("deletedAt" IS NOT NULL OR ${expired})` : expired));
+}
+
+/**
+ * The flag count of the deleted record that waits in the bin under this key, 0 when there is none. Read
+ * before the row is removed, and locked until the open transaction ends: the count follows the record
+ * that replaces it.
+ */
+export async function flagsInBin(host: RowHost, ownerGaii: string, key: string): Promise<number> {
+  const row = await host.db.selectFrom('Memory').select('flagCount')
+    .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('deletedAt', 'is not', null).forUpdate().executeTakeFirst();
+  return row?.flagCount ?? 0;
 }
 
 /** Any row of the key under the holder counts: live, archived, in the bin or expired. */

@@ -5,6 +5,8 @@
  * @description Commit accepted batch rows with their provenance; restores retain source attribution.
  * @structure writeMemoryBatch · BatchPublishRequest
  * @version-history
+ *   2026-12-27 A restored row stored without all of its tags is named in `warnings` with TAGS_LEFT_OUT
+ *     (utils/memory-tags.ts; security review portion 72/73, 72-4).
  *   2026-12-26 A row that waits for the owner frees no room for the rows after it: the batch measures with the
  *     same question (`waitsForOwner`) the rows are held by (security review portion 73, F-9eb24b659e).
  *   1.8.0 2026-12-26 A batch that writes a key of a kept skill version is measured with those versions
@@ -40,6 +42,7 @@ import { batchInMemoryRoom, type RoomWriter } from '../quota/room.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-content.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
+import { tagsLeftOutWarning } from '../../utils/memory-tags.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 import { isRaiseToPublic } from '../publish-gate.js';
@@ -187,10 +190,13 @@ export async function writeMemoryBatch(
   }
   // The requests the publish gate asked for, now that the records they name are committed.
   const publishRequests: BatchPublishRequest[] = [];
-  const warnings: Array<{ key: string; code: 'PUBLISH_NOT_ASKED' | 'PUBLIC_IS_SIGNED_IN_HERE'; message: string }> = [];
+  const warnings: Array<{ key: string; code: 'PUBLISH_NOT_ASKED' | 'PUBLIC_IS_SIGNED_IN_HERE' | 'TAGS_LEFT_OUT'; message: string }> = [];
   // Only the rows that landed: a row the batch skipped or refused stored nothing at any level.
   const landed = new Set(result.items.filter(r => r.status === 'created' || r.status === 'updated').map(r => r.key));
   warnings.push(...lowered.filter(w => landed.has(w.key)));
+  // Rows landed without all of their tags, and rows held for the owner alike: neither loses a tag in silence.
+  const { tagsLeftOut, ...summary } = result;
+  warnings.push(...tagsLeftOut.map(t => tagsLeftOutWarning(t.key, t.leftOut, t.sent)));
   if (caller.publishRequester) {
     for (const record of keptBelowPublic) {
       const filed = await fileMemoryPublishRequest({ storage, config }, caller.publishRequester, record);
@@ -214,5 +220,5 @@ export async function writeMemoryBatch(
       else warnings.push({ key: record.key, code: 'PUBLISH_NOT_ASKED', message: `Not changed, the public version stays: ${out.message}` });
     }
   }
-  return { ...result, publishRequests, warnings };
+  return { ...summary, publishRequests, warnings };
 }

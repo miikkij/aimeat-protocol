@@ -7,6 +7,7 @@
  * @structure META_COLS · keptColumn · flagsAndOrigins · rowToMeta · allPaged
  * @usage import { META_COLS, rowToMeta, allPaged } from '../repos/memory-meta.js';   // in ../methods/memory.ts
  * @version-history
+ *   2026-12-27 — flagsAndOrigins keeps the count of a row in the bin (security review portion 72/73, 72-3).
  *   2026-12-26 — keptColumn and flagsAndOrigins, for setMemory's UPDATE (security review portion 72, C2).
  *   v1.0.0 — 2026-11-04 — Moved unchanged out of methods/memory.ts, which passed the 800-line limit when
  *     the wave 2 performance branches were merged (codebase analysis 2026-11-03).
@@ -24,12 +25,13 @@ export const META_COLS = 'key, ownerGaii, visibility, groupId, workspaceRef, all
 export const keptColumn = (column: string, none: string): string => `${column} = CASE WHEN deletedAt IS NULL THEN ${column} ELSE ${none} END`;
 
 /** The flag count and the CORS origins an UPDATE sets: the ones the record names, otherwise the row's own as
- *  it is now (repositories/memory.repository.ts setMemory). `args` are the values of the `?` in `set`, in order. */
+ *  it is now: the count of a row in the bin too, and none of its origins (repositories/memory.repository.ts
+ *  setMemory). `args` are the values of the `?` in `set`, in order. */
 export function flagsAndOrigins(record: MemoryRecord): { set: string; args: unknown[] } {
   const flags = record.flagCount !== undefined;
   const origins = Object.hasOwn(record, 'allowedOrigins');
   return {
-    set: `${flags ? 'flagCount = ?' : keptColumn('flagCount', '0')}, ${origins ? 'allowedOrigins = ?' : keptColumn('allowedOrigins', 'NULL')}`,
+    set: `flagCount = ${flags ? '?' : 'flagCount'}, ${origins ? 'allowedOrigins = ?' : keptColumn('allowedOrigins', 'NULL')}`,
     args: [...(flags ? [record.flagCount] : []), ...(origins ? [record.allowedOrigins ? JSON.stringify(record.allowedOrigins) : null] : [])],
   };
 }

@@ -16,6 +16,7 @@
  * @version-history
  *   2026-12-25 — The pool has TCP keepalive, and keeps its UTC session when DATABASE_URL has options of its own.
  *   2026-12-25 — accountHoldMethods bound (withAccounts, holdAccountForErasure; security review portion 58).
+ *   2026-12-27 — _writeMemoryRow takes the flag count of a record in the bin (security review portion 72, 72-3).
  *   2026-12-25 — _writeMemoryRow answers null when the row changed after the read (F-3002f45591).
  *   2026-12-25 — erasedAppRemainsMethods bound (security review, decisions of portions 53 and 54; no new table).
  *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
@@ -177,7 +178,7 @@ import { workflowRunMethods } from './methods/workflow-runs.js';
 /** Internal helpers the method groups call on `this` but that are NOT part of the public Storage API. */
 interface PgKyselyInternals {
   _rawMemory(ownerGaii: string, key: string): Promise<MemoryWriteProbe | null>;
-  _writeMemoryRow(record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null): Promise<MemoryRecord | null>;
+  _writeMemoryRow(record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null, binnedFlags?: number): Promise<MemoryRecord | null>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- intentional class+interface merge: the interface below declares the methods Object.assign installs on the prototype.

@@ -15,17 +15,21 @@
  *   the content's owner or one of the owner's agents, or the operator. An appeal's decision: the
  *   operator, or the organism's creator or an admin, in person or through one of their own agents
  *   (services/archive.ts archiveRoleOf); an agent attached to the organism decides nothing. What the
- *   operator decided against the content, only the operator changes (standsByOperator).
+ *   operator decided against the content, only the operator changes (standsByOperator). On content of
+ *   their own account an organism's admin does not change what somebody else decided, and decides a
+ *   report that nobody else decided (decidedByAnotherOnOwnContent).
  *
  *   A MISSING ID AND ONE THE CALLER MAY NOT ACT ON HAVE ONE ANSWER (404 NOT_FOUND, flagNotFound and
  *   appealNotFound), so nobody learns from an id that somebody's content was flagged. The message says
  *   who may act, in both cases, for a caller who expected to be allowed.
- * @structure ModerationAuth · Refusal · listFlagsForReview · standsByOperator · reviewFlag · getContentOwner ·
- *   appealFlag · listAppealsFor · reviewAppeal
+ * @structure ModerationAuth · Refusal · listFlagsForReview · standsByOperator · decidedByAnotherOnOwnContent ·
+ *   reviewFlag · getContentOwner · appealFlag · listAppealsFor · reviewAppeal
  * @usage
  *   const out = await reviewAppeal({ storage, config }, req.auth!, id, { decision, note });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.6.0 — 2026-12-27 — An organism's admin does not change what somebody else decided on a report about
+ *     content of the admin's own account, nor its appeal: 403 FORBIDDEN (security review portion 72/73, 72-2).
  *   v1.5.0 — 2026-12-27 — The owner of the content is compared by account, so an agent appeals a flag on what
  *     its owner made in person, and the owner one on what an ecosystem app of theirs made. Before, only an
  *     agent's own record admitted its owner, and the flag_actioned notice sends people to their AI.
@@ -56,7 +60,8 @@ import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { actsForOperatorAccount, isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { archiveRoleOf } from '../archive.js';
 import { isNodeAccount } from '../audience.js';
-import { resolveOrganismForFlag, inAppealOrder } from '../moderation-flags.js';
+import { resolveOrganismForFlag, inAppealOrder, reporterAccount } from '../moderation-flags.js';
+import { isAnOrganismNamespace, recordWriter } from '../place/own-namespace.js';
 
 /** The caller as a token carries it: what req.auth and an MCP session's caller().auth both hold. */
 export interface ModerationAuth {
@@ -116,6 +121,39 @@ async function standsByOperator(storage: Storage, flag: FlagRecord): Promise<boo
     return appeal?.status === 'upheld' && await decidedByOperator(storage, appeal.reviewedBy);
 }
 
+const SOMEONE_ELSE_DECIDED = 'Someone else already decided this report, and it is on content of your own account, so you do not change '
+    + 'that decision. Another admin of the organism or the operator of this node can change it, and you can appeal the flag once.';
+
+/** The account whose content a flag on an organism's record is about, `name@node`, or null when no account is named. */
+async function contentAccount(storage: Storage, flag: FlagRecord, nodeId: string): Promise<string | null> {
+    const sep = flag.targetType === 'memory' ? flag.targetId.indexOf('::') : -1;
+    if (sep < 0) return null;
+    let writer = flag.targetId.slice(0, sep);
+    if (isAnOrganismNamespace(writer)) {
+        // The organism holds the record itself, so the record names the member who wrote it.
+        const record = await storage.getMemory(writer, flag.targetId.slice(sep + 2));
+        writer = record ? recordWriter(record) : writer;
+        if (isAnOrganismNamespace(writer)) return null;
+    }
+    return reporterAccount(writer, nodeId);
+}
+
+/**
+ * Did another account already decide this flag, or uphold it on an appeal, while the content is the
+ * caller's own? Then an organism's admin leaves that decision to the others who may change it. A report
+ * nobody decided, and the caller's own earlier decision, are still the admin's to decide (security review
+ * portion 72/73, 72-2; Jouni, 2026-12-27).
+ */
+async function decidedByAnotherOnOwnContent(deps: Deps, flag: FlagRecord, auth: ModerationAuth): Promise<boolean> {
+    const { storage, config } = deps;
+    const caller = reporterAccount(resolveIdentity(auth, config.nodeId), config.nodeId);
+    if (await contentAccount(storage, flag, config.nodeId) !== caller) return false;
+    const byAnother = (reviewedBy: string | undefined): boolean => !!reviewedBy && reporterAccount(reviewedBy, config.nodeId) !== caller;
+    if (flag.status !== 'active') return byAnother(flag.reviewedBy);
+    const appeal = await storage.getAppealByFlagId(flag.id);
+    return appeal?.status === 'upheld' && byAnother(appeal.reviewedBy);
+}
+
 /** Decide one flag: dismissed (the content shows again) or actioned. */
 export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, newStatus: unknown) {
     const { storage } = deps;
@@ -155,6 +193,7 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
     }
     if (!isOperator && !isOrganismAdmin) return flagNotFound(id);
     if (!isOperator && await standsByOperator(storage, existing)) return refuse(403, 'FORBIDDEN', OPERATOR_DECIDED);
+    if (!isOperator && await decidedByAnotherOnOwnContent(deps, existing, auth)) return refuse(403, 'FORBIDDEN', SOMEONE_ELSE_DECIDED);
 
     const now = new Date().toISOString();
     // Written only on the status read above: of two decisions at once, one holds, and the other is
@@ -393,6 +432,7 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
         return refuse(409, 'ALREADY_REVIEWED', `Appeal has already been reviewed with decision: ${appeal.status}`);
     }
     if (flag && await standsByOperator(storage, flag)) return refuse(403, 'FORBIDDEN', OPERATOR_DECIDED);
+    if (flag && await decidedByAnotherOnOwnContent(deps, flag, auth)) return refuse(403, 'FORBIDDEN', SOMEONE_ELSE_DECIDED);
 
     const now = new Date().toISOString();
     const reviewer = auth.sub;
