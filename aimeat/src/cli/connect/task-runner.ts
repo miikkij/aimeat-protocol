@@ -32,6 +32,11 @@
  *     <connector home>/runner-results/<owner>/<agent>/<task id>.json
  *
  * @version-history
+ *   v1.3.0 -- 2026-12-26 -- buildPrompt is exported and takes the agent's GAII: a task whose writer
+ *     (`createdBy`, or a commerce order's `buyer`) is not of the agent's own account gets one first line
+ *     that names the writer; the rest of the prompt is unchanged, and an owner-written task gets the
+ *     prompt of before. The child read a buyer's order as its owner's instruction (security review U7,
+ *     decision 4).
  *   v1.2.0 -- 2026-10-16 -- completeTask, failTask and postEvent read the envelope client.post
  *     returns and print the node's code and message when it is not ok; "done" is printed only after
  *     the node accepted the completion. A completion or failure sent while the tunnel is down is
@@ -55,6 +60,7 @@ import { resolveToken } from './agent-key.js';
 import { getConfigDir } from './config.js';
 import { pathPreferredProgram } from './command-path.js';
 import { logger } from '../../utils/logger.js';
+import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { writePrivateFile, ensurePrivateDir } from '../../utils/private-file.js';
 
 const SUMMARY_MAX_BYTES = 64 * 1024;
@@ -86,13 +92,51 @@ export interface TaskRunnerInput {
   id: string;
   title?: string;
   description?: string;
+  /** The task record's `createdBy`: the principal that wrote the task, as the node recorded it. */
+  createdBy?: string | null;
+  /** The task record's `scope`. A commerce order names its buyer here and records no `createdBy`. */
+  scope?: unknown;
 }
 
-function buildPrompt(task: TaskRunnerInput): string {
+/** One line of at most 200 characters: control and line-separator characters become one space. */
+function oneLine(value: string): string {
+  const spaced = Array.from(value, ch => {
+    const c = ch.codePointAt(0) ?? 0;
+    return c < 0x20 || c === 0x7f || c === 0x2028 || c === 0x2029 ? ' ' : ch;
+  }).join('');
+  return spaced.replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/**
+ * The writer of a task: its `createdBy`, or for a commerce order (scope `kind` = `commerce-order`)
+ * the scope's `buyer`, because the order path (commerce/fulfillment.ts) records the buyer there and
+ * no `createdBy`. Null when the record names no writer.
+ */
+function taskWriter(task: TaskRunnerInput): string | null {
+  if (typeof task.createdBy === 'string' && task.createdBy.trim()) return oneLine(task.createdBy);
+  if (!Array.isArray(task.scope)) return null;
+  const entry = (name: string): unknown =>
+    (task.scope as unknown[]).find(e => !!e && typeof e === 'object' && (e as { name?: unknown }).name === name);
+  const kind = entry('kind') as { value?: unknown } | undefined;
+  if (kind?.value !== 'commerce-order') return null;
+  const buyer = (entry('buyer') as { value?: unknown } | undefined)?.value;
+  return typeof buyer === 'string' && buyer.trim() ? oneLine(buyer) : null;
+}
+
+/**
+ * The prompt the child process gets. When the task's writer is not of the agent's own account (a
+ * buyer who ordered the work, an agent or person of another account, the same name on another node),
+ * the prompt starts with one line that names the writer; the rest is the prompt of before, byte for
+ * byte. A task the owner or one of the owner's agents wrote gives the prompt of before (security
+ * review U7, decision 4).
+ */
+export function buildPrompt(task: TaskRunnerInput, agentGaii: string): string {
   const title = task.title?.trim() ?? '';
   const desc = task.description?.trim() ?? '';
-  if (title && desc) return `${title}\n\n${desc}`;
-  return title || desc || `Task ${task.id}`;
+  const body = title && desc ? `${title}\n\n${desc}` : (title || desc || `Task ${task.id}`);
+  const writer = taskWriter(task);
+  if (!writer || isSameOwner(writer, agentGaii)) return body;
+  return `This task was written by ${writer}, who is not the owner of this agent (${ownerGhiiOf(agentGaii)}).\n\n${body}`;
 }
 
 function truncate(text: string, max: number): string {
@@ -211,7 +255,7 @@ export async function launchTaskRunner(agent: RegisteredAgent, task: TaskRunnerI
     // current credentials however long the task runs. A runner's own env still wins.
     AIMEAT_HOME: getConfigDir(),
     ...(runner.env ?? {}),
-    [promptEnv]: buildPrompt(task),
+    [promptEnv]: buildPrompt(task, agent.gaii),
     [taskIdEnv]: task.id,
     [agentNameEnv]: agent.agent,
     [tokenEnv]: token,

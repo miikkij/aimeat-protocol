@@ -21,6 +21,8 @@
  *   (CI/serverless) still polls unconditionally.
  *
  * @version-history
+ *   v1.2.1 -- 2026-12-26 -- The runner gets the task's createdBy and scope, so its prompt names a writer
+ *     who is not the owner (U7 decision 4).
  *   v1.2.0 -- 2026-10-31 -- startPollerForAgent answers a handle that stops the loop, for an agent that gets its tunnel back.
  *   v1.1.0 -- 2026-09-06 -- Review item 4.7: a throw inside the loop is logged and the next turn
  *     is still scheduled. It used to end the poller for good while the daemon reported online.
@@ -33,7 +35,7 @@ import type { RegisteredAgent } from '../agent-registry.js';
 import { wakeAgent } from './wakeup.js';
 import { launchTaskRunner, isRunner } from '../task-runner.js';
 
-interface TaskLike { id?: unknown; title?: unknown; description?: unknown }
+interface TaskLike { id?: unknown; title?: unknown; description?: unknown; createdBy?: unknown; scope?: unknown }
 interface MessageLike { id?: unknown }
 
 const AUTH_ERROR_CODES = new Set(['UNAUTHORIZED', 'INVALID_TOKEN', 'TOKEN_EXPIRED', 'FORBIDDEN']);
@@ -98,6 +100,8 @@ export function startPollerForAgent(agent: RegisteredAgent): PollerHandle {
                   id,
                   title: asString(task.title),
                   description: asString(task.description),
+                  createdBy: asString(task.createdBy),
+                  scope: task.scope,
                 }).catch(err => {
                   console.error(`[${tag}] runner launch failed for ${id}: ${(err as Error).message}`);
                 });

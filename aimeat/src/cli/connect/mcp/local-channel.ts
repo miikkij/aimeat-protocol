@@ -16,6 +16,8 @@
  * @usage
  *   const ch = new AgentChannel(entry); ch.handleTask(payload, 'deliver'); await ch.nextTask(25_000);
  * @version-history
+ *   v1.7.1 — 2026-12-26 — The runner gets the task's createdBy and scope, so its prompt names a writer
+ *     who is not the owner (U7 decision 4).
  *   v1.7.0 — 2026-12-26 — Each queue holds at most QUEUE_MAX items (the oldest goes, with a log line)
  *     and each seen-id set at most SEEN_MAX ids (the oldest goes; an id seen again is kept young).
  *     Other accounts' DMs, messages and turns filled a queue no runtime read for the daemon's whole
@@ -421,6 +423,8 @@ export class AgentChannel {
         id,
         title: typeof task.title === 'string' ? task.title : undefined,
         description: typeof task.description === 'string' ? task.description : undefined,
+        createdBy: typeof task.createdBy === 'string' ? task.createdBy : undefined,
+        scope: task.scope,
       }).catch(err => {
         console.error(`[serve:${this.entry.agent}@${this.entry.owner}] runner launch failed for ${id}: ${(err as Error).message}`);
       });
