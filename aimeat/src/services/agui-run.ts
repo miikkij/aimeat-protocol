@@ -26,6 +26,8 @@
  * @structure AGUI_PROTOCOL · streamTaskAsAgui(deps) — an async generator of AG-UI events
  * @usage for await (const event of streamTaskAsAgui({ storage, auth, credentialHolds, taskId, threadId, runId })) …
  * @version-history
+ *   2026-12-26 — The wait between two looks at the task ends when the watcher leaves, so the run's place
+ *     (services/live/task-streams.ts) goes back at once (security review portion 62, F-9be137c296).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V6d).
  *   v1.1.0 — 2026-09-20 — @ag-ui/core 1.0.0. AGUI_PROTOCOL declares the PROTOCOL version 1.0, not
  *     the package version it used to copy; the protocol register carries the entry.
@@ -74,6 +76,16 @@ function* utterance(text: string): Generator<BaseEvent> {
   yield { type: EventType.TEXT_MESSAGE_START, messageId, role: 'assistant' } as unknown as BaseEvent;
   yield { type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: text } as unknown as BaseEvent;
   yield { type: EventType.TEXT_MESSAGE_END, messageId } as unknown as BaseEvent;
+}
+
+/** Wait `ms`, or until the watcher leaves. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    if (signal?.aborted) { resolve(); return; }
+    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }
 
 /** What a task's current state should say to somebody watching. */
@@ -154,6 +166,6 @@ export async function* streamTaskAsAgui(deps: AguiRunDeps): AsyncGenerator<BaseE
       return;
     }
 
-    await new Promise(resolve => setTimeout(resolve, interval));
+    await pause(interval, deps.signal);
   }
 }

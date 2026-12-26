@@ -28,6 +28,10 @@
  * @usage
  *   import { pushTelemetry, recordTelemetryActivity } from './telemetry-buffer.js';
  * @version-history
+ *   2026-12-26 -- The events kept in memory have a size limit: one event's data over 32 kB is kept with
+ *     its figures and short texts, and all events together take at most 32 MB, the agent that holds the
+ *     most giving way first. No report is refused, and activity and usage are counted from the whole
+ *     report as before (security review portions 62 and 67, F-f105b0c79f and F-6b8ceb1907).
  *   v1.1.0 -- 2026-11-14 -- holdTelemetryForErasure: before the erasure cascade, the account's agents'
  *     waiting signals are dropped and a flush in progress answers, and none of their signals is kept
  *     until it ends. A flush that had taken an agent's counts before the cascade stored its activity
@@ -44,6 +48,18 @@ import { ErasureHolds, type ErasedAccount } from './erasure/holds.js';
 const FLUSH_INTERVAL_MS = 60_000;
 /** Bounded ring size per agent for the dashboard telemetry list. Older events drop. */
 const MAX_RING_PER_AGENT = 200;
+/** The largest `data` one event is kept with whole, as JSON. An ordinary event is under one kilobyte. */
+export const MAX_EVENT_DATA_BYTES = 32 * 1024;
+/** What all events may take together, as JSON: the full lists of over a hundred agents with one-kilobyte events. */
+export const MAX_KEPT_BYTES = 32 * 1024 * 1024;
+/** What an event takes beside its data: its ids, its type and its time. */
+const EVENT_OVERHEAD_BYTES = 300;
+/** What figuresOf keeps of a report over the limit: this many fields, with names and texts up to this length. */
+const MAX_FIGURES = 50;
+const SHORT_TEXT = 200;
+
+/** One agent's events, the bytes of each, and their sum. */
+interface AgentRing { events: TelemetryEvent[]; sizes: number[]; bytes: number }
 
 interface StatsDelta { tokens: number; aiCalls: number }
 
@@ -52,7 +68,10 @@ let flushTimer: ReturnType<typeof setInterval> | null = null;
 let flushing = false;
 
 /** Bounded per-agent ring of recent raw telemetry events (newest pushed last). */
-const ring = new Map<string, TelemetryEvent[]>();
+const ring = new Map<string, AgentRing>();
+/** The bytes of every ring together, as pushTelemetry counts them. */
+// process-local: the size of this process's own rings; a second process has its own events and its own limit
+let keptBytes = 0;
 /** Summed activity deltas keyed `${gaii}\0${date}\0${hour}\0${metric}`. */
 let activityDeltas = new Map<string, number>();
 /** Summed telemetry-derived activityStats deltas, per agent. */
@@ -63,19 +82,57 @@ let lastSeen = new Map<string, string>();
  *  progress an erasure waits for (holdTelemetryForErasure). */
 const erasing = new ErasureHolds();
 
-/** Push a raw telemetry event into the bounded per-agent ring. No DB write. */
+/**
+ * Push a raw telemetry event into the bounded per-agent ring. No DB write. An event whose data is
+ * over MAX_EVENT_DATA_BYTES is kept with its figures and short texts only; when all events together
+ * pass MAX_KEPT_BYTES, the oldest event of the agent that holds the most goes first, so a busy agent
+ * never empties another's list. What is counted from an event is counted by the caller, from the
+ * whole of it (recordTelemetryActivity, services/usage/metering.ts).
+ */
 export function pushTelemetry(event: TelemetryEvent): void {
   if (erasing.covers(event.agentGaii)) return;
-  let events = ring.get(event.agentGaii);
-  if (!events) {
-    events = [];
-    ring.set(event.agentGaii, events);
+  let kept = ring.get(event.agentGaii);
+  if (!kept) {
+    kept = { events: [], sizes: [], bytes: 0 };
+    ring.set(event.agentGaii, kept);
   }
-  events.push(event);
-  if (events.length > MAX_RING_PER_AGENT) {
-    events.splice(0, events.length - MAX_RING_PER_AGENT);
+  let data = event.data;
+  let size = jsonBytes(data);
+  if (size > MAX_EVENT_DATA_BYTES) {
+    data = figuresOf(data);
+    size = jsonBytes(data);
+  }
+  kept.events.push(data === event.data ? event : { ...event, data });
+  kept.sizes.push(size + EVENT_OVERHEAD_BYTES);
+  kept.bytes += size + EVENT_OVERHEAD_BYTES;
+  keptBytes += size + EVENT_OVERHEAD_BYTES;
+  while (kept.events.length > MAX_RING_PER_AGENT) dropOldest(kept);
+  while (keptBytes > MAX_KEPT_BYTES) {
+    let largest = kept;
+    for (const other of ring.values()) if (other.bytes > largest.bytes) largest = other;
+    if (largest.events.length === 0) break; // nothing is left to drop
+    dropOldest(largest);
   }
 }
+
+const jsonBytes = (data: Record<string, unknown>): number => Buffer.byteLength(JSON.stringify(data));
+
+function dropOldest(kept: AgentRing): void {
+  kept.events.shift();
+  const size = kept.sizes.shift() ?? 0;
+  kept.bytes -= size;
+  keptBytes -= size;
+}
+
+/** The figures, yes-or-no values and short texts at the top level of a report too large to keep whole. */
+function figuresOf(data: Record<string, unknown>): Record<string, unknown> {
+  const short = Object.entries(data).filter(([key, value]) => key.length <= SHORT_TEXT
+    && (typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && value.length <= SHORT_TEXT)));
+  return { ...Object.fromEntries(short.slice(0, MAX_FIGURES)), data_truncated: true };
+}
+
+/** How many bytes the events kept now take, for a test and a memory figure. */
+export function keptTelemetryBytes(): number { return keptBytes; }
 
 function addActivityDelta(gaii: string, date: string, hour: number, metric: string, value: number): void {
   const key = `${gaii}\0${date}\0${hour}\0${metric}`;
@@ -133,7 +190,7 @@ export function listTelemetryBuffered(
   gaii: string,
   opts: { since?: string; type?: string; limit?: number },
 ): TelemetryEvent[] {
-  const events = ring.get(gaii) ?? [];
+  const events = ring.get(gaii)?.events ?? [];
   const limit = opts.limit ?? 50;
   return events
     .filter(e => (opts.since ? e.createdAt > opts.since : true))
@@ -145,11 +202,12 @@ export function listTelemetryBuffered(
 
 /** Number of buffered events for an agent (onboarding existence check). */
 export function bufferedTelemetryCount(gaii: string): number {
-  return ring.get(gaii)?.length ?? 0;
+  return ring.get(gaii)?.events.length ?? 0;
 }
 
 /** Drop all in-memory state for a deleted agent (called from agent deletion paths). */
 export function evictAgentTelemetry(gaii: string): void {
+  keptBytes -= ring.get(gaii)?.bytes ?? 0;
   ring.delete(gaii);
   statsDeltas.delete(gaii);
   lastSeen.delete(gaii);

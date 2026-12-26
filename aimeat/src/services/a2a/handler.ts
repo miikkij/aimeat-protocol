@@ -23,8 +23,14 @@
  *   is not a decision to make on the way past.
  *
  * @structure AimeatA2ARequestHandler
- * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds);
+ * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds, gone);
  * @version-history
+ *   2026-12-26 — message/send answers the refusal of the turn it files on a new task. The result was not
+ *     looked at, so a refused first message was lost behind a normal answer (security review portion 62, CA3).
+ *   2026-12-26 — The two task streams take a place of the account (services/live/task-streams.ts) and end
+ *     when their client leaves; a delivery target is stored once, with its task (setPushTarget
+ *     `forTask`). It was stored for every task first and bound to its task by a second write, which also
+ *     put back a target deleted between the two (security review portion 62).
  *   2026-12-25 — A delivery target's token is stored sealed; the three reads open it for the answer
  *     (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — The task a delivery target is for is stored only while the caller's account stands
@@ -80,7 +86,7 @@ import {
 } from '../agent/v2-messaging-ops.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson, resolveIdentity } from '../../utils/gaii.js';
-import { accountsNow } from '../account/late-write.js';
+import { TASK_STREAMS_FULL, takeTaskStream } from '../live/task-streams.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -132,7 +138,24 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
      * stream asks it on every round and ends when it does not (F-2f84610792).
      */
     private readonly credentialHolds: () => Promise<boolean>,
+    /** Aborted when the client of this request has left, so a task stream ends with it. */
+    private readonly gone?: AbortSignal,
   ) {}
+
+  /** One task, watched in one of the account's stream places; the place goes back however the stream ends. */
+  private async *watch(taskId: () => Promise<string | undefined>): AsyncGenerator<StreamResponse, void, undefined> {
+    const release = takeTaskStream(this.caller.owner);
+    if (!release) throw new Error(TASK_STREAMS_FULL);
+    try {
+      const id = await taskId();
+      if (!id) return;
+      for await (const t of streamTask(this.storage, this.config.nodeId, this.caller, id, task => this.history(task), this.credentialHolds, this.gone)) {
+        yield { payload: { $case: 'task', value: t } };
+      }
+    } finally {
+      release();
+    }
+  }
 
   /**
    * The scope a REST caller would have had to hold for the same act, asked the same way.
@@ -266,14 +289,17 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
 
     // The message itself is filed against the new task, so the exchange reads back as one thing
     // rather than as a task whose first turn went missing.
-    await sendTurn(this.storage, this.config, this.caller, {
+    const first = await sendTurn(this.storage, this.config, this.caller, {
       to: this.agent.gaii,
       role: message.role === Role.ROLE_AGENT ? 'agent' : 'user',
       parts,
       contextId: created.value.contextId,
       taskId: created.value.taskId,
       metadata: message.metadata,
-    });
+    }, { opensTask: true });
+    // The turn takes what the task took, so a refusal here means that something changed since, such as the
+    // agent being deleted. The agent was not woken, and the caller hears it.
+    if (!first.ok) throw asRpcError(first);
 
     const task = await this.taskOr404(created.value.taskId);
     return toA2ATask(task, await this.history(task));
@@ -292,13 +318,9 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
    * for a principal holding a live connector tunnel, which an A2A client is not.
    */
   async *sendMessageStream(params: SendMessageRequest, _context: ServerCallContext): AsyncGenerator<StreamResponse, void, undefined> {
-    const task = await this.sendMessage(params, _context);
+    // The place is taken before the message is sent, so a refused stream has created no work.
     // sendMessage always answers with a Task here; the union is A2A's, not this node's.
-    const id = (task as Task).id;
-    if (!id) return;
-    for await (const t of streamTask(this.storage, this.config.nodeId, this.caller, id, task => this.history(task), this.credentialHolds)) {
-      yield { payload: { $case: 'task', value: t } };
-    }
+    yield* this.watch(async () => (await this.sendMessage(params, _context) as Task).id);
   }
 
   /**
@@ -311,10 +333,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
   async *resubscribe(params: SubscribeToTaskRequest, _context: ServerCallContext): AsyncGenerator<StreamResponse, void, undefined> {
     // Existence and access are settled here, so a subscription to somebody else's task is a refusal
     // rather than a stream that never speaks — which is what an unchecked loop would produce.
-    await this.readableTask(params.id);
-    for await (const t of streamTask(this.storage, this.config.nodeId, this.caller, params.id, task => this.history(task), this.credentialHolds)) {
-      yield { payload: { $case: 'task', value: t } };
-    }
+    yield* this.watch(async () => (await this.readableTask(params.id)).taskId);
   }
 
   // The task reads here (getTask, listTasks, resubscribe) ask task:read, as their REST and MCP twins do
@@ -368,7 +387,6 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     // node will make an outbound call carrying a secret.
     this.requireScope('agent:write');
     if (!params.taskId) throw new JsonRpcRequestMalformedError({ message: 'A task id is required: this registers where to reach you about ONE task.' });
-    const account = await accountsNow(this.storage, resolveIdentity(this.caller, this.config.nodeId));
     await this.taskOr404(params.taskId);
 
     const out = await setPushTarget(this.storage, this.config, this.caller, {
@@ -378,17 +396,13 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
         ? { schemes: [params.authentication.scheme], credentials: params.authentication.credentials || undefined }
         : undefined,
       id: params.id || undefined,
-    });
+      // The task binding is the one thing V4's REST and MCP registrations do not set.
+    }, params.taskId);
     if (!out.ok) throw asRpcError(out);
 
-    // The task binding is the one thing V4's door does not set, so it is written here, on the row
-    // that was just created, through the same store.
     const record = await this.storage.getAgentV2PushConfig(this.caller.owner, out.value.config.id);
     if (!record) throw new Error('The delivery target could not be read back after being written.');
-    await account.write(() => this.storage.upsertAgentV2PushConfig({ ...record, taskId: params.taskId }));
-
-    const saved = await this.storage.getAgentV2PushConfig(this.caller.owner, record.id);
-    return toA2APushConfig(withOpenToken(this.config, saved ?? { ...record, taskId: params.taskId }));
+    return toA2APushConfig(withOpenToken(this.config, record));
   }
 
   async getTaskPushNotificationConfig(params: GetTaskPushNotificationConfigRequest, _context: ServerCallContext): Promise<TaskPushNotificationConfig> {

@@ -26,9 +26,11 @@
  *   deliberately finite, because a stream is a connection somebody else is not using. A client that
  *   hits it re-subscribes; the task is unaffected and `SubscribeToTask` is the method for exactly
  *   that.
- * @structure streamTask(storage, nodeId, caller, taskId, history, credentialHolds) — the generator both A2A methods use
+ * @structure streamTask(storage, nodeId, caller, taskId, history, credentialHolds, gone?) — the generator both A2A methods use
  * @usage for await (const t of streamTask(storage, nodeId, caller, id, h, holds)) { … }
  * @version-history
+ *   2026-12-26 — `gone`: the stream ends when its client leaves. The SDK writes to the closed response and
+ *     goes on, so an abandoned stream read its task for up to 30 minutes (security review portion 62).
  *   2026-12-16 — SECURITY: each round asks whether the request's credential still holds and reads the
  *     task under the read rule (readV2Task); the loop read only that the task existed on the account,
  *     so a revoked or removed caller kept receiving the task for up to 30 minutes (F-2f84610792,
@@ -65,15 +67,18 @@ class MoveSignal {
   private pending = false;
   private wake: (() => void) | null = null;
   private readonly handler = (evt: TaskMovedEvent) => {
-    if (evt.taskId !== this.taskId) return;
+    if (evt.taskId === this.taskId) this.nudge();
+  };
+  private readonly nudge = () => {
     this.pending = true;
     const w = this.wake;
     this.wake = null;
     if (w) w();
   };
 
-  constructor(private readonly taskId: string) {
+  constructor(private readonly taskId: string, private readonly gone?: AbortSignal) {
     onTaskMoved(this.handler);
+    gone?.addEventListener('abort', this.nudge, { once: true });
   }
 
   /** Resolves when the task moves, or after `SWEEP_MS`, whichever comes first. */
@@ -88,6 +93,7 @@ class MoveSignal {
 
   close(): void {
     offTaskMoved(this.handler);
+    this.gone?.removeEventListener('abort', this.nudge);
     this.wake = null;
   }
 }
@@ -112,12 +118,14 @@ export async function* streamTask(
   taskId: string,
   history: HistoryReader,
   credentialHolds: () => Promise<boolean>,
+  /** Aborted when the client of this stream has left. */
+  gone?: AbortSignal,
 ): AsyncGenerator<Task, void, undefined> {
-  const signal = new MoveSignal(taskId);
+  const signal = new MoveSignal(taskId, gone);
   const deadline = Date.now() + MAX_STREAM_MS;
   let lastSeen = '';
   try {
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !gone?.aborted) {
       if (!(await credentialHolds())) {
         logger.info('a2a stream: the caller\'s credential no longer holds; ending the stream', { taskId });
         return;
@@ -140,7 +148,7 @@ export async function* streamTask(
       if (isTerminal(task.status)) return;
       await signal.next();
     }
-    logger.info('a2a stream: the ceiling was reached; the client may subscribe again', { taskId });
+    if (!gone?.aborted) logger.info('a2a stream: the ceiling was reached; the client may subscribe again', { taskId });
   } finally {
     // In a `finally` because a consumer that stops iterating — a closed connection, a `break` —
     // resumes the generator at the yield and runs this. Without it every abandoned stream would

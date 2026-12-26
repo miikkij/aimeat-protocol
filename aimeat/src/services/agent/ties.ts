@@ -23,9 +23,11 @@
  *   A TIE IS A STATEMENT, NOT A PERMISSION. What an app may read is decided by its grant, and who
  *   may read a workspace by its members, exactly as before.
  * @structure AgentApp · AgentWorkplace · AgentTies · readAgentTies · readTieChoices · WatchableSpace ·
- *   readWatchableSpaces · readWorkplace · placeNames · workplaceKey
+ *   readWatchableSpaces · readWorkplace · readActiveWorkplace · placeNames · workplaceKey
  * @usage const ties = await readAgentTies({ config, storage }, owner);
  * @version-history
+ *   2026-12-26 — readActiveWorkplace: a workplace counts only while its owner is an active member of the
+ *     organism it names (security review portion 62, F-014e33a57b, CA2).
  *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts (an import cycle closed through overview.ts).
  *   v1.4.0 — 2026-12-14 — readTieChoices with `tools` answers `tools_left_out` when the owner's apps
  *     publish more callable tools than one answer lists (OWN_TOOLS_CAP, 5000; it was 500, unsaid).
@@ -52,7 +54,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { fenceOf } from '../fenced-space.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
-import { isValidAgentName } from '../../utils/gaii.js';
+import { isValidAgentName, localAccountName } from '../../utils/gaii.js';
 import { resolveAppUrls } from '../app/urls.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { listWorkspaces } from '../structure/workspace-list.js';
@@ -254,6 +256,22 @@ export async function readWorkplace(
   storage: Storage, ownerGhii: string, agentName: string,
 ): Promise<WorkplaceRecord | null> {
   return asWorkplace(await storage.getMemory(ownerGhii, workplaceKey(agentName)));
+}
+
+/**
+ * One agent's workplace while it counts: null when there is none, and null when the owner is no
+ * longer an active member of the organism it names. The record stays the owner's choice, so it counts
+ * again when they rejoin. Every place that acts on a workplace (what the agent shares there, whose
+ * leads decide its sends, whose rules it reads) asks this; the owner's own settings page reads the
+ * record itself (readWorkplace).
+ */
+export async function readActiveWorkplace(
+  storage: Storage, ownerGhii: string, agentName: string,
+): Promise<WorkplaceRecord | null> {
+  const place = await readWorkplace(storage, ownerGhii, agentName);
+  if (!place) return null;
+  const membership = await storage.getMembership(place.organismId, localAccountName(ownerGhii));
+  return membership?.status === 'active' ? place : null;
 }
 
 /**

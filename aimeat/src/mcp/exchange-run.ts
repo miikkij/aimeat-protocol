@@ -21,6 +21,8 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-26 — aimeat_app_tool_invoke answers APP_TOOLS_NOT_FOUND for an app the operator hid, except to
+ *     its own account, the operator, a member and a contract holder (security review portion 62, F-6f5f7b3ddc).
  *   2026-12-26 — aimeat_app_tool_invoke finds no tools of an app only its owner opens, unless the owner asks.
  *   2026-12-25 — A free tool's pacing reads the extension its capability means (commerce/app-tool-catalog.ts).
  *   2026-12-22 — A proposal says what a new price ends (`gives_up`), the decision answers `replaced_plan`, a
@@ -134,6 +136,7 @@ import { takeDesignations } from '../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../services/call-timing.js';
 import { applyLockedInput, isToolPriced } from '../models/app-tool-schemas.js';
 import { appToolManifestIds, loadPublicToolManifest, resolveToolManifestId } from '../services/app-tools/manifest-read.js';
+import { appToolClosedByHide } from '../services/app-tools/hidden-app.js';
 import { invokeMeteredAppTool, appToolBindingFor } from '../services/app-tools/metered-invoke.js';
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { appDisplayName, appOwnerName } from '../services/app/app-ref.js';
@@ -196,7 +199,11 @@ export function registerExchangeRunTools(
             const app = await resolveToolManifestId(storage, ownerName, `${ownerName}@${config.nodeId}`, appRef);
             // The read POST .../webmcp/tools/:tool asks (services/app-tools/manifest-read.ts).
             const manifest = await loadPublicToolManifest(storage, config, ownerName, app, callerGaii);
-            if (manifest.state === 'absent') {
+            // An app the operator hid answers as an absent one to a caller who holds nothing for the
+            // tool, as on the REST twin (services/app-tools/hidden-app.ts).
+            if (manifest.state === 'absent' || await appToolClosedByHide({ storage, config }, {
+                ownerName, filename: app, toolName: tool, caller: { identity: callerGaii, meteredAs: callerGaii, auth: caller().auth },
+            })) {
                 // Naming what this owner actually publishes turns a dead end into a one-step correction,
                 // instead of sending the caller off to read the app's source to guess.
                 const near = await appToolManifestIds(storage, `${ownerName}@${config.nodeId}`, false, config, appRef);

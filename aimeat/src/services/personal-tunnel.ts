@@ -13,6 +13,9 @@
  *   - setNotificationService(): wires optional mailbox-notification delivery
  *
  * @version-history
+ *   v1.5.0 — 2026-12-26 — A received message counts in the metrics under its type only when the type is one
+ *     of the protocol's; any other is `unknown`. Each new text had made a series of its own, kept until the
+ *     process ended (security review portion 62, F-0592daada7).
  *   v1.4.0 — 2026-11-14 — The heartbeat monitor checks at least as often as the degraded window is
  *     wide, so a late node is marked degraded before it is closed. A 10 s floor on the check
  *     interval let a node pass from online to offline unseen when the threshold was short, and the
@@ -48,6 +51,11 @@ export interface TunnelMessage {
   payload?: string;
   timestamp: string;
 }
+
+/** The types a personal node sends or receives: the only values the message metrics take as a label. */
+const MESSAGE_TYPES: ReadonlySet<unknown> = new Set<TunnelMessage['type']>([
+  'request', 'response', 'mailbox_sync', 'mailbox_ack', 'heartbeat', 'heartbeat_ack', 'disconnect', 'welcome', 'delivery_receipt',
+]);
 
 export interface PersonalNodeConnection {
   nodeId: string;
@@ -200,7 +208,7 @@ export class TunnelManager {
     const stats = getStats();
     const prom = getPromMetrics();
     if (stats) stats.incrementTunnel('messages_received_total');
-    if (prom) prom.tunnelMessagesReceivedTotal.inc({ type: msg.type });
+    if (prom) prom.tunnelMessagesReceivedTotal.inc({ type: MESSAGE_TYPES.has(msg.type) ? msg.type : 'unknown' });
 
     switch (msg.type) {
       case 'heartbeat': {
@@ -271,7 +279,7 @@ export class TunnelManager {
         logger.warn('Unknown tunnel message type', {
           event: 'tunnel.error',
           personal_node_id: nodeId,
-          type: msg.type,
+          type: typeof msg.type === 'string' ? String(msg.type).slice(0, 100) : typeof msg.type,
         });
     }
   }

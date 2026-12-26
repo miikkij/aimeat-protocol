@@ -9,14 +9,16 @@
  *   A client cuts long instructions, so the handshake carries the rules that fit in HANDSHAKE_CHARS,
  *   the most recently confirmed first, and says how many more the handbook has. The handbook has all.
  *
- *   WHO READS THEM. The person in person and their own agents. An ecosystem app and a visitor get none:
- *   the rules are about the person's own work (mayHearRules).
+ *   WHO READS THEM. The person in person and their own agents. A hosted app, an ecosystem app and a
+ *   visitor get none: the rules are about the person's own work (mayHearRules, learnedRuleDirectives).
  *
  *   NEVER FAILS A BUILD. Any trouble reading the store answers nothing, and the instructions say what
  *   they said before.
  * @structure HANDSHAKE_CHARS · mayHearRules · rulesInForce · rulesText · learnedRulesLine · learnedRuleDirectives
  * @usage const line = await learnedRulesLine(storage, config, ownerName, identity, { all: true });
  * @version-history
+ *   2026-12-26 — learnedRuleDirectives takes the caller's roles: a hosted app resolves to its owner's
+ *     identity and was answered as the person (security review portion 62, F-62af2023d7).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -74,10 +76,11 @@ export async function learnedRulesLine(storage: Storage, config: AimeatConfig, o
 
 /**
  * The rules in force as directives of one of the owner's agents, after the rules the owner wrote for
- * agents. `identity` is who asks, by the rule of the instructions (mayHearRules).
+ * agents. `identity` is who asks, by the rule of the instructions (mayHearRules). A hosted app under a
+ * grant carries its owner's identity, so a request passes the caller's `roles` too, and an app gets none.
  */
-export async function learnedRuleDirectives(storage: Storage, ghii: string, identity: string): Promise<Array<{ id: string; description: string }>> {
-  if (!mayHearRules(identity, localAccountOf(ghii))) return [];
+export async function learnedRuleDirectives(storage: Storage, ghii: string, identity: string, roles: readonly string[] = []): Promise<Array<{ id: string; description: string }>> {
+  if (roles.includes('app') || !mayHearRules(identity, localAccountOf(ghii))) return [];
   try {
     return (await rulesInForce(storage, ghii)).map(r => ({ id: r.id, description: r.when ? `${r.when}: ${r.text}` : r.text }));
   } catch (err) {

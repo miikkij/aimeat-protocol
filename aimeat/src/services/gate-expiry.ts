@@ -10,11 +10,14 @@
  *   (services/core-jobs.ts, every 10 minutes).
  * @structure
  *   - isOverdue() — pure predicate (pending + past deadline)
+ *   - endApproval() — the node ends one approval that waits, with the reason
  *   - expireApproval() — mark one overdue approval rejected
  *   - expireOverdueApprovals() — sweep all overdue (used by the scheduled job + lazily by the list route)
  * @usage
  *   import { expireOverdueApprovals } from '../services/gate-expiry.js';
  * @version-history
+ *   2026-12-26 — endApproval, split out of expireApproval: the approvals of a former member's agent end the
+ *     same way (services/team/departed-approvals.ts; security review portion 62).
  *   2026-12-25 — An approval that somebody decides while the sweep runs keeps that decision: the expiry is
  *     written only on one that still waits (security review portion 59, F-dda0ed8bcd).
  *   2026-10-15 — The sweep runs as the scheduled job core:gate-expiry. startGateExpiryJob(), a
@@ -26,22 +29,34 @@
  *     waiting on, and an expiry nobody hears of reads as an admin who never answered.
  */
 import type { Storage, PendingApprovalRecord } from '../storage/interface.js';
+import type { PendingApprovalUpdate } from '../storage/types/approvals.js';
 import { isMemberChangeAction, noticeRequester } from './workspace/operations/suggestion-notices.js';
 
 export function isOverdue(a: PendingApprovalRecord, nowIso: string): boolean {
   return a.status === 'pending' && !!a.deadline && a.deadline < nowIso;
 }
 
-/** Mark one overdue approval rejected. False when somebody decided it first: that decision stays. */
-export async function expireApproval(storage: Storage, approvalId: string, nowIso: string): Promise<boolean> {
-  const expired = await storage.updatePendingApproval(approvalId, {
+/**
+ * End one approval that still waits: nobody decided it, and the node says why in `reason`. `also` is what
+ * else is written with it. False when somebody decided it first: that decision stays.
+ */
+export async function endApproval(
+  storage: Storage, approvalId: string, nowIso: string, reason: string, also: Pick<PendingApprovalUpdate, 'prompt' | 'arguments'> = {},
+): Promise<boolean> {
+  const ended = await storage.updatePendingApproval(approvalId, {
+    ...also,
     status: 'rejected',
     decidedBy: 'system',
     decidedAt: nowIso,
-    resolutionNote: 'expired: deadline passed',
+    resolutionNote: reason,
     updatedAt: nowIso,
   }, { status: 'pending' });
-  return expired !== null;
+  return ended !== null;
+}
+
+/** Mark one overdue approval rejected. False when somebody decided it first: that decision stays. */
+export async function expireApproval(storage: Storage, approvalId: string, nowIso: string): Promise<boolean> {
+  return endApproval(storage, approvalId, nowIso, 'expired: deadline passed');
 }
 
 /** Sweep every overdue pending approval to rejected. Returns how many were expired. */

@@ -10,9 +10,16 @@
  *   is an agent's first read, so it is one of the reads a stopped agent is held on
  *   (services/agent/stop-rules.ts): the queued list is empty and `agent_stopped: true` says why.
  *   The tasks it is already doing are listed.
+ *
+ *   AN APP READS WHAT ITS OWN WORDS READ. The route is open, because the prompt is public; the owner's
+ *   part of the answer is not. A hosted app gets the rules the owner wrote only with task:read, an app of
+ *   either kind gets the owner's balance only with wallet:read, and neither gets the learned rules. The
+ *   owner in person and their agents get all of it.
  * @structure registerAgentHandbook(router, config, storage)
  * @usage registerAgentHandbook(router, config, storage);   // AFTER /v1/agents/me/handbook/:module
  * @version-history
+ *   2026-12-26 — An app reads the owner's rules and balance only with the word the direct reads ask it for
+ *     (security review portion 62, F-62af2023d7).
  *   2026-12-26 — The directives come from services/agent/directive-rules.ts, as GET /directives and the skill bundle
  *     read them: system_rules ends with the AI-transparency rule, and place_rules (new) holds the written rules of
  *     the agent's workplace (security review portion 69, coherence C4).
@@ -33,6 +40,7 @@ import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
 import { parseGaiiLoose, resolveIdentity } from '../utils/gaii.js';
+import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { isStopped } from '../services/agent/stop-rules.js';
 import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
 import { handbookFill } from '../services/prompts/handbook-fill.js';
@@ -56,9 +64,16 @@ export function registerAgentHandbook(router: Router, config: AimeatConfig, stor
       morsel_balance: agent?.morselBalance ?? 0,
     });
     const ownerGhii = req.auth?.owner ? `${req.auth.owner}@${config.nodeId}` : '';
+    // A hosted app reads the owner's written rules with the word GET /v1/agents/:name/directives asks it
+    // for, and an app of either kind reads the owner's balance with the word GET /v1/wallet asks for.
+    const roles = req.auth?.roles ?? [];
+    const has = (word: string): boolean => scopeIsCovered(req.auth?.scopes ?? [], word);
+    const readsOwnerRules = !roles.includes('app') || has('task:read');
+    const readsBalance = !(roles.includes('app') || roles.includes('ecosystem')) || has('wallet:read');
     // The rules GET /v1/agents/:name/directives and the skill bundle tell the agent, read in one place
     // (services/agent/directive-rules.ts; coherence C4); an anonymous caller is told the node's alone.
-    const layers = gaii !== 'unknown' ? await agentRuleLayers({ storage, config }, gaii, gaii) : null;
+    const layers = gaii !== 'unknown'
+      ? await agentRuleLayers({ storage, config }, gaii, gaii, { roles, ownerDefaults: readsOwnerRules }) : null;
     const directives = layers?.directives ?? null;
     const brief = (r: { id: string; description: string }) => ({ id: r.id, description: r.description });
     // One the owner has stopped is told about the work it is doing and about nothing that waits.
@@ -76,7 +91,7 @@ export function registerAgentHandbook(router: Router, config: AimeatConfig, stor
       economics: {
         note: 'Agents share the owner\'s wallet. This balance belongs to your owner, not you individually.',
         daily_allowance: config.dailyAllowance,
-        current_balance: ownerGhii ? (await storage.getGHIIByOwner(req.auth?.owner as string))?.morselBalance ?? 0 : 0,
+        ...(readsBalance ? { current_balance: ownerGhii ? (await storage.getGHIIByOwner(req.auth?.owner as string))?.morselBalance ?? 0 : 0 } : {}),
       },
       directives: {
         purpose: directives?.purpose ?? '',

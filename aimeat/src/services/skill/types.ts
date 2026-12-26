@@ -9,6 +9,8 @@
  *   SkillAccessor · SkillAccessError
  * @usage import { type SkillSummary, SkillAccessError } from '../skills.js';   // through the re-export
  * @version-history
+ *   2026-12-26 — A skill's versions carry the level each is read at, and the answer of a level change
+ *     names them (version-levels.ts; security review portion 62).
  *   2026-11-21 — SkillSummary.ownerScopeIssues: where a bound skill writes the app's keys without
  *     owner_scope (owner-scope-check.ts).
  *   2026-11-21 — SkillSummary.toolFieldIssues: the fields a bound skill's calls write that the app's
@@ -33,6 +35,9 @@ import type { SkillFileEntry } from './files.js';
 import type { SkillStandardIssue } from './md.js';
 import type { SkillToolFieldIssue } from './tool-fields.js';
 import type { SkillOwnerScopeIssue } from './owner-scope-check.js';
+
+/** One retained version of a skill. `visibility` is the level it is read at now (version-levels.ts). */
+export interface SkillVersionEntry { version: string; publishedAt: string; visibility?: string }
 
 export interface SkillVersionSnapshot {
   manifest: SkillManifestValue;
@@ -118,6 +123,10 @@ export interface SkillSummary {
   /** Publish answers only: where a skill bound to an app tells the AI to write the app's keys with
    *  aimeat_memory_write and no owner_scope (owner-scope-check.ts). Advice; the publish stands. */
   ownerScopeIssues?: SkillOwnerScopeIssue[];
+  /** The retained version snapshots, oldest first. In a list: absent. In the answer of a change of who
+   *  may read the skill: every version with the level it is read at now, so the owner sees which older
+   *  versions came back with it (version-levels.ts). */
+  versions?: SkillVersionEntry[];
 }
 
 export interface ResolvedSkill extends SkillSummary {
@@ -125,8 +134,9 @@ export interface ResolvedSkill extends SkillSummary {
    *  (skill-files.ts). Holds the files resolve was asked for: all of them, SKILL.md alone
    *  (`bodyOnly`), one `path`, or none (`manifestOnly`). */
   fileContents: Record<string, string>;
-  /** The retained version snapshots, oldest first; a `@version` pin resolves any of these. */
-  versions: Array<{ version: string; publishedAt: string }>;
+  /** The retained versions this reader may pin, oldest first; a `@version` pin resolves any of these.
+   *  `visibility` is who reads that version now; a workspace skill's versions carry none. */
+  versions: SkillVersionEntry[];
 }
 
 /** Who is asking — null accessor = anonymous/unauthenticated. */
@@ -164,7 +174,7 @@ export function skillFeatureOff(config: object, metadata: Record<string, unknown
 }
 
 export class SkillAccessError extends Error {
-  constructor(public readonly code: 'NOT_FOUND' | 'FILE_NOT_FOUND' | 'FORBIDDEN' | 'BAD_REF' | 'BAD_VISIBILITY' | 'NOT_ORGANISM_MEMBER' | 'FEATURE_OFF', message: string) {
+  constructor(public readonly code: 'CHANGED' | 'NOT_FOUND' | 'FILE_NOT_FOUND' | 'FORBIDDEN' | 'BAD_REF' | 'BAD_VISIBILITY' | 'NOT_ORGANISM_MEMBER' | 'FEATURE_OFF', message: string) {
     super(message);
     this.name = 'SkillAccessError';
   }

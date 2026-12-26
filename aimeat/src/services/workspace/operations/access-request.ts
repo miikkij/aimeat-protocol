@@ -22,6 +22,8 @@
  *   const r = await requestWorkspaceAccess({ storage, config }, { orgId, ws, entry, requester, holderGaii, principal, message });
  *   if (r.ok) answer(r.answer);
  * @version-history
+ *   2026-12-26 — The request is written with `perHolder`: only the writing holder's own row counts as there
+ *     already, as before (security review portion 62).
  *   v1.0.2 — 2026-12-15 — The version the write is conditioned on is the writing holder's own row,
  *     not the first holder's copy the list returns (check:first-copy-reads).
  *   v1.0.1 — 2026-12-15 — The request record is written on the version read (compare-and-swap): two
@@ -91,7 +93,7 @@ export async function requestWorkspaceAccess(
     // held twice, and another holder's row would put the wrong version on the write.
     const prev = existing.find(r => r.ownerGaii === holderGaii && r.key === requestKey) ?? null;
     const wrote = await writeWorkspaceRecord({ storage, config }, {
-        key: requestKey, owner: holderGaii, prev, principal: input.principal, ifVersion: prev ? prev.version : null,
+        key: requestKey, owner: holderGaii, prev, principal: input.principal, ifVersion: prev ? prev.version : null, perHolder: true,
         value: { ws, requester, requester_gaii: holderGaii, message, status: 'pending', createdAt: now },
     });
     if (!wrote.written) {

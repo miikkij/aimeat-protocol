@@ -8,9 +8,11 @@
  *   holds state or touches a socket -- the manager in ./connect-tunnel.ts owns all of that and
  *   re-exports these names, so every existing import keeps working.
  * @structure ConnectFrame; WorkspaceSpaceRef; ConnectTunnelStats; parseWorkspaceRecordKey();
- *   spaceKeyOf(); coerceSpaceRef(); SPACE_SUBSCRIPTIONS_MAX; SPACE_REF_MAX_CHARS; spaceRefWithinLimit()
+ *   spaceKeyOf(); coerceSpaceRef(); parseClientFrame(); ACK_ID_MAX_CHARS; isKeepableAckId(); SPACE_SUBSCRIPTIONS_MAX; SPACE_REF_MAX_CHARS; spaceRefWithinLimit()
  * @usage import type { ConnectFrame } from './wire.js';
  * @version-history
+ *   v1.8.0 -- 2026-12-26 -- parseClientFrame and isKeepableAckId: what a connector sent is checked to be a
+ *     frame before a field of it is read, and an acknowledged id has a length (security review portion 62).
  *   v1.7.0 -- 2026-12-16 -- SPACE_SUBSCRIPTIONS_MAX and SPACE_REF_MAX_CHARS: the record subscriptions of
  *     one identity are bounded in number and length (security review portion 21, F-e7add2c4c8).
  *   v1.6.0 -- 2026-12-01 -- `timeout_ms` on a request: a forward of the LLM route may ask for that route's turn limit.
@@ -158,6 +160,28 @@ export function coerceSpaceRef(raw: unknown): WorkspaceSpaceRef | null {
   const space = typeof r.space === 'string' ? r.space : '';
   if (!organism_id || !ws || !space) return null;
   return { organism_id, ws, space };
+}
+
+/**
+ * The frame a connector sent, or the sentence that says why the text is none. Only the outer shape is
+ * decided here: every field is still what the sender wrote, so its reader checks the type.
+ */
+export function parseClientFrame(text: string): { frame: ConnectFrame } | { error: string } {
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return { error: 'Frame is not valid JSON' }; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { error: 'Frame is not a JSON object' };
+  return { frame: parsed as ConnectFrame };
+}
+
+/**
+ * The longest acknowledged delivery id one socket keeps. The ids are the node's own; the longest is a
+ * record's (space key, record id, time). A longer one is ignored, which costs at most one repeated push.
+ */
+export const ACK_ID_MAX_CHARS = 2048;
+
+/** True for an id that the in-session dedup set may hold. */
+export function isKeepableAckId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= ACK_ID_MAX_CHARS;
 }
 
 export interface ConnectTunnelStats {

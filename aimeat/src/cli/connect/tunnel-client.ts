@@ -30,6 +30,7 @@
  *   if (outcome === 'online') { const { status, body } = await client.forward('GET', '/v1/memory'); }
  *   await client.close();
  * @version-history
+ *   v1.18.2 -- 2026-12-26 -- A message that is JSON and no object is skipped (security review portion 62).
  *   v1.18.1 -- 2026-12-24 -- A call refused while an enrolment runs waits for the new credential and is sent
  *     again; it was answered 401 when the refusal came first (./tunnel-enrolment-hold.ts, extracted). And a
  *     socket that must connect again for the new credential counts as standing on the old one until it has:
@@ -582,6 +583,7 @@ export class ConnectTunnelClient {
         this.traffic.frameIn();
         let frame: TunnelFrame;
         try { frame = JSON.parse(data.toString()); } catch { return; }
+        if (!frame || typeof frame !== 'object') return;   // thrown here, it would end the connector and its other nodes
         if (frame.type === 'welcome' && !this.welcomed) {
           this.welcomed = true;
           this.handleWelcome(frame);

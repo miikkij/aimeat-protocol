@@ -9,6 +9,8 @@
  * @structure HomeConnection(ws, opts) · send(request) · close(code, reason) · onLeave / onClose
  * @usage const c = new HomeConnection(ws, { onLeave, onClose }); setHomeTransport(id, r => c.send(r));
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The reason of a failed request is read only when it is a text; the exception
+ *     left the message listener and ended the process (security review portion 62, F-c91fd7b017).
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import type { WebSocket } from 'ws';
@@ -108,7 +110,8 @@ export class HomeConnection {
         if (p?.body) p.body.close(); else p?.reject(failed('The home computer ended the request without an answer.'));
         return;
       }
-      case 'err': this.fail(i, `The home computer could not answer: ${String(frame.header.e).slice(0, 200)}`); return;
+      // The text is the computer's own JSON: an object there has no text form, and String() throws on it.
+      case 'err': this.fail(i, `The home computer could not answer: ${typeof frame.header.e === 'string' ? frame.header.e.slice(0, 200) : 'no reason given'}`); return;
       default: this.ws.close(1002, 'bad frame');
     }
   }

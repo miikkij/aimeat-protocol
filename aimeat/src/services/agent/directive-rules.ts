@@ -13,14 +13,19 @@
  * @structure AI_TRANSPARENCY_DIRECTIVE · DirectiveRule · AgentRuleLayers · agentRuleLayers(deps, agentGaii, readerIdentity)
  * @usage const { merged, directives } = await agentRuleLayers({ storage, config }, agentGaii, callerIdentity);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The workplace's rules are told only while the agent's owner is an active member of
+ *     the organism, and the workspace's only while they may read it; an app gets no learned rules, and
+ *     `ownerDefaults: false` leaves out the owner's own (security review portion 62, F-014e33a57b,
+ *     F-62af2023d7).
  *   v1.0.0 — 2026-12-26 — Moved out of routes/agent-directives.ts, where GET /directives merged the layers
  *     itself; the answer of that route is unchanged (coherence C4).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentDirectivesRecord } from '../../storage/interface.js';
-import { ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
+import { localAccountName, ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
+import { decideWorkspaceRead } from '../access-guard.js';
 import { learnedRuleDirectives } from '../learned-rules/index-line.js';
-import { readWorkplace } from './ties.js';
+import { readActiveWorkplace } from './ties.js';
 import { readAgentPolicy } from '../place/agent-policy.js';
 
 /**
@@ -71,10 +76,13 @@ export interface AgentRuleLayers {
 /**
  * The rules `agentGaii` is told. `readerIdentity` is who asks for the learned rules: the caller of
  * GET /directives, or the agent itself for the bundle; both pass the same-account test of
- * learnedRuleDirectives for every caller these paths admit.
+ * learnedRuleDirectives for every caller these paths admit. A request passes its caller's `roles` too,
+ * because a hosted app carries its owner's identity and gets no learned rules, and `ownerDefaults: false`
+ * for a caller who may not read the rules the owner wrote.
  */
 export async function agentRuleLayers(
   deps: { storage: Storage; config: AimeatConfig }, agentGaii: string, readerIdentity: string,
+  reader: { roles?: readonly string[]; ownerDefaults?: boolean } = {},
 ): Promise<AgentRuleLayers> {
   const { storage, config } = deps;
   const ownerGhii = ownerGhiiOf(agentGaii);
@@ -83,18 +91,25 @@ export async function agentRuleLayers(
     // Appended after the operator's own principles, never merged into them — see the constant.
     AI_TRANSPARENCY_DIRECTIVE,
   ];
-  const ownerDefaults = await storage.getOwnerAgentDefaults(ownerGhii);
-  // The rules the owner wrote for agents, then the ones they approved for every AI they use.
-  const learned = await learnedRuleDirectives(storage, ownerGhii, readerIdentity);
+  const ownerDefaults = reader.ownerDefaults === false ? null : await storage.getOwnerAgentDefaults(ownerGhii);
+  // The rules the owner wrote for agents, then the ones they approved for every AI they use (never to
+  // an app: services/learned-rules/index-line.ts, WHO READS THEM).
+  const learned = await learnedRuleDirectives(storage, ownerGhii, readerIdentity, reader.roles);
   const owner = [...(ownerDefaults?.rules ?? []), ...learned].map(r => ({ ...r, source: 'owner' }));
   const directives = await storage.getAgentDirectives(agentGaii);
   const agent = (directives?.rules ?? []).map(r => ({ ...r, source: 'agent' }));
   // The written rules of the agent's workplace (services/place/agent-policy.ts). They come after the
-  // node's and before the person's own, as the place's rules bind whoever works there.
+  // node's and before the person's own, as the place's rules bind whoever works there. Only while the
+  // agent's owner is an active member, and the workspace's rules only while that person may read it.
   const shortName = parseGAII(agentGaii)?.agent;
-  const workplace = shortName ? await readWorkplace(storage, ownerGhii, shortName) : null;
-  const place: DirectiveRule[] = workplace?.organismId
-    ? (await readAgentPolicy(deps, workplace.organismId, workplace.workspaceId || null)).rules
+  const workplace = shortName ? await readActiveWorkplace(storage, ownerGhii, shortName) : null;
+  const organism = workplace ? await storage.getOrganism(workplace.organismId) : null;
+  const ownerName = localAccountName(ownerGhii);
+  const readableWorkspace = workplace?.workspaceId && organism
+    && (await decideWorkspaceRead(storage, config, organism, ownerName, ownerName, ownerGhii, workplace.workspaceId)).canRead
+    ? workplace.workspaceId : null;
+  const place: DirectiveRule[] = workplace && organism
+    ? (await readAgentPolicy(deps, workplace.organismId, readableWorkspace)).rules
       .filter(r => r.source !== 'node')
       .map((r, idx) => ({ id: `${r.source}-${idx + 1}`, description: r.text, source: r.source }))
     : [];

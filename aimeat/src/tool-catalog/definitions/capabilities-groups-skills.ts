@@ -5,6 +5,8 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_skill_update says what a change does to the kept older versions (security review
+ *     portion 62).
  *   2026-12-25 — aimeat_skill_list drops scopeEnforcedFrom: memory:read applies.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_capabilities_update and _delete name whose capabilities an agent manages: every one of
@@ -805,7 +807,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_skill_update',
-        description: 'Change who may read a skill without publishing it again: owner (you and your agents), members (every signed-in identity on this node) or public (readable from other nodes too, and listed in the public skill index). The registry version stays as it is and nothing is snapshotted. Your owner\'s own user-scope skills; node scope is for operators. A workspace skill is always workspace-visible and is refused here. When the node asks the owner before making something public, public keeps the level the skill has and the answer contains publish_request: tell the owner what waits and give them its approve_url.',
+        description: 'Change who may read a skill without publishing it again: owner (you and your agents), members (every signed-in identity on this node) or public (readable from other nodes too, and listed in the public skill index). The registry version stays as it is and nothing is snapshotted. The kept older versions follow: a narrower level closes them all, a wider one opens again those that were read at it before, and `versions` in the answer names who reads each. Your owner\'s own user-scope skills; node scope is for operators. A workspace skill is always workspace-visible and is refused here. When the node asks the owner before making something public, public keeps the level the skill has and the answer contains publish_request: tell the owner what waits and give them its approve_url.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Change Skill Visibility', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -10,6 +10,8 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-26 — GET passes the caller's roles, so an app gets no learned rules (security review portion 62,
+ *     F-62af2023d7).
  *   2026-12-26 — GET reads its layers from services/agent/directive-rules.ts (agentRuleLayers, where the AI-transparency
  *     directive now lives), which the skill bundle and the handbook read too; its answer is unchanged (coherence C4).
  *   2026-12-25 — The owner's defaults are stored only while the account stands (security review portion 58, C1).
@@ -133,7 +135,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
     // The layers, merged system + workplace + owner + agent, from the one place the skill bundle and
     // the handbook read them too (services/agent/directive-rules.ts). The caller asks for the learned rules.
     const { merged: mergedRules, directives: agentDirectives } = await agentRuleLayers(
-      { storage, config }, agentGaii, resolveIdentity(req.auth!, config.nodeId));
+      { storage, config }, agentGaii, resolveIdentity(req.auth!, config.nodeId), { roles: req.auth!.roles });
 
     const responseData: Record<string, unknown> = {
       purpose: agentDirectives?.purpose ?? '',

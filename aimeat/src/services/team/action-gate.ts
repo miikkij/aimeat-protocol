@@ -11,7 +11,9 @@
  *   grant, an ecosystem app. A person deleting with their own hands is their own act. A delete is
  *   held when its keys lie in a team with the gate on, whoever's AI asks. A send or a payment is held
  *   when the caller is an agent whose workplace (services/agent/ties.ts) is a workspace of such a
- *   team: the member's own AI on their own matters is outside the gate, as the developer ruled.
+ *   team: the member's own AI on their own matters is outside the gate, as the developer ruled. The
+ *   workplace counts while its owner is an active member; after they leave, the former team's leads and
+ *   the organism's agent policy hold nothing their agent sends or pays, and read none of it.
  *
  *   HOW IT WAITS. The first ask files a pending approval in the team (action `team:delete`,
  *   `team:send` or `team:pay`, approver role `owner`, which every lead holds) with a fingerprint of
@@ -31,6 +33,8 @@
  *   const held = await teamDeleteGate(deps, { principal, roles }, keys);
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   2026-12-26 — teamAgentGate reads the workplace through readActiveWorkplace: a send or a payment of a
+ *     former member's agent is not filed in the team any more (security review portion 62, CA2).
  *   v1.3.0 — 2026-12-11 — teamGateOffGate and the action `team:gate-off`: an agent the gate holds no
  *     longer turns it off with its lead's permission; a lead approves the change first
  *     (secaudit2026nov23, team copies, item 7).
@@ -47,7 +51,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isOwnerInPerson, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
-import { readWorkplace } from '../agent/ties.js';
+import { readActiveWorkplace } from '../agent/ties.js';
 import { siemEmit } from '../node-admin/siem-export.js';
 import { holdForApproval } from '../place/held-approval.js';
 import { agentActHold, type HeldTarget } from '../place/agent-policy.js';
@@ -199,7 +203,8 @@ export async function teamDeleteGate(deps: Deps, caller: TeamGateCaller, keys: r
 export async function teamAgentGate(deps: Deps, principal: string, kind: 'send' | 'pay', parts: unknown, summary: string): Promise<TeamGateRefusal | null> {
     const agent = parseGAII(principal);
     if (!agent) return null;
-    const workplace = await readWorkplace(deps.storage, ownerGhiiOf(principal), agent.agent);
+    // Null when the agent's owner is no longer in the organism: its leads and its policy decide nothing more.
+    const workplace = await readActiveWorkplace(deps.storage, ownerGhiiOf(principal), agent.agent);
     if (!workplace?.organismId) return null;
     const held = await gateIn(deps, principal, workplace.organismId, kind, parts, summary);
     if (held) return held;

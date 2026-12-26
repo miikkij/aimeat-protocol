@@ -12,6 +12,8 @@
  *   - Routes: POST /v1/work[/request|/batch], GET inbox/sent/:tc, POST :tc/{accept,progress,reject,deliver,rate}
  *
  * @version-history
+ *   2026-12-26 — GET /v1/work/:tc opens to the person whose agent is a party, as their lists and the rating
+ *     already do (security review portion 62, CA4).
  *   2026-12-24 — A delivered item says when it was delivered and until when it can be disputed
  *     (`delivered_at`, `dispute_until`; services/disputes/window.ts).
  *   2026-12-23 — The party that made the output gets its provenance record whole, as over MCP (security
@@ -294,8 +296,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       return;
     }
 
-    const gaii = resolveIdentity(req.auth!, config.nodeId);
-    if (work.providerGaii !== gaii && work.requesterGaii !== gaii) {
+    // The two parties, and the person in person whose agent one of them is: the item is in that
+    // person's own inbox and sent lists above. An agent never reads its owner's or a sibling's item here.
+    if (!isParty(req.auth, work.providerGaii) && !isParty(req.auth, work.requesterGaii)) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You are not a party to this work item'));
       return;
     }

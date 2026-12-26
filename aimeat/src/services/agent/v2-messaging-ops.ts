@@ -21,6 +21,10 @@
  *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-26 — sendTurn takes `opensTask` for the message that made a task over A2A (security review
+ *     portion 62, CA3).
+ *   2026-12-26 — setPushTarget takes the task a target is for (`forTask`), so the A2A registration stores
+ *     its row once (security review portion 62).
  *   2026-12-25 — setPushTarget stores the token and the credentials sealed with the node's data key, and a
  *     read opens the token it answers (outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — A delivery target is stored only while the account it is for stands (security review
@@ -143,11 +147,14 @@ export async function resolveRecipient(
   return { ok: true, value: principal };
 }
 
-/** Send one turn. The body is whatever the door received, unvalidated. */
+/**
+ * Send one turn. The body is whatever the endpoint received, unvalidated. `opensTask`: the same message
+ * was just stored as the task the turn is filed on, so the turn takes the metadata the task took.
+ */
 export async function sendTurn(
-  storage: Storage, config: AimeatConfig, auth: Principal, body: unknown,
+  storage: Storage, config: AimeatConfig, auth: Principal, body: unknown, opts: { opensTask?: boolean } = {},
 ): Promise<OpResult<AgentV2MessageRecord>> {
-  const parsed = validateMessageInput(body);
+  const parsed = validateMessageInput(body, opts);
   if (!parsed.ok || !parsed.message) {
     return {
       ok: false, status: 400, code: 'INVALID_MESSAGE',
@@ -296,6 +303,8 @@ function mayManageTargetsOf(auth: Principal, self: string, target: string): bool
  */
 export async function setPushTarget(
   storage: Storage, config: AimeatConfig, auth: Principal, body: unknown,
+  /** The one task the target is for (services/a2a/handler.ts). Without it a new target hears every task. */
+  forTask?: string,
 ): Promise<OpResult<PushTargetResult>> {
   const parsed = validatePushConfigInput(body);
   if (!parsed.ok || !parsed.config) {
@@ -360,8 +369,8 @@ export async function setPushTarget(
   const record: AgentV2PushConfigRecord = {
     id,
     principal: holder,
-    // V4's doors never bind a target to a task; the A2A door does, through setPushTargetForTask.
-    taskId: existing?.taskId ?? null,
+    // The REST and MCP registrations never bind a target to a task; the A2A one names it.
+    taskId: forTask ?? existing?.taskId ?? null,
     owner: auth.owner,
     url: input.url,
     // Both secrets are stored sealed with the node's data key (outbound-secrets.ts).

@@ -29,6 +29,9 @@
  *   const state = await readCrewState(storage, agent);
  *   const out = await publishCrewDef({ storage, config }, caller, agent, doc);
  * @version-history
+ *   2026-12-26 — publishCrewDef takes `basedOn`, the live record a publish was made from: it is refused
+ *     when another one is live by now, and it keeps the owner's draft, which it did not come from
+ *     (delivery-crew.ts; security review portion 62, F-b530e6f83d).
  *   2026-12-26 — publishCrewDef `firstOnly`: the seed paths create the live key and answer 409
  *     ALREADY_DEFINED when a definition is there, removing their own history copy (security review
  *     portion 71, F-4fbba3817d).
@@ -178,6 +181,12 @@ export async function publishCrewDef(
    * own check happens before a round trip to a runtime, which a publish can land in.
    */
   firstOnly = false,
+  /**
+   * Only a publish the node makes out of the live definition passes this: the memory version of the live
+   * record it read. Another live record by now answers VERSION_CONFLICT with nothing published, and the
+   * owner's draft stays: the publish did not come from it.
+   */
+  basedOn?: number,
 ): Promise<CrewPublishResult> {
   const { storage } = deps;
   const keys = crewKeysFor(agent.name);
@@ -193,10 +202,12 @@ export async function publishCrewDef(
   let refs: Awaited<ReturnType<typeof listVersionRefs>> = [];
   let revision = 0;
   let envelope: CrewDefEnvelope | null = null;
+  const changedSince: CrewPublishResult = { ok: false, status: 409, code: 'VERSION_CONFLICT', message: `${agent.name}'s live crew definition changed after it was read.` };
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS && !envelope; attempt++) {
     refs = (await listVersionRefs(storage, keys.base)).filter(r => r.ownerGaii === agent.gaii);
     const live = await readLive();
     if (firstOnly && live) return alreadyDefined();
+    if (basedOn !== undefined && live?.version !== basedOn) return changedSince;
     const liveRev = live ? (unwrapEnvelope(live.value, agent.name)?.revision ?? 0) : 0;
     revision = Math.max(liveRev, ...refs.map(r => r.n), 0) + 1;
     const candidate: CrewDefEnvelope = {
@@ -230,6 +241,11 @@ export async function publishCrewDef(
   let liveWritten = firstOnly;
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS && !liveWritten; attempt++) {
     const live = await readLive();
+    if (basedOn !== undefined && live?.version !== basedOn) {
+      // The revision never was live, so it does not stay in the history as one that was.
+      await storage.deleteMemory(agent.gaii, `${keys.base}.version.${revision}`);
+      return changedSince;
+    }
     if ((live ? (unwrapEnvelope(live.value, agent.name)?.revision ?? 0) : 0) > revision) { liveWritten = true; break; }
     const written = await writeInto(deps, caller, agent, keys.base, envelope, ['crew-def'], live?.version ?? 0);
     if (!written.ok && written.code !== 'VERSION_CONFLICT') return written;
@@ -237,7 +253,7 @@ export async function publishCrewDef(
   }
   if (!liveWritten) return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: `${agent.name}'s live crew definition changed at every attempt. Publish again.` };
 
-  await storage.deleteMemory(agent.gaii, keys.draft);
+  if (basedOn === undefined) await storage.deleteMemory(agent.gaii, keys.draft);
 
   // Keep the last CREW_VERSION_WINDOW revisions; the window is small enough to delete one by one.
   const doomed = refs.filter(r => r.n <= revision - CREW_VERSION_WINDOW);

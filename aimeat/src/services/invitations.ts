@@ -20,6 +20,8 @@
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-26 — revokeDepartedMemberAccess withdraws the sends and payments of the departing member's agents
+ *     that wait for a lead (team/departed-approvals.ts; security review portion 62).
  *   2026-12-25 — A departing member's agents go off the agent list as it is stored at the write (security
  *     review portion 58, coherence C3).
  *   2026-12-25 — An invitation by name is stored only while the invited person's account stands (security
@@ -135,6 +137,7 @@ import { renewedBy, sentByName } from './invitation/standing.js';
 import { tellInvitationSender } from './invitation/sender-notice.js';
 import { withdrawInvitation } from './invitation/use.js';
 import { tellHolderLeft } from './workflow/team-holder.js';
+import { withdrawDepartedApprovals } from './team/departed-approvals.js';
 import type { CallerContext } from './caller-context.js';
 import { ownerActRefusal } from './agent/acts-for-owner.js';
 import { recordAgentAct } from './agent/act-feed.js';
@@ -359,6 +362,8 @@ export async function revokeDepartedMemberAccess(
     // Closing the membership closes the question.
     await withdrawAccessRequest(storage, organism.id, wsId, departing);
   }
+  // What their agents asked to send or pay waits for nobody here any more, and is not the members' to read.
+  await withdrawDepartedApprovals(storage, organism.id, departing);
   // A workspace workflow this member published starts no run any more: its workspace's managers are told.
   // Best effort, because the member has left already and a notice that failed changes nothing of that.
   try {

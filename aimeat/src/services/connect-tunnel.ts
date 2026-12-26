@@ -25,6 +25,12 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-26 -- A frame that parses to something other than an object, or that a handler cannot read, is
+ *     answered BAD_FRAME; the exception ended the process. An acknowledged id is kept only up to
+ *     ACK_ID_MAX_CHARS. A subscribe frame reads the access of one workspace once, the access reads of an
+ *     identity and the attach frames of a socket are bounded per minute (./connect-tunnel/budgets.ts), and a
+ *     credential renewal keeps the count of the calls under way (security review portion 62, F-c91fd7b017,
+ *     F-85f0a9dc50, F-cd76993f84).
  *   2026-12-24 -- The identity that opened a socket renews its credential on it with an attach frame, as one
  *     that joined does; the socket closed when it was the only one there.
  *   2026-12-17 -- The held identities are checked again every HELD_IDENTITY_RECHECK_MS on a node with one process
@@ -157,7 +163,8 @@ export const CONNECT_TUNNEL_PATH = '/v1/connect/tunnel';
 // and are re-exported here, so every existing importer of this file is untouched.
 export type { ConnectFrame, WorkspaceSpaceRef, ConnectTunnelStats } from './connect-tunnel/wire.js';
 import type { ConnectFrame, WorkspaceSpaceRef, ConnectTunnelStats } from './connect-tunnel/wire.js';
-import { spaceKeyOf, coerceSpaceRef, spaceRefWithinLimit, SPACE_SUBSCRIPTIONS_MAX } from './connect-tunnel/wire.js';
+import { spaceKeyOf, coerceSpaceRef, spaceRefWithinLimit, parseClientFrame, isKeepableAckId, SPACE_SUBSCRIPTIONS_MAX } from './connect-tunnel/wire.js';
+import { takeAttach, takeAccessRead, ATTACHES_PER_MINUTE } from './connect-tunnel/budgets.js';
 import { revokeByTokenId, revokeByGaii, revokeByOwner, type GaiiCutReason, type OwnerCutWhy } from './connect-tunnel/revocation.js';
 import { tellOtherProcesses, listenToOtherProcesses, type TunnelControlTarget } from './connect-tunnel/cross-process.js';
 import { recheckHeldIdentities, HELD_IDENTITY_RECHECK_MS } from './connect-tunnel/recheck.js';
@@ -329,28 +336,19 @@ export class ConnectTunnelManager implements TunnelControlTarget {
 
     // A frame arrives as no node, so it runs as THIS node (runAsNode). One node per process in production.
     ws.on('message', (data) => runAsNode(this.config.nodeId, () => {
-      let frame: ConnectFrame;
-      try {
-        frame = JSON.parse(data.toString());
-      } catch {
+      const read = parseClientFrame(data.toString());
+      if ('error' in read) {
         this.stats.malformedFramesTotal++;
-        this.send(ws, { type: 'error', code: 'BAD_FRAME', message: 'Frame is not valid JSON' });
+        this.send(ws, { type: 'error', code: 'BAD_FRAME', message: read.error });
         return;
       }
-      // WHICH IDENTITY SENT THIS. `agent` names it on a shared socket; absent means the socket's
-      // upgrade identity, which is every frame a pre-2026-09-03 client sends. Naming an identity
-      // this socket has not proved is refused rather than served — the field routes, it never
-      // grants, so a daemon can drive only the credentials it presented on this very socket.
-      if (frame.type === 'attach') { void this.handleAttach(socketId, ws, frame); return; }
-      const target = typeof frame.agent === 'string' && frame.agent ? frame.agent : principal;
-      if (!this.sockets.holds(socketId, target)) {
+      const { frame } = read;
+      // An exception that leaves this listener ends the process, and every other connection with it.
+      try { this.routeFrame(socketId, ws, principal, frame); } catch (err) {
         this.stats.malformedFramesTotal++;
-        this.send(ws, { type: 'error', id: frame.id, agent: target, code: 'UNKNOWN_IDENTITY',
-          message: 'This connection does not have that identity. Attach it first.' });
-        return;
+        logger.warn('Connect tunnel frame could not be handled', { event: 'connect_tunnel.error', principal, error: String(err) });
+        this.send(ws, { type: 'error', code: 'BAD_FRAME', message: 'The frame could not be read' });
       }
-      if (frame.type === 'detach') { this.detachIdentity(socketId, target, 'detach'); return; }
-      this.handleFrame(target, frame);
     }));
 
     ws.on('close', () => {
@@ -373,6 +371,23 @@ export class ConnectTunnelManager implements TunnelControlTarget {
     ws.on('error', (err) => {
       logger.error('Connect tunnel WebSocket error', { event: 'connect_tunnel.error', principal, error: err.message });
     });
+  }
+
+  private routeFrame(socketId: string, ws: WebSocket, primary: string, frame: ConnectFrame): void {
+    // WHICH IDENTITY SENT THIS. `agent` names it on a shared socket; absent means the socket's
+    // upgrade identity, which is every frame a pre-2026-09-03 client sends. Naming an identity
+    // this socket has not proved is refused rather than served — the field routes, it never
+    // grants, so a daemon can drive only the credentials it presented on this very socket.
+    if (frame.type === 'attach') { void this.handleAttach(socketId, ws, frame); return; }
+    const target = typeof frame.agent === 'string' && frame.agent ? frame.agent : primary;
+    if (!this.sockets.holds(socketId, target)) {
+      this.stats.malformedFramesTotal++;
+      this.send(ws, { type: 'error', id: frame.id, agent: target, code: 'UNKNOWN_IDENTITY',
+        message: 'This connection does not have that identity. Attach it first.' });
+      return;
+    }
+    if (frame.type === 'detach') { this.detachIdentity(socketId, target, 'detach'); return; }
+    this.handleFrame(target, frame);
   }
 
   /**
@@ -422,6 +437,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
     const refuse = (code: string, message: string) => {
       this.send(ws, { type: 'error', id: frame.id, agent, code, message });
     };
+    if (!takeAttach(socketId)) { refuse('ATTACH_RATE_LIMITED', `A connection attaches at most ${ATTACHES_PER_MINUTE} identities a minute. Try again in a minute.`); return; }
     try {
       const { verifyJWT } = await import('../auth/jwt.js');
       const { credentialRevoked } = await import('../auth/middleware.js');
@@ -446,8 +462,9 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       // the new credential does not. A move to another socket still starts from none.
       // A renewal never leaves the socket on the way: the identity that opened it renews here too, and
       // detaching the only identity on a socket closes the socket (replaceIdentity).
+      // The calls under way are still running after a renewal, so their count stays (Fairness).
       const renewal = this.connections.get(payload.sub)?.socketId === socketId;
-      if (renewal) { this.ackedDeliveries.delete(payload.sub); this.fairness.forget(payload.sub); } else this.replaceIdentity(payload.sub);
+      if (renewal) this.ackedDeliveries.delete(payload.sub); else this.replaceIdentity(payload.sub);
       this.sockets.attach(socketId, payload.sub);
       const conn: ConnectConnection = {
         principal: payload.sub, ws, socketId, identity: payload, rawToken: token,
@@ -540,7 +557,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       }
       default: {
         this.stats.malformedFramesTotal++;
-        this.sendTo(conn, { type: 'error', id: frame.id, code: 'BAD_FRAME', message: `Unsupported or invalid frame type: ${String(frame.type)}` });
+        this.sendTo(conn, { type: 'error', id: frame.id, code: 'BAD_FRAME', message: `Unsupported or invalid frame type: ${typeof frame.type === 'string' ? String(frame.type).slice(0, 100) : typeof frame.type}` });
       }
     }
   }
@@ -572,7 +589,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
    * disconnect, so it is bounded and never persists across sessions.
    */
   private handleAck(principal: string, frame: ConnectFrame): void {
-    if (!frame.id) return;
+    if (!isKeepableAckId(frame.id)) return;
     let set = this.ackedDeliveries.get(principal);
     if (!set) { set = new Set(); this.ackedDeliveries.set(principal, set); }
     set.add(frame.id);
@@ -644,6 +661,8 @@ export class ConnectTunnelManager implements TunnelControlTarget {
     const specs = Array.isArray(frame.spaces) ? frame.spaces : [];
     const accepted: WorkspaceSpaceRef[] = [];
     const rejected: Array<WorkspaceSpaceRef & { reason: string }> = [];
+    // One access read for each workspace of the frame: every space of a workspace has the same answer.
+    const readable = new Map<string, boolean>();
     for (const raw of specs) {
       const ref = coerceSpaceRef(raw);
       if (!ref) continue;  // malformed entry — drop silently
@@ -651,7 +670,13 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       // past the identity's limit, are refused with their reason; a space already held is accepted again.
       if (!spaceRefWithinLimit(ref)) { rejected.push({ organism_id: ref.organism_id.slice(0, 64), ws: ref.ws.slice(0, 64), space: ref.space.slice(0, 64), reason: 'too_long' }); continue; }
       if (this.overSubscriptionLimit(conn.principal, ref)) { rejected.push({ ...ref, reason: 'limit_reached' }); continue; }
-      const allowed = await this.canPrincipalReadSpace(conn, ref.organism_id, ref.ws);
+      const place = spaceKeyOf(ref.organism_id, ref.ws, '');
+      let allowed = readable.get(place);
+      if (allowed === undefined) {
+        if (!takeAccessRead(conn.principal)) { rejected.push({ ...ref, reason: 'rate_limited' }); continue; }
+        allowed = await this.canPrincipalReadSpace(conn, ref.organism_id, ref.ws);
+        readable.set(place, allowed);
+      }
       if (!allowed) { rejected.push({ ...ref, reason: 'access_denied' }); continue; }
       // Asked again after the access read: frames of one identity run side by side, and each passed the
       // first check before any of them added its space (change-prover run of portion 21).

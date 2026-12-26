@@ -38,6 +38,9 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-26 — `ifVersion: null` counts a copy of any holder at the moment of the write: two people who
+ *     created one new record at once each stored a copy, and both were told that theirs landed.
+ *     `perHolder` for a key that may be held once per holder (security review portion 62).
  *   2026-12-23 — A write that leaves one copy of several puts the content risk entries of all the others in
  *     the bin: only the freshest copy's was carried, and the rest stayed in the list of what waits (security
  *     review portion 41).
@@ -135,6 +138,12 @@ export interface WorkspaceRecordWrite {
      */
     ifVersion?: number | null;
     /**
+     * With `ifVersion: null`: the key may be held once per holder, so only the writer's own row counts as
+     * "there already". For a record a person files under their own identity or their agent's, such as a
+     * request for access. Left out, any holder's copy counts, the rule of workspace content.
+     */
+    perHolder?: boolean;
+    /**
      * What the caller stores ONLY IF this record lands: run once the store has taken it, before the
      * fork collapse and before anything is told about the write, and never when a compare-and-swap
      * refused it. The provenance record the value names by `aiProvenanceId` is the case it exists
@@ -207,9 +216,19 @@ export async function writeWorkspaceRecord(
         // version is claimed first, by writing the new value over it on that version, so a second
         // writer at the same version loses; the value then moves to the writer and the copy is
         // collapsed below, as every workspace write does.
+        // "Only if absent" is asked again inside the write: the first writes of one key take turns, because
+        // the insert alone sees the writer's own row and not a copy another member stored after `prev` was
+        // read (publish-store.ts does the same for the first publishes of a space).
         let swapped: unknown;
+        let standing = prev?.version ?? 0;
         if (input.ifVersion === null) {
-            swapped = prev ? null : await storage.createMemoryIfAbsent(record);
+            swapped = prev ? null : input.perHolder ? await storage.createMemoryIfAbsent(record) : await storage.transaction(async () => {
+                await storage.lockAppSpaceWrites(`workspace-first-write:${input.key}`);
+                const there = (await storage.getMemoryByKeysAnyOwner([input.key])).filter(r => !r.archived);
+                if (!there.length) return storage.createMemoryIfAbsent(record);
+                standing = Math.max(...there.map(r => r.version));
+                return null;
+            });
         } else if (prev && prev.ownerGaii !== input.owner) {
             const expected = input.ifVersion;
             swapped = prev.version !== expected ? null : await storage.transaction(async () => {
@@ -219,7 +238,7 @@ export async function writeWorkspaceRecord(
         } else {
             swapped = await storage.setMemoryIfVersion(record, input.ifVersion);
         }
-        if (!swapped) return { written: false, version: prev?.version ?? 0 };
+        if (!swapped) return { written: false, version: standing };
     } else {
         await storage.setMemory(record);
     }

@@ -25,6 +25,9 @@
  *   buildInstructionBlocks() (CLAUDE.md · AGENTS.md · chat instructions field)
  * @usage import { HELLO_MCP_KEY, buildHelloMcpPrompt } from '../services/hello-mcp.js';
  * @version-history
+ *   2026-12-26 — The organism's, a workspace's and a space's name go into the instruction block as one line
+ *     each: a line break in a name another member wrote started a line of its own in the person's
+ *     instructions (security review portion 62, F-4a7606a0bb).
  *   v1.0.0 — 2026-07-31 — Initial. Key + proof prompt + organism-setup prompt + instruction
  *     blocks generated from an organism's real structure.
  *   v1.1.0 — 2026-08-04 — Instruction block gates saving on the user's ask or approval and states
@@ -33,6 +36,7 @@
  *   v1.1.1 — 2026-12-23 — The three placement texts in Spanish; the block itself stays English there.
  */
 import type { AimeatConfig } from '../config.js';
+import { INPUT_LIMITS } from '../models/input-limits.js';
 
 /**
  * The pass condition. A constant, and deliberately a boring one: it is typed into a prompt by
@@ -44,6 +48,12 @@ export const HELLO_MCP_KEY = 'onboarding.hello_mcp';
 type Lang = 'en' | 'fi';
 
 const lang = (v?: string): Lang => (v === 'fi' ? 'fi' : 'en');
+
+/**
+ * A name or a description another member may have written, as one line. The block is pasted into the
+ * person's own AI instructions, so text from the organism stays on the line that says what it names.
+ */
+const oneLine = (v: string | undefined): string => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, INPUT_LIMITS.name);
 
 /**
  * The proof prompt. The user pastes this into their AI chat immediately after connecting, before
@@ -202,19 +212,20 @@ export function buildInstructionBlocks(
     const node = config.baseUrl.replace(/\/+$/, '');
     const B: string[] = [];
 
+    const orgName = oneLine(input.orgName) || input.orgId;
     const wsLines = (input.workspaces || []).map((w) => {
-        const spaces = (w.spaces || []).filter(Boolean);
-        const desc = (w.description || '').replace(/\s+/g, ' ').trim().slice(0, 140);
-        const bits = [`  - ${w.name || w.id} (\`${w.id}\`)`];
+        const spaces = (w.spaces || []).map(oneLine).filter(Boolean);
+        const desc = oneLine(w.description).slice(0, 140);
+        const bits = [`  - ${oneLine(w.name) || w.id} (\`${w.id}\`)`];
         if (desc) bits.push(`: ${desc}`);
         if (spaces.length) bits.push(` [${spaces.slice(0, 8).join(', ')}]`);
         return bits.join('');
     });
 
     if (l === 'fi') {
-        B.push(`## AIMEAT: ${input.orgName}`);
+        B.push(`## AIMEAT: ${orgName}`);
         B.push('');
-        B.push(`Työskentelen omassa AIMEATissani osoitteessa ${node}. Organismi \`${input.orgId}\` ("${input.orgName}") on`);
+        B.push(`Työskentelen omassa AIMEATissani osoitteessa ${node}. Organismi \`${input.orgId}\` ("${orgName}") on`);
         B.push('se paikka johon työni on tallennettu: muistiinpanot, dokumentit, tehtävät ja päätökset.');
         B.push('');
         if (wsLines.length) {
@@ -235,9 +246,9 @@ export function buildInstructionBlocks(
         B.push('');
         B.push('Kun työkaluja ei ole, sano se suoraan äläkä kuvaile mitä tekisit.');
     } else {
-        B.push(`## AIMEAT: ${input.orgName}`);
+        B.push(`## AIMEAT: ${orgName}`);
         B.push('');
-        B.push(`I work in my AIMEAT at ${node}. The organism \`${input.orgId}\` ("${input.orgName}") is`);
+        B.push(`I work in my AIMEAT at ${node}. The organism \`${input.orgId}\` ("${orgName}") is`);
         B.push('where my work is stored: notes, documents, tasks and decisions.');
         B.push('');
         if (wsLines.length) {

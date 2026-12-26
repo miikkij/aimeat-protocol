@@ -18,6 +18,8 @@
  *   validateTaskInput() · validateStatusInput() · publicTask()
  * @usage const { ok, defects, task } = validateTaskInput(req.body);
  * @version-history
+ *   2026-12-26 — A task's context id and metadata have a limit, the one its first turn has too
+ *     (exchangeDefects; security review portion 62, CA3).
  *   2026-12-13 — TASK_ASSIGNED_KIND and TASK_UPDATED_KIND moved here from v2-tasks-ops.ts, so the
  *     connect backlog sends the same kind without importing the ops layer.
  *   v1.1.1 — 2026-11-15 — The status refusal names the cancel endpoint, not "the cancel door".
@@ -27,7 +29,7 @@
 import type { AgentV2TaskRecord, AgentV2TaskStatus, MessagePart } from '../storage/interface.js';
 import { V2_TASK_STATUSES } from '../storage/types/agent-v2-tasks.js';
 import { a2aStateOf } from '../services/a2a/task-state.js';
-import { validatePartsArray, type MessageDefect } from './agent-v2-message.js';
+import { exchangeDefects, validatePartsArray, type MessageDefect } from './agent-v2-message.js';
 
 /** What a stored task says it is, for a reader that meets one on its own. */
 export const TASK_SPEC = 'aimeat.task/v1';
@@ -137,10 +139,10 @@ export function validateTaskInput(value: unknown): { ok: boolean; defects: Messa
   const ttlMs = boundedNumber(b.ttlMs ?? b.ttl_ms, 'ttlMs', TASK_LIMITS.maxTtlMs, defects);
   const pollIntervalMs = boundedNumber(b.pollIntervalMs ?? b.poll_interval_ms, 'pollIntervalMs', TASK_LIMITS.maxPollIntervalMs, defects);
 
-  if (b.metadata !== undefined && b.metadata !== null
-    && (typeof b.metadata !== 'object' || Array.isArray(b.metadata))) {
-    defects.push({ field: 'metadata', reason: 'Must be a JSON object when given.' });
-  }
+  // The turns on this task repeat its context id, and the A2A message that opens it is stored as its
+  // first turn too: what that turn refuses, the task refuses before anything is stored.
+  const contextId = b.contextId ?? b.context_id;
+  exchangeDefects(contextId, b.metadata, defects);
 
   if (defects.length > 0) return { ok: false, defects };
   return {
@@ -149,7 +151,7 @@ export function validateTaskInput(value: unknown): { ok: boolean; defects: Messa
     task: {
       assignedTo: assignedTo as string,
       input: parts,
-      contextId: str(b.contextId ?? b.context_id),
+      contextId: str(contextId),
       statusMessage: str(statusMessage),
       ttlMs,
       pollIntervalMs,

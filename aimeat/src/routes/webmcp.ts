@@ -17,6 +17,8 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-26 — The invoke answers 404 APP_TOOLS_NOT_FOUND for an app the operator hid, except to its own
+ *     account, the operator, a member and a contract holder (security review portion 62, F-6f5f7b3ddc).
  *   2026-12-26 — The tools of an app only its owner opens answer the owner alone, as an app without tools.
  *   2026-12-25 — The listing's code for the 3.x `payment.price` mirror is gone; the answer is unchanged.
  *   2026-12-25 — The listing's 404 says the same for an app closed to the caller and a missing one (row 7).
@@ -111,6 +113,7 @@ import { appToolBindingRefusal } from '../services/capabilities/invoke.js';
 import { resolveIdentity, callerPrincipal, localAccountName } from '../utils/gaii.js';
 import { appToolsKey, isToolPriced, toolMoneyPrices, applyLockedInput, type AppTool } from '../models/app-tool-schemas.js';
 import { loadPublicToolManifest } from '../services/app-tools/manifest-read.js';
+import { appToolClosedByHide } from '../services/app-tools/hidden-app.js';
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { paymentChallenge } from '../commerce/x402.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
@@ -269,9 +272,15 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     const toolName = decodeURIComponent(req.params.tool as string);
     // The read aimeat_app_tool_invoke asks (services/app-tools/manifest-read.ts): a manifest that does
     // not parse is INVALID_TOOL_MANIFEST on both, as the checkout resolver answers it.
+    const signedIn = req.auth && !isAnonymousPrincipal(req.auth) ? req.auth : null;
     const manifest = await loadPublicToolManifest(storage, config, ownerName, filename,
-      req.auth && !isAnonymousPrincipal(req.auth) ? resolveIdentity(req.auth, config.nodeId) : null);
-    if (manifest.state === 'absent') {
+      signedIn && resolveIdentity(signedIn, config.nodeId));
+    // An app the operator hid answers as an absent one to a caller who holds nothing for the tool
+    // (services/app-tools/hidden-app.ts), as the listing above answers for it.
+    if (manifest.state === 'absent' || await appToolClosedByHide({ storage, config }, {
+      ownerName, filename, toolName,
+      caller: signedIn && { identity: resolveIdentity(signedIn, config.nodeId), meteredAs: callerPrincipal(signedIn, config.nodeId), auth: signedIn },
+    })) {
       res.status(404).json(error(config.nodeId, 'APP_TOOLS_NOT_FOUND', `App "${ownerName}/${filename}" declares no public tool manifest`));
       return;
     }

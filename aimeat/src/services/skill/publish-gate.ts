@@ -22,6 +22,9 @@
  *   const summary = await publishSkill(..., { visibility: ask ? undefined : visibility });
  *   const asked = ask ? await fileSkillAsk(ctx, gate, ask, summary) : {};
  * @version-history
+ *   2026-12-26 — The request to make a skill public names the older versions that come back with it
+ *     (version-levels.ts; security review portion 62, F-d4572fb810), and userSkillState answers when the
+ *     skill was published.
  *   2026-12-26 — A new skill bound to an app only its owner opens is kept to the owner.
  *   2026-12-17 — boundSkillLevel: a new skill bound to an app the owner opened only to signed-in
  *     people takes 'members', and to one organism that organism (or 'owner' when the publisher is
@@ -45,7 +48,8 @@ import { resolveSkillRef, formatSkillRef, SkillAccessError } from '../skills.js'
 import { SkillValidationError, parseSkillMd } from './md.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
-import { BINDING_RE, bindingOwner } from './refs.js';
+import { BINDING_RE, bindingOwner, scopeOwnerGhii } from './refs.js';
+import { versionsComingBack } from './version-levels.js';
 import { publisherMayName, type SkillAudienceAccessor, type SkillVisibility } from './audience.js';
 import { appAccessOf, resolveAppTarget } from '../app/access.js';
 import { resolveBindingRef } from '../app/app-ref.js';
@@ -176,13 +180,13 @@ export async function closedSkillLevel<V>(
 }
 
 /**
- * A user skill's level and version now, read as its owner through the registry's one resolve
+ * A user skill's level, version and publish time now, read as its owner through the registry's one resolve
  * (resolveSkillRef, manifest only), or null when there is no such skill.
  */
-export async function userSkillState(ctx: Ctx, owner: string, name: string): Promise<{ visibility: string; version: string } | null> {
+export async function userSkillState(ctx: Ctx, owner: string, name: string): Promise<{ visibility: string; version: string; updatedAt: string } | null> {
   try {
     const skill = await resolveSkillRef(ctx.storage, ctx.config, formatSkillRef({ scope: 'user', owner, name }), { ownerName: owner }, { manifestOnly: true });
-    return { visibility: skill.visibility, version: skill.version };
+    return { visibility: skill.visibility, version: skill.version, updatedAt: skill.updatedAt };
   } catch (err) {
     // No such skill (or a name that is not one): the door answers its own 404.
     if (err instanceof SkillAccessError || err instanceof SkillValidationError) return null;
@@ -199,11 +203,14 @@ export async function fileSkillAsk(
   skill: { owner: string | null; name: string; version: string; visibility: string },
 ): Promise<DoorAsk> {
   if (ask.kind !== 'ask' || !skill.owner || skill.visibility === 'public') return {};
+  // The owner reads the title: older versions that were public before become public with the skill.
+  const back = await versionsComingBack(ctx.storage, scopeOwnerGhii(ctx.config, 'user', skill.owner), skill.name, 'public');
+  const older = back.length > 0 ? ` (with its earlier version${back.length > 1 ? 's' : ''} ${back.join(', ')}, public before)` : '';
   return fileAskForDoor(ctx, gate, ask.requester, {
     kind: 'skill',
     // The skill's version: a republish since makes the approval outdated (apply-skill.ts).
     target: { owner: skill.owner, name: skill.name, version: skill.version },
-    title: `the skill ${skill.name}`, name: skill.name,
+    title: `the skill ${skill.name}${older}`, name: skill.name,
     change: { field: 'visibility', from: skill.visibility, to: 'public' },
   }, skill.visibility);
 }

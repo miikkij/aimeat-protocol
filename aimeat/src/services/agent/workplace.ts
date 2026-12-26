@@ -24,6 +24,8 @@
  * @structure setWorkplace · clearWorkplace · shareFinishedWork
  * @usage await setWorkplace({ config, storage }, caller, 'morning-news', { organismId, workspaceId });
  * @version-history
+ *   2026-12-26 — shareFinishedWork asks the membership through readActiveWorkplace (ties.ts), which the
+ *     team's approval gate and the directives ask too; no behaviour change (security review portion 62).
  *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts; no behaviour change.
  *   2026-12-16 — shareFinishedWork shares nothing into a place whose agents' work a lead stopped
  *     (placeStopOf); the result stays private (security review portion 19, F-fa772c5099).
@@ -35,12 +37,12 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
-import { buildGAII, ownerGhiiOf, localAccountName, isValidAgentName } from '../../utils/gaii.js';
+import { buildGAII, ownerGhiiOf, isValidAgentName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { listWorkspaces } from '../structure/workspace-list.js';
 import { placeStopOf } from './stop-rules.js';
 import {
-  readWorkplace, workplaceKey, WORKPLACE_SPEC, WORKPLACE_TAG, type WorkplaceRecord,
+  readActiveWorkplace, readWorkplace, workplaceKey, WORKPLACE_SPEC, WORKPLACE_TAG, type WorkplaceRecord,
 } from './ties.js';
 
 interface Deps { config: AimeatConfig; storage: Storage }
@@ -179,13 +181,10 @@ export async function shareFinishedWork(
   const { storage, config } = deps;
   try {
     const ownerGhii = ownerGhiiOf(task.agentGaii);
-    const ownerName = localAccountName(ownerGhii);
     const agentName = task.agentGaii.split('#')[0];
-    const place = await readWorkplace(storage, ownerGhii, agentName);
-    if (!place) return 0;
     // The owner may have left the organism since they chose it; then nothing more is shared there.
-    const membership = await storage.getMembership(place.organismId, ownerName);
-    if (!membership || membership.status !== 'active') return 0;
+    const place = await readActiveWorkplace(storage, ownerGhii, agentName);
+    if (!place) return 0;
     // A lead stopped the agents' work in this place: nothing an agent made lands there, so the result
     // stays the owner's, private, as every other agent write into a stopped place is refused
     // (stop-rules.ts point 10). It is not shared later: the owner chose where work goes from now on.

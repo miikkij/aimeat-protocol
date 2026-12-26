@@ -15,13 +15,18 @@
  *   dropNotifyForDelivery(deps, agent, ownerGhii)
  * @usage await dropNotifyForDelivery({ storage, config }, agent, ownerGhii);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The change is made to the definition that is live when it is published, read again
+ *     when another one went live meanwhile, and the owner's unpublished draft stays (security review
+ *     portion 62, F-b530e6f83d).
  *   v1.1.0 — 2026-12-23 — agentNotifiesItself: a schedule an app makes does not change the definition, and
  *     its answer says when that leaves notify in it (schedule/write.ts; security review portion 40, F-6626561621).
  *   v1.0.0 — 2026-11-02 — Initial.
  */
 import type { Storage, AgentRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import { readCrewState, publishCrewDef } from './crews/def-store.js';
+import { crewKeysFor, readCrewState, publishCrewDef } from './crews/def-store.js';
+import { unwrapEnvelope } from './crews/def-envelope.js';
+import { CAS_ATTEMPTS } from './record-cas.js';
 import { logger } from '../utils/logger.js';
 
 /** dropNotifyForDelivery for the agent a schedule targets, by its GAII; nothing when it is gone. */
@@ -49,13 +54,17 @@ export async function agentNotifiesItself(storage: Storage, agentGaii: string | 
 /** Take notify out of the agent's live definition. Answers whether it changed anything; never throws. */
 export async function dropNotifyForDelivery(deps: { storage: Storage; config: AimeatConfig }, agent: AgentRecord, ownerGhii: string): Promise<boolean> {
   try {
-    const state = await readCrewState(deps.storage, agent);
-    const doc = state.published?.doc;
-    const members = Array.isArray(doc?.agents) ? doc.agents as Array<Record<string, unknown>> : [];
     const hasNotify = (m: Record<string, unknown>) => Array.isArray(m?.tools) && (m.tools as unknown[]).includes('notify');
-    if (!doc || !members.some(hasNotify)) return false;
-    const next = { ...doc, agents: members.map((m) => (hasNotify(m) ? { ...m, tools: (m.tools as unknown[]).filter((t) => t !== 'notify') } : m)) };
-    const out = await publishCrewDef(deps, { principal: ownerGhii, scopes: ['*'], roles: ['owner'], pipeline: 'schedule-deliver' }, agent, next);
+    let out: Awaited<ReturnType<typeof publishCrewDef>> | null = null;
+    for (let attempt = 0; attempt < CAS_ATTEMPTS && (!out || (!out.ok && out.code === 'VERSION_CONFLICT')); attempt++) {
+      const live = await deps.storage.getMemory(agent.gaii, crewKeysFor(agent.name).base);
+      const doc = live ? unwrapEnvelope(live.value, agent.name)?.doc : null;
+      const members = Array.isArray(doc?.agents) ? doc.agents as Array<Record<string, unknown>> : [];
+      if (!live || !doc || !members.some(hasNotify)) return false;
+      const next = { ...doc, agents: members.map((m) => (hasNotify(m) ? { ...m, tools: (m.tools as unknown[]).filter((t) => t !== 'notify') } : m)) };
+      out = await publishCrewDef(deps, { principal: ownerGhii, scopes: ['*'], roles: ['owner'], pipeline: 'schedule-deliver' }, agent, next, undefined, false, live.version);
+    }
+    if (!out) return false;
     if (!out.ok) {
       logger.warn(`[delivery] notify could not be taken out of ${agent.name}'s definition: ${out.code}: ${out.message}`);
       return false;

@@ -10,6 +10,9 @@
  *   unlinkSkillFromAgent · resolveAgentSkills
  * @usage import { getAgentSkillLinks, linkSkillToAgent } from './agent-links.js';
  * @version-history
+ *   2026-12-26 — resolveAgentSkills takes the caller's accessor always, and linkSkillToAgent without one
+ *     decides as `linkedBy`: both fell back to the owner's name alone, so an agent the organism does not
+ *     admit got a workspace skill's files (security review portion 62, CA1).
  *   2026-12-26 — A link to another account's skill whose account name a later account holds now is
  *     reported unresolved (OWNER_CHANGED) and its text is not read; linking it again accepts the new
  *     holder (security review portion 70, F-2cf1c28a29).
@@ -33,14 +36,15 @@ export { getAgentSkillLinks, type AgentSkillLink } from './agent-link-records.js
 
 /**
  * Link a skill to an agent: validates the ref resolves for this owner, then appends to the
- * owner-GHII-owned `agents.{name}.skills` record (idempotent per ref).
+ * owner-GHII-owned `agents.{name}.skills` record (idempotent per ref). `accessor` is the caller's own,
+ * the one the registry reads take; without it the ref is resolved for `linkedBy`.
  */
 export async function linkSkillToAgent(
   storage: Storage, config: AimeatConfig,
   ownerName: string, agentName: string, refStr: string, linkedBy: string,
   accessor?: SkillAccessor,
 ): Promise<AgentSkillLink[]> {
-  const resolved = await resolveSkillRef(storage, config, refStr, accessor ?? { ownerName }, { manifestOnly: true });
+  const resolved = await resolveSkillRef(storage, config, refStr, accessor ?? { ownerName, sub: linkedBy, gaii: linkedBy }, { manifestOnly: true });
   // A link held from before the account its ref names was replaced is made again, on the account
   // that holds the name now: linking it is the owner accepting the new holder (linkHolderChanged).
   const held = (await getAgentSkillLinks(storage, config, ownerName, agentName)).find(l => l.ref === resolved.ref);
@@ -87,11 +91,12 @@ export async function unlinkSkillFromAgent(
 
 /**
  * Resolve everything linked to an agent — the read crewaimeat's run_crew consumes. Unresolvable
- * links (deleted skill, revoked visibility) are reported, never silently dropped.
+ * links (deleted skill, revoked visibility, a skill this caller may not read) are reported, never
+ * silently dropped. `accessor` is the caller's own: an agent's rights can be narrower than its owner's.
  */
 export async function resolveAgentSkills(
   storage: Storage, config: AimeatConfig, ownerName: string, agentName: string,
-  opts: { manifestOnly?: boolean; accessor?: SkillAccessor } = {},
+  opts: { manifestOnly?: boolean; accessor: SkillAccessor },
 ): Promise<{ skills: ResolvedSkill[]; unresolved: Array<{ ref: string; error: string }> }> {
   const links = await getAgentSkillLinks(storage, config, ownerName, agentName);
   const skills: ResolvedSkill[] = [];
@@ -102,7 +107,7 @@ export async function resolveAgentSkills(
       continue;
     }
     try {
-      skills.push(await resolveSkillRef(storage, config, link.ref, opts.accessor ?? { ownerName }, opts));
+      skills.push(await resolveSkillRef(storage, config, link.ref, opts.accessor, opts));
     } catch (err) {
       unresolved.push({ ref: link.ref, error: (err as Error).message });
     }

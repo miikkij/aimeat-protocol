@@ -22,6 +22,9 @@
  * @structure aguiRouter(config, storage)
  * @usage app.use(aguiRouter(config, storage));
  * @version-history
+ *   v1.4.0 — 2026-12-26 — A run and a watch take one of the account's task stream places
+ *     (services/live/task-streams.ts); past them the answer is 503 TOO_MANY_STREAMS and a run creates no
+ *     task. A client that left before the stream opened ends it (security review portion 62, F-9be137c296).
  *   v1.3.0 — 2026-12-17 — The watch (GET) asks readV2Task, the read rule REST and A2A ask: an agent holding
  *     task:read alone is refused another principal's task 403 ACCESS_DENIED; the worker on the task, the
  *     task's creator, the account holder and an agent with task:read and agent:write watch it as before
@@ -46,6 +49,8 @@ import { credentialHoldsFor, bearerOf } from '../auth/stream-credential.js';
 import type { Principal } from '../services/agent/v2-messaging-ops.js';
 import { logger } from '../utils/logger.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
+import { TASK_STREAMS_FULL, takeTaskStream } from '../services/live/task-streams.js';
+import { streamClientLeft } from '../services/live/stream-places.js';
 
 /** The message parts of an AG-UI run input, as parts this node stores. */
 function partsFromMessages(messages: unknown): Array<Record<string, unknown>> {
@@ -85,6 +90,16 @@ export function aguiRouter(config: AimeatConfig, storage: Storage): Router {
     res.flushHeaders?.();
   }
 
+  /** Run `stream` in one of the account's task stream places, or answer 503 when they are all taken. */
+  async function inAPlace(res: Response, owner: string, stream: () => Promise<void>): Promise<void> {
+    const release = takeTaskStream(owner);
+    if (!release) {
+      res.status(503).json(error(config.nodeId, 'TOO_MANY_STREAMS', TASK_STREAMS_FULL));
+      return;
+    }
+    try { await stream(); } finally { release(); }
+  }
+
   /** Pump a run to the client until it ends or the client leaves. */
   async function pump(
     res: Response, req: Request, auth: Principal, taskId: string, threadId: string, runId: string,
@@ -93,6 +108,8 @@ export function aguiRouter(config: AimeatConfig, storage: Storage): Router {
     // The response's close, not the request's: on Express 5 the request emits `close` once its body
     // is read, before this point, so a listener on it never hears the client leave.
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+    // One that left before this point said so already, and is not heard again.
+    if (streamClientLeft(res)) controller.abort();
     // Asked every poll: a run ends when the credential it was opened with ends (F-2f84610792's AG-UI twin).
     const credentialHolds = await credentialHoldsFor(storage, bearerOf(req.headers.authorization));
     try {
@@ -138,19 +155,22 @@ export function aguiRouter(config: AimeatConfig, storage: Storage): Router {
     const threadId = body.threadId && body.threadId.trim() !== '' ? body.threadId : randomUUID();
     const runId = body.runId && body.runId.trim() !== '' ? body.runId : randomUUID();
 
-    const created = await createTask(storage, config, auth, {
-      assignedTo: agent.gaii,
-      contextId: threadId,
-      input: parts,
-      metadata: { source: 'ag-ui', threadId, runId },
-    });
-    if (!created.ok) {
-      res.status(created.status).json(error(config.nodeId, created.code, created.message, undefined, created.details));
-      return;
-    }
+    // The place first, so a refused stream has created no work.
+    await inAPlace(res, auth.owner, async () => {
+      const created = await createTask(storage, config, auth, {
+        assignedTo: agent.gaii,
+        contextId: threadId,
+        input: parts,
+        metadata: { source: 'ag-ui', threadId, runId },
+      });
+      if (!created.ok) {
+        res.status(created.status).json(error(config.nodeId, created.code, created.message, undefined, created.details));
+        return;
+      }
 
-    openStream(res);
-    await pump(res, req, auth, created.value.taskId, threadId, runId);
+      openStream(res);
+      await pump(res, req, auth, created.value.taskId, threadId, runId);
+    });
   });
 
   // ── GET — watch work that already exists ──
@@ -180,8 +200,10 @@ export function aguiRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    openStream(res);
-    await pump(res, req, auth, taskId, read.value.contextId, randomUUID());
+    await inAPlace(res, auth.owner, async () => {
+      openStream(res);
+      await pump(res, req, auth, taskId, read.value.contextId, randomUUID());
+    });
   });
 
   return router;

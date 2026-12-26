@@ -9,6 +9,8 @@
  *   nextPersonOf(storage, candidates, erased, nodeId) · leaveOrganismsOf(storage, name, ghii)
  * @usage await leaveOrganismsOf(storage, name, ghii);   // erasure.ts, step memberships
  * @version-history
+ *   2026-12-26 — leaveOrganismsOf withdraws the sends and payments of the person's agents that wait for a
+ *     lead, as a leave and a removal do (team/departed-approvals.ts; security review portion 62).
  *   2026-12-24 — leaveOrganismsOf: the whole of the step memberships, moved from erasure.ts (the 800-line
  *     limit; the move changed nothing).
  *   2026-12-15 — nextPersonOf cuts a candidate to its account name with localAccountOf (utils/gaii.ts),
@@ -21,6 +23,7 @@ import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { withdrawDepartedApprovals } from '../team/departed-approvals.js';
 
 /** What taking the erased account off one organism came to. */
 export type OrganismOutcome = 'none' | 'removed' | 'handed-on' | 'orphaned';
@@ -129,6 +132,7 @@ export async function leaveOrganismsOf(storage: Storage, name: string, ghii: str
   for (const id of organismIds) {
     const organism = await storage.getOrganism(id);
     if (!organism) continue;
+    await withdrawDepartedApprovals(storage, id, name);
     counts[await removeAccountFromOrganism(storage, organism, name, ghii)]++;
   }
   const touched = counts.removed + counts['handed-on'] + counts.orphaned;

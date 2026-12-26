@@ -19,6 +19,10 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-26 -- GET and POST /v1/agents/:name/skills decide with the caller's own accessor (accessorOf),
+ *     as the registry reads and the MCP tools do: they decided as the owner, so an agent that the organism
+ *     does not admit read a linked workspace skill. POST answers 404 for an agent that does not exist, as
+ *     aimeat_skill_link does (security review portion 62, CA1).
  *   2026-12-17 -- POST /v1/skills: a new skill bound to an app opened only to signed-in people or to
  *     one organism takes that audience's level (boundSkillLevel), and visibility_default says so
  *     (decision d of security review portion 23).
@@ -569,7 +573,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       }
       const manifestOnly = req.query.manifest_only === 'true';
       const { skills, unresolved } = await resolveAgentSkills(storage, config, owner, agentName,
-        { manifestOnly, accessor: { ownerName: owner, reader: readerFor({ storage, config }, req.auth) } });
+        { manifestOnly, accessor: await accessorOf(req) });
       res.json(success(config.nodeId, { agent: agentName, skills, unresolved }));
     } catch (err) {
       sendSkillError(res, err);
@@ -591,7 +595,11 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'ref is required (e.g. node:my-skill or user:alice/my-skill)'));
         return;
       }
-      const links = await linkSkillToAgent(storage, config, owner, agentName, ref, req.auth!.sub as string);
+      if (!(await storage.getAgent(`${agentName}#${owner}@${config.nodeId}`))) {
+        res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `No agent "${agentName}" under owner ${owner}`));
+        return;
+      }
+      const links = await linkSkillToAgent(storage, config, owner, agentName, ref, req.auth!.sub as string, await accessorOf(req));
       emitChange('skills', `${owner}@${config.nodeId}`);
       res.json(success(config.nodeId, { agent: agentName, links }));
     } catch (err) {

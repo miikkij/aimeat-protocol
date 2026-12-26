@@ -45,6 +45,7 @@
  * @structure a2aRouter(config, storage)
  * @usage app.use(a2aRouter(config, storage));
  * @version-history
+ *   2026-12-26 — A task stream is told when its client leaves (`gone`) and ends then (security review portion 62).
  *   2026-12-16 — The account road hands the handler the question whether this request's credential
  *     still holds, which a task stream asks on every round (F-2f84610792, security review portion 21).
  *   2026-12-16 — The A2A caller carries the token's iat and iatMs, which a delivery target registered
@@ -89,6 +90,7 @@ import { ForeignA2AHandler } from '../services/a2a/foreign-handler.js';
 import { identifyForeignCaller, FOREIGN_HEADERS } from '../services/a2a/foreign.js';
 import { offeringsForAgent } from '../services/a2a/offering.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
+import { streamClientLeft } from '../services/live/stream-places.js';
 import { logger } from '../utils/logger.js';
 
 
@@ -241,9 +243,13 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
         // The credential this request came with, asked again by a task stream on every round
         // (auth/stream-credential.ts, the question the live event stream asks; F-2f84610792).
         const credentialHolds = await credentialHoldsFor(storage, bearerOf(req.headers.authorization));
+        // The SDK goes on with a stream after its client left; this ends it.
+        const gone = new AbortController();
+        res.on('close', () => gone.abort());
+        if (streamClientLeft(res)) gone.abort();   // it left while the caller was read
         const offerings = await offeringsForAgent(storage, agent);
         const card = a2aCardFor(config, agent, url, { offerings, iconUrl: await iconUrlFor(agent) });
-        return serveRpc(new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds), req.auth!.sub)(req, res, next);
+        return serveRpc(new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds, gone.signal), req.auth!.sub)(req, res, next);
       });
     }
 

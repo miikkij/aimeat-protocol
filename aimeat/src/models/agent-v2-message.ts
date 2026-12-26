@@ -14,10 +14,15 @@
  *   enough to argue with: a turn is a turn, and a payload that does not fit belongs in storage with
  *   a file part pointing at it.
  *
- * @structure MESSAGE_SPEC · MESSAGE_ROLES · limits · MessageDefect · validateMessageInput ·
+ * @structure MESSAGE_SPEC · MESSAGE_ROLES · limits · EXCHANGE_LIMITS · MessageDefect · exchangeDefects · validateMessageInput ·
  *   validatePushConfigInput · publicPushConfig
  * @usage const { ok, defects, parts } = validateMessageInput(req.body);
  * @version-history
+ *   2026-12-26 — EXCHANGE_LIMITS and exchangeDefects: a turn and a task take the same context id (512
+ *     characters, was 128 on a turn and unbounded on a task), and a task's metadata has a limit (64 000
+ *     bytes). The turn that opens a task (`opensTask`) takes the task's metadata; any other turn keeps its
+ *     16 000. A task that took more than its first turn lost that turn over A2A (security review portion
+ *     62, CA3).
  *   2026-12-16 — publicPushConfig answers `registered_by`: who registered the target, null on one
  *     stored before the node recorded it (security review portion 19).
  *   v1.1.0 — 2026-12-13 — Every string a caller sends has a length limit: a push target's url, id, token,
@@ -44,7 +49,7 @@ export const MESSAGE_LIMITS = {
   maxTextChars: 64_000,
   /** Serialized bytes of one data part. */
   maxDataBytes: 64_000,
-  /** Characters in a contextId or taskId a caller chooses. */
+  /** Characters in the taskId a turn names. */
   maxIdChars: 128,
   /** Characters in a file part's address and a push target's address. */
   maxUrlChars: INPUT_LIMITS.url,
@@ -54,8 +59,20 @@ export const MESSAGE_LIMITS = {
   maxMimeTypeChars: INPUT_LIMITS.name,
   /** Characters in the principal a turn is addressed to. */
   maxToChars: INPUT_LIMITS.key,
-  /** Serialized bytes of the metadata of one part, or of the turn. */
+  /** Serialized bytes of the metadata of one part, or of a turn. */
   maxMetadataBytes: 16_000,
+} as const;
+
+/**
+ * What a task and the turns on it share: every turn of a task repeats its context id, and the message that
+ * opens a task over A2A is stored as the task and as its first turn, with the same metadata. One limit, so
+ * that what makes a task can also be said on it. The context id is an indexed column.
+ */
+export const EXCHANGE_LIMITS = {
+  /** Characters in a contextId. */
+  maxContextIdChars: 512,
+  /** Serialized bytes of the metadata of a task, and of the turn that opens it. */
+  maxMetadataBytes: 64_000,
 } as const;
 
 /** What a push target may hold. The credentials are a bearer secret: a JWT with its claims is a few kB. */
@@ -188,12 +205,26 @@ export interface ValidatedMessageInput {
   metadata: Record<string, unknown> | null;
 }
 
+/** The context id and the metadata of a task or a turn, against the limits they share (EXCHANGE_LIMITS). */
+export function exchangeDefects(
+  contextId: unknown, metadata: unknown, defects: MessageDefect[], maxMetadataBytes: number = EXCHANGE_LIMITS.maxMetadataBytes,
+): void {
+  if (typeof contextId === 'string' && contextId.length > EXCHANGE_LIMITS.maxContextIdChars) {
+    defects.push({ field: 'contextId', reason: `At most ${EXCHANGE_LIMITS.maxContextIdChars} characters.` });
+  }
+  if (metadata !== undefined && metadata !== null && (typeof metadata !== 'object' || Array.isArray(metadata))) {
+    defects.push({ field: 'metadata', reason: 'Must be a JSON object when given.' });
+  } else if (metadata && JSON.stringify(metadata).length > maxMetadataBytes) {
+    defects.push({ field: 'metadata', reason: `At most ${maxMetadataBytes} bytes serialized.` });
+  }
+}
+
 /**
  * The body of a send. `to` is validated as a shape here and resolved to a real principal by the
  * route — a well-formed identity that belongs to somebody else is a 403, not a 400, and this file
  * has no way to tell the difference.
  */
-export function validateMessageInput(value: unknown): { ok: boolean; defects: MessageDefect[]; message?: ValidatedMessageInput } {
+export function validateMessageInput(value: unknown, opts: { opensTask?: boolean } = {}): { ok: boolean; defects: MessageDefect[]; message?: ValidatedMessageInput } {
   const defects: MessageDefect[] = [];
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { ok: false, defects: [{ field: '', reason: 'The body must be a JSON object.' }] };
@@ -213,19 +244,12 @@ export function validateMessageInput(value: unknown): { ok: boolean; defects: Me
 
   for (const field of ['contextId', 'taskId'] as const) {
     const v = b[field];
-    if (v === undefined || v === null) continue;
-    if (!str(v)) { defects.push({ field, reason: 'Must be a non-empty string when given.' }); continue; }
-    if ((v as string).length > MESSAGE_LIMITS.maxIdChars) {
-      defects.push({ field, reason: `At most ${MESSAGE_LIMITS.maxIdChars} characters.` });
-    }
+    if (v !== undefined && v !== null && !str(v)) defects.push({ field, reason: 'Must be a non-empty string when given.' });
   }
-
-  if (b.metadata !== undefined && b.metadata !== null
-    && (typeof b.metadata !== 'object' || Array.isArray(b.metadata))) {
-    defects.push({ field: 'metadata', reason: 'Must be a JSON object when given.' });
-  } else if (b.metadata && JSON.stringify(b.metadata).length > MESSAGE_LIMITS.maxMetadataBytes) {
-    defects.push({ field: 'metadata', reason: `At most ${MESSAGE_LIMITS.maxMetadataBytes} bytes serialized.` });
+  if (typeof b.taskId === 'string' && b.taskId.length > MESSAGE_LIMITS.maxIdChars) {
+    defects.push({ field: 'taskId', reason: `At most ${MESSAGE_LIMITS.maxIdChars} characters.` });
   }
+  exchangeDefects(b.contextId, b.metadata, defects, opts.opensTask ? EXCHANGE_LIMITS.maxMetadataBytes : MESSAGE_LIMITS.maxMetadataBytes);
 
   if (defects.length > 0) return { ok: false, defects };
   return {
