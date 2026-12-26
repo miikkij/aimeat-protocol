@@ -20,6 +20,7 @@
  *     - Ending the share, and removing the computer, leave nothing on O.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-home-folders
  * @version-history
+ *   v1.2.0 — 2026-12-26 — 1b: the files the shared folders hold together, and the limit of one account.
  *   v1.1.0 — 2026-12-24 — 7b: a changed table of the folder is fetched again.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
@@ -117,6 +118,14 @@ try {
     assert(!(await find(bob, 'ferry')), 'still nothing is shared');
     const shared = await change(H.operator.token, terms);
     assert(shared.status === 200, `share: ${show(shared)}`);
+  });
+
+  await test('1b. The person and their agent see how many files the shared folders hold, and the limit of one account', async () => {
+    const mine = await H.json('/v1/home-folders', { headers: auth(H.operator.token) });
+    assert(mine.body?.data?.file_limit === 1_000_000 && mine.body.data.shared_files === 3, `the limit and the use: ${show(mine)}`);
+    const agent = await openSession(H.baseUrl, (await makeAgent(H.baseUrl, H.operator, ['*'], 'counter')).token, 'counter');
+    const said = await callTool(agent, 'aimeat_reuse', { action: 'folders' });
+    assert(!said.isError && said.text.includes('"file_limit"') && said.text.includes('1000000'), `the tool says the same: ${said.text.slice(0, 400)}`);
   });
 
   let url = '';

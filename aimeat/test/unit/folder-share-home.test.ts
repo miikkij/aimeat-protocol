@@ -5,9 +5,11 @@
  * @description The person's own computer when the AIMEAT it joined does not hear it: the person is told
  *   that new terms or the end of a share did not arrive, with the files that are kept there, and the
  *   notice is sent again until it is heard. One file with a time the list cannot say is left out and
- *   stops nothing else, and a piece of a file is as long as it was asked.
+ *   stops nothing else, and a piece of a file is as long as it was asked. A folder that would take the
+ *   account over a million files is not shared, and the answer says the limit and what is used.
  * @usage cd aimeat && pnpm exec vitest run test/unit/folder-share-home.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The limit of one account.
  *   v1.0.0 — 2026-12-26 — Initial (security review, portion 80).
  *   v1.0.1 — 2026-12-26 — The notice that is sent again is waited for until it has gone out: it is signed
  *     first, off the main thread, and on a busy machine that takes longer than fifty rounds of the event loop.
@@ -23,6 +25,16 @@ vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>();
   return { ...fs, lstat: async (p: string) => { const s = await fs.lstat(p); if (p.endsWith('before 1970.txt')) s.mtimeMs = -14_256_000_000.5; return s; } };
 });
+// How many files a folder holds, by the last part of its path; without a number the disk says it.
+const holds = vi.hoisted(() => new Map<string, number>());
+vi.mock('../../src/services/folder-share/scan.js', async (original) => {
+  const scan = await original<typeof import('../../src/services/folder-share/scan.js')>();
+  return { ...scan, walkFolder: async (...a: Parameters<typeof scan.walkFolder>) => {
+    const list = await scan.walkFolder(...a);
+    const n = holds.get(a[0].split(/[\\/]/).pop()!);
+    return n === undefined ? list : { ...list, files: Array(n).fill(list.files[0]) as typeof list.files };
+  } };
+});
 vi.mock('../../src/utils/peer-fetch.js', () => ({
   peerFetch: async () => { net.calls++; return net.reached ? { ok: true, status: 200, data: {} } : { ok: false, status: 0, error: 'timeout' }; },
 }));
@@ -31,7 +43,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { fileIdOf, FileEntrySchema, FOLDERS_PATH, type FileEntry } from '../../src/services/folder-share/contract.js';
-import { cardsFor, changeFolder, endFolder, stopFolderWatch } from '../../src/services/folder-share/home.js';
+import { cardsFor, changeFolder, endFolder, folderShares, stopFolderWatch } from '../../src/services/folder-share/home.js';
 import { walkFolder } from '../../src/services/folder-share/scan.js';
 import { answerFolderAsk } from '../../src/services/folder-share/wire.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
@@ -49,6 +61,7 @@ let deps: { config: AimeatConfig; storage: SqliteStorage };
 let alice: ReturnType<typeof callerFromAuth>;
 
 beforeEach(async () => {
+  holds.clear();
   net.reached = false;
   net.calls = 0;
   setThisNodeId(HOME);
@@ -113,6 +126,45 @@ describe('when the joined AIMEAT does not hear', () => {
     vi.advanceTimersByTime(60 * 60_000);
     await quiet();
     expect(net.calls).toBe(first + 2);
+  });
+});
+
+describe('the files of all shared folders of one account', () => {
+  const other = (n: number) => `other000000${n}`;
+  /** Ten more picked folders of a hundred thousand files, nine of them shared. */
+  async function many(): Promise<void> {
+    net.reached = true;
+    for (let n = 0; n < 10; n++) {
+      const dir = path.join(root, `Big ${n}`);
+      mkdirSync(dir);
+      writeFileSync(path.join(dir, 'a.txt'), 'a');
+      writeFileSync(path.join(deps.config.sharedFoldersDir!, `${other(n)}.json`), JSON.stringify({ id: other(n), path: dir, chosen_at: at }));
+      holds.set(`Big ${n}`, 100_000);
+    }
+    for (let n = 0; n < 9; n++) expect(await changeFolder(deps, alice, other(n), TERMS)).toMatchObject({ ok: true });
+  }
+
+  it('a folder that fits is shared, one that would go over a million is not, and the answer says the limit', async () => {
+    await many();
+    expect(await folderShares(deps, alice)).toMatchObject({ ok: true, data: { shared_files: 900_000, file_limit: 1_000_000 } });
+    expect(await changeFolder(deps, alice, other(9), TERMS)).toMatchObject({ ok: true, data: { folder: { state: 'shared' } } });
+    expect(await changeFolder(deps, alice, FID, TERMS)).toMatchObject({ ok: false, status: 409, code: 'TOO_MANY_SHARED_FILES', message: expect.stringMatching(/at most 1000000 files.*1000001/) });
+    // Room comes when another share ends; the words of a folder that is shared change as before.
+    expect(await changeFolder(deps, alice, other(3), { ...TERMS, title: 'Harbour 3' })).toMatchObject({ ok: true, data: { folder: { title: 'Harbour 3' } } });
+    await endFolder(deps, alice, other(9));
+    expect(await changeFolder(deps, alice, FID, TERMS)).toMatchObject({ ok: true, data: { folder: { state: 'shared' } } });
+  });
+
+  it('an account over the limit keeps its folders and changes their terms', async () => {
+    await many();
+    holds.set('Harbour', 1);
+    await changeFolder(deps, alice, other(9), { ...TERMS, share: undefined, title: 'Prepared' });
+    const sys = (await st.getMemory(`system@${HOME}`, `home.folder.${other(0)}`))!;
+    await st.setMemory({ ...sys, key: `home.folder.${other(9)}` });
+    await st.setMemory({ ...sys, key: `home.folder.${FID}` });
+    expect(await folderShares(deps, alice)).toMatchObject({ ok: true, data: { shared_files: 1_000_001 } });
+    expect(await changeFolder(deps, alice, FID, { ...TERMS, title: 'Harbour 2' })).toMatchObject({ ok: true, data: { folder: { state: 'shared', title: 'Harbour 2' } } });
+    expect(await cardsFor(deps)).toHaveLength(11);
   });
 });
 

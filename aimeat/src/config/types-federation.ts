@@ -8,6 +8,7 @@
  * @structure FederationRole · FederationPeeringConfig
  * @usage export interface AimeatConfig extends FederationPeeringConfig { … }
  * @version-history
+ *   2026-12-26 — homeComputersMaxPerAccount is 50 by default.
  *   2026-12-24 — homeComputersFolders, homeComputersTransferDailyMb and sharedFoldersDir: folders shared from a home computer.
  *   2026-12-24 — homeComputersAccountAccess.
  *   2026-12-24 — homeComputersEnabled and homeComputersMaxPerAccount.
@@ -59,8 +60,8 @@ export interface FederationPeeringConfig {
    *  Default on. Off: no new joining, and the connections that are open close; the records stay, so
    *  the same computers connect again when it is turned on. */
   homeComputersEnabled: boolean;
-  /** Home computers one account may have joined at a time. 0, the default, is no limit. The ones that
-   *  are joined stay when it is lowered; it decides only the next one. */
+  /** Home computers one account may have joined at a time, 50 by default; 0 is no limit. The ones
+   *  that are joined stay, also above it; it decides only the next one. */
   homeComputersMaxPerAccount: number;
   /** May a person let their home account act in their account here, from a home computer they joined
    *  (services/home-link/account-access.ts)? Default on. Off: no new permission, and the calls stop;

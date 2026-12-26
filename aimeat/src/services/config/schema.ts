@@ -15,6 +15,7 @@
  *   2026-12-26 — quota.structure_lock_max_kb, quota.structure_locks_max_per_organism and
  *     quota.structure_locks_quota_mb, all mutable: the room of schema locks (security review portion 72).
  *   2026-12-26 — node.mode and registration.protect_names; registration.mode takes `provisioned` (consumer accounts phase 4).
+ *   2026-12-26 — home_computers.max_per_account is 50 by default (Jouni, 2026-12-26).
  *   2026-12-26 — quota.memory_archived_mb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB), mutable, default 0 = no limit:
  *     archived memory is outside the memory quota and gets a limit of its own (Jouni, 2026-12-26).
  *   2026-12-25 — cortex.max_installed and extensions.max_installed take -1, the default: the limit grows
@@ -461,7 +462,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // ── Personal Nodes (mutable) ──
   { key: 'homeComputersEnabled', dotPath: 'home_computers.enabled', envVar: 'AIMEAT_HOME_COMPUTERS_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'People with an account here may join their own computer\'s AIMEAT to this one' },
   { key: 'homeComputersAccountAccess', dotPath: 'home_computers.account_access', envVar: 'AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'People may connect the account on their home computer to their account here' },
-  { key: 'homeComputersMaxPerAccount', dotPath: 'home_computers.max_per_account', envVar: 'AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Home computers one account may have joined at a time. 0 = no limit. Computers that are joined already stay', range: '0-10000' },
+  { key: 'homeComputersMaxPerAccount', dotPath: 'home_computers.max_per_account', envVar: 'AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Home computers one account may have joined at a time (default 50). 0 = no limit. Computers that are joined already stay', range: '0-10000' },
   { key: 'homeComputersFolders', dotPath: 'home_computers.folders', envVar: 'AIMEAT_HOME_COMPUTERS_FOLDERS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'People may share folders of their home computer here. This server keeps the list of the files; the files stay on the computer and pass through when somebody takes one' },
   { key: 'homeComputersTransferDailyMb', dotPath: 'home_computers.transfer_daily_mb', envVar: 'AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Megabytes one account may take from other people\'s home computers through this server in a day. 0 = no limit', range: '0-1000000' },
   { key: 'personalNodesEnabled', dotPath: 'personal_nodes.enabled', envVar: 'AIMEAT_PERSONAL_NODES_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Personal node hosting enabled' },

@@ -20,6 +20,7 @@
  *   entryOf · signed fields
  * @usage const page = await ask(`${FOLDERS_PATH}/${id}/files?from=0`);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — accountFiles: how many files the shared folders of one account hold together (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { createHash } from 'node:crypto';
@@ -30,6 +31,8 @@ export const FOLDER_LIMITS = {
   folders: 50,
   /** Files of one folder that are listed. A folder with more is shared in parts, and the person is told. */
   files: 100_000,
+  /** Files of all shared folders of one account together, on all its computers. */
+  accountFiles: 1_000_000,
   /** Entries in one page of the list, and in one stored record of it. */
   page: 2000,
   /** Bytes of one piece of a file. The next piece is asked when the reader took this one. */

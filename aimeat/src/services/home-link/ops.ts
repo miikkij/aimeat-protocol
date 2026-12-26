@@ -12,12 +12,13 @@
  *   holds the key can connect; the link itself gives nothing to whoever sees it. The link gives the
  *   computer no access to the account: what crosses is what a peer of that tier may send.
  *
- *   The limit is the operator's (home_computers.max_per_account, 0 = none). It is counted before the
+ *   The limit is the operator's (home_computers.max_per_account, 50 by default, 0 = none). It is counted before the
  *   write, one approval of an account at a time, and again after it, because another process of the
- *   node has a queue of its own.
+ *   node has a queue of its own. An account above it keeps its computers.
  * @structure approveHomeComputer · listHomeComputers · removeHomeComputer · endHomeComputer · forgetHomeComputersOf · settleHomePeers
  * @usage const out = await approveHomeComputer(deps, callerOf(req, …), body.request);
  * @version-history
+ *   2026-12-26 — The limit is 50 by default (Jouni, 2026-12-26).
  *   2026-12-26 — A computer does not join under the id or key of a server the operator removed, under the id
  *     of one whose people have accounts here, or under a known id in another letter case (security review,
  *     portion 80).

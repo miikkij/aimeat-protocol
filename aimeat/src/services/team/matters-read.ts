@@ -11,8 +11,9 @@
  *   connection (prompt.ts), the proposals (proposals.ts) and the message that starts the work
  *   (start-message.ts).
  * @structure TeamMatter · ReadMatter · isOpenMatter · sameAccount · latestRecords · withoutHeld · matterById ·
- *   forAiOf · labelledForAi · nameableTo · identityOf · mayReadPlace · TeamMatters · teamMatters
+ *   forAiOf · nameableTo · identityOf · mayReadPlace · TeamMatters · teamMatters
  * @version-history
+ *   v1.4.2 — 2026-12-26 — labelledForAi is a part of forAiOf only: the copied prompt asks forAiOf too.
  *   v1.4.1 — 2026-12-26 — labelledForAi: the label's part of forAiOf, for the copied prompt; teamMatters says
  *     how many matters were held from its reader.
  *   v1.4.0 — 2026-12-26 — forAiOf and nameableTo: what the node itself may put into words that an AI of
@@ -91,10 +92,9 @@ export async function forAiOf(deps: { storage: Storage; config: AimeatConfig }, 
 
 /**
  * The part of forAiOf that a label decides: the records whose label neither hides them from AI nor refuses
- * a model elsewhere. Asked alone by the prompt a person copies: the hold for risk marks was asked of its
- * reader already (withoutHeld), and a person who may read a marked matter may bring it to their AI.
+ * a model elsewhere.
  */
-export async function labelledForAi(deps: { storage: Storage; config: AimeatConfig }, records: readonly MemoryRecord[]): Promise<ReadonlySet<MemoryRecord>> {
+async function labelledForAi(deps: { storage: Storage; config: AimeatConfig }, records: readonly MemoryRecord[]): Promise<ReadonlySet<MemoryRecord>> {
   const rest = records.map(rec => ({ rec, target: memoryTarget(rec.ownerGaii, rec.key) }));
   const hidden = new Set<MemoryRecord>();
   for (const [scope, policy] of await activePolicies(deps, rest.map(r => r.target.scope))) {

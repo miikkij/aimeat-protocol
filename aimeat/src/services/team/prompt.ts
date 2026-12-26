@@ -12,15 +12,17 @@
  *
  *   The prompt's frame is in the person's language; the team's own words stay as they were written.
  *
- *   THE PROMPT IS READ BY AN AI, whoever copies it. A matter whose label keeps it from AI is not in it
- *   (matters-read.ts labelledForAi). One held for its content risk marks is not in the prompt an AI asks
- *   for; a person who may read it gets it. One line says how many are left out. The texts are other
- *   people's: the prompt says so, the context stands between two marks, and everything else is on one line.
+ *   THE PROMPT IS READ BY AN AI, whoever copies it. A matter whose label keeps it from AI, or that is held
+ *   for its content risk marks, is not in it, also when a person asks (matters-read.ts forAiOf, as in the
+ *   start message). One line says how many are left out, and the person reads them on the team's page. The
+ *   texts are other people's: the prompt says so, the context stands between two marks, and everything else is on one line.
  * @structure buildTeamPrompt · parsePaste · importTeamPaste
  * @usage
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   v1.5.2 — 2026-12-26 — A matter held for its content risk marks is left out and counted also when a person
+ *     copies the prompt (F-1f3b1d6eb0).
  *   v1.5.1 — 2026-12-26 — Every special character of a mark is escaped in the pattern that finds it (CodeQL 1974).
  *   v1.5.0 — 2026-12-26 — What AI may not have is left out and counted; other people's texts are marked as
  *     theirs (security review portion 80, F-1f3b1d6eb0, F-4cf95f27d0).
@@ -42,7 +44,7 @@ import { readerFor } from '../classification/reader.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
-import { isOpenMatter, labelledForAi, teamMatters, type TeamMatter } from './matters-read.js';
+import { forAiOf, isOpenMatter, teamMatters, type TeamMatter } from './matters-read.js';
 import { oneLine } from './record.js';
 import { noteTeamAct } from './start-store.js';
 import { teamContextRecord, teamStatusFor } from './status.js';
@@ -86,13 +88,13 @@ const FRAME: Record<TeamLang, { intro: (team: string) => string; others: string;
 /** Somebody else's words on one line, so they cannot start a heading or a line of their own. */
 const line = (v: unknown) => oneLine(v, Infinity);
 
-/** The newest `limit` of these matters whose label lets an AI have them, and how many were passed over on the way. */
-async function forPrompt(deps: Deps, matters: readonly TeamMatter[], limit = Infinity): Promise<{ shown: Record<string, unknown>[]; left: number }> {
+/** The newest `limit` of these matters that an AI of this account may have, and how many were passed over on the way. */
+async function forPrompt(deps: Deps, account: string, matters: readonly TeamMatter[], limit = Infinity): Promise<{ shown: Record<string, unknown>[]; left: number }> {
     const shown: Record<string, unknown>[] = [];
     let left = 0;
     for (let i = 0; i < matters.length && shown.length < limit; i += ASKED_AT_ONCE) {
         const some = matters.slice(i, i + ASKED_AT_ONCE);
-        const may = await labelledForAi(deps, some.flatMap(m => m.rec ?? []));
+        const may = await forAiOf(deps, account, some.flatMap(m => m.rec ?? []));
         for (const m of some) {
             if (shown.length >= limit) break;
             if (m.rec && may.has(m.rec)) shown.push(m.value);
@@ -125,15 +127,15 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const limit = chatLimit(rule.programs, lang);
     const who = { sub: caller.principal, ownerName: caller.owner, accessorGaii: caller.ownerGhii };
     const matters = await teamMatters(deps, reader, who, orgId, team.workspaces);
-    const decisions = await forPrompt(deps, matters.decisions, 10);
-    const open = await forPrompt(deps, matters.items.filter(m => isOpenMatter(m.value)), 15);
+    const decisions = await forPrompt(deps, caller.owner, matters.decisions, 10);
+    const open = await forPrompt(deps, caller.owner, matters.items.filter(m => isOpenMatter(m.value)), 15);
     // What waits for the person is chosen by waiting.ts; a matter teamMatters kept back has no record here and is counted.
     const waitingBy = new Map(matters.waiting.map(m => [m.id, m]));
     const forMe = (await teamWaitingFor(deps, caller)).items.filter(i => i.organism_id === orgId);
-    const waiting = await forPrompt(deps, forMe.map(i => waitingBy.get(i.id) ?? { id: i.id, at: '', created: '', value: {} }));
-    // The words are the ones the status gave this reader; the record says where the label is.
+    const waiting = await forPrompt(deps, caller.owner, forMe.map(i => waitingBy.get(i.id) ?? { id: i.id, at: '', created: '', value: {} }));
+    // The words are the ones the status gave this reader; the record says where the label and the marks are.
     const contextRec = team.context?.core.trim() ? await teamContextRecord(storage, reader, orgId, team) : null;
-    const contextKept = !!team.context?.held || (!!contextRec && !(await labelledForAi(deps, [contextRec])).has(contextRec));
+    const contextKept = !!team.context?.held || (!!contextRec && !(await forAiOf(deps, caller.owner, [contextRec])).has(contextRec));
     const left = decisions.left + open.left + waiting.left + (matters.held ?? 0) + (contextKept ? 1 : 0);
     const work = await workLinesFor(deps, caller, orgId, { lang, programs: rule.programs });
     const tools = await toolsInShort(deps, caller, orgId);

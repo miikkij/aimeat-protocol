@@ -17,6 +17,11 @@
  *   shows. A report with nothing in it is not sent: a report that says nothing teaches its reader to
  *   skip it.
  *
+ *   A REPORT TO OTHERS NAMES ITS SENDER. An organism's or a workspace's report that goes to somebody
+ *   other than its writer says the organism and the writer's account name, because its title is the
+ *   writer's own words, and it counts in the writer's limit for that reader (notify.ts `sentFor`). The
+ *   writer's own copy, and an operator's node report, read as before.
+ *
  *   HOW IT GOES STALE. A subscription not sent for 180 days because nothing happened, or skipped for
  *   lack of a right, is left as it is and shown as quiet on the page; the person removes it.
  *
@@ -32,6 +37,8 @@
  *   MIN_CRON_GAP_MS · MAX_SUBSCRIPTIONS_PER_WRITER · isDue · windowOf · recipientsOf · ReportMemo ·
  *   buildReport · runReportSubscriptions
  * @version-history
+ *   v1.4.0 — 2026-12-26 — An organism's report to others names the organism and the sender, and counts in
+ *     the sender's limit (F-fab6846dd5).
  *   v1.3.3 — 2026-12-26 — An active organism admin who is not an owner sends an organism or workspace
  *     report to themselves; a wider list is skipped as `admin-to-self-only`, not as
  *     `not-organism-owner`, which told the admin they had lost the role (security review U5
@@ -60,7 +67,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { notify } from '../notify.js';
+import { notify, type NotifyInput } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
 import { canReadWorkspace, isOrgManager } from '../access-guard.js';
 import { readValueReport } from '../value/report.js';
@@ -223,8 +230,8 @@ export function windowOf(sub: ReportSubscription, now: Date): { from: string; to
   return { from, to: day(now) };
 }
 
-/** Who receives it, decided now from the writer's current rights; or why it may not be sent. */
-export async function recipientsOf(storage: Storage, config: AimeatConfig, writerGhii: string, sub: ReportSubscription): Promise<{ ok: true; to: string[] } | { ok: false; reason: SkipCode }> {
+/** Who receives it, decided now from the writer's current rights, and the organism it is sent in; or why it may not be sent. */
+export async function recipientsOf(storage: Storage, config: AimeatConfig, writerGhii: string, sub: ReportSubscription): Promise<{ ok: true; to: string[]; organism?: { id: string; name: string } } | { ok: false; reason: SkipCode }> {
   if (sub.scope === 'own') return { ok: true, to: [writerGhii] };
   const name = localAccountName(writerGhii);
   if (sub.scope === 'node') {
@@ -250,10 +257,11 @@ export async function recipientsOf(storage: Storage, config: AimeatConfig, write
     return { ok: false, reason: SKIP.notOrganismOwner };
   }
   if (sub.recipients === 'me') return { ok: true, to: [writerGhii] };
-  if (sub.recipients === 'owners') return { ok: true, to: owners.map(o => `${o}@${config.nodeId}`) };
+  const organism = { id: org.id, name: org.name };
+  if (sub.recipients === 'owners') return { ok: true, to: owners.map(o => `${o}@${config.nodeId}`), organism };
   const members = await storage.listMembers(sub.orgId!, { status: 'active' });
   const asGhii = (who: string): string => (who.includes('@') ? who : `${who}@${config.nodeId}`);
-  return { ok: true, to: [...new Set([...owners.map(asGhii), ...members.map(m => asGhii(m.ghii))])] };
+  return { ok: true, to: [...new Set([...owners.map(asGhii), ...members.map(m => asGhii(m.ghii))])], organism };
 }
 
 /**
@@ -361,6 +369,16 @@ export async function buildReport(
   return { empty: parts.length === 0, vars, text: parts.join(' '), i18nKey, ...(burstDay ? { burstDay } : {}) };
 }
 
+/** An organism's report as somebody other than its writer gets it: with the organism, and the account that sends it. */
+function forOthers(own: NotifyInput, writerGhii: string, organism: { id: string; name: string }, vars: Record<string, string | number>): NotifyInput {
+  const sender = localAccountName(writerGhii);
+  return {
+    ...own, sentFor: writerGhii,
+    title: `${organism.name}: ${own.title}`, body: `${sender} sent this report to you in the shared place ${organism.name}. ${own.body}`,
+    i18n: { key: 'report_from_organism', vars: { ...vars, organism: organism.name, sender }, orgVars: { organism: organism.id } },
+  };
+}
+
 /** Write back what the run learned about one subscription, on the version it read. */
 async function stamp(storage: Storage, rec: MemoryRecord, patch: Partial<ReportSubscription>): Promise<void> {
   const value = { ...(rec.value as Record<string, unknown>), ...patch };
@@ -407,16 +425,10 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
           if (sub.cadence !== 'burst') await stamp(storage, rec, { lastSentAt: now.toISOString(), lastSkip: SKIP.nothing, lastSkipDetail: undefined });
           continue;
         }
-        for (const ghii of to.to) {
-          await notify(storage, ghii, {
-            type: 'report',
-            title: `${sub.name}: ${report.vars.made} made by AI${report.vars.time && !report.i18nKey.endsWith('_none') ? `, about ${report.vars.time} saved` : ''}`,
-            body: report.text,
-            link: '/v1/profile?tab=reports',
-            i18n: { key: report.i18nKey, vars: report.vars },
-            accountSince,
-          });
-        }
+        const title = `${sub.name}: ${report.vars.made} made by AI${report.vars.time && !report.i18nKey.endsWith('_none') ? `, about ${report.vars.time} saved` : ''}`;
+        const own: NotifyInput = { type: 'report', title, body: report.text, link: '/v1/profile?tab=reports', i18n: { key: report.i18nKey, vars: report.vars }, accountSince };
+        const others = to.organism ? forOthers(own, writerGhii, to.organism, report.vars) : own;
+        for (const ghii of to.to) await notify(storage, ghii, ghii === writerGhii ? own : others);
         sent++;
         await stamp(storage, rec, { lastSentAt: now.toISOString(), lastSkip: undefined, lastSkipDetail: undefined, ...(report.burstDay ? { lastBurstDay: report.burstDay } : {}) });
       } catch (err) {

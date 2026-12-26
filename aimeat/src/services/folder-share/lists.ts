@@ -19,9 +19,13 @@
  *   A COMPUTER RUNS WHATEVER ITS PERSON INSTALLED, so its answers have an end here: a list has as many
  *   pages as its files need, a piece of a file is a whole piece, and notices that come while the folders
  *   are being read are one more reading together.
+ *   ONE ACCOUNT HAS ONE LIMIT for the files of all its folders (FOLDER_LIMITS.accountFiles). A list that would
+ *   go over it is not taken in, and the person is told once. What an account has here already stays, and a
+ *   list that is no longer than the one it replaces is always taken.
  * @structure SharedFolder · syncFolders · sharedFolders · folderFilesOf · keptKeyOf · forgetFoldersOf · dropStaleFolders · onFolderNews
  * @usage await syncFolders(deps, peer);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The shared folders of one account hold a million files together (security review, portion 80).
  *   v1.1.0 — 2026-12-26 — New terms hold before the new list is read, a computer's answers have an end, and
  *     the lists in memory are bounded by their size (security review, portion 80).
  *   v1.0.1 — 2026-12-25 — A copy whose file grew too large, and a computer removed during a sync, leave nothing.
@@ -38,6 +42,7 @@ import { SizedCache } from '../../utils/sized-cache.js';
 import { emitChange } from '../event-bus.js';
 import type { PeerInfo } from '../federation.js';
 import { homeComputerOfPeer } from '../home-link/store.js';
+import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
 import { removeStorageFile, writeStorageFile } from '../stored-files/write.js';
 import { fileIdOf, FilePageSchema, fileVersion, FOLDER_LIMITS, FolderCardSchema, FolderListSchema, FOLDERS_PATH, type FileEntry, type FolderCard } from './contract.js';
@@ -68,6 +73,8 @@ const parse = (v: unknown): SharedFolder | null => {
 const books = (storage: Storage) => serviceRecords<SharedFolder>(storage, PREFIX, { parse });
 // Packed into one word, so the text search of the store does not read a hundred thousand file names.
 const pageBooks = (storage: Storage) => serviceRecords<{ z: string }>(storage, 'home.sharedlist.');
+// The folders whose newest list did not fit and whose person was told of it.
+const fullBooks = (storage: Storage) => serviceRecords<{ told_at: string }>(storage, 'home.sharedfull.');
 const pack = (files: FileEntry[]): { z: string } => ({ z: `z${gzipSync(JSON.stringify(files)).toString('hex')}` });
 const unpack = (r: { z: string } | null): FileEntry[] => (r ? JSON.parse(gunzipSync(Buffer.from(r.z.slice(1), 'hex')).toString('utf8')) as FileEntry[] : []);
 
@@ -120,6 +127,7 @@ async function syncOnce(deps: ListDeps, peer: PeerInfo, whose: { ownerGhii: stri
     const held = (await books(deps.storage).list(whose.ownerGhii)).filter(r => r.value.computer === whose.computer);
     const now = new Set(said.data.folders.map(f => f.id));
     for (const h of held) if (!now.has(h.value.card.id)) await forget(deps, whose.ownerGhii, h.value);
+    await forgetFull(deps, whose.ownerGhii, whose.computer, now);
     let again = false;
     for (const card of said.data.folders) {
       const was = held.find(h => h.value.card.id === card.id)?.value ?? null;
@@ -127,6 +135,36 @@ async function syncOnce(deps: ListDeps, peer: PeerInfo, whose: { ownerGhii: stri
     }
     emitChange('memory', whose.ownerGhii);
     if (!again) return;
+  }
+}
+
+/** Whether the list fits in what one account may have here. A list no longer than the one it replaces does, also over the limit. */
+async function fits(deps: ListDeps, ownerGhii: string, computer: string, card: FolderCard, was: SharedFolder | null): Promise<boolean> {
+  if (card.files <= (was?.card.files ?? 0)) return true;
+  const others = (await books(deps.storage).list(ownerGhii)).filter(r => r.value.computer !== computer || r.value.card.id !== card.id);
+  return others.reduce((n, r) => n + r.value.card.files, card.files) <= FOLDER_LIMITS.accountFiles;
+}
+
+/** The list is not taken in. Its person hears it once, and again only after the folder fitted in between. */
+async function full(deps: ListDeps, whose: { ownerGhii: string; computer: string; name: string }, card: FolderCard): Promise<true> {
+  const { ownerGhii, computer, name } = whose;
+  if (await fullBooks(deps.storage).get(ownerGhii, keyOf(computer, card.id))) return true;
+  await fullBooks(deps.storage).put(ownerGhii, keyOf(computer, card.id), { told_at: new Date().toISOString() });
+  await notify(deps.storage, ownerGhii, {
+    type: 'home_folders_full',
+    title: 'Your shared folders reached the limit',
+    body: `On this AIMEAT your shared folders hold at most one million files together. "${card.title}" on ${name} would go over that, so nobody finds its new files here. Stop sharing another folder, or share a smaller one.`,
+    link: '/v1/profile?tab=discover&reuse=find',
+    i18n: { key: 'home_folders_full', vars: { title: card.title, computer: name } },
+  });
+  return true;
+}
+
+/** The folders of a computer that are not in `shared` are full no more. */
+async function forgetFull(deps: ListDeps, ownerGhii: string, computer: string, shared: ReadonlySet<string>): Promise<void> {
+  const prefix = keyOf(computer, '');
+  for (const r of await fullBooks(deps.storage).list(ownerGhii)) {
+    if (r.key.startsWith(prefix) && !shared.has(r.key.slice(prefix.length))) await fullBooks(deps.storage).delete(ownerGhii, r.key);
   }
 }
 
@@ -144,6 +182,7 @@ async function take(
       const terms: FolderCard = { ...card, files: held, bytes, version };
       if (JSON.stringify(FolderCardSchema.parse(terms)) !== JSON.stringify(FolderCardSchema.parse(was.card))) await books(storage).put(ownerGhii, keyOf(computer, card.id), { ...row, card: terms });
     }
+    if (!await fits(deps, ownerGhii, computer, card, was)) return full(deps, whose, card);
     files = [];
     // One page more than the files need, for a last page that is empty.
     let pagesLeft = Math.ceil(card.files / FOLDER_LIMITS.page) + 1;
@@ -155,13 +194,23 @@ async function take(
         return page.code !== 'LIST_CHANGED';
       }
       files.push(...page.data.files);
-      if (files.length > FOLDER_LIMITS.files || (page.data.next !== null && (page.data.next <= from || !page.data.files.length))) return endless(peer);
+      if (files.length > card.files || (page.data.next !== null && (page.data.next <= from || !page.data.files.length))) return endless(peer);
       from = page.data.next;
     }
     row.pages = Math.ceil(files.length / FOLDER_LIMITS.page);
     for (let n = 0; n < row.pages; n++) await pageBooks(storage).put(ownerGhii, pageKey(computer, card, n), pack(files.slice(n * FOLDER_LIMITS.page, (n + 1) * FOLDER_LIMITS.page)));
   }
-  await books(storage).put(ownerGhii, keyOf(computer, card.id), row);
+  // Asked again where the row is stored: another computer of the account may have brought a list meanwhile.
+  const stored = await serialByKey(`shared-files ${deps.config.nodeId} ${ownerGhii}`, async () => {
+    if (files && !await fits(deps, ownerGhii, computer, card, was)) return false;
+    await books(storage).put(ownerGhii, keyOf(computer, card.id), row);
+    return true;
+  });
+  if (!stored) {
+    for (let n = 0; n < row.pages; n++) await pageBooks(storage).delete(ownerGhii, pageKey(computer, card, n));
+    return full(deps, whose, card);
+  }
+  if (await fullBooks(storage).get(ownerGhii, keyOf(computer, card.id))) await fullBooks(storage).delete(ownerGhii, keyOf(computer, card.id));
   if (!files) {
     // The same list: a file that could not be fetched the last time is tried again.
     await keepChosen(deps, peer, ownerGhii, row, await folderFilesOf(deps, { ...row, ownerGhii }));
@@ -277,6 +326,7 @@ async function forget(deps: ListDeps, ownerGhii: string, row: SharedFolder): Pro
 export async function forgetFoldersOf(deps: ListDeps, ownerGhii: string, computer: string): Promise<number> {
   const mine = (await books(deps.storage).list(ownerGhii)).filter(r => r.value.computer === computer);
   for (const r of mine) await forget(deps, ownerGhii, r.value);
+  await forgetFull(deps, ownerGhii, computer, new Set());
   if (mine.length) emitChange('memory', ownerGhii);
   return mine.length;
 }

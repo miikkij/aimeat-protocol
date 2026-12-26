@@ -346,8 +346,9 @@ describe('a team', () => {
     expect(held).not.toContain(WORD);
     expect(held).not.toContain(PHRASE);
     const own = await prompt({ person: 'carol' });
-    expect(own).toContain(TITLE);
-    expect(own).toContain(`${WORD} matter.`);
+    expect(own).not.toContain(WORD);
+    expect(own).not.toContain(PHRASE);
+    expect(own).toContain('3 matters are left out');
     expect(await prompt({ ai: 'dave' })).toContain(TITLE);
   });
   it('the team\'s context is held as any document is', async () => {

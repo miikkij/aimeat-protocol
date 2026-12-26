@@ -15101,7 +15101,10 @@ paths:
       description: >
         On the person's own computer. `{ desktop, joined: { url, node_id, account } | null, organisms:
         [{ id, name }] | null, folders: [{ id, folder, path?, state, title?, description?, license?,
-        visibility?, attribution?, shared_at, kept, files?, bytes?, left_out?, too_many? }], page, next? }`.
+        visibility?, attribution?, shared_at, kept, files?, bytes?, left_out?, too_many? }], shared_files,
+        file_limit, page, next? }`. The shared folders of one account hold at most `file_limit` files together
+        (1 000 000), on all its computers; `shared_files` is what this computer shares now. The joined AIMEAT
+        does not take in a list that would go over the limit, and tells the person; what it has already stays.
         `state` is chosen, shared, missing, or the reason the folder can never be shared. `left_out` counts
         the files that are never shared (secret, program, hidden, system, link, unreadable). `path` is given
         to the person only. The person picks a folder in the AIMEAT Desktop app; no request names one. Whoever
@@ -15149,7 +15152,8 @@ paths:
         storage there, and `release` removes them. Answers `{ folder, told?, note? }`: for a shared folder
         `told` is false when the joined AIMEAT did not hear of the change, which holds there only when it
         does; the notice is sent again until it is heard. Refusals: INVALID_INPUT, TERMS_MISSING,
-        NOT_IN_FOLDER, NOT_YOUR_ORGANISM and TOO_MANY_KEPT (400), FOLDER_NOT_SHAREABLE and NOT_JOINED (409).
+        NOT_IN_FOLDER, NOT_YOUR_ORGANISM and TOO_MANY_KEPT (400), FOLDER_NOT_SHAREABLE, NOT_JOINED and TOO_MANY_SHARED_FILES (409: the shared
+        folders would hold more files together than `file_limit`).
         Needs `storage:write`. MCP: aimeat_reuse { action: folder }.
       security:
         - BearerAuth: []
@@ -79705,8 +79709,9 @@ paths:
         returns or corrects it. The text of the work is not in the prompt. The title and the terms are
         left out when the caller may not read the work, or when the sending team's permission to use AI
         does not allow this prompt. 409 AI_NOT_ALLOWED when this team's own permission allows no prompt.
-        A matter, a work or the context whose classification hides it from AI is left out, also when a
-        person asks, and one line says how many matters and contexts are left out.
+        A matter, a work or the context whose classification hides it from AI, or that is held for its
+        content risk marks, is left out, also when a person asks, and one line says how many matters and
+        contexts are left out.
       tags: [Organisms]
       security:
         - BearerAuth: []

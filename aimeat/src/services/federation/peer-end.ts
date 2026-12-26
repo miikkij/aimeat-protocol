@@ -20,6 +20,7 @@
  * @structure settleAfterStore() · refreshPeers() · endFinishedPeerings()
  * @usage await endFinishedPeerings({ config, storage, peers });   // services/federation.ts runHeartbeatCycle
  * @version-history
+ *   v1.0.2 — 2026-12-26 — A removal this node began itself is finished as its own (security review portion 80).
  *   v1.0.1 — 2026-12-26 — The end of a home computer is not kept as the operator's removal (security review portion 80).
  *   v1.0.0 — 2026-12-23 — Initial; the purge moved out of the heartbeat cycle (security review portion 46).
  */
@@ -28,7 +29,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { forgetPeer } from '../peer/origin.js';
+import { clearNodeRemoval, forgetPeer, nodeBeganRemoval } from '../peer/origin.js';
 import { peerKeyCache } from './helpers.js';
 import { endOpenWorkWith } from './internal/open-work.js';
 import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './peer-actions.js';
@@ -125,9 +126,11 @@ async function endPeering({ config, storage, peers }: Deps, nodeId: string, peer
   // An operator who took the peer back while this ran keeps the link.
   if (peers.get(nodeId) !== peer || peer.status !== 'depeering') return;
   // No removal of a home computer is kept as the operator's, as in peer-remove.ts: its person removes it
-  // and joins it again under the same name.
-  await forgetPeer(storage, nodeId, { byOperator: !isHomePeer(peer) });
+  // and joins it again under the same name. A removal this node began itself is not the operator's either.
+  const byNode = await nodeBeganRemoval(storage, peer);
+  await forgetPeer(storage, nodeId, { byOperator: !byNode && !isHomePeer(peer) });
   await storage.deleteFederationPeer(nodeId);
+  if (byNode) await clearNodeRemoval(storage, nodeId);
   peers.delete(nodeId);
   peerKeyCache.delete(nodeId);
   forgetCatalogueSync(config, nodeId);

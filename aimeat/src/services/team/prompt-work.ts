@@ -15,6 +15,7 @@
  * @structure workLinesFor
  * @usage const lines = await workLinesFor(deps, caller, orgId, { lang, programs: rule.programs });
  * @version-history
+ *   v1.0.2 — 2026-12-26 — The same for a work held for its content risk marks (F-1f3b1d6eb0).
  *   v1.0.1 — 2026-12-26 — A work whose label hides it from AI is said to wait, without its words
  *     (security review portion 80, F-1f3b1d6eb0).
  *   v1.0.0 — 2026-12-26 — Initial (wish-toiselta-tiimilt-tullut-ty-n-kyy-kopioitavassa-tiimikehottee).
@@ -28,7 +29,7 @@ import { namesProgram } from '../ai-permission/record.js';
 import { readerFor } from '../classification/reader.js';
 import { missingIn, waitingWork } from './handover-view.js';
 import { sentItem, teamHandoverPath, workOf } from './handovers.js';
-import { identityOf, labelledForAi, mayReadPlace, type TeamMatter } from './matters-read.js';
+import { forAiOf, identityOf, mayReadPlace, type TeamMatter } from './matters-read.js';
 import { oneLine, teamDisplayName } from './record.js';
 
 const WORDS: Record<TeamLang, { sent: (team: string) => string; returned: (team: string) => string; missing: string; reason: string; onPage: string; untitled: string; page: (url: string) => string }> = {
@@ -86,7 +87,7 @@ export async function workLinesFor(
       if (may && needs === 'fix') work = await sentItem(deps, reader, organism.id, team, entry);
       if (may && needs === 'take' && quote) work = (await workOf(deps, reader, organism.id, entry))?.item;
       // The person reads the work on the page; its words go to an AI only when the record itself may.
-      const value = work?.rec && (await labelledForAi(deps, [work.rec])).has(work.rec) ? work.value : undefined;
+      const value = work?.rec && (await forAiOf(deps, caller.owner, [work.rec])).has(work.rec) ? work.value : undefined;
       const title = line(value?.title);
       if (!title) return `${head}: ${w.untitled}`;
       const missing = missingIn(value).map(line);

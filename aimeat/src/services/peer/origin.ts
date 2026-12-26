@@ -19,11 +19,14 @@
  *
  *   WHERE IT LIVES. A system namespace, `federation-peer-origin`, which no principal can address
  *   (no identity resolves to a name without an `@`), the pattern package-entitlements.ts follows.
- *   Keys `origin.<nodeId>` and `pending.<nodeId>`.
+ *   Keys `origin.<nodeId>`, `pending.<nodeId>` and `removal.<nodeId>` (a removal this node began itself).
  * @structure PeerOrigin · PendingPeer · pendingExpired() · recordPeerOrigin() · listPeerOrigins() · readPeerOrigin() · readPendingPeer() ·
  *   writePendingPeer() · deletePendingPeer() · listPendingPeers() · pendingRegistrationView() · revokePeerApprovals() ·
- *   forgetPeer() · forgetPeerOriginForGood() · removalOf() · removedByOperator()
+ *   forgetPeer() · forgetPeerOriginForGood() · noteNodeRemoval() · nodeBeganRemoval() · clearNodeRemoval() ·
+ *   removalOf() · removedByOperator()
  * @version-history
+ *   2026-12-26 — A removal this node began itself is on record until the peer's row is gone, so one that stopped
+ *     part way is not finished as the operator's (security review portion 80).
  *   2026-12-26 — readPeerOrigin: one peer's origin without reading every one (security review, portion 80).
  *   2026-12-24 — forgetPeerOriginForGood: an erased person's home computers leave no origin in the bin.
  *   2026-12-24 — The source `home-computer`: an account holder's own computer, proved by its signed request.
@@ -208,6 +211,29 @@ export async function removedByOperator(storage: Storage, node: { nodeId: string
     if (!removalOf(revoked, node)) return false;
     const letIn = (await Promise.all([...LET_IN].map(s => storage.listPeeringRequests(s)))).flat();
     return !!removalOf([...revoked, ...letIn], node);
+}
+
+const removalKey = (nodeId: string): string => `removal.${nodeId}`;
+
+/**
+ * This node began the removal of a peer itself: a cleanup, or a home link that ended. `end` is the end stored
+ * with the parked row, and the record holds for that row only: a removal that starts again, and a peer taken
+ * back and removed later, have another end. A removal with no such record is the operator's.
+ */
+export async function noteNodeRemoval(storage: Storage, nodeId: string, end: string): Promise<void> {
+    await put(storage, removalKey(nodeId), { nodeId, by: 'node', end }, 'peer-removal');
+}
+
+/** Whether this node, not its operator, began the removal of this leaving peer. */
+export async function nodeBeganRemoval(storage: Storage, peer: { nodeId: string; status: string; depeerGraceEnd?: string | null }): Promise<boolean> {
+    if (peer.status !== 'depeering' || !peer.depeerGraceEnd) return false;
+    const noted = (await storage.getMemory(NS_PEER_ORIGIN, removalKey(peer.nodeId)))?.value as { nodeId?: string; end?: string } | undefined;
+    return noted?.nodeId === peer.nodeId && Date.parse(noted.end ?? '') === Date.parse(peer.depeerGraceEnd);
+}
+
+/** The removal is over. Call it after the peer's row is gone: until then a stop part way still asks for the record. */
+export async function clearNodeRemoval(storage: Storage, nodeId: string): Promise<void> {
+    await storage.deleteMemory(NS_PEER_ORIGIN, removalKey(nodeId));
 }
 
 /** The origin of a removed peer out of the bin too, for a peer whose origin names an erased person. */

@@ -10,11 +10,13 @@
  *   accounts cause them, so this is their own bound. Past it the oldest read or answered ones go
  *   first, then the oldest unread ones. A question that still waits for its answer never goes.
  * @structure
- *   - SENDER_NOTICE_LIMIT, takeSenderTurn(recipientGhii, source): the per-sender limit
+ *   - SENDER_NOTICE_LIMIT, takeSenderTurn(recipientGhii, source, sentFor): the per-sender limit
  *   - MAX_KEPT_NOTICES, trimNotices(storage, recipientGhii, prefix): the kept number
  *   - isOpenQuestion(notice)
  * @usage const turn = await takeSenderTurn(ghii, source); await trimNotices(storage, ghii, NOTIF_PREFIX);
  * @version-history
+ *   v1.1.0 -- 2026-12-26 -- A notice the node writes for a person who sends it to others counts for that person
+ *     (F-fab6846dd5).
  *   v1.0.0 -- 2026-12-22 -- Initial (security review portion 32, F-a68aeef88b, F-fff3296da0, F-cb455e921e).
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
@@ -29,8 +31,12 @@ const senderLimiter = accountLimiter('limit:notice-sender', SENDER_NOTICE_LIMIT,
   `This sender has written ${max} notifications to this person in the last minute, which is the most one sender may write. `
   + `Try again in ${s} seconds, or put several things in one notification.`, key => key);
 
-/** One notice of this sender counted, or the refusal. The node's own notices and the owner's own are not counted. */
-export async function takeSenderTurn(recipientGhii: string, source: NotifSource): Promise<AccountTurn> {
+/**
+ * One notice of this sender counted, or the refusal. The node's own notices and the owner's own are not
+ * counted, except one the node writes for a person who sends it to somebody else (`sentFor`, their GHII).
+ */
+export async function takeSenderTurn(recipientGhii: string, source: NotifSource, sentFor?: string): Promise<AccountTurn> {
+  if (sentFor && sentFor !== recipientGhii) return senderLimiter(`${recipientGhii} person:${sentFor}`);
   if (source.kind === 'aimeat' || source.kind === 'owner') return { ok: true, account: recipientGhii };
   return senderLimiter(`${recipientGhii} ${senderKey(source)}`);
 }

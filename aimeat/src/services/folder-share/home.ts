@@ -19,6 +19,8 @@
  *   tellFoldersChanged · cardsFor · pageFor · pieceFor
  * @usage const out = await changeFolder(deps, caller, 'ab12cd34ef56', { title, licence, audience, share: true });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The shared folders of one account hold a million files together: the answer says the
+ *     limit and what is used, and a folder that would go over it is not shared (security review, portion 80).
  *   v1.1.0 — 2026-12-26 — A notice that did not arrive is sent again and the person is told; a piece is as
  *     long as it was asked (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
@@ -140,7 +142,8 @@ export async function folderShares(deps: FolderDeps, caller: CallerContext): Pro
     desktop: hasDesktop(deps.config), joined,
     // Null: the account here is not connected to the account there, so its organisms are not known here.
     organisms: there ? there.organisms.map(o => ({ id: o.id, name: o.name })) : null,
-    folders, page: `${deps.config.baseUrl.replace(/\/+$/, '')}${FOLDERS_PAGE}`,
+    folders, shared_files: folders.reduce((n, f) => n + (f.state === 'shared' ? Number(f.files ?? 0) : 0), 0), file_limit: FOLDER_LIMITS.accountFiles,
+    page: `${deps.config.baseUrl.replace(/\/+$/, '')}${FOLDERS_PAGE}`,
     ...(folders.length ? {} : { next: 'The person picks a folder in the AIMEAT Desktop app, with the button "Share a folder". No tool can name a folder of the computer.' }),
   } };
 }
@@ -216,6 +219,14 @@ export async function changeFolder(deps: FolderDeps, caller: CallerContext, id: 
     if (unknown.length) return refuse(400, 'NOT_YOUR_ORGANISM', `You are not a member of ${unknown.join(', ')} on the AIMEAT this computer joined, or your account here is not connected to your account there.`);
   }
   const list = f.refusal ? null : await listOf(deps, f, before.keep);
+  // A folder that is shared already stays shared, however many files the folders hold.
+  if (share && list && !sharedSince(before, link)) {
+    let together = list.files.length;
+    for (const s of await sharedNow(deps)) together += (await listOf(deps, s.folder, s.keep))?.files.length ?? 0;
+    if (together > FOLDER_LIMITS.accountFiles) {
+      return refuse(409, 'TOO_MANY_SHARED_FILES', `The shared folders of one account hold at most ${FOLDER_LIMITS.accountFiles} files together, and with this one they would hold ${together}. Share a smaller folder, or end the share of another one first.`);
+    }
+  }
   const known = new Set(list?.files.map(e => e.p));
   const gone = (keep ?? []).filter(p => !known.has(p));
   if (gone.length) return refuse(400, 'NOT_IN_FOLDER', `The folder shares no file ${gone.slice(0, 3).map(p => `"${p}"`).join(', ')}.`);

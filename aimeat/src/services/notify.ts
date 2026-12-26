@@ -26,6 +26,8 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-26 — `sentFor`: a notice the node writes for a person who sends it to others counts in that
+ *     person's limit (F-fab6846dd5).
  *   2026-12-24 — `accountSince` is asked again after the write, so a notice stored beside the erasure of
  *     its recipient does not stay (security review portion 51).
  *   2026-12-23 — `accountSince`: a notice about something in progress goes only to the account that was
@@ -221,6 +223,12 @@ export interface NotifyInput {
   actions?: NotifAction[];
   /** Who sent it. Absent means the node itself. */
   source?: NotifSource;
+  /**
+   * The person (GHII) who has the node send this to somebody else, such as an organism's report. The
+   * notice counts in that person's limit for the recipient (notifications/retention.ts); its words name
+   * them, and the recipient's settings are the ones of the node's own notices, as before.
+   */
+  sentFor?: string;
   /** For the node's own kinds: the locale key (under `notiftext.`) and its variables, so the page
    *  and the bell can say the title and body in the reader's language. `title`/`body` stay as the
    *  English fallback and as what the push carries. */
@@ -374,7 +382,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       result.muted = true;
       return result;
     }
-    const turn = await takeSenderTurn(recipientGhii, source);
+    const turn = await takeSenderTurn(recipientGhii, source, input.sentFor);
     if (!turn.ok) {
       result.limited = turn;
       return result;

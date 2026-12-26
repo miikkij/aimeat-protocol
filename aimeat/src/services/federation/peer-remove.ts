@@ -14,6 +14,8 @@
  * @structure PeerRemoveResult · removePeer()
  * @version-history
  *   2026-12-27 — The removal is named to the reload of the peer list (removingPeer), which reads the row that goes last.
+ *   2026-12-26 — An `automatic` removal is on record as this node's own until the row is gone, so one that stopped
+ *     part way is finished as that; one the operator began stays the operator's (security review portion 80).
  *   2026-12-25 — The computer's record goes before its folders, so a sync that is running cleans up after itself.
  *   2026-12-24 — The folders a removed home computer shared go with it.
  *   2026-12-24 — A person's home computer ends at once, with its connection and the record of its account
@@ -60,7 +62,7 @@ import { endOpenWorkWith } from './internal/open-work.js';
 import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './peer-actions.js';
 import { removeExpiringReplicas, settleReplicas } from './internal/peer-replicas.js';
 import { removingPeer } from './peer-reload.js';
-import { forgetPeer, readPendingPeer, deletePendingPeer } from '../peer/origin.js';
+import { clearNodeRemoval, deletePendingPeer, forgetPeer, nodeBeganRemoval, noteNodeRemoval, readPendingPeer } from '../peer/origin.js';
 import { noteSupportUpstreamChoice } from './support-upstream.js';
 import { isHomePeer } from './tiers.js';
 import { HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers } from '../home-link/store.js';
@@ -117,6 +119,8 @@ export async function removePeer(
         const computer = home ? await homeComputerOfPeer(storage, peer) : null;
         // A home computer the operator stopped or bans: all of it goes but the row, which holds its id.
         const stopped = home && opts.keepStopped === true;
+        // Who began it: a cleanup that meets a peer the operator is removing already only finishes that.
+        const byNode = !home && opts.automatic === true && (peer.status !== 'depeering' || await nodeBeganRemoval(storage, peer));
 
         // 1. From here on every signed door refuses the peer: it is out of the live list, and its cached
         // key with it, so a document it signed no longer verifies from the cache.
@@ -141,6 +145,8 @@ export async function removePeer(
         let removedActions: number;
         let replicas: { expired: number; removed: number };
         try {
+            // Before the row, so a stop after any later step leaves both.
+            if (byNode && parked.depeerGraceEnd) await noteNodeRemoval(storage, nodeId, parked.depeerGraceEnd);
             await storage.saveFederationPeer(parked);
             if (computer) {
                 // The record first: a sync of its folders that is running sees it gone and removes what it
@@ -168,8 +174,9 @@ export async function removePeer(
                 // The recorded origin goes with the row, so the name is free. No removal of a home computer
                 // is kept as the operator's: the one who stops it keeps its row, and removing that row is
                 // what lets the person join it again.
-                await forgetPeer(storage, nodeId, { byOperator: opts.automatic !== true && !home });
+                await forgetPeer(storage, nodeId, { byOperator: !byNode && !home });
                 await storage.deleteFederationPeer(nodeId);
+                if (byNode) await clearNodeRemoval(storage, nodeId);
             }
         } catch (err) {
             peers.set(nodeId, parked);

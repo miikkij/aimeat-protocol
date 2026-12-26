@@ -22,6 +22,7 @@
  *       agent lists and removes the computer (aimeat_own_node).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-home-computer
  * @version-history
+ *   v1.0.1 — 2026-12-26 — 10: the limit is 50 when the operator set none.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import { startNodeProcess, stopNodeProcess, restartNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
@@ -250,6 +251,8 @@ try {
 
   await test('10. The operator\'s limit: with one allowed, the second computer is refused and the first stays', async () => {
     const c = await joinAs(alice);
+    const before = await O.json('/v1/home-computers', { headers: auth(alice.token) });
+    assert(before.body?.data?.max === 50, `without a setting an account has room for 50: ${show(before)}`);
     await setConfig('home_computers.max_per_account', 1);
     // A second computer: a request signed with another key, as a second home AIMEAT makes it.
     const { generateKeyPair, sign } = await import('../src/auth/keypair.js');

@@ -5,9 +5,11 @@
  * @description The joined AIMEAT against a home computer that answers in its own way, and against a reader
  *   who takes more than their part: new terms hold although the new list cannot be read; a small part of
  *   a file asks a small part of the computer; a list without an end, a file in crumbs and repeated
- *   notices stop; the lists kept in memory have a size; one reader leaves places for others.
+ *   notices stop; the lists kept in memory have a size; one reader leaves places for others. The folders of
+ *   one account hold a million files together, and an account that has more keeps what it has.
  * @usage cd aimeat && pnpm exec vitest run test/unit/folder-share-limits.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The limit of one account.
  *   v1.0.0 — 2026-12-26 — Initial (security review, portion 80).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,9 +23,10 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { deriveTierFlags } from '../../src/services/federation/tiers.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { FOLDERS_PATH, fileIdOf, versionOf, type FileEntry } from '../../src/services/folder-share/contract.js';
-import { folderFilesOf, sharedFolders, syncFolders } from '../../src/services/folder-share/lists.js';
+import { folderFilesOf, forgetFoldersOf, sharedFolders, syncFolders } from '../../src/services/folder-share/lists.js';
 import { fileAddress, folderFor, initSharedFileKeys, leftToday, openDownload } from '../../src/services/folder-share/transfer.js';
 import { homeComputers } from '../../src/services/home-link/store.js';
+import { serviceRecords } from '../../src/services/service-records.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { homeUrlOf, setHomeTransport } from '../../src/utils/home-route.js';
@@ -47,6 +50,7 @@ let peer: PeerInfo;
 let files: FileEntry[];
 let audience: unknown;
 let page: (from: number, version: string) => Page;
+let meanwhile: () => Promise<void>;
 let bytesOf: (q: URLSearchParams) => Uint8Array<ArrayBuffer>;
 let asked: string[];
 let off: () => void;
@@ -70,6 +74,7 @@ beforeEach(async () => {
   files = [{ p: 'film.mp4', s: 20 * MB, m: 1000 }];
   audience = { kind: 'members' };
   asked = [];
+  meanwhile = async () => undefined;
   page = (from, version) => ({ version, files: files.slice(from, from + 2000), next: from + 2000 < files.length ? from + 2000 : null });
   // A computer of the version before `length`: it sends a whole piece.
   bytesOf = q => new Uint8Array(Math.min(4 * MB, Number(q.get('size')) - Number(q.get('from'))));
@@ -77,6 +82,7 @@ beforeEach(async () => {
     asked.push(r.path);
     const u = new URL(r.path, 'http://home.invalid');
     if (u.pathname === FOLDERS_PATH) return json({ folders: [card()] });
+    if (u.pathname.endsWith('/files')) await meanwhile();
     if (u.pathname.endsWith('/files')) return json(page(Number(u.searchParams.get('from')), u.searchParams.get('version') ?? ''));
     return new Response(bytesOf(u.searchParams));
   });
@@ -165,6 +171,88 @@ describe('a computer that answers without an end', () => {
     await Promise.all([first, ...rest]);
     expect(asked.filter(p => p === FOLDERS_PATH).length).toBeLessThan(4);
     expect((await sharedFolders(deps))[0]!.card.files).toBe(2);
+  });
+});
+
+describe('the files of all shared folders of one account', () => {
+  /** Folders that are here already, from another computer of alice or of somebody else. */
+  const others = async (n: number, each = 100_000, owner = 'alice') => {
+    for (let i = 0; i < n; i++) {
+      const id = `other0000${String(i).padStart(3, '0')}`;
+      await serviceRecords(st, 'home.shared.').put(`${owner}@${HUB}`, `hc_00112233445566cc.${id}`, {
+        card: { ...card(), id, files: each, version: 'c'.repeat(64) }, computer: 'hc_00112233445566cc', node_id: 'desktop', computer_name: 'Desktop', pages: 0, taken_at: at, kept: {},
+      } as never);
+    }
+  };
+  const mine = async () => (await sharedFolders(deps)).find(r => r.card.id === FID);
+  const told = async () => (await st.listMemory(`alice@${HUB}`, { prefix: 'notif.' })).map(r => r.value as { type: string; body: string }).filter(n => n.type === 'home_folders_full');
+  const pagesKept = async () => (await serviceRecords(st, 'home.sharedlist.').list(`alice@${HUB}`)).length;
+
+  it('a new list that would go over a million is not taken in, and its person is told once', async () => {
+    await others(10);
+    await syncFolders(deps, peer);
+    files.push({ p: 'second.mp4', s: 1, m: 1 });
+    await syncFolders(deps, peer);
+    expect(await mine()).toBeUndefined();
+    expect(await sharedFolders(deps)).toHaveLength(10);
+    expect(await pagesKept()).toBe(0);
+    expect(await told()).toEqual([expect.objectContaining({ body: expect.stringMatching(/one million.*"Harbour" on Laptop/) })]);
+  });
+
+  it('it is taken in when it fits up to the last file, and again when room came', async () => {
+    await others(10);
+    await syncFolders(deps, peer);
+    expect(await mine()).toBeUndefined();
+    await serviceRecords(st, 'home.shared.').delete(`alice@${HUB}`, 'hc_00112233445566cc.other0000000');
+    await others(1, 99_999);
+    await syncFolders(deps, peer);
+    expect((await mine())?.card.files).toBe(1);
+    // Full a second time is said a second time.
+    files.push({ p: 'second.mp4', s: 1, m: 1 });
+    await syncFolders(deps, peer);
+    expect((await mine())?.card.files).toBe(1);
+    expect(await told()).toHaveLength(2);
+  });
+
+  it('an account over the limit keeps its folders, may change their terms, and a list that is no longer is taken', async () => {
+    files = [{ p: 'a.txt', s: 1, m: 1 }, { p: 'b.txt', s: 1, m: 1 }];
+    await syncFolders(deps, peer);
+    await others(12);
+    files = [{ p: 'a.txt', s: 1, m: 2 }, { p: 'c.txt', s: 1, m: 1 }];
+    await syncFolders(deps, peer);
+    expect((await folderFilesOf(deps, (await mine())!)).map(f => f.p)).toEqual(['a.txt', 'c.txt']);
+    // A longer list waits, with the old one here; who finds the folder holds at once.
+    files.push({ p: 'd.txt', s: 1, m: 1 });
+    audience = { kind: 'organisms', ids: ['org-1'] };
+    await syncFolders(deps, peer);
+    const row = (await mine())!;
+    expect(row.card.audience).toEqual(audience);
+    expect((await folderFilesOf(deps, row)).map(f => f.p)).toEqual(['a.txt', 'c.txt']);
+    expect(await sharedFolders(deps)).toHaveLength(13);
+  });
+
+  it('the folders of somebody else are not counted', async () => {
+    await others(10, 100_000, 'bob');
+    await syncFolders(deps, peer);
+    expect((await mine())?.card.files).toBe(1);
+    expect(await told()).toEqual([]);
+  });
+
+  it('a list brought by another computer while this one was read counts too', async () => {
+    meanwhile = () => others(10);
+    await syncFolders(deps, peer);
+    expect(await mine()).toBeUndefined();
+    expect(await pagesKept()).toBe(0);
+    expect(await told()).toHaveLength(1);
+  });
+
+  it('the mark of a full folder goes with its share', async () => {
+    await others(10);
+    await syncFolders(deps, peer);
+    const marks = () => serviceRecords(st, 'home.sharedfull.').list(`alice@${HUB}`);
+    expect(await marks()).toHaveLength(1);
+    await forgetFoldersOf(deps, `alice@${HUB}`, HC);
+    expect(await marks()).toEqual([]);
   });
 });
 

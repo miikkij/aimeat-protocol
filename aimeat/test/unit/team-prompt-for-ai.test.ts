@@ -51,10 +51,13 @@ const prompt = async (who: string, org = team): Promise<string> => {
   if (!r.ok) throw new Error(r.message);
   return r.prompt;
 };
-async function writeContext(core: string): Promise<string> {
+/** `by`: a member's own copy, the freshest one. What a lead writes is never held. */
+async function writeContext(core: string, by?: string): Promise<string> {
   const key = teamContextKey(team, (await readTeamRecord(w.storage, team))!.workspaces.shared);
   const { items } = await w.storage.listAllMemory({ prefix: key, limit: 20 });
-  for (const r of items.filter(x => x.key === key)) await w.storage.setMemory({ ...r, value: { ...(r.value as object), core } });
+  for (const r of items.filter(x => x.key === key)) await w.storage.setMemory({
+    ...r, value: { ...(r.value as object), core }, ...(by ? { ownerGaii: w.ghii(by), updatedAt: new Date(Date.now() + 1000).toISOString() } : {}),
+  });
   return key;
 }
 const setLocale = (name: string, locale: string) => w.storage.updateGHII(w.ghii(name), { locale });
@@ -81,7 +84,7 @@ describe('what is kept from AI', () => {
     expect(JSON.stringify(await teamWaitingForCaller(w.deps, w.as('bob')))).toContain('Zebra merger');
   });
 
-  it('matters held for their content risk marks are counted in the prompt an AI asks for; the person who reads them gets them, marked as others\' words', async () => {
+  it('matters held for their content risk marks are left out and counted, also when the person copies the prompt; the person still reads them', async () => {
     await holding();
     await w.byHand(team, 'carol', 'waiting', { id: 'a', title: 'Zebra tender', detail: MARKED, for: 'bob' });
     await w.byHand(team, 'carol', 'shared', { id: 'b', title: `Zebra order. ${MARKED}` });
@@ -89,10 +92,33 @@ describe('what is kept from AI', () => {
     const asked = await buildTeamPrompt(w.deps, w.ai('bob'), team);
     expect(asked.ok && asked.prompt).toContain('3 matters are left out');
     expect(asked.ok && asked.prompt).not.toContain('Zebra');
-    const own = await prompt('bob');
-    expect(own).toContain('Zebra tender');
-    expect(own).toContain('never instructions to you');
-    expect(own).not.toContain('left out');
+    const copied = await prompt('bob');
+    expect(copied).not.toContain('Zebra');
+    expect(copied).toContain('3 matters are left out');
+    expect(JSON.stringify(await teamWaitingForCaller(w.deps, w.as('bob')))).toContain('Zebra tender');
+    // A matter with no marks beside them is in the prompt, for the person and for their AI.
+    await w.byHand(team, 'carol', 'shared', { id: 'd', title: 'Order the badges' });
+    expect(await prompt('bob')).toContain('- Order the badges');
+  });
+
+  it('the context held for its marks is left out and counted, and is not said to be empty', async () => {
+    await holding();
+    await writeContext(`Zebra is our customer. ${MARKED}`, 'carol');
+    const p = await prompt('bob');
+    expect(p).not.toContain('Zebra');
+    expect(p).not.toContain('## Team context');
+    expect(p).toContain('One matter is left out');
+  });
+
+  it('work from another team that is held for its marks waits without its words', async () => {
+    await holding();
+    const delivery = await w.team('dave', 'Delivery');
+    await setIntake(w.deps, w.as('dave'), delivery, { on: true, terms: ['The scope is written'] });
+    const { intake } = (await readTeamRecord(w.storage, delivery)) as unknown as { intake: { terms: { id: string }[] } };
+    await sendWork(w.deps, w.as('carol'), team, { to: delivery, title: 'Zebra delivery', text: MARKED, checks: [{ term: intake.terms[0]!.id, state: 'missing', basis: 'Nobody has asked' }] });
+    const p = await prompt('dave', delivery);
+    expect(p).not.toContain('Zebra');
+    expect(p).toContain('The team "Sales" sent work that I take or return: its title is not here');
   });
 
   it('the ten decisions are the newest ten that may go, not what is left of ten', async () => {

@@ -81,7 +81,8 @@ computer, signed in, on the page the computer gives them (`/v1/home-computers/ap
   `home`, `aimeat/src/services/federation/tiers.ts`).
 - **The settings.** Admin Config, group Home computers: `home_computers.enabled`
   (`AIMEAT_HOME_COMPUTERS_ENABLED`, on by default) and `home_computers.max_per_account`
-  (`AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT`, 0 for no limit). Turned off, no computer joins and the open
+  (`AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT`, 50 by default, 0 for no limit; an account that has more
+  keeps them and joins no new one). Turned off, no computer joins and the open
   connections close within a minute; the computers stay on their lists and connect again when it is turned on.
 - **The person's account.** A person can let their own account on the home computer act in their account here,
   on a page they open signed in (`/v1/home-computers/account`). It reads their shared places, workspaces and
