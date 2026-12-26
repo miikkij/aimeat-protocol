@@ -7,6 +7,8 @@
  *   (broadcast/poll results). Each is a presentational component driven entirely by props from InboxTab;
  *   the stateful container keeps all hooks. Extracted from inbox-tab.js to satisfy max-file-lines.
  * @version-history
+ *   v2.20.2 — 2026-12-26 — A sent broadcast from before a Log out is named by its kind and time: its
+ *     words left the browser (js/leave-browser.js; Jouni, 2026-12-26).
  *   v2.20.1 — 2026-11-27 — No emoji: the announcement note, the Tracked and Results heads and Open
  *     record keep their words alone; Open conversation draws the chat Glyph; a sent broadcast's row
  *     draws the chart Glyph (a poll) or the mail Glyph (a message); a recipient chip's remove mark is
@@ -306,7 +308,7 @@ export function ResultsPanel({ resultsId, recentBroadcasts, results, openResults
       <${PaneScroll}>
         ${recentBroadcasts.length === 0 ? html`<${Note} kind="quiet">${t('inbox.resultsEmpty')}<//>` : null}
         ${recentBroadcasts.length > 0 ? html`<${ConversationRows}>${recentBroadcasts.map(b => html`
-          <${ConversationRow} key=${b.id} title=${html`<${Glyph} name=${b.type === 'poll' ? 'chart' : 'mail'} /> ${b.title}`}
+          <${ConversationRow} key=${b.id} title=${html`<${Glyph} name=${b.type === 'poll' ? 'chart' : 'mail'} /> ${b.title || t('inbox.broadcast')}`}
             date=${b.createdAt ? stampShort(b.createdAt) : ''} dateTitle=${b.createdAt ? stampFull(b.createdAt) : ''}
             onOpen=${() => openResults(b.id)} />`)}<//>` : null}
       <//>

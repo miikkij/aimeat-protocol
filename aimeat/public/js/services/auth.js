@@ -40,6 +40,8 @@
  *   // In a Preact view prefer the hook: import { useSession } from '/js/use-session.js';
  *
  * @version-history
+ *   v2.5.0 — 2026-12-26 — At Log out the person's unsent messages leave this browser (leave-browser.js);
+ *     a session that only ended keeps them (Jouni, 2026-12-26).
  *   v2.4.0 — 2026-12-25 — openSignIn(): one handler for a page's own "Sign in".
  *   v2.3.0 — 2026-10-31 — restoreSession(): pick up a session another tab of this origin opened (the
  *     consent page while a mailed sign-in link opens in another tab; v27 P1).
@@ -57,6 +59,14 @@
 
 /* eslint-disable aimeat/no-direct-auth -- THIS is the module the rule points everything else to;
    it is the one place allowed to touch the auth lib. */
+import { PRIVATE_COPY_PREFIX, leaveBrowser, mayKeep, personOf } from '/js/leave-browser.js';
+
+/**
+ * The localStorage prefix for a copy of the signed-in person's own data that a page keeps to draw
+ * itself before the server answers (the Messages list). Every such key goes on sign-out, so the next
+ * person at the same browser finds none of it.
+ */
+export { PRIVATE_COPY_PREFIX };
 
 /** The auth lib object, or null until /v1/libs/aimeat-auth.js has loaded. */
 function lib() {
@@ -98,8 +108,7 @@ export function getOwner() {
 
 /** Get GHII from session. @returns {string|null} */
 export function getGhii() {
-  const s = getSession();
-  return s?.ghii || (s?.owner ? s.owner + '@unknown' : null);
+  return personOf(getSession()) || null;
 }
 
 /**
@@ -239,6 +248,8 @@ export function updateSessionMeta(patch) {
 const subscribers = new Set();
 /** Signature of the session subscribers were last told about — the dedupe key. */
 let lastSignature = signatureOf(null);
+/** The person of the last session this page had, also after it ended. */
+let lastPerson = '';
 let wired = false;
 /** @type {any} */ let wireTimer = null;
 
@@ -259,17 +270,11 @@ function publish() {
   const sig = signatureOf(s);
   if (sig === lastSignature) return;
   lastSignature = sig;
+  if (s) { lastPerson = personOf(s); mayKeep(lastPerson); }   // somebody who logged out here before is back
   for (const cb of Array.from(subscribers)) {
     try { cb(s); } catch (err) { console.error('[aimeat] auth subscriber failed:', err); }
   }
 }
-
-/**
- * The localStorage prefix for a copy of the signed-in person's own data that a page keeps to draw
- * itself before the server answers (the Messages list). Every such key goes on sign-out, so the next
- * person at the same browser finds none of it.
- */
-export const PRIVATE_COPY_PREFIX = 'aimeat.private.';
 
 function clearPrivateCopies() {
   try {
@@ -280,6 +285,18 @@ function clearPrivateCopies() {
     }
     for (const k of keys) localStorage.removeItem(k);
   } catch (err) { console.warn('[aimeat] private copies not cleared:', err); }
+}
+
+/**
+ * The end of a session. Only a log out takes the person's unsent messages with it (leave-browser.js;
+ * Jouni, 2026-12-26): a session that expired, that the node ended or that another person's sign-in
+ * replaced keeps them, because the person did not leave.
+ * @param {{ reason?: string, ghii?: string|null, owner?: string|null }} [why] the auth lib's 'logout' data
+ */
+function sessionEnded(why) {
+  clearPrivateCopies();
+  // The node may have ended the session a moment before the press: then it is the last person here.
+  if (why?.reason === 'signed_out') leaveBrowser(personOf(why) || lastPerson);
 }
 
 /**
@@ -297,7 +314,7 @@ function ensureWired() {
   if (wireTimer !== null) { clearInterval(wireTimer); wireTimer = null; }
   // These three fire AFTER the lib's state changed — the property the whole module rests on.
   a.on('login', publish);
-  a.on('logout', clearPrivateCopies);
+  a.on('logout', sessionEnded);
   a.on('logout', publish);
   a.on('session-updated', publish);
   publish(); // the lib may have restored a session before we attached

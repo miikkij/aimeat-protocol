@@ -13,6 +13,8 @@
  *   secDeleteAccount(ctx, num)
  * @usage const del = useDeleteAccount({ … }); … ${secDeleteAccount(ctx, '07')}
  * @version-history
+ *   v1.2.0 — 2026-12-26 — What this browser kept under the person's name goes with the account, their
+ *     unsent messages included (js/leave-browser.js; Jouni, 2026-12-26).
  *   v1.1.0 — 2026-12-25 — onAccountDeleted also gets the connected accounts whose access the server could not
  *     end at the provider (security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
@@ -22,6 +24,7 @@ import htm from 'htm';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { apiGet, apiDelete } from '/js/api.js';
 import { logout } from '/js/services/auth.js';
+import { leaveBrowser, personOf } from '/js/leave-browser.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
@@ -94,6 +97,7 @@ export function useDeleteAccount({ session, federated, open, confirm, toast, onA
     }
     // First the page that says it, then the sign-out: the end of the session closes this tab.
     onAccountDeleted?.(owner, left);
+    leaveBrowser(personOf(session), { account: true });
     try { await logout(); } catch (err) { swallowed('data-wallet: sign-out after the deletion', err); }
   };
 

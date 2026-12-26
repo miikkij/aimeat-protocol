@@ -12,6 +12,8 @@
  *   - an answer that arrives after Log out writes no session back, and its token is revoked.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/sdk-auth-session-person.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — What the node's pages kept for the person leaves at Log out, and only then
+ *     (Jouni, 2026-12-26).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 55). Every case that says so in its name
  *     failed on session.js v1.14.0.
  */
@@ -358,6 +360,55 @@ describe('an answer that arrives after Log out', () => {
     // carol's own cookie is not sent with the late token's revoke.
     const sent = asked('/v1/auth/revoke').find(x => new Headers(x.init.headers).get('authorization') === `Bearer ${late}`);
     expect(sent?.init.credentials).toBe('omit');
+  });
+});
+
+describe('what the node\'s pages kept for the person (Jouni, 2026-12-26)', () => {
+  const draft = (who: string) => `aimeat.own|${who}@n1|aimeat.inbox.draft.c1`;
+  const keep = () => { store.set(draft('alice'), 'hers'); store.set(draft('bob'), 'his'); store.set('aimeat.private.inbox-overview.alice@n1', '{}'); };
+  const left = () => [...store.keys()].filter(k => /^aimeat\.(own|private)/.test(k));
+
+  it('Log out takes the person\'s unsent message before anybody is told, on a page that loads the library alone (failed before the change)', async () => {
+    await auth.loginWithPassword('alice', 'pw');
+    keep();
+    heard.length = 0;
+    const out = auth.logout();
+    expect(left()).toEqual([draft('bob')]);
+    expect(heard).toEqual([['logout', { reason: 'signed_out', ghii: 'alice@n1', owner: 'alice' }]]);
+    await out;
+    expect(store.has('aimeat.left')).toBe(false);
+  });
+
+  it('Log out on a page that had not restored the session yet takes it too (failed before the change)', async () => {
+    store.set('aimeat_session', JSON.stringify({ owner: 'alice', ghii: 'alice@n1', jwt: jwt('alice') }));
+    keep();
+    await auth.logout();
+    expect(left()).toEqual([draft('bob')]);
+  });
+
+  it('a session the node ended, and one a page load finds ended, keep it', async () => {
+    const s = await auth.loginWithPassword('alice', 'pw');
+    keep();
+    node.refresh = () => refused('SESSION_REVOKED');
+    await expect(s.refresh()).rejects.toMatchObject({ code: 'SESSION_REVOKED' });
+    store.set('aimeat_session', JSON.stringify({ owner: 'alice', ghii: 'alice@n1', jwt: jwt('alice', {}, -120) }));
+    expect(await auth.login().catch(() => null)).toBeNull();
+    expect(store.get(draft('alice'))).toBe('hers');
+  });
+
+  it('another person\'s sign-in in this browser keeps it', async () => {
+    const s = await auth.loginWithPassword('alice', 'pw');
+    keep();
+    node.refresh = () => answer(200, { ok: true, data: { token: jwt('carol') } });
+    await expect(s.refresh()).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED' });
+    expect(store.get(draft('alice'))).toBe('hers');
+  });
+
+  it('Log out in an app leaves the app\'s own storage as it is: the node\'s page removes its own', async () => {
+    await aliceInApp();
+    keep();
+    await auth.logout();
+    expect(left()).toHaveLength(3);
   });
 });
 

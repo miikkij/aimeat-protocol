@@ -8,6 +8,7 @@
  *   the browser's service worker does (security review, item 32.1).
  * @usage cd aimeat && pnpm exec vitest run test/unit/sign-out-of-node.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The person's unsent message goes with the session (Jouni, 2026-12-26).
  *   v1.1.0 — 2026-12-25 — The app's proof, the node's no, and what the address keeps (security review portion 55).
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 32.1).
  */
@@ -85,6 +86,15 @@ describe('signOutOfNode', () => {
     expect(await signOutOfNode({ forApp: proof })).toEqual({ ok: true });
     expect(sent?.body).toEqual({ for_app: proof });
     expect([...kept.keys()]).toEqual(['aimeat-lang']);
+  });
+
+  it.each([true, false])('takes the person\'s unsent message with the session, and only when it ended (%s)', async (revoked) => {
+    const draft = (who: string) => `aimeat.own|${who}@n1|aimeat.inbox.draft.c1`;
+    const kept = keeps({ aimeat_session: '{"owner":"alice","ghii":"alice@n1"}', [draft('alice')]: 'hers', [draft('bob')]: 'his' });
+    browser(undefined, null);
+    vi.stubGlobal('fetch', async () => ({ json: async () => ({ ok: true, data: { revoked } }) }));
+    await signOutOfNode({ forApp: { origin: 'https://x.apps.node.test', token: 't' } });
+    expect([...kept.keys()]).toEqual(revoked ? [draft('bob')] : ['aimeat_session', draft('alice'), draft('bob')]);
   });
 
   it('changes nothing in the browser when the node ended no session', async () => {

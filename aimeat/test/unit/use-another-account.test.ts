@@ -8,6 +8,7 @@
  *   (src/static/app-frame-core.js), on a browser the test answers for.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/use-another-account.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The person's unsent message goes too (Jouni, 2026-12-26).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 55).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,6 +66,15 @@ describe('Use another account', () => {
     await press();
     expect([...store.keys()]).toEqual(['aimeat-lang']);
     expect(went).toContain('/v1/portal?');
+  });
+
+  it.each([false, true])('takes the person\'s unsent message, and leaves another person\'s (sign-out module missing: %s)', async (missing) => {
+    core.missing = missing;
+    store.set('aimeat_session', '{"owner":"alice","ghii":"alice@n1"}');
+    store.set('aimeat.own|alice@n1|aimeat.inbox.draft.c1', 'Alice\'s unsent words');
+    store.set('aimeat.own|bob@n1|aimeat.inbox.draft.c1', 'Bob\'s unsent words');
+    await press();
+    expect([...store.keys()]).toEqual(['aimeat-lang', 'aimeat.own|bob@n1|aimeat.inbox.draft.c1']);
   });
 
   it('still signs out when the module cannot be loaded', async () => {

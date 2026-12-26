@@ -12,8 +12,8 @@
  *   css/components/composer.css (.poster-composer--message and its parts).
  *
  *   What it keeps, every one from main's views/profile/inbox-tab/components.js Composer:
- *   - the draft saved per person and conversation (`draftKey`, localStorage, debounced), restored on return and
- *     cleared on send; a suggested reply given as `initialText` wins over a saved draft;
+ *   - the draft saved per person and conversation (`draftKey`, localStorage, debounced), restored on return,
+ *     cleared on send and gone at Log out; a suggested reply given as `initialText` wins over a saved draft;
  *   - the thin line that grows with its words up to a ceiling, the way every chat works;
  *   - ⤢ swaps in the Toast UI editor (Markdown and WYSIWYG, loaded only when asked), ⤡ swaps back, and
  *     the draft travels both ways; a Markdown field with a preview when the editor cannot load;
@@ -27,6 +27,8 @@
  *          sending=${sending} onSend=${(recipient, markdown, files, reset) => …} draftKey=${'aimeat.inbox.draft.' + convId} />`
  *   Remount it (a `key` per conversation) so a draft never leaks between threads.
  * @version-history
+ *   2026-12-26 — A draft leaves the browser when its writer logs out, and a save still waiting then
+ *     writes nothing (js/leave-browser.js; Jouni, 2026-12-26).
  *   2026-12-25 — A draft is kept for the person who wrote it (js/person-copies.js; security review portion 55).
  *   2026-12-12 — `placeholder`: a page may say what the field takes ("Write a task"); without it the
  *     field reads as before.
@@ -54,7 +56,7 @@ import { VoiceRecorder } from '/components/VoiceRecorder.js';
 import { Loud, Glyph } from '/components/Action.js';
 import { fmtClock, VoicePlayer } from '/components/MessageFile.js';
 import { swallowed } from '/js/swallowed.js';
-import { ownKey } from '/js/person-copies.js';
+import { ownKey, saveAt } from '/js/person-copies.js';
 import { sanitizeEditorHtml } from '/js/editor-html-sanitizer.js';
 
 const html = htm.bind(h);
@@ -98,7 +100,8 @@ export function MessageComposer({
   voiceMaxSeconds = 300, placeholder,
 }) {
   const hint = placeholder || t('inbox.bodyPlaceholder');
-  // The draft belongs to the person who writes it, also when the save comes after they signed out.
+  // The draft belongs to the person who writes it, also when the save comes after their session ended.
+  // After a log out the save writes nothing (saveAt).
   const [draftKey] = useState(() => ownKey(draftName));
   // Restore an in-progress draft for this conversation/compose (localStorage), or the passed initialText.
   const readDraft = () => { try { return draftKey ? (localStorage.getItem(draftKey) || '') : ''; } catch { return ''; } };   // eslint-disable-line aimeat/no-silent-catch -- a browser API refusing here IS the answer
@@ -126,9 +129,7 @@ export function MessageComposer({
   const saveDraft = (text) => {
     if (!draftKey) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      try { if (text && text.trim()) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); } catch { /* quota */ }   // eslint-disable-line aimeat/no-silent-catch -- quota
-    }, 400);
+    saveTimer.current = setTimeout(() => saveAt(draftKey, text), 400);
   };
   // A save still waiting would write the sent text back as a draft 400 ms later, so it is cancelled first.
   const clearDraft = () => {

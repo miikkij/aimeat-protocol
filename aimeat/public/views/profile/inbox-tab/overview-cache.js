@@ -9,9 +9,11 @@
  * @structure readCachedOverview() · saveCachedOverview(data)
  * @usage const cached = readCachedOverview(); if (cached) apply(cached); … saveCachedOverview(fresh);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — No copy is written after the person logged out in another tab (Jouni, 2026-12-26).
  *   v1.0.0 — 2026-10-25 — Initial: the list drew only after a 3.5 s overview on aimeat.io.
  */
 import { getGhii, PRIVATE_COPY_PREFIX } from '/js/services/auth.js';
+import { mayKeep } from '/js/leave-browser.js';
 import { swallowed } from '/js/swallowed.js';
 
 // Bumped when the overview's shape changes, so an old copy is never applied to a new page.
@@ -39,7 +41,7 @@ export function readCachedOverview() {
 /** Keep `data` (a GET /v1/messages/overview answer) as this identity's copy. */
 export function saveCachedOverview(data) {
   const ghii = getGhii();
-  if (!ghii || !data) return;
+  if (!ghii || !data || !mayKeep(ghii)) return;   // a tab left open after a log out in another one
   try {
     const raw = JSON.stringify({ shape: SHAPE, ghii, savedAt: new Date().toISOString(), data });
     if (raw.length > MAX_CHARS) { localStorage.removeItem(keyFor(ghii)); return; }

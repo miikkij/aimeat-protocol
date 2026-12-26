@@ -19,6 +19,7 @@
  *   silentGrant(app, scope, opts) · consentWindow(app, scope, manage, redirectUri, onBlocked)
  * @usage import { silentGrant, consentWindow, frameSecret, bootName, fromFrame, FRAME_BOOT } from './app-frame-core.js';
  * @version-history
+ *   v1.7.0 — 2026-12-26 — clearSignedInState also removes the person's unsent messages (Jouni, 2026-12-26).
  *   v1.6.0 — 2026-12-25 — signOutOfNode({ jwt, forApp }) says whether the node ended the session, sends the
  *     app's proof for the bridge, and removes the session, keys and private copies this address keeps
  *     (security review portion 55).
@@ -71,6 +72,8 @@ export function pkce() {
  */
 export function signOutOfNode(opts) {
   var jwt = opts && opts.jwt, forApp = opts && opts.forApp;
+  // Asked for before the request, so it is here when the answer comes; clearSignedInState reports a failure.
+  leaving().catch(function (e) { console.debug('[aimeat] leave-browser.js did not load yet:', e && e.message); });
   var read = navigator.serviceWorker
     ? navigator.serviceWorker.getRegistration('/').then(function (r) { return r && r.pushManager ? r.pushManager.getSubscription() : null; })
     : Promise.resolve(null);
@@ -104,19 +107,42 @@ export function signOutOfNode(opts) {
 /**
  * Remove what this address keeps of the person who signed out, as the sign-in library does in a page
  * of the node (sdk-libs/auth/session.js logout, public/js/services/auth.js clearPrivateCopies): the
- * session, the keys, the last identity and the private copies. An open page of the node reads its
+ * session, the keys, the last identity and the private copies, and with them the person's unsent
+ * messages (public/js/leave-browser.js; Jouni, 2026-12-26). An open page of the node reads its
  * session here, and the next person at this browser opens those pages.
+ *
+ * leave-browser.js is asked for here and not imported at the top: this module also loads on the shared
+ * app host, where nobody signs out of the node.
  * @returns {Promise<void>}
  */
 export function clearSignedInState() {
+  var had = [], kept = false;
   try {
     if (typeof localStorage !== 'undefined') {
+      had = ['aimeat_session', 'aimeat_last_identity'].map(function (k) { return localStorage.getItem(k); });
       ['aimeat_session', 'aimeat_owner_key', 'aimeat_last_identity'].forEach(function (k) { localStorage.removeItem(k); });
       var copies = [];
-      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('aimeat.private.') === 0) copies.push(k); }
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('aimeat.private.') === 0) copies.push(k);
+        if (k && k.indexOf('aimeat.own|') === 0) kept = true;
+      }
       copies.forEach(function (c) { localStorage.removeItem(c); });
     }
   } catch (e) { console.warn('[aimeat] the stored session could not be removed:', e && e.message); }
+  var unsent = !had.some(Boolean) ? null : leaving()
+    .then(function (m) { m.leaveBrowser(m.personIn(had[0]) || m.personIn(had[1])); })
+    .catch(function (e) { console.warn('[aimeat] the unsent messages could not be removed:', e && e.message); });
+  // The answer to the app waits for it when there is something to remove, at most a second.
+  var wait = unsent && kept ? Promise.race([unsent, new Promise(function (resolve) { setTimeout(resolve, 1000); })]) : null;
+  return Promise.all([keysRemoved(), wait]).then(function () {});
+}
+
+/** The module that removes what the node's pages kept for a person. */
+function leaving() { return import('/js/leave-browser.js'); }
+
+/** Remove the sign-in library's keys from the browser's database. @returns {Promise<void>} */
+function keysRemoved() {
   return new Promise(function (resolve) {
     if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(); return; }
     // Not waited for longer than this: another tab can hold the database.

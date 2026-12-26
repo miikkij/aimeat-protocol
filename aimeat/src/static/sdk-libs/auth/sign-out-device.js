@@ -10,16 +10,20 @@
  *
  *   On a page outside the node's own address and its subdomains the subscription may be the site's own,
  *   so there it is dropped only when the node says it ended the device.
- * @structure onNodeSite · thisDevice · leaveDevice · revokeWithDevice · revokeLate
+ * @structure onNodeSite · thisDevice · announceLogOut · leaveDevice · revokeWithDevice · revokeLate
  * @usage
- *   await revokeWithDevice(jwt, await thisDevice());
+ *   announceLogOut(session, isAppOrigin()); await revokeWithDevice(jwt, await thisDevice());
  * @version-history
+ *   v1.2.0 — 2026-12-26 — announceLogOut: the person's unsent messages leave the browser at Log out, and
+ *     'logout' says it was one: { reason: 'signed_out', ghii, owner } (Jouni, 2026-12-26).
  *   v1.1.0 — 2026-12-25 — revokeLate(jwt, alone): a token that arrives after the sign-out is ended at the
  *     node; the sign-out request outlives the page (keepalive); onNodeSite is exported (security review
  *     portion 55).
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 32.1).
  */
 import { APEX_URL, NODE_URL } from './config.js';
+import { emit } from './events.js';
+import { leaveBrowser, personOf } from '../../../../public/js/leave-browser.js';
 
 /** How long a sign-out waits for the browser's service worker or push service, in milliseconds. */
 const WAIT_MS = 1500;
@@ -58,6 +62,19 @@ export async function thisDevice() {
     const registration = await navigator.serviceWorker.getRegistration('/');
     return registration && registration.pushManager ? registration.pushManager.getSubscription() : null;
   })(), null);
+}
+
+/**
+ * Say that this person logged out. On the node's own address what its pages kept in this browser for
+ * the person goes first (public/js/leave-browser.js), whatever page the person pressed Log out on; an
+ * app's own address keeps nothing of them, and the node's page removes its own there
+ * (app-frame-core.js). A listener tells a log out from a session that ended by `reason: 'signed_out'`.
+ * @param {{ ghii?: string|null, owner?: string|null }|null} session the session that ended
+ * @param {boolean} onAppOrigin
+ */
+export function announceLogOut(session, onAppOrigin) {
+  if (!onAppOrigin) leaveBrowser(personOf(session));
+  emit('logout', { reason: 'signed_out', ghii: session?.ghii || null, owner: session?.owner || null });
 }
 
 /**

@@ -14,6 +14,9 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
+ *   v1.16.0 — 2026-12-26 — logout() removes what the node's pages kept for the person, their unsent
+ *     messages first of all, and its 'logout' carries { reason: 'signed_out', ghii, owner }
+ *     (sign-out-device.js announceLogOut; Jouni, 2026-12-26).
  *   v1.16.0 — 2026-12-25 — session.fetch sends a plain object or a list as JSON.
  *   v1.15.1 — 2026-12-25 — session.fetch refuses a path with a `.` or `..` part and one that names another
  *     host, and sends nothing (_core/node-path.js; security review portion 55).
@@ -112,7 +115,7 @@ import { sessionRefused, RENEW_RETRY_MS } from './refresh-failure.js';
 import { noteConsentAsk, clearConsentAsk, pendingConsent } from './consent-ask.js';
 import { visibleGrant, showNotice } from './sign-in-notice.js';
 import { notifyLink } from './notify-link.js';
-import { thisDevice, revokeWithDevice, revokeLate } from './sign-out-device.js';
+import { thisDevice, announceLogOut, revokeWithDevice, revokeLate } from './sign-out-device.js';
 import { samePerson, accountChanged, signedOutMeanwhile, ACCOUNT_CHANGED } from './session-person.js';
 import { freshToken } from './session-renew.js';
 
@@ -789,13 +792,13 @@ export const auth = {
    */
   async logout() {
     // A page that has not restored its session yet still signs the stored one out.
-    const jwt = (currentSession || load('session'))?.jwt;
+    const ended = currentSession || load('session'), jwt = ended?.jwt;
     const onAppOrigin = isAppOrigin();
     logOuts += 1;
     let done = () => {};
     const mine = signingOut = new Promise((resolve) => { done = () => resolve(undefined); });
     dropSession(false);
-    emit('logout');
+    announceLogOut(ended, onAppOrigin);
     try {
       const asked = thisDevice();   // read beside the key deletes, so the revoke waits no longer for it
       // SECURITY: Delete CryptoKeys from IndexedDB

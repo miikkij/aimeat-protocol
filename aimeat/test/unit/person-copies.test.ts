@@ -9,6 +9,8 @@
  *   person goes to the person whose session the browser holds, or is removed.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/person-copies.test.ts
  * @version-history
+ *   2026-12-26 — Comment only: the late save here follows a session that ended. What a log out takes is in
+ *     unsent-drafts-leave.test.ts (Jouni, 2026-12-26).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 55).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -120,7 +122,7 @@ describe('an unsent message', () => {
       g.getComputedStyle = () => ({ paddingTop: '0', paddingBottom: '0' });
       now.who = 'alice@n1';
       (await composerField()).type('Alice\'s unsent words');
-      now.who = null;   // The save comes 400 ms later, after she signed out: it is still hers.
+      now.who = null;   // The save comes 400 ms later, after her session ended (no log out): it is still hers.
       vi.advanceTimersByTime(500);
       now.who = 'bob@n1';
       expect((await composerField()).value).toBe('');

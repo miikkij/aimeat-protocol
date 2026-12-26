@@ -20,12 +20,15 @@
  *   visitor to sign in) are accepted as a return address. None of them approves or installs anything
  *   without a press by the signed-in person, so a crafted link gets no further than a link to the page itself.
  *
- *   No static imports: the standalone connect pages load this file with no importmap, and the unit test
- *   loads it in node. The SPA passes its auth service in; the sign-out module is loaded at the press.
+ *   One static import, by a relative path to a file that imports nothing: the standalone connect pages
+ *   load this file with no importmap, and the unit test loads it in node. The SPA passes its auth service
+ *   in; the sign-out module is loaded at the press.
  * @structure signInAddress(path, lang) · signInReturnTarget(search, origin) · refreshedSession() ·
  *   useAnotherAccount(jwt, path, lang) · startSignInReturn(deps)
  * @usage import { signInAddress, refreshedSession } from '/js/sign-in-return.js';
  * @version-history
+ *   v1.5.0 — 2026-12-26 — "Use another account" removes the person's unsent messages from the browser too
+ *     (leave-browser.js; Jouni, 2026-12-26).
  *   v1.4.0 — 2026-12-25 — "Use another account" signs out as Log out does: this browser's notifications, the
  *     keys and the private copies go too (security review portion 55).
  *   2026-12-24 — The page that connects a home account (/v1/home-computers/account).
@@ -35,6 +38,8 @@
  *     apps (/v1/appcat?view=get&entry=…) signed in and landed on the home page instead.
  *   v1.0.0 — 2026-11-04 — Initial.
  */
+
+import { leaveBrowser, storedPerson } from './leave-browser.js';
 
 const PARAM = 'sign_in_return';
 /**
@@ -122,8 +127,9 @@ async function signOutHere(jwt) {
   if (!answer?.ok) await core.clearSignedInState();
 }
 
-/** The sign-out of a page that could not load the module: the session and the stored copy of it. */
+/** The sign-out of a page that could not load the module: the session, the stored copy of it and what the pages kept. */
 async function signOutPlain(jwt) {
+  const who = storedPerson();
   try {
     await fetch('/v1/auth/revoke', {
       method: 'POST',
@@ -138,6 +144,7 @@ async function signOutPlain(jwt) {
   } catch (err) {
     console.warn('[aimeat] the stored session could not be removed:', err);
   }
+  leaveBrowser(who);
 }
 
 /**

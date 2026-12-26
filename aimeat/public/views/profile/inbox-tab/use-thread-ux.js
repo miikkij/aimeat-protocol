@@ -10,6 +10,7 @@
  *   Extracted from inbox-tab.js to satisfy max-file-lines.
  * @usage import { useThreadAutoScroll, useMobileComposerKeyboard } from './inbox-tab/use-thread-ux.js';
  * @version-history
+ *   v1.12.1 — 2026-12-26 — Comment: what a log out leaves of the sent broadcasts (Jouni, 2026-12-26).
  *   v1.12.0 — 2026-12-25 — The sent broadcasts are kept per person (security review portion 55).
  *   v1.11.0 — 2026-10-19 — The open phone pane is pinned to the visible area (js/visual-viewport.js,
  *     --vv-top / --vv-height) instead of top 0 plus a measured --conversation-avail, which iOS left
@@ -57,7 +58,8 @@ const LINK_PREVIEWS_KEY = 'aimeat.inbox.linkPreviews';
 const BC_STORE = 'aimeat.inbox.broadcasts';
 
 /** Recent broadcasts/polls the user sent — tracked in localStorage so results stay re-accessible, per
- *  person (js/person-copies.js).
+ *  person (js/person-copies.js). A log out takes the title out of each entry and leaves the way to the
+ *  results: this list is the only one (js/leave-browser.js).
  *  Moved here from inbox-tab.js (max-file-lines). */
 export function useRecentBroadcasts() {
   const [recentBroadcasts, setRecentBroadcasts] = useState([]);

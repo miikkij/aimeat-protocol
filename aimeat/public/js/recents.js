@@ -5,7 +5,8 @@
  * @description "Continue" list backing store — the last opened things (workspaces, apps,
  *   organisms, …) across types, so the profile home can offer one-click returns with real
  *   display names. Device-local by design (localStorage): what you opened HERE. Kept per person
- *   (person-copies.js): the next person who signs in here starts with an empty list.
+ *   (person-copies.js): the next person who signs in here starts with an empty list. The list holds
+ *   names of the person's things, so it leaves at Log out and fills again after the next sign-in.
  * @structure
  *   - recordRecent(item) — upsert by type+id to the front, capped at 12
  *   - listRecents(n)     — newest first
@@ -13,6 +14,7 @@
  *   import { recordRecent, listRecents } from '/js/recents.js';
  *   recordRecent({ type: 'workspace', id: orgId + '/' + wsId, label: wsName, sub: orgName, data: { orgId, wsId } });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — Comment: the list leaves at Log out (leave-browser.js; Jouni, 2026-12-26).
  *   v1.1.0 — 2026-12-25 — The list belongs to the person who is signed in (security review portion 55).
  *   v1.0.0 — 2026-06-10 — Initial: localStorage-backed cross-type recents for the home dashboard.
  */
