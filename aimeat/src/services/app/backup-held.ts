@@ -1,5 +1,5 @@
 /**
- * @file src/services/apps-backup-held.ts
+ * @file src/services/app/backup-held.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the app backup routes hold in memory between an inspect and its restore, and how
@@ -20,7 +20,7 @@
  *   2026-12-26 — Initial (security review portion 63, F-24094596f3). The route held up to 20 unpacked
  *     archives of any account, with no bound on their bytes.
  */
-import { serialByKey } from '../utils/serial-by-key.js';
+import { serialByKey } from '../../utils/serial-by-key.js';
 
 export interface HeldArchive { zip: Buffer; ownerGhii: string; expires: number }
 

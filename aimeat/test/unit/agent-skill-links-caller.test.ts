@@ -108,9 +108,10 @@ describe('the skills linked to an agent, read and linked by the caller\'s own ri
   });
 
   it('an agent the organism does not admit links neither skill', async () => {
-    for (const ref of Object.values(refs())) {
+    // A person's skill that is not shared with the reader answers as one that does not exist.
+    for (const [ref, refusal] of [[refs().ws, [403, 'FORBIDDEN']], [refs().user, [404, 'NOT_FOUND']]] as const) {
       const r = await call(agentOf('other'), '/v1/agents/other/skills', 'POST', { ref });
-      expect([r.status, r.body.error?.code]).toEqual([403, 'FORBIDDEN']);
+      expect([r.status, r.body.error?.code]).toEqual(refusal);
     }
     expect((await call('alice', '/v1/agents/other/skills/links')).body.data!.links).toEqual([]);
   });

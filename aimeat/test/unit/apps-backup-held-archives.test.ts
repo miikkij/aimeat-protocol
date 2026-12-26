@@ -124,8 +124,8 @@ describe('the archives kept between an inspect and a restore', () => {
 
 describe('the bound on the held bytes', () => {
   it('lets the largest go first, so a small archive is not pushed out, and always takes the new one', async () => {
-    const { holdArchive } = await import('../../src/services/apps-backup-held.js');
-    const held = new Map<string, import('../../src/services/apps-backup-held.js').HeldArchive>();
+    const { holdArchive } = await import('../../src/services/app/backup-held.js');
+    const held = new Map<string, import('../../src/services/app/backup-held.js').HeldArchive>();
     const put = (token: string, ownerGhii: string, size: number, expires = 10_000) => holdArchive(held, token, { zip: Buffer.alloc(size), ownerGhii, expires }, { maxBytes: 100, now: 1000 });
     put('gone', 'erin', 10, 999);
     put('small', 'alice', 5);

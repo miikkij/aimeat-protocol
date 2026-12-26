@@ -17,7 +17,7 @@
  * @version-history
  *   2026-12-26 — Inspect holds the uploaded archive, not its unpacked content: one per account, in a
  *     bounded total; one archive is unpacked at a time; inspect and restore together take 30 calls a
- *     minute from a caller (services/apps-backup-held.ts; security review portion 63, F-24094596f3).
+ *     minute from a caller (services/app/backup-held.ts; security review portion 63, F-24094596f3).
  *   2026-12-25 — The inspection says under which name an extension is restored when its plain name belongs
  *     to another account (`stored_as`).
  *   2026-12-06 — The backup download is named through attachmentDisposition.
@@ -53,13 +53,13 @@ import {
   parseAppsBackup, inspectAppsBackup, restoreAppsBackup,
   type AppSelection, type ExtSelection,
 } from '../services/apps-backup-import.js';
-import { dropExpired, holdArchive, oneAtATime, type HeldArchive } from '../services/apps-backup-held.js';
+import { dropExpired, holdArchive, oneAtATime, type HeldArchive } from '../services/app/backup-held.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { randomBytes } from 'node:crypto';
 import { logger } from '../utils/logger.js';
 
 // The uploaded archives: inspect → token → restore without re-uploading the ZIP. One per account, in a
-// bounded total (services/apps-backup-held.ts).
+// bounded total (services/app/backup-held.ts).
 const TOKEN_TTL_MS = 30 * 60 * 1000;
 const backupCache = new Map<string, HeldArchive>();
 
