@@ -17,6 +17,9 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-26 -- The rows, the locks and the registry entry are written only while the importer's account
+ *     stands (accountsNow): a lock written after its erasure named the next account of the released name.
+ *     An erasure meanwhile answers ACCOUNT_GONE and leaves nothing (security review portion 59).
  *   2026-12-23 -- The restored readme is checked for content risk as the restored documents are (security
  *     review portion 41).
  *   2026-12-22 — The room of the records is held while they are written (services/quota/room.ts).
@@ -61,6 +64,9 @@ import { logger } from '../../utils/logger.js';
 import { undeclaredSpaceRefusal, isPlatformWorkspaceNamespace, type WriteObjectType } from './write-items.js';
 import { prepareRowRestore, writeRestoredRows } from './transfer-rows.js';
 import { updateRecord } from '../record-cas.js';
+import { AccountGoneError, accountsNow } from '../account/late-write.js';
+import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
+import { wipeWorkspaceStores } from '../organism/delete-op.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { fileTarget } from '../classification/labels.js';
@@ -145,6 +151,8 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   if (!data || data.aimeatWorkspaceExport !== WS_EXPORT_VERSION || !data.manifest) {
     throw new Error('Unrecognised workspace export (wrong format/version)');
   }
+  // The importer's account as it is now: the workspace is restored only while it stands.
+  const accounts = await accountsNow(storage, null, [importerGaii]);
 
   const newWs = 'ws-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const oldRoot = `organism.${data.source.organismId}.w.${data.source.ws}`;
@@ -296,18 +304,21 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   // same step as their write (transfer-rows.ts writeRestoredRows, F-167076e0a1), so an append in the
   // organism meanwhile that leaves no room refuses the restore with nothing written. A row of a space
   // the bundle's manifest does not declare as a row space is named with the skipped records.
-  const rows = await writeRestoredRows({ storage, config }, rowPlan.records);
+  // 1) The schema locks go in the same step, and all of it only while the importer's account stands: a
+  // lock and a row outlive the account they name, and an erased name is released to the next account.
+  const rows = await accounts.write(async () => {
+    const written = await writeRestoredRows({ storage, config }, rowPlan.records);
+    for (const { ns, schema, mode } of schemaPlan) {
+      await storage.setSchema({
+        keyPattern: `${newRoot}.${ns}`, applyTo: 'prefix', schemaJson: schema,
+        schemaMode: mode, lockedBy: holder, setAt: now, updatedAt: now,
+      });
+    }
+    return written;
+  });
+  invalidateSchemaLockCache(); // a memory write before the commit cached the locks without these
   skippedUndeclared.push(...rowPlan.skipped);
-
-  // 1) Re-lock the schemas.
-  let schemas = 0;
-  for (const { ns, schema, mode } of schemaPlan) {
-    await storage.setSchema({
-      keyPattern: `${newRoot}.${ns}`, applyTo: 'prefix', schemaJson: schema,
-      schemaMode: mode, lockedBy: holder, setAt: now, updatedAt: now,
-    });
-    schemas++;
-  }
+  const schemas = schemaPlan.length;
 
   // 2b) Images: re-create the binaries (deduped). The bytes go through
   // services/stored-files/write.ts, so the key fence, the app-owned-key refusal and the per-file and
@@ -347,11 +358,21 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
 
   // 5) Register the new workspace under the importer, naming the importer as its creator, on the
   // registry's version: a workspace created or imported in the same organism meanwhile stays in the list.
+  // Only while the importer's account stands. Erased meanwhile, nothing of the restore stays: the erasure
+  // does not know a workspace that is not registered, and what was written after it names the released name.
   const regKey = `organism.${orgId}.meta.workspaces`;
   const entry = { id: newWs, name: data.name || newWs, createdAt: now, createdBy: importerOwner };
-  await updateRecord(storage, holder, regKey, registryOf,
-    (reg) => ({ workspaces: [...reg.workspaces, entry] }),
-    { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
+  try {
+    await accounts.write(() => updateRecord(storage, holder, regKey, registryOf,
+      (reg) => ({ workspaces: [...reg.workspaces, entry] }),
+      { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' }));
+  } catch (e) {
+    if (e instanceof AccountGoneError) {
+      await wipeWorkspaceStores({ storage, config }, orgId, newWs);
+      for (const { newKey } of imagePlan) await storage.deleteStorageFile(importerGaii, newKey);
+    }
+    throw e;
+  }
 
   // 6) The share, now that the workspace is registered. Through its own service, so the label cap and
   // the publish gate decide what an archive may open here.

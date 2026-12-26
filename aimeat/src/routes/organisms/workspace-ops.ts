@@ -9,6 +9,8 @@
  * @version-history
  *   2026-12-25 — The three public reads answer a missing organism as one that shares nothing: the two
  *     messages told a visitor which organism ids are real (consumer accounts phase 1, row 7).
+ *   2026-12-26 — POST /v1/organisms/:id/workspaces answers 410 ACCOUNT_GONE when the maker's account is
+ *     erased while the workspace is made (security review portion 59).
  *   2026-12-22 — GET /agents/activity counts an agent called `constructor` as any other; it answered 500
  *     for the whole organism (security review portion 43).
  *   2026-12-16 — The share password is checked by utils/guess-delay.ts checkGuessedSecret, the one check
@@ -136,6 +138,7 @@ import { checkGuessedSecret } from '../../utils/guess-delay.js';
 import { resolveIdentity, parseGaiiLoose, isSameOwner, localAccountName, buildGAII, isGEAI } from '../../utils/gaii.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { authorizeRead } from '../../services/access-guard.js';
+import { AccountGoneError } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { verifyPassword } from '../../services/password.js';
 import { setWorkspaceShareOp, shareServedVisibility, type SetShareBody } from '../../services/workspace/share.js';
@@ -519,6 +522,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
       void updateOrganismStructure(storage, config, id, { event: 'workspace created', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('POST /v1/organisms/:id/workspaces: best-effort', { error: String(err) }); });
       res.status(201).json(success(config.nodeId, { created: true, ...result }));
     } catch (e) {
+      if (e instanceof AccountGoneError) throw e; // 410 from the global error handler
       if (e instanceof WorkspaceProvisionError || e instanceof WorkspaceMetaError) {
         res.status(400).json(error(config.nodeId, (e as WorkspaceMetaError).code ?? 'INVALID_MANIFEST', e.message));
         return;

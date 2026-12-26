@@ -56,6 +56,8 @@
  *   2026-12-25 — A new cortex, its library files and its first kept version are stored only while the
  *     installing account stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review
  *     portion 60).
+ *   2026-12-25 — activateCortex sets no schema lock for an account erased while it runs: 410 ACCOUNT_GONE
+ *     (security review portion 59).
  *   2026-12-25 — activateCortex answers 413 QUOTA_EXCEEDED when another request took the account's last
  *     places for structure locks after the first question (services/schema-lock/limit.ts).
  *   2026-12-25 — Activate, deactivate and uninstall answer another account's private cortex as a missing
@@ -533,6 +535,7 @@ export async function activateCortex(
     if (!ext) return { ok: false, refusal: missingCortex(name) };
     const notYours = notYoursRefusal(caller, ext, name, config.nodeId);
     if (notYours) return { ok: false, refusal: notYours };
+    const accounts = await accountsNow(storage, caller.gaii, [ext.installedBy]);
 
     if (ext.status === 'active') {
         emitChange('cortex');
@@ -546,7 +549,7 @@ export async function activateCortex(
 
     let artifacts: CortexActivationArtifacts;
     try {
-        artifacts = await activateExtension(ext, config, storage, caller, caller.isOperator);
+        artifacts = await activateExtension(ext, config, storage, { ...caller, accounts }, caller.isOperator);
     } catch (err) {
         // Another request took the account's last places for locks since the question above; nothing was written.
         if (err instanceof SchemaLockLimitError) return refuse(err.refusal.status, err.refusal.code, err.refusal.message);

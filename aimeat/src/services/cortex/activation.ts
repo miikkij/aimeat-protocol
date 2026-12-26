@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-26 — A seed row is written on the version that was read (parts.ts storeSeed). Every activation
  *     records under whom it stored the parts (partsHolders), an operator's of another account's cortex too.
+ *   2026-12-25 — The schema locks are stored only while the activating account and the installer stand
+ *     (security review portion 59).
  *   2026-12-25 — A board is stored only while the activating account stands (security review portion 58, C1).
  *   2026-12-25 — The limit is the account's own number where it held more before locks were per account
  *     (accountLockMax), so its cortex redeploys.
@@ -69,7 +71,7 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, CortexActivationArtifacts } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { accountsNow } from '../account/late-write.js';
+import { accountsNow, type AccountsNow } from '../account/late-write.js';
 import { idStemOf } from '../component/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
@@ -103,6 +105,8 @@ import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 export interface CortexActor {
   gaii: string;
   identity: string;
+  /** The activating account and the installer, read when the request started; absent: read at the activation. */
+  accounts?: AccountsNow;
 }
 
 /** Whose records an activation's schema locks govern. */
@@ -309,7 +313,7 @@ async function ownSchemaRows(
  * account's last places after activationRefusal counted them.
  */
 async function storeActivationLocks(
-  ext: CortexExtensionRecord, config: AimeatConfig, storage: Storage, gaii: string, locks: ActivationLocks, now: string,
+  ext: CortexExtensionRecord, config: AimeatConfig, storage: Storage, gaii: string, locks: ActivationLocks, now: string, account: AccountsNow,
 ): Promise<void> {
   const rows: Parameters<typeof storeLocks>[1][number][] = [];
   for (const comp of ext.components) {
@@ -325,7 +329,7 @@ async function storeActivationLocks(
   }
   if (rows.length === 0) return;
   const max = await accountLockMax(storage, config.nodeId, localAccountName(gaii));
-  if (!(await storeLocks(storage, rows, locks.nodeWide ? null : max))) throw new SchemaLockLimitError(max);
+  if (!(await storeLocks(storage, rows, locks.nodeWide ? null : max, account))) throw new SchemaLockLimitError(max);
 }
 
 export async function activateExtension(
@@ -340,7 +344,7 @@ export async function activateExtension(
 ): Promise<CortexActivationArtifacts> {
   const { gaii } = actor;
   // The node activates its own cortexes under a name that is no account.
-  const account = await accountsNow(storage, null, [gaii]);
+  const account = actor.accounts ?? await accountsNow(storage, null, [gaii, ext.installedBy]);
   const artifacts: CortexActivationArtifacts = {
     schemaKeys: [],
     promptKeys: [],
@@ -368,7 +372,7 @@ export async function activateExtension(
   // Asked once, for ALL the new public boards together (activationRefusal says why).
   const ceiling = await activationRefusal(ext, config, storage, gaii, isOperator, undefined, locks);
   if (ceiling) throw new Error(ceiling.message);
-  await storeActivationLocks(ext, config, storage, gaii, locks, now);
+  await storeActivationLocks(ext, config, storage, gaii, locks, now, account);
 
   for (const comp of ext.components) {
     switch (comp.type) {

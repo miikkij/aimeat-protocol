@@ -36,6 +36,8 @@
  *   v1.1.1 — 2026-12-25 — The operator's NO_SCHEMA answer says to name the account whose lock is meant.
  *   v1.2.0 — 2026-12-25 — listSchemaLocks answers the node-wide locks shown.ts names for its caller; it
  *     named every account and organism that holds one (Jouni, 2026-12-25).
+ *   v1.2.0 — 2026-12-25 — writeSchemaLock stores nothing for an account erased while it runs: 410 ACCOUNT_GONE
+ *     (security review portion 59).
  *   v1.1.0 — 2026-12-25 — An ordinary account's lock governs its own records and no other account reads
  *     or meets it (Core 6.6). The operator names an account to read or remove its lock. listSchemaLocks,
  *     moved from routes/schemas.ts, answers the node-wide locks and the caller's own.
@@ -48,6 +50,7 @@ import { SchemaSetSchema } from '../../models/schemas.js';
 import { logger } from '../../utils/logger.js';
 import { semanticContextErrors } from '../../utils/onto-context.js';
 import { parseGAII } from '../../utils/gaii.js';
+import { accountsNow } from '../account/late-write.js';
 import { ownerActRefusal } from '../agent/acts-for-owner.js';
 import { recordAgentAct } from '../agent/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
@@ -143,6 +146,7 @@ export async function writeSchemaLock(
 ): Promise<SchemaLockAnswer<SchemaLockSet>> {
   const { storage, config } = deps;
   if (caller.anonymous || caller.visitor) return refuse(403, 'ACCESS_DENIED', NEEDS);
+  const accounts = await accountsNow(storage, caller.ownerGhii);
   const parsed = SchemaSetSchema.safeParse(body);
   if (!parsed.success) {
     return refuse(400, 'INVALID_INPUT', 'Invalid request body', {
@@ -221,7 +225,7 @@ export async function writeSchemaLock(
   };
   // The rule above counted; another request may have taken the last place since.
   const max = await accountLockMax(storage, config.nodeId, place.account ?? caller.owner);
-  if (!(await storeLocks(storage, [{ record, place }], max))) {
+  if (!(await storeLocks(storage, [{ record, place }], max, accounts))) {
     const full = accountLockLimit(max);
     return refuse(full.status, full.code, full.message, full.details);
   }

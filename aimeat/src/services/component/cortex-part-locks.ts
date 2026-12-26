@@ -7,20 +7,26 @@
  *   Taken out of registrar.ts, which was at its line limit.
  * @structure storeCortexPartLocks()
  * @usage
- *   const keys = await storeCortexPartLocks(storage, config.nodeId, { components, owner, ownerGaii, isOperator, stays, now });
+ *   const keys = await storeCortexPartLocks(storage, config.nodeId, accounts, { components, owner, ownerGaii, isOperator, stays, now });
  *   if (!keys) return refusal;   // no room in the account
  * @version-history
  *   v1.0.1 — 2026-12-25 — The limit is the account's own number where it held more before (accountLockMax).
+ *   v1.1.0 — 2026-12-25 — No lock for an account erased while the install runs (security review portion 59).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
+import type { AccountsNow } from '../account/late-write.js';
 import { isOwnersLock, schemaOfPart } from '../packages/compose/package-component-collisions.js';
 import { accountLockMax } from '../schema-lock/limit.js';
 import { lockPlace, storeLocks } from '../schema-lock/place.js';
 
-/** The key patterns locked, for the uninstall to remove, or null when the account has no room and nothing was stored. */
+/**
+ * The key patterns locked, for the uninstall to remove, or null when the account has no room and nothing was
+ * stored. `accounts` is the installing account, read when the install started: AccountGoneError when it was
+ * erased meanwhile.
+ */
 export async function storeCortexPartLocks(
-  storage: Storage, nodeId: string,
+  storage: Storage, nodeId: string, accounts: AccountsNow,
   part: { components: Record<string, unknown>[]; owner: string; ownerGaii: string; isOperator: boolean; stays?: ReadonlySet<string>; now: string },
 ): Promise<string[] | null> {
   const { owner, ownerGaii, isOperator, stays, now } = part;
@@ -44,5 +50,5 @@ export async function storeCortexPartLocks(
   // No catch: a failure here is storage failing, and the registration has to say so instead of
   // reporting a cortex whose structure lock was never set.
   const max = isOperator || rows.length === 0 ? null : await accountLockMax(storage, nodeId, owner);
-  return await storeLocks(storage, rows, max) ? rows.map(r => r.record.keyPattern) : null;
+  return await storeLocks(storage, rows, max, accounts) ? rows.map(r => r.record.keyPattern) : null;
 }

@@ -115,6 +115,11 @@
  *     a workspace registered meanwhile (coherence review 2026-12-13, C5).
  *   v1.18.5 — 2026-12-24 — updateWorkspaceMeta asks the agent policy about changed `schemas` too: where
  *     the rule on structure changes is on, a call with `schemas` alone was written without the approval.
+ *   v1.18.6 — 2026-12-26 — updateWorkspaceMeta locks schemas through storeSpaceLocks: the holder is the one
+ *     the workspace has when the locks are written. The manifest, the readme, the app list, the rules and
+ *     the registry entry are written the same way (holder-write.ts), so a change beside the erasure of the
+ *     creator goes into the organism's records. The rules are written on their stored version: two
+ *     changes at once, one of each rule, lost one (security review portion 59).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -127,7 +132,9 @@ import { fenceChangeRefusal, type FenceCaller } from '../fenced-space.js';
 import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../organism/agent-policy-set.js';
 import { valueDigest } from '../organism/manifest-change.js';
 import { isNodeReservedPart } from './record-key.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { writeAsHolder } from './holder-write.js';
+import { storeSpaceLocks } from './space-locks.js';
+import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
 
 // The read half (who registered a workspace, which copy of a meta record counts, the one reader)
 // is ./workspace-meta-read.ts since 2026-10-13. Every name is re-exported, so importers of this
@@ -526,7 +533,6 @@ export async function updateWorkspaceMeta(
   const regKey = `organism.${orgId}.meta.workspaces`;
   const registration = await findWorkspaceRegistration(storage, orgId, ws);
   if (!registration) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
-  const regRec: MemoryRecord = registration.record;
   const entry = registration.entry;
   // The creator the registration names (`createdBy`, else the registry copy's owner), as every other
   // workspace rule reads it (coherence review 2026-12-13, C4).
@@ -546,7 +552,6 @@ export async function updateWorkspaceMeta(
   const manRec = await pickMeta('meta.manifest');
   const readmeRec = await pickMeta('meta.readme');
   const appsRec = await pickMeta('meta.apps');
-  const creatorGhii = regRec.ownerGaii;
 
   // The version lock is asked before anything is written (the schema locks below included), so a
   // refused update changes nothing.
@@ -608,30 +613,52 @@ export async function updateWorkspaceMeta(
   const updated: string[] = [];
   const added: string[] = [];
   const skipped: string[] = [];
-  const write = (key: string, ownerGaii: string, value: unknown, prev: MemoryRecord | null) =>
-    writeWorkspaceMetaRecord(storage, key, ownerGaii, value, prev);
+  // Every record is written under the identity that holds it at that moment (holder-write.ts): the
+  // organism takes the records over when the creator's account is erased while this runs.
+  const asHolder = async <T>(rel: string, store: (holder: string, current: MemoryRecord | null) => Promise<T>): Promise<T> => {
+    let current: MemoryRecord | null = null;
+    const out = await writeAsHolder(storage, { orgId, ws }, async (reg) => {
+      current = await pickWorkspaceMetaCopy(storage, orgId, await copiesOf(rel), config.nodeId, reg);
+      return current?.ownerGaii ?? reg.record.ownerGaii;
+    }, (holder) => store(holder, current));
+    if (!out) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
+    return out.value;
+  };
+  // `valueOf` gives the new value from the copy it builds on: the one read above, or the one the organism
+  // took over, where the erased identity is already replaced.
+  const write = (rel: string, read: MemoryRecord | null, valueOf: (base: MemoryRecord | null) => unknown, ifVersion?: number): Promise<number> =>
+    asHolder(rel, async (holder, current) => {
+      const base = holder === (read?.ownerGaii ?? registration.record.ownerGaii) ? read : current;
+      // An erasure replaces the erased identity in the record, which raises its version and keeps its
+      // updatedAt: that copy is still the one the caller read. An edit sets updatedAt, and is refused.
+      const sameEdit = !!read && !!base && new Date(base.updatedAt).getTime() === new Date(read.updatedAt).getTime();
+      await writeWorkspaceMetaRecord(storage, `${root}.${rel}`, holder, valueOf(base), base, ifVersion !== undefined && sameEdit ? base.version : ifVersion);
+      return (base?.version ?? 0) + 1;
+    });
   // The manifest write, on the caller's version when one was given.
   let manifestVersion: number | undefined;
-  const writeManifest = async (key: string, ownerGaii: string, value: unknown) => {
-    await writeWorkspaceMetaRecord(storage, key, ownerGaii, value, manRec, expectedVersion);
-    manifestVersion = (manRec?.version ?? 0) + 1;
+  const writeManifest = async (valueOf: (base: MemoryRecord | null) => unknown) => {
+    manifestVersion = await write('meta.manifest', manRec, valueOf, expectedVersion);
   };
   // The registry is the organism's list of workspaces, so only this entry's name changes, on the
   // registry's version: written from the copy read at the start, a workspace created or imported under
   // the same holder meanwhile lost its entry, and with it its creator (coherence review 2026-12-13, C5).
   const syncRegistryName = async (newName: string) => {
-    await updateRecord(storage, regRec.ownerGaii, regKey,
+    const out = await writeAsHolder(storage, { orgId, ws }, (reg) => reg.record.ownerGaii, (holder) => updateRecord(storage, holder, regKey,
       (v) => ({ workspaces: (((v as { workspaces?: Array<Record<string, unknown>> } | undefined)?.workspaces) ?? []) }),
       (reg) => (reg.workspaces.some(w => w.id === ws) ? { workspaces: reg.workspaces.map(w => (w.id === ws ? { ...w, name: newName } : w)) } : UNCHANGED),
-      { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
+      { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' }));
+    if (!out) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
     updated.push('registry');
   };
 
   // 1. Lock record schemas first (so a new space's manifest references an existing lock).
   if (schemas) {
-    for (const [ns, schema] of Object.entries(schemas)) {
-      if (!schema || typeof schema !== 'object') continue;
-      await storage.setSchema({ keyPattern: `${root}.${ns}`, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: creatorGhii, setAt: now, updatedAt: now });
+    // Held by whoever holds the workspace when the locks are written: the creator's account can be erased
+    // meanwhile, and the organism holds the workspace then.
+    const toLock = Object.fromEntries(Object.entries(schemas).filter(([, schema]) => schema && typeof schema === 'object'));
+    if (!await storeSpaceLocks(storage, { orgId, ws }, toLock, reg => reg.record.ownerGaii)) {
+      throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
     }
     updated.push('schemas');
   }
@@ -646,7 +673,7 @@ export async function updateWorkspaceMeta(
     if (name) manifestValue.name = name;
     const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
     if (!valid.valid) throw new WorkspaceMetaError('INVALID_MANIFEST', 'Manifest rejected by schema: ' + JSON.stringify(valid.errors));
-    await writeManifest(`${root}.meta.manifest`, manRec?.ownerGaii ?? creatorGhii, manifestValue);
+    await writeManifest(() => manifestValue);
     updated.push('manifest');
     const newName = typeof manifestValue.name === 'string' ? manifestValue.name : entry.name;
     if (newName) await syncRegistryName(newName);
@@ -660,15 +687,17 @@ export async function updateWorkspaceMeta(
     const union = unionObjectTypes(current, addObjectTypes);
     added.push(...union.added); skipped.push(...union.skipped);
     if (added.length) {
-      const manifestValue: Record<string, unknown> = { ...current, objectTypes: union.objectTypes, id: orgId, status: (current.status as string) || 'active' };
-      if (name) manifestValue.name = name;
+      const extended = (on: Record<string, unknown>): Record<string, unknown> => ({
+        ...on, objectTypes: unionObjectTypes(on, addObjectTypes).objectTypes, id: orgId, status: (on.status as string) || 'active', ...(name ? { name } : {}),
+      });
+      const manifestValue = extended(current);
       // The same comparison as the full replacement above. The union joins object types and
       // changes none, so this refuses nothing today; it holds if the union ever does more.
       const changed = fenceChangeRefusal(current, manifestValue, opts.caller);
       if (changed) throw new WorkspaceMetaError('ACCESS_DENIED', changed.message, changed.details);
       const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
       if (!valid.valid) throw new WorkspaceMetaError('INVALID_MANIFEST', 'Manifest rejected by schema: ' + JSON.stringify(valid.errors));
-      await writeManifest(`${root}.meta.manifest`, manRec?.ownerGaii ?? creatorGhii, manifestValue);
+      await writeManifest((base) => (base === manRec ? manifestValue : extended((base?.value as Record<string, unknown> | undefined) ?? current)));
       updated.push('manifest');
       if (name) await syncRegistryName(name);
     } else if (name) {
@@ -678,17 +707,17 @@ export async function updateWorkspaceMeta(
     // The agent policy alone (with a new name, if one came): the manifest's `policy` changes and the
     // structure stays as it is.
     if (!manRec) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace has no manifest to set the AI rules on.');
-    await writeManifest(manRec.key, manRec.ownerGaii, name ? { ...policyOnly, name } : policyOnly);
+    await writeManifest((base) => ({ ...applyAgentPolicyInput(base?.value, policyInput!), ...(name ? { name } : {}) }));
     updated.push('manifest', 'agent_policy');
     if (name) await syncRegistryName(name);
   } else if (name) {
     // Name-only: patch the manifest's name + the registry, leaving structure untouched.
-    if (manRec && manRec.value && typeof manRec.value === 'object') { await writeManifest(manRec.key, manRec.ownerGaii, { ...(manRec.value as object), name }); updated.push('manifest'); }
+    if (manRec && manRec.value && typeof manRec.value === 'object') { await writeManifest((base) => ({ ...(base?.value as object), name })); updated.push('manifest'); }
     await syncRegistryName(name);
   }
 
   // 3. Readme.
-  if (readme !== undefined) { await write(`${root}.meta.readme`, readmeRec?.ownerGaii ?? creatorGhii, readme, readmeRec); updated.push('readme'); }
+  if (readme !== undefined) { await write('meta.readme', readmeRec, () => readme); updated.push('readme'); }
 
   // 4. App bindings (full replace; [] clears). Own meta record so a manifest replace never clobbers
   // the pinned-apps list; ownership stays with the creator like the manifest/readme records.
@@ -702,7 +731,7 @@ export async function updateWorkspaceMeta(
       if (typeof a.label === 'string' && a.label.trim()) cleanedEntry.label = a.label.trim();
       return cleanedEntry;
     });
-    await write(`${root}.meta.apps`, appsRec?.ownerGaii ?? creatorGhii, { apps: cleaned }, appsRec);
+    await write('meta.apps', appsRec, () => ({ apps: cleaned }));
     updated.push('apps');
   }
 
@@ -710,12 +739,14 @@ export async function updateWorkspaceMeta(
   // replace never resets it; written into the copy the readers take, with who set it and when.
   // The rule for the workspace workflows' agents (workflow_agent_model) is a field of the same record.
   if (memberChanges || agentModel) {
-    const rulesRec = await pickMeta('meta.rules');
-    const prevRules = (rulesRec?.value && typeof rulesRec.value === 'object' && !Array.isArray(rulesRec.value)) ? rulesRec.value as Record<string, unknown> : {};
-    await write(`${root}.meta.rules`, rulesRec?.ownerGaii ?? creatorGhii, {
-      ...prevRules, ...(memberChanges ? { member_changes: memberChanges } : {}), ...(agentModel ? { workflow_agent_model: agentModel } : {}),
-      updatedBy: callerOwner, updatedAt: now,
-    }, rulesRec);
+    // On the version stored, so two changes at once, one of each rule, both stay.
+    await asHolder('meta.rules', (holder) => updateMemoryRecord(storage, holder, `${root}.meta.rules`, (rec) => ({
+      value: {
+        ...((rec?.value && typeof rec.value === 'object' && !Array.isArray(rec.value)) ? rec.value as Record<string, unknown> : {}),
+        ...(memberChanges ? { member_changes: memberChanges } : {}), ...(agentModel ? { workflow_agent_model: agentModel } : {}),
+        updatedBy: callerOwner, updatedAt: now,
+      },
+    })));
     updated.push('rules');
   }
 

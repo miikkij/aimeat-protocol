@@ -36,6 +36,7 @@
  *   const r = await addWorkspaceSpaces({ storage, config }, caller, { orgId, ws, spaces });
  *   if (!isRefusal(r)) res.status(r.status === 'pending_approval' ? 202 : 200).json(...);
  * @version-history
+ *   2026-12-26 — applySpaces reads the workspace's holder itself (security review portion 59).
  *   v1.1.1 — 2026-12-16 — A delete of a copy in no section drops a place kept from an earlier delete, so
  *     its restore does not file it where nobody put it (change-prover).
  *   v1.1.0 — 2026-12-16 — unfileDeletedDocument keeps where the document stood (sections.ts FormerPlace),
@@ -130,7 +131,7 @@ export async function addWorkspaceSpaces(
     };
     if (writesAtOnce(standing)) {
         const at = nowOf(deps).toISOString();
-        const applied = await applySpaces(deps, standing, { orgId, ws, request: fresh, stamp: { addedBy: caller.principal, addedAt: at }, caller });
+        const applied = await applySpaces(deps, { orgId, ws, request: fresh, stamp: { addedBy: caller.principal, addedAt: at }, caller });
         if (isRefusal(applied)) return applied;
         emitChange('organisms');
         void updateOrganismStructure(deps.storage, deps.config, orgId, { event: 'workspace updated', actor: caller.principal })

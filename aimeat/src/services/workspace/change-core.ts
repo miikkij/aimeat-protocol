@@ -30,6 +30,8 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-26 — applySpaces locks a schema through storeSpaceLocks: the holder is the one the workspace
+ *     has when the lock is written (security review portion 59).
  *   2026-12-24 — applySpaces asks the agent policy: where the rule on structure changes is on, an agent's
  *     new space was written without the approval.
  *   2026-12-17 — validateSpaceRequest refuses a space's schema whose pattern has a shape that can take
@@ -76,6 +78,7 @@ import { isPlatformWorkspaceNamespace } from './write-items.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { readStoredSections, readFormerPlaces, keepFormerPlaces, type Section, type FormerPlaces } from './sections.js';
 import { recordRowAt } from './record-key.js';
+import { storeSpaceLocks } from './space-locks.js';
 import { attachedAsParticipant } from '../organism/agent-access.js';
 import { fenceChangeRefusal } from '../fenced-space.js';
 import { workspaceHolder } from '../organism/own-namespace.js';
@@ -299,7 +302,7 @@ export async function newSpacesOf(
  * more.
  */
 export async function applySpaces(
-    deps: ChangeDeps, standing: WorkspaceStanding,
+    deps: ChangeDeps,
     args: { orgId: string; ws: string; request: SpaceRequest; stamp: Record<string, unknown>; caller: ChangeCaller },
 ): Promise<{ added: string[]; skipped: string[] } | ChangeRefusal> {
     const { storage, config } = deps;
@@ -347,11 +350,14 @@ export async function applySpaces(
         // that lost every attempt, or whose space another change added first, left a lock in the
         // creator's name on a namespace it never added; matched by name, a request that repeated a
         // space's name carried an existing namespace through and locked a space other members write.
-        const now = nowOf(deps).toISOString();
-        for (const ns of addedSpacesOf(value.objectTypes as unknown[], union).map(o => String(o.namespace))) {
-            const schema = request.schemas[ns];
-            if (!schema || await storage.getSchema(`${root}.${ns}`, 'prefix')) continue;
-            await storage.setSchema({ keyPattern: `${root}.${ns}`, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: workspaceHolder(standing.registrarGaii, standing.creator, config.nodeId), setAt: now, updatedAt: now });
+        // The holder is the one the workspace has at the write, not the one the caller read: the creator's
+        // account can be erased meanwhile, and the organism holds the workspace then. A workspace removed
+        // meanwhile gets no lock.
+        const schemas = Object.fromEntries(addedSpacesOf(value.objectTypes as unknown[], union)
+            .map(o => String(o.namespace)).filter(ns => request.schemas[ns]).map(ns => [ns, request.schemas[ns]!]));
+        if (Object.keys(schemas).length) {
+            await storeSpaceLocks(storage, { orgId, ws }, schemas,
+                reg => workspaceHolder(reg.record.ownerGaii, reg.creator, config.nodeId), { onlyNew: true });
         }
         return { added: union.added, skipped: union.skipped };
     }

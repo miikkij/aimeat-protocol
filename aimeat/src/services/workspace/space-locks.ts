@@ -1,0 +1,43 @@
+/**
+ * @file src/services/workspace/space-locks.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Store the structure locks of a workspace that is there, under the identity that holds the
+ *   workspace now. A lock written with the holder read at the start of the request could name the next
+ *   account of an erased creator's name, which could then change or remove the structure of the workspace
+ *   (services/workspace/holder-write.ts has the rule for every record of a workspace).
+ * @structure storeSpaceLocks(storage, at, schemas, holderOf, opts?)
+ * @usage
+ *   const stored = await storeSpaceLocks(storage, { orgId, ws }, schemas, reg => reg.record.ownerGaii);
+ *   if (!stored) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
+ * @version-history
+ *   v1.0.0 — 2026-12-26 — Initial (security review portion 59).
+ */
+import type { Storage } from '../../storage/interface.js';
+import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
+import { writeAsHolder } from './holder-write.js';
+import type { WorkspaceRegistration } from './meta-read.js';
+
+/**
+ * Lock each namespace of `schemas` strict, all in one step. `holderOf` names the lock's holder from the
+ * workspace's registration. `onlyNew` leaves a namespace that has a lock as it is. False: the workspace was
+ * removed meanwhile, and nothing was stored.
+ */
+export async function storeSpaceLocks(
+  storage: Storage, at: { orgId: string; ws: string }, schemas: Record<string, Record<string, unknown>>,
+  holderOf: (registration: WorkspaceRegistration) => string, opts: { onlyNew?: boolean } = {},
+): Promise<boolean> {
+  const root = `organism.${at.orgId}.w.${at.ws}`;
+  const stored = await writeAsHolder(storage, at, holderOf, async lockedBy => {
+    const now = new Date().toISOString();
+    for (const [ns, schemaJson] of Object.entries(schemas)) {
+      const keyPattern = `${root}.${ns}`;
+      if (opts.onlyNew && await storage.getSchema(keyPattern, 'prefix')) continue;
+      await storage.setSchema({ keyPattern, applyTo: 'prefix', schemaJson, schemaMode: 'strict', lockedBy, setAt: now, updatedAt: now });
+    }
+  });
+  if (!stored) return false;
+  // The storage dropped the cached locks before the commit, and a memory write in between cached the old ones again.
+  invalidateSchemaLockCache();
+  return true;
+}

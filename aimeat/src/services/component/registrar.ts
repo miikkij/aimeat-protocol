@@ -21,6 +21,8 @@
  *   2026-12-25 — A cortex part past the account's own limit answers 429 CORTEX_LIMIT (install/quotas.ts).
  *   2026-12-25 — An app, extension, cortex or function part is stored only while the installing account
  *     stands: `refusal` 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
+ *   2026-12-25 — A cortex part whose account was erased while the install ran sets no schema lock and is
+ *     removed, and a CSM or MSM part is not stored: 410 ACCOUNT_GONE (security review portion 59).
  *   2026-12-25 — A package's schema lock governs the installer's own records; the operator's governs
  *     every account (Core 6.6; services/schema-lock/place.ts). The locks of a cortex part are stored
  *     together inside the account's limit (413 QUOTA_EXCEEDED), and an update by the operator's agent
@@ -351,7 +353,7 @@ export async function registerComponent(
         const serviceType = (serviceObj?.type as string) ?? 'other';
         if (input.dryRun) break;
         // csm.default_visibility, as POST /v1/csm without one; the name has the installer's prefix (registeredNameFor).
-        await storage.createCsm({
+        await accounts.write(() => storage.createCsm({
           name: registeredAs,
           definition,
           jsonSchemaKey: `csm.${registeredAs}`,
@@ -360,7 +362,7 @@ export async function registerComponent(
           registeredAt: now,
           updatedAt: now,
           visibility: csmVisibilityDefault(config),
-        });
+        }));
         break;
       }
 
@@ -546,13 +548,14 @@ export async function registerComponent(
 
         // Auto-activate: process components that need native registration. The structure locks first, all
         // of them or none.
-        const locked = await storeCortexPartLocks(storage, input.config.nodeId, {
+        const locked = await storeCortexPartLocks(storage, input.config.nodeId, accounts, {
           components: cortexComponents, owner, ownerGaii, isOperator: lockCaller.isOperator, stays, now,
-        });
-        if (!locked) {
-          // Another request took the account's last places since the question above: this part goes too.
+        }).catch((err: unknown) => { if (err instanceof AccountGoneError) return err; throw err; });
+        if (!locked || locked instanceof AccountGoneError) {
+          // Another request took the account's last places since the question above, or the account was
+          // erased meanwhile: this part goes too.
           await deleteComponent(storage, 'cortex', registeredAs, ownerGaii);
-          return noRoom(accountLockLimit(await accountLockMax(storage, input.config.nodeId, owner)));
+          return noRoom(locked ?? accountLockLimit(await accountLockMax(storage, input.config.nodeId, owner)));
         }
         artifacts.schemaKeys.push(...locked);
         artifacts.promptKeys.push(...await storePackagePrompts(storage, registeredAs, cortexComponents, place, now));
@@ -689,7 +692,7 @@ export async function registerComponent(
         const auth = definition.auth as Record<string, unknown> | undefined;
         const actionsArr = (definition.actions ?? []) as unknown[];
         if (input.dryRun) break;
-        await storage.createMsm({
+        await accounts.write(() => storage.createMsm({
           name: registeredAs,
           definition,
           category: (definition.category as string) ?? 'utility',
@@ -698,7 +701,7 @@ export async function registerComponent(
           registeredBy: owner,
           registeredAt: now,
           updatedAt: now,
-        });
+        }));
         break;
       }
 

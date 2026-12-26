@@ -8,6 +8,7 @@
  * @version-history
  *   2026-12-25 — createMsm answers MSM_NAME_TAKEN on a unique violation, as SQLite does (security review
  *     portion 60, C6).
+ *   v1.2.1 — 2026-12-26 — replaceCsmVersion joins an open transaction (security review portion 59).
  *   v1.2.0 — 2026-11-07 — CSM visibility and versions (migration 0127): createCsm writes both and answers
  *     CSM_NAME_TAKEN on a unique violation as SQLite does, replaceCsmVersion keeps the replaced version in
  *     "CsmVersion" and raises the version in one transaction, setCsmVisibility, listCsmVersions,
@@ -84,13 +85,14 @@ export const catalogueMethods = {
   ): Promise<CsmRecord | null> {
     // The UPDATE names the expected version, so of two writers holding the same version one updates a
     // row and the other none; the history row is written only by the one that did, in its transaction.
-    return this.db.transaction().execute(async (trx) => {
-      const rows = await trx.updateTable('Csm').set({
+    return this.transaction(async () => {
+      const db = this.db;
+      const rows = await db.updateTable('Csm').set({
         definition: jsonb(next.definition), serviceType: next.serviceType, semantic: jsonb(next.semantic ?? null),
         updatedAt: new Date(next.updatedAt), version: expectedVersion + 1,
       } as never).where('name', '=', name).where('version', '=', expectedVersion).returningAll().execute();
       if (!rows[0]) return null;
-      await trx.insertInto('CsmVersion').values({
+      await db.insertInto('CsmVersion').values({
         name, version: previous.version, definition: jsonb(previous.definition), jsonSchema: jsonb(previous.jsonSchema),
         registeredBy: previous.registeredBy, createdAt: new Date(previous.createdAt),
       } as never).execute();

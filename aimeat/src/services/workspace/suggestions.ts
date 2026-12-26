@@ -35,6 +35,7 @@
  * @usage
  *   const r = await decideSuggestion({ storage, config }, caller, { orgId, id, decision: 'approve' });
  * @version-history
+ *   2026-12-26 — applySpaces reads the workspace's holder itself (security review portion 59).
  *   2026-12-25 — A suggestion is decided once: the decision is taken before the change runs and given back
  *     when the change is refused, and further steps join only the suggestion that was read (security
  *     review portion 59, F-dda0ed8bcd).
@@ -460,7 +461,7 @@ export async function decideSuggestion(
     if (stored.kind === 'space') {
         const request = validateSpaceRequest(stored.spaces, stored.schemas);
         if ('error' in request) return refusal(409, 'INVALID_STATE', `This suggestion no longer describes a valid space: ${request.error} Decline it instead.`);
-        change = () => applySpaces(deps, standing, { orgId, ws, request, stamp: { addedBy: a.actor, addedAt: nowIso, ...approval }, caller });
+        change = () => applySpaces(deps, { orgId, ws, request, stamp: { addedBy: a.actor, addedAt: nowIso, ...approval }, caller });
     } else {
         const doc = await resolveDocumentSpace(deps, orgId, ws, stored.space ?? '');
         if (isRefusal(doc)) return doc;

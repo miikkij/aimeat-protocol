@@ -61987,6 +61987,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: 'QUOTA_EXCEEDED: the account holds as many locks on its own records as it can. `details.limit` is the number: 5000, or the larger number the account held when locks became per account (2026-12-25). Changing one of them is still possible.'
         '422':
@@ -62259,6 +62260,7 @@ paths:
                         properties:
                           code:
                             example: CSM_NAME_TAKEN
+        '410': { $ref: '#/components/responses/AccountGone' }
 
     get:
       operationId: listCsm
@@ -62461,6 +62463,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
     patch:
       operationId: setCsmVisibility
@@ -69746,6 +69749,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '410':
+          description: "ACCOUNT_GONE: the caller's account was erased while the workspace was made. Nothing of it is stored."
     get:
       x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.0.0' }
       operationId: discoverOrganismWorkspaces
@@ -70310,6 +70315,8 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410':
+          description: "ACCOUNT_GONE: the importer's account was erased while the workspace was restored. Nothing of it is stored."
         '413':
           description: >-
             The archive does not fit a limit a direct write of the same items answers to: a memory
@@ -78344,6 +78351,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: BOARD_ID_TAKEN, a board-template's board id is a board of another account.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones this cortex sets; nothing is activated. The message names the account's number, 5000 or the larger number it held when locks became per account.
         '503':
@@ -105497,6 +105505,12 @@ paths:
         was written in, because an account erased before 2026-12-22 stayed in the member lists; the
         entry id is `<conversation>/<account>`: `delete` takes the account and its agents out of that
         group, `keep` leaves them. The
+        start step of type `erased_account_names` takes the names of accounts that no longer exist out
+        of other people's contacts, help questions, message and post marks, classification labels and
+        approvals, and names the accounts whose name stands in such records written before the account
+        was registered, because an account erased before 2026-12-25 stayed in them; the entry id is
+        `names/<account>`: `pseudonymise` settles the records older than the account as an erasure
+        does, `keep` leaves them. The
         start step of type `workspace_write_role` names the memory-backed workspace record spaces that
         declare writeRole `owner` or `admin` and that members who do not meet it already wrote into;
         these keep taking those members' writes until decided, and the entry id is
@@ -105519,7 +105533,9 @@ paths:
         removed from the scheduler and from storage), `app_only` (the address is served only at its
         app address, origin `publisher`), `uncount` (the fee record is marked `notCounted` and left
         out of the dashboard's money fees; nothing is deleted) or `pseudonymise` (the lock stays in
-        force and names the erasure pseudonym, so no account holds it), or `keep`
+        force and names the erasure pseudonym, so no account holds it; for an `erased_account_names`
+        entry the older records take the pseudonym or lose the name, and a request nobody decided and a
+        mark on a message are deleted), or `keep`
         (nothing changes; an address stays served at both addresses, a fee record keeps counting, a lock stays the current account's). Deciding an entry again answers 409. The incident resolves itself with its
         last entry; resolving or deleting it earlier is allowed and keeps the open entries as they are.
 

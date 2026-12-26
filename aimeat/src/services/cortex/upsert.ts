@@ -20,6 +20,11 @@
  *     a refused one frees its reserved place at once (security review portion 60).
  *   2026-12-25 — A cortex this creates, its library files and its first kept version are stored only
  *     while the installing account stands, 410 ACCOUNT_GONE (security review portion 60).
+ *   2026-12-26 — A redeploy changes the cortex's record and removes its old activation only while the
+ *     installing account stands, so the next account of the name keeps its own cortex as it is
+ *     (security review portion 59).
+ *   2026-12-25 — A redeploy sets no schema lock for an account erased while it runs: 410 ACCOUNT_GONE
+ *     (security review portion 59).
  *   2026-12-25 — A redeploy by the operator keeps the cortex's schema locks node-wide (Core 6.6), and so
  *     does one by the operator's agent for the locks that were. One that finds no room for its locks at
  *     the last step answers 413 and leaves the cortex inactive with the new version stored.
@@ -75,6 +80,7 @@
  *   v1.0.0 — 2026-09-24 — Extracted from src/routes/cortex.ts v1.6.1 (pure move, max-file-lines).
  */
 import type { CortexExtensionRecord } from '../../storage/interface.js';
+import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { emitChange } from '../event-bus.js';
 import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
 import { keptPartsHolders } from './parts.js';
@@ -286,6 +292,10 @@ export async function upsertCortex(
   if (existing.installedBy !== ownerName && !mayReplaceOthers) {
     return upsertRefusal(403, 'FORBIDDEN', 'Not your extension');
   }
+  // The new activation is for the caller and the installer. The record itself is the installer's: the next
+  // account of an erased installer's name may have a cortex of the same name by the time this one writes.
+  const forActivation = await accountsNow(storage, caller.gaii, [existing.installedBy]);
+  const holderStands = await accountsNow(storage, null, [existing.installedBy]);
   // A library a managed package install owns is its code, and it changes with the package
   // (services/packages/install/package-managed.ts). Asked of the installing owner's instances, whoever calls.
   const managed = await managedChangeRefusal(storage, existing.installedBy, 'cortex', name, 'code');
@@ -350,7 +360,7 @@ export async function upsertCortex(
   // 2) Persist the new manifest + components while preserving identity (status stays as-is,
   //    installedAt/installedBy/visibility/activatedAt unchanged), so GET reflects the new
   //    shape and the lib-serve route keeps returning bytes.
-  await storage.updateCortexExtension(name, {
+  await holderStands.write(() => storage.updateCortexExtension(name, {
     namespace: parsed.namespace,
     shortName: parsed.shortName,
     apiVersion: parsed.apiVersion,
@@ -363,7 +373,7 @@ export async function upsertCortex(
     aimeatCompat: parsed.aimeatCompat,
     manifest,
     components: parsed.components,
-  });
+  }));
 
   // 3) Re-run init for an active cortex so new behaviour actually goes live (a plain
   //    re-activate would skip init). Tear down the OLD side-effects (schemas/actions/boards/
@@ -372,7 +382,8 @@ export async function upsertCortex(
   //    for the next /activate.
   let reinitialized = false;
   if (wasActive) {
-    await deactivateExtension(existing, storage, caller);
+    await holderStands.write(() => deactivateExtension(existing, storage, caller));
+    invalidateSchemaLockCache(); // the storage did it before the commit
     const reinitBase: CortexExtensionRecord = {
       ...existing,
       version: parsed.version,
@@ -390,19 +401,21 @@ export async function upsertCortex(
     };
     let artifacts: CortexExtensionRecord['activationArtifacts'];
     try {
-      artifacts = await activateExtension(reinitBase, config, storage, caller, false, locks);
+      artifacts = await activateExtension(reinitBase, config, storage, { ...caller, accounts: forActivation }, false, locks);
     } catch (err) {
-      if (!(err instanceof SchemaLockLimitError)) throw err;
-      // Another request took the room since step 0 asked. The old activation is gone, so the record says
-      // inactive and activating it is what remains.
-      await storage.updateCortexExtension(name, { status: 'inactive', activatedAt: undefined, activationArtifacts: reinitBase.activationArtifacts });
+      if (!(err instanceof SchemaLockLimitError) && !(err instanceof AccountGoneError)) throw err;
+      // Another request took the room since step 0 asked, or the account of the caller or the installer was
+      // removed. The old activation is gone, so the record says inactive and activating it is what remains.
+      // With the installer gone the record went too, and this answers ACCOUNT_GONE without a write.
+      await holderStands.write(() => storage.updateCortexExtension(name, { status: 'inactive', activatedAt: undefined, activationArtifacts: reinitBase.activationArtifacts }));
+      if (err instanceof AccountGoneError) throw err;
       return upsertRefusal(err.refusal.status, err.refusal.code, `${err.refusal.message} The new version is stored but not active: activate the cortex when there is room.`);
     }
-    await storage.updateCortexExtension(name, {
+    await holderStands.write(() => storage.updateCortexExtension(name, {
       status: 'active',
       activatedAt: now,
       activationArtifacts: artifacts,
-    });
+    }));
     reinitialized = true;
   }
 

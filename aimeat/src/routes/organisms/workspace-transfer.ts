@@ -11,6 +11,8 @@
  *   import { registerOrganismWorkspaceTransferRoutes } from './organisms/workspace-transfer.js';
  *   registerOrganismWorkspaceTransferRoutes(router, config, storage, H);
  * @version-history
+ *   2026-12-26 -- POST .../workspace/import answers 410 ACCOUNT_GONE when the importer's account is erased
+ *     while the workspace is restored (security review portion 59).
  *   2026-12-15 -- GET .../workspace/export makes the export in the owner's name, as aimeat_workspace_transfer does
  *     on the node MCP: an agent's own identity left the manifest out, and the import refused that ZIP.
  *   2026-12-13 -- POST .../workspace/import answers a limit the restore refused with its own status and
@@ -49,6 +51,7 @@ import type { VerifiedToken } from '../../auth/jwt.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
+import { AccountGoneError } from '../../services/account/late-write.js';
 import { exportWorkspace } from '../../services/workspace/export.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { importWorkspace, RestoreRefused } from '../../services/workspace/import.js';
@@ -153,6 +156,7 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
       // A limit the restore refused before anything was written answers with the status and code a
       // direct write of the same item gets: a memory ceiling, a section index past its bounds, a row
       // over the limit for one row or past the row quotas (security audit 2026-12-13, F-8c0ad3864f).
+      if (e instanceof AccountGoneError) throw e; // 410 from the global error handler
       if (e instanceof RestoreRefused) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
       if (e instanceof WorkspaceRowError) { res.status(e.statusCode).json(error(config.nodeId, e.code, e.message)); return; }
       res.status(400).json(error(config.nodeId, 'IMPORT_FAILED', (e as Error).message || 'Could not import the workspace'));

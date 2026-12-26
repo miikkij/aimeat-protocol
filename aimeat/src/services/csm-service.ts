@@ -34,6 +34,8 @@
  *   const compiled = await getCsmCompiled(storage, 'alice.sensor');  // { name, version, jsonSchema, hash }
  *   const out = await createCsmAs({ storage, config }, caller, { yaml });  // { ok, status, data } | refusal
  * @version-history
+ *   2026-12-26 — A CSM and its lock are stored together, only while the registering account stands:
+ *     410 ACCOUNT_GONE (security review portion 59).
  *   2026-12-23 — deleteCsmAs with asOperator writes the operator trail too: DELETE /v1/admin/csm/:name
  *     removed another person's CSM with no line on their account feed (security review portion 45, F-326d00fd1e).
  *   2026-11-08 — The removal notice says incoming webhooks where it said receivers (secaudit2026nov08b round 15b).
@@ -56,7 +58,9 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, CsmRecord, CsmVersionRecord } from '../storage/interface.js';
+import { invalidateSchemaLockCache } from '../storage/schema-lock-cache.js';
 import type { CallerContext } from './caller-context.js';
+import { accountsNow } from './account/late-write.js';
 import { parseCsm, validateCsm, csmToJsonSchema, type CsmDefinition } from './csm-parser.js';
 import { inferCsmFromSample } from './csm/infer.js';
 import { parseAudience, formatAudience, isOrganismMember } from './audience.js';
@@ -482,6 +486,7 @@ export function csmLinks(name: string) {
 export async function createCsmAs(deps: CsmDeps, caller: CallerContext, input: CsmWriteInput) {
   const who = mayWrite(caller);
   if (isRefusal(who)) return who;
+  const accounts = await accountsNow(deps.storage, null, [who.account]);
   const def = definitionOf(input);
   if (isRefusal(def)) return def;
   const invalid = validated(def);
@@ -502,19 +507,23 @@ export async function createCsmAs(deps: CsmDeps, caller: CallerContext, input: C
   const federate = !!(input.federate ?? (def as { federate?: boolean }).federate);
   let record: CsmRecord;
   try {
-    record = await deps.storage.createCsm({
-      name, definition: def as unknown as Record<string, unknown>, jsonSchemaKey: schemaKey,
-      serviceType: def.service.type, registeredBy: who.account, registeredAt: now, updatedAt: now,
-      visibility, version: 1,
-      ...(semantic ? { semantic } : {}),
-      ...(federate ? { federate: true } : {}),
+    record = await accounts.write(async () => {
+      const made = await deps.storage.createCsm({
+        name, definition: def as unknown as Record<string, unknown>, jsonSchemaKey: schemaKey,
+        serviceType: def.service.type, registeredBy: who.account, registeredAt: now, updatedAt: now,
+        visibility, version: 1,
+        ...(semantic ? { semantic } : {}),
+        ...(federate ? { federate: true } : {}),
+      });
+      // After the record: a name another writer took a moment earlier is refused below without a lock.
+      await lockSchema(deps.storage, def, schemaKey, jsonSchema, who.account, now, deps.config.nodeId);
+      return made;
     });
   } catch (err) {
     if ((err as Error).message === 'CSM_NAME_TAKEN') return refuse(409, 'CSM_NAME_TAKEN', `CSM service "${name}" is already registered`);
     throw err;
   }
-  // After the record: a name another writer took a moment earlier is refused above without a lock.
-  await lockSchema(deps.storage, def, schemaKey, jsonSchema, who.account, now, deps.config.nodeId);
+  invalidateSchemaLockCache(); // the storage did it before the commit
   emitChange('csm');
   return {
     ok: true as const, status: 201,
@@ -543,6 +552,7 @@ async function ownCsm(deps: CsmDeps, caller: CallerContext, account: string, nam
 export async function updateCsmAs(deps: CsmDeps, caller: CallerContext, name: string, input: CsmWriteInput & { expected_version?: unknown }) {
   const who = mayWrite(caller);
   if (isRefusal(who)) return who;
+  const accounts = await accountsNow(deps.storage, null, [who.account]);
   const record = await ownCsm(deps, caller, who.account, name, 'change');
   if (isRefusal(record)) return record;
   const expected = typeof input.expected_version === 'string' ? Number(input.expected_version) : input.expected_version;
@@ -566,18 +576,22 @@ export async function updateCsmAs(deps: CsmDeps, caller: CallerContext, name: st
   const previousSchema = await currentSchema(deps.storage, record) ?? {};
   const now = new Date().toISOString();
   const semantic = semanticOf(def);
-  const updated = await deps.storage.replaceCsmVersion(name, expected, {
-    definition: def as unknown as Record<string, unknown>, serviceType: def.service.type, updatedAt: now,
-    ...(semantic ? { semantic } : {}),
-  }, {
-    name, version: current, definition: record.definition, jsonSchema: previousSchema,
-    registeredBy: record.registeredBy, createdAt: record.updatedAt,
+  const updated = await accounts.write(async () => {
+    const next = await deps.storage.replaceCsmVersion(name, expected, {
+      definition: def as unknown as Record<string, unknown>, serviceType: def.service.type, updatedAt: now,
+      ...(semantic ? { semantic } : {}),
+    }, {
+      name, version: current, definition: record.definition, jsonSchema: previousSchema,
+      registeredBy: record.registeredBy, createdAt: record.updatedAt,
+    });
+    if (next) await lockSchema(deps.storage, def, record.jsonSchemaKey, jsonSchema, who.account, now, deps.config.nodeId);
+    return next;
   });
   if (!updated) {
     const fresh = await deps.storage.getCsm(name);
     return refuse(409, 'VERSION_CONFLICT', `CSM service "${name}" changed while this one was written. Read it again and send your change on its new version.`, { current_version: fresh?.version ?? null });
   }
-  await lockSchema(deps.storage, def, record.jsonSchemaKey, jsonSchema, who.account, now, deps.config.nodeId);
+  invalidateSchemaLockCache(); // the storage did it before the commit
   emitChange('csm');
   return {
     ok: true as const, status: 200,

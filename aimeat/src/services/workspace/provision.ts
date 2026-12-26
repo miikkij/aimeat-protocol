@@ -14,6 +14,9 @@
  *   - removeWorkspaceRegistration(): the entry out of every registry copy that lists it
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   2026-12-26 — The locks and the registry entry are written only while the maker's account stands
+ *     (accountsNow): a lock written after its erasure named the next account of the released name. An
+ *     erasure meanwhile answers ACCOUNT_GONE and leaves nothing (security review portion 59).
  *   2026-12-17 — A schema whose pattern has a shape that can take exponential time is refused before
  *     anything is written (SCHEMA_PATTERN_UNSAFE, secaudit 2026-12, portion 25, F-266b9b6454).
  *   v1.9.0 -- 2026-12-07 -- The maker holds a new workspace again (v1.7.0 undone): held by the
@@ -60,6 +63,8 @@ import { validateMemoryWrite } from '../schema-validator.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
 import { workspaceTarget } from '../classification/containers.js';
 import { updateRecord } from '../record-cas.js';
+import { AccountGoneError, accountsNow } from '../account/late-write.js';
+import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 
 /** An organism's workspace registry record, as stored. */
@@ -150,7 +155,8 @@ async function setMeta(storage: Storage, key: string, value: unknown, owner: str
  * Provision a new workspace. Locks each namespace schema (strict) under the owner GHII, writes the
  * manifest (validated against the manifest meta-schema) + readme, and appends the workspace to the
  * organism's registry. Returns the generated ws id. Throws WorkspaceProvisionError / WorkspaceMetaError
- * on a bad manifest. The CALLER is responsible for authorization (membership + role/scope).
+ * on a bad manifest, and AccountGoneError with nothing left when the maker's account is erased
+ * meanwhile. The CALLER is responsible for authorization (membership + role/scope).
  */
 export async function provisionWorkspace(
   storage: Storage,
@@ -173,6 +179,8 @@ export async function provisionWorkspace(
   }
   // Read before the envelope backfill fills in a default schemaRef, so only what the caller wrote is named.
   const ignored = ignoredProvisionFields(man.objectTypes, schemaMap);
+  // The maker's account as it is now: the locks and the registry entry are written only while it stands.
+  const accounts = await accountsNow(storage, null, [input.ownerGhii]);
   // Same shape as before (`ws-` + base-36 time + three base-36 characters), drawn from crypto.
   const wsId = 'ws-' + Date.now().toString(36) + randomInt(36 ** 3).toString(36).padStart(3, '0');
   const root = `organism.${input.orgId}.w.${wsId}`;
@@ -223,12 +231,17 @@ export async function provisionWorkspace(
   }
 
   try {
-    // 1. Lock the records schemas under the owner GHII (direct storage — no route owner/operator gate).
-    for (const [namespace, schema] of Object.entries(schemaMap)) {
-      if (!schema || typeof schema !== 'object') continue;
-      const keyPattern = `${root}.${namespace}`;
-      await storage.setSchema({ keyPattern, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: holder, setAt: now, updatedAt: now });
-      done.push({ kind: 'schema', keyPattern });
+    // 1. Lock the records schemas under the owner GHII (direct storage — no route owner/operator gate), in
+    //    one step while the maker's account stands: a lock outlives its account, and an erased name is
+    //    released, so a lock written after the erasure would belong to the next account of the name.
+    const locks = Object.entries(schemaMap).filter(([, schema]) => schema && typeof schema === 'object')
+      .map(([namespace, schema]) => ({ keyPattern: `${root}.${namespace}`, schemaJson: schema }));
+    if (locks.length) {
+      await accounts.write(async () => {
+        for (const lock of locks) await storage.setSchema({ ...lock, applyTo: 'prefix', schemaMode: 'strict', lockedBy: holder, setAt: now, updatedAt: now });
+      });
+      invalidateSchemaLockCache(); // a memory write before the commit cached the locks without these
+      for (const { keyPattern } of locks) done.push({ kind: 'schema', keyPattern });
     }
     // 2. Manifest (validated against the manifest meta-schema). Backfill the envelope
     //    (manifestVersion/id/name/kind/status) the model routinely omits so a manifest with just
@@ -245,12 +258,13 @@ export async function provisionWorkspace(
     await setMeta(storage, rkey, input.readme || `# ${String(man.name || input.name)}\n\n${typeof summary === 'string' ? summary : ''}`, holder, now);
     done.push({ kind: 'memory', key: rkey });
     // 4. Register in the organism's workspace registry, on the registry's version: a workspace
-    //    created in the same organism meanwhile stays in the list.
+    //    created in the same organism meanwhile stays in the list. Only while the maker's account stands:
+    //    from here on the erasure finds the workspace and gives it to the organism whole.
     const regKey = `organism.${input.orgId}.meta.workspaces`;
     const entry = { id: wsId, name: String(input.name || 'Workspace').trim() || 'Workspace', createdAt: now, createdBy: input.ownerName };
-    await updateRecord(storage, holder, regKey, registryOf,
+    await accounts.write(() => updateRecord(storage, holder, regKey, registryOf,
       (reg) => ({ workspaces: [...reg.workspaces, entry] }),
-      { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
+      { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' }));
     registryAppended = true;
     // The detection rules written for workspaces read its name and summary (off the request path).
     classifyContainerAfterWrite({ storage, config: _config }, workspaceTarget(input.orgId, wsId),
@@ -262,6 +276,13 @@ export async function provisionWorkspace(
       ...(ignored.length ? { ignored_fields: ignored } : {}),
     };
   } catch (err) {
+    if (err instanceof AccountGoneError) {
+      // The erasure removed or renamed part of what was stored, so it is taken out by the workspace's
+      // own root, whoever holds it now. The id was made here and nothing else uses it.
+      for (const lock of await storage.listSchemas(`${root}.`)) await storage.deleteSchema(lock.keyPattern);
+      await storage.deleteMemoryByPrefix(`${root}.`);
+      throw err;
+    }
     const orphans = await rollback();
     const reason = err instanceof Error ? err.message : String(err);
     if (orphans.length) {

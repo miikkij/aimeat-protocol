@@ -17,6 +17,8 @@
  *   const made = await provisionNetworkOrganism({ storage, config }, { networkId, name, owner, roles });
  *   const roles = await readRoleRows(storage, made.organismId, made.wsId);
  * @version-history
+ *   2026-12-26 — The role schema brought to the current one keeps the holder it has when it is written: the
+ *     organism, when the holder's account is erased meanwhile (security review portion 59).
  *   2026-12-16 — A role row may name calls (federation phase D.2).
  *   2026-12-16 — A role row may carry join "open" (federation phase C.4).
  *   2026-12-16 — A role row may carry own_nodes; the role schema of a network made before is brought to the current one when such a row is written (federation phase C.1).
@@ -24,7 +26,9 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
+import { invalidateSchemaLockCache } from '../../../storage/schema-lock-cache.js';
 import { createOrganismRecord } from '../../organism/lifecycle.js';
+import { writeAsHolder } from '../../workspace/holder-write.js';
 import { provisionWorkspace } from '../../workspace/provision.js';
 import { appendRows, deleteRow, type RowCaller } from '../../workspace-rows/row-service.js';
 import { OWN_NODE_KINDS, type NetworkRole } from './documents.js';
@@ -97,7 +101,11 @@ async function currentRoleSchema(storage: Storage, organismId: string, wsId: str
   if (!held) return;
   const props = (held.schemaJson as { properties?: Record<string, unknown> } | undefined)?.properties ?? {};
   if ('own_nodes' in props && 'join' in props && 'calls' in props) return;
-  await storage.setSchema({ ...held, schemaJson: ROLE_SCHEMA, updatedAt: new Date().toISOString() });
+  // The holder the lock has when it is written: the organism takes it over when the holder's account is erased.
+  await writeAsHolder(storage, { orgId: organismId, ws: wsId }, async () => (await storage.getSchema(keyPattern, 'prefix'))?.lockedBy ?? '', async lockedBy => {
+    if (lockedBy) await storage.setSchema({ ...held, lockedBy, schemaJson: ROLE_SCHEMA, updatedAt: new Date().toISOString() });
+  });
+  invalidateSchemaLockCache(); // the storage did it before the commit
 }
 
 /** Make the network's organism and its workspace, and write the roles into it. */

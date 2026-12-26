@@ -19,14 +19,18 @@
  * @usage
  *   const place = await lockPlace(storage, config.nodeId, { keyPattern, applyTo, owner, isOperator });
  *   const max = await accountLockMax(storage, config.nodeId, owner);
- *   if (!(await storeLocks(storage, [{ record, place }], max))) return refuse(accountLockLimit(max));
+ *   if (!(await storeLocks(storage, [{ record, place }], max, accounts))) return refuse(accountLockLimit(max));
  * @version-history
+ *   v1.2.0 — 2026-12-25 — storeLocks() takes the accounts of the request and stores nothing when one was erased
+ *     meanwhile (security review portion 59).
  *   v1.1.0 — 2026-12-25 — operatorNodeWideLocks(): a redeploy by the operator's agent keeps the operator's
  *     lock on every account. storeLocks() takes the place of storeLock(): several locks at once, inside the
  *     account's limit in one step.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { SchemaRecord, Storage } from '../../storage/interface.js';
+import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
+import type { AccountsNow } from '../account/late-write.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
 import { lockAccountFor } from './account.js';
@@ -70,14 +74,27 @@ export async function lockPlace(
  * the account has room for all of them; false: it has not, and nothing was written. Without one (an operator
  * who sets another person's locks) the limit is not asked. A new row is written before the node-wide one it
  * replaces goes, so the key is never without a lock.
+ *
+ * `accounts` are the accounts the locks are set for and by, read when the request started. One erased
+ * since then stores nothing and throws AccountGoneError: the lock would hold the next account of the name.
  */
 export async function storeLocks(
   storage: Storage, locks: ReadonlyArray<{ record: Omit<SchemaRecord, 'account'>; place: LockPlace }>, limit: number | null,
+  accounts?: AccountsNow,
 ): Promise<boolean> {
+  if (locks.length === 0) return true;
   const own = locks.filter(l => l.place.account).map(l => ({ ...l.record, account: l.place.account! }));
-  if (limit === null) for (const record of own) await storage.setSchema(record);
-  else if (own.length > 0 && !(await storage.setAccountSchemas(own, limit))) return false;
-  for (const { record, place } of locks) if (!place.account) await storage.setSchema({ ...record });
-  for (const { record, place } of locks) if (place.replacesNodeWide) await storage.deleteSchema(record.keyPattern, record.applyTo);
-  return true;
+  const store = async (): Promise<boolean> => {
+    if (limit === null) for (const record of own) await storage.setSchema(record);
+    else if (own.length > 0 && !(await storage.setAccountSchemas(own, limit))) return false;
+    for (const { record, place } of locks) if (!place.account) await storage.setSchema({ ...record });
+    for (const { record, place } of locks) if (place.replacesNodeWide) await storage.deleteSchema(record.keyPattern, record.applyTo);
+    return true;
+  };
+  if (!accounts) return store();
+  const stored = await accounts.write(store);
+  // The storage dropped the cached locks before the commit, and a memory write in between cached the old ones again.
+  for (const account of new Set(own.map(r => r.account))) invalidateSchemaLockCache(account);
+  if (locks.some(l => !l.place.account || l.place.replacesNodeWide)) invalidateSchemaLockCache();
+  return stored;
 }
