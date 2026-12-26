@@ -16,7 +16,9 @@ import { twoProviders, people, holdFirst, type TestStorage } from './erasure-tes
 import { bufferConsentAudit, flushConsentAudit, initConsentAuditBuffer, getPendingConsentAudit } from '../../src/services/consent/audit-buffer.js';
 import { consentAuditOf } from '../../src/services/consent/consent-read.js';
 import type { ConsentAuditEntry, Storage } from '../../src/storage/interface.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
 
+requirePostgresWhenAsked('consent-audit-being-written');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 
 const entry = (ownerGaii: string, memoryKey: string, at = Date.now()): ConsentAuditEntry => ({

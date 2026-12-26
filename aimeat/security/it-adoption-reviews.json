@@ -158,7 +158,7 @@
         "aimeat/src/services/ai/internal/call-plan.ts",
         "aimeat/src/services/privacy-proof/facts.ts"
       ],
-      "digest": "sha256:41cc7761d33b4ce6abb9d672"
+      "digest": "sha256:d3554bc99965a4400a08a450"
     },
     "07-security.md": {
       "reviewedOn": "2026-12-26",
@@ -307,7 +307,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:cfc7327191666c4739cd4c06"
+      "digest": "sha256:b29fae46b49f38e11ff66f9b"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-26",
@@ -522,8 +522,8 @@
       "aimeat/src/services/content/risk-store.ts": "68011603d36f57d2",
       "aimeat/src/services/content/risk-keys.ts": "2eda85522c0d47a5",
       "aimeat/src/services/content/risk-erasure.ts": "136f06b89b752c35",
-      "aimeat/src/services/workspace/place-held.ts": "19667ad0cf93a8c2",
-      "aimeat/src/storage/erased-account-records.ts": "b7811447e8408d7a",
+      "aimeat/src/services/workspace/place-held.ts": "11d432a167d8c06c",
+      "aimeat/src/storage/erased-account-records.ts": "832576c917df8166",
       "aimeat/src/storage/erased-names.ts": "998dad70ab95e254",
       "aimeat/src/services/owner/names-left-once.ts": "3f0e3bef95e73550",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
@@ -548,7 +548,7 @@
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/internal/call-plan.ts": "932fa804bdf53434",
-      "aimeat/src/services/privacy-proof/facts.ts": "e5cd8e9774643ce1"
+      "aimeat/src/services/privacy-proof/facts.ts": "561ed4511270ec7f"
     },
     "07-security.md": {
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
@@ -616,7 +616,7 @@
       "docs/operations/upgrading.md": "150be4629ff373de"
     },
     "13-apps-agents-endpoints.md": {
-      "aimeat-desktop/src-tauri/src/claude_desktop.rs": "cb2eb92141f5edb0",
+      "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
       "aimeat/src/routes/connect-install.ts": "88e57c7803086b1b",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "42c6e9f5df9c083c",
@@ -664,7 +664,7 @@
       "aimeat/src/services/job-seeding.ts": "515810a9f8479bd2"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "0aa9aa50e62cb916",
+      "docs/data-ownership.md": "6351ae8ecf5faf62",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "b1ceeaa6849fb41e",

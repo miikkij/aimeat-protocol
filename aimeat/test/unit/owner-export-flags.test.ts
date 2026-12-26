@@ -21,7 +21,9 @@ import { ownerExportSections } from '../../src/services/owner-export/account-sec
 import { sectionsAsJsonObject } from '../../src/services/owner-export/json-stream.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { NODE, now, people, twoProviders, type People } from './erasure-test-kit.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
 
+requirePostgresWhenAsked('owner-export-flags');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const config = (): AimeatConfig => ({ ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.example' });
 
