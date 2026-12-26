@@ -11,6 +11,8 @@
  * @structure renderCompany · secFacts · secFront · secActors · secEvents · smtpFold · chatFold
  * @usage import { renderCompany } from './companies/company.js';
  * @version-history
+ *   2026-12-26 -- The sending identity has the choice to send without protection (help company.smtpUnprotected),
+ *     for a mail server that has none (security review portion 79, F-2a53943bdb).
  *   2026-12-23 -- The sending identity asks for the password again when the server changes, and says when
  *     none is saved (security review portion 31, decision D4).
  *   2026-12-23 — The VAT register is a choice among the details, with its explanation (help company.vatStatus).
@@ -305,6 +307,7 @@ function smtpFold(ctx) {
       ${field('from_name', t('profile.companies.smtp.fromName'))}
       ${field('reply_to', t('profile.companies.smtp.replyTo'))}
       <${Check} help="company.smtpTls" checked=${f.secure} onChange=${(on) => ctx.setSmtpField('secure', on)}>${t('profile.companies.smtp.secure')}<//>
+      ${entra ? null : html`<${Check} help="company.smtpUnprotected" checked=${f.allow_unprotected} onChange=${(on) => ctx.setSmtpField('allow_unprotected', on)}>${t('profile.companies.smtp.allowUnprotected')}<//>`}
     <//>
     <${FormActions}>
       <${Loud} control disabled=${ctx.busy || !f.host.trim() || !f.from_address.trim() || (entra && (!f.entra_tenant_id.trim() || !f.entra_client_id.trim() || (!kept && !f.password)))} onClick=${() => ctx.saveSmtp()}>${t('profile.companies.smtpSave')}<//>

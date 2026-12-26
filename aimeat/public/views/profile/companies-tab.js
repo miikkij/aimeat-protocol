@@ -11,6 +11,8 @@
  * @structure CompaniesTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'companies'.
  * @version-history
+ *   v2.6.0 -- 2026-12-26 -- The sending identity's form carries the choice to send without protection, which
+ *     goes when the server changes (security review portion 79, F-2a53943bdb).
  *   v2.5.1 -- 2026-12-23 -- A save of the sending identity for another server says that its password is
  *     needed (security review portion 31, decision D4).
  *   v2.5.0 -- 2026-12-05 -- The context bag carries confirm and showToast for the company's public side (companies/public.js, NextGen 2026-12 #7).
@@ -49,7 +51,7 @@ import { renderCover } from './companies/cover.js';
 import { renderCompany } from './companies/company.js';
 import { refusalMessage } from '/js/refusal-words.js';
 
-const EMPTY_SMTP = { host: '', port: '587', secure: false, username: '', password: '', from_address: '', from_name: '', reply_to: '', auth_method: 'password', entra_tenant_id: '', entra_client_id: '' };
+const EMPTY_SMTP = { host: '', port: '587', secure: false, allow_unprotected: false, username: '', password: '', from_address: '', from_name: '', reply_to: '', auth_method: 'password', entra_tenant_id: '', entra_client_id: '' };
 
 export default function CompaniesTab({ showToast, session }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -145,7 +147,7 @@ export default function CompaniesTab({ showToast, session }) {
     setFront({ kind: co.frontPage?.kind || 'none', target: co.frontPage?.target || '', html: '' });
     const rec = extras[id]?.smtpRec || null;
     setSmtp(rec);
-    setSmtpForm(rec ? { host: rec.host ?? '', port: String(rec.port ?? 587), secure: !!rec.secure, username: rec.username ?? '', password: '', from_address: rec.fromAddress ?? '', from_name: rec.fromName ?? '', reply_to: rec.replyTo ?? '', auth_method: rec.authMethod === 'entra' ? 'entra' : 'password', entra_tenant_id: rec.entraTenantId ?? '', entra_client_id: rec.entraClientId ?? '' } : EMPTY_SMTP);
+    setSmtpForm(rec ? { host: rec.host ?? '', port: String(rec.port ?? 587), secure: !!rec.secure, allow_unprotected: !!rec.allowUnprotected, username: rec.username ?? '', password: '', from_address: rec.fromAddress ?? '', from_name: rec.fromName ?? '', reply_to: rec.replyTo ?? '', auth_method: rec.authMethod === 'entra' ? 'entra' : 'password', entra_tenant_id: rec.entraTenantId ?? '', entra_client_id: rec.entraClientId ?? '' } : EMPTY_SMTP);
     setPortfolio(null);
     if ((co.frontPage?.kind || 'none') === 'portfolio') {
       api.getPortfolio(id).then(setPortfolio, (err) => swallowed('companies-tab: portfolio', err));
@@ -280,6 +282,8 @@ export default function CompaniesTab({ showToast, session }) {
     if (key === 'auth_method' && v === 'entra' && !prev.host.trim()) Object.assign(next, { host: 'smtp.office365.com', port: '587', secure: false });
     // A secret belongs to its sign-in: one typed for the other method is not sent.
     if (key === 'auth_method') next.password = '';
+    // The choice to send without protection was made for one server (services/company/company-smtp.ts).
+    if (key === 'host') next.allow_unprotected = v.trim().toLowerCase() === (smtp?.host ?? '').toLowerCase() && !!smtp?.allowUnprotected;
     return next;
   });
   async function saveSmtp() {
@@ -299,7 +303,10 @@ export default function CompaniesTab({ showToast, session }) {
         body.entra_tenant_id = f.entra_tenant_id.trim();
         body.entra_client_id = f.entra_client_id.trim();
         if (f.password) body.client_secret = f.password;
-      } else if (f.password) body.password = f.password;
+      } else {
+        if (f.password) body.password = f.password;
+        body.allow_unprotected = !!f.allow_unprotected;
+      }
       const saved = await api.saveSmtp(company.id, body);
       setSmtp(saved.smtp);
       setSmtpForm((prev) => ({ ...prev, password: '' }));
