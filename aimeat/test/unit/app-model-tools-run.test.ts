@@ -124,7 +124,7 @@ const run = (kind: string, verb: 'list' | 'save' | 'remove', input: Json, who: {
   const caller = who.caller ?? AGENT;
   const owner = who.owner ?? 'bob';
   return runModelTool({ storage: storageOf(owner), config: { ...config, ...who.config } as AimeatConfig }, {
-    capability: modelCapability(bindingOf('crm.html', kind, verb), owner), input: { ...(kinds[kind] as { store: string }).store === 'team' ? { workspace: { organism_id: 'org', ws: 'main' } } : {}, ...input }, caller, jwt: `token-of-${caller}`,
+    capability: modelCapability(bindingOf('crm.html', kind, verb), owner)!, input: { ...(kinds[kind] as { store: string }).store === 'team' ? { workspace: { organism_id: 'org', ws: 'main' } } : {}, ...input }, caller, jwt: `token-of-${caller}`,
   });
 };
 const row = (id: string, body: Json, risk: unknown = CLEAN): Json => ({ rowId: id, body, occurredAt: AT, createdAt: AT, updatedAt: AT, content_risk: risk });
