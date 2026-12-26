@@ -18,6 +18,7 @@
  * @version-history v1.9.14 -- 2026-05-28 -- Pull MCP tool sequence from shared onboarding-prompt.ts (removes hardcoded duplicate).
  * @version-history v1.9.16 -- 2026-11-25 -- The knowledge line names aimeat_knowledge_create and the entry route POST /v1/knowledge/{id}/entries.
  * @version-history v1.9.17 -- 2026-12-14 -- Entries are read through services/compression/inflate-step.ts openEntryStream (1 MB inflate steps), and the size refusal destroys the entry's stream.
+ * @version-history v1.9.18 -- 2026-12-26 -- The download reads the node's answer with readBodyCapped (utils/read-capped.ts) under SKILL_BUNDLE_MAX_BYTES (21 MB) and a 60 s timeout, and the extraction writes only SKILL.md, BUNDLE.md, references/, scripts/ and config/: an agent named after a home folder (agents, keys) took entries into another agent's files (security review portion 74, F-82993b56ee and leads 161, 167).
  * @version-history v1.9.15 -- 2026-10-09 -- The home is prepared before the bundle is written: 0700 and a .gitignore of `*` (home-dir.ts; secrets audit 2026-10-09, S4).
  */
 import { writeFileSync, mkdirSync, existsSync, readFileSync, rmSync } from 'node:fs';
@@ -28,6 +29,8 @@ import { prepareConnectorHome } from './home-dir.js';
 import type { AimeatClient } from './api-client.js';
 import { HELLO_INTEGRATION_TOOL_SEQUENCE } from './onboarding-prompt.js';
 import { openEntryStream } from '../../services/compression/inflate-step.js';
+import { readBodyCapped } from '../../utils/read-capped.js';
+import { logger } from '../../utils/logger.js';
 
 export interface DownloadedSkillBundle {
   bundleDir: string;
@@ -47,6 +50,28 @@ const MAX_EXTRACTED_FILES = 100;
 const MAX_EXTRACTED_BYTES = 20 * 1024 * 1024;
 const MAX_SINGLE_FILE_BYTES = 5 * 1024 * 1024;
 const MANAGED_EXTRACTED_PATHS = ['SKILL.md', 'BUNDLE.md', 'references', 'scripts', 'config'];
+
+/**
+ * How much of the node's answer the download reads. A ZIP that holds no more than MAX_EXTRACTED_BYTES,
+ * the most the extraction below keeps, is that plus its headers, so 1 MB over it refuses no bundle the
+ * extraction would keep. The node's own builder (services/skill-bundle/, the route's ZIP at level 6)
+ * answers 14 to 19 kB, measured on 2026-12-26 for the generic and hermes bundles, with 200 rules too.
+ */
+export const SKILL_BUNDLE_MAX_BYTES = MAX_EXTRACTED_BYTES + 1024 * 1024;
+/** How long the download waits for the whole answer. */
+const SKILL_BUNDLE_TIMEOUT_MS = 60_000;
+
+/**
+ * Is this path one the bundle writes? Only SKILL.md, BUNDLE.md and the three folders: the paths the node's
+ * builder makes, and the only ones clearExtractedBundle empties at the next refresh. The bundle folder is
+ * <home>/<agent>, and an agent may be named after one of the home's own folders (agents, keys, tokens), so
+ * an entry outside these paths would land in another agent's settings or credential files.
+ */
+function isManagedBundlePath(relativePath: string): boolean {
+  const first = relativePath.split('/')[0];
+  if (first === relativePath) return first === 'SKILL.md' || first === 'BUNDLE.md';
+  return first === 'references' || first === 'scripts' || first === 'config';
+}
 
 function clearExtractedBundle(bundleDir: string): void {
   for (const relativePath of MANAGED_EXTRACTED_PATHS) {
@@ -90,7 +115,8 @@ async function extractSkillBundle(buffer: Buffer, bundleDir: string): Promise<Ex
           return;
         }
 
-        if (!relativePath) {
+        // A folder entry, or a path the bundle does not write (isManagedBundlePath): passed over.
+        if (!relativePath || !isManagedBundlePath(relativePath)) {
           zipfile.readEntry();
           return;
         }
@@ -233,7 +259,14 @@ export function readSkillBundleGuide(bundle: DownloadedSkillBundle): string {
   return readFileSync(bundle.guidePath, 'utf-8').trim();
 }
 
-export async function downloadSkillBundle(client: AimeatClient, agentName: string): Promise<DownloadedSkillBundle> {
+/**
+ * Download the agent's bundle from its node and extract it into <home>/<agent>. The answer is read under
+ * SKILL_BUNDLE_MAX_BYTES and within `timeoutMs` (60 s): a larger or a stalled answer is refused before
+ * anything is written.
+ */
+export async function downloadSkillBundle(
+  client: AimeatClient, agentName: string, opts: { timeoutMs?: number } = {},
+): Promise<DownloadedSkillBundle> {
   const bundleDir = join(getConfigDir(), agentName);
   // The home is made 0700 with a .gitignore of `*` before anything is written in it (home-dir.ts).
   prepareConnectorHome(getConfigDir());
@@ -244,10 +277,18 @@ export async function downloadSkillBundle(client: AimeatClient, agentName: strin
   const headers: Record<string, string> = { Connection: 'close' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(url, { headers });
-  if (!res.ok) throw new Error(`Skill bundle download failed: ${res.status}`);
+  // One signal for the request and the body: a node that sends its headers and then stalls is refused too.
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(opts.timeoutMs ?? SKILL_BUNDLE_TIMEOUT_MS) });
+  if (!res.ok) {
+    // The refusal is already decided; a body that fails to cancel is logged, never thrown over it.
+    await res.body?.cancel().catch((err: unknown) => logger.warn('skill-bundle: cancel after a refused download failed', { error: String(err) }));
+    throw new Error(`Skill bundle download failed: ${res.status}`);
+  }
 
-  const buffer = Buffer.from(await res.arrayBuffer());
+  const buffer = await readBodyCapped(res, SKILL_BUNDLE_MAX_BYTES);
+  if (buffer === null) {
+    throw new Error(`Skill bundle download refused: the node's answer is larger than ${SKILL_BUNDLE_MAX_BYTES} bytes, more than any bundle the connector keeps.`);
+  }
   const zipPath = join(bundleDir, 'skill-bundle.zip');
   writeFileSync(zipPath, buffer);
   clearExtractedBundle(bundleDir);

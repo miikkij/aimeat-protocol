@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Core-settings wizard step (identity, storage, admin, network role, push/SMTP/metrics/site) for `aimeat init`. Extracted from src/cli/init-wizard.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The SMTP password and the VAPID private key are asked with the hidden-input prompt
+ *     (p.password), as the admin password is; an empty answer keeps the VAPID key the .env holds, as Enter on
+ *     its default did (security review portion 74, F-2838f7e697).
  *   v1.2.0 — 2026-11-01 — A new node is written with AIMEAT_DATA_INTERMEDIATION=none (plan doc-mvwxcas3dom3, D7.1).
  *   v1.1.0 — 2026-10-18 — A new node is written with the recommended content starting levels (NEW_NODE_CONTENT_DEFAULTS, plan doc-mvcn6c7e4e5q V5), and AIMEAT_PUBLISH_GATE=agents-and-apps (V4).
  *   v1.0.1 — 2026-10-16 — A "No" to push notifications writes AIMEAT_PUSH_ENABLED=false: the loader's default is on (QA audit D8-03).
@@ -339,16 +342,16 @@ export async function askCoreSettings(
       );
       if (pubKey) settings.AIMEAT_VAPID_PUBLIC_KEY = pubKey;
 
+      // Hidden input, as the admin password: a visible prompt showed the key as it was typed, and printed
+      // the stored key as the answer when Enter took it as the default. An empty answer keeps that key.
       const privKeyDefault = env.AIMEAT_VAPID_PRIVATE_KEY || '';
       const privKey = checkCancel(
-        await p.text({
-          message: t('init.vapidPrivateKey'),
-          placeholder: privKeyDefault ? '••••••••' : t('init.vapidPrivateKeyHint'),
-          ...(privKeyDefault ? { defaultValue: privKeyDefault } : {}),
+        await p.password({
+          message: `${t('init.vapidPrivateKey')} (${privKeyDefault ? t('companypage.einv.acctKeyKept') : t('init.vapidPrivateKeyHint')})`,
         }),
         t,
       );
-      if (privKey) settings.AIMEAT_VAPID_PRIVATE_KEY = privKey;
+      if (privKey || privKeyDefault) settings.AIMEAT_VAPID_PRIVATE_KEY = privKey || privKeyDefault;
 
       const subjectDefault = env.AIMEAT_VAPID_SUBJECT || 'mailto:admin@aimeat.example.com';
       const subject = checkCancel(
@@ -415,11 +418,9 @@ export async function askCoreSettings(
       );
       if (smtpUser) settings.AIMEAT_SMTP_USER = smtpUser;
 
+      // Hidden input, as the admin password: a visible prompt showed the password as it was typed.
       const smtpPass = checkCancel(
-        await p.text({
-          message: t('init.smtpPass'),
-          placeholder: '••••••••',
-        }),
+        await p.password({ message: t('init.smtpPass') }),
         t,
       );
       if (smtpPass) settings.AIMEAT_SMTP_PASS = smtpPass;

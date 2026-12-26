@@ -8,6 +8,9 @@
  *   Presets, helpers, generators, and per-section wizard steps live in
  *   ./init-wizard/*; this file orchestrates them.
  * @version-history
+ *   v1.29.0 — 2026-12-26 — The summary masks every setting the config schema marks secret (summaryValue,
+ *     services/config/sealing.ts isSecretField), and a secret shorter than 8 characters as stars only;
+ *     the wizard's own list of three names is gone (security review portion 74, F-7d66231f8a, coherence C3).
  *   v1.28.0 — 2026-10-09 — The config file and its backup are written at mode 0600 through
  *     utils/private-file.ts, also when the file already existed (secrets audit 2026-10-09, S4d).
  *   v1.27.0 — 2026-09-28 — `--install-set <file>` (and `--install-set-secrets <file>`): the file is
@@ -43,16 +46,27 @@ import { askCoreSettings } from './init-wizard/steps-core.js';
 import { askOperatorSettings } from './init-wizard/steps-operator.js';
 import { askAllAdvancedSettings, askEconomySettings } from './init-wizard/steps-advanced.js';
 import { parseInstallSet } from '../services/install/set-spec.js';
+import { ALL_CONFIG_MAP, ENV_TO_DOT_PATH } from '../services/config/schema.js';
+import { isSecretField } from '../services/config/sealing.js';
 
 // Package root: from dist/src/cli/init-wizard.js -> go up 3 levels to aimeat/
 const __pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-/** Setting keys that hold a secret and must be masked in the on-screen summary, never printed raw. */
-const SECRET_SETTING_KEYS = new Set([
-  'AIMEAT_ADMIN_PASSWORD',
-  'AIMEAT_TOTP_ENCRYPTION_KEY',
-  'AIMEAT_KEY_PASSPHRASE',
-]);
+/**
+ * A setting as the on-screen summary prints it. A setting the config schema marks secret (isSecretField on
+ * the row whose envVar is the key, services/config/sealing.ts, the rule the admin page and the export
+ * follow) is masked: its first and last two characters around stars, or only stars when it is shorter
+ * than 8, so a short secret is not printed whole. Every other setting is printed as it is. The wizard
+ * kept its own list of three names until 2026-12-26, which left the SMTP password, the VAPID private key
+ * and the IndexNow key in clear (security review portion 74, F-7d66231f8a).
+ */
+export function summaryValue(key: string, val: string): string {
+  const dotPath = ENV_TO_DOT_PATH[key];
+  const field = dotPath ? ALL_CONFIG_MAP[dotPath] : undefined;
+  if (!field || !isSecretField(field)) return val;
+  if (val.length < 8) return '*'.repeat(Math.max(4, val.length));
+  return val.slice(0, 2) + '*'.repeat(val.length - 4) + val.slice(-2);
+}
 
 /**
  * Fill in the two at-rest encryption secrets for this instance, generating a fresh value only when
@@ -197,12 +211,7 @@ export async function runInitWizard(config: AimeatConfig, opts: InitWizardOption
 
   if (changedEntries.length > 0) {
     const summaryLines = changedEntries
-      .map(([key, val]) => {
-        const display = SECRET_SETTING_KEYS.has(key)
-          ? val.slice(0, 2) + '*'.repeat(Math.max(0, val.length - 4)) + val.slice(-2)
-          : val;
-        return `  ${key} = ${display}`;
-      })
+      .map(([key, val]) => `  ${key} = ${summaryValue(key, val)}`)
       .join('\n');
 
     p.note(

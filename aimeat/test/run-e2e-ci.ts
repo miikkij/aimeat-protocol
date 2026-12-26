@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-26 -- Add e2e-realtime-anonymous-upgrade-count.ts: a realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74, F-6deb2f4833).
+ *   2026-12-26 -- Add e2e-cli-dispatch-route-decides.ts: the CLI dispatch handlers leave the storage key and the company fields to the route.
  *   2026-12-26 -- check-stranger-questions.ts is on NOT_SUITES: it is a check that reads the stranger helpers.
  *   2026-12-26 -- A local run on SQLite says that the PostgreSQL run comes first (Jouni, 2026-12-26).
  *   2026-12-26 -- Add e2e-extension-source-answer.ts: the source of a large extension is read whole, one answer at a time.
@@ -1239,6 +1241,9 @@ const ALL_SUITES = [
     'test/e2e-app-dev-grant.ts',
     'test/e2e-app-roadmap.ts',
     'test/e2e-app-feedback.ts',
+    // The CLI dispatch handlers run as themselves leave the decision to the route: a storage key under
+    // `upload/` and a company change stored between a read and a write (security review portion 75).
+    'test/e2e-cli-dispatch-route-decides.ts',
     'test/e2e-app-design-spec.ts',
     'test/e2e-app-structure.ts',
     'test/e2e-app-data-model.ts',
@@ -2505,6 +2510,8 @@ const ALL_SUITES = [
     'test/e2e-anonymous-identity-leaks.ts',
     // Anonymous mode switched off and on through the config endpoint takes effect at once (secaudit2026oct26).
     'test/e2e-anonymous-mode-switch.ts',
+    // A realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74).
+    'test/e2e-realtime-anonymous-upgrade-count.ts',
     'test/e2e-organism-search.ts',
     'test/e2e-organism-dangling-refs.ts',
     // What the organism read routes and the access request list answer per kind of caller (coherence review 2026-12-13).

@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A realtime upgrade with no credential that anonymous mode lets in is counted per network
+ *     address at REALTIME_UPGRADES_PER_MINUTE, as the shared anonymous agent is; it was counted by no limit
+ *     (security review portion 74, F-6deb2f4833).
  *   2026-12-25 — An upgrade is authenticated without the wsQueryToken setting, and the Deprecation headers
  *     on the 101 answer are gone: a session token in the URL is always refused (auth/ws-upgrade.ts).
  *   2026-12-24 — A realtime and an echat socket join with who opened them (services/realtime/removal.ts whoJoins),
@@ -635,9 +638,13 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
             return;
           }
 
-          // The node's shared anonymous agent is everybody without an account, so it is counted per address.
-          const holder = auth.outcome !== 'verified' ? '' : !isAnonymousPrincipal(auth.payload) ? `account:${localAccountName(resolveIdentity(auth.payload, config.nodeId))}`
-            : `address:${upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1])}`;
+          // The node's shared anonymous agent is everybody without an account, so it is counted per address,
+          // and so is a socket with no credential that anonymous mode let in. A visitor is counted above, at
+          // the operator's own count (realtime.visitor_joins_per_minute), so it gets no second count here.
+          const addressHolder = () => `address:${upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1])}`;
+          const holder = auth.outcome !== 'verified' ? (visitor ? '' : addressHolder())
+            : !isAnonymousPrincipal(auth.payload) ? `account:${localAccountName(resolveIdentity(auth.payload, config.nodeId))}`
+              : addressHolder();
           if (holder && !accountTake(holder, REALTIME_UPGRADES_PER_MINUTE).ok) {
             refuseUpgrade(socket, 429, 'RATE_LIMITED', `At most ${REALTIME_UPGRADES_PER_MINUTE} realtime connections a minute for one account. Try again in a minute.`);
             return;
