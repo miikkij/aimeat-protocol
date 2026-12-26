@@ -13,10 +13,13 @@
  *   including for records written before the source travelled with them.
  * @structure NOTIF_SETTINGS_KEY · types · defaultSettings · normalizeSettings ·
  *   readNotificationSettingsStrict · readNotificationSettings · updateNotificationSettings ·
+ *   renameAppInNotificationSettings ·
  *   groupOfType · groupOfNotice · senderKey · sourceOf · prefsFor · quietState · localMinutes
  * @usage const s = await readNotificationSettings(storage, ghii); const p = prefsFor(s, source, type);
  *   await updateNotificationSettings(storage, ghii, cur => ({ ...cur, lastDigestAt }));
  * @version-history
+ *   v1.8.1 — 2026-12-26 — renameAppInNotificationSettings: a person's choice for an app that moves with its
+ *     grants stays (security review portion 76).
  *   v1.8.0 — 2026-12-24 — EmailPrefs.teamStart (on unless switched off) and the mail log kind
  *     `team_start`: the email in which a team's lead asks for a first matter (services/team/start-message.ts).
  *   v1.7.0 — 2026-12-22 — groupOfNotice: the group of a notice from an app, an agent, an outside app or
@@ -49,7 +52,8 @@
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
-import { updateRecord } from '../record-cas.js';
+import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
+import { equalAppId } from '../app/record-keys.js';
 
 /** Under the reserved `notifications.` prefix (utils/reserved-keys.ts): a granted app cannot write it. */
 export const NOTIF_SETTINGS_KEY = 'notifications.settings';
@@ -208,6 +212,26 @@ export function updateNotificationSettings(
     v => (v === undefined || v === null ? defaultSettings() : normalizeSettings(v)),
     current => normalizeSettings(change(current)),
     { tag: 'settings' }));
+}
+
+/**
+ * An app moved to another owner with the grants people gave it: what each person chose for its
+ * notifications (muted, no push) is kept under its new name (services/app/transfer/kept-permissions.ts).
+ */
+export async function renameAppInNotificationSettings(storage: Storage, fromRef: string, toRef: string): Promise<void> {
+  const filename = fromRef.slice(fromRef.indexOf('/') + 1);
+  const isIt = (sender: string): boolean => sender.startsWith('app:') && equalAppId(sender.slice('app:'.length), fromRef);
+  const rows = await storage.listAllMemoryByKeyShape(NOTIF_SETTINGS_KEY, '', { valueContains: filename, includeArchived: true });
+  for (const { ownerGaii } of rows.filter(r => r.key === NOTIF_SETTINGS_KEY)) {
+    await updateMemoryRecord(storage, ownerGaii, NOTIF_SETTINGS_KEY, rec => {
+      const v = rec?.value as { senders?: Record<string, unknown> } | null | undefined;
+      const senders = Object.entries(v?.senders ?? {});
+      const chosen = senders.filter(([sender]) => isIt(sender));
+      if (!chosen.length) return UNCHANGED;
+      const kept = senders.filter(([sender]) => !isIt(sender) && sender !== `app:${toRef}`);
+      return { value: { ...v, senders: Object.fromEntries([...kept, [`app:${toRef}`, chosen[0]![1]]]) } };
+    });
+  }
 }
 
 /** Which of the node's own groups a notification type belongs to. */

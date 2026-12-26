@@ -22,6 +22,9 @@
  *   former owner's market listing of its tools is delisted, and the paid contracts and grants made on
  *   its tools with the former owner end, each consumer told.
  *
+ *   AN ORGANISM'S APP THAT STAYS IN THE ORGANISM (`keepGrants`) keeps the grants instead, and with them the
+ *   other records that say what it may do for a person (kept-permissions.ts).
+ *
  *   WHAT STAYS WITH THE FORMER OWNER. Receipts and sales records (a buyer's access follows the app
  *   through its former names, services/app/transfer/former-names.ts), the usage ledger, the former
  *   owner's other AI settings, agents and skills (a skill bound to the app is the former owner's
@@ -40,6 +43,8 @@
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
  *   2026-12-26 — agentFaceKey comes from agent/face-key.ts, which ends an import cycle.
+ *   2026-12-26 — With `keepGrants`, the MCP grants, publish requests, channel bindings and notification
+ *     choices that name the app follow it (kept-permissions.ts; security review portion 76).
  *   2026-12-25 — Step 'dependency map': what the app loads and calls is recorded under its new reference.
  *     The rows stayed under the former owner's, and the moved app had none until the next start.
  *   2026-12-26 — An app with neither a version nor a draft left, because it is being deleted, is gone: the move
@@ -96,6 +101,7 @@ import { reconcileOwnerOfferings } from '../../exchange/projection.js';
 import { cancelAppInviteLinks } from '../invite-link.js';
 import { putDevGrant, APP_DEV_LEVELS } from '../dev-grant.js';
 import { sendTransferNotice } from './notices.js';
+import { renameAppInItsPermissions } from './kept-permissions.js';
 import { forgetDependencies, refreshAppDependencies } from '../../dependency-map.js';
 import { moveAppLabels } from '../../held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
@@ -336,9 +342,13 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
   {
     // Every live grant is revoked, and each person who gave one is told who owns the app now; the next
     // open asks again (ruling 2). The revoked row stays as the record of the consent they gave. An
-    // organism's app that stays in the organism keeps them, re-keyed to its new name (spec §19, rule 5).
+    // organism's app that stays in the organism keeps them, re-keyed to its new name (spec §19, rule 5),
+    // with every other record that says what the app may do; in one step, so both follow it or neither.
     name: 'grants', run: async c => {
-      if (c.keepGrants) return c.storage.moveAppGrantsForApp(c.fromRef, c.toRef);
+      if (c.keepGrants) {
+        await renameAppInItsPermissions(c.storage, c);
+        return c.storage.moveAppGrantsForApp(c.fromRef, c.toRef);
+      }
       // The one app's live grants, compared as the revoke compares; the whole grant table was read
       // once per transfer before (security review portion 24, F-09ff51d90a).
       const live = await c.storage.listAppGrantsForApp(c.fromRef);

@@ -18,11 +18,13 @@
  *
  *   A leaf module: store.ts and public-update-content.ts both read through it.
  * @structure PUBLISH_REQUEST_PREFIX · readRequestRecord · listRequestRecords · writeRequestRecord ·
- *   movePublishRequestsOnce
+ *   renameAppInRequestRecords · movePublishRequestsOnce
  * @usage
  *   const value = await readRequestRecord(storage, ownerGhii, id);
  *   await writeRequestRecord(storage, ownerGhii, request.id, request);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — renameAppInRequestRecords: the requests of an app that moves with its grants stay
+ *     its own (security review portion 76).
  *   v1.1.1 — 2026-12-22 — A visitor from a node whose id is one word has its requests where no principal
  *     writes, as every other account (security review portion 31).
  *   v1.1.0 — 2026-12-22 — A request the account writes while the move's claim stands is no request, and
@@ -35,6 +37,8 @@ import type { Storage } from '../../storage/interface.js';
 import { currentNodeId, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { moveServicePrefixOnce, serviceRecords, type FromOwnNamespace, type ServiceRecords } from '../service-records.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { equalAppId } from '../app/record-keys.js';
 
 /** What every request record's key starts with; the rest is the request id. */
 export const PUBLISH_REQUEST_PREFIX = 'publish.requests.';
@@ -82,6 +86,22 @@ export async function listRequestRecords(storage: Storage, ownerGhii: string): P
 /** Store a request. Its lifetime counts from its first write. */
 export async function writeRequestRecord(storage: Storage, ownerGhii: string, id: string, value: unknown): Promise<void> {
   await recordsOf(storage, ownerGhii).put(ownerGhii, id, value, { ttlHours: RECORD_HOURS });
+}
+
+/**
+ * An app moved to another owner with the grants people gave it: the requests it filed, in every
+ * account, name it by its new reference, so it reads them and its next change joins the waiting one
+ * (services/app/transfer/kept-permissions.ts). `requested_by.principal` holds no owner and stays.
+ */
+export async function renameAppInRequestRecords(storage: Storage, fromRef: string, toRef: string): Promise<void> {
+  const filename = fromRef.slice(fromRef.indexOf('/') + 1);
+  for (const { ownerGaii, key } of await storage.listAllMemoryByKeyShape(PUBLISH_REQUEST_PREFIX, '', { valueContains: filename, includeArchived: true })) {
+    await updateMemoryRecord(storage, ownerGaii, key, rec => {
+      const v = rec?.value as { requested_by?: { app?: unknown } } | null | undefined;
+      return typeof v?.requested_by?.app === 'string' && equalAppId(v.requested_by.app, fromRef)
+        ? { value: { ...v, requested_by: { ...v.requested_by, app: toRef } } } : UNCHANGED;
+    });
+  }
 }
 
 /**

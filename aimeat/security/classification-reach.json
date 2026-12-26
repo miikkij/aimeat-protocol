@@ -1851,9 +1851,9 @@
     "src/services/connections/delegation-binding.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemory": 1
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: the record under system@<node> that says which author's app a channel delegation belongs to, written only by this module; no person's content is read. 2026-12-25: the same records listed by key, to remove those whose delegation is gone; no value leaves."
+      "why": "Reviewed 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: the record under system@<node> that says which author's app a channel delegation belongs to, written only by this module; no person's content is read. 2026-12-25: the same records listed by key, to remove those whose delegation is gone; no value leaves. 2026-12-26 (security review portion 76): the same records listed once more, to put a moved app's new name in them (renameAppInDelegations)."
     },
     "src/services/connections/publish-run.ts": {
       "reads": {
@@ -3643,11 +3643,11 @@
     },
     "src/services/mcp-client/grants.ts": {
       "reads": {
-        "listMemory": 4,
-        "getMemory": 4,
+        "listMemory": 5,
+        "getMemory": 5,
         "listDeletedMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records. 2026-12-22 (portion 31): one live and one bin read more, to remove the grants of a removed agent (removeMcpGrantsOfGrantee). Reviewed again 2026-12-16 (security review portion 21, coherence C3 and C4): the reads that move a grant written under a server's slug to the server's id (splitSlugGrant), remove the grants of a detached server (removeMcpGrantsOfServer) and remove an erased person's grants, the revoked ones in the bin included (removeMcpGrantsOfOwner). Every read is of the grant records in the mcp-grant namespace, which hold tool names, locked arguments and limits the owner set, and no content anybody classified; none is shown to a caller."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records. 2026-12-26 (security review portion 76): the grants for an app are read to put its new name in them when it moves with its grants (renameAppInMcpGrants). 2026-12-22 (portion 31): one live and one bin read more, to remove the grants of a removed agent (removeMcpGrantsOfGrantee). Reviewed again 2026-12-16 (security review portion 21, coherence C3 and C4): the reads that move a grant written under a server's slug to the server's id (splitSlugGrant), remove the grants of a detached server (removeMcpGrantsOfServer) and remove an erased person's grants, the revoked ones in the bin included (removeMcpGrantsOfOwner). Every read is of the grant records in the mcp-grant namespace, which hold tool names, locked arguments and limits the owner set, and no content anybody classified; none is shown to a caller."
     },
     "src/services/mcp/tasks.ts": {
       "reads": {
@@ -3795,9 +3795,10 @@
     },
     "src/services/notifications/settings.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 2,
+        "listAllMemoryByKeyShape": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Mail log and notification settings."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Mail log and notification settings. 2026-12-26 (security review portion 76): the settings records that hold a moved app's file name are found, to put its new name in them (renameAppInNotificationSettings); nothing is shown to anyone."
     },
     "src/services/notifications/sweeps.ts": {
       "reads": {
@@ -4399,6 +4400,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace, change-prover run 19), the node's own read: heldMemoryChangeFor reads the requester's own held change (under the node's system identity) so that a merge patch applies to it; the value goes back into the same held change and is returned only to the agent that wrote it, as its own pending change."
+    },
+    "src/services/publish-requests/records.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 76), the node's own read: the publish requests that hold a moved app's file name are found, to put its new name in the field that says which app asked (renameAppInRequestRecords); nothing is shown to anyone."
     },
     "src/services/quota.ts": {
       "reads": {

@@ -27,9 +27,11 @@
  *   post on someone's channel, so nobody but this module writes it.
  * @structure DelegationApp · bareLabel · labelNamesAuthor · readDelegationApp · bindDelegationApp ·
  *   noteAsked · noteDeclined · ownAppOf · bindOnSave · delegationView · forgetRemovedDelegations ·
- *   tellBoundToOwnApp
+ *   renameAppInDelegations · tellBoundToOwnApp
  * @usage const bound = await readDelegationApp(storage, nodeId, delegation.id);
  * @version-history
+ *   2026-12-26 — renameAppInDelegations: an app that moves with its grants keeps the channel it was bound to
+ *     (security review portion 76).
  *   2026-12-25 — forgetRemovedDelegations (security review portion 54), the bin included (change-prover).
  *   2026-11-20 — ownAppOf names the app by the shared rule: the label's exact file first, then `.html`
  *     (services/app/app-ref.ts); it added `.html` on its own, so an app whose file has no extension was missed.
@@ -44,6 +46,7 @@ import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { htmlFilenameOf, resolveAppFilename } from '../app/app-ref.js';
+import { equalAppId } from '../app/record-keys.js';
 
 const SPEC = 'aimeat.delegation-app/v1';
 const KEY_PREFIX = 'connections.delegation-app.';
@@ -111,6 +114,26 @@ export async function bindDelegationApp(
   return change(storage, nodeId, delegationId, cur => (cur.app
     ? UNCHANGED
     : { ...cur, app, how, boundAt: new Date().toISOString(), declined: cur.declined.filter(d => d !== app) }));
+}
+
+/**
+ * An app moved to another owner with the grants people gave it: the delegations bound to it, and the
+ * ones it is kept out of, name it by its new reference (services/app/transfer/kept-permissions.ts). A
+ * question that waits is not carried over: it named the former author, so the channel owner is asked
+ * again about the app as it is now (publish-requests/apply-delegation-binding.ts ends the old one).
+ */
+export async function renameAppInDelegations(storage: Storage, nodeId: string, fromRef: string, toRef: string): Promise<void> {
+  const named = (app: string): string => (equalAppId(app, fromRef) ? toRef : app);
+  for (const { key, value } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
+    const id = key.slice(KEY_PREFIX.length);
+    const names = (d: DelegationApp): boolean => [d.app ?? '', ...d.declined].some(app => equalAppId(app, fromRef));
+    if (!names(parse(id)(value))) continue;
+    await change(storage, nodeId, id, cur => {
+      if (!names(cur)) return UNCHANGED;
+      const app = cur.app && named(cur.app);
+      return { ...cur, app, declined: [...new Set(cur.declined.map(named))].filter(d => d !== app) };
+    });
+  }
 }
 
 /** Record the question asked about `app`. */

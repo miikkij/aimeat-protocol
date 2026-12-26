@@ -26,8 +26,10 @@
  *   - A pattern that passes the check runs natively on an input short enough that its worst case is
  *     small: regexDegree() gives the power of the length that bounds one match (a pattern the check
  *     passes can still be polynomial: `.*a.*a.*b` took 24 s on 1 024 characters), and the input may
- *     be as long as PLAIN_STEPS allows at that power, at most PLAIN_MAX. A longer input runs under
- *     testWithin with MATCH_LIMIT_MS.
+ *     be as long as PLAIN_STEPS allows at that power, at most PLAIN_MAX. A pattern with no open repeat
+ *     has a most of steps of its own (regexStepBound) and runs natively whatever the input's length,
+ *     so an ordinary list's answer does not depend on how busy the machine is. A longer input runs
+ *     under testWithin with MATCH_LIMIT_MS.
  *   - A pattern stored before this check that fails it is not refused and does not stop compiling:
  *     every match runs under testWithin, and the owner's log hears of the pattern once. Its ordinary
  *     inputs match in microseconds, so the tool, the lock or the receiver keeps working; only the input
@@ -52,6 +54,8 @@
  *   try { ok = withPatternBudget(() => validate(value)); }
  *   catch (err) { if (!(err instanceof SchemaPatternUndecided)) throw err; const { path, message } = undecidedPatternRefusal(err, value); … }
  * @version-history
+ *   v1.1.3 — 2026-12-26 — A pattern of fixed size (an address, a date with a time) runs without a time limit;
+ *     a list of three thousand of them was refused when the budget ran out (security review portion 76).
  *   v1.1.2 — 2026-12-26 — The length a pattern runs natively on is also bounded by the choices written in
  *     it (regexChoiceFactor), so one with many of them runs under the time limit (portion 76, F-3661965e20).
  *   v1.1.1 — 2026-12-23 — A match that reached its time limit while the thread got no processor time is
@@ -66,7 +70,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 25, F-266b9b6454).
  */
 import { logger } from './logger.js';
-import { regexBackReferences, regexChoiceFactor, regexDegree, testWithin, unsafeRegexReason } from './regex-safety.js';
+import { regexBackReferences, regexChoiceFactor, regexDegree, regexStepBound, testWithin, unsafeRegexReason } from './regex-safety.js';
 
 /** The code a refused pattern is named with, in every message that refuses one. */
 export const SCHEMA_PATTERN_UNSAFE = 'SCHEMA_PATTERN_UNSAFE' as const;
@@ -286,10 +290,18 @@ export function undecidedPatternRefusal(err: SchemaPatternUndecided, value: unkn
   };
 }
 
-/** The input length a pattern of this degree may run natively on, when the pattern itself multiplies the work by `factor`. */
-function plainMaxFor(degree: number | null, factor: number | null): number {
-  if (degree === null || factor === null || factor > PLAIN_STEPS) return 0;
-  return Math.min(PLAIN_MAX, Math.floor((PLAIN_STEPS / factor) ** (1 / Math.max(1, degree))));
+/**
+ * The input length a pattern may run natively on. A pattern of fixed size has a most of steps of its
+ * own (regexStepBound), from its start, or from each place of the input when it does not begin with `^`.
+ * Any other is bounded by its degree, when the pattern itself multiplies the work by regexChoiceFactor.
+ */
+function plainMaxFor(pattern: string, flags: string): number {
+  const steps = regexStepBound(pattern, flags);
+  const starts = pattern.startsWith('^') && !flags.includes('m') && steps <= PLAIN_STEPS ? PLAIN_MAX : Math.floor(PLAIN_STEPS / steps);
+  const degree = regexDegree(pattern, flags);
+  const factor = regexChoiceFactor(pattern, flags);
+  const byLength = degree === null || factor === null || factor > PLAIN_STEPS ? 0 : Math.floor((PLAIN_STEPS / factor) ** (1 / Math.max(1, degree)));
+  return Math.min(PLAIN_MAX, Math.max(starts, byLength));
 }
 
 /**
@@ -302,7 +314,7 @@ function plainMaxFor(degree: number | null, factor: number | null): number {
 export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
   const re = new RegExp(pattern, flags);
   const unsafe = schemaPatternReason(pattern, flags) !== null;
-  const plainMax = unsafe ? 0 : plainMaxFor(regexDegree(pattern, flags), regexChoiceFactor(pattern, flags));
+  const plainMax = unsafe ? 0 : plainMaxFor(pattern, flags);
   return {
     source: re.source,
     flags: re.flags,

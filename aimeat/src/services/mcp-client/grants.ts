@@ -26,11 +26,13 @@
  *   `mcp-remote` surface. What the grant holds is the ceiling, not the tally.
  * @structure grantCannotNarrow · grantOwnerFor · invalidGrantExpiry · invalidGrantCallCap · McpGrant · putMcpGrant ·
  *   listMcpGrants · removeMcpGrant · removeMcpGrantsOfServer · removeMcpGrantsOfOwner ·
- *   removeMcpGrantsOfGrantee · removeMcpGrantsForAccount · resolveMcpAccess
+ *   removeMcpGrantsOfGrantee · removeMcpGrantsForAccount · renameAppInMcpGrants · resolveMcpAccess
  * @usage const verdict = await resolveMcpAccess({ storage, owner, server, grantee, tool, scopes });
  * @version-history
  *   2026-12-26 — invalidGrantCallCap(): a call cap with no usable count or window is refused when the grant
  *     is written (security review portion 66, F-22ca962f85).
+ *   2026-12-26 — renameAppInMcpGrants(): an app that moves with its grants keeps the ones written for it
+ *     here; they named its former owner and decided nothing (security review portion 76).
  *   2026-12-26 — A grant for `app:{publisher}/{file}` is compared with the calling app's own reference
  *     (AccessInput.app), so it narrows another publisher's app and never a namesake (security review
  *     portion 76, F-82f08939ef, F-22f28f9f61).
@@ -346,6 +348,28 @@ export function removeMcpGrantsForAccount(storage: Storage, ghii: string): Promi
   const node = ghii.slice(ghii.lastIndexOf('@') + 1);
   return removeGrantsWhere(storage, g => g.ownerGhii !== ghii && [g.grantee, appGranteeAsGeai(g.grantee, node)]
     .some(id => !!id && (id === ghii || id.endsWith(`#${ghii}`))));
+}
+
+/**
+ * An app moved to another owner with the grants people gave it: every account's grant for it names it by
+ * its new reference, so what an owner lets it do on a server stays the same
+ * (services/app/transfer/kept-permissions.ts). `fromRef` and `toRef` are `publisher/file`; `remaining` is the
+ * former owner's other files. A grant that names one of those too, by the loose comparison of namesApp,
+ * stays for it and is copied. The grant with the app's exact name goes first and wins; run again, the
+ * records end the same.
+ */
+export async function renameAppInMcpGrants(storage: Storage, fromRef: string, toRef: string, remaining: readonly string[]): Promise<void> {
+  const [from, to] = [`app:${fromRef}`, `app:${toRef}`];
+  const publisher = fromRef.slice(0, fromRef.indexOf('/') + 1);
+  const shared = remaining.some((file) => namesApp(from, `${publisher}${file}`));
+  const named = (await storage.listMemory(NS_MCP_GRANT)).map((r) => r.value as McpGrant)
+    .filter((g) => g?.type === 'aimeat:McpGrant' && namesApp(g.grantee, fromRef));
+  const exact = named.filter((g) => g.grantee === from);
+  for (const g of [...exact, ...named.filter((g) => g.grantee !== from)]) {
+    const moved: McpGrant = { ...g, grantee: to };
+    if (g.grantee === from || !(await storage.getMemory(NS_MCP_GRANT, grantKeyOf(moved)))) await writeGrant(storage, moved);
+    if (!shared) await storage.deleteMemory(NS_MCP_GRANT, grantKeyOf(g));
+  }
 }
 
 async function removeGrantsWhere(storage: Storage, gone: (g: McpGrant) => boolean): Promise<number> {

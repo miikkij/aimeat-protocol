@@ -33,15 +33,16 @@
  *      the static check passes, so a caller can run a short input natively and a longer one under
  *      testWithin (utils/schema-pattern.ts, for a JSON schema's `pattern`).
  *      regexChoiceFactor(pattern, flags) is the other half of that bound: what the pattern itself
- *      multiplies the work by, whatever the input's length.
- * @structure unsafeRegexReason() · testWithin() · regexDegree() · regexChoiceFactor() · regexBackReferences() ·
- *   internal: Ranges, Atom, parser, checks
+ *      multiplies the work by, whatever the input's length. regexStepBound(pattern, flags) counts the
+ *      steps of a pattern with no open repeat directly, so a date or an address is never timed.
+ * @structure unsafeRegexReason() · testWithin() · regexDegree() · regexChoiceFactor() · regexStepBound() ·
+ *   regexBackReferences() · internal: Ranges, Atom, parser, checks
  * @usage
  *   const why = unsafeRegexReason(rule.pattern, rule.flags); if (why) problems.push(why);
  *   const hit = testWithin(re, text, 25);   // true, false, or null when the limit was reached
  * @version-history
- *   2026-12-26 — regexChoiceFactor(): choices outside a repeat and nested counted repeats are part of
- *     the bound that decides whether a schema pattern runs without a time limit (portion 76, F-3661965e20).
+ *   2026-12-26 — regexChoiceFactor() and regexStepBound(): whether a schema pattern runs without a time limit
+ *     depends on the choices written in it, and not on the input's length for one of fixed size (portion 76).
  *   2026-12-17 — Moved from services/classification/ to utils/ unchanged; classification/regex-safety.ts
  *     re-exports it, so the classification family and utils/schema-pattern.ts share it without a cycle.
  *   2026-12-17 — regexDegree() and regexBackReferences(), read by utils/schema-pattern.ts, which runs
@@ -570,6 +571,55 @@ function endsVary(seq: Atom[], i: number, set: Ranges, place: Place): boolean {
     || intersects(set, place.after);
 }
 
+/** The most texts a part is written out as, and the most characters of one. */
+const MAX_SHAPES = 32;
+const MAX_SHAPE_LENGTH = 64;
+
+/**
+ * The alternatives written out: one set per position for each way of taking the optional parts, the
+ * bounded repeats and the inner alternatives. Null when a part is open, looks around or refers back, or
+ * when there are more than MAX_SHAPES of them.
+ */
+function shapesOf(alts: Atom[][]): Ranges[][] | null {
+  const out: Ranges[][] = [];
+  for (const seq of alts) {
+    let shapes: Ranges[][] = [[]];
+    for (const a of seq) {
+      if (a.t === 'zero') continue;
+      if (a.t === 'ref' || (a.t === 'group' && a.look) || a.q.max > MAX_SHAPE_LENGTH) return null;
+      const one = a.t === 'set' ? [[a.set]] : shapesOf(a.alts);
+      if (!one) return null;
+      let passes = shapes;
+      let ended: Ranges[][] = a.q.min === 0 ? shapes : [];
+      for (let n = 1; n <= a.q.max; n++) {
+        if (passes.length * one.length + ended.length > MAX_SHAPES) return null;
+        passes = passes.flatMap(s => one.map(o => [...s, ...o]));
+        if (passes.some(s => s.length > MAX_SHAPE_LENGTH)) return null;
+        if (n >= a.q.min) ended = [...ended, ...passes];
+      }
+      shapes = ended;
+    }
+    out.push(...shapes);
+    if (out.length > MAX_SHAPES) return null;
+  }
+  return out;
+}
+
+/** Of texts that each lead on in `weights[i]` ways, the most one input can lead on in: those no position tells apart. */
+function together(texts: Ranges[][], weights: number[]): number {
+  return Math.max(1, ...weights.map((w, i) => weights.reduce((n, other, j) => (i === j || exclusive(texts[i]!, texts[j]!) ? n : n + other), w)));
+}
+
+/**
+ * How many ways through the alternatives one input can take and still have its next character fit:
+ * `[1-9]?\d|1\d\d|25[0-5]` before a dot is one, because the place of the dot says which. Null when the
+ * alternatives cannot be written out or are read right to left.
+ */
+function waysPast(alts: Atom[][], place: Place): number | null {
+  const shapes = place.behind ? null : shapesOf(alts);
+  return shapes && together(shapes.map(s => [...s, place.after]), shapes.map(() => 1));
+}
+
 function seqLoad(seq: Atom[], place: Place): Load {
   let ways = 1;
   let cost = 1;
@@ -597,9 +647,9 @@ function groupLoad(g: Extract<Atom, { t: 'group' }>, place: Place): Load {
   // A lookaround gives one answer and is not entered again from behind; under a repeat it reads its
   // own text once for each pass.
   if (g.look) return { ways: 1, cost: cost * emptyPasses * (inside.repeated ? Math.max(1, fixedLength(g.alts)) : 1) };
-  const texts = g.alts.map(seq => positions(seq, inside.after));
-  const ways = Math.max(1, ...loads.map((l, i) => loads.reduce(
-    (n, other, j) => (i === j || (!behind && exclusive(texts[i]!, texts[j]!)) ? n : n + other.ways), l.ways)));
+  const ways = behind
+    ? Math.max(1, loads.reduce((n, l) => n + l.ways, 0))
+    : Math.min(together(g.alts.map(seq => positions(seq, inside.after)), loads.map(l => l.ways)), waysPast(g.alts, inside) ?? Infinity);
   const all = ways === 1 ? 1 : ways ** Math.max(1, g.q.max);
   return { ways: all, cost: all * cost * emptyPasses };
 }
@@ -609,7 +659,7 @@ function groupLoad(g: Extract<Atom, { t: 'group' }>, place: Place): Load {
  * the product of the choices that can each match the same text (`(?:a|[ab])` written forty times is
  * 2^40) and of counted repeats round a part that consumes nothing. Infinity when an open repeat runs
  * such a choice, 1 for an ordinary pattern (alternatives that no text can match together, `item|image`,
- * are one choice), and null when the pattern cannot be read.
+ * or that the next character tells apart are one choice), and null when the pattern cannot be read.
  */
 export function regexChoiceFactor(pattern: string, flags = ''): number | null {
   try {
@@ -622,6 +672,81 @@ export function regexChoiceFactor(pattern: string, flags = ''): number | null {
   } catch (e) {
     logger.debug('regex-safety: the choices of a pattern could not be read', { length: pattern.length, error: (e as Error).message });
     return null;
+  }
+}
+
+// ─── The most steps of one match, whatever the input's length ───────────────────────────────────
+
+/** `ways`: the ends of a part the rest is tried after. `steps`: what one entry into the part costs. */
+interface Steps { ways: number; steps: number }
+
+const UNBOUNDED: Steps = { ways: Infinity, steps: Infinity };
+/** Past this many the bound is of no use to a caller, and the count stops. */
+const MAX_STEPS = 1_000_000;
+
+function seqSteps(seq: Atom[], place: Place, size: number): Steps {
+  let ways = 1;
+  let steps = 0;
+  for (const [i, a] of seq.entries()) {
+    const one = atomSteps(a, { ...place, after: comingAfter(seq.slice(i + 1), place.after) }, size);
+    steps += ways * one.steps;
+    ways *= one.ways;
+    if (!(steps <= MAX_STEPS && ways <= MAX_STEPS)) return UNBOUNDED;
+  }
+  return { ways, steps };
+}
+
+/** An end that the next character does not fit still costs up to `size` steps: each optional part after it is tried. */
+function atomSteps(a: Atom, place: Place, size: number): Steps {
+  if (a.t === 'zero') return { ways: 1, steps: 1 };
+  if (a.t === 'ref' || a.q.max > MAX_STEPS) return UNBOUNDED;
+  const { min, max } = a.q;
+  if (a.t === 'set') {
+    const ends = max - min + 1;
+    return { ways: place.behind || intersects(a.set, place.after) ? ends : 1, steps: max + ends * size };
+  }
+  const behind = place.behind || a.behind === true;
+  const again = max > 1 ? comingAfter([a], []) : [];
+  const inside: Place = { after: a.look ? [] : union(again, place.after), repeated: place.repeated || max > 1, behind };
+  const loads = a.alts.map(seq => seqSteps(seq, inside, size));
+  const steps = loads.reduce((n, l) => n + l.steps, size);
+  // A lookaround gives one answer: nothing is tried again inside it.
+  if (a.look) return { ways: 1, steps: Math.max(1, max) * steps };
+  const each = behind
+    ? loads.reduce((n, l) => n + l.ways, 0)
+    : Math.min(together(a.alts.map(seq => positions(seq, inside.after)), loads.map(l => l.ways)), waysPast(a.alts, inside) ?? Infinity);
+  // After each pass the next character says whether another pass or the rest follows, or both may.
+  const once: Atom = { ...a, q: ONCE };
+  const decided = !behind && !nullable(once) && !intersects(firstOf(once), place.after);
+  let total = 0;
+  let ends = min === 0 ? 1 : 0;
+  let paths = 1;
+  for (let n = 1; n <= max; n++) {
+    total += paths * steps;
+    paths *= each;
+    if (n >= min) ends += paths;
+    if (!(total <= MAX_STEPS && ends <= MAX_STEPS)) return UNBOUNDED;
+  }
+  return { ways: Math.max(1, decided ? paths : ends), steps: total + size };
+}
+
+/**
+ * The most steps one match of the pattern takes from one start, whatever the input's length, or
+ * Infinity when a part is open (`+`, `*`), refers back or cannot be read, or when the count passes
+ * MAX_STEPS. regexDegree counts each optional part as a power of the input's length, which is far too
+ * much for a pattern of fixed size: an address or a date with a time takes some hundred steps on any input.
+ */
+export function regexStepBound(pattern: string, flags = ''): number {
+  try {
+    const p = new Parser(pattern, flags);
+    const alts = p.alts();
+    if (p.i < pattern.length) return Infinity;
+    const count = (as: Atom[][]): number => as.flat().reduce((n, a) => n + 1 + (a.t === 'group' ? count(a.alts) : 0), 0);
+    const size = 1 + count(alts);
+    return alts.reduce((n, seq) => n + seqSteps(seq, { after: [], repeated: false, behind: false }, size).steps, 1);
+  } catch (e) {
+    logger.debug('regex-safety: the steps of a pattern could not be counted', { length: pattern.length, error: (e as Error).message });
+    return Infinity;
   }
 }
 
