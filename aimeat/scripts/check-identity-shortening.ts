@@ -51,6 +51,8 @@
  *   v1.0.5 — 2026-12-15 — ALLOWED: forward-home.ts compares another node's member account name (federation phase 5.3, V5).
  *   v1.0.6 — 2026-12-22 — ALLOWED: the check of a grant's target moved from routes/exchange.ts to
  *     services/exchange/contract-end.ts, and its answer with it (security review portion 36).
+ *   v1.0.7 — 2026-12-26 — ALLOWED: the tool-call-defs-exchange-run.ts entry is gone; that code path now sends
+ *     the owner whole and the route cuts it (security review portion 75, F-3c4c218456).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -318,9 +320,6 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/cli/connect/auth.ts': {
     '/#([^@]+)@/': 'The connector reads its own account name out of the GAII the node it signed in to just issued; it runs on the person\'s machine, where no visitor reaches it.',
     "cliOwner.split('@')[0]": 'The owner the person typed on the command line, as the last fallback for the same name; the connector runs on their machine, where no visitor reaches it.',
-  },
-  'src/tool-dispatch/tool-call-defs-exchange-run.ts': {
-    "owner.split('@')[0]": 'The connector builds the app path of a provider the agent named; the node it calls looks that name up itself, with its own rules.',
   },
   'src/cli/connect/clients/index.ts': {
     "stem.slice(0, at) ← stem.indexOf('@')": 'Reads the AGENT name out of a stored `{agent}@{owner}.token` file name on the person\'s machine; not an account name.',

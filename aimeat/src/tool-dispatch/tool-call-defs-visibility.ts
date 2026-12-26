@@ -8,6 +8,8 @@
  * @structure visibilityCliTools[]
  * @usage import { visibilityCliTools } from './tool-call-defs-visibility.js';
  * @version-history
+ *   2026-12-26 -- aimeat_visibility_settings_set and aimeat_visibility_feed answer a refused settings
+ *     write and run no second call (security review portion 75, F-73269978ed).
  *   v1.3.0 -- 2026-12-05 -- aimeat_visibility_settings_set forwards answer_test and answer_test_company,
  *     and answer_test_run posts /v1/visibility/answer-test/run.
  *   v1.2.0 -- 2026-10-08 -- aimeat_visibility_behaviour, _behaviour_set and _behaviour_fix (layer D).
@@ -58,6 +60,9 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
       // → POST /v1/visibility/answer-test/run, after the settings when both are given.
       if (run && Object.keys(body).length === 0) return client.post('/v1/visibility/answer-test/run', {});
       const settings = await client.put('/v1/visibility/settings', body);
+      // A refused change is the answer, and the test does not run: the node MCP tool stops there too
+      // (security review portion 75, F-73269978ed).
+      if (settings.ok === false) return settings;
       return run ? client.post('/v1/visibility/answer-test/run', {}) : settings;
     },
   },
@@ -94,7 +99,8 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
       if (sync !== null && sync !== 'send' && sync !== 'check') throw inputError('stripe_sync must be "send" or "check"');
       if (Object.keys(body).length) {
         const put = await client.put('/v1/visibility/feed', body);
-        if (!sync) return put;
+        // A refused change is the answer, and nothing goes to Stripe (the node MCP tool stops there too).
+        if (!sync || put.ok === false) return put;
       }
       if (sync) return client.post('/v1/visibility/feed/stripe-sync', { check_only: sync === 'check' });
       return client.get('/v1/visibility/feed');

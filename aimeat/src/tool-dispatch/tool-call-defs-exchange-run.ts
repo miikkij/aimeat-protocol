@@ -16,10 +16,14 @@
  * @structure exchangeRunCliTools[] — the handler table, spread by index.ts
  * @usage import { exchangeRunCliTools } from './tool-call-defs-exchange-run.js';
  * @version-history
+ *   2026-12-26 — aimeat_app_tool_invoke sends the owner whole to the route, which cuts it with
+ *     localAccountName; the code path cut it at the '@' and reached a local namesake's app
+ *     (security review portion 75, F-3c4c218456).
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP module (wish: every MCP tool on aimeat connect serve).
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { inputError, requiredString, optionalString, withProvenanceFields } from './tool-call-helpers.js';
+import { appOwnerRef } from '../services/app/app-ref.js';
 
 export const exchangeRunCliTools: ConnectCliToolDefinition[] = [
     {
@@ -27,10 +31,14 @@ export const exchangeRunCliTools: ConnectCliToolDefinition[] = [
         //   contract, the pacing and the price.
         name: 'aimeat_app_tool_invoke',
         handler: ({ client }, input) => {
-            const owner = requiredString(input, 'owner');
-            const o = owner.split('@')[0];
+            // The owner goes on whole: the route cuts it with localAccountName, which keeps an identity
+            // of another node whole. Cut here at the '@', `alice@other-node` named the local account
+            // `alice`, and the caller's input ran on that namesake's app (security review portion 75,
+            // F-3c4c218456). Only `user:` comes off, the skill-ref form the node MCP tool also reads
+            // (services/app/app-ref.ts appOwnerRef).
+            const owner = appOwnerRef(requiredString(input, 'owner'));
             return client.post(
-                `/v1/apps/${encodeURIComponent(o)}/${encodeURIComponent(requiredString(input, 'app'))}/webmcp/tools/${encodeURIComponent(requiredString(input, 'tool'))}`,
+                `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(requiredString(input, 'app'))}/webmcp/tools/${encodeURIComponent(requiredString(input, 'tool'))}`,
                 { input: input.input ?? {} },
             );
         },

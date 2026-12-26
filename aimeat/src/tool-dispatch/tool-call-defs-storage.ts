@@ -6,6 +6,8 @@
  *   aimeat_storage_download and aimeat_storage_delete, thin proxies over /v1/storage and /v1/pub.
  *   Moved from tool-call-defs-core.ts, which had reached the 800-line limit.
  * @version-history
+ *   2026-12-26 — aimeat_storage_delete sends the key as one path segment, so `upload/<name>` reaches
+ *     DELETE /v1/storage/{*key} and not the chunked-upload cancel route (security review portion 75, C2).
  *   2026-12-15 — aimeat_storage_download with owner and inline: true reads GET /v1/pub?mode=inline and
  *     answers the text, as the node MCP tool does; it always asked for a handle.
  *   2026-11-13 — aimeat_storage_upload forwards federate (unit 3b).
@@ -79,8 +81,11 @@ export const storageCliTools: ConnectCliToolDefinition[] = [
     {
         // Own namespace only, so there is no /v1/pub twin here the way aimeat_storage_download has one.
         name: 'aimeat_storage_delete',
+        // The key is ONE path segment, the form aimeat_storage_download sends: DELETE /v1/storage/{*key}
+        // decodes it whole. Sent segment by segment, the key `upload/<name>` reached the chunked-upload
+        // cancel route (DELETE /v1/storage/upload/:id) and the file stayed (security review portion 75, C2).
         handler: ({ client }, input) => client.delete(
-            `/v1/storage/${requiredString(input, 'key').split('/').map(encodeURIComponent).join('/')}`,
+            `/v1/storage/${encodeURIComponent(requiredString(input, 'key'))}`,
         ),
     },
 ];

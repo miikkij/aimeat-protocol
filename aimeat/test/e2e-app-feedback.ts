@@ -8,6 +8,8 @@
  *   the node MCP and the CLI dispatch. Each who-may rule is asserted from the refused side too.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-feedback
  * @version-history
+ *   2026-12-26 — The CLI handlers and REST take the app references the node MCP takes (`user:<name>/app`,
+ *     `<name>@<node>/app`, the name without .html), each read back (security review portion 75, C1).
  *   2026-12-15 — Rule 2b: the three refused sends are absent from the owner's feedback read.
  *   2026-12-14 — aimeat_app_feedback_withdraw read back on the owner's and the giver's lists (CLI handler and
  *     node MCP), and refused to another account's agent with the item still listed.
@@ -316,6 +318,35 @@ await test('CLI dispatch: the handlers reach the real REST endpoints with every 
     assert(!(after.body.data.items as any[]).some(i => i.id === id), `the owner still reads the withdrawn item: ${show(after)}`);
     const giverView = await read(builder.token);
     assert(!(giverView.body.data.items as any[]).some(i => i.id === id), 'the giver still reads the withdrawn item');
+
+    // The app references the node MCP takes (`user:alice/club`, `alice@<node>/club`, `alice/club`) reach the
+    // same app through the CLI handlers, sent, handled and withdrawn, each read back on the owner's list
+    // (security review portion 75, coherence C1).
+    const node = String(sent.node ?? '');
+    assert(node.length > 0, `the answer names the node: ${JSON.stringify(sent).slice(0, 200)}`);
+    for (const ref of [`user:${owner.name}/feedback-demo`, `${owner.name}@${node}/feedback-demo`, `${owner.name}/feedback-demo`]) {
+        const given = await run('aimeat_app_feedback_send', builder.token, { app: ref, kind: 'question', text: `Through the CLI as ${ref}.` });
+        assert(given.ok === true && typeof given.data?.feedback?.id === 'string', `send as ${ref}: ${JSON.stringify(given).slice(0, 300)}`);
+        const refId = given.data.feedback.id as string;
+        const handled = await run('aimeat_app_feedback_update', owner.token, { app: 'feedback-demo', id: refId, status: 'declined', reply: `Read, ${ref}.` });
+        assert(handled.ok === true, `update by the bare name: ${JSON.stringify(handled).slice(0, 300)}`);
+        const seen = ((await read(owner.token)).body.data.items as any[]).find(i => i.id === refId);
+        assert(seen?.status === 'declined' && seen?.text === `Through the CLI as ${ref}.`, `the owner reads the item sent as ${ref}: ${JSON.stringify(seen).slice(0, 300)}`);
+        const taken = await run('aimeat_app_feedback_withdraw', builder.token, { app: ref, id: refId });
+        assert(taken.data?.removed === refId, `withdraw as ${ref}: ${JSON.stringify(taken).slice(0, 300)}`);
+        assert(!((await read(owner.token)).body.data.items as any[]).some(i => i.id === refId), `the owner still reads the item withdrawn as ${ref}`);
+    }
+});
+
+await test('REST: the owner written `user:<name>` reaches the app named without .html, read back on the owner\'s list', async () => {
+    const path = `/v1/apps/${encodeURIComponent(`user:${owner.name}`)}/feedback-demo/feedback`;
+    const s = await json(path, { method: 'POST', headers: auth(builder.token), body: JSON.stringify({ kind: 'question', text: 'Through REST with the user form.' }) });
+    assert(s.status === 201, `send ${show(s)}`);
+    const restId = s.body.data.feedback.id as string;
+    assert(((await read(owner.token)).body.data.items as any[]).some(i => i.id === restId && i.text === 'Through REST with the user form.'), 'the owner reads the item sent over REST');
+    const gone = await json(`${path}/${encodeURIComponent(restId)}`, { method: 'DELETE', headers: auth(builder.token) });
+    assert(gone.status === 200, `withdraw ${show(gone)}`);
+    assert(!((await read(owner.token)).body.data.items as any[]).some(i => i.id === restId), 'the owner still reads the withdrawn item');
 });
 
 await test('node MCP: the giver\'s agent withdraws its own item; another account\'s agent is refused and the item stays', async () => {

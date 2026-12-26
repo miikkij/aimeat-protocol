@@ -25,6 +25,9 @@
  *   myAppsFeedbackFor · stampPendingFixes · feedbackItemView
  * @usage return sendAppOp(res, config.nodeId, await sendFeedbackFor(storage, config, req.auth!, refOf(req), req.body));
  * @version-history
+ *   2026-12-26 — feedbackApp reads the owner with appOwnerName (`user:alice`, `alice@this-node`) and the
+ *     name with resolveAppFilename (`club` is `club.html`), as the node MCP tools do; the REST route and
+ *     the CLI dispatch code path answered NOT_FOUND to those forms (security review portion 75, C1).
  *   2026-12-26 — FeedbackRef.sent: a refusal names the app as the caller sent it (consumer accounts phase 3).
  *   2026-12-16 — An answer to feedback names a writer from another account in the line the giver
  *     receives, and takes a send turn of the writer's account before anything is written (429
@@ -50,7 +53,9 @@ import { takeSendTurn, type SendTurn } from '../message/send-limit.js';
 import { conversationPath } from '../message/address.js';
 import { accountOf } from './members.js';
 import { resolveAppTarget } from './dev-grant.js';
-import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, appDisplayName as bareName, appFilenameCandidates } from './app-ref.js';
+import {
+  APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, appDisplayName as bareName, appFilenameCandidates, appOwnerName, resolveAppFilename,
+} from './app-ref.js';
 import { addRoadmapEntry, removeRoadmapEntry } from './roadmap.js';
 import { actsForThisApp, appAudienceStanding } from './news.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
@@ -82,11 +87,16 @@ function signedIn(caller: MaybeCaller | null | undefined): caller is MaybeCaller
   return !!caller && !isAnonymousPrincipal(caller);
 }
 
-/** The owner account a ref names: `me` or empty is the caller's own. */
+/**
+ * The owner account a ref names: `me` or empty is the caller's own. `alice`, `alice@this-node` and
+ * `user:alice` all name alice (app-ref.ts appOwnerName), as the node MCP tools read them; another
+ * node's identity stays whole and finds no app here. Until 2026-12-26 only the bare name was read,
+ * so the CLI and REST answered NOT_FOUND to the forms the node MCP finds (security review portion 75, C1).
+ */
 function ownerOfRef(caller: MaybeCaller | null | undefined, ref: FeedbackRef): string {
   const named = String(ref.owner ?? '').trim();
   if ((!named || named === 'me') && caller) return localAccountName(caller.owner);
-  return named.toLowerCase();
+  return appOwnerName(named).toLowerCase();
 }
 
 /** Inside the build: the owner, the owner's agents, the app's own token, or a development right at any rung. */
@@ -133,7 +143,10 @@ async function feedbackApp(
 ): Promise<{ ok: true; app: AppRecord; appId: string; inside: boolean } | AppOpRefusal> {
   if (!FILENAME_RE.test(String(ref.filename ?? ''))) return refuse(400, 'INVALID_INPUT', 'Invalid filename.');
   const owner = ownerOfRef(caller, ref);
-  const app = owner ? await storage.getAppByOwnerName(owner, ref.filename) : null;
+  // `club` names `club.html` (app-ref.ts, THE RULE). The path middleware resolves the name only for an
+  // owner segment it can read as an account, so `user:alice/club` reaches here unresolved.
+  const filename = owner ? await resolveAppFilename(storage, { ownerName: owner }, ref.filename) : ref.filename;
+  const app = owner ? await storage.getAppByOwnerName(owner, filename) : null;
   if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.sent ?? ref.filename));
   const inside = await insideBuild(storage, config, caller, app);
   if (!inside) {

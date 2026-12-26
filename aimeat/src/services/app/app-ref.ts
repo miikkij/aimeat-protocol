@@ -24,11 +24,13 @@
  *
  *   WHAT IS SHOWN. appDisplayName() is the name people and AIs read: the filename without `.html` or
  *   `.htm`. Stored keys and records keep the filename; they are not rewritten.
- * @structure APP_FILENAME_RE · appDisplayName · appNotFoundMessage · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName ·
+ * @structure APP_FILENAME_RE · appDisplayName · appNotFoundMessage · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName · appOwnerRef ·
  *   nameAsSent · resolveAppFilename · resolveOwnerAppRef · resolveBindingRef · publishFilename · findAppFilename
  * @usage
  *   const filename = await resolveAppFilename(storage, { ownerGaii }, 'lifecycle-central'); // 'lifecycle-central.html'
  * @version-history
+ *   2026-12-26 — appOwnerRef: the owner with only `user:` taken off, for the CLI dispatch code path
+ *     that hands the owner to a route which cuts it (security review portion 75, F-3c4c218456).
  *   2026-12-26 — nameAsSent: a not-found answer repeats the name as the caller sent it, also after the name
  *     was resolved. The `.html` that only an existing app's name gets told that a closed app exists
  *     (consumer accounts phase 3).
@@ -129,7 +131,17 @@ export function splitAppRef(ref: string): { owner?: string; name: string } {
  * that read the app's skill first carries that form over to the app's tools.
  */
 export function appOwnerName(owner: string): string {
-  return localAccountName(String(owner ?? '').trim().replace(/^user:/, ''));
+  return localAccountName(appOwnerRef(owner));
+}
+
+/**
+ * The owner as a caller wrote it, with only the skill-ref `user:` taken off: `user:alice` is `alice`,
+ * `alice@other-node` stays whole. For code that hands the owner to a node which cuts it itself (the CLI
+ * dispatch builds a route path, and the route runs localAccountName): the CLI process knows no node
+ * id, so a cut there would turn another node's identity into the local account of the same name.
+ */
+export function appOwnerRef(owner: string): string {
+  return String(owner ?? '').trim().replace(/^user:/, '');
 }
 
 /** The account name a bucket key or an owner name stands for, for comparing an `owner/` prefix. */
