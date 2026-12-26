@@ -12,6 +12,9 @@
  *   - resolveTarget() — flags + defaults into a ClientTarget (home, workdir, server name, surface).
  * @usage Dispatched from src/index-connect.ts on `aimeat connect client <id> [flags]`.
  * @version-history
+ *   2026-12-26 — A token the home holds is reused only for the node its settings name, and only the
+ *     one of --agent when it is given (heldTokenFileFor, config.ts heldForNode); for another --url the
+ *     command authorizes there, as `aimeat connect` does (security review portion 74, coherence C1).
  *   2026-10-15 — The summary prints the tool surface the adapter applied (surfaceLines), not the
  *     flag, and notes a `--surface` that this client does not take (feature-list audit #6).
  *   v1.0.0 — 2026-08-02 — Initial creation: one-command client connect.
@@ -56,6 +59,26 @@ function tokenFileIn(home: string): string | null {
     if (!existsSync(dir)) return null;
     const file = readdirSync(dir).find((n) => n.endsWith('.token'));
     return file ? join(dir, file) : null;
+}
+
+/**
+ * The token file this home holds for `nodeUrl`: the one of `agent` when --agent names it, else the
+ * first whose settings name that node. A token goes only to the node its settings name (config.ts
+ * heldForNode, the rule `aimeat connect` has; secaudit2026oct31w2, W2-2), so a token held for another
+ * node is never wired into a client config pointed at --url (security review portion 74, coherence
+ * C1). Null when there is none. Reads the home AIMEAT_HOME names.
+ */
+async function heldTokenFileFor(home: string, nodeUrl: string, agent: string | undefined): Promise<string | null> {
+    const dir = join(home, 'tokens');
+    if (!existsSync(dir)) return null;
+    const { parseTokenFilename } = await import('../keychain.js');
+    const { heldForNode } = await import('../config.js');
+    for (const file of readdirSync(dir)) {
+        const parsed = parseTokenFilename(file);
+        if (!parsed || (agent && parsed.agent !== agent)) continue;
+        if (heldForNode(parsed.agent, parsed.owner, nodeUrl)) return join(dir, file);
+    }
+    return null;
 }
 
 function resolveTarget(client: ClientAdapter, flags: Record<string, string>): ClientTarget {
@@ -135,18 +158,21 @@ export async function runConnectClient(clientId: string | undefined, flags: Reco
     // here (feature-list audit #6).
     process.env.AIMEAT_HOME = target.home;
 
-    const existingToken = tokenFileIn(target.home);
+    const existingToken = await heldTokenFileFor(target.home, target.nodeUrl, flags.agent);
     if (existingToken && flags.reuse !== 'true') {
         console.log(`An agent credential already exists in ${target.home}.`);
         console.log('Reusing it. Pass --reuse to silence this, or --home <path> to authorize a separate one.\n');
     }
 
     if (!existingToken) {
+        if (tokenFileIn(target.home)) {
+            console.log(`The credential in ${target.home} is for another node or another agent, so it is not sent to ${target.nodeUrl}. Authorizing there.\n`);
+        }
         const { runAuth } = await import('../auth.js');
         await runAuth({ url: target.nodeUrl, owner: flags.owner, agent: target.agent });
     }
 
-    const token = tokenFileIn(target.home);
+    const token = await heldTokenFileFor(target.home, target.nodeUrl, flags.agent);
     if (!token) {
         console.error('\nNo credential was stored, so nothing was written to the client config.');
         console.error('Re-run once the device authorization completes.');

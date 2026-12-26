@@ -8,6 +8,10 @@
  * @structure One file per agent. `listAllTokens()` scans the directory and parses
  *   filenames so the multi-agent serve loop can load every credential at once.
  * @version-history
+ *   2026-12-26 -- isPathSegmentName / pathSegmentName: tokenPath and keyPath build a path only from
+ *     an agent and an owner name that are one plain path segment, and parseTokenFilename returns null
+ *     for any other, so a name from a node's answer or a received folder places no file outside its
+ *     own place (security review portion 74, F-60fc9865b1; leads 159, 165, 166).
  *   2026-11-13 -- getConfigDir comes from home-dir.ts, not config.ts, which imports this file
  *                 (structure programme 2026-11, unit 4).
  *   v1.4.0 -- 2026-10-25 -- storeAgentKey / getAgentKey: the agent's private key from its last approval,
@@ -35,8 +39,28 @@ function tokensDir(): string {
   return dir;
 }
 
+/**
+ * Whether a name may name a file or a directory under the connector home: one plain path segment,
+ * with no `/`, `\`, NUL or `..`. The agent and owner names come from a node's answer (an enrolment,
+ * `aimeat connect anchor`, a device approval) and from file names in a folder that may have come
+ * from somewhere else, so every path builder of tokens, keys and per-agent settings asks this, and a
+ * name that fails builds no path: nothing is read, written or removed outside its own place
+ * (security review portion 74, F-60fc9865b1). An owner handle with a dot or an `@` (an email) is one
+ * segment and passes.
+ */
+export function isPathSegmentName(name: unknown): name is string {
+  return typeof name === 'string' && name.length > 0 && name.length <= 255 && !/[\\/\0]/.test(name) && !name.includes('..');
+}
+
+/** `name` when it is one plain path segment (isPathSegmentName); a refusal that names it otherwise. */
+export function pathSegmentName(name: string, what: 'agent' | 'owner'): string {
+  if (isPathSegmentName(name)) return name;
+  throw new Error(`"${String(name).replace(/[\r\n]/g, ' ').slice(0, 80)}" is not an ${what} name this connector keeps files under: `
+    + 'a name is one plain path segment, with no "/", "\\" or "..". Nothing was stored, read or removed.');
+}
+
 function tokenPath(agent: string, owner: string): string {
-  return join(tokensDir(), `${agent}@${owner}.token`);
+  return join(tokensDir(), `${pathSegmentName(agent, 'agent')}@${pathSegmentName(owner, 'owner')}.token`);
 }
 
 /**
@@ -58,7 +82,7 @@ export async function getToken(agent: string, owner: string): Promise<string | n
 }
 
 function keyPath(agent: string, owner: string): string {
-  return join(tokensDir(), `${agent}@${owner}.key`);
+  return join(tokensDir(), `${pathSegmentName(agent, 'agent')}@${pathSegmentName(owner, 'owner')}.key`);
 }
 
 /**
@@ -96,14 +120,17 @@ export interface StoredCredential {
 /**
  * Parse a `{agent}@{owner}.token` filename into its agent + owner. Split on the FIRST '@' — agent names
  * are '@'-free (lowercase alphanumeric + hyphens), so it is the authoritative boundary and an owner slug
- * that itself contains '@' (an email) parses correctly. Returns null for a non-`.token` or shapeless name.
+ * that itself contains '@' (an email) parses correctly. Returns null for a non-`.token` or shapeless name,
+ * and for a part that is not one plain path segment (`..@alice.token`), which no path is built from.
  */
 export function parseTokenFilename(name: string): { agent: string; owner: string } | null {
   if (!name.endsWith('.token')) return null;
   const stem = name.slice(0, -'.token'.length);
   const at = stem.indexOf('@');
   if (at <= 0 || at === stem.length - 1) return null;
-  return { agent: stem.slice(0, at), owner: stem.slice(at + 1) };
+  const agent = stem.slice(0, at);
+  const owner = stem.slice(at + 1);
+  return isPathSegmentName(agent) && isPathSegmentName(owner) ? { agent, owner } : null;
 }
 
 /**

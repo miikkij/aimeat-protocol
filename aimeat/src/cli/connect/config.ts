@@ -22,6 +22,10 @@
  *     config (or synthesize one from the global config for legacy installs)
  *
  * @version-history
+ *   2026-12-26 -- heldNodeUrl and sameOrigin moved unchanged from auth.ts, with heldForNode beside
+ *     them, so every command that reuses a held credential asks one rule (security review portion 74,
+ *     coherence C1). perAgentDir and legacyPerAgentDir build a path only from names that are one plain
+ *     path segment (keychain.ts pathSegmentName; F-60fc9865b1).
  *   2026-12-21 -- A per-agent config may say `anchor: true` (the computer's connector anchor), and
  *     savePerAgentConfig keeps it, so serve.json can mark the anchor's row (crewfive recommendation 09).
  *   2026-11-13 -- getConfigDir and the launch directory moved unchanged to home-dir.ts and are
@@ -64,7 +68,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, readdir
 import { join } from 'node:path';
 import { getConfigDir, prepareConnectorHome } from './home-dir.js';
 import { parse, stringify } from 'yaml';
-import { listAllTokens, parseTokenFilename } from './keychain.js';
+import { listAllTokens, parseTokenFilename, pathSegmentName } from './keychain.js';
 import { listAllAgentKeys } from './agent-key.js';
 import { gaiiFromToken, isGaii } from './agent-gaii.js';
 import { heldBackCommands, trustWrittenCommands, adoptExistingCommands, type HeldCommands } from './command-trust.js';
@@ -233,12 +237,16 @@ export interface RunnerConfig {
  * gone, and one `existsSync` per agent per start costs nothing.
  */
 function legacyPerAgentDir(agent: string): string {
-  return join(getConfigDir(), 'agents', agent);
+  return join(getConfigDir(), 'agents', pathSegmentName(agent, 'agent'));
 }
 
-/** THE LAYOUT: `agents/<owner>/<agent>/config.yaml`. One directory per identity. */
+/**
+ * THE LAYOUT: `agents/<owner>/<agent>/config.yaml`. One directory per identity. Each name is one plain
+ * path segment (keychain.ts pathSegmentName), so a name from a node's answer cannot name another
+ * owner's directory or a place outside the home (security review portion 74, F-60fc9865b1).
+ */
 function perAgentDir(agent: string, owner: string): string {
-  return join(getConfigDir(), 'agents', owner, agent);
+  return join(getConfigDir(), 'agents', pathSegmentName(owner, 'owner'), pathSegmentName(agent, 'agent'));
 }
 
 export function perAgentConfigPath(agent: string, owner: string): string {
@@ -333,6 +341,32 @@ export function fallbackConfigFor(agent: string, owner: string, global: AimeatCo
     wake: isPrimary ? global?.wake : undefined,
     poll_interval: isPrimary ? global?.poll_interval : undefined,
   };
+}
+
+/**
+ * The node address the token and key held under (agent, owner) belong to: the per-agent settings,
+ * else what the serve daemon sends such a bearer with (fallbackConfigFor). Reads only. The node id a
+ * server reports cannot say this, because any server can report any id. Moved unchanged from auth.ts,
+ * so `aimeat connect`, `aimeat connect client` and `aimeat connect anchor` ask one rule
+ * (secaudit2026oct31w2, W2-2; security review portion 74, coherence C1).
+ */
+export function heldNodeUrl(agent: string, owner: string): string {
+  return peekPerAgentConfig(agent, owner)?.node_url || fallbackConfigFor(agent, owner).node_url;
+}
+
+/** Whether two node addresses are one origin (scheme, host and port). Moved unchanged from auth.ts. */
+export function sameOrigin(a: string, b: string): boolean {
+  if (!URL.canParse(a) || !URL.canParse(b)) return false;
+  return new URL(a).origin === new URL(b).origin;
+}
+
+/**
+ * Whether what this home holds under (agent, owner) may go to `nodeUrl`: the token and key of an
+ * agent go only to the node their settings name (heldNodeUrl). Ask it only for names this home holds
+ * a credential for; for any other there is nothing held.
+ */
+export function heldForNode(agent: string, owner: string, nodeUrl: string): boolean {
+  return sameOrigin(heldNodeUrl(agent, owner), nodeUrl);
 }
 
 /**

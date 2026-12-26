@@ -32,14 +32,15 @@
  * @version-history v2.3.2 -- 2026-10-27 -- ownerHandleFrom accepts only one plain path segment as the owner handle and runAuth stops before writing anything otherwise: the handle names the token, key and config files and is read back into generated scripts (secaudit2026oct26, node-owner-handle-in-local-paths).
  * @version-history v2.3.3 -- 2026-10-31 -- The token and key held under <agent>@<owner> are sent and used only toward the node their settings name (heldNodeUrl, the address the serve daemon sends them to). A connect to another address with the same names starts a fresh device request there without the bearer and without a return proof, and says which node holds those names and how to keep both; the proof's node id came from the contacted server, so it did not bind against a second node (secaudit2026oct31w2 round 10, W2-2).
  * @version-history v2.4.0 -- 2026-12-23 -- `--events json`: the approval address and the result as lines another program reads (auth-events.ts), for AIMEAT Desktop's Connect button.
+ * @version-history v2.4.2 -- 2026-12-26 -- heldNodeUrl and sameOrigin moved unchanged to config.ts, where `aimeat connect client` and `aimeat connect anchor` ask the same rule (security review portion 74, coherence C1); an agent name or owner handle that is not one plain path segment stops the command before anything is asked or stored (F-60fc9865b1).
  * @version-history v2.4.1 -- 2026-12-24 -- A failed poll prints a text of this command chosen from the error code, never the token endpoint's error_description (CodeQL alert 1925).
  */
 import { AimeatClient } from './api-client.js';
 import { authEvents, type AuthFailure } from './auth-events.js';
-import { storeToken, getToken, listAllTokens, storeAgentKey, getAgentKey } from './keychain.js';
+import { storeToken, getToken, listAllTokens, storeAgentKey, getAgentKey, isPathSegmentName } from './keychain.js';
 import { sign } from '../../auth/keypair.js';
 import { returnProofMessageV2 } from '../../services/device-return-proof.js';
-import { saveConfig, saveConnectedAgentConfig, loadPerAgentConfig, peekPerAgentConfig, fallbackConfigFor } from './config.js';
+import { saveConfig, saveConnectedAgentConfig, loadPerAgentConfig, heldNodeUrl, sameOrigin } from './config.js';
 import { downloadSkillBundle, readSkillBundleGuide } from './skill-bundle.js';
 import { buildAgentOnboardingInstruction } from './onboarding-prompt.js';
 
@@ -127,22 +128,6 @@ async function nodeIdAt(client: AimeatClient, warn: (msg: string) => void): Prom
     warn(`The node's discovery document could not be read (${(e as Error).message}).`);
     return null;
   }
-}
-
-/**
- * The node address the token and key held under (agent, owner) belong to: the per-agent settings,
- * else what the serve daemon sends such a bearer with (the old single-agent settings when they name
- * this agent, else the public node; config.ts fallbackConfigFor). Reads only. The node id a server
- * reports cannot say this, because any server can report any id.
- */
-function heldNodeUrl(agent: string, owner: string): string {
-  return peekPerAgentConfig(agent, owner)?.node_url || fallbackConfigFor(agent, owner).node_url;
-}
-
-/** Whether two node addresses are one origin (scheme, host and port). */
-function sameOrigin(a: string, b: string): boolean {
-  if (!URL.canParse(a) || !URL.canParse(b)) return false;
-  return new URL(a).origin === new URL(b).origin;
 }
 
 const DEFAULT_NODE_URL = 'https://aimeat.io';
@@ -301,6 +286,10 @@ export async function runAuth(args: AuthArgs): Promise<void> {
   }
   if (!args.agent && !interactive) {
     info(`No --agent provided; using agent name "${agentName}". To choose another name, rerun with --agent <name>.`);
+  }
+  // The two names name this connector's token, key and settings files (keychain.ts isPathSegmentName).
+  if (!isPathSegmentName(agentName) || !isPathSegmentName(owner)) {
+    stop('The agent name and the owner handle are each one plain name, with no "/", "\\" or "..". Nothing was stored.');
   }
 
   const client = new AimeatClient(nodeUrl);

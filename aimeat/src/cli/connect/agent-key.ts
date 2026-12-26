@@ -29,6 +29,9 @@
  *   const jws = await signCompact(card, key.privateKey, key.kid);
  *   const token = await resolveToken(agent, owner, nodeUrl);
  * @version-history
+ *   2026-12-26 — mintAgentToken reads the node's answer with readText up to 64 kB and gives the fetch a
+ *     15 s timeout (security review portion 74, F-3e24e21153). keyPath builds a path only from names
+ *     that are one plain path segment (keychain.ts pathSegmentName; F-60fc9865b1).
  *   2026-12-25 — A node that answers AGENT_MOVED is not asked again with the same key, as for a key it
  *     no longer pins (security review portion 53, F-b486fc7b04).
  *   2026-12-03 — mintAgentToken sends assertion_pq: the same payload signed with the agent's ML-DSA-65
@@ -55,7 +58,8 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { CompactSign, importJWK, calculateJwkThumbprint, generateKeyPair, exportJWK } from 'jose';
 import { getToken } from './keychain.js';
-import { parseTokenFilename } from './keychain.js';
+import { parseTokenFilename, pathSegmentName } from './keychain.js';
+import { readText } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { deriveNodeMlDsaKey, mlDsaJws } from '../../auth/node-pq-key.js';
 
@@ -66,6 +70,10 @@ export const AGENT_KEY_GRANT = 'urn:aimeat:params:oauth:grant-type:agent-key';
 const REFRESH_MARGIN_SECONDS = 300;
 /** How long a signed assertion is valid. Long enough for one round trip and nothing else. */
 const ASSERTION_LIFETIME_SECONDS = 60;
+/** The most the token answer may be: a token and its lifetime in the standard envelope, as anchor.ts reads its answer. */
+const MINT_ANSWER_MAX_BYTES = 64 * 1024;
+/** How long a mint waits for the node's whole answer before the call is a failed mint (MintFailedError). */
+const MINT_TIMEOUT_MS = 15_000;
 
 function keysDir(): string {
   const dir = join(getConfigDir(), 'keys');
@@ -73,8 +81,9 @@ function keysDir(): string {
   return dir;
 }
 
+/** One plain path segment per name (keychain.ts pathSegmentName), so no name places a key elsewhere. */
 function keyPath(agent: string, owner: string): string {
-  return join(keysDir(), `${agent}@${owner}.key`);
+  return join(keysDir(), `${pathSegmentName(agent, 'agent')}@${pathSegmentName(owner, 'owner')}.key`);
 }
 
 export interface AgentKey {
@@ -203,9 +212,13 @@ const refusedKeys = new Map<string, string>();
  * Throws with the node's own message on a refusal — the caller (the tunnel client's getToken) turns
  * a null or a throw into the "run aimeat connect" guidance, and a wrong answer here should not look
  * like a network blip.
+ *
+ * The answer is read up to 64 kB and within `timeoutMs` (15 s): a node that sends more, or does not
+ * finish, gives a throw, which resolveToken turns into MintFailedError, so one node cannot fill the
+ * daemon's memory or hold every call of its agent (security review portion 74, F-3e24e21153).
  */
 export async function mintAgentToken(
-  nodeUrl: string, key: AgentKeyRecord,
+  nodeUrl: string, key: AgentKeyRecord, opts: { timeoutMs?: number } = {},
 ): Promise<{ token: string; expiresInSeconds: number }> {
   const now = Math.floor(Date.now() / 1000);
   const assertion = await signCompact({
@@ -225,8 +238,9 @@ export async function mintAgentToken(
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Connection: 'close' },
     body: JSON.stringify({ grant_type: AGENT_KEY_GRANT, assertion, assertion_pq: assertionPq }),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? MINT_TIMEOUT_MS),
   });
-  const text = await res.text();
+  const text = await readText(res, MINT_ANSWER_MAX_BYTES);
   let body: { access_token?: string; expires_in?: number; error?: { code?: string; message?: string; details?: { reason?: string } } } | null;
   // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer: the node did not send JSON, and the status below is what the caller needs
   try { body = text ? JSON.parse(text) : null; } catch { body = null; }

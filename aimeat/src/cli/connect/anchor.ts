@@ -20,14 +20,31 @@
  * @structure runAnchor(flags)
  * @usage aimeat connect anchor --url https://aimeat.io --owner alice --owner-token-file token.txt [--name connector-anchor]
  * @version-history
+ *   2026-12-26 — The name the node answers must be the agent part of the GAII it answers, and a name
+ *     this home holds a token or key for at another node is refused before anything is written
+ *     (anchorNameRefusal; config.ts heldForNode; security review portion 74, F-60fc9865b1).
  *   2026-12-21 — The anchor's config says `anchor: true`, which marks its serve.json row.
  *   2026-12-21 — Initial (crewfive recommendation 09).
  */
 import { readFileSync } from 'node:fs';
-import { generateAgentKey, storeAgentKey } from './agent-key.js';
+import { generateAgentKey, storeAgentKey, hasAgentKey } from './agent-key.js';
 import { readText } from '../../utils/read-capped.js';
-import { saveConnectedAgentConfig } from './config.js';
+import { saveConnectedAgentConfig, heldForNode, heldNodeUrl } from './config.js';
+import { isPathSegmentName, getToken } from './keychain.js';
 import { parseGAII } from '../../utils/gaii.js';
+
+/**
+ * Why the anchor named `name` may not be written into this home, or null when it may: the name is
+ * not the agent part of the GAII the node answered, or this home holds a token or key under that
+ * name for another node. Reads only.
+ */
+async function anchorNameRefusal(name: string, gaiiAgent: string, owner: string, url: string): Promise<string | null> {
+  if (name !== gaiiAgent) return `the node named it "${name.replace(/[\r\n]/g, ' ').slice(0, 80)}", which is not the agent name in its identity ("${gaiiAgent}").`;
+  const holds = hasAgentKey(name, owner) || (await getToken(name, owner)) !== null;
+  return holds && !heldForNode(name, owner, url)
+    ? `this connector holds the agent "${name}" of ${owner} for ${heldNodeUrl(name, owner)}, and its token and key are not written over. Give another --name, or run this command in another folder (or with AIMEAT_HOME set to another folder).`
+    : null;
+}
 
 /** Make the anchor on the node and keep its key here. Exit code 1 on a refusal, with its words. */
 export async function runAnchor(flags: Record<string, string>): Promise<void> {
@@ -44,6 +61,12 @@ export async function runAnchor(flags: Record<string, string>): Promise<void> {
   }
   if (!url || !owner) {
     console.error('Usage: aimeat connect anchor --url <node> --owner <account> [--name <anchor-name>] (--owner-token-file <file> | --owner-token <token>)');
+    process.exitCode = 1;
+    return;
+  }
+  // The owner handle names the key and settings files (keychain.ts isPathSegmentName).
+  if (!isPathSegmentName(owner)) {
+    console.error('The owner handle is one plain name, with no "/", "\\" or "..". Nothing was asked or stored.');
     process.exitCode = 1;
     return;
   }
@@ -66,6 +89,16 @@ export async function runAnchor(flags: Record<string, string>): Promise<void> {
   const parsed = made?.gaii ? parseGAII(made.gaii) : null;
   if (!res.ok || !made?.name || !made.gaii || !parsed) {
     console.error(`The node did not make the anchor: ${res.status} ${body?.error?.code ?? ''} ${body?.error?.message ?? ''}`.trim());
+    process.exitCode = 1;
+    return;
+  }
+  // The name names the key and settings files, and the node chose it: it must be the agent part of
+  // the GAII the node answered, which the node's own grammar holds to one plain name, and a name this
+  // home already holds a credential for at another node is not written over (security review portion
+  // 74, F-60fc9865b1; the rule `aimeat connect` has, config.ts heldForNode).
+  const refused = await anchorNameRefusal(made.name, parsed.agent, owner, url);
+  if (refused) {
+    console.error(`The node made the anchor ${made.gaii}, but this connector did not keep it: ${refused} Nothing was stored.`);
     process.exitCode = 1;
     return;
   }
