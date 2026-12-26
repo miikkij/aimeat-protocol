@@ -17,6 +17,7 @@
  * @version-history
  *   2026-12-26 — appKnownToCaller(): the question for a service that takes the app's own id (its space, its
  *     transfer, its organism and its roles in Central services).
+ *   2026-12-26 — knowsApp reads only the app's `access`, so the tool lists ask it from findGatedApps' row.
  *   v1.1.0 — 2026-12-26 — An app only its owner opens is kept from strangers the same way. codedFromStranger
  *     is keptFromStranger, and knowsApp is its question about the caller, which the sign-in gate's answer
  *     asks as well.
@@ -74,7 +75,7 @@ export async function keptFromStranger(
  * that.
  */
 export async function knowsApp(
-  storage: Storage, app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename'>, current: Pick<AppRecord, 'access'>, reader: AppReader,
+  storage: Storage, app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename'>, current: { access?: string | null }, reader: AppReader,
 ): Promise<boolean> {
   if (!isNodeAccount(reader.auth)) return false;
   const viewer = await reader.viewerOwner();

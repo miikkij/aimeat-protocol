@@ -16,6 +16,8 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
+ *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
  *   2026-12-25 — A signed-in account that names itself by its bare name reads its own record under its full
  *     identity when the bare name has none: a cortex's part, or with cortex.private_parts on any record.
  *   2026-12-25 — `ext:<name>` read from a published app is the memory of the app owner's extension of that
@@ -73,7 +75,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
 import { readExtensionMemory } from '../../services/component/address.js';
 import { nameReaderOfRequest } from '../../services/component/app-name-context.js';
-import { toolsManifestHiddenFrom } from '../../services/app/tools-manifest-reach.js';
+import { appRecordFor } from '../../services/app/tools-manifest-reach.js';
 
 export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, stats, resolve } = ctx;
@@ -119,13 +121,14 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
       const record = ownGhii ? await storage.getMemory(ownGhii, key) : null;
       return record && (config.cortexPrivateParts || record.tags?.includes('cortex')) ? record : null;
     };
-    const stored = await readExtensionMemory(storage, gaii, who, from => storage.getMemory(from, key)) ?? await own();
+    const found = await readExtensionMemory(storage, gaii, who, from => storage.getMemory(from, key)) ?? await own();
+    // The records of an app the operator hid, and the workspace links of an app behind an access code,
+    // answer as absent to anyone but the app's account and the operator, and the tools of an app that opens
+    // for some answer them, as the catalogue, the WebMCP listing and the app's config read answer
+    // (services/app/tools-manifest-reach.ts).
+    const stored = found && await appRecordFor(storage, config, found,
+      { owner: signedIn ? req.auth!.owner as string : null, auth: signedIn ? req.auth : null });
     if (!stored) { miss(); return; }
-    // The tool manifest of an app the operator hid, and the workspace links of an app behind an access
-    // code, answer as absent to anyone but the app's account and the operator, as the catalogue, the
-    // WebMCP listing and the app's config read answer (services/app/tools-manifest-reach.ts).
-    if (await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
-      { owner: signedIn ? req.auth!.owner as string : null, auth: signedIn ? req.auth : null })) { miss(); return; }
 
     // The reader, resolved: an OWNER session carries a bare `sub`, while memberships, group shares
     // and consent grants are keyed under the resolved identity (see the non-public branch below).

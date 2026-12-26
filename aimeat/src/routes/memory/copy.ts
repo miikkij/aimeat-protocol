@@ -9,6 +9,8 @@
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
  *   2026-12-26 — The picture of an agent the node hides is not copied (services/known/agent-records.ts).
+ *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
+ *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
@@ -104,7 +106,7 @@ import { organismWriteRefusalFor, routePublishAsk } from './batch-guards.js';
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { type MemoryRouteCtx, isAnonymousGaii } from './shared.js';
 import { withoutHiddenAgents } from '../../services/known/agent-records.js';
-import { toolsManifestHiddenFrom } from '../../services/app/tools-manifest-reach.js';
+import { appRecordFor } from '../../services/app/tools-manifest-reach.js';
 
 export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, resolve } = ctx;
@@ -170,13 +172,14 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // A copy is a read first: public only, then the one presentation of a memory value (the
     // classification reader and the credential mask), so a record this caller may not see answers
     // 404 exactly as an absent one (TARGET-082 review).
-    // The tool manifest of an app the operator hid and the workspace links of an app behind an access
-    // code answer as absent, as on GET /v1/memory/:gaii/:key (services/app/tools-manifest-reach.ts).
-    const stored = await storage.getMemory(source_gaii, key);
-    const appRecordClosed = stored ? await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
-      { owner: req.auth!.owner as string, auth: req.auth }) : false;
-    const agentHidden = !!stored && (await withoutHiddenAgents(storage, config, [stored], { principal: callerGaii, auth: req.auth })).length === 0;
-    const sourceRecord = stored && !appRecordClosed && !agentHidden && stored.visibility === 'public'
+    // The records of an app that does not open for this caller answer as on GET /v1/memory/:gaii/:key:
+    // absent, or with the tools for sale (services/app/tools-manifest-reach.ts). So does what the node
+    // keeps about an agent it hides (services/known/agent-records.ts).
+    const found = await storage.getMemory(source_gaii, key);
+    const agentHidden = !!found && (await withoutHiddenAgents(storage, config, [found], { principal: callerGaii, auth: req.auth })).length === 0;
+    const stored = found && !agentHidden
+      ? await appRecordFor(storage, config, found, { owner: req.auth!.owner as string, auth: req.auth }) : null;
+    const sourceRecord = stored && stored.visibility === 'public'
       ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
     if (!stored || !sourceRecord) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public memory entry not found'));

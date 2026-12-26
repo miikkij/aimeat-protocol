@@ -6,6 +6,8 @@
  * @version-history
  *   2026-12-26 — What the node keeps in public about an agent it hides is left out (known/agent-records.ts;
  *     consumer accounts phase 3).
+ *   2026-12-26 The tool manifest of an app that opens for some is named to those people only, so the
+ *     caller's session comes along (services/app/tools-manifest-reach.ts).
  *   2026-12-16 The workspace links of an app behind an access code are named only to that app's account
  *     and the operator, through the same rule (services/app/tools-manifest-reach.ts; decision 2026-12-17).
  *   1.2.0 2026-11-14 The tool manifest of an app the operator hid is named only to that app's account and
@@ -18,14 +20,14 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { organismKeysCarried } from '../group-shares-classification.js';
-import { withoutHiddenToolManifests } from '../app/tools-manifest-reach.js';
+import { withoutHiddenToolManifests, type ManifestReader } from '../app/tools-manifest-reach.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
 
 export async function discoverMemory(storage: Storage, config: AimeatConfig, caller: string, opts: {
   prefix?: string; owner?: string; q?: string; limit: number; offset: number;
-  /** The caller's account and whether it passes the operator check: the tool manifest of an app the
-   *  operator hid is named only to that app's account and the operator (app/tools-manifest-reach.ts). */
-  readerOwner?: string | null; readerIsOperator?: boolean;
+  /** The caller's account and session, and whether it passes the operator check: the records of an app
+   *  that is closed for the caller are not named (app/tools-manifest-reach.ts). */
+  reader?: ManifestReader; readerIsOperator?: boolean;
 }) {
   // Keep JavaScript's Unicode substring semantics on both providers. SQL lower/LIKE differs
   // between SQLite and PostgreSQL. Project metadata once; page only the matching public rows.
@@ -38,7 +40,7 @@ export async function discoverMemory(storage: Storage, config: AimeatConfig, cal
   // Before paging, so a page never comes back short because of what it may not show.
   const { kept } = await organismKeysCarried({ storage, config }, matching, caller);
   if (opts.readerIsOperator) return kept.slice(opts.offset, opts.offset + opts.limit);
-  const open = await withoutHiddenToolManifests(storage, kept, opts.readerOwner ?? null);
+  const open = await withoutHiddenToolManifests(storage, kept, opts.reader ?? null);
   if (!config.hideUnlistedAgents) return open.slice(opts.offset, opts.offset + opts.limit);
   // An agent is read for each of its records, so only as many rows are asked about as the page needs.
   const end = opts.offset + opts.limit;

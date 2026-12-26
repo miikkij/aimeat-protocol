@@ -10,6 +10,7 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-26 — findGatedApps: the apps that open for some people only, by their `access` or a code.
  *   2026-12-26 — findOperatorHiddenApps is findClosedApps: the apps only their owner opens too, with the
  *     reason. A listing leaves those apps out for everyone but their owner (ownerOnlyLeftOut).
  *   2026-12-25 — deleteAppDraft removes the stable id only when neither a version nor a draft is left, in one
@@ -67,7 +68,8 @@
  *     (codebase analysis 2026-11-03, item C7).
  */
 import { sql } from 'kysely';
-import { mergeLegal, appListedTo, manifestHasTag, ownerOnlyLeftOut, type ClosedApp } from '../../../types/apps.js';
+import { mergeLegal, appListedTo, manifestHasTag, ownerOnlyLeftOut } from '../../../types/apps.js';
+import type { ClosedApp, GatedApp } from '../../../types/app-gates.js';
 import { newAppId } from '../../../../utils/app-id.js';
 import type { Selectable } from 'kysely';
 import type {
@@ -513,6 +515,23 @@ export const appMethods = {
         .where(sql<boolean>`a."versionNumber" = (SELECT MAX(b."versionNumber") FROM "App" b WHERE b."ownerName" = a."ownerName" AND b."filename" = a."filename")`)
         .execute();
       out.push(...rows.map(r => ({ ownerName: r.ownerName, filename: r.filename, operatorHidden: r.operatorHidden === true, ownerOnly: r.access === 'owner' })));
+    }
+    return out;
+  },
+
+  async findGatedApps(this: PostgresKyselyStorage, apps: Array<{ ownerName: string; filename: string }>): Promise<GatedApp[]> {
+    // The same row and the same shape of read as findClosedApps. The code itself never leaves the table.
+    const out: GatedApp[] = [];
+    const coded = sql<boolean>`(a."accessCode" IS NOT NULL AND a."accessCode" <> '')`;
+    for (let i = 0; i < apps.length; i += 200) {
+      const chunk = apps.slice(i, i + 200);
+      const rows = await this.db.selectFrom('App as a')
+        .select(['a.ownerName', 'a.ownerGaii', 'a.filename', 'a.access', coded.as('coded')]).distinct()
+        .where(eb => eb.or([eb('a.access', 'is not', null), coded]))
+        .where(eb => eb.or(chunk.map(p => eb.and([eb('a.ownerName', '=', p.ownerName), eb('a.filename', '=', p.filename)]))))
+        .where(sql<boolean>`a."versionNumber" = (SELECT MAX(b."versionNumber") FROM "App" b WHERE b."ownerName" = a."ownerName" AND b."filename" = a."filename")`)
+        .execute();
+      out.push(...rows.map(r => ({ ownerName: r.ownerName, ownerGaii: r.ownerGaii, filename: r.filename, access: r.access ?? null, coded: r.coded === true })));
     }
     return out;
   },

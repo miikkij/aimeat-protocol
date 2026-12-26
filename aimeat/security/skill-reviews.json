@@ -1187,8 +1187,8 @@
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
     "node:aimeat-agent-capability": {
-      "aimeat/src/models/app-tool-schemas.ts": "5319dd198cbb03ca",
-      "aimeat/src/commerce/app-tool-catalog.ts": "5a644534b5e21d6f",
+      "aimeat/src/models/app-tool-schemas.ts": "f901e18c1bc1f564",
+      "aimeat/src/commerce/app-tool-catalog.ts": "7123c44b502c43f4",
       "aimeat/src/services/extension/ctx-contract.ts": "636d94222bcb7990",
       "aimeat/src/services/connect-tunnel/push.ts": "8d6e5dde19f5f964",
       "aimeat/src/services/workspace-rows/row-service.ts": "3e041c49eda98c34",

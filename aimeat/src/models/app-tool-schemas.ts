@@ -17,6 +17,7 @@
  *   const doc = AppToolsDocSchema.parse(rec.value);
  *   const pacing = toolTollMorsels(tool);   // tollMorsels + a deprecated price.morsels
  * @version-history
+ *   2026-12-26 — isToolForSale: a money price or a place on the EXCHANGE.
  *   2026-12-26 — A tool may carry `fromModel`: the app's data model states it, so the app's next publish replaces it.
  *   2026-12-25 — legacyToolPriceRefusal no longer asks the node's version, and presentToolPacing is gone:
  *     a response shows a tool's pacing as `toll_morsels` alone.
@@ -271,6 +272,15 @@ export function toolTollMorsels(t: { tollMorsels?: number | null; price?: { mors
  */
 export function isToolOffered(t: Parameters<typeof isToolPriced>[0] & Parameters<typeof toolTollMorsels>[0]): boolean {
   return isToolPriced(t) || toolTollMorsels(t) > 0;
+}
+
+/**
+ * Does the owner sell this tool to others: it has a money price, or its manifest says `exchange: true`.
+ * A listing made by hand is not asked: its own public offering names the tool and its schema. Such a tool is named to everybody by its owner's own choice, also when the app opens for some only
+ * (services/app/tools-manifest-reach.ts).
+ */
+export function isToolForSale(t: Parameters<typeof isToolPriced>[0] & { exchange?: boolean | null }): boolean {
+  return t.exchange === true || isToolPriced(t);
 }
 
 /**

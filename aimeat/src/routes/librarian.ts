@@ -13,6 +13,7 @@
  *   identity. What the fan-out then SHOWS is decided by services/owner/scope-read.ts.
  * @usage app.use(librarianRouter(config, storage))
  * @version-history
+ *   2026-12-26 — The search passes the session, so a closed app's records are no hit for an outsider.
  *   2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl), as /v1/ai/* does.
  *   v1.4.2 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-10-20 — The `own` search passes the caller to the organism read rule (organismReadableRecords
@@ -167,6 +168,7 @@ export function librarianRouter(config: AimeatConfig, storage: Storage): Router 
       reader: readerFor({ storage, config }, req.auth),
       // The organism read rule GET /v1/memory/:key applies, on the own scope (secaudit 2026-10, v57 shape).
       organismCaller: caller,
+      session: { owner: req.auth!.owner as string, auth: req.auth },
     });
 
     res.json(success(config.nodeId, {

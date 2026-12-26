@@ -28,6 +28,8 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-26 — ctx.memory.getPublic answers a record of a closed app as the memory reads do, for the
+ *     caller (services/app/tools-manifest-reach.ts); the app owner's own extension reads it whole.
  *   2026-12-26 — `person`: ctx.person, attached when the run was handed one (person-data.ts).
  *   2026-12-22 — `reads`: the visibility of each own record a script reads goes into the run's read trail.
  *   2026-12-20 — The caller claim carries the person's roles in the Microservices Central service the
@@ -192,6 +194,7 @@ import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';
 import { CALLER_HEADER, assertAttestable, claimedAppOf, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from './caller-attestation.js';
 import { callerAccessFor } from '../app/msc-roles/claim.js';
+import { appRecordFor, type ManifestReader } from '../app/tools-manifest-reach.js';
 import { watchSignal } from '../usage-watch/watch.js';
 import type { ReadTrail } from './read-trail.js';
 
@@ -527,6 +530,16 @@ async function holdsConsentOf(storage: Storage, gaii: string, purpose: string, e
 }
 
 /**
+ * The caller of a run as the reader of an app's records. No role goes along: an operator's pass is for
+ * the operator's own reads and never for a script. A visitor and an outside party are nobody, and a
+ * caller of another node has no account here.
+ */
+function manifestReaderOf(caller: ExtensionCtx['caller'], nodeId: string): ManifestReader {
+    if (caller.anonymous || caller.party || !caller.gaii.endsWith(`@${nodeId}`)) return { owner: null, auth: null };
+    return { owner: caller.owner, auth: { sub: caller.gaii, owner: caller.owner, scopes: caller.scopes } };
+}
+
+/**
  * Build the sandbox context. The three capabilities in the core are the ones that carry a guard, and
  * they are built here precisely so no road can be given a context without them.
  */
@@ -674,6 +687,12 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
                 // An ext: namespace is world-readable by design, so only 'public' leaves it, and it
                 // leaves through the one presentation of a memory value, for the caller.
                 if (!record || record.visibility !== 'public') return null;
+                // A record of an app that is closed to the caller. An extension of the app's own owner is
+                // the owner's code, and what it answers is the owner's choice.
+                if (localAccountName(record.ownerGaii) !== deps.extension?.owner) {
+                    record = await appRecordFor(storage, config, record, manifestReaderOf(deps.caller, config.nodeId));
+                    if (!record) return null;
+                }
                 // An organism's record reaches a caller outside that organism only when its label lets
                 // it leave (TARGET-082 review, item 1); kept inside, it reads as absent.
                 if (!(await shareCarriesKey({ storage, config }, record.ownerGaii, record.key, deps.caller.gaii)).carries) return null;

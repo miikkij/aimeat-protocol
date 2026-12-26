@@ -17,6 +17,7 @@
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
  *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
+ *   2026-12-26 — The rule on an app's records is asked with the reader's session.
  *   2026-12-26 — A description's links are read in one pass (utils/markdown-link.ts), in time in
  *     proportion to the record's size (security review portion 65).
  *   2026-12-26 — The public scope reads every level the node serves as public (publicLevelsServed): 'members'
@@ -472,7 +473,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       if (!ownerGaiis) candidates = await withoutHiddenAgents(storage, config, candidates, ctx.reader.identity ? { principal: ctx.caller.gaii, auth: ctx.reader.auth } : null);
       // The workspace links of an app behind an access code are another account's only to its owner
       // and an operator, as GET /v1/memory/:gaii/:key answers them (services/app/tools-manifest-reach.ts).
-      if (!ownerGaiis) candidates = await withoutHiddenToolManifests(storage, candidates, ctx.caller.ownerName || null);
+      if (!ownerGaiis) candidates = await withoutHiddenToolManifests(storage, candidates, { owner: ctx.caller.ownerName || null, auth: ctx.readerAuth });
       // A notice that quotes a message this caller may not read is not a hit (services/notifications/withheld.ts).
       candidates = candidates.filter(h => !withheldFrom(ctx.reader, { key: h.key, value: parsed(h.value) }));
       const kept = await markHeld(storage, config, ctx, await ctx.reader.show(candidates, h => memoryTarget(h.ownerGaii, h.key)));

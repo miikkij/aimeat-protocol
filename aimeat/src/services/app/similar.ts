@@ -10,6 +10,7 @@
  * @structure SimilarApp · similarApps · SIMILAR_NOTE · similarStep
  * @usage const rows = await similarApps(deps, callerContext, 'track the vacation requests of a team');
  * @version-history
+ *   2026-12-26 — The tools are read as the asking person: an app that opens for some tells its tools to them.
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -19,6 +20,7 @@ import { listPublicAppTools } from '../../commerce/app-tool-catalog.js';
 import { isCommonWord, purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
 import { appUse, stateOf, useKey, type ToolState } from '../team/tools-store.js';
 import { logger } from '../../utils/logger.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { appDisplayName } from './app-ref.js';
 import { listingAudienceOf } from './catalogue-page.js';
 import { resolveAppUrls } from './urls.js';
@@ -67,7 +69,7 @@ export async function similarApps(
   const [shown, own, tools] = await Promise.all([
     storage.listApps({ audience, viewerGhii: who.ownerGhii, includeCommunity: audience.signedIn, limit: CANDIDATES }),
     storage.listApps({ ownerGaii: who.ownerGhii, viewerGhii: who.ownerGhii, limit: CANDIDATES }),
-    listPublicAppTools(storage, config, { pricedOnly: false }),
+    listPublicAppTools(storage, config, { pricedOnly: false, reader: { owner: localAccountName(who.ownerGhii), auth: { sub: '', ...who.auth } } }),
   ]);
   const toolWords = new Map<string, string>();
   for (const t of tools) toolWords.set(t.app, `${toolWords.get(t.app) ?? ''} ${t.name} ${t.description}`);

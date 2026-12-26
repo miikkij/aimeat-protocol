@@ -383,4 +383,50 @@ await test('14b. An app another owner may not open, and an unknown app, keep 404
     assert(unknown.status === 404 && unknown.body.error?.code === 'APP_TOOLS_NOT_FOUND', `an unknown app: ${unknown.status}`);
 });
 
+await test('15. The tools of an app with a code or an audience are not named to a stranger on any read; its people and its owner read them, and an opened app names them again', async () => {
+    const patch = async (body: Record<string, unknown>) => {
+        const r = await json(`/v1/apps/${FILE}`, { method: 'PATCH', headers: authed(seller.token), body: JSON.stringify(body) });
+        assert(r.status === 200, `PATCH ${JSON.stringify(body)} ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    };
+    const key = `apps.${FILE}.tools`;
+    const record = `/v1/memory/${encodeURIComponent(`${seller.owner}@${NODE_ID}`)}/${encodeURIComponent(key)}`;
+    /** What this person is told of the tools, read by read: true when the tool is named. */
+    const told = async (token: string | null) => {
+        const headers = token ? authed(token) : {};
+        const direct = await json(record, { headers });
+        const out: Record<string, boolean> = { record: direct.status === 200 && JSON.stringify(direct.body).includes('audit') };
+        if (!token) return out;
+        const get = await json(`/v1/commerce/app-tools/${encodeURIComponent(`${seller.owner}/${APP}`)}`, { headers });
+        const keys = await json(`/v1/memory/discover?prefix=${encodeURIComponent(key)}`, { headers });
+        const found = await json(`/v1/discover?scope=public&type=tool&per_page=100&q=${encodeURIComponent(`audit ${FILE}`)}`, { headers });
+        assert(keys.status === 200 && found.status === 200, `discover ${keys.status}, search ${found.status} ${JSON.stringify(found.body?.error)}`);
+        const copy = await json('/v1/memory/copy', { method: 'POST', headers, body: JSON.stringify({ source_gaii: `${seller.owner}@${NODE_ID}`, key }) });
+        return {
+            ...out, get: get.status === 200 && JSON.stringify(get.body).includes('audit'),
+            keys: keys.body.data.items.some((i: { key: string }) => i.key === key),
+            search: JSON.stringify(found.body.data).includes(`${seller.owner}/${FILE}#audit`),
+            copy: copy.status < 300,
+        };
+    };
+    const every = (v: boolean) => ({ record: v, get: v, keys: v, search: v, copy: v });
+    const same = (got: unknown, want: unknown, what: string) => assert(sameJson(got, want), `${what}: ${JSON.stringify(got)}`);
+    same(await told(other.token), every(true), 'an open app, another owner');
+
+    await patch({ access_code: `Quiet-${STAMP}` });
+    same(await told(other.token), every(false), 'behind a code, another owner');
+    same(await told(null), { record: false }, 'behind a code, nobody signed in');
+    const own = await callTool(session, 'aimeat_app_tools_get', { app_id: APP });
+    assert(!own.isError && own.text.includes('audit'), `the owner's own read: ${own.text.slice(0, 200)}`);
+    const run = await callTool(session, 'aimeat_app_tool_invoke', { owner: seller.owner, app: FILE, tool: 'audit', input: { q: 'closed' } });
+    assert(!run.isError && run.text.includes('closed'), `the owner's own call: ${run.text.slice(0, 200)}`);
+
+    // A tool the owner sells stays named and nothing else does: a buyer finds it.
+    await patch({ access_code: null });
+    await patch({ open_to: 'signed-in' });
+    same(await told(other.token), every(true), 'open to signed-in people, another owner');
+    same(await told(null), { record: false }, 'open to signed-in people, nobody signed in');
+    await patch({ open_to: 'anyone' });
+    same(await told(null), { record: true }, 'opened again, nobody signed in');
+});
+
 finish();

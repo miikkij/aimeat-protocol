@@ -5,8 +5,10 @@
  * @description Background job that scans extensions, actions, and cortex modules
  *   to auto-create/update capability records.
  * @version-history
+ *   v1.10.3 - 2026-12-26 - An app that opens for some people only makes capabilities of the tools it
+ *     sells and of no other: anybody reads the registry (services/app/tools-manifest-reach.ts).
  *   v1.10.2 - 2026-12-26 - The tools of an app only its owner opens make no capability, and
- *     removeAppToolCapabilities takes the rows they had away when the owner closes the app.
+ *     removeAppToolCapabilities (services/app/tool-capabilities.ts) takes the rows they had away when the owner closes the app.
  *   v1.10.1 - 2026-12-26 - The cleanup step leaves a row written after the scan began, and reads an
  *     extension itself before and after it changes a row of it: an extension that went live while the
  *     scan ran was disabled, and its actions answered 410 until the next scan.
@@ -63,7 +65,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { cortexLibPath } from '../component/address.js';
 import { publicManifestTools } from '../../commerce/app-tool-catalog.js';
-import type { AppTool } from '../../models/app-tool-schemas.js';
+import { isToolForSale, type AppTool } from '../../models/app-tool-schemas.js';
+import { appPairKey, appsKeptFrom } from '../app/tools-manifest-reach.js';
 import { OffersDocSchema, normalizeOfferPacing, TOLL_MORSELS_MAX, type Offer, type OffersDoc } from '../../models/offer-schemas.js';
 
 /**
@@ -275,25 +278,6 @@ export async function aggregateExtensionNow(config: AimeatConfig, storage: Stora
     if (ext) await aggregateExtensionCapabilities(config, storage, ext);
   } catch (err) {
     logger.error('Capability aggregator: the rows of an extension that just went live were not made; the next scan makes them', { extension: name, error: String(err) });
-  }
-}
-
-/**
- * Remove the scan's rows of one app's tools, for an app that was just closed to everyone but its owner:
- * a row names the app and its tool to every caller, and the scan would first disable it and then delete
- * it, up to ten minutes later. A row the operator switched off stays, as in the scan's cleanup, and so
- * does a capability a person made over the same source. The scan makes the rows again when the app
- * opens for more people. Never throws: the setting is already stored, and the scan removes what stayed.
- */
-export async function removeAppToolCapabilities(storage: Storage, ownerName: string, filename: string): Promise<void> {
-  const prefix = `app-tool:${ownerName}/${filename}:`;
-  try {
-    for (const cap of await storage.listCapabilitiesBySourceType('app-tool')) {
-      if (cap.id !== cap.source.ref || !cap.id.startsWith(prefix) || cap.operatorOverride?.disabled) continue;
-      await storage.deleteCapability(cap.id);
-    }
-  } catch (err) {
-    logger.error('Capability aggregator: the rows of a closed app\'s tools were not removed; the next scans remove them', { app: `${ownerName}/${filename}`, error: String(err) });
   }
 }
 
@@ -536,7 +520,10 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
     const closedApps = new Set((manifests.length ? await storage.findClosedApps(manifests.map(m => ({ ownerName: m.ownerName, filename: m.appId }))) : [])
       .map(a => `${a.ownerName}/${a.filename}`));
     const appToolRef = (ownerName: string, appId: string, tool: string) => `app-tool:${ownerName}/${appId}:${tool}`;
-    const shown = manifests.filter(m => !closedApps.has(`${m.ownerName}/${m.appId}`));
+    // The registry is a list anybody reads: an app that opens for some puts only the tools it sells here.
+    const kept = await appsKeptFrom(storage, manifests.map(m => ({ ownerName: m.ownerName, filename: m.appId })), null);
+    const shown = manifests.filter(m => !closedApps.has(`${m.ownerName}/${m.appId}`))
+      .map(m => (kept.has(appPairKey(m.ownerName, m.appId)) ? { ...m, tools: m.tools.filter(isToolForSale) } : m));
     const lookup = await capabilityLookup(storage, shown.flatMap(m => m.tools.map(t => appToolRef(m.ownerName, m.appId, t.name))));
     for (const { ownerName, ownerGhii, appId, tools, version } of shown) {
       for (const tool of tools) {

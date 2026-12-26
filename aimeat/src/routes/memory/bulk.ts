@@ -6,6 +6,7 @@
  * @version-history
  *   2026-12-26 — An entry is not bound to a sharing group the writer neither owns nor is in, unless its
  *     record has that group already, as the single write allows.
+ *   2026-12-26 — GET /v1/memory/discover hands on the caller's session (services/memory/discover.ts).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — The visibility words an import restores are services/memory/key-refusal.ts
  *     restoredVisibility, which a home move asks too (security review portion 53).
@@ -895,7 +896,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
     const items = await discoverMemory(storage, config, callerGaii, {
       prefix: prefix || undefined, owner: owner || undefined, q, limit, offset,
-      readerOwner: req.auth!.owner as string, readerIsOperator: await isOperatorCaller(storage, req.auth),
+      reader: { owner: req.auth!.owner as string, auth: req.auth }, readerIsOperator: await isOperatorCaller(storage, req.auth),
     });
 
     stats?.increment('memory_discover');

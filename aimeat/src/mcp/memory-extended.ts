@@ -11,6 +11,8 @@
  *   import { registerMemoryExtendedTools } from './memory-extended.js';
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
+ *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
  *   2026-12-23 — aimeat_memory_read_public gives the record's content_risk, and a null value for a record
  *     held from this reader, as GET /v1/memory/:gaii/:key does (security review portion 41, C2).
  *   2026-12-16 — aimeat_memory_read_public answers the workspace links of an app behind an access code as
@@ -75,7 +77,7 @@ import { readerForAgent } from '../services/classification/reader.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readProvenance } from '../services/ai/provenance-result.js';
 import { searchMemoryRecords } from '../services/memory/query.js';
-import { toolsManifestHiddenFrom } from '../services/app/tools-manifest-reach.js';
+import { appRecordFor } from '../services/app/tools-manifest-reach.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { recordsForReader, riskForRead, withRisk } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
@@ -180,14 +182,13 @@ export function registerMemoryExtendedTools(
             const ownDoor = ownDoorRefusal(gaii, key, config.nodeId);
             if (ownDoor) return toolError(ownDoor.code, ownDoor.message);
 
-            const stored = await storage.getMemory(gaii, key);
-            // The tool manifest of an app the operator hid and the workspace links of an app behind an
-            // access code answer as absent, as on GET /v1/memory/:gaii/:key (services/app/tools-manifest-reach.ts).
+            const found = await storage.getMemory(gaii, key);
+            // The records of an app that does not open for this session answer as on GET
+            // /v1/memory/:gaii/:key: absent, or with the tools for sale (services/app/tools-manifest-reach.ts).
             const session = sessionCaller ? sessionCaller() : agentSessionCaller(agentGaii, '', [], config.nodeId, storage);
-            const hiddenManifest = stored ? await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
-                { owner: session.owner, auth: session.auth }) : false;
+            const stored = found && await appRecordFor(storage, config, found, { owner: session.owner, auth: session.auth });
             const notFound = { content: [{ type: 'text' as const, text: 'Memory entry not found' }], isError: true };
-            if (!stored || hiddenManifest) return notFound;
+            if (!stored) return notFound;
 
             // The read GET /v1/memory/:gaii/:key makes (services/memory/record-read.ts), asked with this
             // session's caller: who may read it first, then whether an organism's record may leave the

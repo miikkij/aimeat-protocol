@@ -24,6 +24,7 @@
  * @structure createAppToolsSource(storage, config) → DiscoverySource
  * @usage registry.register(createAppToolsSource(storage, config));
  * @version-history
+ *   2026-12-26 — The reader goes to the scan: the tools of an app that opens for some are found by those people.
  *   2026-12-26 — The own scope reads the owner's own manifests (listOwnAppTools), not the node-wide list cut
  *     at 500 (security review portion 70, coherence C1).
  *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
@@ -45,8 +46,8 @@ export function createAppToolsSource(storage: Storage, config: AimeatConfig): Di
     gating: 'visibility',
 
     async enumerate(ctx: DiscoveryContext): Promise<RawHit[]> {
-      // Only PUBLIC manifests are scanned at all (the scanner's own gate), so there is nothing here
-      // that a caller in any scope may not read. `shared` has no meaning for these: a tool manifest
+      // Only PUBLIC manifests are scanned at all, and an app that does not open for the caller gives only
+      // the tools it sells (the scanner's own gates). `shared` has no meaning for these: a tool manifest
       // is not a workspace record.
       if (ctx.scope !== 'public' && ctx.scope !== 'own') return [];
 
@@ -59,7 +60,7 @@ export function createAppToolsSource(storage: Storage, config: AimeatConfig): Di
       // 70, coherence C1).
       const mine = ctx.scope === 'own'
         ? (ctx.caller.ownerName ? await listOwnAppTools(storage, config, `${ctx.caller.ownerName}@${config.nodeId}`) : [])
-        : await listPublicAppTools(storage, config, { pricedOnly: false });
+        : await listPublicAppTools(storage, config, { pricedOnly: false, reader: { owner: ctx.caller.ownerName || null, auth: ctx.readerAuth } });
 
       return pickByPurpose(mine, ctx.filters.q, t => ({ name: `${t.name} ${t.app}`, lead: t.description }), limit)
         .map(({ item, score }) => ({ sourceId: APP_TOOLS_SOURCE_ID, record: item, score }));

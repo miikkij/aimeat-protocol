@@ -14,6 +14,7 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-26 — findGatedApps: the apps that open for some people only, by their `access` or a code.
  *   2026-12-26 — findOperatorHiddenApps is findClosedApps: it names the apps only their owner opens
  *     (`access` 'owner') as well, with the reason.
  *   2026-12-25 — listAppDrafts: an owner's drafts without the pages, for the data export (security review portion 60).
@@ -72,7 +73,7 @@
  *     app-tool scan (codebase analysis 2026-11-03, item C7).
  */
 import type { AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppPublish, AppDraftRecord, AppListOptions, AppForkRecord, AppListing } from '../interface.js';
-import type { ClosedApp } from '../types/apps.js';
+import type { ClosedApp, GatedApp } from '../types/app-gates.js';
 
 export interface AppRepository {
     createApp(record: AppRecord): Promise<AppRecord>;
@@ -167,6 +168,12 @@ export interface AppRepository {
      * whole.
      */
     findClosedApps(apps: Array<{ ownerName: string; filename: string }>): Promise<ClosedApp[]>;
+    /**
+     * Which of `apps` do not open for everybody: those whose newest version row has an `access` setting
+     * or an access code, with the two facts and without the payload or the code. An app hidden by an
+     * operator is findClosedApps's answer.
+     */
+    findGatedApps(apps: Array<{ ownerName: string; filename: string }>): Promise<GatedApp[]>;
     getLatestVersionNumber(ownerGaii: string, filename: string): Promise<number>;
     deleteApp(ownerGaii: string, filename: string, version?: number): Promise<boolean>;
     updateAppAccessCode(ownerGaii: string, filename: string, accessCode?: string): Promise<boolean>;

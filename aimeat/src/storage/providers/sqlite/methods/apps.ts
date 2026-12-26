@@ -6,6 +6,7 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-26 — findGatedApps: the apps that open for some people only, by their `access` or a code.
  *   2026-12-26 — Every manifest read (app, listing row, draft) goes through storedAppManifest: a field
  *     that is not in its shape is left out, so one row cannot stop a list (security review portion 63).
  *   2026-12-26 — findOperatorHiddenApps is findClosedApps: the apps only their owner opens too, with the reason.
@@ -60,7 +61,8 @@
  *   2026-11-04 — findOperatorHiddenApps: which of the named apps the operator hid, without the payload
  *     (codebase analysis 2026-11-03, item C7).
  */
-import { mergeLegal, type ClosedApp } from '../../../types/apps.js';
+import { mergeLegal } from '../../../types/apps.js';
+import type { ClosedApp, GatedApp } from '../../../types/app-gates.js';
 import { newAppId } from '../../../../utils/app-id.js';
 import type {
   AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppPublish, AppDraftRecord, AppManifest, AppManifestCortex,
@@ -167,6 +169,22 @@ export const appMethods = {
            AND a.versionNumber = (SELECT MAX(b.versionNumber) FROM apps b WHERE b.ownerName = a.ownerName AND b.filename = a.filename)`
       ).all(...chunk.flatMap(a => [a.ownerName, a.filename])) as { ownerName: string; filename: string; operatorHidden: number; access: string | null }[];
       out.push(...rows.map(r => ({ ownerName: String(r.ownerName), filename: String(r.filename), operatorHidden: !!r.operatorHidden, ownerOnly: r.access === 'owner' })));
+    }
+    return out;
+  },
+
+  async findGatedApps(this: SqliteStorage, apps: Array<{ ownerName: string; filename: string }>): Promise<GatedApp[]> {
+    // The same row and the same shape of read as findClosedApps. The code itself never leaves the table.
+    const out: GatedApp[] = [];
+    for (let i = 0; i < apps.length; i += 200) {
+      const chunk = apps.slice(i, i + 200);
+      const rows = this.db.prepare(
+        `SELECT DISTINCT a.ownerName, a.ownerGaii, a.filename, a.access, (a.accessCode IS NOT NULL AND a.accessCode <> '') AS coded FROM apps a
+           WHERE (a.access IS NOT NULL OR (a.accessCode IS NOT NULL AND a.accessCode <> ''))
+           AND (${chunk.map(() => '(a.ownerName = ? AND a.filename = ?)').join(' OR ')})
+           AND a.versionNumber = (SELECT MAX(b.versionNumber) FROM apps b WHERE b.ownerName = a.ownerName AND b.filename = a.filename)`
+      ).all(...chunk.flatMap(a => [a.ownerName, a.filename])) as { ownerName: string; ownerGaii: string; filename: string; access: string | null; coded: number }[];
+      out.push(...rows.map(r => ({ ownerName: String(r.ownerName), ownerGaii: String(r.ownerGaii), filename: String(r.filename), access: r.access ?? null, coded: !!r.coded })));
     }
     return out;
   },

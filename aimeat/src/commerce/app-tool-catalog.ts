@@ -17,6 +17,8 @@
  *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-26 — listPublicAppTools takes the reader: an app that opens for some shows its tools to them,
+ *     and to anybody else only the tools its owner sells (services/app/tools-manifest-reach.ts).
  *   2026-12-26 — listOwnAppTools: one owner's tools in the catalogue's entry shape, from ownPublicManifests, for
  *     the directory's own scope (security review portion 70, coherence C1). The entry is built in one place.
  *   2026-12-26 — listPublicAppTools leaves out the tools of an app only its owner opens (findClosedApps).
@@ -79,13 +81,14 @@ import { writtenInCapability } from '../services/component/name-context.js';
 import type { ContentAccess } from '../config/visibility.js';
 import { publicLevelsServed, servedAsPublic } from '../services/closed-node-level.js';
 import { cached, TTL } from '../services/cache.js';
-import { AppToolsDocSchema, appIdFromToolsKey, isToolOffered, toolMoneyPrices, toolTollMorsels, type AppTool } from '../models/app-tool-schemas.js';
+import { AppToolsDocSchema, appIdFromToolsKey, isToolForSale, isToolOffered, toolMoneyPrices, toolTollMorsels, type AppTool } from '../models/app-tool-schemas.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { chargePacing, resolvePacingToll, type PacingCharge } from '../services/metered/settlement.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { noteMemberUse } from '../services/federation/member-act/money.js';
 import { recordUsageCall } from '../services/usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
+import { appPairKey, appsKeptFrom, type ManifestReader } from '../services/app/tools-manifest-reach.js';
 
 /** One sellable app-tool as every discovery surface sees it. */
 export interface PricedAppTool {
@@ -126,6 +129,8 @@ export interface AppToolScanOptions {
    * read `priceMoney`. The directory answers "what can I use here", where every tool counts.
    */
   pricedOnly?: boolean;
+  /** Who reads the list. Left out it is a list anybody reads: the app of a tool that opens for some gives only its tools for sale. */
+  reader?: ManifestReader;
 }
 
 /**
@@ -215,7 +220,8 @@ export async function listPublicAppTools(
     const appId = appIdFromToolsKey(rec.key);
     return appId ? [{ ownerName: localAccountName(rec.ownerGaii), filename: appId }] : [];
   });
-  const closed = new Set((await storage.findClosedApps(named)).map(a => `${a.ownerName}\u0000${a.filename}`));
+  const closed = new Set((await storage.findClosedApps(named)).map(a => appPairKey(a.ownerName, a.filename)));
+  const kept = await appsKeptFrom(storage, named, opts.reader ?? null);
   for (const rec of items) {
     if (out.length >= cap) break;
     const appId = appIdFromToolsKey(rec.key);
@@ -229,9 +235,12 @@ export async function listPublicAppTools(
     // does not host has no app record and keeps its listing. An app only its owner opens is on no
     // public surface either. One read names every closed app, by the row getAppByOwnerName reads (the
     // newest version), instead of one whole app record per manifest.
-    if (closed.has(`${ownerName}\u0000${appId}`)) continue;
+    if (closed.has(appPairKey(ownerName, appId))) continue;
+    // An app that opens for some gives the tools its owner sells, and no other, to a reader it does not open for.
+    const forSaleOnly = kept.has(appPairKey(ownerName, appId));
     for (const tool of tools) {
       if (out.length >= cap) break;
+      if (forSaleOnly && !isToolForSale(tool)) continue;
       // Offered = a money price (isToolPriced, the invoke route's own 402 test, which reads
       // `pricesMoney` too) or a pacing amount on a free tool. A morsel is never a price, so a tool
       // that had only `price.morsels` stays listed as free with that much pacing: nothing disappears.

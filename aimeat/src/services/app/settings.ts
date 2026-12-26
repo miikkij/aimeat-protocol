@@ -21,6 +21,8 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   2026-12-26 — A code, and an access that opens the app for some, take the capability rows of the tools
+ *     that are not for sale away at once, not at the next scan.
  *   v1.4.0 — 2026-12-26 — `open_to` takes `owner`: only the app's owner opens it. Setting it, and taking it
  *     back, brings the app's listings, capability rows and sale records in line at once
  *     (./owner-only-records.ts).
@@ -57,6 +59,8 @@ import { recordAppAudit, type AppAuditAction } from './audit.js';
 import { emitChange } from '../event-bus.js';
 import { parseAppAccessInput, appAccessOf, appIsOwnerOnly, type AppAccess } from './access.js';
 import { settleOwnerOnlyRecords } from './owner-only-records.js';
+import { removeAppToolCapabilities } from './tool-capabilities.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { parseAudience } from '../audience.js';
 import { announceAppBecamePublic } from './announce.js';
 import { closeMapWithApp } from '../data-map/data-map-store.js';
@@ -399,6 +403,7 @@ export async function applyOwnerSettingsUpdate(
         notes.push(newCode
             ? 'Access code updated. Share the new code with recipients.'
             : 'Access code removed. The app is now publicly downloadable.');
+        if (newCode) await removeAppToolCapabilities(storage, before.ownerName, filename, ownerGhiiOf(ownerGaii));
     }
 
     if (settings.access) {
@@ -409,6 +414,7 @@ export async function applyOwnerSettingsUpdate(
         // The listings, capabilities and sale records of an app only its owner opens leave public reach,
         // and come back with the app. Closing it a second time runs this again, for a write that failed.
         if (store === 'owner' || appIsOwnerOnly(before)) await settleOwnerOnlyRecords(storage, ownerGaii, before, store === 'owner');
+        if (store && store !== 'owner') await removeAppToolCapabilities(storage, before.ownerName, filename, ownerGhiiOf(ownerGaii));
     }
 
     if (settings.screenshotPublic !== undefined) {

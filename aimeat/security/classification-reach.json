@@ -1212,12 +1212,17 @@
       },
       "why": "Written 2026-12-08 (an app's own space), read again 2026-12-22. The promote copies the space's own draft side to its live side, after decideAppSpace admitted the promoter, and reads the live value to pass over one that is the same; nothing leaves the space and nobody reads the content."
     },
-    "src/services/app-tools/manifest-read.ts": {
+    "src/services/app-tools/manifest-hint.ts": {
       "reads": {
-        "getMemory": 3,
         "listMemory": 1
       },
-      "why": "Moved 2026-11-13 from src/mcp/commerce.ts and src/mcp/exchange-run.ts with appToolManifestIds (structure programme unit 2). Reviewed 2026-09-29 (TARGET-082 V4) there, the node's own read: app-id key names for a hint, private ones only for the owner. Moved 2026-11-14 from src/mcp/exchange-run.ts with loadPublicToolManifest (structure programme 2026-11, unit 2b, B14), the node's own read: a public tool manifest read to route an invocation, which POST .../webmcp/tools/:tool and aimeat_app_tool_invoke both ask. Added 2026-11-20 (resolveToolManifestId, wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla), the node's own read: whether a manifest key exists under each name an app may be stored as, to pick the key; the value is not returned, and the caller then reads the chosen key through the reads above, which hold the visibility rules."
+      "why": "Moved 2026-12-26 from src/services/app-tools/manifest-read.ts with appToolManifestIds. Reviewed 2026-09-29 (TARGET-082 V4) in src/mcp/commerce.ts, the node's own read: app-id key names for a hint, private ones only for the owner, and since 2026-12-26 no app that keeps its tools from the caller (services/app/tools-manifest-reach.ts)."
+    },
+    "src/services/app-tools/manifest-read.ts": {
+      "reads": {
+        "getMemory": 3
+      },
+      "why": "Moved 2026-11-14 from src/mcp/exchange-run.ts with loadPublicToolManifest (structure programme 2026-11, unit 2b, B14), the node's own read: a public tool manifest read to route an invocation, which POST .../webmcp/tools/:tool and aimeat_app_tool_invoke both ask. Added 2026-11-20 (resolveToolManifestId, wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla), the node's own read: whether a manifest key exists under each name an app may be stored as, to pick the key; the value is not returned, and the caller then reads the chosen key through the reads above, which hold the visibility rules."
     },
     "src/services/app-tools/publish.ts": {
       "reads": {
@@ -1442,6 +1447,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Template proposal manifests, listed to and read by their owner."
+    },
+    "src/services/app/tool-capabilities.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26, the node's own read: which tools of a closing app are for sale, so that their capability rows stay. Nothing of the value is answered."
     },
     "src/services/app/tool-interfaces.ts": {
       "reads": {

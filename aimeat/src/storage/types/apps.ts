@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — ClosedApp moved to types/app-gates.ts, beside GatedApp (max-file-lines).
  *   2026-12-26 — `access` takes 'owner': only the app's owner opens it, and every listing leaves it out for
  *     everybody else (ownerOnlyLeftOut, AppListOptions.includeOwnerOnly). ClosedApp.
  *   2026-12-25 — AppManifest.forkedFrom.namesSince. In the manifest JSON, so no column on either backend.
@@ -704,9 +705,6 @@ export interface AppListAudience {
   organismIds: readonly string[];
   ownerGhii?: string;
 }
-
-/** An app closed to everyone but its owner and an operator (findClosedApps), and why. */
-export interface ClosedApp { ownerName: string; filename: string; operatorHidden: boolean; ownerOnly: boolean }
 
 /**
  * True when a listing leaves this app out because only its owner opens it, also a scan that names no

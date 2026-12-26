@@ -27,14 +27,27 @@
  *
  *   AN APP ONLY ITS OWNER OPENS (access 'owner') keeps every one of these records the same way.
  *
+ *   AN APP THAT OPENS FOR SOME (access 'signed-in' or 'organism:<id>', or an access code) keeps its tool
+ *   manifest from the people it does not open for: their names and descriptions say what the app does. It
+ *   answers the people its `access` admits, and behind a code the people with a relation to the app
+ *   (stranger-gate.ts knowsApp), because no read here carries the code. Anybody else gets the tools the
+ *   owner sells and only those (isToolForSale), so a buyer still finds and calls them; with none for
+ *   sale the record is absent. Only the listing changes: a call of a tool is decided where it is made.
+ *   A server that the owner named in a federation consent receives the record under that consent
+ *   (services/memory/replication.ts federationConsentCovers), which is the owner's own word.
+ *
  *   THE RULE. Each record answers as absent to everyone but the app's own account (the owner and
  *   the owner's agents) and the operator, whose pass writes the operator trail. Any other record, the
  *   records of an app that is not closed and the links of an app without a code are decided by their
  *   own rules.
- * @structure appOfToolsKey(key) · appRecordOfKey(key) · toolsManifestHiddenFrom(storage, config,
- *   ownerGaii, key, reader) · withoutHiddenToolManifests(storage, rows, readerOwner)
- * @usage if (await toolsManifestHiddenFrom(storage, config, record.ownerGaii, record.key, { owner, auth })) return notFound();
+ * @structure appOfToolsKey(key) · appRecordOfKey(key) · toolsManifestHiddenFrom(storage, config, ownerGaii, key, reader) · appRecordFor(storage, config, record, reader) ·
+ *   appsKeptFrom(storage, apps, reader) · withoutHiddenToolManifests(storage, rows, reader)
+ * @usage const shown = await appRecordFor(storage, config, record, { owner, auth }); if (!shown) return notFound();
  * @version-history
+ *   2026-12-26 — An app for one organism without a code no longer answers a listed person outside it.
+ *   2026-12-26 — The tool manifest of an app that opens for signed-in people, for one organism or with a
+ *     code answers those people, and anybody else only with the tools for sale. The reads ask appRecordFor,
+ *     and the lists take the reader's session. toolsManifestHiddenFrom stays for the calls of a tool.
  *   2026-12-26 — Every record of an app only its owner opens answers as absent to others, and the
  *     description for AIs and the config follow the rule of the tool manifest.
  *   2026-12-16 — The workspace links `apps.<filename>.workspaces` of an app behind an access code answer
@@ -43,8 +56,12 @@
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, B12).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
-import { appClosedNow } from './access.js';
+import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { GatedApp } from '../../storage/types/app-gates.js';
+import { appClosedNow, mayOpenApp } from './access.js';
+import { accountAppReader } from './read-gate.js';
+import { knowsApp } from './stranger-gate.js';
+import { isToolForSale } from '../../models/app-tool-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 
@@ -74,7 +91,8 @@ async function appClosedFor(storage: Storage, ownerName: string, named: { filena
 
 /**
  * True when `key` of `ownerGaii` is a record of an app that is closed for it (appClosedFor), and
- * `reader` is neither that app's account nor the operator.
+ * `reader` is neither that app's account nor the operator. A call of a tool asks this
+ * (services/app-tools/hidden-app.ts): an app that opens for some does not refuse a call here.
  */
 export async function toolsManifestHiddenFrom(
     storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>,
@@ -90,31 +108,87 @@ export async function toolsManifestHiddenFrom(
     return !admitted;
 }
 
+/** Does this app, which not everybody may open, keep its tools from the reader? Its owner's account is the caller's to pass. */
+async function gatedFrom(storage: Storage, app: GatedApp, reader: ManifestReader | null): Promise<boolean> {
+    const auth = reader?.auth;
+    // The app's own setting alone: what the node's content access adds is decided where the record is read.
+    if (!app.coded) return !(await mayOpenApp(storage, {}, { ...app, access: app.access ?? undefined }, auth));
+    return !auth || !(await knowsApp(storage, app, app, accountAppReader(auth, reader.owner ?? '')));
+}
+
+/** An app as one string: neither an account name nor a filename holds a NUL. */
+export const appPairKey = (ownerName: string, filename: string): string => `${ownerName}\u0000${filename}`;
+
 /**
- * `rows` without the records of closed apps, for a key list that names other accounts' records (one
- * read for the closed apps, one app read per distinct app with workspace links). The reader's own
+ * Which of `apps` keep their tools from the reader because they open for some people only (appPairKey);
+ * the reader's own apps never. `reader` null is nobody: a list anyone reads.
+ */
+export async function appsKeptFrom(
+    storage: Storage, apps: Array<{ ownerName: string; filename: string }>, reader: ManifestReader | null,
+): Promise<Set<string>> {
+    const asked = apps.filter(a => !reader?.owner || a.ownerName !== reader.owner);
+    if (asked.length === 0) return new Set();
+    const gated = await storage.findGatedApps(asked);
+    const kept = await Promise.all(gated.map(async a => (await gatedFrom(storage, a, reader) ? [appPairKey(a.ownerName, a.filename)] : [])));
+    return new Set(kept.flat());
+}
+
+/** A tool manifest with only the tools its owner sells, or null when it has none. */
+function withToolsForSale(value: unknown): Record<string, unknown> | null {
+    const doc = value as { tools?: unknown } | null;
+    if (!doc || typeof doc !== 'object' || !Array.isArray(doc.tools)) return null;
+    const tools = doc.tools.filter(t => !!t && typeof t === 'object' && isToolForSale(t));
+    return tools.length ? { ...doc, tools } : null;
+}
+
+/**
+ * The record as `reader` may read it: null when it is a record of an app that is closed for it
+ * (appClosedFor), the tools for sale when it is the tool manifest of an app that does not open for the
+ * reader, and otherwise the record itself. The app's account and the operator read it whole.
+ */
+export async function appRecordFor(
+    storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>,
+    record: MemoryRecord, reader: ManifestReader,
+): Promise<MemoryRecord | null> {
+    const named = appRecordOfKey(record.key);
+    const ownerName = named ? localAccountName(record.ownerGaii) : '';
+    if (!named || !ownerName || reader.owner === ownerName) return record;
+    const closed = await appClosedFor(storage, ownerName, named);
+    if (!closed && !(named.kind === 'tools' && (await appsKeptFrom(storage, [{ ownerName, filename: named.filename }], reader)).size)) return record;
+    if (reader.auth && await operatorOverride(storage, config, reader.auth,
+        { ownerOf: record.ownerGaii, area: 'app', action: 'read', subject: `${named.filename} ${named.kind}` })) return record;
+    const value = closed ? null : withToolsForSale(record.value);
+    return value ? { ...record, value } : null;
+}
+
+/**
+ * `rows` without the records of closed apps and without the tool manifests of apps that do not open for
+ * the reader, for a key list that names other accounts' records (one read for the closed apps, one for
+ * those that open for some, one app read per distinct app with workspace links). The reader's own
  * account keeps its own.
  */
 export async function withoutHiddenToolManifests<T extends { ownerGaii: string; key: string }>(
-    storage: Storage, rows: T[], readerOwner: string | null | undefined,
+    storage: Storage, rows: T[], reader: ManifestReader | null,
 ): Promise<T[]> {
     const named = rows
         .map(r => ({ row: r, rec: appRecordOfKey(r.key), ownerName: localAccountName(r.ownerGaii) }))
         .filter((x): x is { row: T; rec: NonNullable<ReturnType<typeof appRecordOfKey>>; ownerName: string } =>
-            !!x.rec && !!x.ownerName && x.ownerName !== readerOwner);
+            !!x.rec && !!x.ownerName && x.ownerName !== reader?.owner);
     if (named.length === 0) return rows;
-    const appKey = (ownerName: string, filename: string) => `${ownerName}\u0000${filename}`;
     const closed = new Set((await storage.findClosedApps(
         named.map(x => ({ ownerName: x.ownerName, filename: x.rec.filename })),
-    )).map(a => appKey(a.ownerName, a.filename)));
+    )).map(a => appPairKey(a.ownerName, a.filename)));
+    const kept = await appsKeptFrom(storage, named.filter(x => x.rec.kind === 'tools').map(x => ({ ownerName: x.ownerName, filename: x.rec.filename })), reader);
     const coded = new Set<string>();
-    const linked = [...new Set(named.filter(x => x.rec.kind === 'workspaces').map(x => appKey(x.ownerName, x.rec.filename)))];
+    const linked = [...new Set(named.filter(x => x.rec.kind === 'workspaces').map(x => appPairKey(x.ownerName, x.rec.filename)))];
     await Promise.all(linked.map(async k => {
         const [ownerName, filename] = k.split('\u0000') as [string, string];
         if ((await storage.getAppByOwnerName(ownerName, filename))?.accessCode) coded.add(k);
     }));
-    if (closed.size === 0 && coded.size === 0) return rows;
-    const drop = new Set(named.filter(x => closed.has(appKey(x.ownerName, x.rec.filename))
-        || (x.rec.kind === 'workspaces' && coded.has(appKey(x.ownerName, x.rec.filename)))).map(x => x.row));
+    if (closed.size === 0 && coded.size === 0 && kept.size === 0) return rows;
+    const drop = new Set(named.filter(x => {
+        const app = appPairKey(x.ownerName, x.rec.filename);
+        return closed.has(app) || (x.rec.kind === 'workspaces' && coded.has(app)) || (x.rec.kind === 'tools' && kept.has(app));
+    }).map(x => x.row));
     return rows.filter(r => !drop.has(r));
 }

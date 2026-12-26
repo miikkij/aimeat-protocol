@@ -12,6 +12,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-commerce.js"></script>
  *   const s = await AIMEAT.commerce.buyOffer('vendor#alice@node', 'translate-doc');
  * @version-history
+ *   v1.7.1 — 2026-12-26 — getAppTools() asks as the signed-in person when there is one: an app that opens
+ *     for some people answers its tools to them only.
  *   v1.7.0 — 2026-12-26 — Two presses are one purchase: buyOffer(), invokeAppTool() with a price and
  *     buyPacingPack(), called again with the same content while the first call runs, give its answer
  *     (_core/spend.js once()). `allowDuplicate` buys each time; a call that costs no money runs each time.
@@ -509,12 +511,22 @@ const commerce = {
    * Read an app's declared tool manifest: the public memory record apps.{appId}.tools under the
    * app owner's GHII — { tools: [{ name, description, inputSchema, action_id?, agent?, priceMoney?, pricesMoney?, tollMorsels? }] }
    * (priceOf reads the money price, pacingOf the pacing amount).
-   * Returns null when the app declares no tools. Works logged out (public read).
+   * Returns null when the app declares no tools. Works logged out (public read); an app that opens for
+   * some people only answers all its tools to them, and to anybody else those it sells.
    */
   async getAppTools(ownerGhii, appId) {
-    const url = NODE_URL + '/v1/memory/' + encodeURIComponent(ownerGhii) + '/'
+    const path = '/v1/memory/' + encodeURIComponent(ownerGhii) + '/'
       + encodeURIComponent('apps.' + appId + '.tools');
-    const r = await publicFetch(url);
+    const auth = typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth;
+    if (auth && typeof auth.getSession === 'function' && auth.getSession()) {
+      // A session the node no longer takes must not lose the public answer: the read below asks again.
+      const mine = await authFetch(path).catch((err) => {
+        console.warn('[aimeat-commerce] the tools could not be read as the signed-in person', err);
+        return null;
+      });
+      if (mine && mine.ok) return mine.data.value;
+    }
+    const r = await publicFetch(NODE_URL + path);
     const res = await r.json();
     if (!res.ok) {
       if (res.error && res.error.code === 'NOT_FOUND') return null;

@@ -17,6 +17,8 @@
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
  *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
+ *   2026-12-26 — The public scope has no hit from the records of an app that is closed to the searcher
+ *     (services/app/tools-manifest-reach.ts); `session` says who searches.
  *   2026-12-26 — A document's first heading is read by utils/markdown-heading.ts, in time in proportion
  *     to the line; the answers are the same (security review portion 63, F-8e0cbc9f81).
  *   2026-12-24 — The hits given to an operator service's agent are one line on the person's feed
@@ -69,6 +71,7 @@ import { organismReadableRecords, type OrganismListCaller } from './place/namesp
 import { withoutFlagHiddenMemory } from './moderation-flags.js';
 import { riskReaderOfContent, type RiskReader } from './content/risk-read.js';
 import { heldRecords, keyHasQuery } from './content/risk-titles.js';
+import { withoutHiddenToolManifests, type ManifestReader } from './app/tools-manifest-reach.js';
 
 export interface LibrarianHit {
   key: string;
@@ -187,6 +190,8 @@ export async function librarianSearch(
     ownerName: string; fanOutOwner: boolean; readsAll: boolean; viewerGaii: string; query: string; limit?: number; keyPrefix?: string; scope?: 'own' | 'public'; reader: ContentReader;
     /** The session asking, for the organism read rule on the own scope. A route passes callerOf(req). */
     organismCaller?: OrganismListCaller;
+    /** The session asking, for the records of closed apps on the public scope. Left out it is nobody. */
+    session?: ManifestReader;
     /** Who reads the hits, for the content risk hold, when it is not `reader` (a job that hands them to a model). */
     riskReader?: RiskReader;
   },
@@ -230,6 +235,8 @@ export async function librarianSearch(
     const asker = opts.reader.identity ? { principal: opts.viewerGaii, auth: opts.reader.auth } : null;
     const known = new Set(await withoutHiddenAgents(storage, config, candidates.map(h => h.record), asker));
     candidates = candidates.filter(h => known.has(h.record));
+    const open = new Set(await withoutHiddenToolManifests(storage, candidates.map(h => h.record), opts.session ?? null));
+    candidates = candidates.filter(h => open.has(h.record));
   }
   // THE OWN SCOPE IS THE OWNER'S WHOLE IDENTITY SET, AND NOT EVERY CALLER READS ALL OF IT. The owner
   // in person, an app grant and an agent holding memory:read-as-owner read every record; any other

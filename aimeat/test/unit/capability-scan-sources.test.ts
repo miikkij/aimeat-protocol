@@ -9,6 +9,7 @@
  *   webhook capability is read to a byte limit.
  * @usage cd aimeat && pnpm exec vitest run test/unit/capability-scan-sources.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — An app that opens for some people only makes rows of the tools it sells.
  *   v1.1.0 — 2026-12-26 — An app only its owner opens makes no row either (findClosedApps).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33: F-d08238956e, F-a04400d3de, F-14d54b2334, F-d1458f1a58).
  */
@@ -115,6 +116,15 @@ describe('the tools of an app', () => {
       await runCapabilityAggregation(config, storage);
       expect(await rows()).toEqual([]);
       storage.findClosedApps = async () => [];
+      await runCapabilityAggregation(config, storage);
+      expect(await rows()).toEqual(['app-tool:alice/open.html:search']);
+    }
+    // Anybody reads the registry: an app that opens for some puts only the tools it sells here.
+    for (const gate of [{ access: 'signed-in', coded: false }, { access: 'organism:choir', coded: false }, { access: null, coded: true }]) {
+      storage.findGatedApps = async apps => apps.filter(a => a.filename === 'open.html').map(a => ({ ...a, ownerGaii: ALICE, ...gate }));
+      await runCapabilityAggregation(config, storage);
+      expect(await rows()).toEqual([]);
+      storage.findGatedApps = async () => [];
       await runCapabilityAggregation(config, storage);
       expect(await rows()).toEqual(['app-tool:alice/open.html:search']);
     }

@@ -38,7 +38,7 @@
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V2.1).
  */
 import type { Storage, AppRecord } from '../../storage/interface.js';
-import type { ClosedApp } from '../../storage/types/apps.js';
+import type { ClosedApp } from '../../storage/types/app-gates.js';
 import type { AimeatConfig } from '../../config.js';
 import { appIsPaced } from './pacing.js';
 import { signedInOnly, type ContentAccess } from '../../config/visibility.js';

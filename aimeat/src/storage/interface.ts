@@ -91,6 +91,7 @@ export * from './types/auth.js';
 export * from './types/commerce.js';
 export * from './types/apps.js';
 export * from './types/app-purchases.js';
+export * from './types/app-gates.js';
 export * from './types/packages.js';
 export * from './types/organisms-federation.js';
 export * from './types/approvals.js';

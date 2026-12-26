@@ -38900,6 +38900,12 @@ paths:
         those through GET /v1/apps/{owner}/{filename}/config with its code). POST /v1/memory/copy
         and GET /v1/memory/discover answer the same.
 
+        The tool manifest of an app that opens for signed-in people, for one organism or with an
+        access code answers whole to the people the app opens for; behind a code these are the app's
+        members, developers, licence holders and organism. Any other reader gets the manifest with
+        only the tools the owner sells (a money price, or `exchange: true`), and a missing key when
+        there are none.
+
         A `members` record is read by the accounts of this node and the agents and apps acting for
         one. A visitor signed in on another node gets the same 404 as the anonymous reader, unless a
         key-space share or a consent its owner gave admits it.
@@ -46727,7 +46733,9 @@ paths:
         you. The owner is the one ?owner= names (a bare name, owner@node or user:owner), else the owner in
         app_id ("alice/shop"), else your own account. With ?tool= the answer holds that tool alone. A
         published app you may open that has no manifest answers 200 with publishes_tools false, an empty
-        tools list, manifest null and a sentence saying the app publishes no tools. A
+        tools list, manifest null and a sentence saying the app publishes no tools. The manifest of an
+        app that does not open for you (its access setting, or an access code) holds only the tools its
+        owner sells. A
         manifest you may not read answers 404 APP_TOOLS_NOT_FOUND with the manifests that owner does
         publish; an unknown tool answers 404 TOOL_NOT_FOUND with the tools there are. The same function
         as the MCP tool `aimeat_app_tools_get`; the CLI and connector tool call this route.
