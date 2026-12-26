@@ -19,7 +19,8 @@
  * @structure ShareTarget · shareTeamDecision
  * @usage const out = await shareTeamDecision(deps, caller, { organismId, decisionId, to, withdraw, dryRun });
  * @version-history
- *   2026-12-26 — A team in an organism the caller may not know of is answered as no team (consumer accounts phase 3).
+ *   2026-12-26 — A team in an organism the caller may not know of is answered as an id nobody has, and both
+ *     with what to do next (consumer accounts phase 3).
  *   v1.1.0 — 2026-12-24 — The copy keeps the decision's classification (copy-label.ts).
  *   2026-12-23 — A decision held from the AI that asks is not shared: 409 CONTENT_HELD, and nothing is
  *     written (security review portion 41).
@@ -39,6 +40,9 @@ import { keepLabel } from './copy-label.js';
 import { ProposalRefusal } from './proposals.js';
 import type { TeamDoorFailure } from './prompt.js';
 import { heldRecords } from '../content/risk-titles.js';
+
+/** Said for a team the caller is not in and for an id nobody has, so the answer does not tell which. */
+const NOT_IN_TEAM = 'you are not a member of this team: ask one of its members or leads to share it there';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -123,10 +127,10 @@ export async function shareTeamDecision(deps: Deps, caller: CallerContext, args:
         const m = await storage.getMembership(orgId, caller.owner);
         const team = await readTeamRecord(storage, orgId);
         const org = team ? await knownOrganism(storage, orgId, { principal: caller.principal, owner: caller.owner, auth: caller.auth }) : null;
-        if (!team || !org || org.archived) { targets.push({ organism_id: orgId, team: null, result: 'refused', reason: 'not a team' }); continue; }
+        if (!team || !org || org.archived) { targets.push({ organism_id: orgId, team: null, result: 'refused', reason: m?.status === 'active' ? 'not a team' : NOT_IN_TEAM }); continue; }
         const name = teamDisplayName(team, locale, org.name);
         if (m?.status !== 'active') {
-            targets.push({ organism_id: orgId, team: name, result: 'refused', reason: 'you are not a member of this team: ask one of its members or leads to share it there' });
+            targets.push({ organism_id: orgId, team: name, result: 'refused', reason: NOT_IN_TEAM });
             continue;
         }
         const from = { organism_id: args.organismId, team: fromName, decision_id: args.decisionId };
