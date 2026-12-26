@@ -12,6 +12,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.5.1 — 2026-12-26 — reassignMemoryOwner moves the rows and their versions in one transaction.
  *   v1.5.0 — 2026-12-26 — archivedMemoryBytes, for the operator's limit on archived memory (Jouni, 2026-12-26).
  *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
  *     read past the first page with `skip` (services/memory/bin-room.ts).
@@ -30,7 +31,7 @@ import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memo
 import { likePrefix } from '../../../key-prefix.js';
 
 /** What these methods use of PostgresKyselyStorage: `db` is the open transaction when there is one. */
-interface HolderHost { readonly db: Kysely<DB> }
+interface HolderHost { readonly db: Kysely<DB>; transaction<T>(fn: () => Promise<T>): Promise<T> }
 
 const iso = (t: Date | string): string => new Date(t).toISOString();
 
@@ -85,21 +86,25 @@ export const memoryHolderMethods = {
     const moved: string[] = [];
     for (let i = 0; i < keys.length; i += BATCH) {
       const batch = keys.slice(i, i + BATCH);
-      // A key the new holder has already (in the bin too: the unique index covers it) is left.
-      const rows = await this.db.updateTable('Memory')
-        .set({ ownerGaii: toOwner })
-        .where('ownerGaii', '=', fromOwner).where('key', 'in', batch).where('deletedAt', 'is', null)
-        .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM "Memory" t WHERE t."ownerGaii" = ${toOwner} AND t."key" = "Memory"."key")`)
-        .returning('key').execute();
-      const keysMoved = rows.map(r => r.key);
-      if (keysMoved.length) {
-        await this.db.updateTable('MemoryVersion')
+      // The rows and their versions move in one transaction, as on SQLite: between two commits the versions
+      // would stand under the former holder with no record there, which deleteVersionsWithoutRecord removes.
+      moved.push(...await this.transaction(async () => {
+        // A key the new holder has already (in the bin too: the unique index covers it) is left.
+        const rows = await this.db.updateTable('Memory')
           .set({ ownerGaii: toOwner })
-          .where('ownerGaii', '=', fromOwner).where('key', 'in', keysMoved)
-          .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM "MemoryVersion" t WHERE t."ownerGaii" = ${toOwner} AND t."key" = "MemoryVersion"."key" AND t."version" = "MemoryVersion"."version")`)
-          .execute();
-        moved.push(...keysMoved);
-      }
+          .where('ownerGaii', '=', fromOwner).where('key', 'in', batch).where('deletedAt', 'is', null)
+          .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM "Memory" t WHERE t."ownerGaii" = ${toOwner} AND t."key" = "Memory"."key")`)
+          .returning('key').execute();
+        const keysMoved = rows.map(r => r.key);
+        if (keysMoved.length) {
+          await this.db.updateTable('MemoryVersion')
+            .set({ ownerGaii: toOwner })
+            .where('ownerGaii', '=', fromOwner).where('key', 'in', keysMoved)
+            .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM "MemoryVersion" t WHERE t."ownerGaii" = ${toOwner} AND t."key" = "MemoryVersion"."key" AND t."version" = "MemoryVersion"."version")`)
+            .execute();
+        }
+        return keysMoved;
+      }));
     }
     return moved;
   },

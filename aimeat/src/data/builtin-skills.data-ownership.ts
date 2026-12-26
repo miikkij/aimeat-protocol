@@ -597,9 +597,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   \`ARCHIVED\` until it is unarchived. Archived keys leave the memory key limit, so archiving frees room,
   and count toward an archived memory key limit of their own: an archive that would take the person or
   one of their agents past it answers \`QUOTA_EXCEEDED\` naming the setting, and nothing is archived.
-  Archived content takes no space of the memory quota either; an operator can set a limit in MB for it
-  (none by default), with the same answer past it. Delete archived content that is no longer needed (bringing it back and deleting it are never refused
-  by that limit), or ask the operator to raise it. \`action: "unarchive"\` brings it back as it was, unless that would
+  Archived content takes no space of the memory quota either; an operator can set a limit in MB for it (none by default), with the same answer past it.
+  Delete archived content that is no longer needed (bringing it back and deleting it are never refused by that limit), or ask the operator to raise it. \`action: "unarchive"\` brings it back as it was, unless that would
   take someone past the memory key limit or memory quota: then nothing comes back and the answer is
   \`QUOTA_EXCEEDED\`, naming the setting. Only the
   organism's creator or an admin archives or brings back, in person or through one of their own
