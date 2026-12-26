@@ -66,7 +66,7 @@ beforeEach(async () => {
     id: org, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: 'bob', createdBy: 'bob', owners: ['bob'], admins: ['alice'],
     members: ['bob', 'alice'], agentGaiis: [agentOf('listed')], agentAccess: 'listed', boardId: `b-${org}`, joinPolicy: 'invite', maxMembers: 10, visibility: 'private',
     moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false }, memoryNamespace: `organism.${org}`, createdAt: now(), updatedAt: now(),
-  } as OrganismRecord);
+  } as unknown as OrganismRecord);
   for (const [name, role] of [['bob', 'creator'], ['alice', 'admin']] as const) {
     await storage.createMembership({ id: `m-${randomUUID()}`, organismId: org, ghii: name, role, status: 'active', joinedAt: now() });
   }

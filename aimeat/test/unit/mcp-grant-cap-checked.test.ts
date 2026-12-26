@@ -56,7 +56,7 @@ beforeAll(async () => {
     next();
   });
   app.use(mcpServersRouter(config, storage));
-  await new Promise<void>((done) => { server = app.listen(0, '127.0.0.1', done); });
+  await new Promise<void>((done) => { server = app.listen(0, '127.0.0.1', () => done()); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   const tools = new Map<string, (input: Record<string, unknown>) => Promise<ToolAnswer>>();

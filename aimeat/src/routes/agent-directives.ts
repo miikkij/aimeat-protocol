@@ -66,7 +66,7 @@ import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireScopeUnlessSelf } from '../auth/self-or-scope.js';
 import { callerOf } from '../middleware/caller.js';
-import { mayActOnAgent, isForeignPrincipal, isSameOwner, resolveIdentity } from '../utils/gaii.js';
+import { mayActOnAgent, isForeignPrincipal, isSameOwner } from '../utils/gaii.js';
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { agentRuleLayers } from '../services/agent/directive-rules.js';
 import { accountsNow } from '../services/account/late-write.js';
@@ -134,8 +134,9 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
 
     // The layers, merged system + workplace + owner + agent, from the one place the skill bundle and
     // the handbook read them too (services/agent/directive-rules.ts). The caller asks for the learned rules.
+    const caller = callerOf(req, config.nodeId, storage);
     const { merged: mergedRules, directives: agentDirectives } = await agentRuleLayers(
-      { storage, config }, agentGaii, resolveIdentity(req.auth!, config.nodeId), { roles: req.auth!.roles });
+      { storage, config }, agentGaii, caller.principal, { roles: caller.auth.roles });
 
     const responseData: Record<string, unknown> = {
       purpose: agentDirectives?.purpose ?? '',

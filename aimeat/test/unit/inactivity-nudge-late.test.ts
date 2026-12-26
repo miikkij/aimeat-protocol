@@ -30,7 +30,7 @@ const config: AimeatConfig = { ...loadConfig({}).config, nodeId: NODE, inactivit
 const DAY = 86_400_000;
 const NUDGE = 'onboarding.inactivity_nudge';
 const hashOf = (a: string) => createHash('sha256').update(a).digest('hex');
-const proven = (email: string) => ({ notificationEmail: email, emailVerifiedAt: new Date().toISOString(), emailHash: hashOf(email), verificationLevel: 1 });
+const proven = (email: string) => ({ notificationEmail: email, emailVerifiedAt: new Date().toISOString(), emailHash: hashOf(email), verificationLevel: 1 as const });
 
 beforeAll(() => setThisNodeId(NODE));
 beforeEach(() => { sendRaw.mockReset(); sendRaw.mockResolvedValue(true); });

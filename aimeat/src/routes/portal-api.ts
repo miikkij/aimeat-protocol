@@ -86,7 +86,7 @@ export function portalApiRouter(config: AimeatConfig, storage: Storage): Router 
       const before = stored ? messagesOf(stored) : [];
       if (!before) {
         res.status(409).json(error(config.nodeId, 'NOT_A_PUBLIC_BOARD',
-          `The record "${boardKey}" is not a public board, so nothing was posted and the record is unchanged. Post to another board name, or make this one a public record with a "messages" list first.`));
+          `"${boardKey}" is not a public board, so nothing was posted. Use another board name, or first make this record public with a "messages" list.`));
         return;
       }
       const messages = [...before, message].slice(-BOARD_MESSAGES);

@@ -12,6 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { recordsToIcs, MAX_EVENT_DATES, MAX_FEED_ZONES } from '../../src/services/calendar-feed.js';
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 import { calendar } from '../../src/static/sdk-libs/calendar/core.js';
 import { cpuMsAsync } from '../helpers/thread-cpu.js';
 

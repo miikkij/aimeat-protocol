@@ -81,7 +81,7 @@ describe('memory', () => {
     setFlagsFromString('--expose_gc');
     const gc = runInNewContext('gc') as () => void;
     const held: Array<WeakRef<object>> = [];
-    const real = vi.mocked(yaml.parse).getMockImplementation()!;
+    const real = vi.mocked(yaml.parse).getMockImplementation() as (text: string) => ReturnType<typeof yaml.parse>;
     vi.mocked(yaml.parse).mockImplementation(((text: string) => {
       const doc = real(text);
       held.push(new WeakRef(doc.spec.components[0].schema));

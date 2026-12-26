@@ -23,6 +23,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -189,7 +190,7 @@ await test('8b. With three parties, the deed completes only when the third one s
   const openRead = await json(`/v1/attestations/${id}`);
   assert(openRead.status === 200 && openRead.body.data.verified === false,
     `an open deed is not verified: ${openRead.status} ${JSON.stringify(openRead.body.data?.verified)}`);
-  assert(JSON.stringify([openRead.body.data.signed, openRead.body.data.missing]) === JSON.stringify([[A.ghii, B.ghii], [C.ghii]]),
+  assert(sameJson([openRead.body.data.signed, openRead.body.data.missing], [[A.ghii, B.ghii], [C.ghii]]),
     `who signed and who is missing: ${JSON.stringify([openRead.body.data.signed, openRead.body.data.missing])}`);
 
   const third = await sign(C);

@@ -31,7 +31,7 @@ const REF = 'check#bot#alice@node';
 const cfg = (hook: HookName): AimeatConfig => ({
   nodeId: 'aimeat-local-001-dev',
   extensionHooks: Object.fromEntries(HOOK_NAMES.map((n) => [n, n === hook ? [REF] : []])),
-} as AimeatConfig);
+} as unknown as AimeatConfig);
 
 function fakeStorage(): Storage {
   const memory = new Map<string, { value: unknown }>();

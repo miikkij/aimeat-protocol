@@ -44,7 +44,7 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   app.use(attestationsRouter(config, storage));
-  await new Promise<void>((done) => { server = app.listen(0, '127.0.0.1', done); });
+  await new Promise<void>((done) => { server = app.listen(0, '127.0.0.1', () => done()); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }, 60_000);
 

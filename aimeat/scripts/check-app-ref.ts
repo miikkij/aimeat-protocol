@@ -124,6 +124,9 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/services/ai/gen-rules.ts': {
     '/^[a-z0-9][a-z0-9._-]{0,99}\\/[a-z0-9][a-z0-9._-]{0,150}\\.html$/i': 'Validates the stored form after the inputs resolved the name (services/app/app-ref-inputs.ts aimeat_ai_gen_rules_set and PUT /v1/ai/gen-rules); a bare name that is still bare names no published app.',
   },
+  'src/services/apps-backup-import.ts': {
+    'file.endsWith(\'.html\')': 'The media type of one version file inside a backup archive, for an archive that names none. The file name is the archive\'s own entry; no app is named or opened by it.',
+  },
   'src/services/company/company-page-key.ts': {
     '/^company\\/([^/]+)\\/index\\.html$/': 'A company page\'s storage path, a real file name, not an app name.',
   },

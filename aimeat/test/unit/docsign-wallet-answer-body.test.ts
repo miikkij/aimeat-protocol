@@ -60,7 +60,7 @@ beforeAll(async () => {
   app.use((_req, res) => { res.status(404).json({ error: { code: 'NO_ROUTE' } }); });
   // The error handler of the node answers the parser's own status; so does this one.
   app.use((err: { status?: number }, _req: express.Request, res: express.Response, _next: express.NextFunction) => { res.status(err.status ?? 500).json({ error: { code: 'BODY_READ' } }); });
-  await new Promise<void>((done) => { server = app.listen(0, '127.0.0.1', done); });
+  await new Promise<void>((done) => { server = app.listen(0, '127.0.0.1', () => done()); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }, 60_000);
 

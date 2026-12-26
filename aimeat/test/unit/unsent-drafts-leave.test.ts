@@ -132,8 +132,9 @@ describe('Log out', () => {
     const field = await composer();
     // The other tab removed the session and the draft, and this tab still holds its own session.
     store.delete('aimeat_session');
-    // @ts-expect-error a browser module the node serves as it is, with no declaration file
-    const { leaveBrowser } = await import('../../public/js/leave-browser.js?tab=2');
+    // The query makes it a second copy of the module, as another tab has one.
+    const otherTab = new URL('../../public/js/leave-browser.js', import.meta.url).href + '?tab=2';
+    const { leaveBrowser } = await import(/* @vite-ignore */ otherTab);
     // @ts-expect-error a browser module the node serves as it is, with no declaration file
     const mine = await import('../../public/js/leave-browser.js');
     const written: Array<[string, string]> = [];

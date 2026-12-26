@@ -511,9 +511,9 @@
     },
     "src/routes/library-packs.ts": {
       "reads": {
-        "listAllMemory": 1
+        "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Public pack proof records of the library registry."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Public pack proof records of the library registry. 2026-12-26: read by the keys of the listed packs instead of a listing of the whole prefix; the records shown are the same public ones of each pack's owner."
     },
     "src/routes/memory/batch-guards.ts": {
       "reads": {
@@ -949,6 +949,13 @@
         "listAllMemoryPages": 1
       },
       "why": "Written 2026-12-06 (NextGen 2026-12, AI onboarding), the node's own read: the AI onboarding records the node keeps in the accounts' service namespaces, read for the operator's per-account count. No person's content."
+    },
+    "src/services/ai-permission/record.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the permission records under the platform namespace `ai-permission`, which say who may read an organism's material with an AI. The classification reader itself asks them; no organism's material is in them."
     },
     "src/services/ai-standing/node-switch.ts": {
       "reads": {
@@ -1549,7 +1556,7 @@
     },
     "src/services/attestation.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Commerce attestation records in a system namespace."
     },
@@ -1809,12 +1816,6 @@
       },
       "why": "Written 2026-12-23, the node's own read: the list of addresses that get the compliance report by email (compliance.report_mail, a record of the node's system identity), read to send the report and to show the list to the operator. It holds addresses and send times, no content of a person, and no key or token is shown to anybody."
     },
-    "src/services/compliance/stored-reports.ts": {
-      "reads": {
-        "getMemory": 3
-      },
-      "why": "Written 2026-12-25 (review item 52.3), the node's own read: the stored compliance reports of the node's system identity, read to delete one past its retention time or to replace the name of an erased account with its pseudonym, and the count of erasures beside them. Nothing is shown to anybody."
-    },
     "src/services/compliance/report-reads.ts": {
       "reads": {
         "getMemory": 1,
@@ -1822,6 +1823,12 @@
         "getMemoryByKeys": 1
       },
       "why": "Written 2026-11-26, the node's own read: the batch form of reads listed elsewhere, for one compliance report. By key it reads every app's public data-map declaration (data-map/data-map-store.ts), the app's registration setting (app-parties/store.ts) and the compliance documents of system@<node> (compliance/docs.ts); the single read passes on a key one of those listed readers asks for. No content of a person's is shown; who reads the report is decided at its route."
+    },
+    "src/services/compliance/stored-reports.ts": {
+      "reads": {
+        "getMemory": 3
+      },
+      "why": "Written 2026-12-25 (review item 52.3), the node's own read: the stored compliance reports of the node's system identity, read to delete one past its retention time or to replace the name of an erased account with its pseudonym, and the count of erasures beside them. Nothing is shown to anybody."
     },
     "src/services/component/content.ts": {
       "reads": {
@@ -2105,6 +2112,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tags on seeded records, checked before uninstall deletes them."
     },
+    "src/services/cortex/parts.ts": {
+      "reads": {
+        "getMemory": 4
+      },
+      "why": "Reviewed 2026-12-26, the node's own read: Read-to-update of the seed, prompt and ontology records a cortex made, when it is activated or its visibility changes. A record is written back or moved to the account's own identity as it was read; nothing is shown to anyone."
+    },
     "src/services/credential-search-reindex.ts": {
       "reads": {
         "listAllMemory": 1
@@ -2147,6 +2160,24 @@
         "getMemory": 2
       },
       "why": "Reviewed 2026-12-22 (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli), the node's own read: the agent's run rollup and its live definition are read to decide whether a tool limit was reached; only the limited tools' ids and the limits the owner set go into the notification, and only to the owner of both records."
+    },
+    "src/services/cultivar/erasure.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71, F-4d7b20a80d), the node's own read: Cultivar's own records under the node's system identity, read by the account erasure to delete or retire the erased person's parts and to build their export section; nothing goes to a caller other than the person whose parts they are."
+    },
+    "src/services/cultivar/run-lease.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71, F-34313d6537), the node's own read: the lease record of one account's running promise run, under the node's system identity; it holds the account name and a time, no content."
+    },
+    "src/services/cultivar/service.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71), the node's own read: a part's card read on its version for a conditional removal (removePart); who may remove is decided before it, by the holders check."
     },
     "src/services/cultivar/store.ts": {
       "reads": {
@@ -2504,6 +2535,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The decide policy record and the encrypted own-key record. Reviewed 2026-12-23 (security review portions 31 to 42): the fifth read is the encrypted key of one agent, read to say whether it is there."
     },
+    "src/services/delivery-crew.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-26 (security review portion 66), the node's own read: the agent's live crew definition, read to take the notify tool out and publish the rest unchanged on the version that was read. Nothing of it is shown or sent."
+    },
     "src/services/design-book/bench.ts": {
       "reads": {
         "getMemory": 1
@@ -2539,9 +2576,9 @@
     "src/services/design-book/service.ts": {
       "reads": {
         "getMemory": 2,
-        "listMemory": 1
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Design Book parts, published to the node's shared Design Book by design."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Design Book parts, published to the node's shared Design Book by design. 2026-12-26: the second listMemory lists the same shelf before a part is stored, only to count one person's parts and their size against the limit; it shows nothing."
     },
     "src/services/device-return-proof.ts": {
       "reads": {
@@ -2557,9 +2594,9 @@
     },
     "src/services/directory.ts": {
       "reads": {
-        "getMemory": 4
+        "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Profile values of people who opted into the public directory, gated on federation consent."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Profile values of people who opted into the public directory, gated on federation consent. 2026-12-26: the interests and location records of the listed people are read by key in one call instead of four reads a person; the rows used are the person's own and those of the agent that listed them."
     },
     "src/services/discovery/sources/designbook-source.ts": {
       "reads": {
@@ -2631,10 +2668,17 @@
     },
     "src/services/ecosystem/automation-advisories.ts": {
       "reads": {
-        "listMemory": 1,
-        "getMemory": 2
+        "getMemory": 2,
+        "listMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Advisories pass leave (external) before delivery to the app. 2026-12-25 (security review portion 54): the two reads by key are the node's own, the advisory as it is now, read to compare it with the text the owner answered before it is deleted; one of them moved from routes/ecosystem-apps-advisories.ts."
+    },
+    "src/services/ecosystem/automation-notify.ts": {
+      "reads": {
+        "listMemory": 1,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The deliverable and advisories pass leave (external, e-mail); what stays behind is named in the mail."
     },
     "src/services/ecosystem/earlier-data.ts": {
       "reads": {
@@ -2643,13 +2687,6 @@
         "getMemory": 2
       },
       "why": "Written 2026-12-25 (security review portion 54), the node's own read: how many records and files a removed ecosystem app left, and the node's note of when it was removed and with which key. The owner is told the counts, the date and whether the key is the same; no content of a record or a file leaves the function."
-    },
-    "src/services/ecosystem/automation-notify.ts": {
-      "reads": {
-        "listMemory": 1,
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The deliverable and advisories pass leave (external, e-mail); what stays behind is named in the mail."
     },
     "src/services/ecosystem/erased-account-apps-once.ts": {
       "reads": {
@@ -3143,6 +3180,24 @@
       },
       "why": "Reviewed 2026-12-23, the node's own read: whether a file the caller attaches to a voucher exists in the same account. No byte and no name of the file leaves; a missing one is answered with the key the caller sent."
     },
+    "src/services/folder-share/home.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: what the person decided about a shared folder of this computer (its name, licence, audience and the files kept on the joined AIMEAT), kept under the node's system owner. The files themselves are read from the disk, not from storage."
+    },
+    "src/services/folder-share/lists.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the node's records of the folders that joined home computers share (name, licence, audience and a hash of the file list), in the owners' service namespaces. A caller sees a folder only after its audience admits them (transfer.ts folderFor)."
+    },
+    "src/services/folder-share/transfer.ts": {
+      "reads": {
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-12-24: the copy the person keeps here of a file they share, sent only to a reader the folder's audience admits on this request. It is the same file the reader gets from the person's own computer when no copy is here, and that one is in no store and has no label, so a label on the copy would close nothing."
+    },
     "src/services/genesis/catalogue-entries.ts": {
       "reads": {
         "listMemory": 3
@@ -3168,6 +3223,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Subscribed public memory passes leaveToPeer; the cache prune and the subscription record are the node's own."
+    },
+    "src/services/goals/goals-agents.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review portion 71, F-5d9615c533), the node's own read: the owner's daily AI usage total (ai-usage.<owner>.<day>), read to count a goal work's cost across days; a number, no content."
     },
     "src/services/goals/goals-model-reach.ts": {
       "reads": {
@@ -3221,6 +3282,12 @@
       },
       "why": "Reviewed 2026-11-14 (Ask someone who knows), the node's own read: the reports and the unmatched-topic counts under system@<node> (help.report.*, help.unmatched.*), which the node itself wrote; no person's content is read here."
     },
+    "src/services/home-link/link-store.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the record of the AIMEAT this node joined as a home computer (its address, node id, public key and state) and the record of the account connected there (its name, rights and state), kept under the node's system owner. No person's content."
+    },
     "src/services/home/feed.ts": {
       "reads": {
         "listMemoryForOwners": 1
@@ -3263,19 +3330,6 @@
       },
       "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: whether the account already holds a record of the key that a home move brings, and whether it says the same. The value is compared and stays here; the answer is only held, refused or taken. No other principal's record is read."
     },
-    "src/services/identity/move-new.ts": {
-      "reads": {
-        "listMemoryMeta": 1,
-        "listStorageFiles": 1
-      },
-      "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: how many records and files a home move would carry, and the names of the secrets that stay, shown to the person before they confirm the move. Keys and counts of the person's own account and their agents; no value is read."
-    },
-    "src/services/identity/moved-made.ts": {
-      "reads": {
-        "getMemory": 2
-      },
-      "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: whether the account already holds a workflow or a data product of the name that a home move brings, and whether it says the same. The value is compared and stays here. No other principal's record is read."
-    },
     "src/services/identity/move-files.ts": {
       "reads": {
         "readStorageFileRange": 1,
@@ -3290,12 +3344,25 @@
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own memory and their own agents' memory, listed to carry it to their own account at their new home after they confirmed the move in person (as the account export carries it to them), and listed again to remove what moved. No other principal's record is read."
     },
+    "src/services/identity/move-new.ts": {
+      "reads": {
+        "listMemoryMeta": 1,
+        "listStorageFiles": 1
+      },
+      "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: how many records and files a home move would carry, and the names of the secrets that stay, shown to the person before they confirm the move. Keys and counts of the person's own account and their agents; no value is read."
+    },
     "src/services/identity/move-store.ts": {
       "reads": {
         "getMemory": 3,
         "listMemory": 2
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts), one record and the lists of moves out and in for the round. No content of the account."
+    },
+    "src/services/identity/moved-made.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: whether the account already holds a workflow or a data product of the name that a home move brings, and whether it says the same. The value is compared and stays here. No other principal's record is read."
     },
     "src/services/identity/person-store.ts": {
       "reads": {
@@ -3584,8 +3651,8 @@
     },
     "src/services/mcp/tasks.ts": {
       "reads": {
-        "getMemory": 1,
-        "listMemoryMeta": 1
+        "listMemoryMeta": 1,
+        "getMemory": 1
       },
       "why": "Written 2026-10-26 (MCP Tasks extension), the node's own read; since 2026-12-24 the list reads keys, tags and sizes, no value: the service-owned task record (mcp.tasks.<id>) in the calling principal's own namespace, read back only to that principal. Its result is the answer of a tool call the same principal made, which the tool already read through its own classification path; the record is never sent to a model."
     },
@@ -3819,51 +3886,17 @@
       },
       "why": "Moved 2026-11-13 from src/mcp/workspace-members.ts and two reads of src/routes/organisms/workspace-access.ts with listWorkspaceAccessRequests (structure programme unit 2). Reviewed 2026-09-29 (TARGET-082 V4) there, the node's own read: workspace access-request state records."
     },
-    "src/services/place/agent-policy-set.ts": {
+    "src/services/organism/lifecycle.ts": {
       "reads": {
-        "getMemory": 1
+        "listStorageFiles": 1
       },
-      "why": "Written 2026-12-03, the node's own read: the updating manager's own copy of the organism manifest, read for its version, visibility and tags so the AI rules are written on that version. Nothing of it is handed to a caller."
-    },
-    "src/services/place/comment-thread.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Moved unchanged from src/services/organism/operations/comments.ts on 2026-12-25 (removeDocumentThread). 2026-12-16: the bin sweep lists a purged document's comment rows to remove them (removeCommentRow); the node's own read, no content goes to a caller."
+      "why": "Written 2026-12-06 (organism-held workspaces), the node's own read: the files an organism holds itself, listed to delete them when the organism is deleted. No content is read."
     },
     "src/services/organism/operations/comments.ts": {
       "reads": {
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Comments pass reader.show. 2026-09-30: deleteComment() reads one comment row to check its author before a soft delete; it hands no content to the caller (moved here unchanged from the DELETE route in routes/organisms/workspace-read.ts)."
-    },
-    "src/services/workspace/operations/decision-archive.ts": {
-      "reads": {
-        "listMemoryKeysByPrefix": 2,
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content."
-    },
-    "src/services/place/directives.ts": {
-      "reads": {
-        "listAllMemory": 2,
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-11-20 (organism directives), the node's own read: the organism's directive (a meta record only a creator or admin writes, served only from their copy) handed to the organism's active members, whom it is written for, and each member's own answer record, of which the creators get counts only. No other content."
-    },
-    "src/services/place/draft-binding.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Written 2026-12-12 (unit review 2026-12-10, F-9d2fa4f7f9), the node's own read: one record's .draft copies by exact key, to store the holder, version and digest of the draft a publish approval is asked about and to compare them when it is approved. The value is hashed and never shown or sent."
-    },
-    "src/services/workspace/operations/gate.ts": {
-      "reads": {
-        "listMemoryKeysByPrefix": 2,
-        "listAllMemory": 3,
-        "getMemoryByKeysAnyOwner": 3
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances reads keys only (no value) to decide whether a publish can happen before an approval is filed; it shows and sends nothing. reopenRefusal reads through record-helpers.ts reopenRefusalOf."
     },
     "src/services/organism/operations/groups-erasure.ts": {
       "reads": {
@@ -3872,36 +3905,17 @@
       },
       "why": "Written 2026-12-05, the node's own read: the copies of one organism's groups record (organism.{id}.meta.groups), read during an account's erasure to remove its name from every group. Nothing is handed to a caller."
     },
-    "src/services/organism/lifecycle.ts": {
-      "reads": {
-        "listStorageFiles": 1
-      },
-      "why": "Written 2026-12-06 (organism-held workspaces), the node's own read: the files an organism holds itself, listed to delete them when the organism is deleted. No content is read."
-    },
     "src/services/organism/operations/readme.ts": {
       "reads": {
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The README reaches callers through showOrganismReadme; getOrganismReadme feeds the update echo and read-to-update. 2026-12-11: the second read lists the README's copies when none counts, to show the newest through the same showOrganismReadme reader and, on an update, to remove the copies that do not count."
     },
-    "src/services/place/record-helpers.ts": {
-      "reads": {
-        "getMemoryByKeysAnyOwner": 1,
-        "listAllMemory": 2
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Draft reopen copies internally, collapse deletes, and the organism meta.config. 2026-12-06: reopenSource reads one record's .draft, .latest and bare key by exact key; the reopen copies the value into the record's own .draft and the refusal check returns only a code. Neither shows or sends the value."
-    },
     "src/services/organism/operations/search.ts": {
       "reads": {
         "searchText": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
-    },
-    "src/services/place/write-role.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Written 2026-11-21 (writeRole on every write path), the node's own read: the node's system record of record spaces held on the earlier writeRole behaviour, read only when a write would be refused, to decide whether the refusal stands. No content."
     },
     "src/services/outbound/outbound-service.ts": {
       "reads": {
@@ -4214,6 +4228,50 @@
       },
       "why": "Reviewed 2026-10-27 (secaudit2026oct26), the node's own read: the waiting peer-replacement requests (peer-replace-ask.*) under the link invites' system identity, read to answer a repeated invite and to decide one on the operator's answer. No content of a person's."
     },
+    "src/services/place/agent-policy-set.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-03, the node's own read: the updating manager's own copy of the organism manifest, read for its version, visibility and tags so the AI rules are written on that version. Nothing of it is handed to a caller."
+    },
+    "src/services/place/comment-thread.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Moved unchanged from src/services/organism/operations/comments.ts on 2026-12-25 (removeDocumentThread). 2026-12-16: the bin sweep lists a purged document's comment rows to remove them (removeCommentRow); the node's own read, no content goes to a caller."
+    },
+    "src/services/place/directives.ts": {
+      "reads": {
+        "listAllMemory": 2,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-11-20 (organism directives), the node's own read: the organism's directive (a meta record only a creator or admin writes, served only from their copy) handed to the organism's active members, whom it is written for, and each member's own answer record, of which the creators get counts only. No other content."
+    },
+    "src/services/place/draft-binding.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Written 2026-12-12 (unit review 2026-12-10, F-9d2fa4f7f9), the node's own read: one record's .draft copies by exact key, to store the holder, version and digest of the draft a publish approval is asked about and to compare them when it is approved. The value is hashed and never shown or sent."
+    },
+    "src/services/place/meta-read.ts": {
+      "reads": {
+        "listAllMemory": 2
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4) in services/workspace/meta.ts and moved here unchanged on 2026-10-13, the node's own read: the registry scan and the meta-copy reader; readme and manifest content reaches callers through workspace-content.ts with a reader."
+    },
+    "src/services/place/record-helpers.ts": {
+      "reads": {
+        "getMemoryByKeysAnyOwner": 1,
+        "listAllMemory": 2
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Draft reopen copies internally, collapse deletes, and the organism meta.config. 2026-12-06: reopenSource reads one record's .draft, .latest and bare key by exact key; the reopen copies the value into the record's own .draft and the refusal check returns only a code. Neither shows or sends the value."
+    },
+    "src/services/place/write-role.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-11-21 (writeRole on every write path), the node's own read: the node's system record of record spaces held on the earlier writeRole behaviour, read only when a write would be refused, to decide whether the refusal stands. No content."
+    },
     "src/services/portfolio/config.ts": {
       "reads": {
         "getMemory": 1,
@@ -4248,7 +4306,7 @@
     },
     "src/services/presence.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 1,
         "listMemoryForOwners": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The presence config record. 2026-12-26: listMemoryForOwners reads the same presence.config record of many accounts at once, to decide whose agents a list shows without a time; the choice itself is shown to nobody."
@@ -4425,6 +4483,34 @@
       },
       "why": "Reviewed 2026-10-13, the node's own reads: the two run-once markers under the node's system identity that say each half of the 4.0.x keep-working scope grant (principals, published apps) has run, and the earlier steps' run records, read for the agent ids they name. No content is shown to anyone. 2026-10-18: the two markers are read by services/once-only-step.ts; the run records stay here."
     },
+    "src/services/reuse/import-steps.ts": {
+      "reads": {
+        "getStorageFileMeta": 1,
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the page that already has the id an import would use is read for its `material` mark alone, so that the import leaves another page as it is; nothing of it is answered. The metadata read gives the address a table's own label is asked by. The table's rows come from readAllRows with the caller's reader, and a table made from content with its own readers is filed without them."
+    },
+    "src/services/reuse/receipts.ts": {
+      "reads": {
+        "listAllMemoryPages": 2,
+        "listMemory": 1,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the node's record of who uses one material (a count, the stated purpose, and the name only when the user allowed it), kept under the node's system owner. It is answered to the maker of that material only, and the whole list is read when an account is erased. The second list read finds which accounts have receipts for the daily round of new versions; it takes only the owner of each record, and each account's receipts are then compared and told to that account alone. No material's own content."
+    },
+    "src/services/reuse/share.ts": {
+      "reads": {
+        "getStorageFile": 2,
+        "getStorageFileMeta": 2
+      },
+      "why": "Reviewed 2026-12-24: a file a caller adds to a collection is read through readStoredFileShownTo with the caller's classification reader. The other reads are of the collection's own files: the bytes of a work that stays go into the new version, after readRows passed the caller's reader, and the new version keeps the labels of what it was made from; the descriptor of a withdrawn package is read for the name of its first table, which says whether it was a collection, and nothing of it is answered; the metadata reads ask only whether a file or a version is stored already."
+    },
+    "src/services/reuse/watches.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: people's saved searches (the words they search with), in their service namespaces, compared with new material. A person sees their own alone, and the maker of the material never sees who searches."
+    },
     "src/services/schedule/ai-job.ts": {
       "reads": {
         "getMemory": 2
@@ -4469,9 +4555,10 @@
     },
     "src/services/screenshot-capture.ts": {
       "reads": {
+        "getStorageFileMeta": 1,
         "getStorageFile": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A screenshot-file existence check."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A screenshot-file existence check. 2026-12-26: getStorageFileMeta asks the same once more, without the bytes, right before a new picture is stored."
     },
     "src/services/secret/host-ask-setting.ts": {
       "reads": {
@@ -4530,9 +4617,9 @@
     "src/services/signals/signal-service.ts": {
       "reads": {
         "getMemory": 3,
-        "getMemoryByKeys": 1,
         "listMemory": 1,
-        "listMemoryMeta": 1
+        "listMemoryMeta": 1,
+        "getMemoryByKeys": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), 2026-12-23 and 2026-12-24, the node's own read: Signal stream config and monthly counters, of the one owner whose streams they are. getMemoryByKeys reads the monthly counters of several of that owner's streams at once."
     },
@@ -4583,12 +4670,25 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Seed fingerprint stamps. 2026-11-08: also the node skill's own manifest, read only for its version number (system@{nodeId}, unreachable by any principal)."
     },
+    "src/services/skill/version-levels.ts": {
+      "reads": {
+        "getMemory": 4,
+        "listMemoryMeta": 4
+      },
+      "why": "Written 2026-12-26 (security review portion 62), the node's own read: the levels of one skill's versions and files, read from the publisher's own copies to bring each to the manifest's level. listMemoryMeta carries no value; getMemory reads the manifest, and an untagged copy whose organism only its value names. The version list it returns names versions and levels, never a body."
+    },
+    "src/services/skill/versions-close-once.ts": {
+      "reads": {
+        "listMemoryMeta": 2
+      },
+      "why": "Written 2026-12-26 (security review portion 62), the node's own read: the once-only step that finds version copies and files wider than their skill's manifest. Rows without values; it shows nothing."
+    },
     "src/services/skills.ts": {
       "reads": {
         "getMemory": 9,
-        "listMemory": 6,
+        "listMemory": 5,
         "listMemoryKeysByPrefix": 3,
-        "listMemoryMeta": 2
+        "listMemoryMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Skill bodies and manifests pass the reader (skill-reader.ts) in listing, resolve and pinned reads; publish, delete, visibility, version lists and links are the node's own. 2026-10-26: publishSkill reads the publisher's own manifest before writing (whether the skill is new to the registry, for the Agent Skills standard's rules) and, with keepFiles, the file records of that same copy to publish them again; a workspace copy is the freshest one its writers made, which the publisher has already passed the workspace read and write rules for. Neither hands content to another caller. 2026-12-03: deleteSkill (workspace) lists addresses alone (listMemoryKeysByPrefix, no value) of the copies it deletes, and the version lists of resolve read meta rows (listMemoryMeta, no value) where they read whole snapshots before."
     },
@@ -4627,8 +4727,8 @@
     "src/services/surface-layout/service.ts": {
       "reads": {
         "getMemory": 3,
-        "listDeletedMemory": 1,
-        "listMemoryHistory": 1
+        "listMemoryHistory": 1,
+        "listDeletedMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 review), the node's own read: the node's layout records and their earlier versions. 2026-12-25: a layout write reads the node's own bin for the version number of a removed layout of the same page, so the history's numbers go on; no value is used or shown."
     },
@@ -4645,17 +4745,53 @@
       },
       "why": "Reviewed 2026-11-02, checked: a scheduled task's deliverable, read under its agent for the owner who commissioned it; it goes to that owner's own bell, and to their e-mail only after passing leave (external, e-mail), as ecosystem-automation-notify.ts does. A record that stays behind is logged by key and goes to the bell only."
     },
+    "src/services/team/handovers.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read, when a receiving team is deleted: the sender's item that names the ended handover is written back as an open matter of its own team, and nothing of it is shown to anyone. The item a caller asks for is read in matters-read.ts."
+    },
+    "src/services/team/matters-read.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24: matterById hands a matter to the caller only as `shown`, which passed the caller's reader.show. The other field, `stored`, tells an act that the record is there although it is withheld, so that the act is refused and does not write over it; it goes into no answer."
+    },
     "src/services/team/onboarding.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-11-15 (team setup T11); since 2026-12-11 read by exact key from the team record's holder instead of across holders: reads the team's AI onboarding record (organism.{id}.meta.ai-literacy), the node's own record of who confirmed the onboarding and when. It holds account names and dates, no content a person wrote, and is shown to the team's members and leads and as a count to the operator."
     },
+    "src/services/team/proposals-store.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the proposal rows of a deleted organism, found by key only to delete them."
+    },
+    "src/services/team/start-store.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: when each member was sent the start message, for the lead's count over the group and for the deletion of the rows with the organism. The rows are in service namespaces and hold no workspace content."
+    },
     "src/services/team/status.ts": {
       "reads": {
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-11-14 (team setup): the team context record reaches the caller only through reader.show (contextOf), the caller's classification reader, as showOrganismReadme does."
+    },
+    "src/services/team/tools-store.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: which app a team uses, under the platform namespace `team-tools`. An app is shown only to a caller who may open it; no workspace content is in the rows."
+    },
+    "src/services/team/unit-view.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-24: readMatters passes every row it reads through the caller's reader.show before anything is answered."
     },
     "src/services/team/weekly-report.ts": {
       "reads": {
@@ -4693,11 +4829,11 @@
     },
     "src/services/tracked-response.ts": {
       "reads": {
-        "getMemory": 3,
-        "listAllMemory": 3,
+        "getMemory": 4,
+        "listAllMemory": 2,
         "listMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The watched value passes leave (external, to the peer) before it goes into a reply; the contract records are the node's own. Reviewed 2026-10-14 (QA audit K2): the third getMemory is the watched key read from the contract owner's own namespace (readWatched); it passes the same leave before it reaches a reply."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The watched value passes leave (external, to the peer) before it goes into a reply; the contract records are the node's own. Reviewed 2026-10-14 (QA audit K2): readWatched reads the watched key from the contract owner's own namespace; it passes the same leave before it reaches a reply. 2026-12-26: evaluateContract reads the contract record again by its address, so what it decides is stored on the version it read."
     },
     "src/services/usage-watch/findings-store.ts": {
       "reads": {
@@ -4737,13 +4873,6 @@
       },
       "why": "Written 2026-10-25 (secaudit2026oct22, lead 3924), the node's own read: the record of the name an identity verification proved, under a service-owned key, read to keep its version when it is written again and read by the wallet seal to compare with the signing certificate. It is never shown to anyone and never sent to a model."
     },
-    "src/services/visibility/app-sources.ts": {
-      "reads": {
-        "getMemory": 1,
-        "listMemoryMeta": 1
-      },
-      "why": "Written 2026-12-25, the node's own read: the month count records of where each app's visitors came from, under the reserved signals. prefix, which only the visit counter writes. Counts only, no content."
-    },
     "src/services/visibility/answer-test.ts": {
       "reads": {
         "listMemory": 1,
@@ -4752,6 +4881,13 @@
         "getMemory": 1
       },
       "why": "Written 2026-12-06 (NextGen 2026-12, answer test), the node's own read: the account's own monthly answer-test records, shown to that account, and key listings that find the accounts with the test switched on and whether this month's run exists. The questions sent out are built from the company's public facts only (company-public/facts.ts, which passes the anonymous reader)."
+    },
+    "src/services/visibility/app-sources.ts": {
+      "reads": {
+        "listMemoryMeta": 1,
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-25, the node's own read: the month count records of where each app's visitors came from, under the reserved signals. prefix, which only the visit counter writes. Counts only, no content."
     },
     "src/services/visibility/behaviour-counter.ts": {
       "reads": {
@@ -4962,6 +5098,39 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-12-06: deleteRow reads the row only to know it exists before the team approval gate; nothing of it is shown or sent."
     },
+    "src/services/workspace/content.ts": {
+      "reads": {
+        "listAllMemoryMeta": 1,
+        "listAllMemory": 1,
+        "getMemoryByKeys": 1
+      },
+      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-11-04 (codebase analysis C7): with valuesOnDemand it loads the rows without values (listAllMemoryMeta), passes those rows through the reader, and reads the values (getMemoryByKeys, getMemory where a provider has no bulk read) only of rows the reader showed."
+    },
+    "src/services/workspace/engagements.ts": {
+      "reads": {
+        "listAllMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Agent engagement records. 2026-12-22 (portion 31): the list read finds a removed agent's engagements, to delete them."
+    },
+    "src/services/workspace/internal/share-held.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-24, the node's own read: a published page that a share just opened and that the workspace's stored hold names is read again, so that the hold is judged on the words that are published now. Nothing of the record is returned: the answer of the share call has the page's space and id, which the sharer named or already runs."
+    },
+    "src/services/workspace/internal/transfer-rows.ts": {
+      "reads": {
+        "listWorkspaceRows": 1
+      },
+      "why": "Reviewed 2026-10-15 (feature-list audit #68): the rows of a workspace's row spaces for its export. Every page passes the exporter's classification reader, show and then leave with the destination export (rowTarget, as readRows addresses a row), before a row enters the bundle; what leave keeps back is named in leftOut."
+    },
+    "src/services/workspace/meta.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Registry and meta-copy helpers; readme and manifest content reaches callers through workspace-content.ts with a reader."
+    },
     "src/services/workspace/operations/access-decision.ts": {
       "reads": {
         "listAllMemory": 1
@@ -4980,13 +5149,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A key existence scan (keys only)."
     },
-    "src/services/workspace/content.ts": {
+    "src/services/workspace/operations/decision-archive.ts": {
       "reads": {
-        "listAllMemoryMeta": 1,
-        "listAllMemory": 1,
-        "getMemoryByKeys": 1
+        "listMemoryKeysByPrefix": 2,
+        "listAllMemory": 1
       },
-      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-11-04 (codebase analysis C7): with valuesOnDemand it loads the rows without values (listAllMemoryMeta), passes those rows through the reader, and reads the values (getMemoryByKeys, getMemory where a provider has no bulk read) only of rows the reader showed."
+      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content."
     },
     "src/services/workspace/operations/document-purge.ts": {
       "reads": {
@@ -4995,13 +5163,6 @@
       },
       "why": "Written 2026-12-16 (bin sweep), the node's own read: the sweep lists the binned workspace document copies it is about to purge and checks whether any copy of each document is left, under anyone, before it removes the document's comment thread. Keys and existence only; no content goes to a caller."
     },
-    "src/services/workspace/engagements.ts": {
-      "reads": {
-        "listAllMemory": 3,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Agent engagement records. 2026-12-22 (portion 31): the list read finds a removed agent's engagements, to delete them."
-    },
     "src/services/workspace/operations/export.ts": {
       "reads": {
         "listAllMemoryPages": 1,
@@ -5009,6 +5170,14 @@
         "getStorageFile": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-10-16 (QA audit F06c-01): the records are read to the end with listAllMemoryPages and pass the same reader. 2026-12-13 (security audit F-5491f50984): the second getStorageFile reads the metadata of a file a document names, to ask authorizeRead whether the caller may read it; a file that passes still goes through the same reader before it is exported."
+    },
+    "src/services/workspace/operations/gate.ts": {
+      "reads": {
+        "listMemoryKeysByPrefix": 2,
+        "listAllMemory": 3,
+        "getMemoryByKeysAnyOwner": 3
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances reads keys only (no value) to decide whether a publish can happen before an approval is filed; it shows and sends nothing. reopenRefusal reads through record-helpers.ts reopenRefusalOf."
     },
     "src/services/workspace/operations/import.ts": {
       "reads": {
@@ -5024,44 +5193,15 @@
       },
       "why": "Written 2026-12-06 (lost workspaces), the node's own read for the operator: organism keys and one sample record per space, read to tell whether a space holds documents or records. Only the shape (counts and mode) reaches the operator's answer, never the sample's content."
     },
-    "src/services/place/meta-read.ts": {
-      "reads": {
-        "listAllMemory": 2
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4) in services/workspace/meta.ts and moved here unchanged on 2026-10-13, the node's own read: the registry scan and the meta-copy reader; readme and manifest content reaches callers through workspace-content.ts with a reader."
-    },
-    "src/services/workspace/meta.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Registry and meta-copy helpers; readme and manifest content reaches callers through workspace-content.ts with a reader."
-    },
     "src/services/workspace/operations/place-files.ts": {
       "reads": {
+        "listMemoryMeta": 1,
+        "listAllMemory": 2,
         "getMemory": 1,
         "listStorageFiles": 1,
-        "listAllMemory": 2,
-        "listMemoryMeta": 1,
         "getStorageFileMeta": 1
       },
       "why": "2026-12-25 (security review portion 53): filesSharedPlacesUse lists the same records for the same file references before a home move removes the person's files from the old home; it answers only whether a file of the person is used, and nothing is shown or sent. Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
-    },
-    "src/services/workspace/place-held.ts": {
-      "reads": {
-        "listMemoryMeta": 2,
-        "listAllMemory": 1,
-        "listAllMemoryByKeyShape": 1,
-        "getMemory": 3,
-        "listMemoryHistory": 1
-      },
-      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's rows in organisms' key spaces and their earlier versions, moved to the organism and, at an erasure, rewritten with the pseudonym. Since 2026-12-11 also at a lowered role (placeKeepsDemotedMeta): the account's own organism-level meta rows, listed by key only to move the ones that count. Since 2026-12-25 (security review portion 59) an erasure also reads the workspace registries that name the person, to replace who archived a workspace. Nothing is shown or sent."
-    },
-    "src/services/workspace/provision.ts": {
-      "reads": {
-        "getMemory": 1,
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of meta records and the registry. 2026-12-06: the listing finds every copy of one organism's workspace registry to take a removed workspace out of each; registry entries, no content."
     },
     "src/services/workspace/operations/public-collectors.ts": {
       "reads": {
@@ -5070,11 +5210,11 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors. 2026-12-23: the second read (listAllMemory) loads the same rows by their exact keys when the caller names them, and they pass the same reader."
     },
-    "src/services/workspace/records-delete-op.ts": {
+    "src/services/workspace/operations/publish-store.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 1
+        "getMemoryByKeysAnyOwner": 2
       },
-      "why": "The batch delete's key-only scan and its value-scan fallback, moved unchanged from services/workspace/tool-ops.ts on 2026-10-16 (max-file-lines): they find the addresses a delete removes, and no value reaches the caller."
+      "why": "Written 2026-12-26 (security review portion 67), the node's own read: which published copies and drafts of the named records stand right before a publish is stored. Only their addresses, versions and archive marks decide; what is published was read by operations/gate.ts for a caller that passed the workspace rules."
     },
     "src/services/workspace/operations/records-publish-op.ts": {
       "reads": {
@@ -5094,23 +5234,47 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvdipuyqraas, L3 gap closed in L5), the node's own read: the keys of the published pages of a space a share is about to show wider, no value, so that each page is held to its own label's audience cap before the share is stored. Nothing is returned to the caller but the refusal naming the page."
     },
-    "src/services/workspace/internal/share-held.ts": {
+    "src/services/workspace/operations/template-policy-drop.ts": {
       "reads": {
+        "listAllMemory": 1,
         "getMemory": 1
       },
-      "why": "Written 2026-12-24, the node's own read: a published page that a share just opened and that the workspace's stored hold names is read again, so that the hold is judged on the words that are published now. Nothing of the record is returned: the answer of the share call has the page's space and id, which the sharer named or already runs."
+      "why": "Written 2026-12-24, the node's own read: the manifests of organisms and workspaces, read once to take off the AI rules the project template wrote. Nothing of them is shown to anyone."
+    },
+    "src/services/workspace/operations/write-role-hold.ts": {
+      "reads": {
+        "listAllMemoryPages": 1
+      },
+      "why": "Written 2026-11-21 (writeRole on every write path), the node's own read: the boot step lists a record space's records only for each record's writer identity, to find members the space's writeRole would now refuse; the space then goes on the operator's Security page. No value is shown to anyone or sent to a model."
+    },
+    "src/services/workspace/place-held.ts": {
+      "reads": {
+        "listMemoryMeta": 2,
+        "listAllMemory": 1,
+        "getMemory": 3,
+        "listMemoryHistory": 1,
+        "listAllMemoryByKeyShape": 1
+      },
+      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's rows in organisms' key spaces and their earlier versions, moved to the organism and, at an erasure, rewritten with the pseudonym. Since 2026-12-11 also at a lowered role (placeKeepsDemotedMeta): the account's own organism-level meta rows, listed by key only to move the ones that count. Since 2026-12-25 (security review portion 59) an erasure also reads the workspace registries that name the person, to replace who archived a workspace. Nothing is shown or sent."
+    },
+    "src/services/workspace/provision.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of meta records and the registry. 2026-12-06: the listing finds every copy of one organism's workspace registry to take a removed workspace out of each; registry entries, no content."
+    },
+    "src/services/workspace/records-delete-op.ts": {
+      "reads": {
+        "listMemoryKeysByPrefix": 1
+      },
+      "why": "The batch delete's key-only scan and its value-scan fallback, moved unchanged from services/workspace/tool-ops.ts on 2026-10-16 (max-file-lines): they find the addresses a delete removes, and no value reaches the caller."
     },
     "src/services/workspace/tool-ops.ts": {
       "reads": {
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. The batch delete's scans, here from 2026-10-06, moved to services/workspace/records-delete-op.ts on 2026-10-16."
-    },
-    "src/services/workspace/internal/transfer-rows.ts": {
-      "reads": {
-        "listWorkspaceRows": 1
-      },
-      "why": "Reviewed 2026-10-15 (feature-list audit #68): the rows of a workspace's row spaces for its export. Every page passes the exporter's classification reader, show and then leave with the destination export (rowTarget, as readRows addresses a row), before a row enters the bundle; what leave keeps back is named in leftOut."
     },
     "src/services/workspace/versions.ts": {
       "reads": {
@@ -5125,71 +5289,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest object types for a write. 2026-10-18: resolveSpaceNamespace reads the same manifest copies to turn a space's name into its namespace; nothing from it reaches a reader."
     },
-    "src/services/workspace/operations/write-role-hold.ts": {
-      "reads": {
-        "listAllMemoryPages": 1
-      },
-      "why": "Written 2026-11-21 (writeRole on every write path), the node's own read: the boot step lists a record space's records only for each record's writer identity, to find members the space's writeRole would now refuse; the space then goes on the operator's Security page. No value is shown to anyone or sent to a model."
-    },
     "src/services/workspace/write.ts": {
       "reads": {
-        "getMemoryByKeysAnyOwner": 1,
         "listAllMemory": 2,
+        "getMemoryByKeysAnyOwner": 1,
         "listMemoryKeysByPrefix": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the second reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing. 2026-12-06: workspaceInstanceHasRows reads keys only (no value) to know a delete has something to remove before the team approval gate. 2026-12-13 (F-73eae25fb9): deleteWorkspaceInstance reads the instance's keys only (no value), every one of them, where a 5000-row value read missed rows. 2026-12-26: the first write of a key reads whether another member's copy stands and at which version, inside the write; the value goes nowhere."
-    },
-    "src/services/home-link/link-store.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: the record of the AIMEAT this node joined as a home computer (its address, node id, public key and state) and the record of the account connected there (its name, rights and state), kept under the node's system owner. No person's content."
-    },
-    "src/services/folder-share/home.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: what the person decided about a shared folder of this computer (its name, licence, audience and the files kept on the joined AIMEAT), kept under the node's system owner. The files themselves are read from the disk, not from storage."
-    },
-    "src/services/folder-share/lists.ts": {
-      "reads": {
-        "listAllMemoryPages": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: the node's records of the folders that joined home computers share (name, licence, audience and a hash of the file list), in the owners' service namespaces. A caller sees a folder only after its audience admits them (transfer.ts folderFor)."
-    },
-    "src/services/folder-share/transfer.ts": {
-      "reads": {
-        "getStorageFile": 1
-      },
-      "why": "Reviewed 2026-12-24: the copy the person keeps here of a file they share, sent only to a reader the folder's audience admits on this request. It is the same file the reader gets from the person's own computer when no copy is here, and that one is in no store and has no label, so a label on the copy would close nothing."
-    },
-    "src/services/reuse/watches.ts": {
-      "reads": {
-        "listAllMemoryPages": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: people's saved searches (the words they search with), in their service namespaces, compared with new material. A person sees their own alone, and the maker of the material never sees who searches."
-    },
-    "src/services/reuse/import-steps.ts": {
-      "reads": {
-        "getStorageFileMeta": 1,
-        "getMemoryByKeysAnyOwner": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: the page that already has the id an import would use is read for its `material` mark alone, so that the import leaves another page as it is; nothing of it is answered. The metadata read gives the address a table's own label is asked by. The table's rows come from readAllRows with the caller's reader, and a table made from content with its own readers is filed without them."
-    },
-    "src/services/reuse/receipts.ts": {
-      "reads": {
-        "listMemory": 1,
-        "getMemory": 1,
-        "listAllMemoryPages": 2
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: the node's record of who uses one material (a count, the stated purpose, and the name only when the user allowed it), kept under the node's system owner. It is answered to the maker of that material only, and the whole list is read when an account is erased. The second list read finds which accounts have receipts for the daily round of new versions; it takes only the owner of each record, and each account's receipts are then compared and told to that account alone. No material's own content."
-    },
-    "src/services/reuse/share.ts": {
-      "reads": {
-        "getStorageFile": 2,
-        "getStorageFileMeta": 2
-      },
-      "why": "Reviewed 2026-12-24: a file a caller adds to a collection is read through readStoredFileShownTo with the caller's classification reader. The other reads are of the collection's own files: the bytes of a work that stays go into the new version, after readRows passed the caller's reader, and the new version keeps the labels of what it was made from; the descriptor of a withdrawn package is read for the name of its first table, which says whether it was a collection, and nothing of it is answered; the metadata reads ask only whether a file or a version is stored already."
     },
     "src/services/write-guards.ts": {
       "reads": {
@@ -5197,86 +5303,6 @@
         "listMemoryKeysByPrefix": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest namespace policy and the latest version for write guards. 2026-12-13 (security review portion 6): the history-number guard reads the record's version keys and its newest copy to decide the highest .version.N a direct write may take; no content is returned."
-    },
-    "src/services/workspace/operations/template-policy-drop.ts": {
-      "reads": {
-        "listAllMemory": 1,
-        "getMemory": 1
-      },
-      "why": "Written 2026-12-24, the node's own read: the manifests of organisms and workspaces, read once to take off the AI rules the project template wrote. Nothing of them is shown to anyone."
-    },
-    "src/services/ai-permission/record.ts": {
-      "reads": {
-        "getMemory": 1,
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: the permission records under the platform namespace `ai-permission`, which say who may read an organism's material with an AI. The classification reader itself asks them; no organism's material is in them."
-    },
-    "src/services/team/handovers.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read, when a receiving team is deleted: the sender's item that names the ended handover is written back as an open matter of its own team, and nothing of it is shown to anyone. The item a caller asks for is read in matters-read.ts."
-    },
-    "src/services/team/matters-read.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-24: matterById hands a matter to the caller only as `shown`, which passed the caller's reader.show. The other field, `stored`, tells an act that the record is there although it is withheld, so that the act is refused and does not write over it; it goes into no answer."
-    },
-    "src/services/team/proposals-store.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: the proposal rows of a deleted organism, found by key only to delete them."
-    },
-    "src/services/team/start-store.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: when each member was sent the start message, for the lead's count over the group and for the deletion of the rows with the organism. The rows are in service namespaces and hold no workspace content."
-    },
-    "src/services/team/tools-store.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-24, the node's own read: which app a team uses, under the platform namespace `team-tools`. An app is shown only to a caller who may open it; no workspace content is in the rows."
-    },
-    "src/services/team/unit-view.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-24: readMatters passes every row it reads through the caller's reader.show before anything is answered."
-    },
-    "src/services/cortex/parts.ts": {
-      "reads": {
-        "getMemory": 4
-      },
-      "why": "Reviewed 2026-12-26, the node's own read: Read-to-update of the seed, prompt and ontology records a cortex made, when it is activated or its visibility changes. A record is written back or moved to the account's own identity as it was read; nothing is shown to anyone."
-    },
-    "src/services/cultivar/erasure.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-26 (security review portion 71, F-4d7b20a80d), the node's own read: Cultivar's own records under the node's system identity, read by the account erasure to delete or retire the erased person's parts and to build their export section; nothing goes to a caller other than the person whose parts they are."
-    },
-    "src/services/cultivar/run-lease.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-26 (security review portion 71, F-34313d6537), the node's own read: the lease record of one account's running promise run, under the node's system identity; it holds the account name and a time, no content."
-    },
-    "src/services/cultivar/service.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-26 (security review portion 71), the node's own read: a part's card read on its version for a conditional removal (removePart); who may remove is decided before it, by the holders check."
-    },
-    "src/services/goals/goals-agents.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-26 (security review portion 71, F-5d9615c533), the node's own read: the owner's daily AI usage total (ai-usage.<owner>.<day>), read to count a goal work's cost across days; a number, no content."
     }
   }
 }
