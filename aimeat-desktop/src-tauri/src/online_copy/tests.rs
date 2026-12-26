@@ -217,7 +217,68 @@ fn a_no_a_cancel_a_silence_and_an_old_server_each_say_so() {
     assert_eq!(why(block_on(approve::ask("http://127.0.0.1:1", "fi", flag(), Duration::from_secs(5), |_| Ok(())))), "SERVER_UNREACHABLE");
 }
 
+/// A connection that sends one byte of a request at a time until the other end closes it.
+fn slow_visitor(port: u16) {
+    std::thread::spawn(move || {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        for _ in 0..150 {
+            if s.write_all(b"x").is_err() { break; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
+}
+
+#[test]
+fn a_slow_connection_does_not_hold_the_approval() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    slow_visitor(port);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(format!("GET /?code=one-time&owner=alice&id=bc_1&state=S HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes()).unwrap();
+        let _ = s.read(&mut [0; 100]);
+    });
+    let started = std::time::Instant::now();
+    let answer = approve::wait_for_answer(&listener, "S", flag(), Duration::from_secs(20)).unwrap().1;
+    assert_eq!(answer, approve::Answer::Code { code: "one-time".into(), owner: "alice".into(), id: "bc_1".into() });
+    assert!(started.elapsed() < Duration::from_secs(9), "the person's own answer waited {:?}", started.elapsed());
+}
+
+#[test]
+fn a_cancel_ends_the_wait_while_a_slow_connection_is_open() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    slow_visitor(listener.local_addr().unwrap().port());
+    let cancel = flag();
+    std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(500)); cancel.store(true, Ordering::SeqCst); });
+    let started = std::time::Instant::now();
+    assert_eq!(approve::wait_for_answer(&listener, "S", cancel, Duration::from_secs(20)).err().unwrap(), "CANCELLED");
+    assert!(started.elapsed() < Duration::from_secs(3), "the cancel waited {:?}", started.elapsed());
+}
+
 // ── The copy ────────────────────────────────────────────────────────
+
+#[test]
+fn a_size_from_the_server_cannot_wrap_round_the_disk_check() {
+    let f = Folder::new("room");
+    super::fetch::room_for(&f.0, 0).unwrap();
+    for need in [u64::MAX, u64::MAX - 1024] {
+        assert!(super::fetch::room_for(&f.0, need).unwrap_err().starts_with("DISK_FULL: "), "{need}");
+    }
+    // Two sizes that add up to less than one of them.
+    let server = Server::start(|a| if a.path.ends_with("/plan") {
+        ok(json!({ "parts": [{ "id": "memories", "bytes": u64::MAX }, { "id": "memories", "bytes": 10 }] }))
+    } else if a.path == EXPORT && a.method == "GET" { refused(404, "NO_EXPORT") } else { panic!("nothing else is asked: {}", a.path) });
+    assert!(copy(&f.0, &server, None, flag()).unwrap_err().starts_with("DISK_FULL: "));
+    let server = Server::start(|a| {
+        let file = |n: u64, bytes: u64| json!({ "file": format!("aimeat-export-0{n}.zip"), "bytes": bytes, "sha256": "0".repeat(64), "url": "https://x/v1/exports/download/t" });
+        if a.path == EXPORT && a.method == "GET" { ok(json!({ "export": { "id": "exp-9", "state": "ready", "mine": true, "files": [file(1, u64::MAX), file(2, 10)] } })) }
+        else { panic!("nothing is downloaded: {}", a.path) }
+    });
+    for password in [None, Some("a long enough one")] {
+        assert!(copy(&f.0, &server, password, flag()).unwrap_err().starts_with("DISK_FULL: "));
+    }
+}
 
 const EXPORT: &str = "/v1/backup-computers/alice/bc_0123456789abcdef/export";
 
@@ -432,6 +493,97 @@ fn an_import_adds_what_is_missing_and_says_what_it_left() {
     assert!(notes.iter().any(|n| n["agent"].is_null() && n["entries"][0]["key"] == "imported.helper.plan" && n["entries"][0]["visibility"] == "private"));
     assert!(notes.iter().any(|n| n["agent"] == "local#alice@here" && n["entries"][0]["key"] == "plan"));
     assert!(asked.last().unwrap().is("DELETE", "/v1/access/tokens/t1"), "the import's own token is revoked last");
+}
+
+/// Make a ZIP file say that an entry unpacks to `size` bytes, in both places that say it.
+fn claim_size(path: &Path, entry: &str, size: u32) {
+    let mut bytes = fs::read(path).unwrap();
+    let mut changed = 0;
+    // The size and the name are at these places in a local header and in the central directory.
+    for (mark, size_at, name_at) in [(b"PK\x03\x04", 22, 30), (b"PK\x01\x02", 24, 46)] {
+        let found: Vec<usize> = bytes.windows(4).enumerate().filter(|(_, w)| w == mark).map(|(at, _)| at).collect();
+        for at in found {
+            if bytes[at + name_at..].starts_with(entry.as_bytes()) {
+                bytes[at + size_at..at + size_at + 4].copy_from_slice(&size.to_le_bytes());
+                changed += 1;
+            }
+        }
+    }
+    assert_eq!(changed, 2, "{entry}");
+    fs::write(path, bytes).unwrap();
+}
+
+struct Imported { report: Result<import::ImportReport, String>, asked: Vec<Asked> }
+
+/// Import one ZIP file into a server that takes files of at most `max_file` bytes.
+fn import_one(name: &str, entries: &[(&str, String)], lie: Option<(&str, u32)>, max_file: Option<u64>) -> Imported {
+    let f = Folder::new(name);
+    zip_with(&f.0.join("one.zip"), entries);
+    if let Some((entry, size)) = lie { claim_size(&f.0.join("one.zip"), entry, size); }
+    let record = CopyRecord { id: "exp-1".into(), created_at: String::new(), base_url: String::new(), owner: "alice".into(), parts: vec!["app_code".into()], bytes: 0, encrypted: false,
+        files: vec![CopyFile { file: "one.zip".into(), bytes: 0, sha256: String::new(), encrypted: false }], imported_at: None };
+    let server = Server::start(move |a| match (a.method.as_str(), a.path.as_str()) {
+        ("POST", "/v1/access/tokens") => ok(json!({ "id": "t1", "token": "p" })),
+        ("POST", "/v1/storage") => ok(json!({ "upload_url": "http://localhost:9/v1/upload/u", "max_size_bytes": max_file })),
+        ("POST", "/v1/memory/import") => ok(json!({ "created": a.json()["entries"].as_array().unwrap().len(), "skipped": 0, "left_out": 0, "failed": [] })),
+        _ => ok(json!({})),
+    });
+    let report = import::run(&Import { folder: &f.0, record: &record, password: None, base_url: server.base.clone(), session: "page".into(), cancel: flag(), progress: &quiet, pause: Duration::from_millis(5) });
+    let asked = server.asked.lock().unwrap().clone();
+    Imported { report, asked }
+}
+
+fn account_with_files(keys: &[&str]) -> String {
+    json!({ "storage_files": keys.iter().map(|k| json!({ "key": k, "mime_type": "text/plain" })).collect::<Vec<_>>(),
+        "published_apps": [{ "filename": "notes.html", "name": "Notes", "latest_version": 1 }] }).to_string()
+}
+
+#[test]
+fn an_entry_that_unpacks_past_the_size_it_says_is_not_imported() {
+    let whole = "x".repeat(300_000);
+    for (entry, what) in [("files/you/a.txt", "PUT"), ("apps/you/notes.html/v1/notes.html", "POST")] {
+        let entries = [("account.json", account_with_files(&["a.txt"])), (entry, whole.clone())];
+        let done = import_one("lies", &entries, Some((entry, 1000)), None);
+        assert_eq!(done.report.unwrap_err(), "COPY_UNREADABLE", "{entry}");
+        let sent = done.asked.iter().filter(|a| a.method == what && (a.path.starts_with("/v1/upload/") || a.path.starts_with("/v1/apps/"))).count();
+        assert_eq!(sent, 0, "{entry}");
+        assert!(done.asked.last().unwrap().is("DELETE", "/v1/access/tokens/t1"));
+        // The same entry with its true size is imported.
+        let done = import_one("true", &entries, None, None);
+        assert!(done.asked.iter().any(|a| a.method == what && (a.path.starts_with("/v1/upload/") || a.path.starts_with("/v1/apps/"))), "{entry}");
+        assert_eq!(done.report.unwrap().files.added, u64::from(what == "PUT"));
+    }
+    let long = format!("{{\"messages\":[\"{whole}\"]}}");
+    let done = import_one("account", &[("account.json", long)], Some(("account.json", 1000)), None);
+    assert_eq!(done.report.unwrap_err(), "COPY_UNREADABLE");
+}
+
+#[test]
+fn a_file_larger_than_this_aimeat_takes_is_named_and_the_rest_is_imported() {
+    let entries = [("account.json", account_with_files(&["big.txt", "small.txt"])), ("files/you/big.txt", "b".repeat(5001)), ("files/you/small.txt", "s".repeat(5000))];
+    let done = import_one("large", &entries, None, Some(5000));
+    let report = done.report.unwrap();
+    assert_eq!((report.files.added, report.files.failed), (1, 1));
+    assert!(report.problems.iter().any(|p| p.name == "big.txt" && p.reason == "TOO_LARGE"), "{:?}", report.problems);
+    let sent: Vec<usize> = done.asked.iter().filter(|a| a.method == "PUT").map(|a| a.body.len()).collect();
+    assert_eq!(sent, [5000]);
+}
+
+#[test]
+fn a_note_without_end_is_passed_over_and_the_others_are_imported() {
+    let line = |k: &str, v: &str| json!({ "key": k, "value": v }).to_string() + "\n";
+    let notes = line("first", "a") + &line("endless", &"x".repeat(import::MAX_NOTE_LINE)) + &line("last", "ä".repeat(100_000).as_str());
+    let done = import_one("notes", &[("account.json", "{}".into()), ("memories/you-0001.ndjson", notes)], None, None);
+    let report = done.report.unwrap();
+    assert_eq!((report.notes.added, report.notes.failed), (2, 1));
+    assert!(report.problems.iter().any(|p| p.what == "note" && p.reason == "TOO_LARGE"), "{:?}", report.problems);
+    let keys: Vec<Value> = done.asked.iter().filter(|a| a.is("POST", "/v1/memory/import")).flat_map(|a| a.json()["entries"].as_array().unwrap().clone()).map(|e| e["key"].clone()).collect();
+    assert_eq!(keys, [json!("first"), json!("last")]);
+}
+
+#[test]
+fn an_import_reaches_this_computer_when_the_system_uses_a_proxy() {
+    assert!(crate::local_http::test_support::passes_behind_a_proxy("online_copy::tests::an_import_that_stops_still_revokes_its_token"));
 }
 
 #[test]

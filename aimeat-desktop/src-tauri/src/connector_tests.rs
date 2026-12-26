@@ -231,6 +231,43 @@ fn reachability_checks_only_public_discovery_and_requires_aimeat_identity() {
     server.join().unwrap();
 }
 
+/// A program that answers every request as an AIMEAT does, under the name localhost.
+fn answers_as_aimeat() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || for stream in listener.incoming() {
+        let Ok(mut stream) = stream else { continue };
+        let mut bytes = [0; 4096];
+        let size = stream.read(&mut bytes).unwrap_or(0);
+        let body = if bytes[..size].starts_with(b"GET /.well-known/oauth") { json!({"resource": format!("http://localhost:{port}/v1/mcp")}) }
+            else { json!({"data":{"protocol":"aimeat","node_id":"test-node","endpoints":{"mcp":"/v1/mcp"}}}) }.to_string();
+        let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).as_bytes());
+    });
+    port
+}
+
+#[test]
+fn another_program_on_this_apps_port_is_not_given_to_a_tool() {
+    let port = answers_as_aimeat();
+    let check = |raw: &str, own: &[u16]| tauri::async_runtime::block_on(check_address_with(raw, own));
+    let names = [format!("http://localhost:{port}"), format!("127.0.0.1:{port}/v1/mcp"), format!("http://localhost:{port}/other")];
+    for raw in &names {
+        // This app's AIMEAT is not running, so whatever answers at its port is another program.
+        let error = check(raw, &[41050, port]).unwrap_err();
+        assert!(error.starts_with("ADDRESS_UNREACHABLE: ") && error.contains("not running"), "{raw}: {error}");
+    }
+    // An AIMEAT of the person's own at another port is checked as before.
+    assert_eq!(check(&names[0], &[41050, 41051]).unwrap().base_url, names[0]);
+    // And this app's own, while it runs.
+    crate::node_manager::test_support::stand_in_for_own_node(port);
+    assert_eq!(check(&names[1], &[41050, port]).unwrap().base_url, names[0]);
+}
+
+#[test]
+fn an_aimeat_on_this_computer_is_checked_without_the_systems_proxy() {
+    assert!(crate::local_http::test_support::passes_behind_a_proxy("connectors::tests::the_check_reads_the_name_the_server_gives_itself"));
+}
+
 #[test]
 fn reachability_refuses_redirects_and_oversized_responses() {
     for (status, body, extra) in [("302 Found", "".into(), "Location: http://127.0.0.1:1/private\r\n"), ("200 OK", "x".repeat(65537), "")] {

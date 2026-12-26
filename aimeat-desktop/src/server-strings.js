@@ -7,6 +7,7 @@
  *   2026-12-24: joining an AIMEAT on the internet as a home computer.
  *   2026-12-24: the button that opens the search for data and content.
  *   2026-12-25: what an AI on this computer costs, the choice to use none, and the local AI switch.
+ *   2026-12-26: what a restored backup did not change on this computer.
  */
 const STRINGS = {
   en: {
@@ -60,6 +61,8 @@ const STRINGS = {
     confirmRestore: 'Replace my data with this backup',
     cancelRestore: 'Cancel',
     restored: 'Backup restored. Start your AIMEAT to use it.\nYour previous data is kept at: {path}',
+    settingsLeftOut: 'These settings belong to a computer, not to your account, so this computer kept its own: {names}',
+    foldersLeftOut: 'These folders from the backup are not shared from this computer until you choose them here: {names}',
     stStarting: 'starting', stReady: '✓ ready', stStopping: 'stopping', stFailed: 'needs attention',
     starting: 'Starting your AIMEAT. Its address opens when it is ready.',
     stopping: 'Finishing work and saving data before stopping.',
@@ -211,6 +214,8 @@ const STRINGS = {
     confirmRestore: 'Korvaa tietoni tällä varmuuskopiolla',
     cancelRestore: 'Peruuta',
     restored: 'Varmuuskopio palautettu. Käynnistä AIMEAT, niin voit käyttää sitä.\nAiemmat tietosi säilytettiin täällä: {path}',
+    settingsLeftOut: 'Nämä asetukset kuuluvat tietokoneelle eivätkä tilillesi, joten tämä kone piti omansa: {names}',
+    foldersLeftOut: 'Näitä varmuuskopion kansioita ei jaeta tältä koneelta, ennen kuin valitset ne täällä: {names}',
     stStarting: 'käynnistyy', stReady: '✓ valmis', stStopping: 'pysähtyy', stFailed: 'vaatii tarkistuksen',
     starting: 'AIMEAT käynnistyy. Osoitteen voi avata, kun se on valmis.',
     stopping: 'AIMEAT viimeistelee työt ja tallentaa tiedot ennen pysähtymistä.',
@@ -362,6 +367,8 @@ const STRINGS = {
     confirmRestore: 'Reemplazar mis datos por esta copia de seguridad',
     cancelRestore: 'Cancelar',
     restored: 'Copia de seguridad restaurada. Inicia tu AIMEAT para usarla.\nTus datos anteriores están en: {path}',
+    settingsLeftOut: 'Estos ajustes son de una computadora y no de tu cuenta, así que esta computadora conservó los suyos: {names}',
+    foldersLeftOut: 'Estas carpetas de la copia de seguridad no se comparten desde esta computadora hasta que las elijas aquí: {names}',
     stStarting: 'iniciando', stReady: '✓ listo', stStopping: 'deteniéndose', stFailed: 'necesita revisión',
     starting: 'Tu AIMEAT se está iniciando. Podrás abrir su dirección cuando esté listo.',
     stopping: 'Terminando el trabajo y guardando los datos antes de detenerse.',

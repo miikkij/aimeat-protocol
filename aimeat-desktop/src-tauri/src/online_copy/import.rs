@@ -14,7 +14,7 @@
 // access token of its own and ends by revoking it.
 
 use super::fetch::Progress;
-use super::{api, code_of, http_client, CopyRecord};
+use super::{api, code_of, local_client, total_of, CopyRecord};
 use crate::backup_archive::{self, ArchiveReader, SecretString};
 use reqwest::{Method, Url};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,9 @@ const BATCH: usize = 200;
 const BATCH_BYTES: usize = 2 * 1024 * 1024;
 /// The server takes an app file of at most 30 MB from a backup.
 const MAX_APP: u64 = 30 * 1024 * 1024;
+/// The longest line of a notes file that is read. The server reads at most 5 MB of JSON in one
+/// request, so it takes no note of this length, however its characters are written.
+pub(super) const MAX_NOTE_LINE: usize = 64 * 1024 * 1024;
 const MAX_PROBLEMS: usize = 200;
 /// Waits for a busy server before giving up: ten minutes together.
 const MAX_WAITS: u32 = 120;
@@ -141,7 +144,7 @@ impl Session<'_> {
     }
 
     fn step(&mut self, part: &str, bytes: u64) {
-        self.done += bytes;
+        self.done = self.done.saturating_add(bytes);
         (self.work.progress)(Progress { step: "import".into(), done: self.done.min(self.total), total: self.total, part: Some(part.into()) });
     }
 }
@@ -182,13 +185,13 @@ pub fn run(work: &Import) -> Result<ImportReport, String> {
         volumes.push(backup_archive::open_zip(&work.folder.join(&file.file), if file.encrypted { work.password } else { None })?);
     }
     let account = read_account(&mut volumes)?;
-    let client = http_client()?;
+    let client = local_client()?;
     let made = tauri::async_runtime::block_on(api(&client, Method::POST, &format!("{}/v1/access/tokens", work.base_url),
         Some(&work.session), Some(&json!({ "label": TOKEN_LABEL, "grant_owner": true, "expires_in": TOKEN_SECONDS }))))?;
     let value = |name: &str| made.pointer(&format!("/data/{name}")).and_then(|v| v.as_str()).map(str::to_string).ok_or("SERVER_ANSWER");
     let (token, token_id) = (value("token")?, value("id")?);
 
-    let total = volumes.iter_mut().map(bytes_to_import).sum();
+    let total = total_of(volumes.iter_mut().map(bytes_to_import));
     let mut session = Session { work, client, token, done: 0, total };
     let outcome = bring_in(&mut session, &mut volumes, &account);
     // The import's own token revokes itself: the page's sign-in may have ended meanwhile.
@@ -200,8 +203,8 @@ pub fn run(work: &Import) -> Result<ImportReport, String> {
 }
 
 fn bytes_to_import(zip: &mut Zip) -> u64 {
-    (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().map(|e| (e.name().unwrap_or_default().into_owned(), e.size())))
-        .filter(|(name, _)| name.starts_with("files/") || name.starts_with("memories/")).map(|(_, size)| size).sum()
+    total_of((0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().map(|e| (e.name().unwrap_or_default().into_owned(), e.size())))
+        .filter(|(name, _)| name.starts_with("files/") || name.starts_with("memories/")).map(|(_, size)| size))
 }
 
 fn read_account(volumes: &mut [Zip]) -> Result<Account, String> {
@@ -264,10 +267,17 @@ fn import_files(session: &mut Session, volumes: &mut [Zip], account: &Account, r
                 continue;
             };
             if present.contains(key.as_str()) { report.files.kept += 1; session.step("files", size); continue; }
-            let mut bytes = Vec::with_capacity(size.min(64 * 1024 * 1024) as usize);
-            entry.read_to_end(&mut bytes).map_err(|_| "COPY_UNREADABLE")?;
-            match put_file(session, key, about, &bytes) {
+            // The server says how large a file it takes before the file is unpacked into memory. The
+            // ZIP reader itself refuses an entry that unpacks past the size it declares.
+            let sent = upload_place(session, key, about).and_then(|place| {
+                if place.limit.is_some_and(|limit| size > limit) { return Err("TOO_LARGE".into()); }
+                let mut bytes = Vec::with_capacity(size.min(64 * 1024 * 1024) as usize);
+                entry.read_to_end(&mut bytes).map_err(|_| "COPY_UNREADABLE")?;
+                session.send_bytes(Method::PUT, &place.path, &place.mime, &bytes).map(|_| ())
+            });
+            match sent {
                 Ok(()) => report.files.added += 1,
+                Err(e) if e == "COPY_UNREADABLE" => return Err(e),
                 Err(e) if ends_it(&e) => return Err(e),
                 Err(e) => { report.files.failed += 1; report.problem("file", key, &e); }
             }
@@ -277,14 +287,17 @@ fn import_files(session: &mut Session, volumes: &mut [Zip], account: &Account, r
     Ok(())
 }
 
-/// Through an upload address, which takes the bytes of every type as they are.
-fn put_file(session: &Session, key: &str, about: &FileFacts, bytes: &[u8]) -> Result<(), String> {
+/// Where the server takes one file, and the most bytes it takes there when it says so.
+struct Place { path: String, mime: String, limit: Option<u64> }
+
+/// An upload address, which takes the bytes of every type as they are.
+fn upload_place(session: &Session, key: &str, about: &FileFacts) -> Result<Place, String> {
     let mime = about.mime_type.as_deref().filter(|m| !m.is_empty() && m.is_ascii()).unwrap_or("application/octet-stream");
     let asked = session.call(Method::POST, "/v1/storage", Some(&json!({
         "mode": "presigned", "key": key, "mime_type": mime, "visibility": level(about.visibility.as_deref()),
     })))?;
     let address = asked.pointer("/data/upload_url").and_then(|u| u.as_str()).and_then(|u| Url::parse(u).ok()).ok_or("SERVER_ANSWER")?;
-    session.send_bytes(Method::PUT, address.path(), mime, bytes).map(|_| ())
+    Ok(Place { path: address.path().into(), mime: mime.into(), limit: asked.pointer("/data/max_size_bytes").and_then(|n| n.as_u64()) })
 }
 
 // ── Apps ────────────────────────────────────────────────────────────
@@ -373,18 +386,34 @@ fn holder_of(entry: &str) -> Option<Option<String>> {
     name.strip_prefix("agents/").map(|a| Some(a.to_string()))
 }
 
+/// The next line, or its first part and `false` when it is longer than `limit`: then the rest of it
+/// is read past and not held in memory.
+fn next_line(reader: &mut impl BufRead, limit: usize) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut line = Vec::new();
+    reader.by_ref().take(limit as u64 + 1).read_until(b'\n', &mut line)?;
+    if line.len() <= limit || line.ends_with(b"\n") { return Ok((line, true)); }
+    reader.skip_until(b'\n')?;
+    Ok((line, false))
+}
+
 fn import_notes(session: &mut Session, volumes: &mut [Zip], here: &HashMap<String, String>, report: &mut ImportReport) -> Result<(), String> {
     for zip in volumes {
         for i in 0..zip.len() {
             let entry = zip.by_index(i).map_err(|_| "COPY_UNREADABLE")?;
-            let Some(holder) = holder_of(&entry.name().map_err(|_| "COPY_UNREADABLE")?) else { continue };
+            let file = entry.name().map_err(|_| "COPY_UNREADABLE")?.into_owned();
+            let Some(holder) = holder_of(&file) else { continue };
             let agent = holder.as_ref().and_then(|h| here.get(h)).cloned();
             let prefix = match (&holder, &agent) { (Some(h), None) => format!("imported.{h}."), _ => String::new() };
             let mut reader = BufReader::with_capacity(256 * 1024, entry);
-            let (mut line, mut batch, mut size) = (String::new(), Vec::new(), 0);
+            let (mut batch, mut size) = (Vec::new(), 0);
             loop {
-                line.clear();
-                let read = reader.read_line(&mut line).map_err(|_| "COPY_UNREADABLE")?;
+                let (line, whole) = next_line(&mut reader, MAX_NOTE_LINE).map_err(|_| "COPY_UNREADABLE")?;
+                if !whole {
+                    report.notes.failed += 1;
+                    report.problem("note", &file, "TOO_LARGE");
+                    continue;
+                }
+                let read = line.len();
                 if (read == 0 || batch.len() >= BATCH || size + read > BATCH_BYTES) && !batch.is_empty() {
                     send_notes(session, std::mem::take(&mut batch), agent.as_deref(), report)?;
                     session.step("notes", size as u64);
@@ -392,8 +421,8 @@ fn import_notes(session: &mut Session, volumes: &mut [Zip], here: &HashMap<Strin
                 }
                 if read == 0 { break; }
                 size += read;
-                if line.trim().is_empty() { continue; }
-                let mut record: Value = serde_json::from_str(&line).map_err(|_| "COPY_UNREADABLE")?;
+                if line.trim_ascii().is_empty() { continue; }
+                let mut record: Value = serde_json::from_slice(&line).map_err(|_| "COPY_UNREADABLE")?;
                 let key = record.get("key").and_then(|k| k.as_str()).unwrap_or("").to_string();
                 if key.starts_with("organism.") { report.shared_notes_left += 1; continue; }
                 let mut take = |name: &str| record.get_mut(name).map(Value::take).unwrap_or(Value::Null);

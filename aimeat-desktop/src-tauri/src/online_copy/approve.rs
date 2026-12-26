@@ -11,12 +11,14 @@
 use super::{api, http_client, sha256_base64url, Connection};
 use reqwest::{Method, Url};
 use serde_json::json;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const MAX_REQUEST: usize = 8192;
+/// The longest time one connection may take to send its request.
+const REQUEST_LIMIT: Duration = Duration::from_secs(5);
 
 /// 32 random bytes as base64url, for the verifier and the state.
 fn random_text() -> Result<String, String> {
@@ -59,19 +61,27 @@ pub(super) fn answer_of(request: &str, port: u16, state: &str) -> Option<Answer>
     (word(&code, 100, "-_") && word(&owner, 64, "-_.") && word(&id, 40, "_")).then_some(Answer::Code { code, owner, id })
 }
 
-fn read_request(stream: &mut TcpStream) -> String {
+/// What one connection sends, for at most REQUEST_LIMIT: the person's own answer waits behind it.
+fn read_request(stream: &mut TcpStream, cancel: &AtomicBool) -> String {
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    // Short waits, so that a cancel is seen between them.
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
+    let started = Instant::now();
     let mut bytes = Vec::new();
     let mut part = [0u8; 1024];
     while bytes.len() < MAX_REQUEST && !bytes.windows(4).any(|w| w == b"\r\n\r\n") {
-        match stream.read(&mut part) { Ok(n) if n > 0 => bytes.extend_from_slice(&part[..n]), _ => break }
+        if started.elapsed() >= REQUEST_LIMIT || cancel.load(Ordering::SeqCst) { break; }
+        match stream.read(&mut part) {
+            Ok(n) if n > 0 => bytes.extend_from_slice(&part[..n]),
+            Err(e) if [ErrorKind::WouldBlock, ErrorKind::TimedOut, ErrorKind::Interrupted].contains(&e.kind()) => {}
+            _ => break,
+        }
     }
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Wait for the page's answer. Any other request to the port gets 404 and changes nothing.
-fn wait_for_answer(listener: &TcpListener, state: &str, cancel: &AtomicBool, limit: Duration) -> Result<(TcpStream, Answer), String> {
+pub(super) fn wait_for_answer(listener: &TcpListener, state: &str, cancel: &AtomicBool, limit: Duration) -> Result<(TcpStream, Answer), String> {
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let started = Instant::now();
@@ -79,7 +89,7 @@ fn wait_for_answer(listener: &TcpListener, state: &str, cancel: &AtomicBool, lim
         if cancel.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
         match listener.accept() {
             Ok((mut stream, _)) => {
-                let request = read_request(&mut stream);
+                let request = read_request(&mut stream, cancel);
                 if let Some(answer) = answer_of(&request, port, state) { return Ok((stream, answer)); }
                 let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             }

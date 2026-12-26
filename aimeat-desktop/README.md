@@ -120,6 +120,11 @@ the encrypted contents before replacement, preserves this computer's Desktop sta
 and retains the previous data in a local, unencrypted recovery folder. That recovery folder is
 restricted to the current OS account where the platform supports it.
 
+A restore brings back the data, the keys, and the mail, AI and sign-in settings. What belongs to one
+computer stays as it is on the computer that restores: the port and the address the server listens on,
+the paths of programs and folders, the proxy, the options of Node.js, and the shared folders. The
+restore report names each setting and each folder it left out.
+
 Backup reminders appear on the local AIMEAT page after 7 days by default, with 30-day and off options.
 They do not stop the server or create backups automatically. Before the first successful backup,
 the page reminds you to make one.

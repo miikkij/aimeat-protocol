@@ -6,6 +6,8 @@
 
 // 2026-12-25: a provider with every capability off is not shown as the connection, and the settings
 // say whether an AI on this computer is in use (ai_connector_off.rs).
+// 2026-12-26: a local AI program is looked for at 127.0.0.1 and ::1, without the system's proxy, and
+// shown with the address that answered; its model list is read up to a limit (P83-05, P83-06).
 
 use serde::{Deserialize, Serialize};
 
@@ -24,45 +26,45 @@ pub struct AIService {
 
 #[tauri::command]
 pub async fn detect_ai_services() -> Result<Vec<AIService>, String> {
-    let mut services = Vec::new();
+    Ok(vec![local_service("lm-studio", 1234).await, local_service("ollama", 11434).await])
+}
 
-    // Check LM Studio (default: localhost:1234)
-    match check_openai_compatible("http://localhost:1234").await {
-        Ok(models) => services.push(AIService {
-            service_type: "lm-studio".to_string(),
-            url: "http://localhost:1234".to_string(),
-            port: 1234,
-            status: "available".to_string(),
-            models,
-        }),
-        Err(_) => services.push(AIService {
-            service_type: "lm-studio".to_string(),
-            url: "http://localhost:1234".to_string(),
-            port: 1234,
-            status: "unavailable".to_string(),
-            models: vec![],
-        }),
+/// The longest model list that is read: some thousands of models with their details.
+const MAX_MODEL_LIST: usize = 1024 * 1024;
+
+/// The most models that are shown for one program.
+const MAX_MODELS: usize = 10_000;
+
+/// The addresses of this computer where a local AI program can listen, in the order they are tried.
+/// They are numbers, not the name "localhost": the name can be either address, and then the page
+/// could not say which program answered.
+const LOCAL_HOSTS: [&str; 2] = ["127.0.0.1", "[::1]"];
+
+/// The AI program on this port, under the address where it answered.
+async fn local_service(service_type: &str, port: u16) -> AIService {
+    let at = |host: &str| format!("http://{host}:{port}");
+    let mut service = AIService { service_type: service_type.into(), url: at(LOCAL_HOSTS[0]), port, status: "unavailable".into(), models: vec![] };
+    for host in LOCAL_HOSTS {
+        if let Ok(models) = model_names(&at(host), service_type).await {
+            service.url = at(host);
+            service.status = "available".into();
+            service.models = models;
+            break;
+        }
     }
+    service
+}
 
-    // Check Ollama (default: localhost:11434)
-    match check_ollama("http://localhost:11434").await {
-        Ok(models) => services.push(AIService {
-            service_type: "ollama".to_string(),
-            url: "http://localhost:11434".to_string(),
-            port: 11434,
-            status: "available".to_string(),
-            models,
-        }),
-        Err(_) => services.push(AIService {
-            service_type: "ollama".to_string(),
-            url: "http://localhost:11434".to_string(),
-            port: 11434,
-            status: "unavailable".to_string(),
-            models: vec![],
-        }),
-    }
-
-    Ok(services)
+/// Whether two addresses name the same AI program. "localhost" is either address of this computer;
+/// 127.0.0.1 and ::1 are two addresses, where two programs can listen.
+fn same_address(a: &str, b: &str) -> bool {
+    if trimmed_url(a) == trimmed_url(b) { return true; }
+    let (Ok(a), Ok(b)) = (reqwest::Url::parse(&trimmed_url(a)), reqwest::Url::parse(&trimmed_url(b))) else { return false };
+    let name = |url: &reqwest::Url| url.host_str() == Some("localhost");
+    let number = |url: &reqwest::Url| url.host_str()
+        .and_then(|host| host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
+    (a.scheme(), a.port_or_known_default(), a.path()) == (b.scheme(), b.port_or_known_default(), b.path())
+        && ((name(&a) && number(&b)) || (number(&a) && name(&b)))
 }
 
 /// Log in to a node (by base URL) as an owner and return the owner JWT.
@@ -74,12 +76,7 @@ pub async fn login_at(base_url: &str, username: &str, password: &str) -> Result<
 
 async fn login_with_code_at(base_url: &str, username: &str, password: &str, totp_code: Option<&str>, backup_code: Option<&str>) -> Result<String, String> {
     let url = format!("{}/v1/ghii/login", base_url.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::local_http::client(std::time::Duration::from_secs(20))?;
 
     let mut credentials = serde_json::json!({ "username": username, "password": password });
     if let Some(code) = totp_code.filter(|c| !c.trim().is_empty()) { credentials["totp_code"] = code.trim().into(); }
@@ -158,12 +155,7 @@ const DESKTOP_PROVIDER: &str = "custom";
 const VIEW_ONLY_FIELDS: [&str; 2] = ["model_status", "model_retires_at"];
 
 fn node_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())
+    crate::local_http::client(std::time::Duration::from_secs(15))
 }
 
 /// The node's own message from a refusal, or `fallback`.
@@ -253,7 +245,7 @@ fn settings_of(p: Option<&serde_json::Value>) -> AiSettings {
 fn provider_body(existing: Option<&serde_json::Value>, base_url: &str, model: &str) -> serde_json::Value {
     let base = trimmed_url(base_url);
     let same = existing.filter(|p| {
-        str_at(p, "/type") == "openai-compatible" && trimmed_url(str_at(p, "/base_url")) == base
+        str_at(p, "/type") == "openai-compatible" && same_address(str_at(p, "/base_url"), &base)
     });
     let mut capabilities = serde_json::Map::new();
     if let Some(caps) = same.and_then(|p| p.get("capabilities")).and_then(|c| c.as_object()) {
@@ -347,7 +339,7 @@ pub async fn save_ai_endpoint(
     let view = providers_view(&client, &base, &token).await?;
     let carried = view.pointer("/data/providers").and_then(|v| v.as_array()).and_then(|list| list.iter().find(|p| {
         str_at(p, "/id") == crate::local_ai::PROVIDER_ID && str_at(p, "/source") == "node"
-            && trimmed_url(str_at(p, "/base_url")) == trimmed_url(&base_url)
+            && same_address(str_at(p, "/base_url"), &base_url)
             && str_at(p, "/capabilities/text/model") == model.trim()
     }));
     if carried.is_some() {
@@ -397,50 +389,22 @@ async fn test_provider(client: &reqwest::Client, base: &str, token: &str, id: &s
     Ok(())
 }
 
-async fn check_openai_compatible(base_url: &str) -> Result<Vec<String>, String> {
-    let url = format!("{}/v1/models", base_url);
-    let client = reqwest::Client::builder()
+/// The names of the models a local AI program lists. Ollama has its own list; LM Studio answers the
+/// OpenAI-compatible one.
+async fn model_names(base_url: &str, service_type: &str) -> Result<Vec<String>, String> {
+    let (path, list, name) = if service_type == "ollama" { ("/api/tags", "models", "name") } else { ("/v1/models", "data", "id") };
+    let client = crate::local_http::direct(reqwest::Client::builder())
+        .connect_timeout(std::time::Duration::from_secs(1))
         .timeout(std::time::Duration::from_secs(3))
         .build()
         .map_err(|e| e.to_string())?;
-
-    let resp = client.get(&url).send().await.map_err(|e| e.to_string())?;
+    let resp = client.get(format!("{base_url}{path}")).send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err("Not available".to_string());
     }
-
-    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-    let models: Vec<String> = body["data"]
-        .as_array()
-        .unwrap_or(&vec![])
-        .iter()
-        .filter_map(|m| m["id"].as_str().map(String::from))
-        .collect();
-
-    Ok(models)
-}
-
-async fn check_ollama(base_url: &str) -> Result<Vec<String>, String> {
-    let url = format!("{}/api/tags", base_url);
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let resp = client.get(&url).send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err("Not available".to_string());
-    }
-
-    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-    let models: Vec<String> = body["models"]
-        .as_array()
-        .unwrap_or(&vec![])
-        .iter()
-        .filter_map(|m| m["name"].as_str().map(String::from))
-        .collect();
-
-    Ok(models)
+    let body = crate::local_http::read_bounded(resp, MAX_MODEL_LIST).await.map_err(|_| "Not available".to_string())?;
+    let body: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+    Ok(body[list].as_array().into_iter().flatten().filter_map(|m| m[name].as_str().map(String::from)).take(MAX_MODELS).collect())
 }
 
 #[cfg(test)]

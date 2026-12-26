@@ -11,6 +11,9 @@ use zip::write::SimpleFileOptions;
 #[path = "backup_encryption.rs"]
 mod encryption;
 pub use encryption::{ArchiveReader, SecretString};
+#[path = "backup_machine.rs"]
+mod machine;
+pub use machine::LeftOut;
 
 const FORMAT: &str = "aimeat.desktop-backup";
 const MANIFEST: &str = "aimeat-backup.json";
@@ -508,7 +511,9 @@ impl Drop for Stage {
     }
 }
 
-pub fn restore_encrypted(root: &Path, archive: &Path, expected_digest: &str, password: Option<&SecretString>) -> Result<(BackupManifest, PathBuf), String> {
+/// Replace the data folder with the backup. Returns the backup's own description, where the data from
+/// before is, and what of the backup stayed out because it belongs to another computer.
+pub fn restore_reported(root: &Path, archive: &Path, expected_digest: &str, password: Option<&SecretString>) -> Result<(BackupManifest, PathBuf, LeftOut), String> {
     let root = managed_root(root)?;
     // A restore must work when the old database is damaged or missing. The managed root's
     // Desktop configuration identifies the target; only the replacement needs a valid DB.
@@ -534,6 +539,7 @@ pub fn restore_encrypted(root: &Path, archive: &Path, expected_digest: &str, pas
     drop(reader);
     local_database(&restored)?;
     preserve_machine_preferences(&root, &restored)?;
+    let left_out = machine::keep_this_computers_own(&root, &restored)?;
     let recovery = parent.join(format!("{}-recovery-{}-{id}", root.file_name().unwrap().to_string_lossy(), chrono::Utc::now().format("%Y%m%d-%H%M%S")));
     if recovery.exists() { return Err("The recovery folder already exists. Try restoring again.".into()); }
     fs::rename(&root, &recovery).map_err(|e| io_error("Cannot preserve current Desktop data. Close apps using its files and try again", e))?;
@@ -546,7 +552,7 @@ pub fn restore_encrypted(root: &Path, archive: &Path, expected_digest: &str, pas
         }
         return Err(io_error("Restore could not switch data; the original Desktop folder has been restored", error));
     }
-    Ok((manifest, recovery))
+    Ok((manifest, recovery, left_out))
 }
 
 /// A portable node backup must not enable autostart or replace this computer's tray policy.
@@ -574,6 +580,11 @@ fn preserve_machine_preferences(current: &Path, restored: &Path) -> Result<(), S
         Err(error) => return Err(io_error("Cannot read machine preferences", error)),
     }
     Ok(())
+}
+
+#[cfg(test)]
+pub fn restore_encrypted(root: &Path, archive: &Path, expected_digest: &str, password: Option<&SecretString>) -> Result<(BackupManifest, PathBuf), String> {
+    restore_reported(root, archive, expected_digest, password).map(|(manifest, recovery, _)| (manifest, recovery))
 }
 
 #[cfg(test)]

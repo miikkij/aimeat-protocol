@@ -11,6 +11,7 @@ mod opener;
 mod ai_connector;
 mod local_ai;
 mod local_ai_server;
+mod local_http;
 mod connectors;
 mod updater;
 mod tray;

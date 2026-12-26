@@ -158,8 +158,10 @@ fn is_same_node(configured: &str, node_url: &str) -> bool {
 /// checks discovery rather than calling any model or authenticated MCP tool.
 async fn check_address(raw: &str) -> Result<ConnectorAddress, String> {
     let address = parse_address(raw)?;
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(8))
-        .connect_timeout(Duration::from_secs(4)).redirect(reqwest::redirect::Policy::none())
+    let builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+    // An address elsewhere may be reachable only through the system's proxy; this computer never is.
+    let builder = if port_on_this_computer(&address).is_some() { crate::local_http::direct(builder) } else { builder };
+    let client = builder.timeout(Duration::from_secs(8)).connect_timeout(Duration::from_secs(4))
         .build().map_err(|_| "ADDRESS_UNREACHABLE".to_string())?;
     let mut response = client.get(format!("{}/.well-known/aimeat", address.base_url))
         .header("Accept", "application/json").send().await.map_err(|_| "ADDRESS_UNREACHABLE".to_string())?;
@@ -218,9 +220,34 @@ fn loopback(url: &Url) -> bool {
     host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+/// The check before a tool gets an address: at one of `own_ports` on this computer only the AIMEAT
+/// this app started counts, while it runs. Another program can take the port while it is stopped.
+async fn check_address_with(raw: &str, own_ports: &[u16]) -> Result<ConnectorAddress, String> {
+    let address = parse_address(raw)?;
+    if let Some(port) = port_on_this_computer(&address).filter(|port| own_ports.contains(port)) {
+        crate::node_manager::ensure_own_node(port).map_err(|e| format!("ADDRESS_UNREACHABLE: {e}"))?;
+    }
+    check_address(raw).await
+}
+
+/// The port, when the address is this computer's own under any of its names.
+fn port_on_this_computer(address: &ConnectorAddress) -> Option<u16> {
+    let url = Url::parse(&address.base_url).ok()?;
+    let host = url.host_str()?.trim_matches(['[', ']']);
+    let here = host == "localhost" || host.ends_with(".localhost")
+        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified());
+    if here { url.port_or_known_default() } else { None }
+}
+
+/// `check_address_with` for the port this app's AIMEAT has now and the one in its settings.
+async fn check_for_a_tool(app: &tauri::AppHandle, raw: &str) -> Result<ConnectorAddress, String> {
+    let status = crate::node_manager::get_node_status(app.clone())?;
+    check_address_with(raw, &[status.port, status.configured_port]).await
+}
+
 #[tauri::command]
-pub async fn check_connector_address(node_url: String) -> Result<ConnectorAddress, String> {
-    check_address(&node_url).await
+pub async fn check_connector_address(app: tauri::AppHandle, node_url: String) -> Result<ConnectorAddress, String> {
+    check_for_a_tool(&app, &node_url).await
 }
 
 fn server_name(raw: Option<String>) -> String {
@@ -299,10 +326,10 @@ fn add_to_config(text: &str, s: &ClientSpec, url: &str, name: &str, replace: Opt
 }
 
 #[tauri::command]
-pub async fn connect_connector(id: String, node_url: String, name: Option<String>, replace_name: Option<String>, replace_url: Option<String>) -> Result<Connector, String> {
+pub async fn connect_connector(app: tauri::AppHandle, id: String, node_url: String, name: Option<String>, replace_name: Option<String>, replace_url: Option<String>) -> Result<Connector, String> {
     let s = spec(&id)?;
     if s.method != "file" { return Err("TOOL_UNSUPPORTED".into()); }
-    let address = check_address(&node_url).await?;
+    let address = check_for_a_tool(&app, &node_url).await?;
     let _guard = CONFIG_WRITE.lock().map_err(|_| "CONFIG_WRITE".to_string())?;
     let path = config_path(&id).ok_or_else(|| "CONFIG_READ".to_string())?;
     let before = config::read(&path)?;

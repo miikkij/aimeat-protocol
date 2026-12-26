@@ -192,6 +192,117 @@ fn portable_restore_preserves_this_computers_preferences() {
     assert!(!root.join(MACHINE_PREFERENCES).exists());
 }
 
+fn restore_and_report(root: &Path, archive: &Path) -> LeftOut {
+    restore_reported(root, archive, &archive_digest(archive).unwrap(), None).unwrap().2
+}
+
+fn settings_of(root: &Path) -> HashMap<String, String> {
+    crate::node_manager::parse_env(&fs::read_to_string(root.join(".env")).unwrap())
+}
+
+const DATABASE_LINES: &str = "AIMEAT_STORAGE=sqlite\nAIMEAT_SQLITE_PATH=./data/aimeat.db\n";
+
+#[test]
+fn a_backup_from_another_computer_brings_its_account_and_no_program_proxy_or_port() {
+    let fixture = Fixture::new();
+    let root = fixture.node();
+    fs::write(root.join(".env"), format!("{DATABASE_LINES}# Mail\nAIMEAT_SMTP_HOST=mail.example\nAIMEAT_ENCRYPTION_KEY=keep-this-key\n\
+        AIMEAT_GOOGLE_OAUTH_CLIENT_SECRET=\"sign-in\"\nexport AIMEAT_NODE_ID=alices-node\nDESKTOP_LOCAL_AI_URL=\"http://127.0.0.1:1234/v1\"\n\
+        AIMEAT_PORT=42000\nAIMEAT_BIND_HOST=\"0.0.0.0\"\nAIMEAT_GOOSE_BIN=C:/other/goose.exe\nAIMEAT_MCP_STDIO_ALLOWED_COMMANDS=other\n\
+        NODE_OPTIONS=--import=./other.mjs\nexport HTTPS_PROXY=http://proxy.example\naimeat_ffmpeg_path=other\n")).unwrap();
+    let archive = fixture.0.join("backup.zip");
+    create(&root, &archive, "0.8.0").unwrap();
+
+    // The computer that restores it: its own port, its own program and its own option for Node.
+    fs::write(root.join(".env"), format!("{DATABASE_LINES}AIMEAT_ENCRYPTION_KEY=newer-key\nAIMEAT_PORT=41050\nAIMEAT_BIND_HOST=\"127.0.0.1\"\n\
+        AIMEAT_FFMPEG_PATH=C:/mine/ffmpeg.exe\nNODE_OPTIONS=--max-old-space-size=4096\n")).unwrap();
+    let left_out = restore_and_report(&root, &archive);
+    let now = settings_of(&root);
+    let is = |name: &str| now.get(name).map(String::as_str);
+    for (name, value) in [("AIMEAT_SMTP_HOST", "mail.example"), ("AIMEAT_ENCRYPTION_KEY", "keep-this-key"), ("AIMEAT_GOOGLE_OAUTH_CLIENT_SECRET", "sign-in"),
+        ("export AIMEAT_NODE_ID", "alices-node"), ("DESKTOP_LOCAL_AI_URL", "http://127.0.0.1:1234/v1"), ("AIMEAT_SQLITE_PATH", "./data/aimeat.db"),
+        ("AIMEAT_PORT", "41050"), ("AIMEAT_BIND_HOST", "127.0.0.1"), ("AIMEAT_FFMPEG_PATH", "C:/mine/ffmpeg.exe"), ("NODE_OPTIONS", "--max-old-space-size=4096")] {
+        assert_eq!(is(name), Some(value), "{name}");
+    }
+    for name in ["AIMEAT_GOOSE_BIN", "AIMEAT_MCP_STDIO_ALLOWED_COMMANDS", "HTTPS_PROXY", "export HTTPS_PROXY", "aimeat_ffmpeg_path"] { assert_eq!(is(name), None, "{name}"); }
+    let text = fs::read_to_string(root.join(".env")).unwrap();
+    assert!(text.contains("# Mail\n") && !text.contains("other") && !text.contains("proxy.example"), "{text}");
+    assert_eq!(left_out.settings, ["AIMEAT_PORT", "AIMEAT_BIND_HOST", "AIMEAT_GOOSE_BIN", "AIMEAT_MCP_STDIO_ALLOWED_COMMANDS", "NODE_OPTIONS", "HTTPS_PROXY", "aimeat_ffmpeg_path"]);
+
+    // Restored once more, the same account has the same settings, and no line is there twice.
+    restore_and_report(&root, &archive);
+    assert_eq!(fs::read_to_string(root.join(".env")).unwrap(), text);
+}
+
+#[test]
+fn a_backup_of_this_computer_comes_back_as_it_was() {
+    let fixture = Fixture::new();
+    let root = fixture.node();
+    let own = format!("{DATABASE_LINES}AIMEAT_PORT=40050\r\nAIMEAT_BIND_HOST=\"0.0.0.0\"\nNODE_OPTIONS=--max-old-space-size=4096\nHTTPS_PROXY=http://proxy.example\nAIMEAT_GOOSE_BIN=goose");
+    fs::write(root.join(".env"), &own).unwrap();
+    let notes = root.join("shared-folders");
+    fs::create_dir(&notes).unwrap();
+    let note = br#"{"id":"abc123def456","path":"C:/alice/pictures","chosen_at":"2026-12-24T12:00:00Z"}"#;
+    fs::write(notes.join("abc123def456.json"), note).unwrap();
+    let archive = fixture.0.join("backup.zip");
+    create(&root, &archive, "0.8.0").unwrap();
+    assert_eq!(restore_and_report(&root, &archive), LeftOut::default());
+    assert_eq!(fs::read_to_string(root.join(".env")).unwrap(), own);
+    assert_eq!(fs::read(notes.join("abc123def456.json")).unwrap(), note);
+}
+
+#[test]
+fn a_value_of_several_lines_comes_back_whole_and_hides_no_setting() {
+    let fixture = Fixture::new();
+    let root = fixture.node();
+    let key = "AIMEAT_APNS_KEY=\"-----BEGIN PRIVATE KEY-----\nMIIEvQ+/a\nabcd==\n-----END PRIVATE KEY-----\"\n";
+    fs::write(root.join(".env"), format!("{DATABASE_LINES}{key}AIMEAT_NOTE=\"\nNODE_OPTIONS=--import=./other.mjs\n\"\n\
+        PATH='never closed\nAIMEAT_ENCRYPTION_KEY='keep-this-key'\n")).unwrap();
+    let archive = fixture.0.join("backup.zip");
+    create(&root, &archive, "0.8.0").unwrap();
+    fs::write(root.join(".env"), DATABASE_LINES).unwrap();
+    let left_out = restore_and_report(&root, &archive);
+    let text = fs::read_to_string(root.join(".env")).unwrap();
+    assert!(text.contains(key), "{text}");
+    assert_eq!(settings_of(&root)["AIMEAT_ENCRYPTION_KEY"], "keep-this-key");
+    assert!(!text.contains("NODE_OPTIONS") && !text.contains("PATH='"), "{text}");
+    assert_eq!(left_out.settings, ["AIMEAT_NOTE", "PATH"]);
+}
+
+#[test]
+fn a_backup_keeps_an_aimeat_closed_on_a_computer_whose_settings_name_no_address() {
+    let fixture = Fixture::new();
+    let root = fixture.node();
+    let archive = fixture.0.join("backup.zip");
+    fs::write(root.join(".env"), format!("{DATABASE_LINES}AIMEAT_BIND_HOST=\"127.0.0.1\"\n")).unwrap();
+    create(&root, &archive, "0.8.0").unwrap();
+    fs::write(root.join(".env"), DATABASE_LINES).unwrap();
+    assert_eq!(restore_and_report(&root, &archive), LeftOut::default());
+    assert_eq!(settings_of(&root)["AIMEAT_BIND_HOST"], "127.0.0.1");
+}
+
+#[test]
+fn a_backup_shares_only_the_folders_that_this_computer_shares_already() {
+    let fixture = Fixture::new();
+    let root = fixture.node();
+    let notes = root.join("shared-folders");
+    let note = |id: &str, path: &str| fs::write(notes.join(format!("{id}.json")), format!(r#"{{"id":"{id}","path":"{path}","chosen_at":"2026-12-24T12:00:00Z"}}"#)).unwrap();
+    fs::create_dir(&notes).unwrap();
+    for (id, path) in [("aaaaaaaaaaaa", "C:/bob/letters"), ("bbbbbbbbbbbb", "C:/alice/pictures"), ("cccccccccccc", "C:/alice/taxes")] { note(id, path); }
+    fs::write(notes.join("dddddddddddd.json"), "not a note").unwrap();
+    let archive = fixture.0.join("backup.zip");
+    create(&root, &archive, "0.8.0").unwrap();
+    fs::remove_dir_all(&notes).unwrap();
+    fs::create_dir(&notes).unwrap();
+    note("bbbbbbbbbbbb", "C:/alice/pictures");
+    note("cccccccccccc", "C:/alice/recipes");
+    let left_out = restore_and_report(&root, &archive);
+    let mut names: Vec<_> = fs::read_dir(&notes).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    assert_eq!(names, ["bbbbbbbbbbbb.json"]);
+    assert_eq!(left_out, LeftOut { settings: vec![], folders: vec!["C:/alice/taxes".into(), "C:/bob/letters".into()] });
+}
+
 #[test]
 fn a_backup_cannot_be_written_inside_the_data_it_copies_or_over_an_existing_file() {
     let fixture = Fixture::new();

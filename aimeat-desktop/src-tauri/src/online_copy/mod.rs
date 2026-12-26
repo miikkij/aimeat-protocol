@@ -143,8 +143,14 @@ fn builder() -> reqwest::ClientBuilder {
         .user_agent("AIMEAT-Desktop").connect_timeout(Duration::from_secs(15))
 }
 
+/// To the online AIMEAT, through the system's proxy when it has one.
 fn http_client() -> Result<reqwest::Client, String> {
     builder().timeout(Duration::from_secs(120)).build().map_err(|e| e.to_string())
+}
+
+/// To the AIMEAT on this computer, which no proxy can reach.
+fn local_client() -> Result<reqwest::Client, String> {
+    crate::local_http::direct(builder()).timeout(Duration::from_secs(120)).build().map_err(|e| e.to_string())
 }
 
 /// A download has no time limit of its own, only a limit on silence.
@@ -174,6 +180,9 @@ async fn api(client: &reqwest::Client, method: Method, url: &str, key: Option<&s
 fn code_of(error: &str) -> &str { error.split(':').next().unwrap_or(error).trim() }
 
 // ── Small helpers ───────────────────────────────────────────────────
+
+/// The sizes together. A server or a file says them, so a sum too large to count stays the largest number.
+fn total_of(sizes: impl Iterator<Item = u64>) -> u64 { sizes.fold(0, u64::saturating_add) }
 
 fn hex(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
 

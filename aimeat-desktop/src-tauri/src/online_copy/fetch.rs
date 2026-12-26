@@ -4,7 +4,7 @@
 // then its folder ends in `.partial`, and the next attempt goes on from the bytes already there. The
 // server's own files are removed afterwards, and only when this computer asked for them.
 
-use super::{api, code_of, http_client, http_download_client, Connection, CopyFile, CopyRecord, COPY_FILE};
+use super::{api, code_of, http_client, http_download_client, total_of, Connection, CopyFile, CopyRecord, COPY_FILE};
 use crate::backup_archive::{self, SecretString};
 use reqwest::{Method, Url};
 use serde::Serialize;
@@ -173,7 +173,7 @@ async fn download_rest(client: &reqwest::Client, url: &str, target: &Path, bytes
         if have + chunk.len() as u64 > bytes { return Err("CHECK_FAILED".into()); }
         file.write_all(&chunk).map_err(|e| format!("DISK: {e}"))?;
         have += chunk.len() as u64;
-        (work.progress)(Progress { step: "download".into(), done: before + have, total, part: None });
+        (work.progress)(Progress { step: "download".into(), done: before.saturating_add(have), total, part: None });
     }
     file.sync_all().map_err(|e| format!("DISK: {e}"))?;
     Ok(have == bytes)
@@ -193,7 +193,7 @@ async fn fetch_file(work: &Work<'_>, export_id: &str, first: &Value, partial: &P
         let outcome = download_rest(&client, &url, &target, bytes, before, total, work).await;
         match outcome {
             Ok(true) => {
-                (work.progress)(Progress { step: "check".into(), done: before + bytes, total, part: None });
+                (work.progress)(Progress { step: "check".into(), done: before.saturating_add(bytes), total, part: None });
                 if sha256_of(&target, work.cancel)? == sha256 { return Ok(CopyFile { file: name, bytes, sha256, encrypted: false }); }
                 fs::remove_file(&target).map_err(|e| format!("DISK: {e}"))?;
                 if checked_again { return Err("CHECK_FAILED".into()); }
@@ -256,7 +256,7 @@ pub async fn make_copy(work: &Work<'_>) -> Result<(CopyRecord, Option<String>), 
     if current(work.connection).await?.is_none_or(|e| text(&e, "state") != "ready") {
         let plan = plan(work.connection).await?;
         let wanted = |p: &Value| match &work.parts { Some(list) => list.iter().any(|x| x == text(p, "id")), None => p.get("default").and_then(|d| d.as_bool()) == Some(true) };
-        let need: u64 = plan.get("parts").and_then(|p| p.as_array()).into_iter().flatten().filter(|p| wanted(p)).map(|p| number(p, "bytes")).sum();
+        let need = total_of(plan.get("parts").and_then(|p| p.as_array()).into_iter().flatten().filter(|p| wanted(p)).map(|p| number(p, "bytes")));
         room_for(work.folder, need)?;
     }
     let export = ready_export(work).await?;
@@ -264,22 +264,22 @@ pub async fn make_copy(work: &Work<'_>) -> Result<(CopyRecord, Option<String>), 
     if !safe_name(&id) { return Err("SERVER_ANSWER".into()); }
     let files = export.get("files").and_then(|f| f.as_array()).cloned().unwrap_or_default();
     if files.is_empty() { return Err("SERVER_ANSWER".into()); }
-    let total: u64 = files.iter().map(|f| number(f, "bytes")).sum();
+    let total = total_of(files.iter().map(|f| number(f, "bytes")));
     let partial = work.folder.join(format!("{id}.partial"));
     let finished: PathBuf = work.folder.join(&id);
     if finished.exists() { return Err("COPY_EXISTS".into()); }
     remove_other_partials(work.folder, &partial);
     fs::create_dir_all(&partial).map_err(|e| format!("DISK: {e}"))?;
-    let have: u64 = files.iter().map(|f| if safe_name(text(f, "file")) { length_of(&partial.join(text(f, "file"))) } else { 0 }).sum();
+    let have = total_of(files.iter().map(|f| if safe_name(text(f, "file")) { length_of(&partial.join(text(f, "file"))) } else { 0 }));
     let largest = files.iter().map(|f| number(f, "bytes")).max().unwrap_or(0);
     // A password needs room for one file twice: the open one goes after the encrypted one is whole.
-    room_for(work.folder, total.saturating_sub(have) + if work.password.is_some() { largest } else { 0 })?;
+    room_for(work.folder, total.saturating_sub(have).saturating_add(if work.password.is_some() { largest } else { 0 }))?;
 
     let mut kept = Vec::new();
-    let mut before = 0;
+    let mut before = 0u64;
     for file in &files {
         kept.push(fetch_file(work, &id, file, &partial, before, total).await?);
-        before += number(file, "bytes");
+        before = before.saturating_add(number(file, "bytes"));
     }
     if let Some(password) = &work.password {
         for (n, file) in kept.iter_mut().enumerate() {
@@ -292,7 +292,7 @@ pub async fn make_copy(work: &Work<'_>) -> Result<(CopyRecord, Option<String>), 
         id: id.clone(), created_at: chrono::Utc::now().to_rfc3339(), base_url: work.connection.base_url.clone(),
         owner: work.connection.owner.clone(),
         parts: export.get("parts").and_then(|p| p.as_array()).into_iter().flatten().filter_map(|p| p.as_str().map(str::to_string)).collect(),
-        bytes: kept.iter().map(|f| f.bytes).sum(), encrypted: work.password.is_some(), files: kept, imported_at: None,
+        bytes: total_of(kept.iter().map(|f| f.bytes)), encrypted: work.password.is_some(), files: kept, imported_at: None,
     };
     let bytes = serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?;
     backup_archive::write_state(&partial.join(COPY_FILE), &bytes)?;
@@ -302,8 +302,8 @@ pub async fn make_copy(work: &Work<'_>) -> Result<(CopyRecord, Option<String>), 
     Ok((record, warning))
 }
 
-fn room_for(folder: &Path, need: u64) -> Result<(), String> {
+pub(super) fn room_for(folder: &Path, need: u64) -> Result<(), String> {
     let free = fs4::available_space(folder).map_err(|e| format!("DISK: {e}"))?;
-    if need + DISK_RESERVE > free { return Err(format!("DISK_FULL: {need} {free}")); }
+    if need.saturating_add(DISK_RESERVE) > free { return Err(format!("DISK_FULL: {need} {free}")); }
     Ok(())
 }

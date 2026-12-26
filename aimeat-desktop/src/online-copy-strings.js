@@ -6,6 +6,7 @@
  *   "copy" is the online account's files on this computer; "backup" stays the word for the file that
  *   holds the AIMEAT of this computer.
  * @version-history 2026-12-23: first version.
+ *   2026-12-26: what an import says about an item that is too large.
  */
 const COPY_STRINGS = {
   en: {
@@ -106,6 +107,7 @@ const COPY_STRINGS = {
       COPY_UNREADABLE: 'Desktop cannot read this copy. Make a new one.',
       NAME_NOT_CERTAIN: 'the copy does not say its exact name',
       NOT_IN_COPY: 'its content is not in the copy',
+      TOO_LARGE: 'it is larger than the AIMEAT on this computer accepts',
       BACKUP_PASSWORD_INVALID: 'The password of the copy is not right.',
       BACKUP_PASSWORD_REQUIRED: 'Give the password of the copy.',
       BACKUP_PASSWORD_LENGTH: 'Use at least 12 characters, including something other than spaces.',
@@ -210,6 +212,7 @@ const COPY_STRINGS = {
       COPY_UNREADABLE: 'Desktop ei pysty lukemaan tätä kopiota. Tee uusi.',
       NAME_NOT_CERTAIN: 'kopiosta ei selviä sen tarkka nimi',
       NOT_IN_COPY: 'sen sisältö ei ole kopiossa',
+      TOO_LARGE: 'se on suurempi kuin tämän koneen AIMEAT ottaa vastaan',
       BACKUP_PASSWORD_INVALID: 'Kopion salasana on väärä.',
       BACKUP_PASSWORD_REQUIRED: 'Anna kopion salasana.',
       BACKUP_PASSWORD_LENGTH: 'Käytä vähintään 12 merkkiä ja muutakin kuin välilyöntejä.',
@@ -314,6 +317,7 @@ const COPY_STRINGS = {
       COPY_UNREADABLE: 'Desktop no puede leer esta copia. Haz una nueva.',
       NAME_NOT_CERTAIN: 'la copia no dice su nombre exacto',
       NOT_IN_COPY: 'su contenido no está en la copia',
+      TOO_LARGE: 'es más grande de lo que acepta el AIMEAT de esta computadora',
       BACKUP_PASSWORD_INVALID: 'La contraseña de la copia no es correcta.',
       BACKUP_PASSWORD_REQUIRED: 'Escribe la contraseña de la copia.',
       BACKUP_PASSWORD_LENGTH: 'Usa al menos 12 caracteres y algo más que espacios.',

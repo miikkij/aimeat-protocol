@@ -8,6 +8,7 @@
  *   2026-12-24: a button that joins an AIMEAT on the internet as a home computer.
  *   2026-12-25: "No AI on this computer" stops AIMEAT from using a local AI.
  *   2026-12-25: the local AI switch; what belongs to the local AI is in server-local-ai.js.
+ *   2026-12-26: a restore says what it left out; a local AI saved under localhost stays in use.
  */
 // Tauri v2 exposes the invoke API at window.__TAURI__.core.invoke. Opened in a plain browser
 // there is no backend, and the page says so rather than failing silently.
@@ -333,6 +334,13 @@ function showCurrentAi() {
 
 function serviceBase(s) { return s.url.replace(/\/+$/, '') + '/v1'; }
 
+// A connection saved under "localhost" is the program at either address of this computer
+// (same_address in ai_connector.rs).
+function isService(saved, s) {
+  const base = serviceBase(s);
+  return saved === base || saved === base.replace(/^(https?:\/\/)(127\.0\.0\.1|\[::1\])(?=[:/])/, '$1localhost');
+}
+
 // The Rust side names a service by its id; a person reads the product's own name.
 const SERVICE_NAMES = { 'lm-studio': 'LM Studio', ollama: 'Ollama', 'openai-compatible': 'OpenAI-compatible' };
 function serviceName(id) { return SERVICE_NAMES[id] || id; }
@@ -366,7 +374,7 @@ function renderServices(preserve = false) {
       box.appendChild(row);
       return;
     }
-    const inUse = currentAi && currentAi.base_url === serviceBase(s);
+    const inUse = currentAi && isService(currentAi.base_url, s);
     if (inUse) row.appendChild(el('span', 'poster-chip poster-chip--on', t('inUse')));
     const pick = document.createElement('select');
     pick.id = 'model-' + i;
@@ -530,13 +538,15 @@ async function refreshBackupStatus() {
   catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
 }
 
-function backupResult(key, vars, warning = '') {
-  resultMessage = { key, vars, warning };
+function backupResult(key, vars, warning = '', more = []) {
+  resultMessage = { key, vars, warning, more };
   showResultMessage();
 }
 
 function showResultMessage() {
-  $('backupResult').textContent = t(resultMessage.key, resultMessage.vars) + (resultMessage.warning ? '\n' + resultMessage.warning : '');
+  const lines = [t(resultMessage.key, resultMessage.vars), ...resultMessage.more.map(m => t(m.key, m.vars))];
+  if (resultMessage.warning) lines.push(resultMessage.warning);
+  $('backupResult').textContent = lines.join('\n');
   $('backupResult').hidden = false;
 }
 
@@ -671,7 +681,10 @@ async function confirmRestore() {
   try {
     const report = await invoke('restore_backup', { ticket: restoreChoice.ticket, confirmed: true, password: restorePassword || null });
     $('restoreDialog').close(); restoreChoice = null; restorePassword = '';
-    backupResult('restored', { path: report.recovery_path || '' }, report.warning);
+    // What belongs to one computer does not come from the backup; the person reads what that was.
+    const leftOut = [['settingsLeftOut', report.settings_left_out], ['foldersLeftOut', report.folders_left_out]]
+      .filter(([, names]) => names?.length).map(([key, names]) => ({ key, vars: { names: names.join(', ') } }));
+    backupResult('restored', { path: report.recovery_path || '' }, report.warning, leftOut);
     signOut();
     await loadConfig(); await checkStatus(); await refreshBackupStatus();
   } catch (e) { $('restoreDialog').close(); restoreChoice = null; toastKey('failed', { why: String(e) }, 'error'); }

@@ -22,6 +22,8 @@ use tauri_plugin_dialog::DialogExt;
 pub const VARIABLE: &str = "AIMEAT_SHARED_FOLDERS_DIR";
 const DIRECTORY: &str = "shared-folders";
 const ID_LENGTH: usize = 12;
+/// More than the longest path takes.
+const MAX_NOTE: u64 = 256 * 1024;
 
 // process-local: the app is one process (tauri-plugin-single-instance), and only it writes the notes.
 static NOTES: Mutex<()> = Mutex::new(());
@@ -62,6 +64,32 @@ fn known(dir: &Path, folder: &Path) -> Result<Option<String>, String> {
         if same_place(Path::new(&note.path), folder) { return Ok(Some(id.to_string())); }
     }
     Ok(None)
+}
+
+/// A restored backup brings its own notes. Keep only those this computer has too, with the same id and
+/// the same place: a folder of this computer is shared only when the person picked it here. Returns the
+/// places of the notes that were removed.
+pub fn keep_own_notes(current: &Path, restored: &Path) -> Result<Vec<String>, String> {
+    let read = |file: &Path| -> Option<Note> {
+        if fs::metadata(file).ok()?.len() > MAX_NOTE { return None; }
+        serde_json::from_slice(&fs::read(file).ok()?).ok()
+    };
+    let failed = |e: std::io::Error| format!("The list of shared folders in the backup could not be read: {e}");
+    let dir = directory(restored);
+    if !dir.is_dir() { return Ok(Vec::new()); }
+    let mut left_out = Vec::new();
+    for entry in fs::read_dir(&dir).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let file = entry.path();
+        if entry.file_type().map_err(failed)?.is_dir() { continue; } // the server reads no folder in it
+        let theirs = read(&file);
+        let own = read(&directory(current).join(entry.file_name()));
+        if matches!((&theirs, &own), (Some(a), Some(b)) if a.id == b.id && a.path == b.path) { continue; }
+        fs::remove_file(&file).map_err(failed)?;
+        if let Some(note) = theirs { left_out.push(note.path); }
+    }
+    left_out.sort();
+    Ok(left_out)
 }
 
 /// Write the note of a picked folder and give its id. A folder that has a note keeps it.

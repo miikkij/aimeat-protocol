@@ -1,6 +1,7 @@
-use super::{get_ai_settings, node_login_with_code, save_ai_endpoint};
+use super::{get_ai_settings, local_service, node_login_with_code, provider_body, same_address, save_ai_endpoint};
 use super::tests::{not_found, stub_node};
 use serde_json::{json, Value};
+use std::io::{Read, Write};
 
 // Exact current core refusal in services/ai/providers.ts; other refusals must stay refusals.
 const LOCAL_POLICY: &str = "baseUrl: on this public node an owner's provider cannot be on the node's own machine. Your own computer connects through the desktop app, not by address.";
@@ -159,6 +160,85 @@ fn a_different_model_address_or_owner_provider_does_not_reuse_the_node_provider(
         assert_eq!(seen[1].method, "PUT");
         assert_eq!(seen[1].path, "/v1/ai/providers/custom");
     }
+}
+
+/// A program on `address` that gives `reply` to every request. Returns its port.
+fn program_at(address: &str, reply: String) -> Option<u16> {
+    let listener = std::net::TcpListener::bind(address).ok()?;
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || for stream in listener.incoming() {
+        let Ok(mut stream) = stream else { continue };
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(reply.as_bytes());
+    });
+    Some(port)
+}
+
+fn listing(list: &str, name: &str, count: usize) -> String {
+    let models: Vec<Value> = (0..count).map(|n| json!({ name: format!("model-{n}"), "details": "x".repeat(400) })).collect();
+    let body = json!({ list: models }).to_string();
+    format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+}
+
+#[test]
+fn a_long_model_list_is_shown_whole() {
+    for (kind, list, name) in [("lm-studio", "data", "id"), ("ollama", "models", "name")] {
+        let port = program_at("127.0.0.1:0", listing(list, name, 300)).unwrap();
+        let found = tauri::async_runtime::block_on(local_service(kind, port));
+        assert_eq!((found.status.as_str(), found.models.len(), found.models[299].as_str()), ("available", 300, "model-299"));
+    }
+}
+
+#[test]
+fn a_local_ai_is_found_when_the_system_uses_a_proxy() {
+    assert!(crate::local_http::test_support::passes_behind_a_proxy("ai_connector::regressions::a_long_model_list_is_shown_whole"));
+}
+
+#[test]
+fn a_model_list_without_end_or_elsewhere_is_not_read() {
+    // More than the limit, and it says no length.
+    let endless = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{{\"models\":[],\"x\":\"{}\"}}", "x".repeat(3 * 1024 * 1024));
+    let port = program_at("127.0.0.1:0", endless).unwrap();
+    assert_eq!(tauri::async_runtime::block_on(local_service("ollama", port)).status, "unavailable");
+
+    let elsewhere = program_at("127.0.0.1:0", listing("models", "name", 1)).unwrap();
+    let redirect = format!("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{elsewhere}/api/tags\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let port = program_at("127.0.0.1:0", redirect).unwrap();
+    assert_eq!(tauri::async_runtime::block_on(local_service("ollama", port)).status, "unavailable");
+}
+
+/// The page shows this address beside the name, so the person sees which program answered.
+#[test]
+fn the_address_shown_is_the_one_that_answered() {
+    let port = program_at("127.0.0.1:0", listing("models", "name", 1)).unwrap();
+    // Another program on the other address of the same port does not answer in its place.
+    let other = program_at(&format!("[::1]:{port}"), listing("models", "name", 2));
+    let found = tauri::async_runtime::block_on(local_service("ollama", port));
+    assert_eq!((found.url, found.models.len()), (format!("http://127.0.0.1:{port}"), 1));
+    if other.is_none() { return; } // a computer without IPv6
+
+    let port = program_at("[::1]:0", listing("models", "name", 2)).unwrap();
+    let found = tauri::async_runtime::block_on(local_service("ollama", port));
+    assert_eq!((found.url, found.models.len()), (format!("http://[::1]:{port}"), 2));
+
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let found = tauri::async_runtime::block_on(local_service("ollama", closed));
+    assert_eq!((found.url, found.status.as_str()), (format!("http://127.0.0.1:{closed}"), "unavailable"));
+}
+
+#[test]
+fn a_connection_saved_under_localhost_is_the_same_program() {
+    let existing = json!({"id":"custom","title":"My box","type":"openai-compatible","source":"owner",
+        "base_url":"http://localhost:1234/v1","auth":{"type":"key","has_key":true},
+        "capabilities":{"text":{"enabled":true,"pool":true,"model":"old"},"vision":{"enabled":true,"pool":true,"model":"llava"}}});
+    for same in ["http://127.0.0.1:1234/v1", "http://[::1]:1234/v1/"] {
+        let body = provider_body(Some(&existing), same, "new");
+        assert_eq!((&body["auth"]["type"], &body["capabilities"]["vision"]["model"]), (&json!("key"), &json!("llava")), "{same}");
+    }
+    for other in ["http://127.0.0.1:11434/v1", "http://192.168.1.8:1234/v1", "https://127.0.0.1:1234/v1", "http://127.0.0.1:1234/v2"] {
+        assert_eq!(provider_body(Some(&existing), other, "new")["auth"]["type"], "none", "{other}");
+    }
+    assert!(!same_address("http://127.0.0.1:1234/v1", "http://[::1]:1234/v1"));
 }
 
 #[test]

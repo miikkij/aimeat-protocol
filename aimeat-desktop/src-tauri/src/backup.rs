@@ -32,6 +32,11 @@ pub struct BackupReport {
     pub total_bytes: u64,
     pub recovery_path: Option<String>,
     pub warning: Option<String>,
+    /// What a restore did not take from the backup, because it belongs to another computer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_left_out: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders_left_out: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -61,6 +66,8 @@ fn report(path: &std::path::Path, manifest: backup_archive::BackupManifest, encr
         total_bytes: manifest.total_bytes,
         recovery_path: None,
         warning: None,
+        settings_left_out: Vec::new(),
+        folders_left_out: Vec::new(),
     }
 }
 
@@ -171,9 +178,11 @@ pub async fn restore_backup(app: AppHandle, ticket: String, confirmed: bool, pas
             selection.take().ok_or("Choose a backup before restoring.")?
         };
         node_manager::with_stopped_node(&app, |root| {
-            let (manifest, recovery) = backup_archive::restore_encrypted(root, &pending.path, &pending.sha256, password.as_ref())?;
+            let (manifest, recovery, left_out) = backup_archive::restore_reported(root, &pending.path, &pending.sha256, password.as_ref())?;
             let mut report = report(&pending.path, manifest, pending.encrypted);
             report.recovery_path = Some(recovery.to_string_lossy().into_owned());
+            report.settings_left_out = left_out.settings;
+            report.folders_left_out = left_out.folders;
             remember(root, &mut report);
             Ok(report)
         })

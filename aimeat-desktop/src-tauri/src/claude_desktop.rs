@@ -13,7 +13,7 @@
 //
 // WHY A COPY OF NODE. Windows locks a program file while it runs, and Claude Desktop keeps the
 // connector running. With the app's own node.exe in the entry, no update of this app could replace it.
-use super::{address_is_this_computer, check_address, config, is_same_node, parse_address, ConnectorAddress, ConnectorEntry, CONFIG_WRITE};
+use super::{address_is_this_computer, check_for_a_tool, config, is_same_node, parse_address, ConnectorAddress, ConnectorEntry, CONFIG_WRITE};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -361,7 +361,7 @@ pub async fn connect_claude_desktop(app: AppHandle, node_url: String, owner: Str
     let owner = owner.trim().to_string();
     if !valid_owner(&owner) { return Err("CLAUDE_OWNER".into()); }
     let _busy = Busy::begin(&app)?;
-    let address = check_address(&node_url).await?;
+    let address = check_for_a_tool(&app, &node_url).await?;
     if !address_is_this_computer(&address) { return Err("TOOL_UNSUPPORTED".into()); }
     let (place, program) = (place().ok_or("CONFIG_READ")?, program(&app)?);
     let name = super::server_name(name);

@@ -2,7 +2,6 @@
 use crate::{connectors::Connector, node_manager::{NodeStatus, Phase}};
 use serde::Serialize;
 use std::io::Read;
-use std::net::TcpListener;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -225,8 +224,8 @@ fn runtime_facts(node: &Path, entry: &Path, dev_adapter: &Path) -> RuntimeFacts 
 fn inspect_port(config: ConfigFacts, node: &Result<NodeStatus, String>) -> PortFacts {
     let ConfigFacts::Readable { port: Some(port) } = config else { return PortFacts::Unchecked; };
     if node.as_ref().is_ok_and(|state| state.running && state.port == port) { return PortFacts::Owned; }
-    match TcpListener::bind(("127.0.0.1", port)) {
-        Ok(listener) => { drop(listener); PortFacts::Available },
+    match crate::node_manager::port_is_free(port) {
+        Ok(()) => PortFacts::Available,
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => PortFacts::Occupied,
         Err(_) => PortFacts::Unchecked,
     }
@@ -246,26 +245,20 @@ fn model_count(body: &[u8], kind: AiKind) -> AiProbe {
 /// The port is an internal constant (or an ephemeral test port), never a caller-supplied host.
 /// No model prompt, credential, cookie, proxy or redirect can leave these two listing requests.
 async fn probe_ai(port: u16, kind: AiKind) -> AiProbe {
-    let client = match reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none())
+    let client = match crate::local_http::direct(reqwest::Client::builder())
         .connect_timeout(Duration::from_secs(1)).timeout(Duration::from_secs(3)).build() {
         Ok(client) => client, Err(_) => return AiProbe::Unchecked,
     };
     let path = match kind { AiKind::LmStudio => "/v1/models", AiKind::Ollama => "/api/tags" };
-    let mut response = match client.get(format!("http://127.0.0.1:{port}{path}"))
+    let response = match client.get(format!("http://127.0.0.1:{port}{path}"))
         .header("Accept", "application/json").send().await {
         Ok(response) => response, Err(_) => return AiProbe::NotRunning,
     };
     if !response.status().is_success() { return AiProbe::Unrecognized; }
-    if response.content_length().is_some_and(|size| size > MAX_RESPONSE as u64) { return AiProbe::Unrecognized; }
-    let mut bytes = Vec::new();
-    loop {
-        match response.chunk().await {
-            Ok(Some(chunk)) if bytes.len() + chunk.len() <= MAX_RESPONSE => bytes.extend_from_slice(&chunk),
-            Ok(None) => break,
-            _ => return AiProbe::Unrecognized,
-        }
+    match crate::local_http::read_bounded(response, MAX_RESPONSE).await {
+        Ok(bytes) => model_count(&bytes, kind),
+        Err(_) => AiProbe::Unrecognized,
     }
-    model_count(&bytes, kind)
 }
 
 #[tauri::command]

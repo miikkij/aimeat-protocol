@@ -5,6 +5,7 @@
  *   2026-12-21: Spanish renders the same results and keeps every key and substitution.
  *   2026-12-23: when the identifier can be changed, and the way to the federation page.
  *   2026-12-25: "No AI on this computer" and what each state of it shows; the local AI switch.
+ *   2026-12-26: what a restore left out, and the address of each AI service.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -301,6 +302,53 @@ test('inspecting a backup never restores it until the separate confirmation', as
   await s.run('confirmRestore()');
   assert.equal(s.calls.filter(c => c.name === 'restore_backup').length, 1);
   assert.equal(s.elements.get('restoreDialog').open, false);
+});
+
+test('a restore names what it left out, one sentence each, in the language on the screen', async () => {
+  const restoring = async report => {
+    const s = screen({
+      inspect_backup: () => ({ ticket: 'ticket', path: 'backup.zip', created_at: '2026-11-09T12:00:00Z', desktop_version: '0.8.0', files: 8, total_bytes: 1024 }),
+      restore_backup: () => ({ recovery_path: 'recovery', ...report }),
+    });
+    await settle(); await s.run('inspectBackup()'); await s.run('confirmRestore()');
+    return s;
+  };
+  const s = await restoring({ settings_left_out: ['AIMEAT_PORT', 'NODE_OPTIONS'], folders_left_out: ['C:/bob/letters'] });
+  const words = () => s.elements.get('backupResult').textContent.split('\n');
+  const [restored, previous, settings, folders, ...rest] = words();
+  assert.match(restored, /^Backup restored/); assert.match(previous, /recovery$/); assert.deepEqual(rest, []);
+  assert.match(settings, /this computer.*: AIMEAT_PORT, NODE_OPTIONS$/);
+  assert.match(folders, /shared.*: C:\/bob\/letters$/);
+  s.run("lang = 'fi'; applyLanguage();");
+  assert.match(words()[2], /tämä kone.*: AIMEAT_PORT, NODE_OPTIONS$/); assert.match(words()[3], /jaeta.*: C:\/bob\/letters$/);
+  s.run("lang = 'es'; applyLanguage();");
+  assert.match(words()[2], /computadora.*: AIMEAT_PORT, NODE_OPTIONS$/); assert.match(words()[3], /carpetas.*: C:\/bob\/letters$/);
+
+  // A backup of this computer leaves nothing out, and then nothing is said.
+  const own = await restoring({});
+  assert.equal(own.elements.get('backupResult').textContent.split('\n').length, 2);
+});
+
+test('each AI service shows the address that answered beside its name', async () => {
+  const s = screen(); await settle();
+  s.run("services = [{service_type:'ollama',url:'http://127.0.0.1:11434',status:'available',models:['m']},{service_type:'lm-studio',url:'http://[::1]:1234',status:'unavailable',models:[]}]; renderServices();");
+  const texts = s.elements.get('services').children.map(row => row.children.slice(0, 2).map(c => c.textContent));
+  assert.equal(texts[0][0], 'Ollama'); assert.match(texts[0][1], /^http:\/\/127\.0\.0\.1:11434 /);
+  assert.deepEqual(texts[1], ['LM Studio', 'http://[::1]:1234']);
+});
+
+test('a connection saved under localhost is shown as in use at the address that answers', async () => {
+  const s = screen(); await settle();
+  const chip = (saved, url) => {
+    s.run(`services = [{service_type:'ollama',url:'${url}',status:'available',models:['first','second']}]; currentAi = {base_url:'${saved}',model:'second'}; renderServices();`);
+    return s.elements.get('services').children.at(-1).children.some(c => /poster-chip--on/.test(c.className || ''));
+  };
+  assert.equal(chip('http://localhost:11434/v1', 'http://127.0.0.1:11434'), true);
+  assert.equal(chip('http://localhost:11434/v1', 'http://[::1]:11434'), true);
+  assert.equal(chip('http://127.0.0.1:11434/v1', 'http://127.0.0.1:11434'), true);
+  assert.equal(chip('http://127.0.0.1:11434/v1', 'http://[::1]:11434'), false);
+  assert.equal(chip('http://localhost:1234/v1', 'http://127.0.0.1:11434'), false);
+  assert.equal(chip('http://192.168.1.8:11434/v1', 'http://127.0.0.1:11434'), false);
 });
 
 test('creating a backup first asks for its password without opening a save dialog', async () => {

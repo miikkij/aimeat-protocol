@@ -159,6 +159,16 @@ pub fn running() -> bool {
     STATE.lock().map(|mut s| { let _ = reap(&mut s); s.child.is_some() }).unwrap_or(false)
 }
 
+/// Ok when no other program listens on the port at an address the name "localhost" means here.
+pub fn port_is_free(port: u16) -> std::io::Result<()> {
+    drop(TcpListener::bind(("127.0.0.1", port))?);
+    match TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, port)) {
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => Err(e),
+        // Free, or this computer has no IPv6: then "localhost" is 127.0.0.1 alone.
+        _ => Ok(()),
+    }
+}
+
 /// The caller holds LIFECYCLE from before it reads configuration until this returns.
 pub fn start(app: &AppHandle, rt: &super::Runtime, data_lock: File) -> Result<u32, String> {
     let mut state = STATE.lock().map_err(|e| e.to_string())?;
@@ -168,14 +178,12 @@ pub fn start(app: &AppHandle, rt: &super::Runtime, data_lock: File) -> Result<u3
     let config = configured(app);
     let port = config.0;
     // An occupied port is a user-visible error before a second node can touch the database.
-    let probe = TcpListener::bind(("127.0.0.1", port))
-        .map_err(|_| format!("Port {} is already in use. Choose another port in Settings.", port));
-    if let Err(message) = probe {
+    if port_is_free(port).is_err() {
+        let message = format!("Port {} is already in use. Choose another port in Settings.", port);
         state.phase = Phase::Failed;
         state.last_error = Some(message.clone());
         return Err(message);
     }
-    drop(probe);
     let preload = rt.server_entry.parent().and_then(Path::parent).and_then(Path::parent)
         .map(|p| p.join("desktop-parent.mjs")).filter(|p| p.exists())
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../runtime/desktop-parent.mjs"));
@@ -426,6 +434,20 @@ mod tests {
         let s = snapshot(&state, &(41051, HashMap::new()));
         assert_eq!(s.port, 41050);
         assert_eq!(s.configured_port, 41051);
+    }
+
+    #[test]
+    fn a_port_held_on_either_address_of_localhost_is_in_use() {
+        for address in ["127.0.0.1:0", "[::1]:0"] {
+            let Ok(other) = TcpListener::bind(address) else {
+                assert!(address.starts_with('['), "127.0.0.1 is always there");
+                continue; // a computer without IPv6
+            };
+            let port = other.local_addr().unwrap().port();
+            assert_eq!(port_is_free(port).unwrap_err().kind(), std::io::ErrorKind::AddrInUse, "{address}");
+            drop(other);
+            port_is_free(port).unwrap();
+        }
     }
 
     #[test]

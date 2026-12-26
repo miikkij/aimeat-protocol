@@ -17,7 +17,7 @@ use tauri::{AppHandle, Manager};
 
 #[path = "node_process.rs"]
 mod process;
-pub use process::{NodeStatus, Phase};
+pub use process::{port_is_free, NodeStatus, Phase};
 #[path = "env_file.rs"]
 pub(crate) mod env_file;
 #[path = "node_identity.rs"]
@@ -93,7 +93,7 @@ const DEFAULT_PORT: u16 = 41050;
 const LEGACY_PORT: u16 = 40050;
 /// Written beside the port when the person picks LEGACY_PORT in the settings, so the migration
 /// knows it is theirs and leaves it.
-const CHOSEN_PORT_NOTE: &str = "# Port 40050 was chosen in the app's settings, so the app keeps it.";
+pub(crate) const CHOSEN_PORT_NOTE: &str = "# Port 40050 was chosen in the app's settings, so the app keeps it.";
 /// The node id every install had until 2026-12-23, and the server's own default: what an install
 /// without the line answers with. A new install gets one of its own (node_identity.rs).
 const DEFAULT_NODE_ID: &str = "aimeat-local-001-dev";
@@ -759,8 +759,9 @@ pub(crate) fn parse_env(content: &str) -> HashMap<String, String> {
         if let Some((key, value)) = trimmed.split_once('=') {
             let key = key.trim().to_string();
             let mut val = value.trim().to_string();
-            if (val.starts_with('"') && val.ends_with('"'))
-                || (val.starts_with('\'') && val.ends_with('\''))
+            // One quotation mark alone is a value, not an empty value in quotation marks.
+            if val.len() >= 2 && ((val.starts_with('"') && val.ends_with('"'))
+                || (val.starts_with('\'') && val.ends_with('\'')))
             {
                 val = val[1..val.len() - 1].to_string();
             }
@@ -794,6 +795,14 @@ mod tests {
             assert!(crate::opener::may_open(url.as_str()), "{url}");
         }
         assert_eq!(page(&"ä".repeat(900)), page(&"ä".repeat(MAX_QUERY)));
+    }
+
+    #[test]
+    fn a_value_of_one_quotation_mark_is_read_as_it_is() {
+        for quote in ["\"", "'"] {
+            let vars = parse_env(&format!("A={quote}\nB={quote}{quote}\nC={quote}c{quote}\n"));
+            assert_eq!((vars["A"].as_str(), vars["B"].as_str(), vars["C"].as_str()), (quote, "", "c"));
+        }
     }
 
     /// A Runtime whose writable folder is a fresh temp folder of its own.
