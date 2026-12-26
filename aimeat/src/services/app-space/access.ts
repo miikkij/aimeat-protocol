@@ -23,12 +23,16 @@
  *   AN APP THE OPERATOR HID (services/app/access.ts appClosedNow) keeps its space for its owner and
  *   the operator, as it keeps its page; everybody else gets the answer of an app that does not exist,
  *   public parts included. The operator's read is a moderation read, whatever the part's audience.
+ *   An app only its owner opens (access 'owner') keeps its space the same way, with one difference: a
+ *   caller without a session gets 401 SIGN_IN_REQUIRED, because the owner's own page sends its first
+ *   read without one (sdk-libs/_core/public-fetch.js).
  *
  *   NEVER compare two space owners with isSameOwner: `app:A` and `app:B` parse to the same empty owner.
  * @structure spaceCaller(storage, ask) · decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide ·
  *   AppSpaceDecision · builderRung · principalWritesSpace
  * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
  * @version-history
+ *   v1.5.0 — 2026-12-26 — The space of an app only its owner opens is its owner's and the operator's.
  *   v1.4.0 — 2026-12-22 — spaceCaller: the app and whose token it is, once for the space, its rows and
  *     adopt; it refuses the space of an app the operator hid (security review portion 30, F-55b22dea49).
  *   v1.3.0 — 2026-12-13 — principalWritesSpace: the write right asked again from a principal alone,
@@ -45,7 +49,7 @@ import type { CallerContext } from '../caller-context.js';
 import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
 import { equalAppId } from '../app/record-keys.js';
 import { getMember } from '../app/members.js';
-import { appClosedNow } from '../app/access.js';
+import { appClosedNow, appClosureOf } from '../app/access.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
@@ -77,7 +81,7 @@ export type AppSpaceDecision =
     reads: readonly AppSpaceAudience[];
     /** The parts the data map declares, for a list to find each entry's audience. */
     space: AppSpaceParts | null;
-    /** The operator hid the app: the answer is for its owner or the operator, and no cache may share it. */
+    /** The operator hid the app or only its owner opens it: the answer is for its owner or the operator, and no cache may share it. */
     closed: boolean;
   }
   | { ok: false; status: number; code: string; message: string };
@@ -97,9 +101,9 @@ export interface SpaceCaller {
   ownApp: boolean;
   /** A token of another app, or an ecosystem app: a reader of public parts and nothing else. */
   outsider: boolean;
-  /** The operator hid the app, and the caller is its owner or the operator. */
+  /** The app is closed (services/app/access.ts appClosureOf), and the caller is its owner or the operator. */
   closed: boolean;
-  /** The caller is let into a hidden app as the operator, not as its owner. */
+  /** The caller is let into a closed app as the operator, not as its owner. */
   moderating: boolean;
 }
 
@@ -122,16 +126,20 @@ export async function spaceCaller(
   const side: AppSpaceSide = isAppToken ? (ask.draftClaim ? 'draft' : 'live') : (ask.side ?? 'live');
   const outsider = (isAppToken && !ownApp) || caller.kind === 'ecosystem';
 
-  const closed = await appClosedNow(storage, app);
+  const closure = await appClosureOf(storage, app);
   let moderating = false;
-  if (closed) {
+  if (closure) {
     const known = !caller.anonymous && !caller.visitor;
     if (!known || caller.ownerGhii !== app.ownerGhii) {
       moderating = known && await caller.operator();
-      if (!moderating) return missing;
+      if (!moderating) {
+        return !closure.operatorHidden && caller.anonymous
+          ? refuse(401, 'SIGN_IN_REQUIRED', 'Sign in to use this app.')
+          : missing;
+      }
     }
   }
-  return { ok: true, app, side, ownApp, outsider, closed, moderating };
+  return { ok: true, app, side, ownApp, outsider, closed: closure !== null, moderating };
 }
 
 /** The rung of a co-developer, or 'owner', or null for anyone who does not build this app. */
@@ -156,7 +164,7 @@ export const writesSide = (rung: 'owner' | number | null, side: AppSpaceSide): b
  * upload address minted for the space arrive (services/upload/principal.ts): a collaborator whose level
  * the owner lowered inside the address's hour stores nothing. The rungs are builderRung's, read from
  * the principal the token names; an ecosystem app and a principal of another node never write, and a
- * collaborator does not write the space of an app the operator hid. The permission word an agent needs
+ * collaborator does not write the space of a closed app. The permission word an agent needs
  * is asked by the upload check itself.
  */
 export async function principalWritesSpace(

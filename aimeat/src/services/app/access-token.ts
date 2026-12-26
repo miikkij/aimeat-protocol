@@ -38,6 +38,9 @@
  *   if (!(await appAccessGranted(req.query.access, app.ownerName, app.filename))) return notFound();
  *   if (!(await pageAccessGranted(req.query.access, { kind: 'company', id: company.id }))) → redirect or 404
  * @version-history
+ *   2026-12-26 — A grant minted while only the app's owner opens it says so (`own`), and appAccessGranted
+ *     refuses every other grant for such an app: one handed out while more people could open it ends when
+ *     the owner closes the app.
  *   2026-12-16 — A grant minted for an app with an access code carries a keyed digest of that code
  *     (`cm`), and appAccessGranted, given the app as stored now, refuses it once the owner changed or
  *     removed the code; it opened the app for the rest of its hour (security review portion 23,
@@ -97,10 +100,12 @@ export interface AppAccessTokenPayload {
      * of it (`cm`, codeMark), and stops opening the app when the owner changes or removes the code.
      */
     accessCode?: string | null;
+    /** The app's `access` when the grant is minted. For 'owner' the grant carries the mark `own`. */
+    access?: string | null | undefined;
 }
 
-/** The app as a grant check reads it: its access code now. */
-export type GrantedApp = { accessCode?: string | null | undefined };
+/** The app as a grant check reads it: its access code and its `access` now. */
+export type GrantedApp = { accessCode?: string | null | undefined; access?: string | null | undefined };
 
 /** The keyed digest of an app's access code a grant carries (auth/node-signer.ts nodeMac), or null. */
 async function codeMark(ownerBare: string, filename: string, code: string): Promise<string | null> {
@@ -118,6 +123,15 @@ async function codeStillMatches(cm: unknown, ownerBare: string, filename: string
     if (typeof cm !== 'string' || current === undefined) return true;
     if (!current.accessCode) return false;
     return cm === await codeMark(ownerBare, filename, current.accessCode);
+}
+
+/**
+ * Is the grant one an app only its owner opens accepts? Such a grant is minted for the owner or an
+ * operator only (routes/apps/open.ts, routes/apps/read.ts) and carries `own`. A grant without the mark
+ * was minted while more people could open the app, and it opens nothing once the owner has closed it.
+ */
+function ownerOnlyAccepts(own: unknown, current: GrantedApp | undefined): boolean {
+    return current?.access !== 'owner' || own === true;
 }
 
 /** The owner's account name, with this node's `@node-id` removed; another node's identity stays whole. */
@@ -151,6 +165,7 @@ export async function generateAppAccessToken(
     return signFor('app-access', new SignJWT({
         typ: 'app-access', filename: payload.filename, ...(payload.viewer ? { viewer: payload.viewer } : {}),
         ...(payload.session ? { sid: payload.session } : {}), ...(cm ? { cm } : {}),
+        ...(payload.access === 'owner' ? { own: true } : {}),
     })
         // EdDSA signing is deterministic: without a nonce two grants minted in the same second for
         // the same app would be the same string, which makes one leaked address indistinguishable
@@ -165,9 +180,10 @@ export async function generateAppAccessToken(
  * Does this token open this app? True only for a grant this node signed, still inside its lifetime,
  * naming this owner and this filename. Every other outcome is false: a missing token, a garbage
  * one, an expired one, a token of some other type, a valid grant for a different app or a
- * different owner, and a grant minted under an access code the app (`current`, as stored now) no
- * longer has. The caller answers false with whatever it answers an unknown app with, so a failed
- * grant never tells a stranger that the app exists.
+ * different owner, a grant minted under an access code the app (`current`, as stored now) no
+ * longer has, and a grant minted before the app was closed to everyone but its owner. The caller
+ * answers false with whatever it answers an unknown app with, so a failed grant never tells a
+ * stranger that the app exists.
  */
 export async function appAccessGranted(token: unknown, ownerBare: string, filename: string, current?: GrantedApp): Promise<boolean> {
     if (typeof token !== 'string' || token === '') return false;
@@ -178,6 +194,7 @@ export async function appAccessGranted(token: unknown, ownerBare: string, filena
         if (payload.typ !== 'app-access') return false;
         if (payload.filename !== filename) return false;
         if (bare(String(payload.sub ?? '')) !== bare(ownerBare)) return false;
+        if (!ownerOnlyAccepts(payload.own, current)) return false;
         if (!(await codeStillMatches(payload.cm, ownerBare, filename, current))) return false;
         return !(await grantSessionEnded(payload.sid));
     } catch (err) {

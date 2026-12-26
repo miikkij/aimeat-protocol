@@ -17,11 +17,13 @@
  *   - a token of another app, an ecosystem app, a visitor from another node, the anonymous principal
  *     and a stream without an account: public only.
  *   The draft side: the builders who write it, and nobody else.
- *   An app the operator hid: its owner, and nobody else. A change there is sent to the builders'
- *   audience whatever the part declares (part-live.ts, rows.ts), so a public one asks this too.
+ *   An app the operator hid, and one only its owner opens: its owner, and nobody else. A change there
+ *   is sent to the builders' audience whatever the part declares (part-live.ts, rows.ts), so a public
+ *   one asks this too.
  * @structure StreamHolder · appSpaceHearing(storage, holder) → (evt) => Promise<boolean>
  * @usage const hears = appSpaceHearing(storage, holder); if (await hears(evt.appSpace)) queue(evt.domain);
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The same for an app only its owner opens.
  *   v1.2.0 — 2026-12-22 — A stream hears nothing of an app the operator hid, its owner's excepted
  *     (security review portion 30, F-55b22dea49).
  *   v1.1.0 — 2026-12-09 — The same decision serves a key's and a file's event (part-live.ts; app space phase 5).

@@ -12,6 +12,7 @@
  * @structure AppRow({ sa, i, own, open, onToggle, starred }) · openApp(sa) · openDraft(sa)
  * @usage html`<${AppRow} key=${ref} sa=${sa} i=${i} own open=${ref === openRef} onToggle=${…} starred=${favs.has(ref)} />`
  * @version-history
+ *   v1.10.0 — 2026-12-26 — An own app only its owner opens says so in the state column and in its line.
  *   v1.9.0 — 2026-12-24 — A row says when teams use the app (team_use, for a signed-in reader).
  *   v1.8.0 — 2026-12-08 — A row of an organism's app carries the Organisation app mark, and the wait for
  *     a responsible person (app space phase 4).
@@ -45,7 +46,7 @@ import { x, xn } from '/views/appcat/i18n.js';
 import { notice, openDetail, toggleFavourite, appRef } from '/views/appcat/store.js';
 import { openDialog } from '/views/appcat/dialogs/host.js';
 import { openPublished, openDraftPreview, appUrl, isOperator } from '/views/appcat/dialogs/app-io.js';
-import { appName, appIcon, appDesc, shipsAgents, fmtKb, fmtDate, stateOf } from '/views/appcat/model.js';
+import { appName, appIcon, appDesc, shipsAgents, fmtKb, fmtDate, stateOf, openToOf } from '/views/appcat/model.js';
 import { GapLine } from '/views/appcat/gaps.js';
 import { ComplianceMark, ComplianceLine } from '/views/appcat/compliance-box.js';
 
@@ -107,7 +108,9 @@ export function AppRow({ sa, i, own, open, onToggle, starred }) {
   const draft = own && !!sa.has_draft;
   const listing = stateOf(sa);
   // The listing state is the owner's to read and to change; another person's row leaves it out.
-  const state = own ? x(STATUS_KEY[listing]) + (draft ? ' · ' + x('state.draftShort') : '') : '';
+  // An app only its owner opens is in nobody else's list, whatever its listing says.
+  const ownerOnly = own && openToOf(sa) === 'owner';
+  const state = own ? x(ownerOnly ? 'manage.openTo.owner' : STATUS_KEY[listing]) + (draft ? ' · ' + x('state.draftShort') : '') : '';
   const count = own ? (sa.downloads || 0) : (typeof sa.downloads === 'number' ? sa.downloads : null);
   const opens = count === null ? '' : xn('row.opensN', count);
   const n = String(i + 1).padStart(2, '0');
@@ -116,7 +119,7 @@ export function AppRow({ sa, i, own, open, onToggle, starred }) {
   const star = sa.filename && getSession() ? html`<${StarToggle} bright on=${starred} title=${starred ? x('fav.remove') : x('fav.add')}
     onClick=${(e) => { e.stopPropagation(); toggleFavourite(ref); }} />` : null;
   const line = own
-    ? (draft ? x('row.lineDraft') : listing === 'unlisted' ? x('row.lineUnlisted')
+    ? (draft ? x('row.lineDraft') : ownerOnly ? x('openTo.owner') : listing === 'unlisted' ? x('row.lineUnlisted')
       : listing === 'community' ? x('row.lineCommunity') : x('row.linePublished', { v, date: when }))
     : x('row.lineBy', { owner: author, date: when });
   const doors = own

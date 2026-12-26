@@ -17,6 +17,7 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-26 — The tools of an app only its owner opens answer the owner alone, as an app without tools.
  *   2026-12-25 — The listing's code for the 3.x `payment.price` mirror is gone; the answer is unchanged.
  *   2026-12-25 — The listing's 404 says the same for an app closed to the caller and a missing one (row 7).
  *   2026-12-25 — A free tool's binding is read for its app, as the metered call reads it.
@@ -268,7 +269,8 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     const toolName = decodeURIComponent(req.params.tool as string);
     // The read aimeat_app_tool_invoke asks (services/app-tools/manifest-read.ts): a manifest that does
     // not parse is INVALID_TOOL_MANIFEST on both, as the checkout resolver answers it.
-    const manifest = await loadPublicToolManifest(storage, config, ownerName, filename);
+    const manifest = await loadPublicToolManifest(storage, config, ownerName, filename,
+      req.auth && !isAnonymousPrincipal(req.auth) ? resolveIdentity(req.auth, config.nodeId) : null);
     if (manifest.state === 'absent') {
       res.status(404).json(error(config.nodeId, 'APP_TOOLS_NOT_FOUND', `App "${ownerName}/${filename}" declares no public tool manifest`));
       return;

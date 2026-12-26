@@ -22,6 +22,7 @@
  *   const summary = await publishSkill(..., { visibility: ask ? undefined : visibility });
  *   const asked = ask ? await fileSkillAsk(ctx, gate, ask, summary) : {};
  * @version-history
+ *   2026-12-26 — A new skill bound to an app only its owner opens is kept to the owner.
  *   2026-12-17 — boundSkillLevel: a new skill bound to an app the owner opened only to signed-in
  *     people takes 'members', and to one organism that organism (or 'owner' when the publisher is
  *     not in it), instead of 'public'; a named level and an app open to anyone keep what they had
@@ -95,6 +96,10 @@ export const BOUND_SKILL_ORGANISM_NOTE =
 export const BOUND_SKILL_OWNER_NOTE =
   'This skill is bound to an app that only the members of one organism open, and you are not a member of it now, so the skill is kept to you (visibility "owner"). Name a visibility to change that.';
 
+/** What a publish answer says when only the owner opens the bound app. */
+export const BOUND_SKILL_OWNER_APP_NOTE =
+  'This skill is bound to an app that only you open, so the skill is kept to you (visibility "owner"). Name a visibility to change that.';
+
 /**
  * The level a publish asks for. A NEW user skill bound to an app (metadata.binding) and published
  * with no visibility asks for 'public', because it is the app's operating guide and is written for the
@@ -132,7 +137,7 @@ export async function boundSkillLevel<V>(
  * The skill level that admits the bound app's audience and no one outside it, when the app's own
  * setting closes it: 'signed-in' → 'members' (any account of this node), 'organism:<id>' → that
  * organism, or 'owner' when the publisher is not in it (the organism level is refused to a publisher
- * outside it, and the default never refuses a publish). Null for an app open to anyone or not found,
+ * outside it, and the default never refuses a publish), 'owner' → 'owner'. Null for an app open to anyone or not found,
  * which keeps the public default (decision d of security review portion 23, 2026-12-17).
  */
 async function boundAppAudienceLevel(
@@ -144,6 +149,7 @@ async function boundAppAudienceLevel(
   const access = appAccessOf(app);
   if (access === 'anyone') return null;
   if (access === 'signed-in') return { visibility: 'members', note: BOUND_SKILL_MEMBERS_NOTE };
+  if (access === 'owner') return { visibility: 'owner', note: BOUND_SKILL_OWNER_APP_NOTE };
   const level = access as SkillVisibility;
   // Asked with the accessor the publish asks (skills.ts assertSkillVisibility), so the two agree.
   return (await publisherMayName(ctx.storage, level, accessor))

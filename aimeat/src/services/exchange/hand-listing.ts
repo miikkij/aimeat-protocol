@@ -21,6 +21,7 @@
  *   const out = await listByHand({ storage, config }, { owner, principal }, body);
  *   if (!out.ok) → out.status, out.code, out.message, out.details
  * @version-history
+ *   2026-12-26 — A tool of an app only its owner opens is not listed (409 APP_OWNER_ONLY).
  *   2026-12-25 — writtenPacing refuses price_morsels without asking the node's version.
  *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.0.0 — 2026-12-22 — Moved out of routes/exchange-market.ts, with the four rules above (security review
@@ -35,6 +36,7 @@ import { ProvenanceSchema, OdpsExtrasSchema, type Provenance, type OdpsExtras } 
 import { TOLL_MORSELS_MAX } from '../../models/offer-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { ensureInterfaceVersion } from '../app/tool-interfaces.js';
+import { ownerOnlyAppsAmong } from '../app/access.js';
 import { resolveToolManifestId } from '../app-tools/manifest-read.js';
 import { findExtension } from '../component/address.js';
 import { offeringDeliversData } from '../data-intermediation/contract.js';
@@ -143,6 +145,9 @@ async function appToolDraft({ storage }: Deps, owner: string, sellerGhii: string
   // `shop` names the manifest of `shop.html`, as the tool reads do (services/app-tools/manifest-read.ts). The
   // manifest is the owner's, whoever asks: a call reads it there, and an agent's own copy sells nothing.
   const appId = await resolveToolManifestId(storage, owner, sellerGhii, namedApp);
+  if ((await ownerOnlyAppsAmong(storage, owner, [appId])).has(appId)) {
+    return refuse(409, 'APP_OWNER_ONLY', `Only you open the app "${appId}", so nobody else could call its tools. Let more people open the app first (open_to), then list the tool`);
+  }
   const manifestRec = await storage.getMemory(sellerGhii, appToolsKey(appId));
   if (!manifestRec) return refuse(404, 'NOT_FOUND', `App "${appId}" declares no tool manifest (${appToolsKey(appId)}) under your account`);
   const parsed = AppToolsDocSchema.safeParse(manifestRec.value);

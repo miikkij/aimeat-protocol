@@ -30,6 +30,7 @@
  *   const parsed = parseAppConfigSchema(html);   // null | { schema } | { error }
  *   const out = await setAppConfig(storage, { callerOwnerGhii, ownerName, filename, values: { currency: 'EUR' } });
  * @version-history
+ *   2026-12-26 — An app only its owner opens answers another account as a missing app (read-gate.ts signInRefusalOf).
  *   2026-12-16 — getAppConfig asks the app read's sign-in gate (`reader.gate`): an app opened to
  *     signed-in people or to one organism answers 401 or 403 to a caller it does not admit, as the app
  *     read does. The values are written on the version read and a patch is merged into the values
@@ -58,7 +59,7 @@ import { readAppWorkspaceLinks, type AppWorkspaceLink } from './workspaces.js';
 import { appAccessGranted } from './access-token.js';
 import { appCodeMatches, type AppCodeGuesser } from './access-code.js';
 import { scriptBlockById } from '../../utils/html-blocks.js';
-import { SIGN_IN_REFUSAL, signInGateOf, type AppReader } from './read-gate.js';
+import { signInGateOf, signInRefusalOf, type AppReader } from './read-gate.js';
 import type { AimeatConfig } from '../../config.js';
 
 /** The declaration an app makes: a flat JSON Schema object of scalar fields. */
@@ -310,8 +311,7 @@ export async function getAppConfig(
         // The gate reads only the node's content access of the config (access.ts appNeedsSignIn).
         const refused = await signInGateOf(storage, config as AimeatConfig, app, app, gate);
         if (refused) {
-            const r = refused.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;
-            return { ok: false, status: r.status, code: r.code, message: r.message };
+            return { ok: false, ...await signInRefusalOf(refused, `No published app "${filename}" under "${ownerName}".`) };
         }
     }
     const schema = (app.manifest.configSchema as AppConfigSchema | undefined) ?? null;

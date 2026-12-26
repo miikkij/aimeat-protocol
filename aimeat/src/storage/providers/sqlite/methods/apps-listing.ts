@@ -8,6 +8,7 @@
  * @structure SUMMARY_COLUMNS (every AppRecord column except `data`) · runAppListing(self, selectClause, opts, deserialize)
  * @usage import { SUMMARY_COLUMNS, runAppListing } from './apps-listing.js';
  * @version-history
+ *   2026-12-26 — An app only its owner opens is left out for everybody else (ownerOnlyLeftOut).
  *   2026-12-25 — The tag filter reads the entries of the manifest's tags list, not the whole manifest, so it
  *     answers what PostgreSQL answers (security review portion 60, F-f9c1576189).
  *   v1.0.0 — 2026-08-19 — Extracted with the listApps payload fix: a listing no longer reads the
@@ -103,6 +104,12 @@ export async function runAppListing<T extends { manifest: AppManifest }>(
     } else {
       conditions.push(`a.parked = 0`);
       conditions.push(`a.operatorHidden = 0`);
+    }
+    // An app only its owner opens is nobody else's listing, whatever its listing setting says and
+    // whether or not the scan names an audience (the JS twin is ownerOnlyLeftOut).
+    if (!opts?.includeOwnerOnly) {
+      conditions.push(opts?.viewerGhii ? `(COALESCE(a.access, '') <> 'owner' OR a.ownerGaii = ?)` : `COALESCE(a.access, '') <> 'owner'`);
+      if (opts?.viewerGhii) params.push(opts.viewerGhii);
     }
     // An app opened to signed-in people or to one organism is listed to the readers that audience
     // admits, and always to its owner (AppListOptions.audience; the JS twin is appListedTo).

@@ -18,6 +18,7 @@
  * @structure useChip(app) · DetailHead({ d }) · DetailBand({ d }) · fmtSize(bytes)
  * @usage html`<${DetailHead} d=${d} /><${DetailBand} d=${d} />`
  * @version-history
+ *   v1.8.0 — 2026-12-26 — The state chip of an app only its owner opens says so, in place of "Listed".
  *   v1.7.0 — 2026-12-24 — A chip says who uses the app: n teams, or every team of a unit; an app of an
  *     organisation that no team uses yet says so (team_use).
  *   v1.6.0 — 2026-12-08 — An organism's app: the "Organisation app · <organism>" chip, the wait for a
@@ -106,6 +107,9 @@ export function DetailHead({ d }) {
   // "Listed · v1", which asks nothing of them.
   const marks = [
     !(d.isOwn || d.isBuilder) ? null
+      // An app only its owner opens is in nobody else's list, whatever its listing says.
+      : openToOf(app) === 'owner'
+        ? (own ? { key: 'state', label: '■ ' + x('manage.openTo.owner') + (v ? ' · ' + v : '') } : null)
       : own && stateOf(own) !== 'listed'
         ? { key: 'state', label: '■ ' + x(stateOf(own) === 'community' ? 'status.community' : 'status.parked') }
         : { key: 'state', label: '■ ' + x('status.published') + (v ? ' · ' + v : '') },

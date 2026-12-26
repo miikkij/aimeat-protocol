@@ -10,6 +10,7 @@
  * @structure SaleApp · saleAppOf(config, storage, req, res, { newSale })
  * @usage const app = await saleAppOf(config, storage, req, res, { newSale: true }); if (!app) return;
  * @version-history
+ *   2026-12-26 — An app only its owner opens answers as a missing one to a new sale too, except to its owner's read.
  *   2026-12-16 — Initial: the two route copies of `appOf`, with the hide for a new sale (security review portion 22).
  */
 import type { Request, Response } from 'express';
@@ -18,6 +19,7 @@ import type { Storage } from '../../storage/interface.js';
 import { error } from '../../middleware/envelope.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { appNotFoundMessage, resolveAppFilename } from '../../services/app/app-ref.js';
+import { appIsOwnerOnly, mayOpenApp } from '../../services/app/access.js';
 import { appSaleRefused } from '../../services/app/purchase-gate.js';
 
 const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
@@ -35,6 +37,9 @@ export async function saleAppOf(
   const ownerGhii = await resolveGhii(storage, owner, config);
   const filename = await resolveAppFilename(storage, { ownerGaii: ownerGhii }, String(req.params.filename ?? ''));
   const app = await storage.getApp(ownerGhii, filename);
-  if (!app || (opts.newSale && appSaleRefused(app))) return notFound();
+  // The owner of an app only they open still reads what it sells, on its page and in its settings; the
+  // sale itself is refused where it is opened (commerce/product-sale.ts, commerce/membership-sale.ts).
+  const ownRead = !!app && !app.operatorHidden && appIsOwnerOnly(app) && await mayOpenApp(storage, config, app, req.auth);
+  if (!app || (opts.newSale && !ownRead && appSaleRefused(app))) return notFound();
   return { owner, filename, appId: `${owner}/${filename}`, ownerGhii };
 }

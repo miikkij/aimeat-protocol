@@ -25,6 +25,7 @@
  *   const gate = await forkSourceFor(storage, config, { owner, gaii, auth: req.auth }, { owner: srcOwner, filename, version });
  *   if (!gate.ok) return refuse(gate.refusal);
  * @version-history
+ *   2026-12-26 — An app only its owner opens is a missing one to another account (stranger-gate.ts).
  *   2026-12-25 — An unlisted app behind a code, not open for forking, is a missing one to a stranger
  *     (consumer accounts phase 1, row 7).
  *   2026-12-16 — A wrong access code is counted per caller and per app (services/app/access-code.ts);
@@ -47,7 +48,7 @@ import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { appIsPaced, appToll } from './pacing.js';
 import { currentAppRow } from './served-protection.js';
 import { signInGateOf, accountAppReader } from './read-gate.js';
-import { codedFromStranger } from './stranger-gate.js';
+import { keptFromStranger } from './stranger-gate.js';
 import { appCodeMatches } from './access-code.js';
 import { hasLicenseUnderAnyName } from './transfer/former-names.js';
 
@@ -97,11 +98,16 @@ export async function forkSourceFor(
     if (source.operatorHidden && !isOperator && !sameOwner) return { ok: false, refusal: { gate: 'hidden' } };
     // A fork copies the page the app's audience keeps from everybody else, so a caller the read gate
     // refuses (an app opened to one organism, and the caller not in it) is refused here as well.
-    if (audience && !isOperator) return { ok: false, refusal: { gate: 'audience', account: audience.account } };
+    // An app only its owner opens is a missing one to an account that does not know it.
+    if (audience && !isOperator) {
+        const unknown = audience.ownerOnly && audience.account
+            && await keptFromStranger(storage, source, current, accountAppReader(caller.auth, caller.owner));
+        return { ok: false, refusal: unknown ? { gate: 'missing' } : { gate: 'audience', account: audience.account } };
+    }
     // An unlisted app behind a code that is not open for forking is a missing one to a caller who does
-    // not know it (stranger-gate.ts codedFromStranger). One its owner opened for forking asks its code below.
+    // not know it (stranger-gate.ts keptFromStranger). One its owner opened for forking asks its code below.
     if (!isOperator && !sameOwner && !source.forkable) {
-        const unknown = await codedFromStranger(storage, source, current, accountAppReader(caller.auth, caller.owner));
+        const unknown = await keptFromStranger(storage, source, current, accountAppReader(caller.auth, caller.owner));
         return { ok: false, refusal: { gate: unknown ? 'missing' : 'not-forkable' } };
     }
     // A fork copies the bytes the access code keeps from other people, so it asks the code the read

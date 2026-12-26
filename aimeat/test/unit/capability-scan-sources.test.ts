@@ -9,6 +9,7 @@
  *   webhook capability is read to a byte limit.
  * @usage cd aimeat && pnpm exec vitest run test/unit/capability-scan-sources.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An app only its owner opens makes no row either (findClosedApps).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33: F-d08238956e, F-a04400d3de, F-14d54b2334, F-d1458f1a58).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -108,12 +109,15 @@ describe('the tools of an app', () => {
     await runCapabilityAggregation(config, storage);
     expect(await rows()).toEqual(['app-tool:alice/open.html:search']);
     // The operator hides the app: its tools leave the registry as they leave every public list.
-    storage.findOperatorHiddenApps = async apps => apps.filter(a => a.filename === 'open.html');
-    await runCapabilityAggregation(config, storage);
-    expect(await rows()).toEqual([]);
-    storage.findOperatorHiddenApps = async () => [];
-    await runCapabilityAggregation(config, storage);
-    expect(await rows()).toEqual(['app-tool:alice/open.html:search']);
+    // An app only its owner opens leaves it the same way, and both come back.
+    for (const why of [{ operatorHidden: true, ownerOnly: false }, { operatorHidden: false, ownerOnly: true }]) {
+      storage.findClosedApps = async apps => apps.filter(a => a.filename === 'open.html').map(a => ({ ...a, ...why }));
+      await runCapabilityAggregation(config, storage);
+      expect(await rows()).toEqual([]);
+      storage.findClosedApps = async () => [];
+      await runCapabilityAggregation(config, storage);
+      expect(await rows()).toEqual(['app-tool:alice/open.html:search']);
+    }
     await manifest('open.html', 'private');
     await runCapabilityAggregation(config, storage);
     expect(await rows()).toEqual([]);

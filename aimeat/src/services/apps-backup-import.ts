@@ -30,6 +30,8 @@
  *   2026-12-19 — A restored cortex whose manifest asks for the node's own shelf of libraries is
  *     refused to anyone but an operator, and such a library's files are bounded by the node's file
  *     size (services/cortex/library.ts).
+ *   2026-12-26 — An app restored with the access `owner` keeps it, and the sale records an earlier app of
+ *     its name left public leave public reach (./app/owner-only-records.ts).
  *   2026-12-18 — An app the restore creates keeps who may open it (app.json `access`) when the owner may
  *     still set it, asked as the settings route asks; otherwise it is stored unlisted and named in the
  *     answer's `access_not_kept`. A backup without the field restores as before (security review
@@ -76,6 +78,7 @@ import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './corte
 import { carriedState } from './app/publish-carry.js';
 import { generateAccessCode } from './app/publish-exposure.js';
 import { parseAppAccessInput } from './app/access.js';
+import { settleOwnerOnlyRecords } from './app/owner-only-records.js';
 import { appAccessMembershipRefusal } from './app/settings.js';
 import { placeCortexInstall, settleReclaimed, type Installer } from './component/address.js';
 import { noteCortexHolderChange } from './cortex/holder-change.js';
@@ -110,7 +113,7 @@ export interface ParsedBackupApp {
   versions: ParsedBackupVersion[];   // ascending by version number
   /** The app had an access code when it was exported (app.json `protected`); the code itself is never in the archive. */
   protected: boolean;
-  /** Who could open it when it was exported (app.json `access`): 'signed-in' or 'organism:<id>'.
+  /** Who could open it when it was exported (app.json `access`): 'signed-in', 'organism:<id>' or 'owner'.
    *  Absent for anyone, and in a backup made before 2026-12-18. */
   access?: string;
 }
@@ -363,10 +366,10 @@ function restoredManifest(manifest: AppManifest, owner: string, live: AppRecord 
  * the old one is never exported; the restore's answer names it (`access_codes`), and the owner reads or
  * changes it as for any app (decided 2026-12-17).
  *
- * WHO MAY OPEN IT. An archive that records `access` ('signed-in' or 'organism:<id>') keeps it when the
- * owner may still set it, asked as the settings route asks (services/app/settings.ts
+ * WHO MAY OPEN IT. An archive that records `access` ('signed-in', 'organism:<id>' or 'owner') keeps it when
+ * the owner may still set it, asked as the settings route asks (services/app/settings.ts
  * parseAppAccessInput and appAccessMembershipRefusal: an organism needs the owner as an active member).
- * Both are as narrow as the node's new-app access or narrower, so keeping one never widens the app.
+ * All are as narrow as the node's new-app access or narrower, so keeping one never widens the app.
  * Otherwise the app is stored unlisted and `notKept` says why (decided 2026-12-18). An archive without
  * the field restores as before.
  */
@@ -564,6 +567,8 @@ export async function restoreAppsBackup(
         const quota = await appQuotaRefusal(storage, ownerGhii, config);
         if (quota) { summary.errors.push({ item: sel.filename, message: quota }); continue; }
         await writeVersions(sel.filename);                 // free name — keep original numbering
+        // An app of this name that was deleted while open left its sale records public.
+        if (app.access === 'owner') await settleOwnerOnlyRecords(storage, ownerGhii, { ownerName: owner, filename: sel.filename }, true);
         summary.apps_created.push(sel.filename);
         continue;
       }

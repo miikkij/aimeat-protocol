@@ -14,12 +14,13 @@
  *   mayPassAppCode() is the owner's pass past the app's access code and its raw-download protection,
  *   written once for the app read, the raw download, the catalogue's code column and the config read
  *   (REST and MCP).
- * @structure AppReader · hiddenFromReader() · signInGateOf() · callerAppReader() · readerOfCaller() · boundAppRefusal() · accountAppReader() · gatesRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
+ * @structure AppReader · hiddenFromReader() · signInGateOf() · signInRefusalOf() · callerAppReader() · readerOfCaller() · boundAppRefusal() · accountAppReader() · gatesRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
  * @usage
  *   const refusal = await gatesRefusal(storage, config, app, current, reader, notFoundMessage);
  *   if (refusal) return refuse(refusal.status, refusal.code, refusal.message);
  *   const exempt = mayPassAppCode(callerOf(req, nodeId, storage), viewerOwner, app, req.auth?.app) || await operatorReads();
  * @version-history
+ *   2026-12-26 — signInRefusalOf(): an app only its owner opens answers another account as a missing one.
  *   2026-12-26 — appReadRefusal() is in stranger-gate.ts, which asks the caller's relation to the app; both
  *     gates here are gatesRefusal(), which that file and boundAppRefusal() ask.
  *   2026-12-16 — readerOfCaller(): the AppReader of a REST request that may be signed out, for the app's
@@ -38,7 +39,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { isSameAccount } from '../../utils/same-account.js';
-import { appNeedsSignIn, mayOpenApp } from './access.js';
+import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from './access.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { operatorOverride } from '../operator/override.js';
 import type { CallerContext } from '../caller-context.js';
@@ -57,8 +58,9 @@ export interface AppReader {
   viewerOwner: () => Promise<string>;
   /** The operator's pass to another person's app (operatorOverride: writes the operator trail). */
   operatorReads: () => Promise<boolean>;
-  /** A grant from POST /v1/apps/:owner/:filename/open for this app (REST `?access=`). */
-  accessGranted?: () => Promise<boolean>;
+  /** A grant from POST /v1/apps/:owner/:filename/open for this app (REST `?access=`), against the app's
+   *  `access` as stored now. */
+  accessGranted?: (current: Pick<AppRecord, 'access'>) => Promise<boolean>;
 }
 
 /**
@@ -74,19 +76,39 @@ export async function hiddenFromReader(current: Pick<AppRecord, 'operatorHidden'
 
 /**
  * The sign-in gate: null when the caller may open the app (it needs no sign-in, the caller holds an
- * opening grant, is the owner, is an account the app's setting admits, or an operator), else whether
- * the caller is an account of this node (403) or not (401).
+ * opening grant, is the owner, is an account the app's setting admits, or an operator), else what
+ * signInRefusalOf() answers from: whether the caller is an account of this node, and whether only the
+ * app's owner opens it.
  */
 export async function signInGateOf(
   storage: Storage, config: AimeatConfig, app: Pick<AppRecord, 'ownerName'>, current: AppRecord, reader: AppReader,
-): Promise<{ account: boolean } | null> {
+): Promise<SignInGate | null> {
   if (!appNeedsSignIn(config, current)) return null;
-  if (reader.accessGranted && await reader.accessGranted()) return null;
+  if (reader.accessGranted && await reader.accessGranted(current)) return null;
   const account = isNodeAccount(reader.auth);
   if (account) {
     if (isSameAccount(await reader.viewerOwner(), app.ownerName) || await mayOpenApp(storage, config, current, reader.auth) || await reader.operatorReads()) return null;
   }
-  return { account };
+  return { account, ownerOnly: appIsOwnerOnly(current) };
+}
+
+/** The sign-in gate refuses: `account` is an account of this node, `ownerOnly` an app only its owner opens. */
+export interface SignInGate { account: boolean; ownerOnly: boolean }
+
+/** A refusal as REST and MCP both send it. */
+export interface AppRefusal { status: number; code: string; message: string }
+
+/**
+ * What a refused sign-in gate answers. Nobody signed in: 401, also for an app only its owner opens,
+ * because the owner's own page asks before it sends its session and asks again on this code
+ * (_core/public-fetch.js). An account the app does not open for: 403, and for an app only its owner
+ * opens the 404 of a missing app with `notFoundMessage`, unless `knows` says the account has a relation
+ * to the app (stranger-gate.ts knowsApp). A code path that cannot ask `knows` leaves it out.
+ */
+export async function signInRefusalOf(gate: SignInGate, notFoundMessage: string, knows?: () => Promise<boolean>): Promise<AppRefusal> {
+  if (!gate.account) return SIGN_IN_REFUSAL.none;
+  if (gate.ownerOnly && !(knows && await knows())) return { status: 404, code: 'NOT_FOUND', message: notFoundMessage };
+  return SIGN_IN_REFUSAL.account;
 }
 
 /**
@@ -114,7 +136,7 @@ export function callerAppReader(
  * The app read's refusal for the app a skill binding names (`app:<owner>/<filename>`, or the name
  * without `.html`), so an app's skills list follows the app's own gates as its listing does
  * (decision-the-app-listing-follows-the-app-s-audience): a hidden app's 404, and the sign-in gate's
- * 401 or 403. Null when the caller may see the app, and when the binding names no published app (the
+ * answer. Null when the caller may see the app, and when the binding names no published app (the
  * list of a name with no app stays the empty list). `readerFor` builds the caller's AppReader for
  * the app's owner and filename.
  */
@@ -164,15 +186,15 @@ export const SIGN_IN_REFUSAL = {
 
 /**
  * Both gates in the read route's order: the 404 a missing app gets (with `notFoundMessage`) for a
- * hidden app, then the sign-in gate's 401 or 403. Null when the caller may see the app.
+ * hidden app, then the sign-in gate's answer (signInRefusalOf). Null when the caller may see the app.
  */
 export async function gatesRefusal(
   storage: Storage, config: AimeatConfig, app: AppRecord, current: AppRecord, reader: AppReader, notFoundMessage: string,
-): Promise<{ status: number; code: string; message: string } | null> {
+  knows?: () => Promise<boolean>,
+): Promise<AppRefusal | null> {
   if (await hiddenFromReader(current, app.ownerName, reader)) return { status: 404, code: 'NOT_FOUND', message: notFoundMessage };
   const gate = await signInGateOf(storage, config, app, current, reader);
-  if (gate) return gate.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;
-  return null;
+  return gate ? signInRefusalOf(gate, notFoundMessage, knows) : null;
 }
 
 /**

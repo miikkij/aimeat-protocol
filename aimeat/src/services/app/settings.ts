@@ -21,6 +21,9 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   v1.4.0 — 2026-12-26 — `open_to` takes `owner`: only the app's owner opens it. Setting it, and taking it
+ *     back, brings the app's listings, capability rows and sale records in line at once
+ *     (./owner-only-records.ts).
  *   v1.1.3 — 2026-12-25 — The answer to `listing: unlisted` says that anyone who knows the address still
  *     opens the app, and what limits that (consumer accounts phase 1, row 12).
  *   v1.1.2 — 2026-12-24 — Closing an app that anyone could open makes its public data map private.
@@ -52,7 +55,8 @@ import { appListingOf } from '../../storage/interface.js';
 import { sanitizeProtection, invalidateProtectionCache } from '../../utils/app-protect.js';
 import { recordAppAudit, type AppAuditAction } from './audit.js';
 import { emitChange } from '../event-bus.js';
-import { parseAppAccessInput, appAccessOf, type AppAccess } from './access.js';
+import { parseAppAccessInput, appAccessOf, appIsOwnerOnly, type AppAccess } from './access.js';
+import { settleOwnerOnlyRecords } from './owner-only-records.js';
 import { parseAudience } from '../audience.js';
 import { announceAppBecamePublic } from './announce.js';
 import { closeMapWithApp } from '../data-map/data-map-store.js';
@@ -136,7 +140,7 @@ export interface AppSettingsState {
     protected: boolean;
     /** Where the app is listed: listed, community (signed-in members only) or unlisted. */
     listing: AppListing;
-    /** Who may open it: anyone, signed-in, or organism:<id> (services/app/access.ts). */
+    /** Who may open it: anyone, signed-in, organism:<id> or owner (services/app/access.ts). */
     open_to: AppAccess;
     /**
      * True when the owner shows the screenshot to everyone. False: the screenshot follows `open_to`
@@ -166,6 +170,17 @@ const LISTING_NOTES: Record<AppListing, string> = {
     unlisted: 'App unlisted. It is hidden from every list but yours, and stays usable by you. The link still opens it.'
         + ' Unlisted does not close the app: anyone who knows the address opens it, unless open_to or an access code limits who may. Tell the person so.',
 };
+
+/** What the answer says after who may open the app changed; `store` is the stored value. */
+function accessNote(store: string | null): string {
+    if (store === null) return 'Anyone with the link can open the app.';
+    if (store === 'signed-in') return 'Only people signed in to this node can open the app. Others are asked to sign in first.';
+    if (store === 'owner') {
+        return 'Only you, your agents and the apps you signed in to can open the app now. It is in nobody else\'s list or search, whatever its listing says,'
+            + ' and another account that asks for it is told that there is no such app. It is not sold, and nobody else calls its tools, while this setting is on.';
+    }
+    return 'Only the members of the organism can open the app. Others are asked to sign in, and are refused if they are not members.';
+}
 
 /**
  * Validate the settings fields present in `body`, in the route's order; the first refusal wins.
@@ -390,11 +405,10 @@ export async function applyOwnerSettingsUpdate(
         const store = settings.access.store;
         await storage.setAppAccess(ownerGaii, filename, store);
         await audit('access', { to: store ?? 'anyone' });
-        notes.push(store === null
-            ? 'Anyone with the link can open the app.'
-            : store === 'signed-in'
-                ? 'Only people signed in to this node can open the app. Others are asked to sign in first.'
-                : 'Only the members of the organism can open the app. Others are asked to sign in, and are refused if they are not members.');
+        notes.push(accessNote(store));
+        // The listings, capabilities and sale records of an app only its owner opens leave public reach,
+        // and come back with the app. Closing it a second time runs this again, for a write that failed.
+        if (store === 'owner' || appIsOwnerOnly(before)) await settleOwnerOnlyRecords(storage, ownerGaii, before, store === 'owner');
     }
 
     if (settings.screenshotPublic !== undefined) {

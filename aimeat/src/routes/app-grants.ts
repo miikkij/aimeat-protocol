@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-26 — An app only its owner opens is named by its file alone, with no icon and no description,
+ *     in the request's display answer and in what the silent bridge answers before the person is known.
  *   2026-12-25 — A draft's refresh token stays the draft's for everybody, a drafter included, also from the
  *     app's own address (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   2026-12-24 — An app the operator hid gets no new token except its owner's: the silent bridge, the
@@ -179,6 +181,7 @@ import { issueJWT } from '../auth/jwt.js';
 import { ownerRefuses, recordIssuedAt } from '../auth/credential-age.js';
 import { readRefreshCookie, checkRefreshSession } from '../services/owner/session.js';
 import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, appRecordForAuthorize, appAtRedirect } from '../services/app/origin-target.js';
+import { appIsOwnerOnly } from '../services/app/access.js';
 import { servedDomain } from '../services/app-domains/registry.js';
 import { PORTFOLIO_GRANT_SCOPES, isPortfolioTarget, capPortfolioScopes } from '../services/app/grant-portfolio.js';
 import { portfolioReadHold } from '../services/portfolio/read-hold.js';
@@ -256,6 +259,7 @@ interface PendingRequest {
   appName: string;
   appIcon: string;      // manifest icon (emoji or URL); '' → consent page draws a monogram
   appDescription: string; // manifest description — the "what is this" line for a first-time visitor
+  ownerOnly?: boolean;  // only its owner opens the app: the display answer, which asks no session, names the file alone
   appOrigin: string;    // origin of redirect_uri (shown to user, bound into the grant)
   scopes: string[];
   redirectUri: string;
@@ -494,6 +498,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     await pendingRequests.put(requestId, {
       requestId, app, appName: appRecord.manifest?.name || app.slice(slash + 1),
       appIcon: appRecord.manifest?.icon || '', appDescription: appRecord.manifest?.description || '',
+      ...(appIsOwnerOnly(appRecord) ? { ownerOnly: true } : {}),
       appOrigin: rd.origin, scopes: withAllowance(requested, await appAllowanceWords(storage, app)), redirectUri, state, codeChallenge,
       codeChallengeMethod: method === 'plain' ? 'plain' : 'S256', responseMode, manage, originBound, unpublished,
       packageApp, prompt: String(req.query.prompt ?? '') === 'create' ? 'create' : String(req.query.prompt ?? '') === 'key' ? 'key' : '',
@@ -520,11 +525,11 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     res.json(success(config.nodeId, {
       request_id: pending.requestId,
       app: pending.app,
-      app_name: pending.appName,
+      app_name: pending.ownerOnly ? pending.app.slice(pending.app.indexOf('/') + 1) : pending.appName,
       // Identity + context for the consent screen: a stranger deciding on an app they have never
       // seen needs to know WHAT it is, not only which scopes it asks for. Both are display-only.
-      app_icon: pending.appIcon,
-      app_description: pending.appDescription,
+      app_icon: pending.ownerOnly ? '' : pending.appIcon,
+      app_description: pending.ownerOnly ? '' : pending.appDescription,
       app_origin: pending.appOrigin,
       response_mode: pending.responseMode,
       manage: pending.manage, // true → always show the management screen; false → may auto-approve an existing grant
@@ -672,6 +677,8 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     const grantTarget = resolvedOrigin.target;   // "owner/file.html" or "portfolio:<username>"
     const grantName = resolvedOrigin.name;       // human label for consent surfaces
     const grantOwner = resolvedOrigin.owner;     // bare owner whose own visit auto-approves
+    // What an answer names the app by before the person is known.
+    const shownName = resolvedOrigin.ownerOnly ? grantTarget.slice(grantTarget.indexOf('/') + 1) : grantName;
     // The origin as the resolver accepted it, for the grant row's display/redirect field. An app in the
     // isolated frame runs at the node's own address, so that is what its row shows.
     // A draft origin's grant is the app's grant, so the row keeps naming the app's own origin.
@@ -689,7 +696,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     const asked = String(req.query.scope ?? '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
     const unknownScopes = [...new Set(asked.filter(s => !isAppGrantable(s)))];
     if (unknownScopes.length) {
-      return reply({ ok: false, error: 'invalid_scope', app: grantTarget, app_name: grantName, unknown: unknownScopes.join(' ') });
+      return reply({ ok: false, error: 'invalid_scope', app: grantTarget, app_name: shownName, unknown: unknownScopes.join(' ') });
     }
 
     // Who is logged in on the apex (refresh cookie → session). Read-only; no rotation. The same check
@@ -698,7 +705,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     const check = raw ? await checkRefreshSession(storage, hashToken(raw), Date.now(), config) : null;
     // Include the resolved app so the SDK can open the consent popup (which prompts apex login) even
     // when no one is logged in — the user logs in there, then approves, in one flow.
-    if (!check?.ok) return reply({ ok: false, error: 'login_required', ...(check?.reason === 'two-step-setup-required' ? { reason: 'two_step_setup_required' } : {}), app: grantTarget, app_name: grantName });
+    if (!check?.ok) return reply({ ok: false, error: 'login_required', ...(check?.reason === 'two-step-setup-required' ? { reason: 'two_step_setup_required' } : {}), app: grantTarget, app_name: shownName });
     const owner = check.session.owner;
     // An app the operator hid signs in nobody but its owner: the answer its address and the frame give
     // (resolveFrameAppTarget), asked here because only now is the person known (F-aee8b8cc30).

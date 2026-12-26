@@ -10,6 +10,8 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-26 — findOperatorHiddenApps is findClosedApps: the apps only their owner opens too, with the
+ *     reason. A listing leaves those apps out for everyone but their owner (ownerOnlyLeftOut).
  *   2026-12-25 — deleteAppDraft removes the stable id only when neither a version nor a draft is left, in one
  *     transaction under the app's write lock, which createApp and saveAppDraft now take too (F-3153c657f7).
  *     The tag filter answers for an app whose manifest has no tags list (F-0bf231ced5). Security review portion 60.
@@ -63,7 +65,7 @@
  *     (codebase analysis 2026-11-03, item C7).
  */
 import { sql } from 'kysely';
-import { mergeLegal, appListedTo, manifestHasTag } from '../../../types/apps.js';
+import { mergeLegal, appListedTo, manifestHasTag, ownerOnlyLeftOut, type ClosedApp } from '../../../types/apps.js';
 import { newAppId } from '../../../../utils/app-id.js';
 import type { Selectable } from 'kysely';
 import type {
@@ -208,6 +210,7 @@ async function finishAppListing<T extends AppSummaryRecord>(
   if (!opts?.ownerGaii && !opts?.adminView) {
     apps = apps.filter(a => !a.parked || (opts?.viewerGhii && (a.ownerGaii === opts.viewerGhii || (opts.includeCommunity && a.community))));
     apps = apps.filter(a => !a.operatorHidden || (opts?.viewerGhii && a.ownerGaii === opts.viewerGhii));
+    apps = apps.filter(a => !ownerOnlyLeftOut(a, opts));
     // An app opened to signed-in people or to one organism is listed to the readers that audience admits.
     if (opts?.audience) apps = apps.filter(a => appListedTo(a, opts.audience));
   }
@@ -495,19 +498,19 @@ export const appMethods = {
     }));
   },
 
-  async findOperatorHiddenApps(this: PostgresKyselyStorage, apps: Array<{ ownerName: string; filename: string }>): Promise<Array<{ ownerName: string; filename: string }>> {
-    // getAppByOwnerName's row is the highest versionNumber of (ownerName, filename); the app is hidden
+  async findClosedApps(this: PostgresKyselyStorage, apps: Array<{ ownerName: string; filename: string }>): Promise<ClosedApp[]> {
+    // getAppByOwnerName's row is the highest versionNumber of (ownerName, filename); the app is closed
     // when that row says so. Names and flags only, never the payload (codebase analysis 2026-11-03, C7).
-    const out: Array<{ ownerName: string; filename: string }> = [];
+    const out: ClosedApp[] = [];
     for (let i = 0; i < apps.length; i += 200) {
       const chunk = apps.slice(i, i + 200);
       const rows = await this.db.selectFrom('App as a')
-        .select(['a.ownerName', 'a.filename']).distinct()
-        .where('a.operatorHidden', '=', true)
+        .select(['a.ownerName', 'a.filename', 'a.operatorHidden', 'a.access']).distinct()
+        .where(eb => eb.or([eb('a.operatorHidden', '=', true), eb('a.access', '=', 'owner')]))
         .where(eb => eb.or(chunk.map(p => eb.and([eb('a.ownerName', '=', p.ownerName), eb('a.filename', '=', p.filename)]))))
         .where(sql<boolean>`a."versionNumber" = (SELECT MAX(b."versionNumber") FROM "App" b WHERE b."ownerName" = a."ownerName" AND b."filename" = a."filename")`)
         .execute();
-      out.push(...rows.map(r => ({ ownerName: r.ownerName, filename: r.filename })));
+      out.push(...rows.map(r => ({ ownerName: r.ownerName, filename: r.filename, operatorHidden: r.operatorHidden === true, ownerOnly: r.access === 'owner' })));
     }
     return out;
   },

@@ -20,6 +20,7 @@
  * @structure registerAppIconRoutes() — GET and POST /v1/apps/:owner/:filename/icon
  * @usage registerAppIconRoutes(router, config, storage, appTarget, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-26 — GET answers an app only its owner opens as a missing one, except to its owner and an operator.
  *   2026-12-16 — GET answers an app the operator hid as a missing one, except to its owner and an
  *     operator (hiddenFromReader, as the app read and the app origin decide it), sent `private` to
  *     them (security review portion 22, C1); the filename test is utils/unsafe-app-filename.ts, and a
@@ -46,7 +47,8 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, optionalAuth } from '../../auth/middleware.js';
-import { hiddenFromReader } from '../../services/app/read-gate.js';
+import { appIsOwnerOnly } from '../../services/app/access.js';
+import { hiddenFromReader, signInGateOf } from '../../services/app/read-gate.js';
 import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
 import { appReaderOf } from './open.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -76,8 +78,8 @@ export function registerAppIconRoutes(
 ): void {
     // GET /v1/apps/:owner/:filename/icon — the app's own icon image. No sign-in needed: it is the
     // icon of a page anyone with the link can open, and the app origin serves the same bytes at
-    // /apple-touch-icon.png. An app the operator hid answers as a missing one, except to its owner
-    // and an operator, as the app read and the app origin do (security review portion 22, C1).
+    // /apple-touch-icon.png. An app the operator hid, and an app only its owner opens, answer as a
+    // missing one, except to its owner and an operator, as the app read and the app origin do (security review portion 22, C1).
     router.get('/v1/apps/:owner/:filename/icon', optionalAuth(), async (req, res) => {
         const filename = req.params.filename as string;
         const owner = bareOwner(req.params.owner as string);
@@ -96,7 +98,8 @@ export function registerAppIconRoutes(
         }
         const operatorReads = async (): Promise<boolean> => operatorOverride(
             storage, config, req.auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: filename });
-        if (await hiddenFromReader(app, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))) {
+        const reader = appReaderOf(req, canonicalOwner, operatorReads, app);
+        if (await hiddenFromReader(app, app.ownerName, reader) || (appIsOwnerOnly(app) && await signInGateOf(storage, config, app, app, reader))) {
             sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', notFound));
             return;
         }
@@ -115,8 +118,8 @@ export function registerAppIconRoutes(
             return;
         }
         res.setHeader('Content-Length', file.size.toString());
-        // A hidden app's icon reached its owner or an operator: no shared cache keeps it for anybody else.
-        res.setHeader('Cache-Control', app.operatorHidden ? 'private, max-age=3600' : 'public, max-age=3600');
+        // This icon reached the app's owner or an operator: no shared cache keeps it for anybody else.
+        res.setHeader('Cache-Control', app.operatorHidden || appIsOwnerOnly(app) ? 'private, max-age=3600' : 'public, max-age=3600');
         res.send(file.data);
     });
 

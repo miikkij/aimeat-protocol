@@ -25,6 +25,7 @@
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
+ *   2026-12-26 — An app only its owner opens declares no tools to a buyer.
  *   2026-12-25 — The extension a capability's plain name means is read as the capability invoke reads it
  *     (component/name-context.ts writtenInCapability).
  *   2026-12-22 — A purchase runs the interface version its contract is pinned to, as every other call of an app
@@ -273,7 +274,7 @@ export async function buyForExtension(args: {
   }
 
   // The seller's PUBLIC manifest is the authority on what the tool is and what it fixes.
-  const manifest = await loadPublicToolManifest(storage, config, sellerOwner, appId);
+  const manifest = await loadPublicToolManifest(storage, config, sellerOwner, appId, `${extOwner}@${config.nodeId}`);
   if (manifest.state === 'custody') return { ok: false, code: APP_IN_CUSTODY, message: APP_IN_CUSTODY_MESSAGE };
   if (manifest.state === 'absent') return { ok: false, code: 'APP_TOOLS_NOT_FOUND', message: `App "${appRef}" declares no public tool manifest` };
   if (manifest.state === 'malformed') return { ok: false, code: 'INVALID_TOOL_MANIFEST', message: `App "${appRef}" has a malformed tool manifest` };

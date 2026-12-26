@@ -11,6 +11,7 @@
  * @structure readAppTools(deps, caller, input) → AppToolsReadResult
  * @usage const r = await readAppTools({ storage, config }, { owner, auth }, { appRef, owner, tool });
  * @version-history
+ *   2026-12-26 — An app only its owner opens answers a stranger the same way.
  *   2026-12-25 — An unlisted app behind a code with no manifest answers a stranger as an unknown app
  *     (consumer accounts phase 1, row 7).
  *   2026-12-14 — A published app the reader may open that has no manifest answers ok with
@@ -25,7 +26,7 @@ import type { Storage, AppRecord } from '../../storage/interface.js';
 import type { AudienceAuth } from '../audience.js';
 import { mayOpenApp } from '../app/access.js';
 import { accountAppReader } from '../app/read-gate.js';
-import { codedFromStranger } from '../app/stranger-gate.js';
+import { keptFromStranger } from '../app/stranger-gate.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { toolsManifestHiddenFrom } from '../app/tools-manifest-reach.js';
 import { servedAsPublic } from '../closed-node-level.js';
@@ -74,7 +75,7 @@ async function openableApp(
     if (own) return app;
     if (app.operatorHidden) return null;
     const auth = reader.auth as AudienceAuth | null | undefined;
-    if (await codedFromStranger(storage, app, app, accountAppReader(auth, reader.owner))) return null;
+    if (await keptFromStranger(storage, app, app, accountAppReader(auth, reader.owner))) return null;
     return await mayOpenApp(storage, config, app, auth) ? app : null;
 }
 

@@ -1368,6 +1368,12 @@
       },
       "why": "Written 2026-12-08 (app space phase 3b). The requests to bind an app to an organism and the binding's builders, held under the platform namespace app-organism-binding: records about apps, not content, answered by service.ts only to the app's owner and the organism's members. 2026-12-17 (security review portion 24): the per-organism and per-owner request indexes in the same namespace, and one bounded listing that indexes requests stored before them."
     },
+    "src/services/app/owner-only-records.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-26 (the app access value owner). The Exchange listings, bids and interface versions an app's sale wrote in its owner's own memory: it reads which app each one names, to change who may read the record when the owner closes the app or opens it again. No value is shown to anyone or sent to a model."
+    },
     "src/services/app/platform-records.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1,

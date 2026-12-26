@@ -9,6 +9,7 @@
  * @structure resolveToolManifestId · appToolManifestIds · loadPublicToolManifest
  * @usage const near = await appToolManifestIds(storage, ownerGhii, includePrivate, config);
  * @version-history
+ *   2026-12-26 — loadPublicToolManifest takes who reads: an app only its owner opens has no tools for others.
  *   2026-12-16 — The manifest hint hands only the tool manifests to withoutHiddenToolManifests, which now
  *     reads an app for each workspace-links record too; the hint is the same.
  *   v1.5.0 — 2026-12-08 — loadPublicToolManifest answers state `custody` for an app in operator custody.
@@ -23,6 +24,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { appInCustody } from '../app/transfer/custody-gate.js';
+import { appClosureOf } from '../app/access.js';
+import { localAccountOf } from '../../utils/gaii.js';
 import type { ContentAccess } from '../../config/visibility.js';
 import { servedAsPublic } from '../closed-node-level.js';
 import { withoutHiddenToolManifests } from '../app/tools-manifest-reach.js';
@@ -65,10 +68,16 @@ export type PublicToolManifest =
  * aimeat_app_tool_invoke both ask it, so a manifest that does not parse is INVALID_TOOL_MANIFEST on
  * both, as the checkout resolver and the extension purchase already answer it; the route answered it
  * as absent and the tool as malformed (structure programme 2026-11, unit 2b, B14).
+ *
+ * `reader` is the principal the manifest is read for (null for nobody signed in). The manifest of an app
+ * only its owner opens (access 'owner') is absent to every principal but the owner's own.
  */
 export async function loadPublicToolManifest(
     storage: Storage, config: { nodeId: string; contentAccess?: ContentAccess }, ownerName: string, filename: string,
+    reader: string | null,
 ): Promise<PublicToolManifest> {
+    if ((reader === null || localAccountOf(reader) !== ownerName)
+        && (await appClosureOf(storage, { ownerName, filename }))?.ownerOnly) return { state: 'absent' };
     if (await appInCustody(storage, config.nodeId, `${ownerName}/${filename}`)) return { state: 'custody' };
     const rec = await storage.getMemory(`${ownerName}@${config.nodeId}`, appToolsKey(filename));
     // On a closed node the manifest a public write stored at the signed-in level is the public one.

@@ -15,6 +15,7 @@
  *   stateCounts(rows, bound) · fmtKb(bytes) · fmtDate(iso) · fmtNum(n) · host()
  * @usage import { filterRows, sortRows } from '/views/appcat/model.js';
  * @version-history
+ *   v1.7.0 — 2026-12-26 — Who may open an app has a fourth value, `owner`.
  *   v1.6.0 — 2026-12-02 — filterRows takes `law` and the filters lawMust and lawShould: the own apps
  *     with a matter a law requires, or only recommended ones (compliance-box.js).
  *   v1.5.0 — 2026-11-14 — resting(sa, opened): an own app its owner has neither used nor changed in
@@ -39,16 +40,16 @@ export const STATES = ['listed', 'community', 'unlisted', 'draft'];
 /** The three listings, in the order the Manage section offers them. */
 export const LISTINGS = ['listed', 'community', 'unlisted'];
 /** Who may open an app (the row's `open_to`), as the Manage section offers it; `organism` names one place. */
-export const OPEN_TO = ['anyone', 'signedIn', 'organism'];
+export const OPEN_TO = ['anyone', 'signedIn', 'organism', 'owner'];
 
 /**
  * Who may open the app, as one of OPEN_TO: the row's `open_to` ('anyone', 'signed-in', the owner's
- * 'organism:<id>' or everybody else's 'organism'), or '' when the row does not say (an app from
- * another node).
+ * 'organism:<id>' or everybody else's 'organism', 'owner'), or '' when the row does not say (an app
+ * from another node).
  */
 export function openToOf(sa) {
   const v = sa && sa.open_to;
-  if (v === 'anyone') return 'anyone';
+  if (v === 'anyone' || v === 'owner') return v;
   if (v === 'signed-in') return 'signedIn';
   if (typeof v === 'string' && (v === 'organism' || v.startsWith('organism:'))) return 'organism';
   return '';

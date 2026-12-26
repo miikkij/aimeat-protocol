@@ -12,16 +12,18 @@
  *   organism gets the app unlisted, named in the answer's `access_not_kept`.
  *     1  A restore of an organism-only app keeps organism access for a member owner, and signed-in
  *        access for a signed-in app. Red on the code before the change: both came back as 'anyone'.
+ *     1b An app only its owner opens ('owner') is in the backup and keeps its access.
  *     2  After alice left the organism, its restore is stored unlisted and named in access_not_kept.
  *        Red before: open to anyone and listed as a new app is, with no access_not_kept.
  *     3  USE KEPT: a backup without the field (made before the change) restores as before: the
  *        node's new-app listing and access, and no access_not_kept.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-apps-backup-access
  * @version-history
+ *   2026-12-26 — 1b: an app only its owner opens.
  *   2026-12-18 — Initial (security review portion 27, the decision on portion 24's backup access).
  */
 import { ZipArchive } from 'archiver';
-import { BASE, assert, finish, json, test, type JsonResponse } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, finish, json, test, type JsonResponse } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 
@@ -90,6 +92,7 @@ let orgId = '';
 let control: Body = {};
 const orgApp = `bkaorg${stamp}.html`;
 const signedApp = `bkasig${stamp}.html`;
+const ownApp = `bkaown${stamp}.html`;
 
 console.log('\n=== A backup records who may open an app, and a restore keeps it ===\n');
 
@@ -101,7 +104,9 @@ await test('Setup: bob\'s organism with alice as a member; alice\'s organism-onl
     orgId = o.body.data.organism.id;
     const j = await call('POST', `/v1/organisms/${orgId}/join`, alice.token, {});
     assert(j.status === 201, `join: ${j.status} ${JSON.stringify(j.body?.error)}`);
-    for (const f of [orgApp, signedApp]) assert((await publish(alice, f)).status === 201, `publish ${f}`);
+    for (const f of [orgApp, signedApp, ownApp]) assert((await publish(alice, f)).status === 201, `publish ${f}`);
+    const w = await call('PATCH', `/v1/apps/${encodeURIComponent(ownApp)}`, alice.token, { open_to: 'owner' });
+    assert(w.status === 200, `open_to owner: ${w.status} ${JSON.stringify(w.body?.error)}`);
     const a = await call('PATCH', `/v1/apps/${encodeURIComponent(orgApp)}`, alice.token, { open_to: `organism:${orgId}` });
     assert(a.status === 200, `open_to organism: ${a.status} ${JSON.stringify(a.body?.error)}`);
     const s = await call('PATCH', `/v1/apps/${encodeURIComponent(signedApp)}`, alice.token, { open_to: 'signed-in' });
@@ -125,6 +130,15 @@ await test('1. A member owner\'s restore keeps organism access, and signed-in ac
     assert(org.open_to === `organism:${orgId}`, `the restored organism app opens to: ${JSON.stringify(org.open_to)}`);
     assert((await ownRow(alice, signedApp)).open_to === 'signed-in', 'the restored signed-in app lost its access');
     assert(Array.isArray(r.body.data.access_not_kept) && r.body.data.access_not_kept.length === 0, `access_not_kept: ${JSON.stringify(r.body.data.access_not_kept)}`);
+});
+
+await test('1b. An app only its owner opens is in the backup, and its restore opens for nobody else', async () => {
+    await remove(alice, ownApp);
+    const r = await call('POST', '/v1/apps/backup/restore', alice.token, { zip_base64: zip, selections: [{ filename: ownApp }] });
+    assert(r.status === 200 && r.body.data.apps_created.includes(ownApp), `restore: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
+    assert(Array.isArray(r.body.data.access_not_kept) && r.body.data.access_not_kept.length === 0, `access_not_kept: ${JSON.stringify(r.body.data.access_not_kept)}`);
+    assert((await ownRow(alice, ownApp)).open_to === 'owner', 'the restored app lost its access');
+    expectHiddenFromOther(await call('GET', `/v1/apps/${alice.name}/${ownApp}`, bob.token), 'the restored app');
 });
 
 await test('2. After alice left the organism, its restore is unlisted and named in access_not_kept', async () => {

@@ -21,6 +21,7 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-26 — aimeat_app_tool_invoke finds no tools of an app only its owner opens, unless the owner asks.
  *   2026-12-25 — A free tool's pacing reads the extension its capability means (commerce/app-tool-catalog.ts).
  *   2026-12-22 — A proposal says what a new price ends (`gives_up`), the decision answers `replaced_plan`, a
  *     refusal carries its approval, and the notices go through services/exchange/notice.ts, as on REST
@@ -194,7 +195,7 @@ export function registerExchangeRunTools(
             // stored app (services/app/app-ref.ts); everything below keys on the stored filename.
             const app = await resolveToolManifestId(storage, ownerName, `${ownerName}@${config.nodeId}`, appRef);
             // The read POST .../webmcp/tools/:tool asks (services/app-tools/manifest-read.ts).
-            const manifest = await loadPublicToolManifest(storage, config, ownerName, app);
+            const manifest = await loadPublicToolManifest(storage, config, ownerName, app, callerGaii);
             if (manifest.state === 'absent') {
                 // Naming what this owner actually publishes turns a dead end into a one-step correction,
                 // instead of sending the caller off to read the app's source to guess.

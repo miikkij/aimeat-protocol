@@ -128,7 +128,7 @@ export async function exportAppsBackup(
       mimeType: latest.mimeType,
       downloads: await storage.getAppDownloads(ownerGhii, latest.filename),
       protected: !!latest.accessCode,                       // flag only — the code itself is never exported
-      // Who may open it, when not anyone: 'signed-in' or 'organism:<id>'. A restore keeps it while the
+      // Who may open it, when not anyone: 'signed-in', 'organism:<id>' or 'owner'. A restore keeps it while the
       // owner may still set it (services/apps-backup-import.ts newAppExposure).
       ...(appAccessOf(latest) !== 'anyone' ? { access: appAccessOf(latest) } : {}),
       subdomain: subdomainByTarget.get(`${owner}/${latest.filename}`) ?? null,

@@ -7,7 +7,8 @@
  *
  *   CLOSED TO THIS PERSON. An app an operator hid keeps what its page keeps: its owner signs in and
  *   renews, and everybody else is answered as for an app that does not exist. Their grant rows stay, so
- *   an app that is shown again works with the refresh token its people already hold.
+ *   an app that is shown again works with the refresh token its people already hold. An app only its
+ *   owner opens (access 'owner') is the same: an operator reads its page and does not sign in to it.
  *
  *   A CODE AND WHAT CAME AFTER IT. An authorization code lives for a minute between the person's approval
  *   and the exchange. When the person revokes the app in that minute, the code gives nothing; when the
@@ -16,6 +17,7 @@
  * @structure closedToGrantee(storage, app, grantee) · CodeApproval · approvalNow(storage, code, live)
  * @usage const scopes = await approvalNow(storage, code, live); if (!scopes) refuse('INVALID_GRANT');
  * @version-history
+ *   2026-12-26 — closedToGrantee is true for an app only its owner opens too.
  *   2026-12-25 — draftStays is gone: a draft's refresh token stays the draft's with no exception, so its
  *     mark alone decides (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53: F-aee8b8cc30, F-174c04d3ba, F-5359fcaa5f).
@@ -25,9 +27,10 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { appClosedNow } from './access.js';
 
-/** Did an operator hide the app at this grant target (`owner/filename`) from this account? Never from its owner. */
+/** Is the app at this grant target (`owner/filename`) closed to this account, because an operator hid it or
+ *  only its owner opens it (./access.ts appClosedNow)? Never to its owner. */
 export async function closedToGrantee(
-  storage: Pick<Storage, 'findOperatorHiddenApps'>, app: string, grantee: string,
+  storage: Pick<Storage, 'findClosedApps'>, app: string, grantee: string,
 ): Promise<boolean> {
   const slash = app.indexOf('/');
   if (slash <= 0) return false; // a portfolio target: no app record to hide

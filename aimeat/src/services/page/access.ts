@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who may OPEN an owner's welcome page (the portfolio) and a company's front page (plan
- *   doc-mvcn6c7e4e5q, V3.10). The same three values an app's `open_to` takes (services/app/access.ts),
- *   and the same decision behind them (services/audience.ts):
+ *   doc-mvcn6c7e4e5q, V3.10). Three of the values an app's `open_to` takes (services/app/access.ts; an
+ *   app's 'owner' is refused here), and the same decision behind them (services/audience.ts):
  *
  *     anyone          the default, stored as no value: the address opens the page, as before.
  *     signed-in       any account of this node, and its agents and apps.
@@ -25,6 +25,7 @@
  *   if ('refusal' in parsed) → 400; else store parsed.store
  *   if (pageNeedsSignIn(config, stored) && !(await mayOpenPage(storage, config, stored, req.auth))) → refuse
  * @version-history
+ *   v1.0.1 — 2026-12-26 — An app takes 'owner' too; a page keeps its three values.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V3.10).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -34,14 +35,20 @@ import { audienceAllows, type AudienceAuth } from '../audience.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import type { PageRef } from '../app/access-token.js';
 
-/** What an owner writes and what a read answers: the app's three words. */
-export type PageAccess = AppAccess;
+/** What an owner writes and what a read answers: an app's words without 'owner'. A page only its owner
+ *  opens is a page that is switched off. */
+export type PageAccess = Exclude<AppAccess, 'owner'>;
+
+const PAGE_ACCESS_REFUSAL = "access must be 'anyone', 'signed-in' or 'organism:<organism id>'";
 
 const asStored = (stored: unknown): { access?: string } => (typeof stored === 'string' ? { access: stored } : {});
 
-/** The stored value as the owner reads it: 'anyone' for no value. */
+/** The stored value as the owner reads it: 'anyone' for no value. No setter stores 'owner' on a page; one
+ *  found there reads as 'signed-in', so no caller takes the page for a public one, and mayOpenPage
+ *  admits nobody by it. */
 export function pageAccessOf(stored: unknown): PageAccess {
-  return appAccessOf(asStored(stored));
+  const own = appAccessOf(asStored(stored));
+  return own === 'owner' ? 'signed-in' : own;
 }
 
 /**
@@ -52,8 +59,8 @@ export function pageAccessOf(stored: unknown): PageAccess {
 export async function parsePageAccessInput(
   storage: Storage, value: unknown, writer: { identity: string; federated?: boolean },
 ): Promise<{ store: string | null } | { refusal: { status: 400; code: string; message: string } }> {
-  const parsed = parseAppAccessInput(value);
-  if ('refusal' in parsed) return { refusal: { status: 400, code: 'INVALID_INPUT', message: parsed.refusal } };
+  const parsed = value === 'owner' ? { refusal: '' } : parseAppAccessInput(value);
+  if ('refusal' in parsed) return { refusal: { status: 400, code: 'INVALID_INPUT', message: PAGE_ACCESS_REFUSAL } };
   const refused = await organismVisibilityRefusal(storage, parsed.store, writer);
   if (refused) return { refusal: { status: 400, code: refused.code, message: refused.message } };
   return parsed;

@@ -25,6 +25,7 @@
  * @usage
  *   summary.toolFieldIssues = await skillToolFieldIssues(storage, config, storedBinding, fileTexts);
  * @version-history
+ *   2026-12-26 — The check takes who reads: the tools of an app only its owner opens are named to the owner alone.
  *   v1.0.1 — 2026-12-07 — The manifest read takes the node config (closed node: signed-in level).
  *   v1.0.0 — 2026-11-21 — Initial (wish-app-ty-kalujen-skeemavirheet-ly-korjaa-kutsun-yhdell-yrityks).
  */
@@ -101,6 +102,7 @@ export function callFieldsIn(text: string, tool: string): string[] {
  */
 export async function skillToolFieldIssues(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, binding: string | undefined, fileTexts: Record<string, string>,
+  reader: string | null,
 ): Promise<SkillToolFieldIssue[]> {
   const m = typeof binding === 'string' ? /^app:([^/]+)\/(.+)$/.exec(binding) : null;
   if (!m) return [];
@@ -109,7 +111,7 @@ export async function skillToolFieldIssues(
   // (services/app-tools/manifest-read.ts), so the check holds the skill to what a caller meets.
   let tools: Array<{ name?: unknown; inputSchema?: Record<string, unknown> }> = [];
   try {
-    const manifest = await loadPublicToolManifest(storage, config, owner, filename);
+    const manifest = await loadPublicToolManifest(storage, config, owner, filename, reader);
     if (manifest.state === 'ok') tools = manifest.tools as typeof tools;
   } catch (err) {
     // The check is advice on a publish that stands; a failed read leaves it out and says so in the log.

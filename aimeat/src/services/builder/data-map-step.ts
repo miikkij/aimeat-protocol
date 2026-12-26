@@ -24,6 +24,7 @@
  * @usage import { buildDataMapStep } from './data-map-step.js';
  *   full += buildDataMapStep('classic');
  * @version-history
+ *   v1.2.0 — 2026-12-26 — WHO OPENS IT names `owner`, for an app the person alone opens.
  *   v1.1.0 — 2026-12-24 — ADDITIVE: the proposal's line says the map becomes the data model, written first.
  *   v1.0.1 — 2026-10-18 — One sentence shorter, so part `start` stays under 24 000 characters.
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V7).
@@ -58,7 +59,7 @@ export function dataMapSteer(track: DataMapTrack): string {
   return 'SHARED BY THE TEAM: ONE organism workspace that every member reads and writes, through `AIMEAT.organism` (read, writeDraft, publish); ' + picker + '. Never per-user memory for team data. '
     + 'PERSONAL: ' + personal + ', private to each person. '
     + 'PUBLIC: a record with `visibility: public`. '
-    + 'WHO OPENS IT: the app\'s `open_to` setting, set when you publish (`anyone`, `signed-in`, or `organism:<id>` for one organisation\'s members) with `aimeat_app_manage` action `settings` or PATCH /v1/apps/:filename; the data map\'s `form` says the same (`group` or `organism-workspace` for a team app). '
+    + 'WHO OPENS IT: the app\'s `open_to` setting, set when you publish (`anyone`, `signed-in`, `organism:<id>` for one organisation\'s members, or `owner` for the person alone) with `aimeat_app_manage` action `settings` or PATCH /v1/apps/:filename; the data map\'s `form` says the same (`group` or `organism-workspace` for a team app). '
     + 'THE TRAP: a team app built on per-user memory gives every person an empty copy of their own, and nobody sees what a colleague added.\n\n';
 }
 

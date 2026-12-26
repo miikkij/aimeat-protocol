@@ -132,7 +132,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:e0540974d6d164dc051f0cfb"
+      "digest": "sha256:012337fb2d54fde0390ade07"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-12-26",
@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:4ffee46a7e29d8b437baae12"
+      "digest": "sha256:15d29124cebcc96fc9e16953"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-24",
@@ -335,7 +335,7 @@
         "aimeat/src/tool-catalog/definitions/app-space.ts",
         "aimeat/src/static/sdk-libs/app-space/index.js"
       ],
-      "digest": "sha256:40299f6cb4f121e80c1ff3e3"
+      "digest": "sha256:d7ee83ed028cf55517aefd15"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-12-25",
@@ -710,7 +710,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:ac47d10d9efdec65b7cbce43",
+      "digest": "sha256:45234743eacf2755c64841b6",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -1043,11 +1043,11 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "9e3ecdf11b40bbec",
       "aimeat/src/services/builder/app-prompt.ts": "e2297c9576e433b2",
-      "aimeat/src/services/app/publish.ts": "62ed82f346bc60cb",
+      "aimeat/src/services/app/publish.ts": "3ed4a1dd80f1b100",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "b172100bdd362c7e",
-      "aimeat/src/services/builder/data-map-step.ts": "6391d760fc27836e"
+      "aimeat/src/services/builder/data-map-step.ts": "353ec90cc34e9390"
     },
     "project:aimeat-design-language": {
       "aimeat/public/css/theme.css": "61deb9b794739014",
@@ -1252,7 +1252,7 @@
     },
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "5f57f95943150ed7",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "e78c6ccf294fcbbd",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "464866e15b89e65d",
       "aimeat/src/services/usage/usage-read.ts": "f18198925f11f9dd",
       "aimeat/public/views/appcat.js": "f3782e1f53d0aa2b"
     },
@@ -1294,7 +1294,7 @@
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
       "aimeat/src/services/journey-state.ts": "c28751945d885f84",
       "aimeat/src/services/ai-standing/view.ts": "ef3df22a33993c33",
-      "aimeat/src/services/app/organism-wall.ts": "ff24bd692cc6fabe",
+      "aimeat/src/services/app/organism-wall.ts": "6b21a50b00c9d116",
       "aimeat/public/views/goal-start.js": "8b792e8fafb6271f"
     },
     "node:aimeat-game-sounds": {
@@ -1353,7 +1353,7 @@
     "node:aimeat-app-space": {
       "aimeat/src/services/app-space/adopt.ts": "aed7c1790a58c7a2",
       "aimeat/src/services/app-space/adopt-sources.ts": "2d4ac422b85c43e9",
-      "aimeat/src/services/app-space/access.ts": "8043ca5493cd0d9c",
+      "aimeat/src/services/app-space/access.ts": "defdabab3614c467",
       "aimeat/src/services/app-space/quota.ts": "a7e3d3785691c5cc",
       "aimeat/src/tool-catalog/definitions/app-space.ts": "eba753dc90308a4d",
       "aimeat/src/static/sdk-libs/app-space/index.js": "7594da7cbec01d80"

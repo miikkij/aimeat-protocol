@@ -18,6 +18,8 @@
  * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-26 — An app only its owner opens answers an account that does not know it as a missing app; its
+ *     screenshot is never public, and the grant minted for it is marked (services/app/access-token.ts).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — Security review portion 22, F-b23b94a075: POST .../open counts a wrong access code per
  *     caller and per app (services/app/access-code.ts); past ten in fifteen minutes the caller gets 429
@@ -52,8 +54,9 @@ import { success, error } from '../../middleware/envelope.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget } from '../access-request.js';
-import { appNeedsSignIn, mayOpenApp } from '../../services/app/access.js';
-import { hiddenFromReader, signInGateOf, SIGN_IN_REFUSAL, type AppReader } from '../../services/app/read-gate.js';
+import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from '../../services/app/access.js';
+import { hiddenFromReader, signInGateOf, signInRefusalOf, type AppReader } from '../../services/app/read-gate.js';
+import { knowsApp } from '../../services/app/stranger-gate.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
 import { isNodeAccount } from '../../services/audience.js';
 import { appIsPaced } from '../../services/app/pacing.js';
@@ -76,21 +79,26 @@ export function appOpenPage(app: Pick<AppRecord, 'ownerName' | 'filename'>): str
 /**
  * The sign-in gate of the apex read. Answers true when it has already answered the request: a
  * stranger's browser goes to the open page, an API caller gets 401 (no account) or 403 (an account
- * the app does not open for). The owner, a grant from POST .../open and an operator pass.
+ * the app does not open for), and an app only its owner opens answers an account that does not know it
+ * the 404 of a missing app with `notFoundMessage` (services/app/read-gate.ts signInRefusalOf). The
+ * owner, a grant from POST .../open and an operator pass.
  */
 export async function signInGateRefused(
   req: Request, res: Response, config: AimeatConfig, storage: Storage,
-  app: AppRecord, current: AppRecord, canonicalOwner: CanonicalOwner, operatorReads: () => Promise<boolean>,
+  app: AppRecord, current: AppRecord, canonicalOwner: CanonicalOwner, operatorReads: () => Promise<boolean>, notFoundMessage: string,
 ): Promise<boolean> {
-  const gate = await signInGateOf(storage, config, app, current, appReaderOf(req, canonicalOwner, operatorReads, current));
+  const reader = appReaderOf(req, canonicalOwner, operatorReads, current);
+  const gate = await signInGateOf(storage, config, app, current, reader);
   if (!gate) return false;
   if (!gate.account && (req.headers.accept ?? '').includes('text/html')) {
     res.setHeader('Cache-Control', 'no-store');
     res.redirect(302, appOpenPage(app));
     return true;
   }
-  const refusal = gate.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;
-  res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));
+  const refusal = await signInRefusalOf(gate, notFoundMessage, () => knowsApp(storage, app, current, reader));
+  const body = error(config.nodeId, refusal.code, refusal.message);
+  if (refusal.status === 404) sendNotFound(req, res, config, body);
+  else res.status(refusal.status).json(body);
   return true;
 }
 
@@ -101,22 +109,24 @@ export async function signInGateRefused(
  */
 export function appReaderOf(
   req: Request, canonicalOwner: CanonicalOwner, operatorReads: () => Promise<boolean>,
-  app?: Pick<AppRecord, 'ownerName' | 'filename' | 'accessCode'>,
+  app?: Pick<AppRecord, 'ownerName' | 'filename'> & Partial<Pick<AppRecord, 'accessCode'>>,
 ): AppReader {
   return {
     auth: req.auth,
     viewerOwner: async () => (await canonicalOwner(req)).owner,
     operatorReads,
-    ...(app ? { accessGranted: () => appAccessGranted(req.query.access, app.ownerName, app.filename, app) } : {}),
+    ...(app ? { accessGranted: (current: Pick<AppRecord, 'access'>) => appAccessGranted(
+      req.query.access, app.ownerName, app.filename, { accessCode: app.accessCode, access: current.access }) } : {}),
   };
 }
 
 /** The app fields the screenshot decisions read; a listing row (AppSummaryRecord) carries them. */
 type ListedApp = Pick<AppRecord, 'access' | 'manifest' | 'ownerName' | 'filename'> & Partial<Pick<AppRecord, 'operatorHidden'>>;
 
-/** Whether the app's sign-in decides who sees its screenshot: it needs one, and its owner did not show the screenshot to everyone. */
+/** Whether the app's sign-in decides who sees its screenshot: it needs one, and its owner did not show the
+ *  screenshot to everyone. The screenshot of an app only its owner opens is the owner's, whatever that choice says. */
 function screenshotFollowsSignIn(config: AimeatConfig, app: ListedApp): boolean {
-  return appNeedsSignIn(config, app) && app.manifest?.screenshotPublic !== true;
+  return appIsOwnerOnly(app) || (appNeedsSignIn(config, app) && app.manifest?.screenshotPublic !== true);
 }
 
 /**
@@ -152,7 +162,7 @@ export async function screenshotGateRefused(
     return true;
   }
   if (!screenshotFollowsSignIn(config, app)) return false;
-  return signInGateRefused(req, res, config, storage, app, app, canonicalOwner, operatorReads);
+  return signInGateRefused(req, res, config, storage, app, app, canonicalOwner, operatorReads, notFoundMessage);
 }
 
 /**
@@ -191,8 +201,11 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
     // opening grant here: this route is where one is made.
     const reader = appReaderOf(req, canonicalOwner, operatorReads);
     if (await hiddenFromReader(app, app.ownerName, reader)) { notFound(); return; }
-    if (await signInGateOf(storage, config, app, app, reader)) {
-      res.status(SIGN_IN_REFUSAL.account.status).json(error(config.nodeId, SIGN_IN_REFUSAL.account.code, SIGN_IN_REFUSAL.account.message));
+    const gate = await signInGateOf(storage, config, app, app, reader);
+    if (gate) {
+      // This route asks a session, so the caller is told what an account is told, a visitor too.
+      const refusal = await signInRefusalOf({ ...gate, account: true }, 'No app here.', () => knowsApp(storage, app, app, reader));
+      res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message));
       return;
     }
     if (app.accessCode && !isOwner && !(await operatorReads())) {
@@ -219,7 +232,7 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
     // handed to. The app origin moves the grant from the address to a cookie (routes/origin-grant-cookie.ts).
     const grant = await generateAppAccessToken({
       sub: app.ownerGaii, filename: app.filename, viewer: resolveIdentity(req.auth!, config.nodeId), session: req.auth!.sessionId,
-      accessCode: app.accessCode ?? null,
+      accessCode: app.accessCode ?? null, access: app.access,
     });
     const sep = target.includes('?') ? '&' : '?';
     res.setHeader('Cache-Control', 'no-store');

@@ -581,7 +581,7 @@ export function initializeSchema(db: Database.Database): void {
   // Community listing: a parked app listed to signed-in members only. Pre-existing apps are 0, so
   // a parked app stays owner-only. Mirrors Postgres 0102.
   safeAddColumn('apps', 'community', 'INTEGER NOT NULL DEFAULT 0');
-  // Who may open the app: NULL anyone, 'signed-in' or 'organism:<id>'. Mirrors Postgres 0104.
+  // Who may open the app: NULL anyone, 'signed-in', 'organism:<id>' or 'owner'. Mirrors Postgres 0104.
   safeAddColumn('apps', 'access', 'TEXT');
   makePageFilesPrivateOnce(db); // the portfolio and company page files (Postgres 0103)
 

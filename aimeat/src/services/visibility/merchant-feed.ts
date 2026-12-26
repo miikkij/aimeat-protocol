@@ -37,6 +37,7 @@
  *   feedCurrencies · feedIdOf · oneLine · moneyString · listOwnerProducts · resolveFeedId
  * @usage const { products, skipped } = await listOwnerProducts(storage, config, ownerGhii, settings, 'EUR');
  * @version-history
+ *   2026-12-26 — The products and tools of an app only its owner opens are left out.
  *   2026-12-16 — The products of an app the operator hid are left out, as its tools already were
  *     (services/app/purchase-gate.ts appSaleRefused; security review portion 22, C2).
  *   2026-12-13 — The offers are read per agent of this owner and the app tools from this owner's own
@@ -283,14 +284,14 @@ export async function listOwnerProducts(
   }
 
   // Priced app tools on the owner's public apps: the owner's own manifests, under the same gates as
-  // the node-wide catalog (public and well-formed, offered, the app not hidden by the operator), so
+  // the node-wide catalog (public and well-formed, offered, the app open to more than its owner), so
   // other owners' tools never crowd them out of a node-wide window (finding F-72cdbc0389).
   const manifests = await ownPublicManifests(storage, ownerGhii, config);
-  const hidden = manifests.length === 0 ? new Set<string>() : new Set((await storage.findOperatorHiddenApps(
+  const closed = manifests.length === 0 ? new Set<string>() : new Set((await storage.findClosedApps(
     manifests.map((m) => ({ ownerName: m.ownerName, filename: m.appId })),
   )).map((a) => `${a.ownerName}\u0000${a.filename}`));
   for (const m of manifests) {
-    if (hidden.has(`${m.ownerName}\u0000${m.appId}`)) continue;
+    if (closed.has(`${m.ownerName}\u0000${m.appId}`)) continue;
     for (const tool of m.tools) {
       if (!isToolOffered(tool)) continue;
       const sku = `app-tool:${m.ownerName}/${m.appId}:${tool.name}`;

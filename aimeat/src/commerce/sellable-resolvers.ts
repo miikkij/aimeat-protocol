@@ -16,6 +16,7 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-26 — A tool of an app only its owner opens is a missing one to every buyer.
  *   2026-12-25 — A paid extension call names its extension by every address its call takes, and a tool's
  *     binding is read for its app (services/component/address.ts).
  *   2026-12-25 — SellableRef states the price the buyer read (security review portion 56).
@@ -93,7 +94,7 @@ import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSA
 import { findBackingCapability, findExtension, addressSegment } from '../services/component/address.js';
 import { appNameContext } from '../services/component/app-name-context.js';
 import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
-import { appSaleRefused } from '../services/app/purchase-gate.js';
+import { appClosureOf } from '../services/app/access.js';
 
 /** Core 'pacing-pack' kind (pacing-pack.ts), re-exported so the route loader registers every core kind from one module. */
 export { pacingPackSellableResolver } from './pacing-pack.js';
@@ -261,6 +262,12 @@ export function appToolSellableResolver(): SellableResolver {
       if (!toolName) throw new CommerceError('INVALID_ITEM', 400, 'App-tool line items need a tool name');
       requireOneUnit(ref, 'App-tool purchases are one call per line item; add multiple line items for multiple calls');
 
+      // An app only its owner opens is a missing one to every buyer, one whose calls the provider
+      // carries included, before its tools are named.
+      const closed = sellerOwner === buyerOwner ? null : await appClosureOf(storage, { ownerName: sellerOwner, filename: appId });
+      const noApp = () => new CommerceError('APP_NOT_FOUND', 404, `No app ${appRef} on this node.`);
+      if (closed?.ownerOnly) throw noApp();
+
       const sellerGhii = `${sellerOwner}@${config.nodeId}`;
       const rec = await storage.getMemory(sellerGhii, appToolsKey(appId));
       // The manifest is read through the same gate as the WebMCP route and the catalog, so a PRIVATE
@@ -301,10 +308,7 @@ export function appToolSellableResolver(): SellableResolver {
       // An app the operator hid opens no new sale of its tools, as the catalog and the shopping feed
       // already leave them out (services/app/purchase-gate.ts appSaleRefused). Asked at the session's
       // opening and at the completion re-resolve. The owner's own call is no sale and goes on.
-      if (!isSelf) {
-        const hidden = (await storage.findOperatorHiddenApps([{ ownerName: sellerOwner, filename: appId }])).length > 0;
-        if (appSaleRefused({ operatorHidden: hidden })) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${appRef} on this node.`);
-      }
+      if (!isSelf && closed) throw noApp();
       const currency = sessionCurrency(ref.currency);
       // The pacing amount reads an old morsel price (`price.morsels`) as pacing.
       const toll = isSelf ? 0 : resolvePacingToll(config, tool.tollMorsels, tool.price?.morsels);

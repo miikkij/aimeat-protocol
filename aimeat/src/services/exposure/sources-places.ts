@@ -33,6 +33,7 @@
  * @structure appSource · workspaceShareSource · organismSource · boardSource · portfolioSource · companySource
  * @usage import { appSource } from './sources-places.js';
  * @version-history
+ *   2026-12-26 — An app only its owner opens is not in the report, and the instructions name that choice.
  *   v1.3.0 — 2026-11-01 — Each item carries `close` (a member list and the welcome page `title_parts`):
  *     the code and identifiers a page says the instruction and the title with in its language (WP9c).
  *   v1.2.0 — 2026-10-18 — An app, a board, an organism and a workspace share carry their container's
@@ -65,10 +66,12 @@ const enc = encodeURIComponent;
 
 /**
  * The level the app's own `open_to` names (services/app/access.ts appAccessOf), or 'listing' when it
- * is 'anyone' and the listing decides. The node's own signed-in setting is applied by the report.
+ * is 'anyone' and the listing decides. Null when only the owner opens the app: nobody else reads it, so
+ * the report has nothing to say. The node's own signed-in setting is applied by the report.
  */
-function appAccessLevel(app: Pick<AppRecord, 'access'>): { level: ExposureLevel; organism_id?: string } | 'listing' {
+function appAccessLevel(app: Pick<AppRecord, 'access'>): { level: ExposureLevel; organism_id?: string } | 'listing' | null {
   const own = appAccessOf(app);
+  if (own === 'owner') return null;
   if (own === 'anyone') return 'listing';
   if (own === 'signed-in') return { level: 'signed-in' };
   return { level: 'organism', organism_id: own.slice('organism:'.length) };
@@ -85,6 +88,7 @@ export const appSource: ExposureSource = {
       seen.add(app.filename);
       if (app.accessCode || app.operatorHidden) continue;
       const access = appAccessLevel(app);
+      if (!access) continue;
       const lv = access === 'listing'
         ? { level: (appListingOf(app) === 'listed' ? 'public' : 'link') as ExposureLevel }
         : access;
@@ -97,8 +101,8 @@ export const appSource: ExposureSource = {
       return {
         kind: 'app', id: filename, title, ...lv, ...(url ? { url } : {}), content: appTarget(ownerGhii, filename),
         how_to_close: lv.level === 'public'
-          ? `Take it off every list with aimeat_app_manage (action "settings", listing "unlisted"), and choose who may open it there: open_to "signed-in" or "organism:<id>", or an access_code (PATCH /v1/apps/${enc(filename)}); aimeat_app_delete removes it.`
-          : `Choose who may open it with aimeat_app_manage (action "settings"): open_to "organism:<id>" for one organisation, or an access_code so only people with the code open it (PATCH /v1/apps/${enc(filename)}); aimeat_app_delete removes it.`,
+          ? `Take it off every list with aimeat_app_manage (action "settings", listing "unlisted"), and choose who may open it there: open_to "signed-in", "organism:<id>" or "owner" (only you), or an access_code (PATCH /v1/apps/${enc(filename)}); aimeat_app_delete removes it.`
+          : `Choose who may open it with aimeat_app_manage (action "settings"): open_to "organism:<id>" for one organisation or "owner" for you alone, or an access_code so only people with the code open it (PATCH /v1/apps/${enc(filename)}); aimeat_app_delete removes it.`,
         close: closeAs(lv.level === 'public' ? 'app-public' : 'app-narrow', { tool: 'aimeat_app_manage', route: `PATCH /v1/apps/${enc(filename)}`, remove: 'aimeat_app_delete' }),
       };
     });

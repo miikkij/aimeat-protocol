@@ -16,14 +16,16 @@
  *
  *   WHO SEES AN APP WITH AN AUDIENCE. An app opened to signed-in people or to one organism is listed
  *   only to the readers that audience admits (listingAudienceOf); its owner and an operator see it as
- *   before. The building answer lists the apps the viewer holds a development right on, so it is not
- *   filtered.
+ *   before. An app only its owner opens is in no other reader's page: the storage listing leaves it out
+ *   by itself, and includeOwnerOnly keeps it for an operator. The building answer lists the apps the
+ *   viewer holds a development right on, so it is not filtered.
  * @structure CatalogueViewer · CataloguePage · listingAudienceOf(storage, auth, ownerGhii) ·
  *   cataloguePageBounds(limit, offset) · catalogueAppPage(storage, config, viewer, ask)
  * @usage
  *   const page = await catalogueAppPage(storage, config, viewer, { own, building, list: opts });
  *   if ('refusal' in page) return unauthorized(page.refusal);
  * @version-history
+ *   2026-12-26 — An operator's page keeps the apps only their owner opens (includeOwnerOnly).
  *   2026-12-25 — cataloguePageBounds: GET /v1/apps takes the tool's bounds, 1 to 200. The building answer's
  *     tag filter passes an app without a tags list over instead of failing (security review portion 60,
  *     F-f9c1576189, F-0bf231ced5).
@@ -110,6 +112,7 @@ export async function catalogueAppPage(
     const audience = ask.own || viewer.operator ? undefined : await listingAudienceOf(storage, viewer.auth, viewer.ownerGhii);
     const list: AppListOptions = {
         ...ask.list, ...cataloguePageBounds(ask.list.limit, ask.list.offset), viewerGhii: viewer.ownerGhii, ...(ask.own ? { ownerGaii: viewer.ownerGhii } : {}), ...(audience ? { audience } : {}),
+        ...(viewer.operator ? { includeOwnerOnly: true } : {}),
     };
     let apps: AppSummaryRecord[];
     let total: number;

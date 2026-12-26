@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Who may OPEN an app, beside its access code (plan doc-mvcn6c7e4e5q, V2.7): the app's
- *   `open_to` setting (anyone, signed-in, organism:<id>) and the node's defaults for a new app.
+ *   `open_to` setting (anyone, signed-in, organism:<id>, owner) and the node's defaults for a new app.
  *
  *   The node this suite starts gives a new app `unlisted` and `signed-in` (AIMEAT_APP_DEFAULT_LISTING,
  *   AIMEAT_APP_DEFAULT_ACCESS), so the first publish proves the defaults and a later one proves that
@@ -11,10 +11,13 @@
  *   account, 302 to the open page for a browser, 403 for an account the app does not open for), the
  *   app origin (a grant or nothing), POST /v1/apps/:owner/:filename/open (the address with a grant),
  *   an organism's members against an outsider, and an owner naming an organism they are not in.
+ *   Last, an app only its owner opens: who still reads it, and what everyone else is answered.
  *
  *   Self-spawns its own node with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-access
  * @version-history
+ *   v1.3.0 — 2026-12-26 — ownerOnlyTests: the setting `owner`, on the reads, the tools, the space, the lists,
+ *     the app origin and over MCP.
  *   2026-12-16 — One assertion follows decision 2026-12-17 (the listing follows the app's audience): an
  *     account outside the organism is shown no row of the organism's app, and a member reads the level.
  *   v1.2.0 — 2026-10-18 — GET /v1/apps carries `open_to` (the owner's value, the level for anyone
@@ -32,7 +35,8 @@ import { resolve } from 'node:path';
 import { hostRequest } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, finish, test } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, expectRefusal, finish, test } from './helpers/harness.js';
+import { callTool, makeAgent, openSession, type McpSession } from './helpers/mcp-session.js';
 
 const PORT = process.env.E2E_APP_ACCESS_PORT ?? '28267';
 const BASE = `http://localhost:${PORT}`;
@@ -87,6 +91,206 @@ async function hop(sub: string, pathAndQuery: string) {
     const res = await onOrigin(sub, pathAndQuery);
     const line = setCookies(res).find(c => c.startsWith('aimeat_app_access=')) ?? '';
     return { res, line, cookie: line.split(';')[0] };
+}
+
+interface Person { name: string; token: string }
+
+/**
+ * open_to 'owner'. `carol` has the app, `dave` is an account with no relation to it, `erin` may develop it,
+ * and `operator` is the node's operator. The app is open to anyone and listed first, and every read below
+ * answers a stranger then, so a refusal afterwards is the setting's and not the fixture's.
+ */
+async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operator: Person, stamp: number) {
+    const file = `diary${stamp}.html`, plain = `plain${stamp}.html`, sub = `diary${stamp}`;
+    const BODY = 'CAROLS DIARY BODY', TITLE = `Diary ${stamp}`, app = `${carol.name}/${file}`, at = `/v1/apps/${app}`, ext = `diaryx${stamp}`;
+    let appId = '', dayGrant = '';
+    let carolAgent: McpSession, daveAgent: McpSession;
+    const get = (path: string, who: Person | null, headers: Record<string, string> = {}) => json(path, { headers: { ...(who ? auth(who.token) : {}), ...headers } });
+    const settings = async (body: Record<string, unknown>) => {
+        const r = await json(`/v1/apps/${file}`, { method: 'PATCH', headers: auth(carol.token), body: JSON.stringify(body) });
+        assert(r.status === 200, `settings ${JSON.stringify(body)}: ${r.status} ${JSON.stringify(r.body.error)}`);
+        return r.body.data;
+    };
+    const publish = async (filename: string, name: string, body: string) => {
+        const r = await json('/v1/apps', { method: 'POST', headers: auth(carol.token),
+            body: JSON.stringify({ filename, content: b64(`<!DOCTYPE html><html><head><title>${name}</title></head><body><h1>${body}</h1></body></html>`), name, description: `${name} for one reader`, category: 'utility', tags: [], roadmap: `Wrote ${body}` }) });
+        assert(r.status === 201, `publish ${filename} answered ${r.status} ${JSON.stringify(r.body.error)}`);
+    };
+    // Every read that describes the app or serves a part of it. The layout (/ui) is beside them: it answers
+    // 200 for an app that does not exist as well, and says so in `source`.
+    const reads = () => [at, `${at}?mode=raw`, `${at}?version=1`, `${at}/versions`, `${at}/news`, `${at}/roadmap`, `${at}/forks`, `${at}/lineage`,
+        `/v1/apps/${appId}/space/keys/${encodeURIComponent('days.one')}`];
+    const layoutOf = async (who: Person, filename = file) => (await get(`/v1/apps/${carol.name}/${filename}/ui`, who)).body.data?.source;
+    // The lists and searches that answer a stranger, and what each says about the app.
+    const lists = [`/v1/apps?limit=200`, `/v1/apps?q=${encodeURIComponent(TITLE)}`, `/v1/discover?scope=public&q=${encodeURIComponent(TITLE)}`, '/sitemap-index.xml',
+        `/v1/exchange/offerings?ext=${encodeURIComponent(`apptool:${app}`)}`, `/v1/capabilities?search=${encodeURIComponent(file)}`];
+    // The scan that makes the capability rows, now and not at its next round, so a row exists before the closing.
+    const scan = async () => {
+        const r = await json('/v1/admin/capabilities/aggregate', { method: 'POST', headers: auth(operator.token) });
+        assert(r.status === 200, `the capability scan ${r.status}: ${JSON.stringify(r.body.error)}`);
+    };
+    const namesIt = (body: unknown) => { const t = JSON.stringify(body); return t.includes(file) || t.includes(TITLE) || t.includes(`${sub}.${APP_HOST}`); };
+    const row = async (who: Person | null) => ((await get('/v1/apps?limit=200', who)).body.data.apps as any[]).find(a => a.filename === file);
+    const openAs = (who: Person) => json(`${at}/open`, { method: 'POST', headers: auth(who.token), body: '{}' });
+    const callTheTool = (who: Person | null) => json(`${at}/webmcp/tools/day`, { method: 'POST', headers: who ? auth(who.token) : {}, body: JSON.stringify({ q: 'x' }) });
+
+    await test('owner only, setup: a listed app open to anyone, with a tool and a public part in its space, answers a stranger', async () => {
+        const inst = await json('/v1/extensions', { method: 'POST', headers: auth(carol.token), body: JSON.stringify({
+            manifest: JSON.stringify({ metadata: { name: ext, version: '1.0.0', description: 'one day of a diary', author: 'e2e' },
+                actions: [{ id: 'day', method: 'POST', path: '/day', script: 'day', input: { type: 'object' }, output: { type: 'object' } }],
+                config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 } }),
+            scripts: { day: 'export default async function(ctx, input){ return { echo: input }; }' } }) });
+        assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body.error)}`);
+        const act = await json(`/v1/extensions/${ext}/activate`, { method: 'POST', headers: auth(carol.token) });
+        assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body.error)}`);
+
+        await publish(file, TITLE, BODY);
+        await publish(plain, `Plain ${stamp}`, 'PLAIN BODY');
+        // Search visibility and an own text of 150 words, which the sitemap index asks for.
+        await settings({ open_to: 'anyone', listing: 'listed', seo: { index: true }, about_lang: 'en',
+            about: Array.from({ length: 40 }, (_, i) => `The diary keeps page ${i} for its reader.`).join(' ') });
+        await json(`/v1/apps/${plain}`, { method: 'PATCH', headers: auth(carol.token), body: JSON.stringify({ open_to: 'anyone', listing: 'listed' }) });
+        await get(`${at}?mode=inline`, carol, { Accept: 'text/html' });   // assigns the subdomain
+        const ref = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec((await onOrigin(sub, '/')).body);
+        appId = ref ? String(JSON.parse(ref[1]!).stable_id ?? '') : '';
+        assert(/^app_/.test(appId), `the app's stable id: ${appId}`);
+
+        const map = await json(`/v1/datamap/apps/${app}`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({
+            spec: 'aimeat.datamap/2', what: 'A diary.', usedFor: 'Reading.', form: 'static', arrangement: 'The app space.', machinery: [], leaves: [], held: [], elsewhere: [],
+            space: { parts: [{ kind: 'keys', prefix: 'days.', audience: 'public' }] } }) });
+        assert(map.status === 200, `data map ${map.status}: ${JSON.stringify(map.body.error)}`);
+        const day = await json(`/v1/apps/${appId}/space/keys/${encodeURIComponent('days.one')}`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ value: { text: 'one' }, side: 'live' }) });
+        assert(day.status === 200, `space ${day.status}: ${JSON.stringify(day.body.error)}`);
+        const tools = await json('/v1/memory', { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ key: `apps.${file}.tools`, visibility: 'public',
+            value: { version: 1, tools: [
+                { name: 'day', description: 'Reads one day', action_id: `ext:${ext}:day`, inputSchema: { type: 'object' }, outputSchema: { type: 'object' } },
+                // Listed on the Exchange from the manifest (services/exchange/projection.ts).
+                { name: 'week', description: 'Reads one week', action_id: `ext:${ext}:day`, exchange: true, tollMorsels: 8, usageTerms: { derivatives: true, resale: false, attribution: true, note: 'e2e' },
+                    inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, outputSchema: { type: 'object', properties: { echo: {} } } },
+            ] } }) });
+        assert(tools.status === 201, `tools ${tools.status}: ${JSON.stringify(tools.body.error)}`);
+        const dev = await json(`${at}/dev-grants/${erin.name}`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ level: 'drafter' }) });
+        assert(dev.status === 200, `dev grant ${dev.status}: ${JSON.stringify(dev.body.error)}`);
+
+        carolAgent = await openSession(BASE, (await makeAgent(BASE, carol, ['app:read', 'app:write', 'memory:read', 'ext:invoke', 'exchange:read'])).token, 'e2e-app-access-carol');
+        daveAgent = await openSession(BASE, (await makeAgent(BASE, dave, ['app:read', 'memory:read', 'ext:invoke', 'exchange:read'])).token, 'e2e-app-access-dave');
+
+        await scan();
+        for (const path of reads()) assert((await get(path, dave)).status === 200, `a stranger reads the open app at ${path}: ${(await get(path, dave)).status}`);
+        for (const path of lists) assert(namesIt((await get(path, dave)).body), `${path} names the open app`);
+        const tool = await callTheTool(dave);
+        assert(tool.status === 200, `a stranger calls the open app's tool: ${tool.status} ${JSON.stringify(tool.body.error)}`);
+        const got = await callTool(daveAgent, 'aimeat_app_get', { owner: carol.name, filename: file });
+        assert(!got.isError, `a stranger's agent reads the open app: ${got.text.slice(0, 200)}`);
+        const open = await onOrigin(sub, '/');
+        assert(open.status === 200 && open.body.includes(BODY), `the open app on its own origin: ${open.status}`);
+    });
+
+    await test('owner only: the owner sets it over MCP while the app is open to accounts, and the answer says what it does', async () => {
+        // A grant handed to a stranger while the app was open to every account.
+        await settings({ open_to: 'signed-in' });
+        const day = await openAs(dave);
+        assert(day.status === 200, `dave opens it while accounts may: ${day.status}`);
+        dayGrant = new URL(day.body.data.url).searchParams.get('access') ?? '';
+        assert(dayGrant !== '', 'the address carries a grant');
+        const set = await callTool(carolAgent, 'aimeat_app_manage', { action: 'settings', filename: file, open_to: 'owner' });
+        assert(!set.isError, `set owner: ${set.text.slice(0, 300)}`);
+        assert(/no such app/.test(set.text), `the note: ${set.text.slice(0, 500)}`);
+        const s = await settings({ name: TITLE });
+        assert(s.open_to === 'owner' && s.listing === 'listed', `stored: ${JSON.stringify(s)}`);
+    });
+
+    await test('owner only: the owner and the owner\'s agent read it on REST, over MCP and on the app\'s own origin', async () => {
+        for (const path of reads()) {
+            const r = await get(path, carol);
+            assert(r.status === 200, `the owner reads ${path}: ${r.status} ${JSON.stringify(r.body.error)}`);
+        }
+        assert((await row(carol))?.open_to === 'owner', 'the owner\'s own row says who opens it');
+        const agentRead = await get(at, { name: 'agent', token: carolAgent.token });
+        assert(agentRead.status === 200 && String(agentRead.body._raw).includes(BODY), `the owner's agent on REST: ${agentRead.status}`);
+        const got = await callTool(carolAgent, 'aimeat_app_get', { owner: carol.name, filename: file });
+        assert(!got.isError, `the owner's agent over MCP: ${got.text.slice(0, 200)}`);
+        assert(namesIt((await callTool(carolAgent, 'aimeat_app_list', { own: true, limit: 200 })).data), 'the agent\'s list of its owner\'s apps');
+        const tool = await callTheTool(carol);
+        assert(tool.status === 200, `the owner calls the tool: ${tool.status} ${JSON.stringify(tool.body.error)}`);
+
+        const open = await openAs(carol);
+        assert(open.status === 200, `the owner opens it: ${open.status} ${JSON.stringify(open.body.error)}`);
+        const u = new URL(open.body.data.url);
+        const h = await hop(sub, `${u.pathname}${u.search}`);
+        assert(h.res.status === 302 && h.cookie !== '', `the grant hop: ${h.res.status}`);
+        const page = await onOrigin(sub, h.res.header('location')!, 'text/html', h.cookie);
+        assert(page.status === 200 && page.body.includes(BODY), `the owner on the app's origin: ${page.status}`);
+    });
+
+    await test('FAILURE: another account is answered as for an app that does not exist, on every read, tool and list', async () => {
+        for (const path of reads()) expectHiddenFromOther(await get(path, dave), path);
+        const missing = await get(`/v1/apps/${carol.name}/no-such-app.html`, dave);
+        const own = await get(at, dave);
+        assert(own.body.error?.code === missing.body.error?.code && own.body.error?.message === missing.body.error?.message.replace('no-such-app.html', file),
+            `the same words as a missing app: ${JSON.stringify(own.body.error)} / ${JSON.stringify(missing.body.error)}`);
+        const [layout, none, mine] = [await layoutOf(dave), await layoutOf(dave, 'no-such-app.html'), await layoutOf(carol)];
+        assert(layout === none && layout !== mine, `the layout for another account: ${layout}, of a missing app: ${none}, for the owner: ${mine}`);
+        expectHiddenFromOther(await openAs(dave), 'POST /open');
+        expectHiddenFromOther(await callTheTool(dave), 'the tool');
+        for (const path of lists) for (const who of [dave, null]) {
+            const { body } = await get(path, who);
+            assert(!namesIt(body), `${path} names the app to ${who ? 'another account' : 'a signed-out caller'}: ${JSON.stringify(body).slice(0, 1500)}`);
+        }
+        assert(await row(dave) === undefined, 'a row for another account');
+        const capability = `/v1/capabilities/${encodeURIComponent(`app-tool:${app}:day`)}`;
+        assert((await get(capability, dave)).status === 404, 'the capability of its tool');
+        await scan();
+        assert((await get(capability, dave)).status === 404, 'the capability of its tool after a scan');
+
+        const got = await callTool(daveAgent, 'aimeat_app_get', { owner: carol.name, filename: file });
+        assert(got.isError && /not.found/i.test(got.text) && !got.text.includes(TITLE), `aimeat_app_get: ${got.text.slice(0, 200)}`);
+        const versions = await callTool(daveAgent, 'aimeat_app_manage', { action: 'versions', owner: carol.name, filename: file });
+        assert(versions.isError && !versions.text.includes(TITLE), `versions over MCP: ${versions.text.slice(0, 200)}`);
+        const invoked = await callTool(daveAgent, 'aimeat_app_tool_invoke', { owner: carol.name, app: file, tool: 'day', input: {} });
+        assert(invoked.isError && !invoked.text.includes('echo'), `aimeat_app_tool_invoke: ${invoked.text.slice(0, 200)}`);
+        assert(!namesIt((await callTool(daveAgent, 'aimeat_app_list', { search: TITLE })).data), 'aimeat_app_list');
+    });
+
+    await test('FAILURE: a signed-out caller is asked to sign in, and an earlier grant of another account opens nothing', async () => {
+        for (const path of [at, `${at}?mode=raw`, `${at}/versions`, `${at}/ui`, `/v1/apps/${appId}/space/keys/${encodeURIComponent('days.one')}`]) {
+            expectRefusal(await get(path, null, { Accept: 'application/json' }), 401, 'SIGN_IN_REQUIRED');
+        }
+        expectHiddenFromOther(await callTheTool(null), 'the tool, signed out');
+        const none = await onOrigin(sub, '/', 'application/json');
+        assert(none.status === 404 && !none.body.includes(BODY), `the origin without a grant: ${none.status}`);
+        const old = await onOrigin(sub, '/', 'application/json', `aimeat_app_access=${dayGrant}`);
+        assert(old.status === 404 && !old.body.includes(BODY), `the origin with an earlier grant: ${old.status}`);
+        expectHiddenFromOther(await get(`${at}?access=${encodeURIComponent(dayGrant)}`, dave), 'the apex with an earlier grant');
+    });
+
+    await test('owner only: a person who may develop the app is told it is closed (403), and the operator reads it', async () => {
+        expectRefusal(await get(at, erin), 403, 'ACCESS_DENIED');
+        const op = await get(at, operator);
+        assert(op.status === 200 && String(op.body._raw).includes(BODY), `the operator: ${op.status} ${JSON.stringify(op.body.error)}`);
+    });
+
+    await test('owner only: a new version keeps the setting, and an app without it answers a stranger as before', async () => {
+        await publish(file, TITLE, `${BODY} v2`);
+        expectHiddenFromOther(await get(at, dave), 'the new version');
+        const other = await get(`/v1/apps/${carol.name}/${plain}`, dave);
+        assert(other.status === 200 && String(other.body._raw).includes('PLAIN BODY'), `the other app: ${other.status}`);
+    });
+
+    await test('owner only, taken back: open to anyone again, the app answers a stranger and is in the lists', async () => {
+        const s = await settings({ open_to: 'anyone' });
+        assert(s.open_to === 'anyone', `taken back: ${JSON.stringify(s)}`);
+        await scan();
+        for (const path of reads()) {
+            const r = await get(path, dave);
+            assert(r.status === 200, `a stranger reads ${path}: ${r.status} ${JSON.stringify(r.body.error)}`);
+        }
+        assert((await row(dave))?.open_to === 'anyone', 'the row is back');
+        for (const path of lists) assert(namesIt((await get(path, dave)).body), `${path} names the app again`);
+        assert((await callTheTool(dave)).status === 200, 'the tool is back');
+        const page = await onOrigin(sub, '/');
+        assert(page.status === 200 && page.body.includes(`${BODY} v2`), `the origin: ${page.status}`);
+    });
 }
 
 async function main() {
@@ -249,6 +453,12 @@ async function main() {
             const after = await settings({ forkable: false });
             assert(after.body.data.open_to === 'anyone' && after.body.data.listing === 'unlisted', `kept: ${JSON.stringify(after.body.data)}`);
         });
+
+        // The first account of the node (`owner`) is its operator, so the owner of this app is another one.
+        const carol = await registerOwner(BASE, `acccarol${stamp}`);
+        const dave = await registerOwner(BASE, `accdave${stamp}`);
+        const erin = await registerOwner(BASE, `accerin${stamp}`);
+        await ownerOnlyTests(carol, dave, erin, { name: owner, token: ownerTok }, stamp);
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);

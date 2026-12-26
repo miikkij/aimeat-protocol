@@ -18,6 +18,7 @@
  * @structure announceSpacePart(storage, at, kind, path) · announceStoredSpaceFile(storage, ownerGaii, key)
  * @usage await announceSpacePart(storage, { app, side }, 'keys', 'levels.one');
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The same for an app only its owner opens.
  *   v1.1.0 — 2026-12-22 — A part of an app the operator hid is announced to the builders' audience
  *     (security review portion 30, F-55b22dea49).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5).
@@ -34,7 +35,7 @@ import { logger } from '../../utils/logger.js';
 import { SPACE_FILE_PREFIX } from './prefixes.js';
 
 /** The audience of one part on one side: the data map's on the live side, builders on the draft side
- *  and for an app the operator hid (live.ts then tells its owner alone). */
+ *  and for a closed app (services/app/access.ts appClosedNow; live.ts then tells its owner alone). */
 async function audienceOf(
   storage: Storage, app: AppIdentityRow | null, side: AppSpaceSide, kind: 'keys' | 'files', path: string,
 ): Promise<AppSpaceAudience> {

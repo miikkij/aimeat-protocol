@@ -13,6 +13,7 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
+ *   v1.3.1 — 2026-12-26 — The space of an app only its owner opens.
  *   v1.3.0 — 2026-12-22 — What an agent needs for the adopt tool, a copy known by its content, a space
  *     of an app the operator hid (security review portion 30), and that a full space refuses a write that
  *     adds, whoever writes (Jouni, 2026-12-22).
@@ -99,6 +100,8 @@ person is one of these. Users never write keys or files; they add rows.
 **The operator** may read any part for moderation, and every such read is in the app's audit log,
 which the owner reads (\`aimeat_app_manage\` action \`audit\`). While the operator has hidden an app, its
 space answers the owner, the owner's agents and the operator; everybody else gets \`APP_NOT_FOUND\`.
+The same holds for an app only its owner opens (\`open_to: "owner"\`), its \`public\` parts included,
+and a caller who is not signed in gets \`SIGN_IN_REQUIRED\` there.
 
 ## Live and draft
 

@@ -161,7 +161,7 @@
       "digest": "sha256:d1aa44d00b8644552f2e218f"
     },
     "07-security.md": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -175,7 +175,7 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:a78dfa7962e117205bc7bfd8"
+      "digest": "sha256:8ec1d704f9310d55946cc242"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-26",
@@ -559,7 +559,7 @@
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "82979aecc295e629",
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
       "aimeat/src/services/eudiw.ts": "1c6129e520ccb8a7",
-      "aimeat/src/services/skill/publish-gate.ts": "b62c4bb75f7fa027",
+      "aimeat/src/services/skill/publish-gate.ts": "a137e8809d40bf77",
       "aimeat/src/auth/node-enc-key.ts": "46485cdb6a0a137a",
       "aimeat/src/services/federation/network/relay-envelope.ts": "a004a2e14ad02551"
     },

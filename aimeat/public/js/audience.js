@@ -26,6 +26,7 @@
  *   const a = audienceOf('organism:abc');        // { level: 'organism', organismId: 'abc' }
  *   t(audienceKeys(a).word, { name })            // "Example Medical members"
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An app with `open_to` 'owner' is private.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V6.4).
  */
 
@@ -58,13 +59,14 @@ export function audienceOf(value) {
 }
 
 /**
- * Who can open an app, as GET /v1/apps hands it to its owner: an access code first (a stranger needs
- * it, whatever else is set), then `open_to` (signed-in, or one organism's members), then the listing
- * (listed is public; community and unlisted open for anyone with the address).
+ * Who can open an app, as GET /v1/apps hands it to its owner: `open_to` 'owner' first (nobody else opens
+ * it, with a code or without), then an access code (a stranger needs it, whatever else is set), then the
+ * rest of `open_to` (signed-in, or one organism's members), then the listing (listed is public;
+ * community and unlisted open for anyone with the address).
  * @param {{ protected?: boolean, access_code?: string, open_to?: string, listing?: string, parked?: boolean }} app
  */
 export function appAudienceOf(app) {
-  if (!app) return { level: 'private' };
+  if (!app || app.open_to === 'owner') return { level: 'private' };
   if (app.protected || app.access_code) return { level: 'code', secret: 'code' };
   const open = app.open_to;
   if (open === 'signed-in') return { level: 'signed-in' };

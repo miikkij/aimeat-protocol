@@ -17,6 +17,7 @@
  *   resolveAppOriginTarget · appAtRedirect · resolveFrameAppTarget · appRecordForAuthorize
  * @usage const resolved = await resolveAppOriginTarget(config, storage, req.query.origin);
  * @version-history
+ *   2026-12-26 — The frame's target says when only its owner opens the app (`ownerOnly`).
  *   2026-12-22 — An own domain binds to its own app only, whatever its label serves now (security review
  *     portion 30, F-c2f9235fd1).
  *   2026-12-01 — appOriginHostFamily: an app's own address the node verified (services/app-domains/) is
@@ -56,6 +57,7 @@ import { resolvePublishedPortfolio } from '../portfolio/published.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE, draftBaseLabel, DRAFT_LABEL_SUFFIX } from '../subdomain/names.js';
 import { servedDomain } from '../app-domains/registry.js';
 import { siteOfOrigin, type OriginRequest } from '../subdomain/origin-site.js';
+import { appIsOwnerOnly } from './access.js';
 
 /**
  * A grant target for a portfolio origin reads `portfolio:<username>`. An app target reads
@@ -114,6 +116,8 @@ export type AppOriginTarget =
     unpublished?: true;
     /** For a draft origin, the app's own origin, which a grant row names. */
     appOrigin?: string;
+    /** Only its owner opens the app: an answer given before the person is known names the file, not `name`. */
+    ownerOnly?: true;
   }
   | { ok: false; error: 'app_origin_disabled' | 'bad_origin' | 'unknown_app' };
 
@@ -252,6 +256,7 @@ export async function resolveFrameAppTarget(
     target: `${record.ownerName}/${record.filename}`,
     name: record.manifest?.name?.trim() || record.filename,
     owner: record.ownerName,
+    ...(appIsOwnerOnly(record) ? { ownerOnly: true as const } : {}),
   };
 }
 
@@ -268,7 +273,7 @@ export async function resolveFrameAppTarget(
  */
 export async function appRecordForAuthorize(
   config: AimeatConfig, storage: Storage, app: string, redirectUri: string,
-): Promise<{ manifest?: AppManifest } | null> {
+): Promise<{ manifest?: AppManifest; access?: string } | null> {
   const slash = app.indexOf('/');
   const owner = app.slice(0, slash);
   const filename = app.slice(slash + 1);

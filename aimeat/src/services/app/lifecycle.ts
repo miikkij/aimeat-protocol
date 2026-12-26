@@ -43,6 +43,7 @@
  * @version-history
  *   2026-12-25 — A fork of the owner's own app keeps the date its plain extension and cortex names are
  *     judged by (forkedFrom.namesSince).
+ *   2026-12-26 — A fork of an app only its owner opens names no public source in its provenance.
  *   2026-12-26 — A fork's own provenance record is stored with the fork, so a refused fork leaves none
  *     (security review portion 60).
  *   2026-12-25 — A draft and a fork are stored only while the account they are for stands
@@ -182,6 +183,7 @@ import { newAppNameRefusal } from './new-app-name.js';
 import { removeAppSpace } from '../app-space/remove.js';
 import { organismAppRefusal } from './organism-binding/gate.js';
 import { appNamesSince } from '../component/app-name-context.js';
+import { appIsOwnerOnly } from './access.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
 
 /**
@@ -512,7 +514,7 @@ export interface ForkedApp {
 /**
  * The record a fork carries (aiprov D12). The source's own record when the source is served to
  * anyone or the forker owns it. From another owner's app that is NOT served to anyone (parked,
- * operator-hidden or behind an access code), the fork row would be public and would make that
+ * operator-hidden, behind an access code or opened by its owner only), the fork row would be public and would make that
  * owner's private record resolvable by anyone, principal and notes included, so the fork gets a copy
  * instead: the forker's own record, saying the same level and model about the same bytes, derived
  * from the source's id, and naming the forker rather than the source's writer. The copy comes back in
@@ -522,7 +524,7 @@ async function forkProvenance(
   storage: Storage, config: AimeatConfig, source: AppRecord, callerGhii: string, held: AiProvenanceRecordRow[],
 ): Promise<string | undefined> {
   if (!source.aiProvenanceId) return undefined;
-  const servedToAnyone = !source.parked && !source.operatorHidden && !source.accessCode;
+  const servedToAnyone = !source.parked && !source.operatorHidden && !source.accessCode && !appIsOwnerOnly(source);
   if (servedToAnyone || source.ownerGaii === callerGhii || config.aiProvenance === false) return source.aiProvenanceId;
   return provenanceForCopy(storage, config, {
     sourceId: source.aiProvenanceId, principal: callerGhii, content: Buffer.from(source.data), unchanged: true,

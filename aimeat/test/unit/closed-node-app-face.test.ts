@@ -11,6 +11,7 @@
  *   'members' records on an open node, which stay unserved.
  * @usage cd aimeat && pnpm exec vitest run test/unit/closed-node-app-face.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The tool manifest of an app only its owner opens is absent for everyone else.
  *   v1.0.0 — 2026-12-07 — Initial. Red before the change: the gate listed agent_face after face_set,
  *     and the face and the manifest read as absent on the closed node.
  */
@@ -104,7 +105,12 @@ describe('a closed node serves the app face and tools stored at the signed-in le
     expect(publicManifestTools(rec, open)).toBeNull();
     expect((await ownPublicManifests(s, ALICE, closed)).map(m => m.appId)).toEqual(['club.html']);
     expect(await ownPublicManifests(s, ALICE, open)).toEqual([]);
-    expect((await loadPublicToolManifest(s, closed, 'alice', 'club.html')).state).toBe('ok');
-    expect((await loadPublicToolManifest(s, open, 'alice', 'club.html')).state).toBe('absent');
+    expect((await loadPublicToolManifest(s, closed, 'alice', 'club.html', null)).state).toBe('ok');
+    expect((await loadPublicToolManifest(s, open, 'alice', 'club.html', null)).state).toBe('absent');
+    // An app only its owner opens: the owner reads its tools, another account and a signed-out reader do not.
+    await s.setAppAccess(ALICE, 'club.html', 'owner');
+    for (const [reader, state] of [[ALICE, 'ok'], [`bob@${NODE}`, 'absent'], [`alice@another-node`, 'absent'], [null, 'absent']] as const) {
+      expect({ reader, state: (await loadPublicToolManifest(s, closed, 'alice', 'club.html', reader)).state }).toEqual({ reader, state });
+    }
   });
 });

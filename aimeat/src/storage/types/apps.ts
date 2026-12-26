@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — `access` takes 'owner': only the app's owner opens it, and every listing leaves it out for
+ *     everybody else (ownerOnlyLeftOut, AppListOptions.includeOwnerOnly). ClosedApp.
  *   2026-12-25 — AppManifest.forkedFrom.namesSince. In the manifest JSON, so no column on either backend.
  *   2026-12-25 — SchemaRecord.account: a lock an ordinary account set governs that account's records.
  *   2026-12-25 — manifestHasTag (security review portion 60, F-0bf231ced5). AppPurchaseRecord moved to
@@ -525,8 +527,8 @@ export interface AppRecord {
   community?: boolean;
   /**
    * Who may OPEN the app, which is separate from where it is listed. Absent means anyone.
-   * Otherwise 'signed-in' (any account of this node) or 'organism:<organismId>' (the members of
-   * one organism). Stored as given; the service validates it. A property of the app
+   * Otherwise 'signed-in' (any account of this node), 'organism:<organismId>' (the members of
+   * one organism) or 'owner' (the app's owner only). Stored as given; the service validates it. A property of the app
    * (owner+filename), written to every version row by setAppAccess.
    */
   access?: string;
@@ -678,6 +680,9 @@ export interface AppListOptions {
   // Operator-only listing: when true, return EVERY app regardless of parked or
   // operator-hidden state (the admin moderation view). Bypasses both filters.
   adminView?: boolean;
+  /** List the apps only their owner opens too (an operator's catalogue). Without it, `ownerGaii` or
+   *  `adminView`, a listing leaves them out, except the `viewerGhii`'s own (ownerOnlyLeftOut). */
+  includeOwnerOnly?: boolean;
   /** Only apps whose `access` is exactly this, e.g. `organism:<id>` for the apps opened to one
    *  organism (services/app/organism-wall.ts). setAppAccess writes it on every version row, so the
    *  filter is applied before the latest version is picked. */
@@ -700,7 +705,19 @@ export interface AppListAudience {
   ownerGhii?: string;
 }
 
-/** True when an app with this `access` is listed to `audience` (both providers' listings ask it). */
+/** An app closed to everyone but its owner and an operator (findClosedApps), and why. */
+export interface ClosedApp { ownerName: string; filename: string; operatorHidden: boolean; ownerOnly: boolean }
+
+/**
+ * True when a listing leaves this app out because only its owner opens it, also a scan that names no
+ * reader (the sitemap, the node's totals). The SQLite listing's SQL twin is in apps-listing.ts.
+ */
+export function ownerOnlyLeftOut(app: { access?: string | null; ownerGaii: string }, opts: Pick<AppListOptions, 'viewerGhii' | 'includeOwnerOnly'> | undefined): boolean {
+  return app.access === 'owner' && !opts?.includeOwnerOnly && !(opts?.viewerGhii && app.ownerGaii === opts.viewerGhii);
+}
+
+/** True when an app with this `access` is listed to `audience` (both providers' listings ask it). An app
+ *  only its owner opens is ownerOnlyLeftOut's question, asked before this one. */
 export function appListedTo(app: { access?: string | null; ownerGaii: string }, audience: AppListAudience | undefined): boolean {
   if (!audience) return true;
   if (audience.ownerGhii && app.ownerGaii === audience.ownerGhii) return true;

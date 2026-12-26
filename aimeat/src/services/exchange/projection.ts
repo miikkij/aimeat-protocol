@@ -39,6 +39,8 @@
  *   await reconcileOwnerOfferings(storage, ownerGhii, { appId: 'prh.html' });
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
+ *   2026-12-26 — The tools of an app only its owner opens are skipped with APP_OWNER_ONLY and their
+ *     listings are taken down, one made by hand included.
  *   2026-12-24 — A datapackage listing keeps no freshness, so the hourly check no longer reconciles it.
  *   2026-12-23 — onLatestWritten comes from datapackage/latest-hooks.ts, so this file loads in any order.
  *   2026-12-22 — offeringKey is exported: a listing by hand is found by the key the projection keeps
@@ -89,6 +91,7 @@ import type { Storage } from '../../storage/interface.js';
 import { AppToolsDocSchema, appToolsKey } from '../../models/app-tool-schemas.js';
 import { OffersDocSchema, normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { ensureInterfaceVersion, getLatestInterface } from '../app/tool-interfaces.js';
+import { ownerOnlyAppsAmong } from '../app/access.js';
 import {
   appToolCoordinate, agentWorkCoordinate, listAllOfferings, newOfferingId, putOffering,
   type Offering, type OfferingPlan,
@@ -103,6 +106,9 @@ import { desiredFromDataPackages } from './projection-datapackage.js';
 import { desiredFromAiFunctions } from './projection-ai-function.js';
 import { proposeDeliversData } from './datapackage.js';
 import { onLatestWritten } from '../datapackage/latest-hooks.js';
+
+/** The app a manifest key `apps.<filename>.tools` names. */
+const appIdOf = (key: string): string => key.replace(/^apps\./, '').replace(/\.tools$/, '');
 
 /** A tool binding's extension as stored: an owner's bare name for their own namespaced extension is that one. */
 async function ownBindingExt(storage: Storage, name: string, ownerName: string): Promise<string> {
@@ -163,9 +169,12 @@ export async function desiredFromAppTools(
   const records = only
     ? [await storage.getMemory(ownerGhii, appToolsKey(only))].filter(Boolean)
     : (await storage.listMemory(ownerGhii, { prefix: 'apps.' })).filter(r => /^apps\..+\.tools$/.test(r.key));
+  // An app only its owner opens sells nothing to others (services/app/purchase-gate.ts), so its tools are
+  // not listed, and a listing they had is taken down until the app opens for more people again.
+  const ownerOnly = await ownerOnlyAppsAmong(storage, ownerName, records.flatMap(r => (r ? [appIdOf(r.key)] : [])));
   for (const rec of records) {
     if (!rec) continue;
-    const appId = rec.key.replace(/^apps\./, '').replace(/\.tools$/, '');
+    const appId = appIdOf(rec.key);
     const parsed = AppToolsDocSchema.safeParse(rec.value);
     if (!parsed.success) {
       skips.push({ action: 'skipped', offeringId: null, kind: 'app-tool', label: appId, unit: null, currency: null, reason: 'INVALID_TOOL_MANIFEST' });
@@ -175,6 +184,7 @@ export async function desiredFromAppTools(
       if (tool.exchange !== true) continue;
       const label = `${appId}/${tool.name}`;
       const skip = (reason: string) => skips.push({ action: 'skipped', offeringId: null, kind: 'app-tool', label, unit: null, currency: null, reason });
+      if (ownerOnly.has(appId)) { skip('APP_OWNER_ONLY'); continue; }
       if (!hasSchema(tool.inputSchema) || !hasSchema(tool.outputSchema)) { skip('SCHEMA_REQUIRED'); continue; }
       // A money price and a pacing amount; a 3.x `price.morsels` is pacing (exchange-source-terms.ts).
       const sold = listingTerms(tool.tollMorsels, tool.price?.morsels ?? 0, moneyPricesOf(tool.priceMoney, tool.pricesMoney));
@@ -468,8 +478,13 @@ export async function reconcileOwnerOfferings(
 
   // Anything this owner PROJECTED that the sources no longer ask for → delist. Hand-authored listings are
   // never delisted here: the provider made them by hand, only they (or the migration) may retire them.
+  // One exception: a tool of an app only its owner opens, which nobody else can call. Listing it by hand
+  // again revives the same offering (./hand-listing.ts).
+  const byHand = mine.flatMap(o => (!o.auto && o.state === 'listed' && o.surface?.kind === 'app-tool' ? [o.surface.appId] : []));
+  const ownerOnly = await ownerOnlyAppsAmong(storage, ownerName, byHand);
   for (const o of mine) {
-    if (!o.auto || o.state !== 'listed') continue;
+    if (o.state !== 'listed') continue;
+    if (!o.auto && !(o.surface?.kind === 'app-tool' && ownerOnly.has(o.surface.appId))) continue;
     if (wanted.has(offeringKey(o))) continue;
     if (!inPass(o)) continue;
     if (!dryRun) await putOffering(storage, { ...o, state: 'delisted', updatedAt: now });

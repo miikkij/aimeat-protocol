@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description The bulk reads the app-tool scan and the capability scan use (codebase analysis
  *   2026-11-03, item C7), against the per-item reads they replace, on every configured provider:
- *   - findOperatorHiddenApps names exactly the asked apps for which
- *     `getAppByOwnerName(owner, file)?.operatorHidden === true`, whichever version row is hidden;
+ *   - findClosedApps names exactly the asked apps whose getAppByOwnerName row is hidden by an operator
+ *     or has access 'owner', whichever version row says so, and which of the two it is;
  *   - getCapabilitiesBySourceRefs returns the rows getCapabilityBySourceRef returns, one read;
  *   - capabilityLookup answers as getCapabilityBySourceRef until the scan writes, then reads again;
  *   - listPublicAppTools: a manifest change is seen on the next call (the cache keys on what is
@@ -14,6 +14,7 @@
  * @structure provs · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/scan-bulk-reads.test.ts
  * @version-history
+ *   2026-12-26 — findOperatorHiddenApps is findClosedApps: the apps only their owner opens too.
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C7).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -48,12 +49,12 @@ afterAll(async () => {
   }
 });
 
-async function app(s: Storage, ownerName: string, filename: string, versionNumber: number, operatorHidden = false): Promise<void> {
+async function app(s: Storage, ownerName: string, filename: string, versionNumber: number, operatorHidden = false, access: string | null = null): Promise<void> {
   await s.createApp({
     ownerGaii: `${ownerName}@node`, ownerName, filename, versionNumber,
     manifest: { name: filename, description: 'x', version: String(versionNumber), category: 'tool', tags: [], authorDisplay: ownerName, usesCortex: [] },
     mimeType: 'text/html', size: 4, data: Buffer.from('test'), createdAt: new Date(Date.now() + versionNumber).toISOString(),
-    ...(operatorHidden ? { operatorHidden: true, operatorHiddenBy: 'op', operatorHiddenAt: new Date().toISOString() } : {}),
+    access, ...(operatorHidden ? { operatorHidden: true, operatorHiddenBy: 'op', operatorHiddenAt: new Date().toISOString() } : {}),
   } as never);
 }
 
@@ -72,8 +73,8 @@ function cap(ref: string, summary = ''): CapabilityRecord {
   } as CapabilityRecord;
 }
 
-describe('findOperatorHiddenApps (C7)', () => {
-  it('names exactly the apps whose newest version row getAppByOwnerName reads as hidden', async () => {
+describe('findClosedApps (C7)', () => {
+  it('names exactly the apps whose newest version row getAppByOwnerName reads as closed, and why', async () => {
     for (const { name, storage: s } of provs) {
       const o = `hid${RUN}${name.slice(0, 2)}`;
       await app(s, o, 'old-hidden.html', 1, true); await app(s, o, 'old-hidden.html', 2, false);
@@ -81,16 +82,27 @@ describe('findOperatorHiddenApps (C7)', () => {
       await app(s, o, 'all-hidden.html', 1); await app(s, o, 'all-hidden.html', 2);
       await s.setAppOperatorHidden(`${o}@node`, 'all-hidden.html', true, { by: 'op', at: new Date().toISOString() });
       await app(s, o, 'plain.html', 1);
-      const names = ['old-hidden.html', 'new-hidden.html', 'all-hidden.html', 'plain.html'];
-      const want = [];
-      for (const f of names) if ((await s.getAppByOwnerName(o, f))?.operatorHidden === true) want.push(f);
+      // Opened again in its newest version, closed in it, open to an organism, and closed for both reasons.
+      await app(s, o, 'old-own.html', 1, false, 'owner'); await app(s, o, 'old-own.html', 2);
+      await app(s, o, 'new-own.html', 1); await app(s, o, 'new-own.html', 2, false, 'owner');
+      await app(s, o, 'team.html', 1, false, 'organism:choir');
+      await app(s, o, 'both.html', 1, true, 'owner');
+      const names = ['old-hidden.html', 'new-hidden.html', 'all-hidden.html', 'plain.html', 'old-own.html', 'new-own.html', 'team.html', 'both.html'];
+      const want: Array<[string, boolean, boolean]> = [];
+      for (const f of names) {
+        const newest = await s.getAppByOwnerName(o, f);
+        const [hidden, own] = [newest?.operatorHidden === true, newest?.access === 'owner'];
+        if (hidden || own) want.push([f, hidden, own]);
+      }
       const asked = [...names, 'not-hosted.html'].map(filename => ({ ownerName: o, filename }));
-      const got = (await s.findOperatorHiddenApps(asked)).map(a => a.filename).sort();
-      expect({ provider: name, hidden: got }).toEqual({ provider: name, hidden: want.sort() });
-      expect(got).toEqual(['all-hidden.html', 'new-hidden.html']);
+      const got = (await s.findClosedApps(asked)).map((a): [string, boolean, boolean] => [a.filename, a.operatorHidden, a.ownerOnly]).sort();
+      expect({ provider: name, closed: got }).toEqual({ provider: name, closed: want.sort() });
+      expect(got).toEqual([
+        ['all-hidden.html', true, false], ['both.html', true, true], ['new-hidden.html', true, false], ['new-own.html', false, true],
+      ]);
       // Only the apps asked about, and nothing for an empty question.
-      expect(await s.findOperatorHiddenApps([{ ownerName: o, filename: 'plain.html' }])).toEqual([]);
-      expect(await s.findOperatorHiddenApps([])).toEqual([]);
+      expect(await s.findClosedApps([{ ownerName: o, filename: 'plain.html' }])).toEqual([]);
+      expect(await s.findClosedApps([])).toEqual([]);
     }
   });
 });

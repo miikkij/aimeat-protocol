@@ -14,6 +14,8 @@
  * @structure meta · ManageSection({ d }) · AccessCode({ d, onSaved, onCancel }) · OpenTo({ d, raw, onSet, busy })
  * @usage const mod = await import('./sections/manage.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   2026-12-26 — Who can open it gains "Only you" (`open_to` owner). While it is on, the line under the
+ *     listing says the app is in nobody else's list, and the screenshot's choice is not shown.
  *   2026-11-22 — The invitation to the tour, under who sees the screenshot, only for an app whose
  *     published version has a guided tour: invite a first-time visitor, or not (`tour_invite` on
  *     PATCH /v1/apps/:filename), with the sentence that says it
@@ -100,7 +102,7 @@ function AccessCode({ d, onSaved, onCancel }) {
 
 /**
  * Who can open the app (PATCH /v1/apps/:filename `open_to`), beside its listing: anyone with the link,
- * people signed in here, or the members of one shared place the owner belongs to. Choosing a place
+ * people signed in here, the members of one shared place the owner belongs to, or the owner alone. Choosing a place
  * writes nothing until the place is picked. The sentence under it is the one the app's detail head
  * shows to everybody (appcat.openTo.*).
  */
@@ -129,7 +131,7 @@ function OpenTo({ d, raw, onSet, busy }) {
     if (busy || v === shown) return;
     if (v === 'organism') { setPicking(true); return; }
     setPicking(false);
-    onSet(v === 'signedIn' ? 'signed-in' : 'anyone');
+    onSet(v === 'signedIn' ? 'signed-in' : v);
   };
   const placeName = place && Array.isArray(places) ? (places.find((o) => o.id === place) || {}).name || '' : '';
   // While a place is being picked, nothing is said: the setting has not changed yet.
@@ -199,9 +201,9 @@ export default function ManageSection({ d }) {
       <${Choice} label=${x('manage.listing')} value=${listing}
         onChange=${(v) => flip('listing', v)} options=${LISTINGS.map((v) => [v, x('state.' + v)])} />
     <//>
-    <${Note} kind="quiet" chapter>${x('manage.listingHint.' + listing)}<//>
+    <${Note} kind="quiet" chapter>${x('manage.listingHint.' + (openTo === 'owner' ? 'ownerOnly' : listing))}<//>
     <${OpenTo} d=${d} raw=${openTo} busy=${busy} onSet=${(v) => flip('open_to', v)} />
-    ${openTo && openTo !== 'anyone' ? html`
+    ${openTo && openTo !== 'anyone' && openTo !== 'owner' ? html`
       <${Fields} plain chapter>
         <${Choice} label=${x('manage.shotLabel')} value=${shotPublic ? 'everyone' : 'access'}
           onChange=${(v) => { if ((v === 'everyone') !== shotPublic) flip('screenshot_public', v === 'everyone'); }}

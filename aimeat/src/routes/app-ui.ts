@@ -7,8 +7,9 @@
  *   AppUiService these routes do, and the connector + CLI doors proxy these routes — one
  *   capability, one implementation.
  *
- *   READS ARE AS PUBLIC AS THE APP: the app page fetches its layout without a session, and the
- *   catalogue and the validator are build guidance like the prompts. WRITES ARE THE OWNER'S:
+ *   READS ARE PUBLIC, EXCEPT FOR AN APP ONLY ITS OWNER OPENS: the app page fetches its layout without
+ *   a session, and the catalogue and the validator are build guidance like the prompts. The page of an
+ *   owner-only app gets 401 there and asks again with the session. WRITES ARE THE OWNER'S:
  *   the caller resolves to an owner (an agent resolves to the owner it acts for) and must match
  *   the app's owner; anyone else is refused with the owner's name in the answer.
  * @structure appUiRouter(config, storage) —
@@ -20,6 +21,9 @@
  *   POST /v1/apps/:owner/:filename/ui/restore  · bring one version back (re-validated)
  * @usage app.use(appUiRouter(config, storage)) from mountRoutes.
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The layout of an app only its owner opens is read by its owner and an operator:
+ *     nobody signed in gets 401 SIGN_IN_REQUIRED, another account the answer for an app not published
+ *     (GET) or not found (the writes and the history).
  *   v1.2.0 — 2026-10-30 — GET …/ui answers an app not published yet with the catalogue and no
  *     layout (`source: "unpublished"`), in place of a 404.
  *   v1.1.1 — 2026-09-26 — The app owner's name comes from localAccountName (utils/gaii.ts), which
@@ -32,9 +36,13 @@
  */
 import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope } from '../auth/middleware.js';
+import type { Storage, AppRecord } from '../storage/interface.js';
+import { requireAuth, requireScope, optionalAuth } from '../auth/middleware.js';
+import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
+import { callerOf } from '../middleware/caller.js';
 import { success, error } from '../middleware/envelope.js';
+import { appIsOwnerOnly } from '../services/app/access.js';
+import { readerOfCaller, signInGateOf, SIGN_IN_REFUSAL, type SignInGate } from '../services/app/read-gate.js';
 import { resolveIdentity, ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { buildUiCatalogue } from '../services/app-ui/catalogue.js';
@@ -55,13 +63,20 @@ export function appUiRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const svc = new AppUiService(storage, config);
 
-  /** The app row, or a worded 404 the caller can act on. */
+  /** The gate of an app only its owner opens, as the app read asks it; null for every other app. */
+  async function ownerOnlyGate(req: Request, app: AppRecord): Promise<SignInGate | null> {
+    if (!appIsOwnerOnly(app)) return null;
+    const caller = req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
+    return signInGateOf(storage, config, app, app, readerOfCaller(storage, config, caller, app.filename)(app.ownerName));
+  }
+
+  /** The app row, or a worded 404 the caller can act on: also for an app this caller may not open. */
   async function appOf(req: Request, res: Response): Promise<{ ownerGaii: string; filename: string } | null> {
     const ownerParam = req.params.owner as string;
     const ownerName = localAccountName(ownerParam);
     const filename = req.params.filename as string;
     const app = await storage.getAppByOwnerName(ownerName, filename);
-    if (!app) {
+    if (!app || await ownerOnlyGate(req, app)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND',
         `No published app "${filename}" under "${ownerName}". A layout belongs to a published app — publish first.`));
       return null;
@@ -119,7 +134,7 @@ export function appUiRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // The stored layout + the catalogue in one read — the read carries the vocabulary.
-  router.get('/v1/apps/:owner/:filename/ui', async (req, res) => {
+  router.get('/v1/apps/:owner/:filename/ui', optionalAuth(), async (req, res) => {
     // ?catalogue=none is what a page asks (it reads the layout and nothing else), =index what an
     // AI asks, with ?detail=table,effects for the parts it wants whole. No parameter is the whole
     // catalogue, as this route has always answered (catalogue-index.ts).
@@ -128,7 +143,12 @@ export function appUiRouter(config: AimeatConfig, storage: Storage): Router {
     // The catalogue is the node's, so an app not published yet still gets it, with no layout: cold
     // runs of a new app asked for the layouts here while planning and were refused (2026-10-30).
     const app = await storage.getAppByOwnerName(localAccountName(req.params.owner as string), req.params.filename as string);
-    if (!app) {
+    const gate = app ? await ownerOnlyGate(req, app) : null;
+    if (gate && !gate.account) {
+      res.status(SIGN_IN_REFUSAL.none.status).json(error(config.nodeId, SIGN_IN_REFUSAL.none.code, SIGN_IN_REFUSAL.none.message));
+      return;
+    }
+    if (!app || gate) {
       res.json(success(config.nodeId, { layout: null, version: null, source: 'unpublished', ...(catalogue ? { catalogue } : {}) }));
       return;
     }

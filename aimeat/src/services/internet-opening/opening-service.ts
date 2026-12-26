@@ -84,7 +84,7 @@ export function ineligible(app: AppRecord | null): OpeningFail | null {
   if (app.parked) return fail(409, 'APP_PARKED', 'This app is unlisted. List it again before opening it to the internet.');
   if (app.accessCode) return fail(409, 'APP_HAS_ACCESS_CODE', 'This app asks for an access code. Remove the code before opening it to the internet.');
   if (appAccessOf(app) !== 'anyone') {
-    return fail(409, 'APP_NOT_OPEN_TO_ANYONE', 'This app\'s own setting lets only signed-in accounts or one organisation open it. Set who may open it to anyone first; the opening lifts this server\'s sign-in rule, not the app\'s own.');
+    return fail(409, 'APP_NOT_OPEN_TO_ANYONE', 'This app\'s own setting lets only signed-in accounts, one organisation or you alone open it. Set who may open it to anyone first; the opening lifts this server\'s sign-in rule, not the app\'s own.');
   }
   return null;
 }

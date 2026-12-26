@@ -15,6 +15,7 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-26 — An app only its owner opens is private to the content label, as an app behind a code is.
  *   2026-12-25 — ?format=md names the reader's address, whose share of the extension run slots its run takes.
  *   2026-12-25 — A served app page and draft load the owner's own cortex library where a plain name means
  *     it (services/component/page-libraries.ts).
@@ -241,6 +242,7 @@ import { servePortfolio, portfolioMarks } from './serve-portfolio.js';
 import { ownerTagsFor, withOwnerTags, ownerTagsIntoHtml } from '../services/visibility/analytics-tags.js';
 import { verifyDraftToken, verifyFrameToken, DraftTokenError } from '../services/draft-token.js';
 import { appAccessGranted } from '../services/app/access-token.js';
+import { appIsOwnerOnly } from '../services/app/access.js';
 import { prefersMarkdown } from '../services/markdown-negotiation.js';
 import { serveAppAgentFace } from '../services/agent/face.js';
 import { formatMdLang } from '../services/app/format-md.js';
@@ -372,9 +374,9 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
       // The badge names and links this AIMEAT (its apex address), not aimeat.io.
       badgeSite: { baseUrl: protect.config.baseUrl, locale: visible?.locale },
       provenance: prov,
-      // Public or not as the publish decides it (services/app/publish.ts): an access code or a
-      // park makes the app private, and the reviewer's re-decision of the label reads that.
-      visibleLabel: visible ? { ...visible, publiclyReadable: !app.accessCode && !app.parked } : undefined,
+      // Public or not as the publish decides it (services/app/publish.ts): an access code, a park or
+      // an app only its owner opens is private, and the reviewer's re-decision of the label reads that.
+      visibleLabel: visible ? { ...visible, publiclyReadable: !app.accessCode && !app.parked && !appIsOwnerOnly(app) } : undefined,
       // The named reviewer, when the account holder declared one: served in the head, and the
       // visible content label is decided again with that declaration.
       reviewedBy: appReviewedBy(app.manifest),

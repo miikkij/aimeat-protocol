@@ -17,6 +17,7 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-26 — The record of an app only its owner opens, and of its legal pages, is not public by that app.
  *   v1.17.0 — 2026-12-24 — createAiProvenance takes an account hold (account-hold.ts; security review, item 51.4a).
  *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
  *     limit per account of portion 51, with `{ items, total }` of portion 38.
@@ -103,7 +104,7 @@ function deserialize(row: Record<string, unknown>): AiProvenanceRecordRow {
  *
  * A public memory record covers memory, workspace records, agent faces and WebMCP tool manifests
  * (all memory-backed). An app counts when it is actually served to anyone who asks: not parked, not
- * operator-hidden, and not behind an access code. A board post counts when its BOARD is public —
+ * operator-hidden, not behind an access code and not opened by its owner only. A board post counts when its BOARD is public —
  * the visibility lives one table up, which is why this clause is the only one that joins.
  *
  * A DELETED memory record is not readable by anyone, so it cannot keep a provenance record public.
@@ -117,9 +118,9 @@ const PUBLICLY_LINKED = `(
   EXISTS (SELECT 1 FROM memory m WHERE m.aiProvenanceId = p.id AND m.visibility = 'public'
           AND m.deletedAt IS NULL)
   OR EXISTS (SELECT 1 FROM apps a WHERE a.aiProvenanceId = p.id
-             AND a.parked = 0 AND a.operatorHidden = 0 AND a.accessCode IS NULL)
+             AND a.parked = 0 AND a.operatorHidden = 0 AND a.accessCode IS NULL AND COALESCE(a.access, '') <> 'owner')
   /* app legal pages (aiprov D3): manifest.legal.<kind>.aiProvenanceId, public while the app is not
-     operator-hidden; served without the access code and while parked (pre-contract information).
+     operator-hidden and not its owner's only; served without the access code and while parked (pre-contract information).
      UNCORRELATED on purpose: SQLite evaluates the list once per statement and probes it per row.
      Correlated, it searched every app row's manifest once per id (the Postgres twin took 9 s for a
      771-record workspace read on aimeat.io, 2026-10-09). Only an OBJECT entry is read: json_extract
@@ -127,7 +128,7 @@ const PUBLICLY_LINKED = `(
      the whole statement, which the old instr() prefilter happened to avoid. */
   OR p.id IN (SELECT CASE WHEN lg.type = 'object' THEN json_extract(lg.value, '$.aiProvenanceId') END
              FROM apps a, json_each(CASE WHEN json_valid(a.manifest) THEN a.manifest ELSE '{}' END, '$.legal') lg
-             WHERE a.operatorHidden = 0
+             WHERE a.operatorHidden = 0 AND COALESCE(a.access, '') <> 'owner'
                AND (CASE WHEN lg.type = 'object' THEN json_extract(lg.value, '$.aiProvenanceId') END) IS NOT NULL)
   /* end app legal pages */
   OR EXISTS (SELECT 1 FROM board_posts bp JOIN boards b ON b.id = bp.boardId

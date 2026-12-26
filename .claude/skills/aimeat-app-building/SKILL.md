@@ -90,7 +90,7 @@ in the node-served spec, `GET /v1/prompts/build-app-atelier` (the interview's da
 "How the data map answers steer the build", and the platform section `group`). Two things belong here as well,
 because they decide the work before any code is written.
 
-**The build interview asks the data map step, and nothing is built before a yes.** Three questions (who opens the app: just me, my organisation, anyone; for each kind of data, is it personal, shared by the team or public; who may change the shared data), then a two- or three-sentence scenario from the person's own idea with named people, which they confirm. Team data goes to one organism workspace (`AIMEAT.organism`, `workspacePicker`), never to per-user memory, which gives every person an empty copy (pitfall `team-data-in-personal-memory`; TaskGrid on orgnode.example was asked for one shared talent database and kept one per person). Who opens it is the app's `open_to` setting. The text is in `aimeat/src/services/builder/data-map-step.ts`, included by `atelier-prompt.ts`; change it there, once.
+**The build interview asks the data map step, and nothing is built before a yes.** Three questions (who opens the app: just me, my organisation, anyone; for each kind of data, is it personal, shared by the team or public; who may change the shared data), then a two- or three-sentence scenario from the person's own idea with named people, which they confirm. Team data goes to one organism workspace (`AIMEAT.organism`, `workspacePicker`), never to per-user memory, which gives every person an empty copy (pitfall `team-data-in-personal-memory`; TaskGrid on orgnode.example was asked for one shared talent database and kept one per person). Who opens it is the app's `open_to` setting (`owner` for "just me"). The text is in `aimeat/src/services/builder/data-map-step.ts`, included by `atelier-prompt.ts`; change it there, once.
 
 **The data map is a deliverable, and the owner approves it before the first `set()`.** Columns: what
 · where it lives · who owns it · who can read it · what happens when a member leaves · is it
@@ -163,7 +163,7 @@ An app whose work continues while nobody has it open brings an agent of its own.
 it in one `<script type="application/json" id="aimeat-crews">` block in its HTML: what the agent is
 for (`description`), the permissions its job needs (`scopes`), its crew and its tasks. Every publish
 route reads that block, and so does a package made from the app. A person who may open the app
-(its audience: anyone, signed-in people or one organism) adds the agent from the app's page in the App Catalog or through their AI (`aimeat_app_manage`, action `agent_deploy`), and
+(its audience: anyone, signed-in people, one organism or its owner alone) adds the agent from the app's page in the App Catalog or through their AI (`aimeat_app_manage`, action `agent_deploy`), and
 it exists only after they approve it.
 
 The node skill **`aimeat-app-agents`** (`aimeat_skill_get`) has the shape, a whole example and the

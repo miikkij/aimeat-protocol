@@ -25,6 +25,7 @@
  *   publish that changed the tools is when a skill breaks.
  * @structure appFreshnessFor(storage, config, caller, ref) · boundSkillIssues(storage, config, ownerName, filename)
  * @version-history
+ *   2026-12-26 — A bound skill is checked against the tools as the app's owner reads them.
  *   2026-12-16 — The target is dev-grant.ts buildTargetFor, the preamble three services repeated
  *     (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
@@ -69,7 +70,7 @@ export async function boundSkillIssues(
     try {
       const skill = await resolveSkillRef(storage, config, summary.ref, accessor);
       const texts = Object.fromEntries(Object.entries(skill.fileContents).filter(([p]) => /\.md$/i.test(p)));
-      const issues = await skillToolFieldIssues(storage, config, summary.binding ?? binding, texts);
+      const issues = await skillToolFieldIssues(storage, config, summary.binding ?? binding, texts, `${ownerName}@${config.nodeId}`);
       out.push({
         ref: summary.ref, version: summary.version,
         tool_field_issues: issues.map(i => ({ path: i.path, tool: i.tool, field: i.field, message: i.message })),

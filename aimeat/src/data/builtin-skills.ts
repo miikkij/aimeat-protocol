@@ -27,6 +27,7 @@
  *   2026-12-23 -- +aimeat-past-conversations (builtin-skills.past-conversations.ts).
  *   2026-12-23 -- +aimeat-shared-matter (builtin-skills.shared-matter.ts).
  *   2026-12-21 -- aimeat-node-guide: POST /v1/ghii/login also takes an invitation code alone as `key`.
+ *   2026-12-26 -- use-app-bound-skills: the skills of an app only its owner opens.
  *   2026-12-17 -- use-app-bound-skills: a new bound skill of an app opened only to signed-in people or to
  *     one organism takes that audience's level (decision d of security review portion 23).
  *   2026-12-16 -- aimeat-node-guide: device-authorize answers 404 NO_ACCOUNT for an account name with no
@@ -678,7 +679,8 @@ Before driving any app, check for them.
    \`GET /v1/apps/{owner}/{filename}/skills\` needs no sign-in, and lists public skills only.
    An app opened only to signed-in people or to one organism lists its skills, on every one of
    these calls, only to the people it opens for; anyone else gets an empty list, so sign in, or
-   ask the app's owner to open it to your owner.
+   ask the app's owner to open it to your owner. An app only its owner opens lists them to its
+   owner alone.
    \`aimeat_skill_list\` and \`GET /v1/skills\` read your owner's library and ask \`memory:read\`
    (node 4.0.0 refuses a call without it; before that the call works and says it is deprecated).
    \`GET /v1/agents/{name}/skills\` (an agent's linked skills) asks \`memory:read\` too, except of
@@ -698,7 +700,8 @@ Publish with \`aimeat_skill_publish\`. A guide the app's public pages list needs
 \`visibility: "public"\`, and a NEW skill with a binding is public when you name no visibility (the
 answer's \`visibility_default\` says so; pass \`visibility: "owner"\` to keep it to your owner). An
 app opened only to signed-in people gives a new bound skill \`members\`, and an app opened to one
-organism gives it that organism, so the guide reaches the people who open the app. When
+organism gives it that organism, so the guide reaches the people who open the app; an app only
+its owner opens gives it \`owner\`. When
 the node asks the owner before making something public, the answer
 contains \`publish_request\` and the skill becomes public once they approve at its \`approve_url\`.
 On a node that shows its content to its signed-in accounts only, the skill is saved for the

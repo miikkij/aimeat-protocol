@@ -15,6 +15,7 @@
  *   - createAgentTasksSource() — agent_tasks table → type 'material'
  * @usage registry.register(createCapabilitiesSource(storage, config)); …
  * @version-history
+ *   2026-12-26 — An app only its owner opens is an entry of visibility 'owner'.
  *   v0.4.0 — 2026-12-23 — A query is matched by purpose over the caller's whole reach (purpose-match.ts); the
  *     tables were asked for the whole sentence as one piece of text. The own scope lists the capabilities
  *     the person's agents registered too, as the reach rule reads them (capabilities/reach.ts).
@@ -122,7 +123,7 @@ export function createAppsSource(storage: Storage, config: AimeatConfig): Discov
         title: a.manifest.name || a.filename,
         description: a.manifest.description ?? '',
         tags: normalizeTags({ tags: a.manifest.tags }),
-        visibility: parkedToVisibility(a.parked),
+        visibility: a.access === 'owner' ? 'owner' : parkedToVisibility(a.parked),
         owner: toFullOwner(a.ownerGaii, config.nodeId),
         node: config.nodeId,
         score: 0,

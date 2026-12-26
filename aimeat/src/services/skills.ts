@@ -437,7 +437,7 @@ export async function publishSkill(
   const summary = toSummary(record, opts.scope, opts.scope === 'user' ? opts.owner! : null, isWs ? org : undefined, isWs ? ws : undefined);
   if (parsed.issues.length > 0) summary.standardIssues = parsed.issues.map(({ code, field, message }) => ({ code, field, message }));
   // A skill bound to an app: the calls it writes, held to the app's tool manifest (skill/tool-fields.ts).
-  const toolFieldIssues = await skillToolFieldIssues(storage, config, storedBinding, fileTexts);
+  const toolFieldIssues = await skillToolFieldIssues(storage, config, storedBinding, fileTexts, ownerGaii);
   if (toolFieldIssues.length > 0) summary.toolFieldIssues = toolFieldIssues;
   // ...and the app's keys it writes with aimeat_memory_write, held to owner_scope (skill/owner-scope-check.ts).
   const ownerScopeIssues = await skillOwnerScopeIssues(storage, config, storedBinding, fileTexts);

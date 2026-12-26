@@ -40,6 +40,7 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-26 — An app only its owner opens keeps its content reasons to its owner (shareable).
  *   2026-12-26 — The app's stable id is compared at the write too: a first publish from a draft that moved to
  *     another owner meanwhile answers 409 APP_CHANGED. The provenance record is stored with the version, so a
  *     refused publish leaves none, and a builder of another account is held like the owner (security review
@@ -921,8 +922,8 @@ export async function publishApp(
   const bookParts = isHtml
     ? await recordBookParts(storage, config, {
       ownerName, ownerGaii: ownerGhii, filename, html, provenance: { principal: callerGaii },
-      // An app behind an access code, or parked, keeps its reasons to its owner.
-      version: newVersion, shareable: !exposure.parked && !exposure.accessCode,
+      // An app behind an access code, parked, or opened by its owner only keeps its reasons to its owner.
+      version: newVersion, shareable: !exposure.parked && !exposure.accessCode && exposure.access !== 'owner',
     })
     : undefined;
   const steps = await buildPublishNextSteps(

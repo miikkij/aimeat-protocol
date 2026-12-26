@@ -19,6 +19,7 @@
  * @usage
  *   const { missing, reason } = legalReadiness(app);
  * @version-history
+ *   2026-12-26 — An app only its owner opens (access 'owner') is offered to nobody else.
  *   v1.2.0 — 2026-12-21 — An app listed for everyone is also recommended its accessibility statement,
  *     which the node now writes from a few facts (services/app/accessibility-statement.ts;
  *     wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
@@ -30,8 +31,8 @@
 import { appListingOf, type AppLegalKind, type AppSummaryRecord } from '../../storage/types/apps.js';
 
 /**
- * Who an app is offered to, as far as its pages go: `nobody-else` (unlisted and for signed-in
- * members, or behind an access code: the owner and the people they hand the address or the code
+ * Who an app is offered to, as far as its pages go: `nobody-else` (opened by its owner only, unlisted
+ * and for signed-in members, or behind an access code: the owner and the people they hand the address or the code
  * to), `organism` (one organism's members), `members` (listed for this node's signed-in members),
  * `link` (anyone who has the address, with or without an account) and `public` (listed, anyone).
  */
@@ -41,7 +42,7 @@ export type LegalAudience = 'nobody-else' | 'organism' | 'members' | 'link' | 'p
 type Offered = { accessCode?: string | null; access?: string | null; parked?: boolean; community?: boolean };
 
 export function legalAudienceOf(app: Offered): LegalAudience {
-  if (app.accessCode) return 'nobody-else';
+  if (app.accessCode || app.access === 'owner') return 'nobody-else';
   const listing = appListingOf({ parked: !!app.parked, community: !!app.community });
   if (typeof app.access === 'string' && app.access.startsWith('organism:')) return 'organism';
   if (app.access === 'signed-in') return listing === 'unlisted' ? 'nobody-else' : 'members';
@@ -60,7 +61,7 @@ export interface LegalReadiness {
 }
 
 const REASON: Record<LegalAudience, string> = {
-  'nobody-else': 'Nobody but its owner is offered this app (it is unlisted and for signed-in members, or behind an access code), so it needs no terms or privacy page. They are recommended when it is listed or opened to anyone.',
+  'nobody-else': 'Nobody but its owner is offered this app (only its owner opens it, or it is unlisted and for signed-in members, or behind an access code), so it needs no terms or privacy page. They are recommended when it is listed or opened to anyone.',
   organism: 'This app is for the members of one organism. What they are told about their data is that organism\'s own matter, so no page of the app\'s own is recommended.',
   members: 'This app is listed for the signed-in members of this node, so it tells them what it does with their data.',
   link: 'Anyone who has the address opens this app, also people without an account, so it tells them what it does with their data.',

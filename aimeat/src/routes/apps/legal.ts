@@ -22,6 +22,7 @@
  *   the MCP tool, both through services/app/legal.ts.
  * @structure registerLegalRoutes(router, config, storage, canonicalOwner)
  * @version-history
+ *   2026-12-26 — The pages of an app only its owner opens answer to its owner and an operator only.
  *   2026-12-23 — A privacy notice tells about the owner's analytics tag the app carries (appAnalyticsNoticeFor).
  *   2026-12-17 — GET /v1/apps/:owner/:filename/legal/:kind answers a url-format page as its link
  *     ({ kind, format: 'url', url }) instead of a 302: the node's own address was an open redirect to
@@ -90,6 +91,7 @@ import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/pr
 import { appReviewedBy } from '../../services/app/marks.js';
 import { appAnalyticsNoticeFor } from '../../services/visibility/privacy-notice.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { appIsOwnerOnly } from '../../services/app/access.js';
 import { ownerAppSeoStatus } from '../../services/app/seo.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import type { CanonicalOwner } from './helpers.js';
@@ -116,7 +118,10 @@ export function registerLegalRoutes(
     const bare = localAccountName(owner);
     if (!app && bare !== owner) app = await storage.getAppByOwnerName(bare, filename);
     if (!app) return null;
-    if (app.operatorHidden) {
+    // A page about an app only its owner opens would name the app, so it answers as the app does. The
+    // pages of an app opened to signed-in people or to one organism stay readable: a legal page is
+    // read before a person signs in.
+    if (app.operatorHidden || appIsOwnerOnly(app)) {
       const isOwner = authenticated(req) ? isSameAccount((await canonicalOwner(req)).owner, app.ownerName) : false;
       // The operator reading another person's hidden app writes the operator trail.
       if (!isOwner && !(await operatorOverride(storage, config, req.auth, {

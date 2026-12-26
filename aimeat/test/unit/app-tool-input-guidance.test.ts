@@ -93,10 +93,10 @@ describe('a bound skill\'s written calls, held to the manifest', () => {
     const issues = await skillToolFieldIssues(storage, { nodeId: 'n1' }, 'app:alice/lc.html', {
       'SKILL.md': 'claim_heartbeat { id, session, note } and open { a, b }',
       'notes.txt': 'claim_heartbeat { id, nope }',
-    });
+    }, 'alice@n1');
     expect(issues.map(i => `${i.tool}.${i.field}`)).toEqual(['claim_heartbeat.note']);
     expect(issues[0].accepted).toContain('sessionId');
-    expect(await skillToolFieldIssues(storage, { nodeId: 'n1' }, undefined, { 'SKILL.md': 'claim_heartbeat { x }' })).toEqual([]);
+    expect(await skillToolFieldIssues(storage, { nodeId: 'n1' }, undefined, { 'SKILL.md': 'claim_heartbeat { x }' }, 'alice@n1')).toEqual([]);
   });
 });
 

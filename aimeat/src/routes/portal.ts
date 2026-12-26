@@ -16,6 +16,7 @@
  * @version-history
  *   2026-12-26 — /v1/extension-allow joins the SPA routes (data/spa-page-paths.ts): a person allows an
  *     extension to keep and read data of theirs (views/extension-allow.js).
+ *   2026-12-26 — The feedback page's head names an app only its owner opens by its address alone.
  *   2026-12-23 — The privacy, terms and connect pages escape every plain value they fill in, and only
  *     the page's own scripts and styles get the nonce (security review portion 45, F-721dffe9dc).
  *   2026-12-23 — A language copy of privacy, terms and connect keeps its own title and description;
@@ -151,7 +152,7 @@ import { PROCESS_BUILD_ID, serveSpa, resolvePublicFile } from './portal-spa.js';
 import { localAccountName } from '../utils/gaii.js';
 import { escapeHtml } from '../utils/html-escape.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
-import { appNeedsSignIn } from '../services/app/access.js';
+import { appIsOwnerOnly, appNeedsSignIn } from '../services/app/access.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
 import { livePageMarkdown } from '../services/page/body-live.js';
 import { portfolioSeoIndexable, portfolioPage, type PortfolioSeoConfig } from '../services/portfolio/seo.js';
@@ -632,7 +633,8 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     const filename = String(req.params.filename ?? '');
     const app = await storage.getAppByOwnerName(owner, filename);
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    const name = app?.manifest?.name || filename;
+    // The head names an app only its owner opens as it names a missing one, by the address alone.
+    const name = (!appIsOwnerOnly(app) && app?.manifest?.name) || filename;
     serveSpa(res, spaPath, config, undefined, {
       path: `/v1/feedback/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}`,
       title: `Feedback on ${name}`,

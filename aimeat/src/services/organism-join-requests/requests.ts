@@ -35,6 +35,7 @@
  *   2026-12-25 — fileJoinRequest looks for the open request and files the new one in the member-list lock:
  *     two at once left two open requests, and a decline of one left the other open (security review portion
  *     61b, D3).
+ *   2026-12-26 — organismOfAccess reads the organism with parseAudience: an app's `access` may be 'owner'.
  *   2026-12-25 — A request, and the seat an approval gives, are stored only while the requester's account
  *     stands (security review portion 58, C1).
  *   2026-12-23 — The answer to a requester whose account is gone by then is not written: it waited for
@@ -77,8 +78,8 @@ import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { answerNotifications } from '../notifications/answers.js';
 import { organismOwners, isOrganismOwner } from '../place/owners.js';
-import { isNodeAccount, type AudienceAuth } from '../audience.js';
-import { mayOpenPage, pageAccessLevel } from '../page/access.js';
+import { isNodeAccount, parseAudience, type AudienceAuth } from '../audience.js';
+import { mayOpenPage } from '../page/access.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -453,8 +454,7 @@ const NOT_REQUESTABLE = 'Access cannot be asked for here. Ask the owner directly
 
 /** The organism the target is opened to, or null when its own `access` setting names none. */
 function organismOfAccess(access: unknown): string | null {
-  const level = pageAccessLevel(access);
-  return level.level === 'organism' && level.organism_id ? level.organism_id : null;
+  return parseAudience(access)?.organismId ?? null;
 }
 
 /** True when the target already opens for the caller: its owner, or an account its `access` admits. */

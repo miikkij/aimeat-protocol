@@ -62,6 +62,8 @@ function fakeStorage(manifest: unknown): Storage {
     getMemory: async () => rec,
     listMemory: async () => [rec],
     listAgents: async () => [],
+    // The app is not closed: a listing of an app only its owner opens is not made (services/exchange/projection.ts).
+    findClosedApps: async () => [],
     // The projection pins an interface version; in dry-run mode it only READS one.
     getMemoryVersions: async () => [],
     listAllMemory: async () => ({ items: [], total: 0 }),

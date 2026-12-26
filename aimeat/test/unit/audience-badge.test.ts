@@ -6,6 +6,7 @@
  *   refuses a view that stopped drawing the badge, a comment that only names it, and a view that moved.
  * @usage cd aimeat && pnpm exec vitest run test/unit/audience-badge.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An app with open_to owner is private.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V6.4).
  */
 import { describe, it, expect } from 'vitest';
@@ -54,6 +55,10 @@ describe('appAudienceOf: the code first, then open_to, then the listing', () => 
   it('open_to signed-in or an organism decides before the listing', () => {
     expect(appAudienceOf({ open_to: 'signed-in', listing: 'listed' }).level).toBe('signed-in');
     expect(appAudienceOf({ open_to: 'organism:o1', listing: 'listed' })).toEqual({ level: 'organism', organismId: 'o1' });
+  });
+  it('open_to owner is private whatever the listing says, and with an access code too', () => {
+    expect(appAudienceOf({ open_to: 'owner', listing: 'listed' }).level).toBe('private');
+    expect(appAudienceOf({ open_to: 'owner', protected: true, listing: 'listed' }).level).toBe('private');
   });
   it('open to anyone: listed is public, community and unlisted open with the link', () => {
     expect(appAudienceOf({ open_to: 'anyone', listing: 'listed' }).level).toBe('public');

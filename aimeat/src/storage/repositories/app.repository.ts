@@ -14,6 +14,8 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-26 — findOperatorHiddenApps is findClosedApps: it names the apps only their owner opens
+ *     (`access` 'owner') as well, with the reason.
  *   2026-12-25 — listAppDrafts: an owner's drafts without the pages, for the data export (security review portion 60).
  *   2026-12-25 — deleteAppDraft keeps the stable id while a version or a draft holds it; createApp and the
  *     draft slot's writers take the app's write lock (security review portion 60, F-3153c657f7).
@@ -70,6 +72,7 @@
  *     app-tool scan (codebase analysis 2026-11-03, item C7).
  */
 import type { AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppPublish, AppDraftRecord, AppListOptions, AppForkRecord, AppListing } from '../interface.js';
+import type { ClosedApp } from '../types/apps.js';
 
 export interface AppRepository {
     createApp(record: AppRecord): Promise<AppRecord>;
@@ -157,12 +160,13 @@ export interface AppRepository {
      */
     listAppPublishes(ownerName: string, sinceIso: string, limit: number): Promise<AppPublish[]>;
     /**
-     * Which of `apps` the operator has hidden: those for which
-     * `getAppByOwnerName(ownerName, filename)?.operatorHidden === true` (its newest version row), in
-     * one read and without the payload. The public app-tool scan asks it once per scan, for the apps
-     * whose manifests it read, instead of reading each manifest's app record whole.
+     * Which of `apps` are closed to everyone but their owner and an operator, and why: those whose
+     * newest version row (getAppByOwnerName) is hidden by an operator ('hidden') or has `access`
+     * 'owner' ('owner'), in one read and without the payload. The public app-tool scan asks it once
+     * per scan, for the apps whose manifests it read, instead of reading each manifest's app record
+     * whole.
      */
-    findOperatorHiddenApps(apps: Array<{ ownerName: string; filename: string }>): Promise<Array<{ ownerName: string; filename: string }>>;
+    findClosedApps(apps: Array<{ ownerName: string; filename: string }>): Promise<ClosedApp[]>;
     getLatestVersionNumber(ownerGaii: string, filename: string): Promise<number>;
     deleteApp(ownerGaii: string, filename: string, version?: number): Promise<boolean>;
     updateAppAccessCode(ownerGaii: string, filename: string, accessCode?: string): Promise<boolean>;
@@ -248,8 +252,8 @@ export interface AppRepository {
     setAppListing(ownerGaii: string, filename: string, listing: AppListing): Promise<boolean>;
     /**
      * Set who may OPEN the app, on EVERY version row of (ownerGaii, filename). `null` means anyone;
-     * otherwise 'signed-in' (any account of this node) or 'organism:<organismId>' (the members of
-     * one organism). Separate from the listing, which says where the app is shown. The string is
+     * otherwise 'signed-in' (any account of this node), 'organism:<organismId>' (the members of
+     * one organism) or 'owner' (the app's owner only). Separate from the listing, which says where the app is shown. The string is
      * stored as given; the caller validates it. Mirrors setAppListing. Returns true if any row was
      * updated.
      */

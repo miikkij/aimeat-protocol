@@ -19,6 +19,7 @@
  * @structure APP_AGENTS_SKILL_ENTRY
  * @usage import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
  * @version-history
+ *   2026-12-26 — Section 4: an app only its owner opens gives its agent to the owner alone.
  *   2026-12-20 — Section 2: a connected crew runtime adds what each tool of the crew needs.
  *   2026-12-16 — Section 4 says that only a person the app's audience admits gets its agent (decision
  *     2026-12-17, the listing follows the app's audience).
@@ -138,8 +139,8 @@ the previous version.
 - **With a package.** Installing a package or an install set that contains the app proposes its
   agents in the same way.
 
-Only a person who may open the app gets its agent: on an app opened to signed-in people or to one
-organism, anyone else's \`agent_deploy\`, \`agent_status\` and \`agent_instances\` answer NOT_FOUND,
+Only a person who may open the app gets its agent: on an app opened to signed-in people, to one
+organism or to its owner alone, anyone else's \`agent_deploy\`, \`agent_status\` and \`agent_instances\` answer NOT_FOUND,
 as for a missing app.
 
 \`aimeat_app_manage { action: "agent_status", ... }\` answers the caller's own copy:

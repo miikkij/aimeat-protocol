@@ -9,10 +9,12 @@
  * @structure appAccessTarget · portfolioAccessTarget · companyAccessTarget · accessTargetOf
  * @usage const target = await appAccessTarget(storage, config, req.auth, `${owner}/${filename}`);
  * @version-history
+ *   2026-12-26 — An app only its owner opens is missing to everyone but its owner and the operator.
  *   v1.0.0 — 2026-11-12 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { appIsOwnerOnly } from '../app/access.js';
 import { isNodeAccount } from '../audience.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { resolvePublishedPortfolio } from '../portfolio/published.js';
@@ -37,7 +39,7 @@ export async function appAccessTarget(
     ?? (bare !== owner ? await storage.getAppByOwnerName(bare, filename) : null);
   if (!app) return null;
   const isOwner = isNodeAccount(auth) && isSameAccount(auth!.owner, app.ownerName);
-  if (app.operatorHidden && !isOwner && !(await operatorOverride(
+  if ((app.operatorHidden || appIsOwnerOnly(app)) && !isOwner && !(await operatorOverride(
     storage, config, auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: app.filename }))) return null;
   return {
     access: app.access, ownerName: app.ownerName,

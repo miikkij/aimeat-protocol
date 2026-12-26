@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-26 — An app only its owner opens answers another account as a missing app (services/app/read-gate.ts).
  *   2026-12-25 — The JSON answer for an unlisted app behind a code is the missing app's 404 for a caller
  *     with no relation to it, and so is the refusal of its screenshot's writes; a browser at the address
  *     still gets the code page (row 7).
@@ -209,10 +210,10 @@ import { isOperatorCaller, operatorOverride } from '../../services/operator/over
 import { callerOf } from '../../middleware/caller.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { appIsPaced, appToll } from '../../services/app/pacing.js';
-import { appNeedsSignIn } from '../../services/app/access.js';
+import { appIsOwnerOnly, appNeedsSignIn } from '../../services/app/access.js';
 import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appReaderOf } from './open.js';
 import { hiddenFromReader, mayPassAppCode } from '../../services/app/read-gate.js';
-import { codedFromStranger } from '../../services/app/stranger-gate.js';
+import { keptFromStranger } from '../../services/app/stranger-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';
 import { appDisplayName } from '../../services/app/app-ref.js';
 import { stableIdOfApp } from '../../services/app-space/identity.js';
@@ -236,7 +237,7 @@ export function registerReadRoutes(
         if (await isOperatorCaller(storage, req.auth)) return null;
         const t = await appTarget(req, 'presentation');
         if (t.ok) return null;
-        return await codedFromStranger(storage, app, app, sideReader(req)(app.ownerName))
+        return await keptFromStranger(storage, app, app, sideReader(req)(app.ownerName))
             ? { ok: false, status: 404, code: 'NOT_FOUND', message: `App "${app.filename}" not found for owner "${localAccountName(req.params.owner as string)}"` } : t;
     };
 
@@ -554,7 +555,8 @@ export function registerReadRoutes(
         // (routes/apps/open.ts). The owner, an operator and a grant from POST .../open pass. Asked
         // BEFORE the code, as the opening route, the fork and the purchase ask it: a caller the
         // audience refuses learns nothing about the code here (security review portion 22, remark 7).
-        if (await signInGateRefused(req, res, config, storage, app, current, canonicalOwner, operatorReads)) return;
+        if (await signInGateRefused(req, res, config, storage, app, current, canonicalOwner, operatorReads,
+            `App "${filename}" not found for owner "${owner}"${version ? ` (version ${version})` : ''}`)) return;
 
         if (current.accessCode) {
             // The code gates OTHER people, never the app's own owner or an operator: an
@@ -584,7 +586,7 @@ export function registerReadRoutes(
                 }
                 // An app its owner keeps out of every listing is not named to a stranger here: the
                 // missing app's answer, with and without a wrong code (services/app/read-gate.ts).
-                if (await codedFromStranger(storage, app, current, appReaderOf(req, canonicalOwner, operatorReads))) {
+                if (await keptFromStranger(storage, app, current, appReaderOf(req, canonicalOwner, operatorReads))) {
                     sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"${version ? ` (version ${version})` : ''}`));
                     return;
                 }
@@ -693,7 +695,7 @@ export function registerReadRoutes(
                 return;
             }
             // The grant names the code it was minted under, so a changed code ends it (access-token.ts).
-            const grant = await generateAppAccessToken({ sub: app.ownerGaii, filename: app.filename, accessCode: current.accessCode ?? null });
+            const grant = await generateAppAccessToken({ sub: app.ownerGaii, filename: app.filename, accessCode: current.accessCode ?? null, access: current.access });
             const sep = target.includes('?') ? '&' : '?';
             // The app origin sends a browser here when it holds no usable grant, marking the hop
             // with ?unlock=1 (subdomains.ts unlockRedirect). Carrying the mark back onto the grant
@@ -783,8 +785,8 @@ export function registerReadRoutes(
                 internetOpen: internetOpenMarkFor(config, app, locale),
                 visibleLabel: {
                     config, locale,
-                    // As the publish decides it: an access code or a park makes the app private.
-                    publiclyReadable: !current.accessCode && !current.parked,
+                    // As the publish decides it: a code, a park or an app only its owner opens is private.
+                    publiclyReadable: !current.accessCode && !current.parked && !appIsOwnerOnly(current),
                 },
                 // The named reviewer, when the account holder declared one: served in the head,
                 // and the visible content label is decided again with that declaration.

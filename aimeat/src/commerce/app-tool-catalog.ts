@@ -17,6 +17,7 @@
  *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-26 — listPublicAppTools leaves out the tools of an app only its owner opens (findClosedApps).
  *   2026-12-25 — PricedAppTool has no `price` field: no 4.x node sends that mirror of `toll_morsels`.
  *   2026-12-25 — paceFreeToolUse takes the capability, whose plain extension name is read for its registrant.
  *   2026-12-17 — paceFreeToolUse records an unpaced call of a free tool in the usage stream, as a paced or a paid
@@ -33,7 +34,7 @@
  *     listing and invoke found no tools on such a node. The readers take the node's content access.
  *   2026-11-04 — listPublicAppTools reads the public `apps.*.tools` rows only (key shape and visibility
  *     in SQL), reads their values again only when a manifest changed (publicToolManifestRecords), and
- *     names the operator-hidden apps in one read (findOperatorHiddenApps) instead of reading each
+ *     names the operator-hidden apps in one read (now findClosedApps) instead of reading each
  *     manifest's app record with its payload (codebase analysis 2026-11-03, item C7).
  *   2026-10-31 — ownPublicManifests is exported, for the overview's offerings lane (services/overview/overview-sources.ts).
  *   2026-10-25 — listPublicAppTools leaves out the tools of an app the operator hid (operatorHidden),
@@ -212,7 +213,7 @@ export async function listPublicAppTools(
     const appId = appIdFromToolsKey(rec.key);
     return appId ? [{ ownerName: localAccountName(rec.ownerGaii), filename: appId }] : [];
   });
-  const hidden = new Set((await storage.findOperatorHiddenApps(named)).map(a => `${a.ownerName}\u0000${a.filename}`));
+  const closed = new Set((await storage.findClosedApps(named)).map(a => `${a.ownerName}\u0000${a.filename}`));
   for (const rec of items) {
     if (out.length >= cap) break;
     const appId = appIdFromToolsKey(rec.key);
@@ -224,9 +225,10 @@ export async function listPublicAppTools(
     // An app the operator hid is removed from every public surface, and these lists are public
     // surfaces: discover, the commerce feed and catalog, the .well-known card and the merchant files
     // (secaudit2026oct22, app-tool-catalog-ignores-app-hidden-state). A manifest for a file the node
-    // does not host has no app record and keeps its listing. One read names every hidden app, by the
-    // row getAppByOwnerName reads (the newest version), instead of one whole app record per manifest.
-    if (hidden.has(`${ownerName}\u0000${appId}`)) continue;
+    // does not host has no app record and keeps its listing. An app only its owner opens is on no
+    // public surface either. One read names every closed app, by the row getAppByOwnerName reads (the
+    // newest version), instead of one whole app record per manifest.
+    if (closed.has(`${ownerName}\u0000${appId}`)) continue;
     for (const tool of tools) {
       if (out.length >= cap) break;
       // Offered = a money price (isToolPriced, the invoke route's own 402 test, which reads

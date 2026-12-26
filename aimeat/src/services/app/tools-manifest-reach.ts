@@ -21,6 +21,8 @@
  *   memory reads above, so the code kept nothing (decision 2026-12-17,
  *   decision-a-coded-app-s-workspace-links-answer-only-its-owner-and-an-o).
  *
+ *   AN APP ONLY ITS OWNER OPENS (access 'owner') keeps both records the same way.
+ *
  *   THE RULE. Either record answers as absent to everyone but the app's own account (the owner and
  *   the owner's agents) and the operator, whose pass writes the operator trail. Any other record, the
  *   manifest of an app that is not hidden and the links of an app without a code are decided by their
@@ -29,13 +31,15 @@
  *   ownerGaii, key, reader) · withoutHiddenToolManifests(storage, rows, readerOwner)
  * @usage if (await toolsManifestHiddenFrom(storage, config, record.ownerGaii, record.key, { owner, auth })) return notFound();
  * @version-history
+ *   2026-12-26 — Both records of an app only its owner opens answer as absent to others.
  *   2026-12-16 — The workspace links `apps.<filename>.workspaces` of an app behind an access code answer
  *     as absent to anyone but its owner and an operator, through the same two functions (decision
  *     2026-12-17).
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, B12).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { AppRecord, Storage } from '../../storage/interface.js';
+import { appClosedNow, appIsOwnerOnly } from './access.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 
@@ -54,11 +58,15 @@ export function appRecordOfKey(key: string): { filename: string; kind: 'tools' |
 /** Who reads: the account the caller acts in (null for nobody signed in) and the session for the operator's pass. */
 export interface ManifestReader { owner: string | null | undefined; auth: OperatorAuth | null | undefined }
 
-/** Is the app closed for this record: hidden by the operator (tool manifest) or behind a code (workspace links)? */
+/** Is the app closed for this record: hidden by the operator (tool manifest), behind a code (workspace
+ *  links), or opened by its owner only (either)? */
 async function appClosedFor(storage: Storage, ownerName: string, named: { filename: string; kind: 'tools' | 'workspaces' }): Promise<boolean> {
-    if (named.kind === 'tools') return (await storage.findOperatorHiddenApps([{ ownerName, filename: named.filename }])).length > 0;
-    return !!(await storage.getAppByOwnerName(ownerName, named.filename))?.accessCode;
+    if (named.kind === 'tools') return appClosedNow(storage, { ownerName, filename: named.filename });
+    return linksClosed(await storage.getAppByOwnerName(ownerName, named.filename));
 }
+
+/** Are this app's workspace links for its owner and an operator only? */
+const linksClosed = (app: AppRecord | null): boolean => !!app?.accessCode || appIsOwnerOnly(app);
 
 /**
  * True when the record `key` of `ownerGaii` is the tool manifest of an app the operator hid, or the
@@ -96,14 +104,14 @@ export async function withoutHiddenToolManifests<T extends { ownerGaii: string; 
     const closed = new Set<string>();
     const tools = named.filter(x => x.rec.kind === 'tools');
     if (tools.length > 0) {
-        for (const a of await storage.findOperatorHiddenApps(tools.map(x => ({ ownerName: x.ownerName, filename: x.rec.filename })))) {
+        for (const a of await storage.findClosedApps(tools.map(x => ({ ownerName: x.ownerName, filename: x.rec.filename })))) {
             closed.add(`tools\u0000${appKey(a.ownerName, a.filename)}`);
         }
     }
     const coded = [...new Set(named.filter(x => x.rec.kind === 'workspaces').map(x => appKey(x.ownerName, x.rec.filename)))];
     await Promise.all(coded.map(async k => {
         const [ownerName, filename] = k.split('\u0000') as [string, string];
-        if ((await storage.getAppByOwnerName(ownerName, filename))?.accessCode) closed.add(`workspaces\u0000${k}`);
+        if (linksClosed(await storage.getAppByOwnerName(ownerName, filename))) closed.add(`workspaces\u0000${k}`);
     }));
     if (closed.size === 0) return rows;
     const drop = new Set(named.filter(x => closed.has(`${x.rec.kind}\u0000${appKey(x.ownerName, x.rec.filename)}`)).map(x => x.row));

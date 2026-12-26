@@ -6316,8 +6316,8 @@ components:
         access_not_kept:
           type: array
           description: >-
-            Each app the restore created whose backup limited who may open it (app.json `access`: signed-in
-            or organism:<id>) and the owner may not set that now, for example because they left the organism.
+            Each app the restore created whose backup limited who may open it (app.json `access`: signed-in,
+            organism:<id> or owner) and the owner may not set that now, for example because they left the organism.
             The app is stored unlisted with the node's new-app access, and `reason` says why. An app whose
             access the owner may still set keeps it and is not listed here; a backup without the field
             restores as before.
@@ -6649,8 +6649,9 @@ components:
           type: string
           description: >-
             Who may open the app (PATCH /v1/apps/{filename} `open_to`). The owner reads the value they
-            set: `anyone`, `signed-in` or `organism:<id>`. Everyone else reads the level only:
-            `anyone`, `signed-in` or `organism`, without the organism's id. On a node set to show its
+            set: `anyone`, `signed-in`, `organism:<id>` or `owner`. Everyone else reads the level only:
+            `anyone`, `signed-in` or `organism`, without the organism's id; an app set to `owner` is
+            shown to nobody else but an operator. On a node set to show its
             content to signed-in accounts only, `anyone` still needs a sign-in.
         screenshot_public: { type: boolean, description: "The owner's own rows only: true when the owner shows the screenshot of an app that opens for fewer people to everyone (PATCH /v1/apps/{filename} `screenshot_public`)." }
         tour_invite: { type: boolean, description: "The owner's own rows only: false when the owner switched off the one-time invitation to the app's guided tour (PATCH /v1/apps/{filename} `tour_invite`). The tour itself is `manifest.tour`." }
@@ -52545,8 +52546,9 @@ paths:
         node (signed in, not anonymous, not a visitor from another node) also sees the apps other
         owners listed to the community (`listing: community`). An app opened to signed-in people
         (`open_to: signed-in`) is listed only to a signed-in account of this node, and an app opened
-        to one organism only to that organism's members; its owner and an operator see every app,
-        and `total` counts what the caller is shown.
+        to one organism only to that organism's members; an app only its owner opens (`open_to: owner`)
+        is listed to nobody else. Its owner and an operator see every app, and `total` counts what the
+        caller is shown.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -53440,9 +53442,15 @@ paths:
                   type: string
                   description: >-
                     Who may OPEN the app, beside its access code: `anyone` (the default), `signed-in`
-                    (accounts of this node and their agents and apps) or `organism:<organism id>` (that
+                    (accounts of this node and their agents and apps), `organism:<organism id>` (that
                     organism's active members; the owner must be one, or the whole request is refused
-                    before anything is written). A browser without a session is sent to /v1/app-open,
+                    before anything is written) or `owner` (the app's owner, with the owner's own agents
+                    and apps; an operator still reads it, and the read is recorded). An app set to
+                    `owner` is in nobody else's listing or search, whatever `listing` says; another
+                    account is answered 404 as for a missing app, except one that already has a relation
+                    to the app (a member of its list, a collaborator, a licence holder), which gets 403;
+                    a caller with no session gets 401 SIGN_IN_REQUIRED. It is not sold, its public tools
+                    answer its owner only, and its Exchange listings are withdrawn while it is set. A browser without a session is sent to /v1/app-open,
                     which asks POST /v1/apps/{owner}/{filename}/open with the session. A node set to
                     signed-in content access treats every app as at least `signed-in`. The answer
                     includes `open_to`.
@@ -55694,7 +55702,7 @@ paths:
       operationId: openGatedApp
       summary: The address that opens an app needing a sign-in
       description: >-
-        For an app whose `open_to` is `signed-in` or an organism, or any app on a node set to
+        For an app whose `open_to` is `signed-in`, an organism or `owner`, or any app on a node set to
         signed-in content access. Checks that the caller may open it (and its access code when it has
         one, sent as `code`), then answers the address to open: the app's own origin, or the apex
         inline address on a node without app origins, with `access`, a grant valid for an hour
@@ -56067,7 +56075,9 @@ paths:
       description: >-
         The stored layout (or null when the app has never stored one — its own code then decides),
         its version, and the catalogue in the same answer. Public: an app page reads its own
-        layout without a session, and an app's arrangement is as public as the app. The whole
+        layout without a session. For an app only its owner opens (`open_to: owner`) the layout goes to
+        its owner and an operator: a caller with no session gets 401 SIGN_IN_REQUIRED, another account
+        the answer for an app that is not published. The whole
         catalogue is 89 kB, so a reader says how much of it it wants: `catalogue=none` for a page
         (the layout alone), `catalogue=index` for an AI (every component with its one line and its
         setting names, every other section by id), with `detail` naming the parts to get whole.
@@ -56079,6 +56089,7 @@ paths:
         - { name: detail, in: query, schema: { type: string }, description: "With catalogue=index: comma-separated component ids or section names to answer in full, e.g. table,statRow,effects." }
       responses:
         '200': { description: "{ layout, version, source: stored|none|unpublished, catalogue? } — `unpublished` when no app of that name is published: the layout is null and the catalogue comes as asked, so an AI planning a new app can read it. With catalogue=index the catalogue includes `detail` for the names asked and `detail_unknown` for the ones it does not hold" }
+        '401': { description: "SIGN_IN_REQUIRED: only the app's owner opens it, and the caller has no session." }
     put:
       operationId: putAppUiLayout
       summary: Replace one app's mosaic layout (validated, versioned)
@@ -61231,7 +61242,8 @@ paths:
         `screenshot_public`: the caller the app opens for gets it (the owner, an operator, an account
         the app's setting admits, a grant from POST .../open in `access`, or the screenshot grant a
         listing puts in `shot`), cached `private`; anybody else gets the app's own refusal, 401
-        SIGN_IN_REQUIRED or 403 ACCESS_DENIED. The screenshot of an app an operator hid goes only to
+        SIGN_IN_REQUIRED or 403 ACCESS_DENIED. `screenshot_public` does not open the screenshot of an
+        app only its owner opens. The screenshot of an app an operator hid goes only to
         its owner and an operator (or with the screenshot grant their listings carry), cached
         `private`; anybody else gets the 404 a missing app gets. The icon of an app anyone may open
         stays public. Only a PNG, JPEG, WebP, GIF or AVIF image is served, with the type its bytes are
@@ -72683,8 +72695,9 @@ paths:
         INSUFFICIENT_MORSELS.
 
         The app's own gates come first, before any morsel moves, as the apex read applies them: an
-        app the operator hid answers 404 as a missing one, and an app open to chosen people only
-        (`open_to`) answers 403 ACCESS_DENIED to a buyer outside them. An app with an access code is
+        app the operator hid answers 404 as a missing one, an app only its owner opens answers 404 to
+        everybody else, and an app open to chosen people only (`open_to`) answers 403 ACCESS_DENIED to
+        a buyer outside them. An app with an access code is
         bought as before, but the receipt holds its copy only when the request has the code
         (`X-Access-Code`, `?code=` or `code` in the body); without it `app_content` is empty and the
         note says to open the app with the code.
@@ -109812,7 +109825,8 @@ paths:
         app an operator hid answers 404 to everyone but its owner and an operator, with the message a
         missing app gets; an app that needs a sign-in (its `open_to`, or a node set to signed-in
         content access) answers 401 SIGN_IN_REQUIRED to a caller with no account and 403
-        ACCESS_DENIED to an account it does not open for. The owner, the owner's agents, an account
+        ACCESS_DENIED to an account it does not open for (404 for an app only its owner opens, when the
+        account has no relation to it). The owner, the owner's agents, an account
         the app's setting admits, a grant from POST .../open in `access`, and an operator pass. Each
         version has its own `ai_provenance_id` (each publish is its own content), and
         `meta.provenance` holds the LIVE version's record. Null/absent means UNSTATED, never "a

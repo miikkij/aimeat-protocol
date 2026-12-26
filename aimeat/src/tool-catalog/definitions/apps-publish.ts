@@ -153,7 +153,7 @@ export const appPublishTools = [
     },
     {
         name: 'aimeat_app_get',
-        description: 'Get one app\'s detail (manifest, current version number, size, mime type, whether access-protected, download count, `url` — the app\'s public web address to give a person — and the download/inline URLs) identified by its owner and filename. Find owner/filename via aimeat_app_list; for the list of prior versions use aimeat_app_manage { action: "versions" }. An app you may not see is answered as not found: an app an operator hid, one behind an access code or an unlisted one shows only to its owner and an operator, and one listed to the community only to signed-in members of this node.',
+        description: 'Get one app\'s detail (manifest, current version number, size, mime type, whether access-protected, download count, `url` — the app\'s public web address to give a person — and the download/inline URLs) identified by its owner and filename. Find owner/filename via aimeat_app_list; for the list of prior versions use aimeat_app_manage { action: "versions" }. An app you may not see is answered as not found: an app an operator hid, one only its owner opens, one behind an access code or an unlisted one shows only to its owner and an operator, and one listed to the community only to signed-in members of this node.',
         caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Get App', readOnlyHint: true },

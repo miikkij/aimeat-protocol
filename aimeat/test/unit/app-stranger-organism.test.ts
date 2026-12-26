@@ -51,6 +51,21 @@ describe('an unlisted app behind a code, open to one organism', () => {
   });
 });
 
+describe('an app only its owner opens', () => {
+  const own = { ...app, access: 'owner', accessCode: null, listing: 'listed', parked: false } as unknown as AppRecord;
+  const signedOut: AppReader = { auth: undefined as never, viewerOwner: async () => '', operatorReads: async () => false };
+  const answer = async (who: AppReader) => (await appReadRefusal(storage, config, own, own, who, 'missing'))?.status ?? 200;
+
+  it('opens for the owner; a signed-out caller is asked to sign in, and an account is told there is no such app', async () => {
+    expect([await answer(reader('alice')), await answer(signedOut), await answer(reader('dora'))]).toEqual([200, 401, 404]);
+    expect(await answer({ ...reader('dora'), operatorReads: async () => true })).toBe(200);
+  });
+
+  it('opens for nobody when the record carries no owner', async () => {
+    expect(await mayOpenApp(storage, config, { access: 'owner' }, reader('alice').auth as never)).toBe(false);
+  });
+});
+
 describe('the same app, open to more than one organism', () => {
   const open = (access: string | null) => ({ ...app, access }) as unknown as AppRecord;
   const answer = async (access: string | null, name: string) => (await appReadRefusal(storage, config, open(access), open(access), reader(name), 'missing'))?.status ?? 200;

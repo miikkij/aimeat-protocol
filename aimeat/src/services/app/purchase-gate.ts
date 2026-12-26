@@ -24,6 +24,7 @@
  *   if (gate.kind === 'refused') return res.status(gate.status).json(error(nodeId, gate.code, gate.message));
  *   if (appSaleRefused(app)) throw new CommerceError('APP_NOT_FOUND', 404, …);
  * @version-history
+ *   2026-12-26 — An app only its owner opens sells nothing new, and is a missing one to a buyer.
  *   2026-12-16 — appSaleRefused: an app the operator hid opens no new sale of its products, memberships
  *     or tools; renewals and purchases opened before the hide go on (C2, F-8caf6a103a). A wrong access
  *     code is counted per buyer and per app (services/app/access-code.ts, F-b23b94a075). Security
@@ -32,7 +33,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
-import { appNeedsSignIn, mayOpenApp } from './access.js';
+import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from './access.js';
 import { operatorOverride } from '../operator/override.js';
 import { appCodeMatches, type AppCodeGuesser } from './access-code.js';
 
@@ -55,11 +56,12 @@ export async function appPurchaseGate(
   const operatorReads = async (): Promise<boolean> => (operatorRead ??= await operatorOverride(
     storage, config, auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: app.filename }));
 
-  if (app.operatorHidden && !(await operatorReads())) {
-    return { kind: 'refused', status: 404, code: 'NOT_FOUND', message: `App "${app.filename}" not found for owner "${app.ownerName}"` };
-  }
+  const missing: PurchaseGate = { kind: 'refused', status: 404, code: 'NOT_FOUND', message: `App "${app.filename}" not found for owner "${app.ownerName}"` };
+  if (app.operatorHidden && !(await operatorReads())) return missing;
   if (appNeedsSignIn(config, app) && !(await mayOpenApp(storage, config, app, auth)) && !(await operatorReads())) {
-    return { kind: 'refused', status: 403, code: 'ACCESS_DENIED', message: 'This app opens for the people its owner chose, and you are not among them.' };
+    // An app only its owner opens is a missing one to a buyer, as its read answers (read-gate.ts).
+    return appIsOwnerOnly(app) ? missing
+      : { kind: 'refused', status: 403, code: 'ACCESS_DENIED', message: 'This app opens for the people its owner chose, and you are not among them.' };
   }
   // The code is counted per buyer and per app (services/app/access-code.ts): past the limit the
   // receipt carries no copy, as for a wrong code.
@@ -68,13 +70,15 @@ export async function appPurchaseGate(
 }
 
 /**
- * Whether the app may open a new sale of anything it sells (a product, a membership, a tool): not when
- * the operator hid it. Asked by every path that opens a sale (the product purchase, the membership
- * bought with or without an account, the checkout's membership and app-tool lines, the routes that
- * list what the app sells, and the owner's shopping feed). Nothing passes it: a sale has no owner or
- * operator caller to exempt. A sale already made (a renewal, a purchase opened before the hide and
- * completed after it) does not ask it. Each path answers with its own missing-app refusal.
+ * Whether the app is refused a new sale of anything it sells (a product, a membership, a tool): when
+ * the operator hid it, and when only its owner opens it, since nobody could buy what they cannot
+ * open. Setting `access` to 'owner' is not refused for an app that sells; its sales stop here. Asked
+ * by every path that opens a sale (the product purchase, the membership bought with or without an
+ * account, the checkout's membership and app-tool lines, the routes that list what the app sells, and
+ * the owner's shopping feed). Nothing passes it: a sale has no owner or
+ * operator caller to exempt. A sale already made (a renewal, a purchase opened before the app was
+ * closed and completed after it) does not ask it. Each path answers with its own missing-app refusal.
  */
-export function appSaleRefused(app: Pick<AppRecord, 'operatorHidden'> | null | undefined): boolean {
-  return !!app?.operatorHidden;
+export function appSaleRefused(app: Pick<AppRecord, 'operatorHidden' | 'access'> | null | undefined): boolean {
+  return !!app?.operatorHidden || appIsOwnerOnly(app);
 }

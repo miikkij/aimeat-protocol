@@ -30,6 +30,7 @@
  * @structure WALL_LIMIT · WallApp · OrganismWall · organismWall(deps, who, organismId, lang)
  * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi');
  * @version-history
+ *   2026-12-26 — An app only its owner opens is on the wall for its owner alone.
  *   v1.2.0 — 2026-12-24 — `state` and `teams_using`: whether teams use the app (services/team/tools-store.ts).
  *   v1.1.1 — 2026-12-17 — An author's teams are named only in this organism and the organisms the
  *     reader is an active member of (security review portion 24, F-018c85ad76).
@@ -45,6 +46,7 @@ import { queryUsageRollupLive } from '../usage/usage-read.js';
 import { listTeamsOf } from '../team/status.js';
 import { teamDisplayName } from '../team/record.js';
 import { appUse, stateOf, useKey, type ToolState } from '../team/tools-store.js';
+import { appIsOwnerOnly } from './access.js';
 import { resolveAppUrls } from './urls.js';
 import { logger } from '../../utils/logger.js';
 import { toLocale } from '../../i18n.js';
@@ -117,7 +119,8 @@ export async function organismWall(
   for (const b of bound) {
     const listed = opened.find(a => a.ownerGaii === b.ownerGhii && a.filename === b.filename);
     const rec = listed ?? await storage.getApp(b.ownerGhii, b.filename);
-    if (rec && !rec.operatorHidden) own.push(rec);
+    // An app only its owner opens is on nobody else's list, the organism it belongs to included.
+    if (rec && !rec.operatorHidden && (!appIsOwnerOnly(rec) || rec.ownerGaii === viewerGhii)) own.push(rec);
   }
   const apps = [...own, ...opened.filter(a => !boundByKey.has(`${a.ownerGaii} ${a.filename}`))];
   const day = new Date().toISOString().slice(0, 10);

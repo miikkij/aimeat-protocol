@@ -17,6 +17,7 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-26 — The record of an app only its owner opens, and of its legal pages, is not public by that app.
  *   v1.17.0 — 2026-12-24 — createAiProvenance takes an account hold (account-hold.ts; security review, item 51.4a).
  *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
  *     limit per account of portion 51, with `{ items, total }` of portion 38.
@@ -119,9 +120,10 @@ const publiclyLinked = (idColumn: string) => sql<boolean>`(
   EXISTS (SELECT 1 FROM "Memory" m WHERE m."aiProvenanceId" = ${sql.raw(idColumn)} AND m."visibility" = 'public'
           AND m."deletedAt" IS NULL)
   OR EXISTS (SELECT 1 FROM "App" a WHERE a."aiProvenanceId" = ${sql.raw(idColumn)}
-             AND a."parked" = false AND a."operatorHidden" = false AND a."accessCode" IS NULL)
+             AND a."parked" = false AND a."operatorHidden" = false AND a."accessCode" IS NULL
+             AND a."access" IS DISTINCT FROM 'owner')
   /* app legal pages (aiprov D3): manifest.legal.<kind>.aiProvenanceId, public while the app is not
-     operator-hidden; served without the access code and while parked (pre-contract information).
+     operator-hidden and not its owner's only; served without the access code and while parked (pre-contract information).
      UNCORRELATED on purpose, and an ARRAY(): the subquery does not name the outer id, so it is an
      InitPlan that runs once per statement and its cost is counted once. Correlated, it walked every
      App row (one per version) and its manifest once per id, and a workspace read of 771 records
@@ -131,7 +133,7 @@ const publiclyLinked = (idColumn: string) => sql<boolean>`(
   OR ${sql.raw(idColumn)} = ANY(ARRAY(SELECT lg.value->>'aiProvenanceId'
              FROM "App" a, jsonb_each(CASE WHEN jsonb_typeof(a."manifest"->'legal') = 'object'
                                            THEN a."manifest"->'legal' ELSE '{}'::jsonb END) lg
-             WHERE a."operatorHidden" = false AND lg.value->>'aiProvenanceId' IS NOT NULL))
+             WHERE a."operatorHidden" = false AND a."access" IS DISTINCT FROM 'owner' AND lg.value->>'aiProvenanceId' IS NOT NULL))
   /* end app legal pages */
   OR EXISTS (SELECT 1 FROM "BoardPost" bp JOIN "Board" b ON b."boardId" = bp."boardId"
              WHERE bp."aiProvenanceId" = ${sql.raw(idColumn)} AND b."visibility" = 'public')
