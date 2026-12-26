@@ -11,9 +11,13 @@
  *   only ever produces those; unknown kinds are dropped defensively (same spirit as classify's
  *   resolveTarget).
  * @structure
+ *   - resolveSteps() — the model's steps as the plan keeps them; a delegate step always asks first
  *   - planNote() — resolve model → build context → prompt → chokepoint → parse → validated plan
  * @usage const result = await planNote(storage, config, { gaii, ownerName, viewerGaii, text });
  * @version-history
+ *   v1.4.0 — 2026-12-26 — A delegate step asks the person first whatever the model answered: the
+ *     automatic run read the model's word, and the model reads names and titles that other people
+ *     wrote (security review, F-cfedb8458c).
  *   v1.3.0 — 2026-11-08 — planNote takes `who` (the agent or outside app that asked), passed to
  *     resolveOwnerModel with the owner GHII as `gaii` (secaudit2026nov08 round 14).
  *   v1.0.0 — 2026-06-21 — Initial (Phase 1): reason + librarian-assess planning over OpenRouter.
@@ -114,8 +118,9 @@ interface RawStep { id?: unknown; title?: unknown; description?: unknown; ration
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' && v.trim() ? v.trim() : fallback);
 
 /** Keep only steps with a known kind and a non-empty query; assign stable ids + defaults. A `delegate`
- *  step is dropped unless its agent+offerId exist in the catalogue (no hallucinated agents). */
-function resolveSteps(raw: unknown, catalogue: CatalogueOffer[]): PlanStep[] {
+ *  step is dropped unless its agent+offerId exist in the catalogue (no hallucinated agents), and it
+ *  always asks first: it gives one of the person's agents a task in words the person has not read. */
+export function resolveSteps(raw: unknown, catalogue: CatalogueOffer[]): PlanStep[] {
   if (!Array.isArray(raw)) return [];
   const steps: PlanStep[] = [];
   for (const r of raw as RawStep[]) {
@@ -142,7 +147,7 @@ function resolveSteps(raw: unknown, catalogue: CatalogueOffer[]): PlanStep[] {
       rationale: str(r?.rationale),
       kind: kind as PlanStepKind,
       mode: kind === 'delegate' ? 'async' : 'sync',
-      gate: typeof r?.gate === 'boolean' ? r.gate : true,
+      gate: kind === 'delegate' || r?.gate !== false,
       query,
       ...(kind === 'delegate' ? { agent, offerId } : {}),
       status: 'proposed',

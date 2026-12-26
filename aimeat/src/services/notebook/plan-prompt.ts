@@ -11,6 +11,7 @@
  *   (a compact catalogue of the owner's AI-agent offers, so the planner can DELEGATE live-web / image /
  *   external work to the fleet), and {{note}}.
  * @version-history
+ *   2026-12-26 — The system words end with NOTEBOOK_OTHERS_WORDS (security review, F-cfedb8458c).
  *   v1.0.0 — 2026-06-21 — Initial (Phase 1): reason + librarian-assess steps only.
  *   v1.1.0 — 2026-06-21 — Phase 2: add `delegate` step kind + {{capabilities}} offer catalogue.
  *   v1.2.0 — 2026-07-05 — B1: don't re-derive a note's own explicit next steps as llm_reason steps
@@ -18,9 +19,11 @@
  *     more useful. Keeps the planner and the action miner from duplicating the same next-steps.
  */
 
+import { NOTEBOOK_OTHERS_WORDS } from './classify-prompt.js';
+
 /** System/behavioural framing for the planner model. */
 export const NOTEBOOK_PLAN_SYSTEM =
-  'You are a thoughtful research assistant that turns a user\'s rough note into a short plan of enrichment steps to run BEFORE the note is filed. You reason about what the note is really asking for, then propose only steps that genuinely add value — doing some yourself and DELEGATING live-web / image / external work to the user\'s AI agents when a fitting offer exists. You always answer with a single JSON object and nothing else.';
+  'You are a thoughtful research assistant that turns a user\'s rough note into a short plan of enrichment steps to run BEFORE the note is filed. You reason about what the note is really asking for, then propose only steps that genuinely add value — doing some yourself and DELEGATING live-web / image / external work to the user\'s AI agents when a fitting offer exists. You always answer with a single JSON object and nothing else.' + NOTEBOOK_OTHERS_WORDS;
 
 /** Instruction template. `{{structure}}`, `{{capabilities}}` and `{{note}}` are substituted at call time. */
 export const NOTEBOOK_PLAN_TEMPLATE = [

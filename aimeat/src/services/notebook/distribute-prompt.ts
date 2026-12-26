@@ -9,14 +9,17 @@
  *   (often already enriched) note into self-contained chunks and places EACH into its own best home.
  *   Placeholders: {{structure}} (organism/workspace/document-space JSON) and {{note}} (the note text).
  * @version-history
+ *   2026-12-26 — The system words end with NOTEBOOK_OTHERS_WORDS (security review, F-cfedb8458c).
  *   v1.0.0 — 2026-06-21 — Initial (Phase 3): split a note into placed chunks.
  *   v1.1.0 — 2026-07-05 — B3: raise the split ceiling from 6 to 12 chunks (a real 12-item note was
  *     being truncated); the over-split guard is unchanged. Paired with MAX_CHUNKS=12 in notebook-classify.ts.
  */
 
+import { NOTEBOOK_OTHERS_WORDS } from './classify-prompt.js';
+
 /** System/behavioural framing for the distributor model. */
 export const NOTEBOOK_DISTRIBUTE_SYSTEM =
-  'You split a user\'s note into self-contained pieces and file each piece into the right place in their knowledge structure. You only ever choose ids that appear in the provided structure. You always answer with a single JSON object and nothing else.';
+  'You split a user\'s note into self-contained pieces and file each piece into the right place in their knowledge structure. You only ever choose ids that appear in the provided structure. You always answer with a single JSON object and nothing else.' + NOTEBOOK_OTHERS_WORDS;
 
 /** Instruction template. `{{structure}}` and `{{note}}` are substituted at call time. */
 export const NOTEBOOK_DISTRIBUTE_TEMPLATE = [
