@@ -6,6 +6,8 @@
  * @structure batchKeyRefusal; storageReferenceRefusal; visibilityRefusal; organismWriteRefusalFor;
  *   routePublishAsk; batchCapRefusalFor; batchWriteAsks; fileBatchWriteAsks; batchPublishAnswer
  * @version-history
+ *   2026-12-26 — An import with content_only still brings the list of the records a package brought, which
+ *     is reserved now (security review portion 72).
  *   2026-12-24 — batchKeyRefusal moved to services/memory/key-refusal.ts, unchanged, and is exported from
  *     here still: the records of a home move ask it too (security review portion 53).
  *   2026-12-03 — organismWriteRefusalFor asks the organism's and the workspace's agent policy
@@ -30,7 +32,7 @@
 import type { Request } from 'express';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { isReservedServerKey } from '../../utils/reserved-keys.js';
+import { isPackageListKey, isReservedServerKey } from '../../utils/reserved-keys.js';
 import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
 import type { ManifestWrite } from '../../services/fenced-space.js';
 import type { BatchPublishRequest } from '../../services/memory/batch-write.js';
@@ -52,8 +54,9 @@ export { batchKeyRefusal };
  * A record the server acts on or makes itself: a setting, a waiting job, a publish request, a
  * notification, a sealed secret. An import with `content_only` leaves it out: a copy of an account
  * brought to another server must not start old work or put another server's settings in force there.
+ * The list of the records a package brought comes with those records: it starts and sets nothing.
  */
-export const isServerActsOnKey = (key: string): boolean => isReservedServerKey(key) || isSecretRecordKey(key);
+export const isServerActsOnKey = (key: string): boolean => (isReservedServerKey(key) && !isPackageListKey(key)) || isSecretRecordKey(key);
 
 export async function storageReferenceRefusal(storage: Storage, gaii: string, value: unknown): Promise<string | null> {
   if (!value || typeof value !== 'object' || !('_type' in value) || value._type !== 'storage_ref') return null;

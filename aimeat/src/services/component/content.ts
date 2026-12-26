@@ -130,8 +130,8 @@ async function manifestKeys(storage: Storage, ownerGaii: string, registeredAs: s
  * answers with the refusal and composes no prompt.
  *
  * With `view`, an edited memory or translation component is made only of the records the caller may
- * read: the `_pkg:` record that names its keys is one a principal holding memory:write can change, so
- * the names in it say nothing about who may read the records.
+ * read: the `_pkg:` record that names its keys may have been changed (it is reserved since 2026-12-26, and
+ * the account holder in person writes it still), so the names in it say nothing about who may read the records.
  */
 export async function fetchComponentContentForAi(
   storage: Storage,

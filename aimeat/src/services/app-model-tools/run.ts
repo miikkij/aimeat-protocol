@@ -17,24 +17,33 @@
  *   WHO WRITES. A kind that declares `writers` without an AI or an agent is a person's to write, and the
  *   tool refuses an agent. The author on the record is the caller's identity, never a value from the input.
  *
+ *   WHAT IS MARKED. A record whose words the node marked for an AI reader carries the mark in the answer
+ *   (`content_risk`, internal/marks.ts), as the route that gave the record says it.
+ *
  *   WHAT IT DOES NOT KNOW. A rule or a condition the page states in its own code (rule(), condition()).
  * @structure runModelTool(deps, call) → the tool's answer, or a thrown ToolCallError
  * @usage result = await runModelTool({ storage, config }, { capability, input, caller, jwt, person: false });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A record's content risk mark is on the record (F-48be549d0d). The reads of one call
+ *     have one total, and an account runs two calls at a time (F-bb6d90d2f6). The picture of a changed record is
+ *     deleted for another account's app only when its grant covers storage:write (F-1fc3be10d8). Security
+ *     review portion 72.
  *   v1.1.0 — 2026-12-26 — Kinds in another workspace than the app's main one, kinds with a memory record per record, and
  *     fields with parts: a long text inside one is cut in a list as any other.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, CapabilityRecord, AppRecord } from '../../storage/interface.js';
+import type { Storage, CapabilityRecord, AppGrantRecord, AppRecord } from '../../storage/interface.js';
 import { localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';
 import { withInProcessFetch, type InProcessFetch } from '../request/injector.js';
 import { liveAppGrantFor } from '../app/grant-author.js';
 import { modelBlock, parseAppModel, type AppModel, type ModelKind, type ModelTool } from '../app/data-model.js';
-import { modelCalls, ToolCallError, type ModelIo } from './internal/calls.js';
+import { modelCalls, readMaxOf, ToolCallError, type ModelIo } from './internal/calls.js';
 import { modelLib, type ModelBy, type ModelCollection, type ModelRecord } from './internal/lib.js';
+import { shortMark } from './internal/marks.js';
+import { inTurn } from './internal/turns.js';
 import { parseBinding } from './binding.js';
 import { LIST_DEFAULT, LIST_MAX, inMany } from './internal/tools.js';
 
@@ -78,9 +87,12 @@ function besides(app: AppModel, kind: string, verb: ModelTool): string[] {
   return [...new Set([...to, ...from])].filter((k) => k !== kind && app.kinds[k]!.store !== 'app');
 }
 
-/** Refuses a caller of another account whose person has not given this app what the call needs. */
-async function askGrant(storage: Storage, record: AppRecord, app: AppModel, kind: string, verb: ModelTool, callerOwner: string | null): Promise<void> {
-  if (callerOwner && callerOwner === localAccountOf(record.ownerGaii)) return;
+/**
+ * Refuses a caller of another account whose person has not given this app what the call needs. Answers the
+ * live grant, or null for the app's own account, which needs none.
+ */
+async function askGrant(storage: Storage, record: AppRecord, app: AppModel, kind: string, verb: ModelTool, callerOwner: string | null): Promise<AppGrantRecord | null> {
+  if (callerOwner && callerOwner === localAccountOf(record.ownerGaii)) return null;
   const name = `${record.ownerName}/${record.filename}`;
   const grant = callerOwner ? await liveAppGrantFor(storage, callerOwner, name) : null;
   if (!grant || grant.revoked) {
@@ -94,6 +106,7 @@ async function askGrant(storage: Storage, record: AppRecord, app: AppModel, kind
   if (missing.length) {
     throw refuse(403, 'APP_NOT_APPROVED', `The person you act for allowed "${name}" less than this tool needs. Missing: ${missing.join(', ')}. The app asks for them when the person opens it.`, { missing });
   }
+  return grant;
 }
 
 /** Who the record names as its author. */
@@ -166,7 +179,7 @@ function shortened(v: unknown, cut: () => void): unknown {
   return isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shortened(x, cut)])) : v;
 }
 
-/** A record as the caller reads it: the model's fields, who wrote it, and the names behind the ids. */
+/** A record as the caller reads it: the model's fields, who wrote it, the names behind the ids, and its risk mark. */
 function shown(r: Run, rec: ModelRecord, cut: boolean): Json {
   const out: Json = { id: rec.id };
   const names: Json = {};
@@ -185,6 +198,8 @@ function shown(r: Run, rec: ModelRecord, cut: boolean): Json {
   if (Object.keys(names).length) out.names = names;
   if (rec.origin) out.origin = rec.origin;
   if (cuts.length) out.cut = cuts;
+  const mark = r.io.marks.of(r.kind, r.col.name, r.app, rec, r.kind.store !== 'public' || r.col.owns(rec));
+  if (mark) out.content_risk = cut ? shortMark(mark) : mark;
   return out;
 }
 
@@ -332,21 +347,24 @@ export async function runModelTool(deps: { storage: Storage; config: AimeatConfi
     throw refuse(404, 'TOOL_NOT_FOUND', 'The app does not offer this tool any more. Read its tools again.');
   }
   if (!call.jwt) throw refuse(401, 'CALLER_TOKEN_MISSING', 'No caller token was supplied. This tool reads and writes as the caller, so it needs the caller\'s current bearer token.');
-  await askGrant(storage, record, app, binding.kind, binding.verb, localAccountOf(call.caller));
+  const account = localAccountOf(call.caller);
+  const grant = await askGrant(storage, record, app, binding.kind, binding.verb, account);
 
   const by = authorOf(kind, call.caller, binding.verb);
   const me = ownerGhiiOf(call.caller);
   const at = isObject(call.input.workspace) ? { orgId: String(call.input.workspace.organism_id), wsId: String(call.input.workspace.ws) } : null;
   const { nodeModel } = await modelLib();
-  return withInProcessFetch(config, { forBearer: call.jwt }, async (fetchIn) => {
-    const io = modelCalls(fetchIn, { token: call.jwt, me, agent: call.caller !== me });
+  return inTurn(account ?? call.caller, () => withInProcessFetch(config, { forBearer: call.jwt }, async (fetchIn) => {
+    const io = modelCalls(fetchIn, { token: call.jwt, me, agent: call.caller !== me, readMax: readMaxOf(config) });
     const dropped = new Set<string>();
     const model = nodeModel(block, io.calls, at, dropped);
     const run: Run = { io, model, col: model[binding.kind]!, kind, app, by, input: call.input, dropped };
     try {
       const answer = await VERBS[binding.verb](run);
-      if (dropped.size) await deletePictures(run, fetchIn, call, me);
+      // The caller's own token deletes the file, so another account's app deletes one only where its grant covers that.
+      const mayDelete = !grant || uncoveredScopes(grant.scopes, ['storage:write']).length === 0;
+      if (dropped.size && mayDelete) await deletePictures(run, fetchIn, call, me);
       return { ...(io.warnings.size ? { content_risk_warning: [...io.warnings].join(' ') } : {}), ...answer };
     } catch (err) { throw asRefusal(err); }
-  });
+  }));
 }

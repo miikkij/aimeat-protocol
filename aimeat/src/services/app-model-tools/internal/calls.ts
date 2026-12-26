@@ -15,16 +15,23 @@
  *   HELD WORDS. The node leaves out the words of an item it holds from an AI reader. Such an item reads as
  *   a record without its fields, and saving it whole would erase them, so its id is remembered and every
  *   write to it is refused here.
- * @structure ToolCallError · modelCalls(fetchIn, who) → { calls, held, warnings }
- * @usage const io = modelCalls(fetchIn, { token, me: 'alice@node', agent: true }); nodeModel(block, io.calls, null);
+ *
+ *   ONE TOTAL. The reads of one tool call together hold at most readMaxOf(config), because the library keeps
+ *   every record of every table a kind points at while the call runs.
+ * @structure ToolCallError · readMaxOf(config) · modelCalls(fetchIn, who) → { calls, held, marks, warnings }
+ * @usage const io = modelCalls(fetchIn, { token, me: 'alice@node', agent: true, readMax: readMaxOf(config) }); nodeModel(block, io.calls, null);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — `readMax`, the most the reads of one call hold together, and `marks`, the content
+ *     risk marks of the records read (security review portion 72, F-bb6d90d2f6, F-48be549d0d).
  *   v1.1.0 — 2026-12-26 — What the kinds in other places and the kinds with a memory record per record ask: an organism's
  *     workspaces, one workspace's manifest, a deletion of a key, and the tags of a new record.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { InProcessFetch } from '../../request/injector.js';
-import { readJsonCapped } from '../../../utils/read-capped.js';
+import type { AimeatConfig } from '../../../config.js';
+import { readBodyCapped } from '../../../utils/read-capped.js';
 import type { ModelCalls } from './lib.js';
+import { RecordMarks } from './marks.js';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -40,12 +47,16 @@ export interface ModelCallsFor {
   me: string;
   /** The caller is an agent or an ecosystem app of that person, not the person or an app they use. */
   agent: boolean;
+  /** The most bytes the reads of this call hold together (readMaxOf); what one answer may hold when it is not said. */
+  readMax?: number;
 }
 
 export interface ModelIo {
   calls: ModelCalls;
   /** Ids of the records whose words are held from this caller. */
   held: Set<string>;
+  /** The content risk marks of the records read. */
+  marks: RecordMarks;
   /** What the node said about the content the caller is about to read. */
   warnings: Set<string>;
 }
@@ -60,6 +71,16 @@ const DISCOVER_MAX = 200;
 
 /** The most one answer of a route may hold: a whole workspace is read at once, and it must not fill the process. */
 const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
+
+/**
+ * The most the reads of one call hold together: what the row tables of one organism may hold
+ * (quota.ws_rows_quota_mb), and half of that again for what stands around each row (its ids, times and risk
+ * mark, about 600 bytes a row). So a table the node lets a team fill is read whole, and a model that points
+ * at one table from many kinds does not hold it as many times.
+ */
+export const readMaxOf = (config: Pick<AimeatConfig, 'wsRowsQuotaMb'>): number => Math.max(ANSWER_MAX_BYTES, config.wsRowsQuotaMb * 1.5 * 1024 * 1024);
+
+const tooLarge = () => new ToolCallError(413, 'RESULT_TOO_LARGE', 'The app holds more records here than one tool call can read. Open the app itself to see them.');
 
 /** A workspace read as AIMEAT.organism.read() gives it: the published and the draft copy of each record, per space. */
 function spacesOf(data: Json): Array<{ name: string; namespace: string; items: Array<{ id: string; draft: Json | null; latest: Json | null }> }> {
@@ -89,21 +110,31 @@ function spacesOf(data: Json): Array<{ name: string; namespace: string; items: A
 export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo {
   const held = new Set<string>();
   const warnings = new Set<string>();
+  const marks = new RecordMarks(who.me);
   const enc = encodeURIComponent;
+  const readMax = who.readMax ?? ANSWER_MAX_BYTES;
+  let readBytes = 0;
 
   /** One request as the caller. The `data` of the answer, or the route's refusal thrown. */
   const ask = async (path: string, method = 'GET', body?: Json): Promise<Json> => {
+    // The total was passed: the other tables of this call are not read on.
+    if (method === 'GET' && readBytes > readMax) throw tooLarge();
     const res = await fetchIn(path, {
       method,
       headers: { Authorization: `Bearer ${who.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const read = await readJsonCapped(res, ANSWER_MAX_BYTES);
-    if (!read.ok) {
-      if (read.reason === 'too-large') throw new ToolCallError(413, 'RESULT_TOO_LARGE', 'The app holds more records here than one tool call can read. Open the app itself to see them.');
+    const bytes = await readBodyCapped(res, ANSWER_MAX_BYTES);
+    if (bytes === null) throw tooLarge();
+    if (method === 'GET') {
+      // A write's answer counts for nothing: what it says was stored must not be answered as a refusal.
+      readBytes += bytes.length;
+      if (readBytes > readMax) throw tooLarge();
+    }
+    let answer: { ok?: boolean; data?: unknown; error?: { code?: string; message?: string; details?: unknown } };
+    try { answer = JSON.parse(bytes.toString('utf8')) as typeof answer; } catch {
       throw new ToolCallError(502, 'TOOL_INVOKE_FAILED', 'The node did not answer the request.');
     }
-    const answer = read.value as { ok?: boolean; data?: unknown; error?: { code?: string; message?: string; details?: unknown } };
     if (answer.ok === false || !res.ok) {
       const e = answer.error ?? {};
       throw new ToolCallError(res.status, e.code ?? 'TOOL_INVOKE_FAILED', e.message ?? 'The node did not answer the request.', e.details);
@@ -139,6 +170,7 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       if (isHeld(entry.content_risk)) throw heldError();
       // The read by owner scope falls back to an agent's own copy of the key, and the answer does not say whose it is.
       if (who.agent && !(await listMine(key, '&include=meta')).some((r) => r.key === key && r.owner_gaii === who.me)) return null;
+      marks.own(key, who.me, entry.content_risk);
       return entry;
     },
     patch: (key: string, patch: Json, opts: { ifVersion?: number; visibility?: string; tags?: string[] } = {}) => ask(`/v1/memory/${enc(key)}`, 'PATCH', {
@@ -149,7 +181,11 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       ...(who.agent ? { owner_scope: true } : {}),
     }),
     // A record whose words are held is left out: it cannot be read here, and a save of it is refused as taken.
-    list: async (opts: { prefix: string }) => ({ items: (await listMine(opts.prefix)).filter((r) => !isHeld(r.content_risk)) }),
+    list: async (opts: { prefix: string }) => {
+      const items = (await listMine(opts.prefix)).filter((r) => !isHeld(r.content_risk));
+      for (const r of items) marks.own(String(r.key), String(r.owner_gaii), r.content_risk);
+      return { items };
+    },
     delete: (key: string, opts: { ownerScope?: boolean } = {}) => ask(`/v1/memory/${enc(key)}${opts.ownerScope ? '?owner_scope=true' : ''}`, 'DELETE'),
     /** Other people's public records of one key, with values. */
     async discover(key: string): Promise<Json[]> {
@@ -159,7 +195,9 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       for (let i = 0; i < rows.length; i += READS_AT_ONCE) {
         const read = await Promise.all(rows.slice(i, i + READS_AT_ONCE).map(async (r) => {
           const entry = await orNull(`/v1/memory/${enc(String(r.owner_gaii))}/${enc(key)}?soft=1`);
-          return entry && isObject(entry.value) && !isHeld(entry.content_risk) ? { ...r, value: entry.value } : null;
+          if (!entry || !isObject(entry.value) || isHeld(entry.content_risk)) return null;
+          marks.ofMaker(key, String(r.owner_gaii), entry.value, entry.content_risk);
+          return { ...r, value: entry.value };
         }));
         out.push(...read.filter((r): r is NonNullable<typeof r> => r !== null));
       }
@@ -189,8 +227,12 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
     async read(orgId: string, wsId: string, opts: { spaces?: string[] } = {}) {
       const data = await ask(`${workspace(orgId)}?ws=${enc(wsId)}${opts.spaces?.length ? `&space=${enc(opts.spaces.join(','))}` : ''}`);
       const spaces = spacesOf(data);
-      for (const item of spaces.flatMap((s) => s.items)) {
-        if (isHeld((item.latest ?? item.draft)?._contentRisk)) held.add(item.id);
+      for (const space of spaces) {
+        for (const item of space.items) {
+          const risk = (item.latest ?? item.draft)?._contentRisk;
+          if (isHeld(risk)) held.add(item.id);
+          marks.inSpace([space.name, space.namespace], wsId, item.id, risk);
+        }
       }
       return { manifest: isObject(data.manifest) ? data.manifest : null, spaces };
     },
@@ -212,6 +254,7 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       const page = await ask(table(orgId, wsId, space) + asked);
       for (const r of Array.isArray(page.rows) ? page.rows.filter(isObject) : []) {
         if (isHeld(r.content_risk)) held.add(String(r.rowId));
+        marks.inSpace([space], wsId, String(r.rowId), r.content_risk);
       }
       return page;
     },
@@ -227,5 +270,5 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
       return isObject(answer.stats) ? answer.stats : answer;
     },
   };
-  return { calls: { data, organism, rows }, held, warnings };
+  return { calls: { data, organism, rows }, held, marks, warnings };
 }
