@@ -87,7 +87,7 @@ describe('MCP resources refuse with a code and a next step', () => {
       registerConsentTools(mcp, storageWith(answers), config, () => AGENT, noop, noop, [], caller);
       return (await resources.get('consent-record')!(new URL('aimeat://consents/c1'), { id: 'c1' })).contents[0]!.text;
     };
-    const hidden = await read({ getConsent: { id: 'c1', ownerGaii: `mallory@${NODE}`, purpose: 'p', status: 'active' } });
+    const hidden = await read({ getConsent: { id: 'c1', ownerGaii: `mallory@${NODE}`, recipient: `carol@${NODE}`, purpose: 'p', status: 'active' } });
     expect(refusalCode(hidden)).toBe('NOT_FOUND');
     expect(hidden).toBe(await read({}));
   });
