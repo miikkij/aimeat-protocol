@@ -38,6 +38,8 @@
  *   writeReminderText · dismissReminder · (./send.ts) sendReminder
  * @usage const { reminders, settings } = await listReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   2026-12-26 — writeReminderText `mayMail`: a text written without outbound:send is not mailed by the
+ *     node itself; it waits for the owner (security review portion 73, F-786340f20c).
  *   v1.3.0 — 2026-12-24 — A text somebody wrote keeps the sum it was written for, and asks for the approval
  *     again after a credit note (Jouni, 2026-12-24).
  *   v1.2.1 — 2026-12-23 — A reminder asks for what is left after a credit note of a part of the invoice
@@ -252,9 +254,13 @@ export async function listReminders(deps: Deps, ownerGhii: string): Promise<{ re
  * Write the reminder's text: the owner's AI in the owner's tone, or the owner on the page. An
  * invoice that has no open proposal yet gets one with this text. A sent round is not rewritten, and
  * neither is one whose mail is on its way.
+ *
+ * `mayMail` is whether the writer may put a mail out in the owner's name (outbound:send, which the
+ * send itself asks). A reminder the node was to mail by itself waits for the owner instead when its
+ * text comes from a writer without it, and the owner is told that it waits.
  */
 export async function writeReminderText(
-  deps: Deps, ownerGhii: string, invoiceId: string, text: { subject?: string; message: string }, writtenBy: string,
+  deps: Deps, ownerGhii: string, invoiceId: string, text: { subject?: string; message: string }, writtenBy: string, mayMail = true,
 ): Promise<ReminderView> {
   const inv = await requireOverdue(deps.storage, ownerGhii, invoiceId);
   const message = text.message.trim();
@@ -266,7 +272,10 @@ export async function writeReminderText(
     refused = null;
     if (entry?.state === 'proposed') {
       if (entry.sending) { refused = beingSent(); return UNCHANGED; }
-      return { ...entry, subject: subject || entry.subject, message, writtenBy, failed: null, owedMinor: inv.totalGrossMinor };
+      return {
+        ...entry, subject: subject || entry.subject, message, writtenBy, failed: null, owedMinor: inv.totalGrossMinor,
+        ...(entry.auto && !mayMail ? { auto: false, told: false } : {}),
+      };
     }
     if (entry && entry.round >= MAX_ROUNDS) {
       refused = new FinanceError('REMINDERS_USED', 409, `This invoice has had ${MAX_ROUNDS} reminders. Decide with the customer what happens next.`);

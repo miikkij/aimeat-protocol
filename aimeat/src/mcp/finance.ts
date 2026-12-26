@@ -16,6 +16,8 @@
  * @structure registerFinanceTools(mcp, storage, config, caller)
  * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   2026-12-26 — action "remind" says whether the writer may send mail, so a text written without
+ *     outbound:send waits for the owner (security review portion 73, F-786340f20c).
  *   2026-12-24 — deliver answers waiting_for_owner and sent: false when the owner approved another way of
  *     sending the invoice (Jouni, 2026-12-24).
  *   2026-12-23 — A report of one company reads that company's own books, also with no organism.
@@ -158,7 +160,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         if (action === 'remind') {
           const message = str(a.message);
           if (message.trim().length < 10) return toolError('INVALID_REMINDER', 'message is the reminder the customer reads, 10 to 4000 characters');
-          const reminder = await writeReminderText(deps, owner, id, { message, ...(str(a.subject) ? { subject: str(a.subject) } : {}) }, c.inPerson ? 'owner' : c.principal);
+          const reminder = await writeReminderText(deps, owner, id, { message, ...(str(a.subject) ? { subject: str(a.subject) } : {}) }, c.inPerson ? 'owner' : c.principal, c.has('outbound:send'));
           return ok({ reminder, next: 'The reminder waits for the person on the Profit & loss page, Payment reminders (/v1/profile?tab=pnl#pnl-reminders): show them the text. "send_reminder" mails it when they allowed reminders without approval.' });
         }
         if (action === 'send_reminder') return ok(await sendReminder(deps, owner, id, { ...by, ...(str(a.text_hash) ? { textHash: str(a.text_hash) } : {}) }));

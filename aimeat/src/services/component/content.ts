@@ -7,8 +7,11 @@
  *   800-line limit, and re-exported from there so no importer changes.
  * @structure fetchComponentContent(storage, type, registeredAs, ownerGaii) ·
  *   componentContentTargets(storage, type, registeredAs, ownerGaii) ·
- *   fetchComponentContentForAi(storage, reader, type, registeredAs, ownerGaii, use)
+ *   fetchComponentContentForAi(storage, reader, type, registeredAs, ownerGaii, use) · ComponentRecordView
  * @version-history
+ *   2026-12-26 — fetchComponentContentForAi takes a view of the owner's records: an edited memory or
+ *     translation component is made only of the records the caller may read (security review portion
+ *     73, F-03e8f91171).
  *   v1.3.0 — 2026-12-12 — A `function` component's content is the installed function's current definition (AI functions phase 5).
  *   v1.2.0 — 2026-09-30 — A `skill` component's content is the installed skill's files, and its label
  *     addresses are its manifest and file records (package-skill-component.ts).
@@ -18,7 +21,7 @@
  *     fetchComponentContent is unchanged: its other callers only hash the content.
  *   v1.0.0 — 2026-09-28 — Pure extraction from services/component-registrar.ts (max-file-lines).
  */
-import type { Storage, PackageComponentType, ContentLabelTarget } from '../../storage/interface.js';
+import type { Storage, PackageComponentType, ContentLabelTarget, MemoryRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -125,6 +128,10 @@ async function manifestKeys(storage: Storage, ownerGaii: string, registeredAs: s
  * fetchComponentContent for content that goes into a model prompt. The reader's useForAi runs first
  * and throws ClassificationError (CLASSIFIED) when a record may not reach a model, so the caller
  * answers with the refusal and composes no prompt.
+ *
+ * With `view`, an edited memory or translation component is made only of the records the caller may
+ * read: the `_pkg:` record that names its keys is one a principal holding memory:write can change, so
+ * the names in it say nothing about who may read the records.
  */
 export async function fetchComponentContentForAi(
   storage: Storage,
@@ -132,8 +139,36 @@ export async function fetchComponentContentForAi(
   type: PackageComponentType,
   registeredAs: string,
   ownerGaii: string,
-  use: { capability: string },
+  use: { capability: string; view?: ComponentRecordView },
 ): Promise<string | null> {
-  await reader.useForAi(await componentContentTargets(storage, type, registeredAs, ownerGaii), use);
-  return fetchComponentContent(storage, type, registeredAs, ownerGaii);
+  const { view, ...purpose } = use;
+  await reader.useForAi(await componentContentTargets(storage, type, registeredAs, ownerGaii), purpose);
+  const content = await fetchComponentContent(storage, type, registeredAs, ownerGaii);
+  if (!view || content === null || (type !== 'memory' && type !== 'translation')) return content;
+  // Content nobody edited is the package's own, which the caller reads from the package.
+  if (view.isPackageContent(content)) return content;
+
+  const keys = type === 'translation' ? [`i18n.${registeredAs}`] : (await manifestKeys(storage, ownerGaii, registeredAs)) ?? [];
+  const records: MemoryRecord[] = [];
+  for (const key of keys) {
+    const record = await storage.getMemory(ownerGaii, key);
+    if (record) records.push(record);
+  }
+  const shown = await view.show(records);
+  view.onOmitted(records.length - shown.length);
+  if (type === 'translation') return JSON.stringify(shown[0]?.value ?? {});
+  return JSON.stringify(shown.map(r => ({ key: r.key, value: r.value })).sort((a, b) => a.key.localeCompare(b.key)));
+}
+
+/**
+ * Which of the owner's memory records the caller of fetchComponentContentForAi is shown. `show` gives
+ * the records it may read, with the values it may see; the caller passes the rule in, so this file
+ * decides nothing about permissions.
+ */
+export interface ComponentRecordView {
+  /** True when the content is what the package installed (its hash is the installed component's originalHash). */
+  isPackageContent(content: string): boolean;
+  show(records: MemoryRecord[]): Promise<MemoryRecord[]>;
+  /** Called with how many records `show` left out, 0 included. */
+  onOmitted(count: number): void;
 }

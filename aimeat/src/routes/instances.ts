@@ -20,6 +20,7 @@
  *   import { instancesRouter } from '../routes/instances.js';
  *   app.use(instancesRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The install request routes take the peers (coherence review of portion 73, C2).
  *   2026-12-06 — The owner's set routes no longer list; GET /v1/instances `sets` is the list.
  *   2026-12-05 — The migration routes take the federation peers (package-dependencies.ts).
  *   v1.0.0 — 2026-03-15 — initial implementation (Phases 3-4)
@@ -76,7 +77,7 @@ export function instancesRouter(
   registerMigrationRoutes(router, config, storage, peers);
 
   // GET /v1/package-install-requests(/:id), POST /v1/package-install-requests/:id/decision
-  registerInstallRequestRoutes(router, config, storage, scheduler);
+  registerInstallRequestRoutes(router, config, storage, peers, scheduler);
 
   // POST /v1/install-sets/apply, GET /v1/install-sets: the operator sets up this node from an install set
   registerInstallSetRoutes(router, config, storage, peers, scheduler);

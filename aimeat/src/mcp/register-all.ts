@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-26 — registerPackageInstallRequestTools takes the peers (coherence review of portion 73, C2).
  *   2026-12-26 — registerExtensionPermissionTools (aimeat_extension_permissions, mcp/extension-permissions.ts).
  *   2026-12-25 — registerConnectionWaitingTools (aimeat_connection_waiting; security review, decisions of
  *     portions 53 and 54).
@@ -468,7 +469,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     // record, never from the caller's arguments.
     registerPackageTools(mcp, storage, config, agentGaii, peers, scopes, caller);
     // The requests an install that lacked the words became, answered from a chat.
-    registerPackageInstallRequestTools(mcp, storage, config, agentGaii, scopes, caller);
+    registerPackageInstallRequestTools(mcp, storage, config, agentGaii, scopes, caller, peers);
     // The operator sets up this node from an install set: owner, packages, organisms, users, agents.
     registerAdminInstallSetTools(mcp, storage, config, peers, agentGaii, scopes);
     registerPortfolioTools(mcp, storage, config, agentGaii, caller);

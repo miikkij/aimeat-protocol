@@ -6,6 +6,8 @@
  *   Extracted from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage
  *   via prototype merge.
  * @version-history
+ *   2026-12-26 — updateInstance `onlyWhile`: nothing is written when the stored component list is no
+ *     longer the one the caller read (security review portion 73, F-985e55582c).
  *   2026-12-26 — listPackages and listVersions `withoutContent`: a list row carries no component
  *     content (security review portion 63, F-a0f1331112).
  *   2026-12-25 — updatePackage and updateInstance read the row they write with no await between them
@@ -294,11 +296,15 @@ export const packageMethods = {
     return { instances: rows.map(r => this.deserializeInstance(r)), total };
   },
 
-  async updateInstance(this: SqliteStorage, id: string, updates: Partial<PackageInstanceRecord>): Promise<PackageInstanceRecord | null> {
+  async updateInstance(
+    this: SqliteStorage, id: string, updates: Partial<PackageInstanceRecord>, onlyWhile?: Pick<PackageInstanceRecord, 'installedComponents'>,
+  ): Promise<PackageInstanceRecord | null> {
     // Read and written with no await between them: every column is written (see updateGHII).
     const row = this.db.prepare('SELECT * FROM package_instances WHERE id = ?').get(id) as Record<string, unknown> | undefined;
     if (!row) return null;
-    const merged = { ...this.deserializeInstance(row), ...updates, id };
+    const stored = this.deserializeInstance(row);
+    if (onlyWhile && JSON.stringify(stored.installedComponents) !== JSON.stringify(onlyWhile.installedComponents)) return null;
+    const merged = { ...stored, ...updates, id };
     this.db.prepare(
       `UPDATE package_instances SET packageGroupId = ?, packageVersion = ?, packageRecordId = ?,
        owner = ?, ownerGhii = ?, label = ?, installedComponents = ?, status = ?, mode = ?, forkedAt = ?, autoUpdate = ?,

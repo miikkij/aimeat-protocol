@@ -15,9 +15,11 @@
  *   ONE IMPLEMENTATION. The work is services/packages/install/package-install-requests.ts, the same functions the
  *   /v1/package-install-requests doors call; this file resolves who is asking and renders the answer.
  *   packages:write is its word in TOOL_SCOPES, the one those doors ask.
- * @structure registerPackageInstallRequestTools(mcp, storage, config, getAgentGaii, sessionScopes, caller)
- * @usage registerPackageInstallRequestTools(mcp, storage, config, agentGaii, scopes, caller);  // register-all.ts
+ * @structure registerPackageInstallRequestTools(mcp, storage, config, getAgentGaii, sessionScopes, caller, peers)
+ * @usage registerPackageInstallRequestTools(mcp, storage, config, agentGaii, scopes, caller, peers);  // register-all.ts
  * @version-history
+ *   2026-12-26 — The tool takes the peers, so an approval can fetch a package the installed one names
+ *     (coherence review of portion 73, C2).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -38,6 +40,7 @@ import { listRequestsFor, readRequestFor, decideInstallRequest } from '../servic
 import { nodeContext } from '../services/node/context.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
+import type { PeerInfo } from '../services/federation.js';
 
 export function registerPackageInstallRequestTools(
     mcp: McpServer,
@@ -47,12 +50,14 @@ export function registerPackageInstallRequestTools(
     _sessionScopes: string[] = [],
     /** The session's caller (services/caller-context.ts). */
     caller: () => CallerContext,
+    /** Where an approved package fetches one it names that this node does not have. */
+    peers: Map<string, PeerInfo>,
 ): void {
     mcp.registerTool('aimeat_package_install_requests', { description: descriptionFor('aimeat_package_install_requests'), inputSchema: zodShapeFor('aimeat_package_install_requests'), annotations: annotationsFor('aimeat_package_install_requests') }, async ({ request_id, decision }) => {
         // Every MCP session is an agent's. The owner it acts for comes from its identity, never input:
         // the session caller.
         const who = caller().auth;
-        const deps = { storage, config, scheduler: nodeContext().scheduler ?? undefined };
+        const deps = { storage, config, peers, scheduler: nodeContext().scheduler ?? undefined };
 
         if (decision !== undefined) {
             if (!request_id) return { ...toolError('INVALID_INPUT', 'Name the request to decide with request_id. List them by calling this tool with no arguments.') };

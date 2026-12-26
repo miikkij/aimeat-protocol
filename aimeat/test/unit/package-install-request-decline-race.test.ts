@@ -28,7 +28,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await (storage as unknown as { close?: () => void | Promise<void> }).close?.(); });
 
-const deps = () => ({ storage, config });
+const deps = () => ({ storage, config, peers: new Map() });
 const person = (n: string) => ({ owner: n, ownerGhii: `${n}@${NODE}`, sub: n, roles: ['owner'], scopes: [] as string[] });
 const agentOf = (n: string, tag: string, scopes: string[]) => ({ owner: n, ownerGhii: `${n}@${NODE}`, sub: `${tag}#${n}@${NODE}`, roles: ['agent'], scopes });
 const appHtml = (body: string) => `<!DOCTYPE html><html><head><title>t</title><meta name="aimeat-scopes" content="memory:read"></head><body>${body}</body></html>`;

@@ -8,6 +8,9 @@
  * @version-history
  *   2026-12-26 — migration-prompt answers another account's install as one that does not exist (consumer
  *     accounts phase 3).
+ *   2026-12-26 — migration-prompt answers 404 for a new version the account may not read, and shows the
+ *     owner's records by the memory routes' rule, with `omitted` and `note` when it left some out
+ *     (security review portion 73, F-2bd4837c06, F-03e8f91171).
  *   v1.9.1 — 2026-12-05 — The update and apply-migration take `dependency_instances` (which copy of a named
  *     package to use when there is more than one); 409 DEPENDENCY_CHOICE_NEEDED carries `choices`.
  *   v1.9.0 — 2026-12-05 — The routes take the federation peers, so an update or a migration can fetch a
@@ -43,7 +46,7 @@
 
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { fetchComponentContentForAi } from '../../services/component/content.js';
@@ -51,11 +54,39 @@ import { readerFor } from '../../services/classification/reader.js';
 import { ClassificationError } from '../../services/classification/labels.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { migrateOrRequest, updateOrRequest, requestedBody } from '../../services/packages/install/package-install-requests.js';
-import { actCallerOf as callerOf } from './install-requests.js';
+import { actCallerOf } from './install-requests.js';
+import { callerOf } from '../../middleware/caller.js';
+import type { CallerContext } from '../../services/caller-context.js';
+import { computeHash } from '../../services/component/registrar.js';
+import { packageVisibleTo } from '../../services/packages/compose/package-read.js';
+import { ownerScopeViewAdmitting, readsAsOwner, readAsOwnerOmitted } from '../../services/owner/scope-read.js';
+import { shownMemoryValue } from '../../services/secret/records.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { refuseOtherAccountsInstance } from '../../services/packages/install/instance-known-to.js';
 import { purchaseRefusal } from '../../services/packages/sale/package-account-entitlement.js';
 import type { PeerInfo } from '../../services/federation.js';
+
+// ── What the prompt shows of the owner's memory ───────────────────────
+
+/**
+ * The owner's records a migration prompt shows this caller, by the rule GET /v1/memory/:key applies to
+ * the same caller: the owner, an app grant and an agent that reads as the owner see them all, another
+ * agent the ones open to it, and a caller without memory:read only the public ones. A credential
+ * record shows that it is set, never its value.
+ */
+async function ownerRecordsShownTo(storage: Storage, caller: CallerContext, records: MemoryRecord[]): Promise<MemoryRecord[]> {
+  const shown = caller.has('memory:read')
+    ? await ownerScopeViewAdmitting(storage, records, caller.principal, readsAsOwner(caller))
+    : records.filter(r => r.visibility === 'public');
+  return shown.map(r => ({ ...r, value: shownMemoryValue(r.key, r.value) }));
+}
+
+/** `omitted` and which permission shows the records, when the prompt left some out. */
+function omittedNote(caller: CallerContext, omitted: number): { omitted?: number; note?: string } {
+  const out = readAsOwnerOmitted(omitted);
+  if (!omitted || caller.has('memory:read')) return out;
+  return { omitted, note: `Only public records are in the prompts without the "memory:read" permission. ${out.note}` };
+}
 
 // ── Register migration routes ─────────────────────────────────────────
 
@@ -102,9 +133,10 @@ export function registerMigrationRoutes(
       return;
     }
 
-    // Get the latest published version (target)
+    // Get the latest published version (target). A version this account may not read is answered as a
+    // missing one, as the update and the migration answer it.
     const latestPkg = await storage.getLatestPublished(instance.packageGroupId);
-    if (!latestPkg) {
+    if (!latestPkg || !(await packageVisibleTo(storage, latestPkg, owner))) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND',
         'No published target version found'));
       return;
@@ -117,6 +149,8 @@ export function registerMigrationRoutes(
 
     const analyzePromptParts: string[] = [];
     const migratePromptParts: string[] = [];
+    const caller = callerOf(req, config.nodeId, storage);
+    let omittedTotal = 0;
 
     for (const compId of components) {
       if (typeof compId !== 'string') continue;
@@ -133,13 +167,17 @@ export function registerMigrationRoutes(
       // customisations it was never shown, and it had no way to say so.
       const installed = instance.installedComponents.find(ic => ic.componentId === compId);
       let userCurrentContent = original.content; // fallback
+      let omitted = 0;
       if (installed) {
         // The prompt carries the owner's live content to a model, so the classification check
         // (useForAi) runs first; a refusal is this request's answer and no prompt is composed.
         let current: string | null;
         try {
           current = await fetchComponentContentForAi(
-            storage, reader, installed.type, installed.registeredAs, promptOwnerGaii, { capability: 'migration-prompt' },
+            storage, reader, installed.type, installed.registeredAs, promptOwnerGaii, {
+              capability: 'migration-prompt',
+              view: { isPackageContent: c => computeHash(c) === installed.originalHash, show: r => ownerRecordsShownTo(storage, caller, r), onOmitted: n => { omitted = n; } },
+            },
           );
         } catch (e) {
           if (e instanceof ClassificationError) {
@@ -150,6 +188,8 @@ export function registerMigrationRoutes(
         }
         if (current !== null) userCurrentContent = current;
       }
+      omittedTotal += omitted;
+      const leftOut = `${omitted} record${omitted === 1 ? '' : 's'} of this component left out: the reader of this prompt may not read ${omitted === 1 ? 'it' : 'them'}`;
 
       // Phase 1: Analyze prompt
       analyzePromptParts.push(
@@ -170,6 +210,7 @@ export function registerMigrationRoutes(
         `--- USER'S CURRENT VERSION ---\n` +
         `${userCurrentContent}\n` +
         `---\n` +
+        (omitted ? `NOTE: ${leftOut}. Do not report a missing record as one the user deleted.\n` : '') +
         `\n` +
         `INSTRUCTIONS:\n` +
         `1. Compare the two versions above\n` +
@@ -207,6 +248,7 @@ export function registerMigrationRoutes(
         `2. The template's new features and fixes MUST be included\n` +
         `3. If a conflict cannot be resolved safely, return: { "conflict": true, "details": "..." }\n` +
         `4. Return the complete, ready-to-use component content\n` +
+        (omitted ? `5. The user's version is not complete here, so do not merge this component. Return: { "conflict": true, "details": "${leftOut}" }\n` : '') +
         `\n` +
         `OUTPUT: The merged component content (full file, not a diff)`,
       );
@@ -221,6 +263,7 @@ export function registerMigrationRoutes(
     res.json(success(config.nodeId, {
       analyzePrompt: analyzePromptParts.join('\n\n---\n\n'),
       migratePrompt: migratePromptParts.join('\n\n---\n\n'),
+      ...omittedNote(caller, omittedTotal),
     }));
   });
 
@@ -231,7 +274,7 @@ export function registerMigrationRoutes(
     const ownerGaii = await resolveGhii(storage, owner, config);
     const { targetVersion, components: migrationActions, dependency_instances: dependencyInstances } = req.body ?? {};
 
-    const out = await migrateOrRequest({ storage, config, peers }, callerOf(req, owner, ownerGaii),
+    const out = await migrateOrRequest({ storage, config, peers }, actCallerOf(req, owner, ownerGaii),
       { instanceId: id, targetVersion, actions: migrationActions, ...(dependencyInstances !== undefined ? { dependencyInstances } : {}) });
 
     if (!out.ok) {
@@ -265,7 +308,7 @@ export function registerMigrationRoutes(
     const id = req.params.id as string;
     const owner = req.auth!.owner;
     const ownerGaii = await resolveGhii(storage, owner, config);
-    const out = await updateOrRequest({ storage, config, peers }, callerOf(req, owner, ownerGaii),
+    const out = await updateOrRequest({ storage, config, peers }, actCallerOf(req, owner, ownerGaii),
       { instanceId: id, dryRun: req.body?.dry_run === true, ...(req.body?.dependency_instances !== undefined ? { dependencyInstances: req.body.dependency_instances } : {}) });
 
     if (!out.ok) {

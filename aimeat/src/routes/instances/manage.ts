@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-26 — Another account's install reads as one that does not exist, also in its component status
  *     (consumer accounts phase 3).
+ *   2026-12-26 — GET /:id/status stores every changed flag in one write, and only while the component
+ *     list is the one it read (security review portion 73, F-985e55582c).
  *   v1.12.0 — 2026-12-25 — POST /v1/instances/check-updates says `no_source` on a node that exchanges no packages;
  *     it answered checked: 0 alone.
  *   v1.11.0 — 2026-12-05 — GET /v1/instances carries `sets`: the caller's set installs with what each
@@ -125,20 +127,7 @@ export function registerManageRoutes(
         if (currentContent !== null) {
           currentHash = computeHash(currentContent);
           customized = currentHash !== ic.originalHash;
-
-          // Update instance record if customization status changed
-          if (customized !== ic.customized) {
-            customizedAt = customized ? new Date().toISOString() : undefined;
-            const updatedComponents = instance.installedComponents.map(c =>
-              c.componentId === ic.componentId
-                ? { ...c, customized, customizedAt }
-                : c,
-            );
-            await storage.updateInstance(id, {
-              installedComponents: updatedComponents,
-              updatedAt: new Date().toISOString(),
-            }).catch(err => { logger.warn('GET /v1/instances/:id/status: non-critical', { error: String(err) }); });
-          }
+          if (customized !== ic.customized) customizedAt = customized ? new Date().toISOString() : undefined;
         }
 
         return {
@@ -153,6 +142,16 @@ export function registerManageRoutes(
         };
       }),
     );
+
+    // One write for every flag that changed, and only while the list is the one read above: an update
+    // that finished in between keeps its list, and the next status read finds the edits again.
+    if (components.some((c, i) => c.customized !== instance.installedComponents[i]!.customized)) {
+      await storage.updateInstance(id, {
+        installedComponents: instance.installedComponents.map((ic, i) => ({ ...ic, customized: components[i]!.customized, customizedAt: components[i]!.customizedAt })),
+        updatedAt: new Date().toISOString(),
+      }, { installedComponents: instance.installedComponents })
+        .catch(err => { logger.warn('GET /v1/instances/:id/status: non-critical', { error: String(err) }); });
+    }
 
     res.json(success(config.nodeId, { components }));
   });

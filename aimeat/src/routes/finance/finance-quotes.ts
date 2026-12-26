@@ -21,6 +21,8 @@
  *   invoice, pdf) · reminders (GET, PUT settings, PUT :invoiceId, POST :invoiceId/send, DELETE :invoiceId)
  * @usage app.use(financeQuotesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-26 — PUT /v1/finance/reminders/:invoiceId says whether the writer may send mail, so a text
+ *     written without outbound:send waits for the owner (security review portion 73, F-786340f20c).
  *   v1.2.0 — 2026-12-23 — A quote's send takes `content_hash`, the draft the person was shown (security
  *     review portion 44, F-4a7cf9aab4).
  *   v1.1.2 — 2026-12-23 — A reminder's send takes text_hash, the text the person was shown, and the list
@@ -264,7 +266,7 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
         return;
       }
       const c = callerOf(req, config.nodeId, storage);
-      const reminder = await writeReminderText(deps, resolve(req), req.params.invoiceId as string, parsed.data, c.inPerson ? 'owner' : c.principal);
+      const reminder = await writeReminderText(deps, resolve(req), req.params.invoiceId as string, parsed.data, c.inPerson ? 'owner' : c.principal, c.has('outbound:send'));
       res.json(success(config.nodeId, { reminder }, [
         { description: 'Send the reminder', method: 'POST', url: `/v1/finance/reminders/${req.params.invoiceId as string}/send` },
       ]));

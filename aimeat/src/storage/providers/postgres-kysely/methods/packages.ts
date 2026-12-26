@@ -10,6 +10,8 @@
  *   Mongo backend), a unique-version clash surfaces as PACKAGE_EXISTS, and archivePackageGroup flips every
  *   still-live version to archived.
  * @version-history
+ *   2026-12-26 — updateInstance `onlyWhile`: nothing is written when the stored component list is no
+ *     longer the one the caller read (security review portion 73, F-985e55582c).
  *   2026-12-26 — listPackages and listVersions `withoutContent`: a list row carries no component
  *     content (security review portion 63, F-a0f1331112).
  *   v1.5.0 — 2026-12-05 — listPackages `latestPerGroup`: one row per group, the highest version.
@@ -289,7 +291,9 @@ export const packageMethods = {
     return { instances: rows.map(toInstance), total: Number(totalRow?.c ?? 0) };
   },
 
-  async updateInstance(this: PostgresKyselyStorage, id: string, updates: Partial<PackageInstanceRecord>): Promise<PackageInstanceRecord | null> {
+  async updateInstance(
+    this: PostgresKyselyStorage, id: string, updates: Partial<PackageInstanceRecord>, onlyWhile?: Pick<PackageInstanceRecord, 'installedComponents'>,
+  ): Promise<PackageInstanceRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.label !== undefined) data.label = updates.label;
     if (updates.status !== undefined) data.status = updates.status;
@@ -302,7 +306,10 @@ export const packageMethods = {
     if (updates.setInstall !== undefined) data.setInstall = updates.setInstall ?? null;
     if (updates.dependencyInstances !== undefined) data.dependencyInstances = updates.dependencyInstances ? jsonb(updates.dependencyInstances) : null;
     data.updatedAt = new Date();
-    const rows = await this.db.updateTable('PackageInstance').set(data as never).where('id', '=', id).returningAll().execute();
+    let q = this.db.updateTable('PackageInstance').set(data as never).where('id', '=', id);
+    // Compared in the statement that writes, so a write that finishes in between is seen.
+    if (onlyWhile) q = q.where('installedComponents', '=', jsonb(onlyWhile.installedComponents) as never);
+    const rows = await q.returningAll().execute();
     return rows[0] ? toInstance(rows[0]) : null;
   },
 

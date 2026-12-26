@@ -34,6 +34,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-dependencies
  * @version-history
  *   2026-12-26 — Another account's removal of the install answers 404, as for one that does not exist.
+ *   2026-12-26 — Phase 5: a set install an agent asks for and the owner approves has its own core copy
+ *     (coherence review of portion 73, C1).
  *   2026-12-15 — Rule 2b: the refused removal leaves the copy listed, the two removals read back gone,
  *     and the refused install of a set package adds no install.
  *   v1.1.0 — 2026-12-05 — Which copy: the set install's own, the named one or the only one; a choice is
@@ -41,8 +43,12 @@
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 
+import * as ed from '@noble/ed25519';
+import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { BASE, test, assert, json, expectRefusal, finish, expectHiddenFromOther } from './helpers/harness.js';
+
+ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const authed = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -106,6 +112,17 @@ async function appSource(token: string, owner: string, filename: string): Promis
     const res = await fetch(`${BASE}/v1/apps/${owner}/${encodeURIComponent(filename)}`, { headers: authed(token) });
     assert(res.status === 200, `read app ${filename}: ${res.status}`);
     return res.text();
+}
+/** The token of a new agent of `owner` with exactly `scopes`. */
+async function agentToken(token: string, owner: string, name: string, scopes: string[]): Promise<string> {
+    const reg = await json('/v1/agents', { method: 'POST', headers: authed(token), body: JSON.stringify({ name, owner, capabilities: ['memory'], scopes }) });
+    assert(reg.status === 201, `agent ${name}: ${reg.status} ${JSON.stringify(reg.body.error)}`);
+    const gaii = reg.body.data.agent.gaii as string;
+    const timestamp = new Date().toISOString();
+    const signature = Buffer.from(await ed.signAsync(new TextEncoder().encode(gaii + timestamp), Buffer.from(reg.body.data.private_key, 'base64'))).toString('base64');
+    const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp, signature }) });
+    assert(tok.status === 200, `agent token: ${tok.status}`);
+    return tok.body.data.token as string;
 }
 const extensionExists = async (token: string, name: string) => (await json(`/v1/extensions/${encodeURIComponent(name)}`, { headers: authed(token) })).status === 200;
 
@@ -377,6 +394,31 @@ await test('A package of the set installed on its own asks which core, by the se
     const labels = (r.body.error?.details?.choices?.[0]?.instances ?? []).map((i: any) => i.label);
     assert(labels.includes(SET_NAME) && labels.includes('Yritys B'), `the choices: ${JSON.stringify(r.body.error?.details)}`);
     assert((await instancesOf(carolToken, sA)).length === before, 'the refused install made an install');
+});
+
+await test('A set install an agent asks for and carol approves has its own core copy too', async () => {
+    const agent = await agentToken(carolToken, CAROL, `setter${stamp}`, ['packages:write', 'packages:read', 'organism:write']);
+    const before = { cores: (await instancesOf(carolToken, sCore)).map(c => c.id), apps: (await setApps(carolToken)).map(a => a.id) };
+    const asked = await install(agent, setGroup, { new_install_name: 'Yritys C' });
+    assert(asked.status === 202 && asked.body.data.status === 'awaiting_owner' && asked.body.data.requests.length > 0, `the install waits for carol: ${asked.status} ${JSON.stringify(asked.body)}`);
+    assert((await setApps(carolToken)).length === before.apps.length, 'nothing is installed before carol approves');
+    for (const r of asked.body.data.requests as Array<{ request_id: string }>) {
+        const done = await json(`/v1/package-install-requests/${encodeURIComponent(r.request_id)}/decision`, {
+            method: 'POST', headers: authed(carolToken), body: JSON.stringify({ decision: 'approve' }),
+        });
+        assert(done.status === 200, `carol approves: ${done.status} ${JSON.stringify(done.body)}`);
+    }
+    // The agent installs again under the same name: the set is finished and no request is filed again.
+    const again = await install(agent, setGroup, { new_install_name: 'Yritys C' });
+    assert(again.status === 201, `the set is finished: ${again.status} ${JSON.stringify(again.body)}`);
+
+    const cores = (await instancesOf(carolToken, sCore)).filter(c => !before.cores.includes(c.id));
+    const apps = (await setApps(carolToken)).filter(a => !before.apps.includes(a.id));
+    assert(cores.length === 1 && apps.length === 2, `one new core and two new apps: ${cores.length}, ${apps.length}`);
+    assert(!!cores[0].setInstall && cores[0].setInstall !== firstSetKey && apps.every(a => a.setInstall === cores[0].setInstall && a.dependencyInstances?.[sCore] === cores[0].id),
+        `each names this set install and its core: ${JSON.stringify([cores[0].setInstall, apps.map(a => [a.setInstall, a.dependencyInstances])])}`);
+    const html = await appSource(carolToken, CAROL, registered(apps[0], 'app'));
+    assert(html.includes(`/v1/ext/${registered(cores[0], 'extension')}/ping`), 'its app calls its own core');
 });
 
 finish();

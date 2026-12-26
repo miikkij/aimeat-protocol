@@ -33,6 +33,8 @@
  *   const filed = await fileInstallRequest({ storage, config }, ownerGhii, draft);
  *   await settleInstallRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-26 — `options.setInstall`: the set install a waiting package belongs to (coherence review of
+ *     portion 73, C1).
  *   2026-12-25 — The turn to the asking agent takes the node's config: the secrets of its delivery targets
  *     are stored sealed (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-21 — Only the approval that holds the claim settles through it; a decline, outdated or
@@ -116,8 +118,9 @@ export interface PackageInstallRequest {
      * the install config (package-config.ts), never with a secret in it: such an install files no request.
      * `grantApps` is whether the approval also approves the package's apps (package-install-requests.ts).
      * `dependencyInstances` is the copy of each package it names that the install uses (package-dependencies.ts).
+     * `setInstall` is the key of the set install the package belongs to (services/install/bundle-owner.ts).
      */
-    options: { label?: string; actions?: MigrationRequest[]; mode?: 'managed' | 'editable'; config?: Record<string, unknown>; grantApps?: boolean; dependencyInstances?: Record<string, string> };
+    options: { label?: string; actions?: MigrationRequest[]; mode?: 'managed' | 'editable'; config?: Record<string, unknown>; grantApps?: boolean; dependencyInstances?: Record<string, string>; setInstall?: string };
     /** The components that write into the owner's memory: what the owner is asked about. */
     memory_parts: string[];
     /**

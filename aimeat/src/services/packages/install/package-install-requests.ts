@@ -31,6 +31,8 @@
  *   const out = await installOrRequest({ storage, config, scheduler }, caller, { groupId, label });
  *   if (out.ok && out.kind === 'requested') res.status(202).json(success(nodeId, requestedBody(out)));
  * @version-history
+ *   2026-12-26 — A request keeps the install's `setInstall`, and the approval installs with it;
+ *     RequestDeps.peers is required (coherence review of portion 73, C1, C2).
  *   2026-12-17 — Security review portion 28: an agent that approves grants the package's apps at most
  *     the scopes it holds, at install, update and migration alike (F-7fa65b5135); a request's
  *     `capabilities` are read from the content a migration's requester supplied (F-204746abcb) and name
@@ -86,8 +88,12 @@ import {
     type InstallRequester, type InstallRequestAct, type InstallRequestFail, type PackageInstallRequest,
 } from './internal/package-install-request-store.js';
 
-/** `peers`: where a package named in `expects.packages` is fetched from when it is not on this node (package-dependencies.ts). */
-export interface RequestDeps { storage: Storage; config: AimeatConfig; scheduler?: Scheduler; peers?: Map<string, PeerInfo> }
+/**
+ * `peers`: where a package named in `expects.packages` is fetched from when it is not on this node
+ * (package-dependencies.ts). Required, so a route or tool that has none fails the type check instead
+ * of refusing an approval the install itself would have carried out.
+ */
+export interface RequestDeps { storage: Storage; config: AimeatConfig; scheduler?: Scheduler; peers: Map<string, PeerInfo> }
 
 /** Who is asking: the install caller plus what names an app grant and an MCP client. */
 export interface PackageActCaller extends PackageInstallCaller {
@@ -220,6 +226,7 @@ export async function installOrRequest(
         ...(input.config && typeof input.config === 'object' ? { config: input.config as Record<string, unknown> } : {}),
         ...(typeof input.grantApps === 'boolean' ? { grantApps: input.grantApps } : {}),
         ...(isStringMap(input.dependencyInstances) ? { dependencyInstances: input.dependencyInstances } : {}),
+        ...(input.setInstall ? { setInstall: input.setInstall } : {}),
     };
     return fileFrom(deps, caller, 'install', requester, out.missing, out.target, null, options, memoryIdsOf(out.target));
 }
@@ -351,6 +358,7 @@ async function perform(
             ...(request.options.mode ? { mode: request.options.mode } : {}),
             ...(request.options.config ? { config: request.options.config } : {}),
             ...(request.options.dependencyInstances ? { dependencyInstances: request.options.dependencyInstances } : {}),
+            ...(request.options.setInstall ? { setInstall: request.options.setInstall } : {}),
         });
         if (!out.ok) return fail(out.status, out.code, out.message);
         if (out.kind !== 'installed') return fail(500, 'INSTALL_FAILED', 'The install answered a preview instead of installing.');

@@ -12,6 +12,8 @@
  *     shareCatalogue off, a stranger node, a changed key, federation off
  *   - Phase 5: scope and identity refusals
  * @version-history
+ *   2026-12-26 — Phase 3: an approved install request fetches the package the installed one names from its
+ *     node (coherence review of portion 73, C2).
  *   v1.0.3 — 2026-10-23 — setupOwner uses setupOperator (a password and the password sign-in); POST
  *     /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
  *   2026-10-16 —The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -285,6 +287,47 @@ await test('B pulls the newer version as a new local version', async () => {
     const after = await B.json(`/v1/packages/${encodeURIComponent(`${PKG}::${B.ownerName}`)}/versions`, { headers: auth(B.ownerToken) });
     assert((after.body.data?.versions ?? []).length === countBefore + 1,
         `one more local version, ${countBefore} → ${(after.body.data?.versions ?? []).length}`);
+});
+
+await test('An install B\'s agent asked for and B\'s owner approves fetches the package it names from A', async () => {
+    const make = async (name: string, components: unknown[], extra: Record<string, unknown> = {}): Promise<string> => {
+        const r = await A.json('/v1/packages', {
+            method: 'POST', headers: auth(A.ownerToken),
+            body: JSON.stringify({ name, description: `${name}, a fixture`, category: 'utility', visibility: 'public', components, ...extra }),
+        });
+        assert(r.status === 201, `publish ${name}: ${r.status} ${JSON.stringify(r.body)}`);
+        return r.body.data.packageGroupId as string;
+    };
+    const core = await make(`${PKG}-core`, [{ id: 'csm-dep', type: 'csm', label: 'Core', content: '{"fields":["dep"]}', dependencies: [] }]);
+    const main = await make(`${PKG}-main`,
+        [{ id: 'main.html', type: 'app', label: 'Main', dependencies: [], content: '<!DOCTYPE html><html><head><title>Main</title></head><body><h1>Main</h1></body></html>' }],
+        { manifest: JSON.stringify({ expects: { cortex: [], extensions: [], packs: [], packages: [core] } }) });
+    const pulled = await B.json('/v1/federation/packages/pull', { method: 'POST', headers: auth(B.ownerToken), body: JSON.stringify({ group_id: main, node_id: A.nodeId }) });
+    assert(pulled.status === 201, `pull main: ${pulled.status} ${JSON.stringify(pulled.body)}`);
+    const mainOnB = pulled.body.data.package.packageGroupId as string;
+    assert(!(await bPackageNames()).includes(`${PKG}-core`), 'B has the main package and not the one it names');
+
+    const reg = await B.json('/v1/agents', { method: 'POST', headers: auth(B.ownerToken), body: JSON.stringify({ name: `asker${ts}`, owner: B.ownerName, capabilities: ['memory'], scopes: ['packages:write', 'packages:read'] }) });
+    assert(reg.status === 201, `agent: ${reg.status} ${JSON.stringify(reg.body)}`);
+    const gaii = reg.body.data.agent.gaii as string;
+    const timestamp = new Date().toISOString();
+    const signature = Buffer.from(await ed.signAsync(new TextEncoder().encode(gaii + timestamp), Buffer.from(reg.body.data.private_key, 'base64'))).toString('base64');
+    const tok = await B.json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp, signature }) });
+    assert(tok.status === 200, `agent token: ${tok.status}`);
+
+    const asked = await B.json(`/v1/packages/${encodeURIComponent(mainOnB)}/install`, { method: 'POST', headers: auth(tok.body.data.token), body: JSON.stringify({ label: 'asked' }) });
+    assert(asked.status === 202, `the install waits for the owner: ${asked.status} ${JSON.stringify(asked.body)}`);
+    const done = await B.json(`/v1/package-install-requests/${encodeURIComponent(asked.body.data.request_id)}/decision`, {
+        method: 'POST', headers: auth(B.ownerToken), body: JSON.stringify({ decision: 'approve' }),
+    });
+    assert(done.status === 200, `approve: ${done.status} ${JSON.stringify(done.body)}`);
+
+    const list = await B.json('/v1/instances?status=installed&limit=50', { headers: auth(B.ownerToken) });
+    const mine = list.body.data.instances as any[];
+    const mainInstall = mine.find(i => i.packageGroupId === mainOnB);
+    const coreInstall = mine.find(i => String(i.packageGroupId).startsWith(`${PKG}-core::`));
+    assert(!!mainInstall && !!coreInstall, `both are installed: ${JSON.stringify(mine.map(i => i.packageGroupId))}`);
+    assert(Object.values(mainInstall.dependencyInstances ?? {}).includes(coreInstall.id), `the main install uses the fetched one: ${JSON.stringify(mainInstall.dependencyInstances)}`);
 });
 
 console.log('\nPhase 4 — Refusals');

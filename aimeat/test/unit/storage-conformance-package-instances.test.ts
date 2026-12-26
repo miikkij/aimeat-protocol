@@ -12,6 +12,7 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-package-instances.test.ts
  * @version-history
+ *   2026-12-26 — updateInstance `onlyWhile` (security review portion 73, F-985e55582c).
  *   2026-12-05 — Initial (package-dependencies.ts v1.1.0).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -84,6 +85,26 @@ describe('A package install\'s set install and the copies it uses, on both provi
     expect(v.changed).toEqual(['install-sets.alice.kit', { 'core::bob': 'inst-2', 'other::bob': 'inst-3' }]);
     expect(v.plain).toEqual([false, false]);
     expect(v.listed).toEqual({ 'core::bob': 'inst-2', 'other::bob': 'inst-3' });
+  });
+
+  it('a write with onlyWhile holds only while the component list is the one that was read', async () => {
+    const part = (componentId: string, extra: object = {}) => ({ componentId, type: 'csm', registeredAs: componentId, originalHash: 'h', customized: false, ...extra }) as PackageInstanceRecord['installedComponents'][number];
+    const r = await onEach(async (s, p) => {
+      const made = await s.createInstance(record(p, { installedComponents: [part('first'), part('second')] }));
+      const read = (await s.getInstance(made.id))!;
+      const flagged = [part('first', { customized: true, customizedAt: AT }), part('second', { customizedAt: undefined })];
+      const first = await s.updateInstance(made.id, { installedComponents: flagged, updatedAt: AT }, read);
+      const reread = (await s.getInstance(made.id))!;
+      const stale = await s.updateInstance(made.id, { label: 'Stale', installedComponents: [], updatedAt: AT }, read);
+      const kept = (await s.getInstance(made.id))!;
+      const again = await s.updateInstance(made.id, { label: 'Fresh', updatedAt: AT }, reread);
+      const none = await s.updateInstance(randomUUID(), { label: 'None' }, read);
+      return {
+        first: first?.installedComponents.map(c => c.customized), stale, kept: [kept.label, kept.installedComponents.map(c => c.customized)],
+        again: again?.label, none,
+      };
+    });
+    expect(same(r)).toEqual({ first: [true, false], stale: null, kept: ['Company A', [true, false]], again: 'Fresh', none: null });
   });
 
   it('keeps the id the install chose, which its skills were tagged with before the record was written', async () => {
