@@ -14,6 +14,9 @@
  * @structure designbookRouter(config, storage): Router
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-26 — The part read and the preview give a part the reader may not see the one answer a
+ *     missing id gets: a part in proposal to a caller signed out, a kit outside its reach, and a genre
+ *     grown out of an app that does not admit the reader (consumer accounts phase 3).
  *   2026-12-24 — GET /v1/designbook answers a repeated `q` with 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-11-20 — keep, adopt and propose take an app named without `.html` (services/app/app-ref-inputs.ts).
  *   2026-11-19 — The map, the listing, the part read and the preview offer a genre grown out of an app
@@ -86,7 +89,7 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import type { WriteProvenance } from '../services/app-ui/service.js';
-import { DesignBookService } from '../services/design-book/service.js';
+import { DesignBookService, noSuchPart } from '../services/design-book/service.js';
 import { partProvenanceIds } from '../services/design-book/part-provenance.js';
 import { applyServeMarks } from '../services/app/serve-marks.js';
 import { detectLocale } from '../i18n.js';
@@ -94,7 +97,7 @@ import { loadServedProvenance, loadServedProvenanceMany, provenanceItemBlock, se
 import { DesignBookError } from '../services/design-book/validate.js';
 import { MAP_NOTE, REASONS_NOTE } from '../services/design-book/map.js';
 import { getAppTemplates } from '../data/app-templates.js';
-import { genreReaderOf, grownGenreFramePage, grownGenrePage, isGrownGenreBody } from '../services/design-book/grown-genre.js';
+import { genreReaderOf, grownGenreAdmits, grownGenreFramePage, grownGenrePage, isGrownGenreBody } from '../services/design-book/grown-genre.js';
 import { resolveAppUrls } from './apps/helpers.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { designBookPreviewToken, designBookPreviewTokenOpens } from '../services/design-book/preview-token.js';
@@ -263,9 +266,7 @@ export function designbookRouter(config: AimeatConfig, storage: Storage): Router
   router.get('/v1/designbook/:id', async (req: Request, res: Response) => {
     try {
       const out = await book.get(req.params.id as string, isSignedIn(req) ? caller(req) : null);
-      if (out.part.status !== 'published' && !isSignedIn(req)) {
-        return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No published part has this id.'));
-      }
+      if (out.part.status !== 'published' && !isSignedIn(req)) throw noSuchPart(req.params.id as string);
       // One part is one piece of content: its record rides the AI-Disclosure and Link headers,
       // `meta.provenance` and the part's own `ai_provenance`.
       const prov = await loadServedProvenance(storage, config, (await partProvenanceIds(storage, config, [out.part.id])).get(out.part.id));
@@ -312,12 +313,10 @@ export function designbookRouter(config: AimeatConfig, storage: Storage): Router
       // A kit narrower than the node: a reader inside its reach, or the token the list handed to one.
       if (part && !hidden && kitReach(part) !== 'node' && !(await designBookPreviewTokenOpens(req.query.t, id))
         && !(isSignedIn(req) && await kitReadable(storage, config.nodeId, part, callerOf(req, config.nodeId, storage).ownerGhii))) hidden = true;
-      if (hidden) {
-        part = null;
-        if (!getAppTemplates().some(t => t.kind === 'genre' && t.id === id)) {
-          return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No published part has this id.'));
-        }
-      }
+      // A genre grown out of an app that does not admit this reader: missing to them, as its read says.
+      if (part && !hidden && part.kind === 'genre' && isGrownGenreBody(part.body) && !(await designBookPreviewTokenOpens(req.query.t, id))
+        && !(await grownGenreAdmits(storage, config, part.proposed_by_owner, part.body, await genreReaderOf(storage, config, isSignedIn(req) ? caller(req) : null)))) hidden = true;
+      if (hidden) part = null;
       const served = part ? null : getAppTemplates().find(t => t.kind === 'genre' && t.id === id);
       if (!part && !served) {
         return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `The Design Book holds no part "${id}", and this node serves no genre by that name.`));

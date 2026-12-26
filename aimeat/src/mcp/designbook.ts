@@ -10,6 +10,7 @@
  *   import { registerDesignbookTools } from './designbook.js';
  *   registerDesignbookTools(mcp, storage, config, () => agentGaii, caller);
  * @version-history
+ *   2026-12-26 — get answers the shared anonymous principal alike for a part in proposal and a missing id.
  *   2026-11-19 — The map names the caller, so a genre grown out of an app opened to some people only
  *     is on it for those people alone (feature audit 2026-11-19, 1.2).
  *   2026-10-31 — search and get answer the shared anonymous principal as GET /v1/designbook and
@@ -68,7 +69,7 @@ import type { CallerContext } from '../services/caller-context.js';
 import { annotationsFor } from './annotations.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { DesignBookService } from '../services/design-book/service.js';
+import { DesignBookService, noSuchPart } from '../services/design-book/service.js';
 import { DesignBookKits } from '../services/design-book/kit-defaults.js';
 import { DesignBookError } from '../services/design-book/validate.js';
 import { MAP_NOTE, REASONS_NOTE } from '../services/design-book/map.js';
@@ -155,7 +156,7 @@ export function registerDesignbookTools(
             if (!isAnonymousPrincipal({ sub: getAgentGaii() })) return answer(() => book.get(id, getAgentGaii()));
             return answer(async () => {
                 const out = await book.get(id, null);
-                if (out.part.status !== 'published') throw new DesignBookError('NOT_FOUND', 'No published part has this id.');
+                if (out.part.status !== 'published') throw noSuchPart(id);
                 return out;
             });
         },

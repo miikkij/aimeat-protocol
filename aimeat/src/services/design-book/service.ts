@@ -34,6 +34,9 @@
  *   const book = new DesignBookService(storage, config);
  *   const out = await book.propose(callerGaii, raw, provenance);
  * @version-history
+ *   2026-12-26 — A part its caller may not know of answers as a missing one everywhere: setStatus() and
+ *     delete() answered 403, and get() had a sentence of its own for a missing id (noSuchPart;
+ *     consumer accounts phase 3).
  *   2026-12-26 — propose() refuses a part past the ceiling of one account, list() asks partShownTo, which
  *     the public discovery asks too, and a limit that is not a number gives the default page (shelf.ts;
  *     security review portion 63, F-b6e0e6c5a2 and L1).
@@ -151,6 +154,10 @@ export const PART_KEY_RE = /^atelier\.book\.part\.[a-z0-9][a-z0-9-]{2,60}$/;
 export function partKey(id: string): string { return `${PART_KEY_PREFIX}${id}`; }
 function usageKey(id: string): string { return `${USAGE_KEY_PREFIX}${id}`; }
 export function noticeKey(id: string): string { return `${NOTICE_KEY_PREFIX}${id}`; }
+
+/** The one answer for an id the Book does not hold, and for a part its reader may not know of. */
+export const noSuchPart = (id: string): DesignBookError => new DesignBookError('NOT_FOUND',
+  `No Design Book part "${id}". List what exists with the search: the Book only answers for addresses it holds.`, 404);
 
 
 /** The stored record value — self-describing, per the memory-contracts rule. */
@@ -364,20 +371,13 @@ export class DesignBookService {
     preview_unavailable?: PreviewUnavailable;
   }> {
     const record = await this.findRecord(id);
-    if (!record) {
-      throw new DesignBookError('NOT_FOUND',
-        `No Design Book part "${id}". List what exists with the search — the Book only answers for addresses it holds.`, 404);
-    }
+    if (!record) throw noSuchPart(id);
     let part = this.parsePart(record);
     // A kit narrower than the node answers only inside its reach, and like a missing part outside it.
-    if (!(await kitReadable(this.storage, this.config.nodeId, part, reader === null ? null : await this.ownerOrNull(reader), reader))) {
-      throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
-    }
+    if (!(await kitReadable(this.storage, this.config.nodeId, part, reader === null ? null : await this.ownerOrNull(reader), reader))) throw noSuchPart(id);
     // A genre that grew out of an app opened to some people only answers to those people.
     const genreReader = await genreReaderOf(this.storage, this.config, reader);
-    if (!(await genreShownTo(this.storage, this.config, part, genreReader))) {
-      throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
-    }
+    if (!(await genreShownTo(this.storage, this.config, part, genreReader))) throw noSuchPart(id);
     const gap = await this.previewGap(part, genreReader);
     let bench: ComponentBenchRead | undefined;
     if (part.kind === 'component') {
@@ -401,8 +401,14 @@ export class DesignBookService {
    */
   async storedPart(id: string): Promise<DesignBookPart> {
     const record = await this.findRecord(id);
-    if (!record) throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
+    if (!record) throw noSuchPart(id);
     return this.parsePart(record);
+  }
+
+  /** Whether this signed-in caller may know of the part: a kit inside its reach, a grown genre whose app admits them, and every other part. */
+  private async knownTo(part: DesignBookPart, ownerGhii: string, caller: string): Promise<boolean> {
+    return await kitReadable(this.storage, this.config.nodeId, part, ownerGhii, caller)
+      && await genreShownTo(this.storage, this.config, part, await genreReaderOf(this.storage, this.config, caller));
   }
 
   /**
@@ -543,13 +549,10 @@ export class DesignBookService {
     kit?: ReturnType<typeof kitSnippet>;
   }> {
     const record = await this.findRecord(id);
-    if (!record) throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
+    if (!record) throw noSuchPart(id);
     const part = this.parsePart(record);
     const ownerGhii = await this.ownerOf(callerGaii);
-    if (!(await kitReadable(this.storage, this.config.nodeId, part, ownerGhii, callerGaii))
-      ||!(await genreShownTo(this.storage, this.config, part, await genreReaderOf(this.storage, this.config, callerGaii)))) {
-      throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
-    }
+    if (!(await this.knownTo(part, ownerGhii, callerGaii))) throw noSuchPart(id);
     if (part.status !== 'published' && part.status !== 'aging' && part.proposed_by_owner !== ownerGhii) {
       throw new DesignBookError('NOT_PUBLISHED',
         `"${id}" is ${part.status}, and only its proposer can adopt it before it is published. The published catalogue is what everyone builds from.`, 403);
@@ -781,11 +784,12 @@ export class DesignBookService {
       throw new DesignBookError('UNKNOWN_STATUS', `A part is one of: ${PART_STATUSES.join(', ')}.`);
     }
     const record = await this.findRecord(id);
-    if (!record) throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
+    if (!record) throw noSuchPart(id);
     const part = this.parsePart(record);
 
     if (!isOperator) {
       const ownerGhii = await this.ownerOf(callerGaii);
+      if (!(await this.knownTo(part, ownerGhii, callerGaii))) throw noSuchPart(id);
       const ownsIt = part.proposed_by_owner === ownerGhii;
       if (!ownsIt || status !== 'retired') {
         throw new DesignBookError('NOT_ALLOWED',
@@ -828,10 +832,11 @@ export class DesignBookService {
     callerGaii: string, isOperator: boolean, id: string,
   ): Promise<{ id: string; deleted: true }> {
     const record = await this.findRecord(id);
-    if (!record) throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
+    if (!record) throw noSuchPart(id);
     const part = this.parsePart(record);
     if (!isOperator) {
       const ownerGhii = await this.ownerOf(callerGaii);
+      if (!(await this.knownTo(part, ownerGhii, callerGaii))) throw noSuchPart(id);
       if (part.proposed_by_owner !== ownerGhii) {
         throw new DesignBookError('NOT_ALLOWED',
           'Deleting is the node operator\'s call, or the proposer\'s on their own part.', 403);
