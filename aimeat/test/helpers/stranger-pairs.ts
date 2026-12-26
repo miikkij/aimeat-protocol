@@ -15,6 +15,7 @@
  * @usage const ops = operationsUnder(await contract(), (p) => p.startsWith('/v1/boards/{boardId}'));
  *   const diffs = await restPairs(ops, { params: (id) => ({ boardId: id }), real, made, token });
  * @version-history
+ *   2026-12-26 -- masked() masks expires_in: it counts the seconds, so two reads of one waiting request differed.
  *   2026-12-26 -- masked() and Tool are exported: the suites of phase 3 share one runner (test/helpers/stranger/kind.ts).
  *   2026-12-25 -- Initial (consumer accounts phase 1, row 7).
  */
@@ -93,6 +94,8 @@ export function masked(text: string, ids: string[]): string {
     }
     return out
         .replace(/"(request_id|requestId|timestamp|generated_at|as_of|now|checked_at)":\s*"[^"]*"/g, '"$1":"-"')
+        // The seconds that are left count down between two reads of one thing.
+        .replace(/"expires_in":\s*\d+/g, '"expires_in":0')
         .replace(/req-[\w-]{8,}/g, 'req')
         .replace(/nonce[-="]+[\w+/=-]+/g, 'nonce')
         .replace(/\/v1\/upload\/[\w.-]+/g, '/v1/upload/<ticket>')
