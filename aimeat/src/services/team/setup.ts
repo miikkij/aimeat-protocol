@@ -30,6 +30,8 @@
  *   const parsed = parseTeamSetup(req.body, callerLocale);
  *   const out = await planOrApplyTeams({ storage, config }, caller, parsed, dryRun);
  * @version-history
+ *   v1.4.4 — 2026-12-26 — The leads to be and the last days are stored by updateTeamRecord, and a store that
+ *     fails is said in `problems`; a member who joined with an address they have not confirmed reads `already`.
  *   v1.4.3 — 2026-12-26 — A typed account name is read in lower case, so the end day finds the account
  *     (security review portion 80, F-46bf4482e1).
  *   v1.4.2 — 2026-12-24 — An agent the organism does not admit changes nothing in its team.
@@ -57,12 +59,13 @@ import { createNameInvitation, InvitationError, inviteEmailHash } from '../invit
 import { createEmailInvitation } from '../invitation/email.js';
 import { publishSkill } from '../skills.js';
 import { parseDay } from './expiry.js';
-import { parseDependsOn, applyTeamChanges, untilKeyOf, withoutUntil, type TeamChanges } from './changes.js';
+import { parseDependsOn, applyTeamChanges, untilKeyOf, type TeamChanges } from './changes.js';
+import { holderOfAddress } from './end-day.js';
 import {
     TEAM_KIT, TEAM_LANGS, TEAM_WS, TEAM_CONTEXT_ID, teamContextStart, teamLang, teamSkillMarkdown, teamKitFor, teamTypeOf, type TeamLang,
 } from '../../data/team-kit.js';
 import {
-    TEAM_RECORD_TYPE, readTeamRecordWithVersion, teamContextKey, teamDisplayName, writeTeamRecord,
+    TEAM_RECORD_TYPE, readTeamRecordWithVersion, teamContextKey, teamDisplayName, updateTeamRecord, writeTeamRecord,
     type PendingLead, type TeamRecord,
 } from './record.js';
 
@@ -194,11 +197,21 @@ export interface TeamOutcome {
 interface Caller { owner: string; principal: string; locale: string | null; inPerson: boolean }
 type Deps = { storage: Storage; config: AimeatConfig };
 
+/** The account a person is in this team: the one named, who holds the address now, or the member who joined with it and has not confirmed it. */
+async function accountIn(storage: Storage, orgId: string, p: PersonInput): Promise<string | null> {
+    if (p.account || !p.email) return p.account;
+    const hash = inviteEmailHash(p.email);
+    const holds = (await storage.getGHIIByEmailHash(hash))?.username;
+    if (holds) return holds;
+    const joined = await holderOfAddress(storage, orgId, hash);
+    return joined.state === 'account' && joined.member ? joined.account : null;
+}
+
 /** What a person comes to in a team that exists or is planned (read only). */
 async function personPlan(storage: Storage, org: OrganismRecord | null, p: PersonInput, lead: boolean, teamLanguage: TeamLang): Promise<PersonOutcome> {
     const base = { who: p.who, lead, language: p.language ?? teamLanguage };
     if (!org) return { ...base, result: 'invite' };
-    const account = p.account ?? (p.email ? (await storage.getGHIIByEmailHash(inviteEmailHash(p.email)))?.username ?? null : null);
+    const account = await accountIn(storage, org.id, p);
     const membership = account ? await storage.getMembership(org.id, account) : null;
     if (membership?.status === 'active') {
         if (!lead || isOrganismOwner(org, account!)) return { ...base, result: 'already' };
@@ -223,7 +236,7 @@ async function applyPerson(deps: Deps, caller: Caller, orgId: string, team: Team
     try {
         if (planned.result === 'already') return { out: planned };
         if (planned.result === 'lead_now') {
-            const account = p.account ?? (await storage.getGHIIByEmailHash(inviteEmailHash(p.email!)))?.username ?? '';
+            const account = await accountIn(storage, orgId, p) ?? '';
             const done = await addOrganismOwner(storage, config, organism, account, { performedBy: caller.owner });
             return { out: done.ok || done.code === 'ALREADY_OWNER' ? planned : { ...planned, result: 'refused', reason: done.message } };
         }
@@ -394,12 +407,11 @@ export async function planOrApplyTeams(deps: Deps, caller: Caller, teams: TeamIn
         const until: Record<string, string> = {};
         for (const { p } of planned) if (p.until) until[untilKeyOf(p)] = p.until;
         if (pending.length || Object.keys(until).length) {
-            for (let attempt = 0; attempt < 3; attempt++) {
-                const now = await readTeamRecordWithVersion(storage, org.id);
-                if (!now) break;
-                const team = { ...now.team, leadsPending: [...now.team.leadsPending, ...pending], until: { ...withoutUntil(now.team.until, Object.keys(until)), ...until } };
-                if (await writeTeamRecord(storage, config, org.id, team, now, now.team.createdBy)) break;
-            }
+            const stored = await updateTeamRecord(storage, config, org.id, team => {
+                team.leadsPending = [...team.leadsPending, ...pending];
+                team.until = { ...team.until, ...until };
+            });
+            if (!stored) out.problems.push('others changed the team at the same moment, so the last days and who becomes a lead on accepting were not stored: give the last days again, and make a person a lead when they have joined');
         }
         out.changes = await applyTeamChanges(deps, caller, await storage.getOrganism(org.id), t, false);
     }

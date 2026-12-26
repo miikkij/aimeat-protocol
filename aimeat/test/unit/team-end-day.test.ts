@@ -12,6 +12,7 @@
  *   Beside each, the uses that stay as they were.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-end-day.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A member by an unconfirmed address reads as already in; days that were not stored are said.
  *   v1.1.0 — 2026-12-26 — The day and what it was given for; an accept that broke off; a change during the round.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
@@ -418,6 +419,33 @@ describe.each(names)('the last day of a temporary member (%s)', (backend) => {
     await sweepTeamEnds(s, config, at(5));
     expect(await Promise.all([one, two, tied].map(x => open(x.id)))).toEqual([0, 1, 1]);
     expect(await told(s, p, 'team_member_not_found')).toHaveLength(1);
+  });
+
+  it('a member who joined with an address they have not confirmed is in the team already, and becomes a lead by it', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const gina = `gina-${p.alice}`, email = `${gina}@example.test`;
+    const { id, accept } = await newTeam(s, p, [{ email }]);
+    expect(await acceptWithPassword(s, accept[0], gina)).toBe(200);
+    expect((await setup(s, p, { organism_id: id, members: [{ email }] })).people[0].result).toBe('already');
+    expect(await s.listInvitationsByOrganism(id, { status: 'pending' })).toHaveLength(0);
+    expect((await setup(s, p, { organism_id: id, leads: [{ email }] })).people[0].result).toBe('lead_now');
+    expect((await s.getOrganism(id))!.owners).toContain(gina);
+  }, 30_000);
+
+  it('last days and leads to be that were not stored are said in the answer', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const { id } = await newTeam(s, p);
+    const t = s as unknown as Record<string, unknown>;
+    t.setMemoryIfVersion = async () => null;
+    let refused;
+    try { refused = await setup(s, p, { organism_id: id, members: [{ email: address(p), until: day(9) }] }); } finally { delete t.setMemoryIfVersion; }
+    expect(refused.problems.join()).toContain('last days');
+    expect(await until(s, id)).toEqual({});
+    const made = await setup(s, p, { organism_id: id, members: [{ email: address(p), until: day(9) }] });
+    expect(made.problems).toEqual([]);
+    expect(await until(s, id)).toEqual({ [`email:${inviteEmailHash(address(p))}`]: day(9) });
   });
 
   it('a change of the settings that was not stored is not reported as made', async () => {

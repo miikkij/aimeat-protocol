@@ -11,10 +11,10 @@
  *
  *   A dry run says what would happen and changes nothing. Removing a person takes their own AI's
  *   access with them (it acts with its owner's rights); what they wrote stays with the team.
- * @structure TeamChanges · parseDependsOn · untilKeyOf · withoutUntil · applyTeamChanges
+ * @structure TeamChanges · parseDependsOn · untilKeyOf · applyTeamChanges
  * @usage out.changes = await applyTeamChanges(deps, caller, organism, teamInput, dryRun);
  * @version-history
- *   v1.4.1— 2026-12-26 — A last day is tied to the invitation or the membership it was given for (end-day.ts).
+ *   v1.4.1 — 2026-12-26 — A last day is tied to the invitation or the membership it was given for (end-day.ts).
  *   v1.4.0 — 2026-12-26 — Settings the record did not take are answered under `not_stored`, not as made; a
  *     person is removed by the address they joined with, confirmed or not (security review portion 80,
  *     F-a0dce41ca0, C2, C5).
@@ -101,12 +101,6 @@ export function parseDependsOn(raw: unknown): { organism_id: string; what: strin
  */
 export function untilKeyOf(p: Pick<PersonInput, 'account' | 'email'>): string {
     return p.account ? accountEndKey(p.account.toLowerCase()) : emailEndKey(inviteEmailHash(p.email ?? ''));
-}
-
-/** The end days without these people's, a day kept earlier under the name as it was typed included. */
-export function withoutUntil(until: Record<string, string> | undefined, keys: Iterable<string>): Record<string, string> {
-    const gone = new Set([...keys].map(k => k.toLowerCase()));
-    return Object.fromEntries(Object.entries(until ?? {}).filter(([k]) => !gone.has(k.toLowerCase())));
 }
 
 /** Take one person out, or withdraw what waits for them. The keys of the last day that goes with it are added to `gone`. */
