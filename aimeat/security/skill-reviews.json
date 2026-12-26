@@ -445,7 +445,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:d5afb6c16ae72de0793cd514"
+      "digest": "sha256:bbeba681034e59dc3fdeb534"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -998,7 +998,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "da142c79f785a167",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "a00b4b98286c52d5"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "1d6c821e65aebf0e"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"

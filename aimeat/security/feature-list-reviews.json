@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:54a1f7a02af38912e1281b25"
+      "digest": "sha256:e8c0384b487c40209ae39daa"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-26",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:bce5216c93162d2a02b947c7"
+      "digest": "sha256:c595f4838f827c83445a372f"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-26",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:c284f315e0ed4c3c2802ad76"
+      "digest": "sha256:cfc73d6ef9e66f10f8ac7bef"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-26",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:9e2d736006c07fc3741f00ba"
+      "digest": "sha256:d49bbccff0523aaddd319b21"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-26",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:8f2573c1d77b9ddc5c2f891a"
+      "digest": "sha256:4c9bddde0997390ac1e32826"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-26",
@@ -327,7 +327,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:e8b1a84bdf5a2aaa9cae20c9"
+      "digest": "sha256:ffede8cdb6d7431ad85f5102"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-26",
@@ -1047,16 +1047,16 @@
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6",
       "aimeat/src/services/agent/task-start-write.ts": "503e506b57b30e8e",
       "aimeat/src/services/agent/stop.ts": "fe963985e70a6279",
-      "aimeat/src/services/agent/proposals.ts": "4f138c8051696ad1",
+      "aimeat/src/services/agent/proposals.ts": "f82e5b15920115ed",
       "aimeat/src/services/task/start-op.ts": "7c4140813f16dd70",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "e06cc76d431fff98",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "ba457c122e31c1d3",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agent-tasks/completion.ts": "e34799b928a72f3d",
       "aimeat/src/routes/agent-tasks/create-read.ts": "9b93a71165022a42",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "fdc24188cc4e207e",
       "aimeat/src/routes/agent-tasks/helpers.ts": "322ae3b79fc412d4",
-      "aimeat/src/routes/agent-tasks/lifecycle.ts": "c21a2b1da37bd87d",
+      "aimeat/src/routes/agent-tasks/lifecycle.ts": "f2a93af4fb4eec36",
       "aimeat/src/routes/agents/stop-start.ts": "8829e84ce0001169",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "ffdb0e1348811e0e",
       "aimeat/src/routes/agent-webhook.ts": "ac49abf1e80261f8",
@@ -1331,7 +1331,7 @@
     "16. Public presence and discovery": {
       "aimeat/src/routes/sitemaps.ts": "f65e378f4d71224e",
       "aimeat/src/routes/site.ts": "ffa349b3b2476cae",
-      "aimeat/src/routes/site-layout.ts": "a189ea795a887782",
+      "aimeat/src/routes/site-layout.ts": "fbcdcc33539a0319",
       "aimeat/src/routes/portfolio.ts": "e4f2cddd20a153f7",
       "aimeat/src/routes/markdown-mirrors.ts": "7f3e3fbe90805fbb",
       "aimeat/src/services/seo/seo-status.ts": "31c67c6cbb386bc7",
