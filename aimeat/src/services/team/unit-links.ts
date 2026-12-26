@@ -17,21 +17,30 @@
  *   setUnitShares · answerTeam · leaveUnit · forgetTeamLinks
  * @usage await askUnit(deps, caller, teamId, { to: unitId, blockers: true, decisions: false });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Only the teams that belong to a unit take its 60 places; requests and refusals have
+ *     their own numbers, and one account's asking and leaving tells the leads at most 30 times a day
+ *     (security review portion 80, F-1c33ece6e0, F-e837e62fd0).
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { accountLimiter } from '../account/limits.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { isOrganismOwner, organismOwners } from '../place/owners.js';
 import { ProposalRefusal, teamOfCaller, type CallerTeam } from './proposals.js';
-import { readTeamRecord, updateTeamRecord, type TeamRecord, type TeamShares } from './record.js';
+import { readTeamRecord, updateTeamRecord, type TeamPart, type TeamRecord, type TeamShares } from './record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
-/** Teams in one unit, the ones that asked included. */
+/** Teams that belong to one unit. A request or a no takes none of these places. */
 export const MAX_TEAMS_IN_UNIT = 60;
+/** Requests that wait for the unit's lead at once, and those one account made. An answer frees the place. */
+const MAX_WAITING = 60;
+const MAX_WAITING_BY_ONE = 20;
+/** Refusals kept in the unit's record: they hold a team's next request back for seven days. The oldest leave first. */
+const MAX_REFUSALS = 60;
 /** A unit of a unit of a unit: further than this nobody follows a matter upwards. */
 const MAX_LEVELS = 10;
 /** A team that got a no asks the same unit again after this. */
@@ -80,6 +89,26 @@ const changed = (r: TeamRecord | null): TeamRecord => {
   return r;
 };
 
+/** Refuses one more team in a unit that has as many as it holds. */
+function requireRoom(parts: readonly TeamPart[]): void {
+  if (parts.filter(p => p.state === 'active').length >= MAX_TEAMS_IN_UNIT) {
+    throw new ProposalRefusal(409, 'UNIT_FULL', `A unit holds ${MAX_TEAMS_IN_UNIT} teams. One has to leave before another comes.`);
+  }
+}
+
+/** The parts with at most MAX_REFUSALS refusals, the latest ones. */
+function withoutOldRefusals(parts: TeamPart[]): TeamPart[] {
+  const kept = new Set(parts.filter(p => p.state === 'declined').sort((a, b) => b.at.localeCompare(a.at)).slice(0, MAX_REFUSALS));
+  return parts.filter(p => p.state !== 'declined' || kept.has(p));
+}
+
+/**
+ * Whether a notice of this account's act may reach this unit's leads: asking and leaving can go round and
+ * round, and the request itself stays on the unit's page either way.
+ */
+const unitNoticeTurn = accountLimiter('limit:team-unit-notice', { windowMs: 86_400_000, max: 30 },
+  max => `This account has caused ${max} notices to the leads of this unit in a day.`, key => key);
+
 /** Whether `teamId` is somewhere above `unitId`: the link would make a circle. */
 async function isAbove(storage: Storage, unitId: string, teamId: string): Promise<boolean> {
   let at: string | undefined = unitId;
@@ -120,10 +149,15 @@ export async function askUnit(deps: Deps, caller: CallerContext, orgId: string, 
     if (live?.state === 'declined' && !leadsBoth && Date.now() - Date.parse(live.at) < ASK_AGAIN_MS) {
       throw new ProposalRefusal(409, 'DECLINED', `The unit's lead said no on ${live.at.slice(0, 10)}. Agree with them first; you can ask again seven days after that.`);
     }
-    if (!live && parts.length >= MAX_TEAMS_IN_UNIT) throw new ProposalRefusal(409, 'UNIT_FULL', `A unit holds ${MAX_TEAMS_IN_UNIT} teams.`);
     // An active entry counts only while the team points here: one left from before is asked anew.
     const holds = live?.state === 'active' && team.partOf?.organism_id === unitId;
     state = leadsBoth || holds ? 'active' : 'asked';
+    if (state === 'active' && live?.state !== 'active') requireRoom(parts);
+    if (state === 'asked' && live?.state !== 'asked') {
+      const waiting = parts.filter(p => p.state === 'asked');
+      if (waiting.filter(p => p.by === caller.owner).length >= MAX_WAITING_BY_ONE) throw new ProposalRefusal(409, 'TOO_MANY_REQUESTS', `${MAX_WAITING_BY_ONE} teams you asked for wait for this unit's answer. Ask for the next one when its lead has answered.`);
+      if (waiting.length >= MAX_WAITING) throw new ProposalRefusal(409, 'TOO_MANY_REQUESTS', `${MAX_WAITING} teams wait for this unit's answer. Ask again when its lead has answered some of them.`);
+    }
     fresh = !(live && team.partOf?.organism_id === unitId && live.state === state);
     u.parts = [...parts.filter(p => p.organism_id !== orgId), fresh ? { organism_id: orgId, state, by: caller.owner, at } : live!];
   }));
@@ -135,7 +169,7 @@ export async function askUnit(deps: Deps, caller: CallerContext, orgId: string, 
     };
   }));
   emitChange('organisms');
-  if (fresh && state === 'asked') {
+  if (fresh && state === 'asked' && (await unitNoticeTurn(`${unitId} ${caller.owner}`)).ok) {
     await tell(deps, unitOrg, caller.owner, 'team_unit_ask', { org: orgId, unit: unitId }, {},
       `The team ${name} asks to belong to your unit`, 'Say yes or no on the unit\'s page. You then see only what the team chose to show.');
   }
@@ -170,7 +204,8 @@ export async function answerTeam(deps: Deps, caller: CallerContext, unitId: stri
     if (!live) throw new ProposalRefusal(404, 'NOT_FOUND', 'No team with that id has asked to belong to this unit.');
     same = live.state === state;
     if (same) return;
-    u.parts = [...u.parts!.filter(p => p.organism_id !== teamId), { organism_id: teamId, state, by: caller.owner, at: new Date().toISOString(), ...(reason && !input.accept ? { reason } : {}) }];
+    if (input.accept) requireRoom(u.parts!);
+    u.parts = withoutOldRefusals([...u.parts!.filter(p => p.organism_id !== teamId), { organism_id: teamId, state, by: caller.owner, at: new Date().toISOString(), ...(reason && !input.accept ? { reason } : {}) }]);
   }));
   emitChange('organisms');
   const teamOrg = await storage.getOrganism(teamId);
@@ -193,7 +228,7 @@ export async function leaveUnit(deps: Deps, caller: CallerContext, orgId: string
   changed(await updateTeamRecord(storage, config, orgId, t => { delete t.partOf; }));
   await dropPart(storage, config, unitId, orgId);
   emitChange('organisms');
-  if (held) {
+  if (held && (await unitNoticeTurn(`${unitId} ${caller.owner}`)).ok) {
     await tell(deps, held.unitOrg, caller.owner, 'team_unit_left', { org: orgId, unit: unitId }, {},
       `The team ${name} left your unit`, 'What you took forward for it stays in your unit.');
   }

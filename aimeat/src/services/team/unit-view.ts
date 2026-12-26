@@ -16,20 +16,24 @@
  *   NO NAME-BY-NAME COMPARISON. The one figure is how many days it takes from a blocker being written to
  *   the unit taking it: the middle value over the unit's teams together, from three on.
  * @structure readMatters · readOwnMatters · readMatter · Blocker · UnitDecision · UnitView · readUnitView · takenRecordId ·
- *   answerRecordId · decisionAnswer
+ *   answerRecordId · answerWords · decisionAnswer
  * @usage const view = await readUnitView(deps, caller, orgId);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A team's answer to the unit's decision is what a lead of the team wrote; a member's
+ *     hand-written no counted as the team's (security review portion 80, F-a1e852846d).
  *   v1.0.1 — 2026-12-24 — A member's own team is read by their right to its workspace, and a blocker whose
  *     record in the unit is withheld from the reader is shown as taken.
  *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
  */
 import { createHash } from 'node:crypto';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { localAccountOf } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import { memoryTarget } from '../classification/labels.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
+import { recordWriter } from '../place/own-namespace.js';
 import { isOrganismOwner } from '../place/owners.js';
 import { identityOf, latestRecords, matterById, mayReadPlace, withoutHeld, type TeamMatter } from './matters-read.js';
 import { teamOfCaller } from './proposals.js';
@@ -87,15 +91,39 @@ export const answerRecordId = (unitId: string, decisionId: string, adopt: boolea
 
 export type DecisionAnswer = { state: 'open' | 'adopted' | 'not_adopted'; reason: string };
 
-/** What a team answered to a decision of its unit: its newest record about it. A copy shared straight to the team counts as adopted. */
-export function decisionAnswer(decisions: TeamMatter[], unitId: string, decisionId: string): DecisionAnswer {
-  const own = decisions.filter(d => {
+/** What an answer says, as the team record keeps it beside the record's id (TeamRecord.unitAnswers). */
+export const answerWords = (value: Record<string, unknown>): string =>
+  createHash('sha256').update(JSON.stringify([str(value.status), str(value.why)])).digest('hex').slice(0, 32);
+
+/**
+ * Whether a lead of the team wrote this record as it stands: the team record names it with these words, or
+ * its writer leads the team now (an answer from before the team record kept them). Every member writes in
+ * Decisions, and the text of a record says nothing about who wrote it.
+ */
+function byLead(d: TeamMatter, organism: OrganismRecord, team: TeamRecord): boolean {
+  if (team.unitAnswers?.some(a => a.record === d.id && a.words === answerWords(d.value))) return true;
+  const writer = d.rec ? localAccountOf(recordWriter(d.rec)) : null;
+  return !!writer && isOrganismOwner(organism, writer);
+}
+
+/**
+ * What a team answered to a decision of its unit. A lead answers for the team: the newest record a lead
+ * wrote about it. Without one, a copy shared straight to the team counts as adopted, whoever shared it, and
+ * a no by anybody else is no answer.
+ */
+export function decisionAnswer(decisions: TeamMatter[], unitId: string, decisionId: string, organism: OrganismRecord, team: TeamRecord): DecisionAnswer {
+  const about = decisions.filter(d => {
     const from = d.value.from as { organism_id?: unknown; decision_id?: unknown } | undefined;
     return (from?.organism_id === unitId && from.decision_id === decisionId) || d.id === answerRecordId(unitId, decisionId, true);
   }).sort((a, b) => b.created.localeCompare(a.created));
-  const status = own[0]?.value.status;
-  if (!own.length || status === 'withdrawn') return { state: 'open', reason: '' };
-  return status === 'not_adopted' ? { state: 'not_adopted', reason: str(own[0].value.why) } : { state: 'adopted', reason: '' };
+  const lead = about.find(d => byLead(d, organism, team));
+  // A lead who withdrew the share gave no answer; a copy shared after that is one again. A lead's own record
+  // whose words somebody changed is no copy: the lead is asked again.
+  const copy = (d: TeamMatter) => d.value.status !== 'not_adopted' && !team.unitAnswers?.some(a => a.record === d.id);
+  const last = lead && lead.value.status !== 'withdrawn' ? lead : (lead ? about.slice(0, about.indexOf(lead)) : about).find(copy);
+  const status = last?.value.status;
+  if (!last || status === 'withdrawn') return { state: 'open', reason: '' };
+  return status === 'not_adopted' ? { state: 'not_adopted', reason: str(last.value.why) } : { state: 'adopted', reason: '' };
 }
 
 export interface Blocker {
@@ -182,7 +210,7 @@ async function unitOfTeam(deps: Deps, caller: CallerContext, reader: ContentRead
     blockers: blockersOf(orgId, items, unitItems, now),
     decisions: marked.flatMap(m => {
       const d = unitDecisions.find(x => x.id === m.id);
-      return d ? [{ ...words(d), at: m.at, ...decisionAnswer(decisions, link.organism_id, m.id) }] : [];
+      return d ? [{ ...words(d), at: m.at, ...decisionAnswer(decisions, link.organism_id, m.id, held.teamOrg, team) }] : [];
     }).sort((a, b) => b.date.localeCompare(a.date)),
   };
 }
@@ -226,7 +254,7 @@ export async function readUnitView(deps: Deps, caller: CallerContext, orgId: str
       decisions: shares.decisions ? decisions.filter(d => !withdrawn(d)).sort((a, b) => b.created.localeCompare(a.created)).slice(0, DECISIONS_SHOWN)
         .map(words).map(({ id, title, why, date }) => ({ id, title, why, date })) : [],
     });
-    if (active) for (const m of marked) answers.get(m.id)!.push({ name: childName, ...decisionAnswer(decisions, orgId, m.id) });
+    if (active) for (const m of marked) answers.get(m.id)!.push({ name: childName, ...decisionAnswer(decisions, orgId, m.id, org, child) });
   }
   view.teams = teams.sort((a, b) => a.name.localeCompare(b.name));
   view.for_teams = marked.flatMap(m => {

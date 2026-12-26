@@ -13,6 +13,9 @@
  * @structure ToolUse · ToolState · AppUse · usesOfTeam · writeUse · dropUse · appUse · stateOf ·
  *   forgetTeamTools · forgetAppUse · renameInUses
  * @version-history
+ *   v1.1.0 — 2026-12-26 — appUse answers for the apps or teams a caller asks about, and the list of all uses is
+ *     kept until one changes: one team's list read every team and app of the node (security review portion 80,
+ *     F-4b7fb6cd4d).
  *   2026-12-25 — readUses pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
  */
@@ -68,21 +71,58 @@ export async function usesOfTeam(storage: Storage, orgId: string): Promise<ToolU
 
 /** Write one use on the version it was read at. `change` gets the live record, or null when there is none. */
 export async function writeUse(storage: Storage, orgId: string, appId: string, change: (live: ToolUse | null) => ToolUse): Promise<ToolUse> {
-  return (await updateRecord<ToolUse | null>(storage, NS, keyOf(orgId, appId), asUse, change, { tag: 'team-tool' }))!;
+  try {
+    return (await updateRecord<ToolUse | null>(storage, NS, keyOf(orgId, appId), asUse, change, { tag: 'team-tool' }))!;
+  } finally { usesChanged(storage); }
 }
 
 export async function dropUse(storage: Storage, orgId: string, appId: string): Promise<void> {
   const key = keyOf(orgId, appId);
   await storage.bulkDeleteMemory([{ ownerGaii: NS, key }]);
+  usesChanged(storage);
   await storage.pruneMemoryHistory(NS, key, 0);
+}
+
+/** How old the kept list of all uses may be when another process of the node changed one. */
+const KEPT_MS = 15_000;
+// process-local: the last read of every use on the node, per storage. A write here drops it at once; one in
+// another process shows after KEPT_MS, and only in how many teams use an app: a team's own list is read fresh.
+const kept = new WeakMap<Storage, { at: number; uses: Promise<ToolUse[]> }>();
+const usesChanged = (storage: Storage): void => { kept.delete(storage); };
+
+function allUses(storage: Storage): Promise<ToolUse[]> {
+  const live = kept.get(storage);
+  if (live && Date.now() - live.at < KEPT_MS) return live.uses;
+  const uses = readAllUses(storage);
+  kept.set(storage, { at: Date.now(), uses });
+  return uses;
+}
+
+/** Every use on the node. A read that failed is not kept: the next caller reads again. */
+async function readAllUses(storage: Storage): Promise<ToolUse[]> {
+  let read = false;
+  try {
+    const uses = await readUses(storage, PREFIX);
+    read = true;
+    return uses;
+  } finally { if (!read) usesChanged(storage); }
 }
 
 /**
  * Every app some team uses, by its owner and file name. A team that is archived counts no more, and an
  * app that is gone is left out. A unit is read only when it took an app into use for all its teams.
+ *
+ * `of` limits it to the apps a caller asks about, by their ids or as the apps these teams use: the teams
+ * and apps of the rest of the node are then not read. The answer for each app is the same either way.
  */
-export async function appUse(storage: Storage): Promise<Map<string, AppUse>> {
-  const uses = await readUses(storage, PREFIX);
+export async function appUse(storage: Storage, of?: { apps?: Iterable<string>; teams?: Iterable<string> }): Promise<Map<string, AppUse>> {
+  const all = await allUses(storage);
+  let uses = all;
+  if (of) {
+    const teams = new Set(of.teams ?? []);
+    const apps = new Set([...(of.apps ?? []), ...all.filter(u => teams.has(u.organism_id)).map(u => u.app_id)]);
+    uses = all.filter(u => apps.has(u.app_id));
+  }
   if (!uses.length) return new Map();
   const units = [...new Set(uses.filter(u => u.everyone).map(u => u.organism_id))];
   const partsOf = new Map(await Promise.all(units.map(async id => {
@@ -129,6 +169,7 @@ export async function renameInUses(storage: Storage, rename: (use: ToolUse) => T
     await updateRecord<ToolUse | null>(storage, NS, keyOf(u.organism_id, u.app_id), asUse, live => (live ? rename(live) : UNCHANGED), { tag: 'team-tool' });
     changed++;
   }
+  usesChanged(storage);
   return changed;
 }
 

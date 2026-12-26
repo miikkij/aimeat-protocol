@@ -15681,6 +15681,8 @@
   "notiftext.team_blocker_answered.body": "{unit}: {answer}",
   "notiftext.team_unit_decision.title": "A decision of {unit} waits for your answer: {title}",
   "notiftext.team_unit_decision.body": "Adopt it in {org}, or say why not.",
+  "notiftext.team_unit_decision_unnamed.title": "A decision of {unit} waits for your answer",
+  "notiftext.team_unit_decision_unnamed.body": "Adopt it in {org}, or say why not.",
   "notiftext.team_work_sent.title": "Work for the team {org}: {title}",
   "notiftext.team_work_sent.body": "From the team {from}. Take it, or return it with the reason.",
   "notiftext.team_work_taken.title": "{who} took your work: {title}",

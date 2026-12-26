@@ -16466,6 +16466,8 @@
   "notiftext.team_blocker_answered.body": "{unit}: {answer}",
   "notiftext.team_unit_decision.title": "Yksikön {unit} päätös odottaa vastaustasi: {title}",
   "notiftext.team_unit_decision.body": "Ota päätös käyttöön tiimissä {org} tai kerro, miksi ei.",
+  "notiftext.team_unit_decision_unnamed.title": "Yksikön {unit} päätös odottaa vastaustasi",
+  "notiftext.team_unit_decision_unnamed.body": "Ota päätös käyttöön tiimissä {org} tai kerro, miksi ei.",
   "notiftext.team_work_sent.title": "Työ tiimille {org}: {title}",
   "notiftext.team_work_sent.body": "Lähettäjä on tiimi {from}. Ota työ hoidettavaksi tai palauta se ja kerro syy.",
   "notiftext.team_work_taken.title": "{who} otti työsi hoidettavaksi: {title}",

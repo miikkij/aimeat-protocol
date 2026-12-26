@@ -10,9 +10,12 @@
  *   Used by whatever compares with the team's records or quotes them: the prompt for an AI without a
  *   connection (prompt.ts), the proposals (proposals.ts) and the message that starts the work
  *   (start-message.ts).
- * @structure TeamMatter · ReadMatter · isOpenMatter · latestRecords · withoutHeld · matterById ·
- *   identityOf · mayReadPlace · TeamMatters · teamMatters
+ * @structure TeamMatter · ReadMatter · isOpenMatter · sameAccount · latestRecords · withoutHeld · matterById ·
+ *   forAiOf · nameableTo · identityOf · mayReadPlace · TeamMatters · teamMatters
  * @version-history
+ *   v1.4.0 — 2026-12-26 — forAiOf and nameableTo: what the node itself may put into words that an AI of
+ *     this person reads. sameAccount: one account, however its name is written. A matter carries its record
+ *     (security review portion 80: F-d26ad3ff99, F-385172974b, C8).
  *   v1.3.0 — 2026-12-24 — matterById tells a withheld record from one that is not there; mayReadPlace.
  *   v1.2.0 — 2026-12-24 — isOpenMatter: a work on its way to another team is no open matter of its own.
  *   v1.1.0 — 2026-12-24 — A matter carries when it was first written (`created`).
@@ -20,22 +23,33 @@
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { localAccountOf } from '../../utils/gaii.js';
 import { canReadWorkspace } from '../access-guard.js';
 import type { CallerContext } from '../caller-context.js';
-import { memoryTarget } from '../classification/labels.js';
-import type { ContentReader } from '../classification/reader.js';
+import { labelById } from '../classification/defaults.js';
+import { effectiveLabels } from '../classification/effective.js';
+import { memoryTarget, targetId } from '../classification/labels.js';
+import { refusesExternalAi } from '../classification/levels.js';
+import { activePolicies, readerFor, type ContentReader } from '../classification/reader.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
 import { riskReaderOfContent } from '../content/risk-read.js';
 import { heldRecords } from '../content/risk-titles.js';
 import type { TeamRecord } from './record.js';
 
-/** `at`: the latest change. `created`: when the matter was first written, in any of its copies. */
-export interface TeamMatter { id: string; at: string; created: string; value: Record<string, unknown> }
+/**
+ * `at`: the latest change. `created`: when the matter was first written, in any of its copies. `rec`: the
+ * record it was read from, for a decision about who wrote it or who may read it; never put into an answer.
+ */
+export interface TeamMatter { id: string; at: string; created: string; value: Record<string, unknown>; rec?: MemoryRecord }
 /** A matter with the stored record it was read from. */
 export type ReadMatter = TeamMatter & { rec: MemoryRecord };
 
 /** Whether a matter is open in its own team: not done, and not on its way to another team (handovers.ts). */
 export const isOpenMatter = (v: Record<string, unknown>): boolean => (v.status ?? 'open') === 'open' && !v.to;
+
+/** Whether what somebody wrote as a person (`alice`, `Alice`, `alice@this-node`) names this account. */
+export const sameAccount = (written: unknown, account: string): boolean =>
+  typeof written === 'string' && written !== '' && (localAccountOf(written) ?? written).trim().toLowerCase() === account.toLowerCase();
 
 /** The newest value of each record under `prefix` (`.latest` over `.draft` over the bare key), newest first. */
 export function latestRecords(rows: MemoryRecord[], prefix: string): ReadMatter[] {
@@ -57,7 +71,37 @@ export function latestRecords(rows: MemoryRecord[], prefix: string): ReadMatter[
 /** The matters this reader gets the words of: one held from an AI for its content risk marks is left out. */
 export async function withoutHeld(deps: { storage: Storage; config: AimeatConfig }, reader: ContentReader, matters: ReadMatter[]): Promise<TeamMatter[]> {
   const held = await heldRecords(deps, riskReaderOfContent(reader), matters.map(m => m.rec));
-  return matters.filter(m => !held.has(m.rec)).map(({ id, at, created, value }) => ({ id, at, created, value }));
+  return matters.filter(m => !held.has(m.rec));
+}
+
+/**
+ * Which of these records' words the node may write into a text that this person gives to their own AI, or
+ * that an AI of theirs reads as the node's own words: not one held from them for its content risk marks,
+ * and not one whose label hides it from AI or refuses a model elsewhere. Asked for words that leave their
+ * record, where no later read decides any more. Which AI program may have the material is a separate rule,
+ * which a prompt says in words (ai-permission/in-short.ts). The caller has settled that the person reads them.
+ */
+export async function forAiOf(deps: { storage: Storage; config: AimeatConfig }, account: string, records: readonly MemoryRecord[]): Promise<ReadonlySet<MemoryRecord>> {
+  const ghii = `${account}@${deps.config.nodeId}`;
+  const held = await heldRecords(deps, { principal: ghii, ownerGhii: ghii, inPerson: false }, records);
+  const rest = records.filter(r => !held.has(r)).map(rec => ({ rec, target: memoryTarget(rec.ownerGaii, rec.key) }));
+  const hidden = new Set<MemoryRecord>();
+  for (const [scope, policy] of await activePolicies(deps, rest.map(r => r.target.scope))) {
+    const here = rest.filter(r => r.target.scope === scope);
+    const labels = await effectiveLabels(deps.storage, policy, here.map(r => r.target));
+    for (const { rec, target } of here) {
+      const label = labelById(policy, labels.get(targetId(target))?.label) ?? labelById(policy, policy.defaultLabel);
+      if (label?.aiVisibility === 'hidden' || refusesExternalAi(label)) hidden.add(rec);
+    }
+  }
+  return new Set(rest.map(r => r.rec).filter(r => !hidden.has(r)));
+}
+
+/** The records a notice to this person may name: the ones they may read, and an AI of theirs too, because it reads their notices. */
+export async function nameableTo(deps: { storage: Storage; config: AimeatConfig }, account: string, records: readonly MemoryRecord[]): Promise<MemoryRecord[]> {
+  const shown = await readerFor(deps, { sub: account, owner: account, roles: ['owner'] }).show(records, r => memoryTarget(r.ownerGaii, r.key));
+  const free = await forAiOf(deps, account, shown);
+  return shown.filter(r => free.has(r));
 }
 
 /**

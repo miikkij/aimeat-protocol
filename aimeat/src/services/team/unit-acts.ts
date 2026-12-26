@@ -16,6 +16,8 @@
  *   here: a unit never writes into a team, nor a team into its unit.
  * @structure takeBlocker · markForTeams · answerDecision
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The team record names the lead's answer to a decision, and the notice of a marked
+ *     decision names it only to a lead who may read it (security review portion 80, F-a1e852846d, F-aa49aad884).
  *   v1.0.1 — 2026-12-24 — A record withheld from the caller is refused, never taken for one that is not there.
  *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-tieto-kulkee-projektista-tiimiin-ja-yksikk-n).
@@ -31,15 +33,18 @@ import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
+import { nameableTo } from './matters-read.js';
 import { ProposalRefusal } from './proposals.js';
 import { teamDisplayName, updateTeamRecord, type TeamRecord } from './record.js';
 import { activeLink, leadsOf, requireLead, teamUnitPath } from './unit-links.js';
-import { answerRecordId, decisionAnswer, readMatter, readMatters, takenRecordId } from './unit-view.js';
+import { answerRecordId, answerWords, decisionAnswer, readMatter, readMatters, takenRecordId } from './unit-view.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
 /** Decisions marked for the teams at once. Past this nobody goes through them. */
 export const MAX_FOR_TEAMS = 50;
+/** Answers a team record names: several changes of mind for every decision that can wait at once. */
+const MAX_UNIT_ANSWERS = 200;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const oneLine = (v: unknown, max: number) => str(v).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -139,13 +144,16 @@ export async function markForTeams(deps: Deps, caller: CallerContext, unitId: st
     if (!link) continue;
     teams++;
     if (!added) continue;
-    const title = str(decision!.value.title) || str(decision!.value.decision);
     for (const to of leadsOf(link.teamOrg, config)) {
       if (to === caller.ownerGhii) continue;
+      // The title only to a lead who may read the decision, as their team's page shows it (unit-view.ts).
+      const named = decision!.rec && (await nameableTo(deps, localAccountOf(to) ?? to, [decision!.rec])).length > 0;
+      const title = named ? str(decision!.value.title) || str(decision!.value.decision) : '';
+      const key = title ? 'team_unit_decision' : 'team_unit_decision_unnamed';
       await notify(storage, to, {
         type: 'team_unit_decision', link: teamUnitPath(part.organism_id), existingAccountOnly: true,
-        title: `A decision for your team: ${title}`, body: 'Adopt it in your team, or say why not.',
-        i18n: { key: 'team_unit_decision', vars: { title }, orgVars: { org: part.organism_id, unit: unitId } },
+        title: title ? `A decision for your team: ${title}` : 'A decision for your team waits for your answer', body: 'Adopt it in your team, or say why not.',
+        i18n: { key, vars: title ? { title } : {}, orgVars: { org: part.organism_id, unit: unitId } },
       });
     }
   }
@@ -171,7 +179,7 @@ export async function answerDecision(deps: Deps, caller: CallerContext, orgId: s
   const title = str(source.value.title) || str(source.value.decision);
   const state = input.adopt ? 'adopted' as const : 'not_adopted' as const;
   const own = await readMatters(deps, reader, orgId, team, 'decisions');
-  const answered = decisionAnswer(own, unitId, id);
+  const answered = decisionAnswer(own, unitId, id, link.teamOrg, link.team);
   const base = answerRecordId(unitId, id, input.adopt);
   const earlier = await readMatter(deps, reader, orgId, team, 'decisions', base);
   if (earlier.stored && !earlier.shown) throw unreadable('The team has answered this one already');
@@ -181,9 +189,15 @@ export async function answerDecision(deps: Deps, caller: CallerContext, orgId: s
   const now = new Date().toISOString();
   const from = { organism_id: unitId, team: teamDisplayName(link.unit, team.language, link.unitOrg.name), decision_id: id };
   await keepLabel(deps, { orgId: unitId, ws: link.unit.workspaces.decisions, ns: 'shared.decisions', id }, { orgId, ws: team.workspaces.decisions, ns: 'shared.decisions', id: record });
-  await write(deps, caller, orgId, team.workspaces.decisions, { space: 'decision', id: record, value: input.adopt
+  const value: Record<string, unknown> = input.adopt
     ? { id: record, title, decision: str(source.value.decision) || title, ...(str(source.value.why) ? { why: str(source.value.why) } : {}), date: now.slice(0, 10), from, by: caller.owner, shared_by: caller.owner, shared_at: now }
-    : { id: record, title: `${NOT_ADOPTED[team.language]}: ${title}`, decision: `${NOT_ADOPTED[team.language]}: ${title}`, why: reason, date: now.slice(0, 10), from, by: caller.owner, status: 'not_adopted' } }, 'team.unit-decision');
+    : { id: record, title: `${NOT_ADOPTED[team.language]}: ${title}`, decision: `${NOT_ADOPTED[team.language]}: ${title}`, why: reason, date: now.slice(0, 10), from, by: caller.owner, status: 'not_adopted' };
+  await write(deps, caller, orgId, team.workspaces.decisions, { space: 'decision', id: record, value }, 'team.unit-decision');
+  // The team record says which record is the answer, so it stands when this lead no longer leads the team.
+  // When it could not be written, the record's own writer says it as long as they do.
+  await updateTeamRecord(storage, deps.config, orgId, t => {
+    t.unitAnswers = [...(t.unitAnswers ?? []).filter(a => a.record !== record), { record, words: answerWords(value) }].slice(-MAX_UNIT_ANSWERS);
+  });
   emitChange('organisms');
   return { team: name, title, state, record };
 }

@@ -16466,6 +16466,8 @@
   "notiftext.team_blocker_answered.body": "{unit}: {answer}",
   "notiftext.team_unit_decision.title": "Una decisión de {unit} espera tu respuesta: {title}",
   "notiftext.team_unit_decision.body": "Adóptala en {org} o explica por qué no.",
+  "notiftext.team_unit_decision_unnamed.title": "Una decisión de {unit} espera tu respuesta",
+  "notiftext.team_unit_decision_unnamed.body": "Adóptala en {org} o explica por qué no.",
   "notiftext.team_work_sent.title": "Trabajo para el equipo {org}: {title}",
   "notiftext.team_work_sent.body": "Del equipo {from}. Ocúpate de él o devuélvelo con el motivo.",
   "notiftext.team_work_taken.title": "{who} se ocupa de tu trabajo: {title}",

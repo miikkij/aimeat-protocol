@@ -10,6 +10,9 @@
  *   that answers "not for you". A later change of who opens the app hides it from those it leaves out.
  * @structure TeamTool · TeamToolsView · readTeamTools · toolsInShort · useTool · stopTool · useForEveryone · teamToolsPath
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A list reads only the apps it names and those of the teams around; the maker hears of
+ *     one account's teams at most five times a day for one app; a lead ends what a lead took into use for all
+ *     the unit's teams (security review portion 80, F-4b7fb6cd4d, F-e837e62fd0, F-6f71fe59aa).
  *   v1.1.0 — 2026-12-25 — The candidates take a search and a length, and the answer says when there are more:
  *     an AI got up to 200 of them in one answer, and an app past the 200 newest was never offered.
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
@@ -17,6 +20,7 @@
 import type { AppSummaryRecord, Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { AimeatConfig } from '../../config.js';
+import { accountLimiter } from '../account/limits.js';
 import type { CallerContext } from '../caller-context.js';
 import { appFromAddress, appSummaries, opensFor } from '../app/open-to.js';
 import { appAccessOf } from '../app/access.js';
@@ -102,11 +106,13 @@ async function listTools(deps: Deps, caller: CallerContext, orgId: string): Prom
   const youLead = isOrganismOwner(organism, caller.owner);
   const locale = (await storage.getGHIIByOwner(caller.owner))?.locale ?? null;
   const link = team.partOf ? await activeLink(storage, orgId, team.partOf.organism_id) : null;
-  const [own, unitUses, all] = await Promise.all([
+  const active = (t: TeamRecord) => (t.parts ?? []).filter(p => p.state === 'active').map(p => p.organism_id);
+  const around = new Set([...active(team), ...(link ? [link.unitOrg.id, ...active(link.unit)] : [])]);
+  const [own, unitUses] = await Promise.all([
     usesOfTeam(storage, orgId),
     link ? usesOfTeam(storage, link.unitOrg.id).then(rows => rows.filter(r => r.everyone)) : Promise.resolve<ToolUse[]>([]),
-    appUse(storage),
   ]);
+  const all = await appUse(storage, { apps: [...own, ...unitUses].map(u => u.app_id), teams: around });
   const byId = new Map([...all.values()].map(u => [u.app.appId, u]));
   const ids = [...new Set([...own, ...unitUses].map(u => u.app_id))].filter(id => byId.has(id));
   const summaries = await appSummaries(storage, ids.map(id => byId.get(id)!.app));
@@ -118,8 +124,6 @@ async function listTools(deps: Deps, caller: CallerContext, orgId: string): Prom
     if (!app) continue;
     if (await opensFor(storage, config, caller, app)) open.push({ row, app }); else closed++;
   }
-  const active = (t: TeamRecord) => (t.parts ?? []).filter(p => p.state === 'active').map(p => p.organism_id);
-  const around = new Set([...active(team), ...(link ? [link.unitOrg.id, ...active(link.unit)] : [])]);
   const urls = await resolveAppUrls(config, storage, open.map(o => ({ owner: o.app.ownerName, filename: o.app.filename })));
   const unitName = link ? teamDisplayName(link.unit, locale, link.unitOrg.name) : null;
   const tools = open.map(({ row, app }): TeamTool => {
@@ -131,7 +135,7 @@ async function listTools(deps: Deps, caller: CallerContext, orgId: string): Prom
       used: mine ? { by: mine.by, at: mine.at, note: mine.note ?? '' } : null,
       for_our_teams: !!mine?.everyone,
       from_unit: unitUses.some(u => u.app_id === row.appId) ? unitName : null,
-      can_remove: !!mine && (youLead || mine.by === caller.owner),
+      can_remove: !!mine && mayStop(mine, caller.owner, youLead),
     };
   });
   return {
@@ -197,10 +201,21 @@ async function put(deps: Deps, caller: CallerContext, orgId: string, row: AppIde
   return first;
 }
 
+/** How many teams use one app. */
+const teamsUsing = async (deps: Deps, row: AppIdentityRow): Promise<number> =>
+  (await appUse(deps.storage, { apps: [row.appId] })).get(useKey(row.ownerGhii, row.filename))?.teams.length ?? 1;
+
+/**
+ * How often one account's teams are news to the maker of one app: taking it into use and out again can go
+ * round and round, and the notice names no team, so the maker cannot see who does it.
+ */
+const makerNoticeTurn = accountLimiter('limit:team-tool-notice', { windowMs: 86_400_000, max: 5 },
+  max => `This account has caused ${max} notices about this app in a day.`, key => key);
+
 /** Tell the app's owner that a team took it into use. The team is not named: they may not be in it. */
 async function tellMaker(deps: Deps, caller: CallerContext, row: AppIdentityRow, app: AppSummaryRecord): Promise<number> {
-  const teams = (await appUse(deps.storage)).get(useKey(row.ownerGhii, row.filename))?.teams.length ?? 1;
-  if (row.ownerGhii !== caller.ownerGhii) {
+  const teams = await teamsUsing(deps, row);
+  if (row.ownerGhii !== caller.ownerGhii && (await makerNoticeTurn(`${row.appId} ${caller.owner}`)).ok) {
     await notify(deps.storage, row.ownerGhii, {
       type: 'team_tool_used', link: `/v1/appcat?app=${encodeURIComponent(refOf(app))}`, existingAccountOnly: true,
       title: `A team took your app into use: ${nameOf(app)}`, body: `Teams that use it now: ${teams}.`,
@@ -222,9 +237,12 @@ export async function useTool(deps: Deps, caller: CallerContext, orgId: string, 
     if (note) next.note = note; else if (note === '') delete next.note;
     return next;
   });
-  const teams = first ? await tellMaker(deps, caller, row, app) : (await appUse(deps.storage)).get(useKey(row.ownerGhii, row.filename))?.teams.length ?? 1;
+  const teams = first ? await tellMaker(deps, caller, row, app) : await teamsUsing(deps, row);
   return { team: name, app: refOf(app), name: nameOf(app), teams };
 }
+
+/** Who takes a use out: whoever made it, or a lead. One that a lead made everybody's in the unit's teams only a lead ends, as useForEveryone does. */
+const mayStop = (use: ToolUse, owner: string, leads: boolean): boolean => leads || (use.by === owner && !use.everyone);
 
 /** Whoever took the app into use, or a lead, takes it out of the team's list. The app itself stays. */
 export async function stopTool(deps: Deps, caller: CallerContext, orgId: string, input: { app: unknown }): Promise<{ team: string; app: string; removed: boolean }> {
@@ -234,7 +252,11 @@ export async function stopTool(deps: Deps, caller: CallerContext, orgId: string,
   const row = named ? await storage.getAppIdentityByName(named.ownerName, named.filename) : null;
   const live = row ? (await usesOfTeam(storage, orgId)).find(u => u.app_id === row.appId) : undefined;
   if (!row || !live) throw new ProposalRefusal(404, 'NOT_FOUND', 'The team does not use an app with that name.');
-  if (live.by !== caller.owner && !isOrganismOwner(organism, caller.owner)) throw new ProposalRefusal(403, 'LEADS_ONLY', 'The one who took it into use, or a lead of the team, takes it out.');
+  if (!mayStop(live, caller.owner, isOrganismOwner(organism, caller.owner))) {
+    throw new ProposalRefusal(403, 'LEADS_ONLY', live.everyone
+      ? 'A lead took this app into use for all the unit\'s teams, so a lead of the team ends it.'
+      : 'The one who took it into use, or a lead of the team, takes it out.');
+  }
   await dropUse(storage, orgId, row.appId);
   emitChange('organisms');
   return { team: name, app: refOf(row), removed: true };

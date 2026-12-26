@@ -79663,7 +79663,8 @@ paths:
       summary: Take an app into the team's use, or take it out
       description: >-
         `add`: any member; the whole team must be able to open the app, otherwise NOT_OPEN_TO_TEAM. The app's owner is
-        told that a team took it into use, without the team's name. `remove`: whoever added it, or a lead; the app
+        told that a team took it into use, without the team's name, at most five times a day for one app and one
+        account. `remove`: whoever added it, or a lead; only a lead while it is in use for all the unit's teams. The app
         itself stays. `everyone`: the lead of a unit takes the app into use for all the unit's teams, whose leads are
         told; `on: false` ends that. NO_TEAMS when no team belongs to the unit, TOO_MANY_TOOLS past 100 apps.
       tags: [Organisms]
@@ -79780,7 +79781,8 @@ paths:
       description: >-
         The team's lead asks; the unit's lead accepts or refuses. When the caller leads both, the link holds at once.
         DECLINED when the unit said no less than seven days ago, CIRCLE when the unit belongs to this team,
-        ALREADY_IN_UNIT when the team belongs to another unit.
+        ALREADY_IN_UNIT when the team belongs to another unit, TOO_MANY_REQUESTS when 20 teams that the caller asked
+        for, or 60 in all, wait for the unit's answer, UNIT_FULL when 60 teams belong to the unit.
       tags: [Organisms]
       security:
         - BearerAuth: []
