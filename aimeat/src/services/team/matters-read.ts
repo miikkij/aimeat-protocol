@@ -11,8 +11,10 @@
  *   connection (prompt.ts), the proposals (proposals.ts) and the message that starts the work
  *   (start-message.ts).
  * @structure TeamMatter · ReadMatter · isOpenMatter · sameAccount · latestRecords · withoutHeld · matterById ·
- *   forAiOf · nameableTo · identityOf · mayReadPlace · TeamMatters · teamMatters
+ *   forAiOf · labelledForAi · nameableTo · identityOf · mayReadPlace · TeamMatters · teamMatters
  * @version-history
+ *   v1.4.1 — 2026-12-26 — labelledForAi: the label's part of forAiOf, for the copied prompt; teamMatters says
+ *     how many matters were held from its reader.
  *   v1.4.0 — 2026-12-26 — forAiOf and nameableTo: what the node itself may put into words that an AI of
  *     this person reads. sameAccount: one account, however its name is written. A matter carries its record
  *     (security review portion 80: F-d26ad3ff99, F-385172974b, C8).
@@ -84,7 +86,16 @@ export async function withoutHeld(deps: { storage: Storage; config: AimeatConfig
 export async function forAiOf(deps: { storage: Storage; config: AimeatConfig }, account: string, records: readonly MemoryRecord[]): Promise<ReadonlySet<MemoryRecord>> {
   const ghii = `${account}@${deps.config.nodeId}`;
   const held = await heldRecords(deps, { principal: ghii, ownerGhii: ghii, inPerson: false }, records);
-  const rest = records.filter(r => !held.has(r)).map(rec => ({ rec, target: memoryTarget(rec.ownerGaii, rec.key) }));
+  return labelledForAi(deps, records.filter(r => !held.has(r)));
+}
+
+/**
+ * The part of forAiOf that a label decides: the records whose label neither hides them from AI nor refuses
+ * a model elsewhere. Asked alone by the prompt a person copies: the hold for risk marks was asked of its
+ * reader already (withoutHeld), and a person who may read a marked matter may bring it to their AI.
+ */
+export async function labelledForAi(deps: { storage: Storage; config: AimeatConfig }, records: readonly MemoryRecord[]): Promise<ReadonlySet<MemoryRecord>> {
+  const rest = records.map(rec => ({ rec, target: memoryTarget(rec.ownerGaii, rec.key) }));
   const hidden = new Set<MemoryRecord>();
   for (const [scope, policy] of await activePolicies(deps, rest.map(r => r.target.scope))) {
     const here = rest.filter(r => r.target.scope === scope);
@@ -127,7 +138,8 @@ export async function mayReadPlace(deps: { storage: Storage; config: AimeatConfi
   return !!organism && canReadWorkspace(deps.storage, deps.config, organism, who.sub, who.ownerName, who.accessorGaii, ws);
 }
 
-export interface TeamMatters { decisions: TeamMatter[]; items: TeamMatter[]; waiting: TeamMatter[] }
+/** `held`: how many decisions and open matters were kept back from an AI reader for their risk marks. */
+export interface TeamMatters { decisions: TeamMatter[]; items: TeamMatter[]; waiting: TeamMatter[]; held?: number }
 
 export async function teamMatters(
   deps: { storage: Storage; config: AimeatConfig }, reader: ContentReader, who: TeamReaderIdentity,
@@ -141,5 +153,6 @@ export async function teamMatters(
     read(workspaces.decisions, 'shared.decisions'), read(workspaces.shared, 'shared.items'), read(workspaces.waiting, 'shared.waiting'),
   ]);
   const [d, i, w] = await Promise.all([decisions, items, waiting].map(list => withoutHeld(deps, reader, list)));
-  return { decisions: d, items: i, waiting: w };
+  const openIn = (list: TeamMatter[]) => list.filter(m => isOpenMatter(m.value)).length;
+  return { decisions: d, items: i, waiting: w, held: decisions.length - d.length + openIn(items) - openIn(i) };
 }

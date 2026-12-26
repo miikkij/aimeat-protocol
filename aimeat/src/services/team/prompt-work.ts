@@ -15,6 +15,8 @@
  * @structure workLinesFor
  * @usage const lines = await workLinesFor(deps, caller, orgId, { lang, programs: rule.programs });
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A work whose label hides it from AI is said to wait, without its words
+ *     (security review portion 80, F-1f3b1d6eb0).
  *   v1.0.0 — 2026-12-26 — Initial (wish-toiselta-tiimilt-tullut-ty-n-kyy-kopioitavassa-tiimikehottee).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -26,8 +28,8 @@ import { namesProgram } from '../ai-permission/record.js';
 import { readerFor } from '../classification/reader.js';
 import { missingIn, waitingWork } from './handover-view.js';
 import { sentItem, teamHandoverPath, workOf } from './handovers.js';
-import { identityOf, mayReadPlace } from './matters-read.js';
-import { teamDisplayName } from './record.js';
+import { identityOf, labelledForAi, mayReadPlace, type TeamMatter } from './matters-read.js';
+import { oneLine, teamDisplayName } from './record.js';
 
 const WORDS: Record<TeamLang, { sent: (team: string) => string; returned: (team: string) => string; missing: string; reason: string; onPage: string; untitled: string; page: (url: string) => string }> = {
   fi: {
@@ -51,7 +53,7 @@ const WORDS: Record<TeamLang, { sent: (team: string) => string; returned: (team:
 };
 
 /** Another team wrote these words: on one line they cannot start a heading or a line of their own. */
-const line = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+const line = (v: unknown) => oneLine(v, Infinity);
 
 /** Whether every program this prompt may be pasted into may have the other team's material as well. */
 const allows = (theirs: ChatRule, programs: readonly string[] | null) =>
@@ -80,9 +82,11 @@ export async function workLinesFor(
       const name = line(teamDisplayName(otherTeam, locale, other.name));
       const head = needs === 'take' ? w.sent(name) : w.returned(name);
       const quote = await mayQuote(other.id, otherTeam.workspaces.shared);
-      let value: Record<string, unknown> | undefined;
-      if (may && needs === 'fix') value = (await sentItem(deps, reader, organism.id, team, entry))?.value;
-      if (may && needs === 'take' && quote) value = (await workOf(deps, reader, organism.id, entry))?.item.value;
+      let work: TeamMatter | null | undefined;
+      if (may && needs === 'fix') work = await sentItem(deps, reader, organism.id, team, entry);
+      if (may && needs === 'take' && quote) work = (await workOf(deps, reader, organism.id, entry))?.item;
+      // The person reads the work on the page; its words go to an AI only when the record itself may.
+      const value = work?.rec && (await labelledForAi(deps, [work.rec])).has(work.rec) ? work.value : undefined;
       const title = line(value?.title);
       if (!title) return `${head}: ${w.untitled}`;
       const missing = missingIn(value).map(line);

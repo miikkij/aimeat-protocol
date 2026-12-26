@@ -79390,6 +79390,8 @@ paths:
         returns or corrects it. The text of the work is not in the prompt. The title and the terms are
         left out when the caller may not read the work, or when the sending team's permission to use AI
         does not allow this prompt. 409 AI_NOT_ALLOWED when this team's own permission allows no prompt.
+        A matter, a work or the context whose classification hides it from AI is left out, also when a
+        person asks, and one line says how many matters and contexts are left out.
       tags: [Organisms]
       security:
         - BearerAuth: []

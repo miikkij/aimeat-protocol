@@ -13,9 +13,10 @@
  *
  *   A member sees the roster of a team they are in, as the organism members route shows it to an
  *   active member. Nobody outside the team gets anything: a team the caller is not in is NOT_FOUND.
- * @structure TeamStatus · teamStatusFor · listTeamsOf
+ * @structure TeamStatus · listTeamsOf · teamContextRecord · teamStatusFor
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   2026-12-26 — teamContextRecord: the prompt asks of the same record whether AI may have it (prompt.ts).
  *   v1.12.2 — 2026-12-25 — An AI's last_seen is null when its owner hides their presence from the reader.
  *   v1.12.1 — 2026-12-24 — An agent the organism does not admit gets no team of it, as in the organism list.
  *   v1.12.0 — 2026-12-24 — `ai_permission` on the read of one team: what is written down about using AI on its material.
@@ -159,8 +160,8 @@ async function withoutHeldContexts(storage: Storage, config: AimeatConfig, reade
     return teams.map(t => (t.context && held.has(records.get(t)!) ? { ...t, context: { ...t.context, summary: '', core: '', held: true as const } } : t));
 }
 
-/** The team context the reader may see: it passes the caller's classification reader, as any content does. */
-async function contextOf(storage: Storage, reader: ContentReader, orgId: string, team: TeamRecord): Promise<{ context: NonNullable<TeamStatus['context']>; rec: MemoryRecord } | null> {
+/** The record of the team context this reader sees: it passes their classification reader, as any content does. */
+export async function teamContextRecord(storage: Storage, reader: ContentReader, orgId: string, team: Pick<TeamRecord, 'workspaces'>): Promise<MemoryRecord | null> {
     const key = teamContextKey(orgId, team.workspaces.shared);
     const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
     // The context is a document of the shared workspace, and a workspace read shows the freshest copy
@@ -168,9 +169,14 @@ async function contextOf(storage: Storage, reader: ContentReader, orgId: string,
     // not the first copy the store returned.
     const shown = await reader.show(items.filter(r => r.key === key), r => memoryTarget(r.ownerGaii, r.key));
     const rec = shown.reduce<(typeof shown)[number] | undefined>((best, r) => (!best || String(r.updatedAt) > String(best.updatedAt) ? r : best), undefined);
-    if (!rec || !rec.value || typeof rec.value !== 'object') return null;
+    return rec?.value && typeof rec.value === 'object' ? rec : null;
+}
+
+async function contextOf(storage: Storage, reader: ContentReader, orgId: string, team: TeamRecord): Promise<{ context: NonNullable<TeamStatus['context']>; rec: MemoryRecord } | null> {
+    const rec = await teamContextRecord(storage, reader, orgId, team);
+    if (!rec) return null;
     const v = rec.value as { summary?: unknown; core?: unknown };
-    return { rec, context: { key, summary: typeof v.summary === 'string' ? v.summary : '', core: typeof v.core === 'string' ? v.core : '', updated_at: rec.updatedAt ?? null } };
+    return { rec, context: { key: rec.key, summary: typeof v.summary === 'string' ? v.summary : '', core: typeof v.core === 'string' ? v.core : '', updated_at: rec.updatedAt ?? null } };
 }
 
 async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentReader, organism: OrganismRecord, team: TeamRecord, caller: string, locale: string | null, records: ContextRecords): Promise<TeamStatus> {
