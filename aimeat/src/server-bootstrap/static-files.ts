@@ -11,6 +11,9 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   v1.23.3 -- 2026-12-26 -- A file asked for with an address that is no URL, or with empty path
+ *     segments, is served with no-cache: the cache header's callback no longer throws on it, and only
+ *     addresses the shell writes reach the content tag cache.
  *   v1.23.2 -- 2026-12-23 -- The Spanish privacy and terms templates answer 301 to /v1/privacy/es and
  *     /v1/terms/es like their siblings.
  *   v1.23.1 -- 2026-12-23 -- /connect.es.html, the Spanish connect page's template, answers 301 to
@@ -148,10 +151,12 @@ const KEPT_ASSET = 'public, max-age=31536000, immutable';
 /** The request asked for a .js, .mjs or .css file under the content tag it has now (`?v=<tag>`). */
 function isKeptAsset(res: { req?: { url?: string } }): boolean {
   const url = res.req?.url;
-  if (!url) return false;
+  // This runs in send's file callback, outside Express's error handling: an exception here would end the process.
+  if (!url || !URL.canParse(url, 'http://local')) return false;
   const u = new URL(url, 'http://local');
-  // The shell tags plain paths only, so an escaped one is never an address it handed out.
-  if (!/\.(m?js|css)$/.test(u.pathname) || u.pathname.includes('%')) return false;
+  // The shell tags plain paths only, so an escaped one, or one with an empty segment, is never an
+  // address it handed out. The tag cache keeps an entry for each path it is asked about.
+  if (!/\.(m?js|css)$/.test(u.pathname) || u.pathname.includes('%') || u.pathname.includes('//')) return false;
   return isCurrentAssetTag(u.pathname, u.searchParams.get('v') ?? '');
 }
 
