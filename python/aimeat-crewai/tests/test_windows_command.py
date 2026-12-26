@@ -57,12 +57,16 @@ def test_an_installed_exe_runs_and_not_the_shim_in_the_current_folder(folders: t
     assert (command.lower(), prefix) == (real.lower(), [])
 
 
-def test_the_folder_the_daemon_is_started_in_counts_too(folders: tuple[Path, Path], tmp_path: Path) -> None:
+def test_the_folder_the_daemon_is_started_in_counts_too(
+    folders: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _here, installed = folders
     start = tmp_path / "start"
     start.mkdir()
     _stub(start / "aimeat.cmd")
     real = _stub(installed / "aimeat.cmd")
+    # On another system the lookup of the running Python asks a Windows function it does not have.
+    monkeypatch.setattr(mcp_client.shutil, "which", lambda name: real if name == "aimeat.cmd" else None)
     assert _resolve_windows_command("aimeat")[1] == ["/c", "aimeat"]
     assert _resolve_windows_command("aimeat", str(start))[1][-1].lower() == real.lower()
 
