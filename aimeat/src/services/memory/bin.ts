@@ -21,6 +21,8 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-27 — An agent without memory:write-reserved puts no package's record list back, and the answer
+ *     to its delete names the removal of the package (security review portion 73).
  *   2026-12-26 — A restore of a team's record that turns its approval gate off, by anything but a person in
  *     person, waits for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
  *   2026-12-26 — A company's public facts are removed and put back with company:write (F-625e24d7b2).
@@ -137,7 +139,7 @@ import { emitResourceListChanged } from '../resource-events.js';
 import { logger } from '../../utils/logger.js';
 import { checkDeleteGuard, getNamespacePolicy, parseWorkspaceRecordKey } from '../write-guards.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
-import { isMarketKey, isServiceOwnedKey, isOwnerRemovableServiceKey, isReservedServerKey, serverWrittenKeyRefusal, appMayWriteKey } from '../../utils/reserved-keys.js';
+import { isMarketKey, isServiceOwnedKey, isOwnerRemovableServiceKey, isReservedServerKey, serverWrittenKeyRefusal, appMayWriteKey, isPackageListKey, reservedKeyRefusalText, PACKAGE_LIST_REMOVAL } from '../../utils/reserved-keys.js';
 import { isGEAI, isOwnerInPerson, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { settleRequestsForBinnedRecord } from '../publish-requests/store.js';
 import { scopeIsCovered, WRITE_AS_OWNER_SCOPE, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
@@ -404,6 +406,11 @@ async function binRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, act: 'dele
   // owner's secret host setting (secaudit2026oct26, memory-bin:app-grant-delete-restore-skips-reserved-owner-keys).
   const appRefusal = appReservedKeyRefusal(req.roles ?? [], req.key, act);
   if (appRefusal) return { ok: false, code: 'RESERVED_KEY', message: appRefusal, status: 403 };
+  // A restore is a write, so an agent puts no package's record list back where it may not write one.
+  if (act === 'restore' && isPackageListKey(req.key) && !req.ownerOverride
+    && !appMayWriteKey([...(req.roles ?? [])], req.key, true, (req.scopes ?? []).includes(WRITE_RESERVED_SCOPE))) {
+    return { ok: false, code: 'RESERVED_KEY', message: reservedKeyRefusalText(req.key), status: 403 };
+  }
   const operatorOverride = !!req.ownerOverride && (req.roles ?? []).includes('operator');
   if (!operatorOverride) {
     // The session's scopes ride along for the fenced-space rule (services/fenced-space.ts): a session
@@ -470,7 +477,7 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
       ok: false, code: 'NOT_FOUND',
       message: `Memory key not found: ${req.key}` + (needsGrant
         ? `. With owner_scope you reach your own records and the other agents' of your owner. A record stored under your owner's own identity also needs the ${WRITE_AS_OWNER_SCOPE} permission, which the owner grants per agent in Settings & Controls > Agents.`
-        : ''),
+        : isPackageListKey(req.key) ? `. A package's record list is not deleted alone. ${PACKAGE_LIST_REMOVAL}` : ''),
     };
   }
   // Under another of the person's principals: an operator service's agent removes only under its

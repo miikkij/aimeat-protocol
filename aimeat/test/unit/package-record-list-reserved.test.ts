@@ -9,6 +9,8 @@
  *   Real storage (SQLite), the real memory routes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-record-list-reserved.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — An agent writes no such list in its own space either, on any memory path, and
+ *     the refusal names the package tools (security review portion 73).
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -27,9 +29,12 @@ import { recordStays, movedRecordRefusal } from '../../src/services/identity/int
 import { restoreBackup } from '../../src/services/node-admin/restore.js';
 import { appMayWriteKey, isReservedServerKey, reservedKeyRefusalText } from '../../src/utils/reserved-keys.js';
 import { memoryRouter } from '../../src/routes/memory.js';
+import { resolveMcpWriteTarget } from '../../src/services/write-target.js';
+import { writeMemoryRecord } from '../../src/services/memory/write.js';
 
 const NODE = 'aimeat-record-list-001';
 const ALICE = `alice@${NODE}`;
+const BOB = `bob@${NODE}`;
 const HELPER = `helper#${ALICE}`;
 const LIST = '_pkg:notes-1';
 type Auth = { sub: string; owner: string; roles: string[]; scopes: string[] };
@@ -108,6 +113,66 @@ describe('who writes the list of the records a package brought', () => {
     for (const key of ['_pkg', '_pkgs.mine', 'my._pkg:x']) {
       expect((await call(AS.app, 'POST', '/v1/memory', { key, value: 1 })).status, key).toBeLessThan(300);
     }
+  });
+});
+
+describe('an agent without memory:write-reserved writes no such list on any memory path, and reads what does (portion 73)', () => {
+  const OWN = '_pkg:direct';
+  const own = async (): Promise<unknown> => (await storage.getMemory(HELPER, OWN))?.value;
+  const WAY = 'aimeat_package_install';
+
+  it('the single write, the PUT, the patch, the copy, the bulk write and the import refuse it in its own space too', async () => {
+    const at = new Date().toISOString();
+    const write = await call(AS.agent, 'POST', '/v1/memory', { key: OWN, value: ['notes.a'] });
+    expect([write.status, write.code]).toEqual([403, 'RESERVED_KEY']);
+    expect(write.message).toContain(WAY);
+    const bulk = await call(AS.agent, 'POST', '/v1/memory/bulk', { entries: [{ key: OWN, value: ['notes.a'] }, { key: 'beside.bulk', value: 1 }] });
+    expect(JSON.stringify(bulk.data)).toContain(WAY);
+    const imported = await call(AS.agent, 'POST', '/v1/memory/import', { entries: [{ key: OWN, value: ['notes.a'] }, { key: 'beside.import', value: 1 }] });
+    expect(JSON.stringify(imported.data)).toContain(WAY);
+    await storage.setMemory({ key: OWN, ownerGaii: BOB, value: ['notes.bob'], visibility: 'public', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at });
+    const copied = await call(AS.agent, 'POST', '/v1/memory/copy', { source_gaii: BOB, key: OWN });
+    expect([copied.status, copied.code]).toEqual([403, 'RESERVED_KEY']);
+    expect(copied.message).toContain(WAY);
+    expect(await own()).toBeUndefined();
+    // The entries beside it landed: one refused entry stops nothing else.
+    for (const key of ['beside.bulk', 'beside.import']) expect((await storage.getMemory(HELPER, key))?.value, key).toBe(1);
+
+    await storage.setMemory({ key: OWN, ownerGaii: HELPER, value: ['old.a'], visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at });
+    const put = await call(AS.agent, 'PUT', `/v1/memory/${encodeURIComponent(OWN)}`, { value: ['notes.b'], version: 1 });
+    expect([put.status, put.code]).toEqual([403, 'RESERVED_KEY']);
+    const patched = await call(AS.agent, 'PATCH', `/v1/memory/${encodeURIComponent(OWN)}`, { patch: { 0: 'notes.b' } });
+    expect([patched.status, patched.code]).toEqual([403, 'RESERVED_KEY']);
+    expect(await own()).toEqual(['old.a']);
+  });
+
+  it('the MCP write names the package tools, for the owner\'s space and its own', async () => {
+    const target = resolveMcpWriteTarget({ agentGaii: HELPER, ownerName: 'alice', nodeId: NODE, baseUrl: config.baseUrl, scopes: AS.agent.scopes, key: LIST, ownerScope: true });
+    expect('deny' in target && [target.deny.error, target.deny.message.includes(WAY)]).toEqual(['RESERVED_KEY', true]);
+    const caller = { principal: HELPER, owner: 'alice', roles: ['agent'], scopes: AS.agent.scopes, targetGaii: HELPER };
+    const out = await writeMemoryRecord({ storage, config }, caller as never, { key: '_pkg:mcp', value: ['notes.a'], pipeline: 'mcp.memory_write' } as never);
+    expect(out.ok ? 'written' : out.code).toBe('RESERVED_KEY');
+    expect(await storage.getMemory(HELPER, '_pkg:mcp')).toBeNull();
+  });
+
+  it('it does not delete or put back the owner\'s list, and the answer names the removal of the package', async () => {
+    await put(LIST, ['notes.keep']);
+    const gone = await call(AS.agent, 'DELETE', `/v1/memory/${encodeURIComponent(LIST)}?owner_scope=true`);
+    expect([gone.status, gone.code]).toEqual([404, 'NOT_FOUND']);
+    expect(gone.message).toContain('aimeat_package_instance_set');
+    expect(await valueOf(LIST)).toEqual(['notes.keep']);
+    await storage.deleteMemory(ALICE, LIST, ALICE);
+    const back = await call(AS.agent, 'POST', `/v1/memory/${encodeURIComponent(LIST)}/restore?owner_scope=true`, {});
+    expect([back.status, back.code]).toEqual([403, 'RESERVED_KEY']);
+    expect(await valueOf(LIST)).toBeUndefined();
+  });
+
+  it('EDGE: an old list in the agent\'s own space is still read and removed by the agent', async () => {
+    const at = new Date().toISOString();
+    await storage.setMemory({ key: '_pkg:mine', ownerGaii: HELPER, value: ['old.a'], visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at });
+    expect((await call(AS.agent, 'GET', `/v1/memory/${encodeURIComponent('_pkg:mine')}`)).data?.value).toEqual(['old.a']);
+    expect((await call(AS.agent, 'DELETE', `/v1/memory/${encodeURIComponent('_pkg:mine')}`)).status).toBeLessThan(300);
+    expect(await storage.getMemory(HELPER, '_pkg:mine')).toBeNull();
   });
 });
 

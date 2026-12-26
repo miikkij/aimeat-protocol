@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-27 — A copy never writes a package's record list for an agent (security review portion 73).
  *   2026-12-26 — A copy onto a company's public facts asks company:write (F-625e24d7b2).
  *   2026-12-26 — The room of a copy is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — The picture of an agent the node hides is not copied (services/known/agent-records.ts).
@@ -88,7 +89,7 @@ import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitRecordChange } from '../../services/event-bus.js';
-import { appMayWriteKey, isAiJobRecordKey, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isReservedInEveryNamespace, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -165,7 +166,8 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
     // Nor may a copy make an AI job's record, which the node runs, in the caller's own namespace.
-    if (isAiJobRecordKey(key) && !appMayWriteKey(req.auth!.roles, key)) {
+    // Nor a package's record list, which the installer writes.
+    if (isReservedInEveryNamespace(key) && !appMayWriteKey(req.auth!.roles, key)) {
       res.status(403).json(error(config.nodeId, 'RESERVED_KEY', reservedKeyRefusalText(key)));
       return;
     }

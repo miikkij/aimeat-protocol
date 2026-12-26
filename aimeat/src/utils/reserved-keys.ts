@@ -18,9 +18,13 @@
  *   SERVER_WRITTEN_KEYS · SERVER_WRITTEN_KEY_PREFIXES · SERVICE_OWNED_KEY_PREFIXES · SERVICE_OWNED_KEYS ·
  *   MARKET_KEY_PREFIXES · isMarketKey(key) · writtenKeyRefusal(key, caller) · reservedKeyRefusalText(key) ·
  *   isServiceOwnedKey(key) · isServerWrittenKey(key) · serverWrittenKeyRefusal(key) ·
- *   serverKeysReachedBy(pattern) · isAiJobRecordKey(key) · appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
+ *   serverKeysReachedBy(pattern) · isAiJobRecordKey(key) · isReservedInEveryNamespace(key) · PACKAGE_LIST_REMOVAL ·
+ *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-27 -- An agent without `memory:write-reserved` writes no package record list in its own
+ *     namespace either, and the refusal names what installs, updates and removes a package
+ *     (security review portion 73; Jouni, 2026-12-27).
  *   2026-12-26 -- serverKeysReachedBy(): the question a pattern asks of all the lists, for a group share
  *     (security review portion 76, coherence C1).
  *   isDecisionRecordKey(key) · isServiceOwnedKey(key) · isServerWrittenKey(key) · serverWrittenKeyRefusal(key) ·
@@ -763,6 +767,9 @@ export function isAppDataMapKey(key: unknown): boolean {
   return typeof key === 'string' && key.startsWith('apps.') && key.endsWith('.datamap');
 }
 
+/** What removes a package's record list: the removal of the package, never a delete of the list alone. */
+export const PACKAGE_LIST_REMOVAL = 'It goes with the package: DELETE /v1/instances/{id} or aimeat_package_instance_set with remove.';
+
 /** What a memory route answers a principal that may not write a reserved key, and what writes it instead. */
 export function reservedKeyRefusalText(key: string): string {
   if (isAppDataMapKey(key)) {
@@ -774,8 +781,9 @@ export function reservedKeyRefusalText(key: string): string {
       + 'Start, read and stop a job with /v1/ai/jobs or the aimeat_ai_job_* tools.';
   }
   if (isPackageListKey(key)) {
-    return `"${key}" is the list of the records a package brought, and removing the package deletes the records it names, so no app writes it. `
-      + 'The node writes it when installing or updating the package: POST /v1/packages/{groupId}/install, aimeat_package_install or aimeat_package_update.';
+    return `"${key}" is the list of the records a package brought, and removing the package deletes the records it names, so no app or agent writes it. `
+      + 'The node writes it when installing or updating the package: POST /v1/packages/{groupId}/install, aimeat_package_install or aimeat_package_update. '
+      + PACKAGE_LIST_REMOVAL;
   }
   return isMarketKey(key)
     ? `"${key}" is an EXCHANGE listing, need or bid, and the EXCHANGE writes those, so that each sells what its account holds. `
@@ -811,6 +819,14 @@ export function isAiJobRecordKey(key: unknown): boolean {
   return typeof key === 'string' && key.startsWith('ai.jobs.');
 }
 
+/**
+ * A key an agent, an app and a visitor are refused in their OWN namespace too, not only in the account
+ * holder's: an AI job's record and a package's record list. What a write path that resolves no target
+ * (the shared writer, the copy) asks before appMayWriteKey.
+ */
+export function isReservedInEveryNamespace(key: unknown): boolean {
+  return isAiJobRecordKey(key) || isPackageListKey(key);
+}
 
 /**
  * May a principal with these `roles` write `key`?
@@ -842,7 +858,8 @@ export function appMayWriteKey(
   if (isServiceOwnedKey(key)) return false;
   if (isOwnerInPerson({ roles })) return true;
   // The node runs a job from its record wherever it is kept, an agent's own namespace included.
-  if (isAiJobRecordKey(key)) return delegatedOwnerWrite && reservedAllowed;
+  // A package's record list is the installer's, and is refused the same way.
+  if (isReservedInEveryNamespace(key)) return delegatedOwnerWrite && reservedAllowed;
   if (isAppDataMapKey(key) && roles.includes('app')) return false;
   if (!roles.includes('app') && !delegatedOwnerWrite && !isMarketKey(key)) return true;
   // The owner can hand even these over, deliberately and per agent — see WRITE_RESERVED_SCOPE in

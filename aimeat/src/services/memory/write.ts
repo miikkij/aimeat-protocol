@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-27 — A package's record list is refused to an agent and an app in every namespace (security
+ *     review portion 73).
  *   2026-12-26 — A company's public facts (`company.public.<slug>`) are written with company:write
  *     (services/company/company-facts-key.ts; security review portion 79, F-625e24d7b2).
  *   2026-12-26 — The room of a write is asked with its key (services/quota/room.ts; change-prover).
@@ -259,7 +261,7 @@ import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
-import { appMayWriteKey, isAiJobRecordKey, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isReservedInEveryNamespace, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { companyFactsWriteRefusal } from '../company/company-facts-key.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
@@ -390,7 +392,8 @@ async function writeOnVersionRead(
     // An AI job's record, which the node runs the job from: refused to an agent, an app and a visitor in
     // every namespace. The surfaces that resolve a target ask it too; a write into the caller's own
     // namespace over MCP meets it here.
-    if (isAiJobRecordKey(input.key) && !appMayWriteKey(isForeignPrincipal(caller) ? ['agent'] : [...caller.roles], input.key,
+    // A package's record list, which the installer writes, is refused the same way.
+    if (isReservedInEveryNamespace(input.key) && !appMayWriteKey(isForeignPrincipal(caller) ? ['agent'] : [...caller.roles], input.key,
         caller.targetGaii !== caller.principal, caller.scopes.includes(WRITE_RESERVED_SCOPE))) {
         return { ok: false, status: 403, code: 'RESERVED_KEY', message: reservedKeyRefusalText(input.key) };
     }

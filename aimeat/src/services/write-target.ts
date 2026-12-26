@@ -30,6 +30,7 @@
  *   const t = resolveWriteTarget(req, config, body.owner_scope === true);
  *   if ('deny' in t) { res.status(403).json(error(...t.deny)); return; }
  * @version-history
+ *   2026-12-27 — The refusal of a package's record list names the package tools (security review portion 73).
  *   v1.5.0 — 2026-12-22 — namedAgentTarget: the rule for POST /v1/memory's `agent`, moved here from
  *     routes/memory/crud.ts, so `?agent=` on /v1/memory/:key asks the same one.
  *   v1.4.1 — 2026-12-15 — resolveWriteTarget and resolveMcpWriteTarget ask one ownerScopeOutcome, which
@@ -56,7 +57,7 @@ import type { AimeatConfig } from '../config.js';
 import type { VerifiedToken } from '../auth/jwt.js';
 import type { Storage } from '../storage/interface.js';
 import { resolveIdentity, isOwnerInPerson, parseGAII, isValidGHII } from '../utils/gaii.js';
-import { appMayWriteKey } from '../utils/reserved-keys.js';
+import { appMayWriteKey, isPackageListKey, reservedKeyRefusalText } from '../utils/reserved-keys.js';
 import { serviceAsk } from './permission-ask.js';
 
 /**
@@ -221,6 +222,12 @@ export function resolveMcpWriteTarget(args: {
     // The same reserved-key guard the app-grant path has: this write lands where the server reads
     // openrouter.* / ai-usage.* / profile.* and trusts what it finds.
     if (!appMayWriteKey(['agent'], args.key, true, hasWriteReserved(args.scopes))) {
+        if (isPackageListKey(args.key)) {
+            return { deny: {
+                error: 'RESERVED_KEY', message: reservedKeyRefusalText(args.key),
+                how_to_fix: 'Install, update or remove the package with its own tools: they need no permission for reserved keys.',
+            } };
+        }
         return { deny: {
             error: 'RESERVED_KEY',
             message: `"${args.key}" is one of the keys the server itself trusts (the AI-provider URL, the spend cap, the public profile). Writing it on the owner's behalf needs the separate "${WRITE_RESERVED_SCOPE}" grant, which is not part of full access.`,

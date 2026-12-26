@@ -58,9 +58,11 @@
  *   - AppSweepTarget, AppSweepResult
  *   - APP_SWEEP_STEPS — the ordered list of what goes, one entry per store
  *   - removeAppLeftovers(storage, config, target) — run every step
+ *   - removeAppDataMap(storage, ownerGhii, filename) — the data map alone, for a removed package's app
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-27 — removeAppDataMap: a removed package's app loses its data map by the same rule (Jouni, 2026-12-27).
  *   2026-12-25 — INVITE_PREFIX comes from member-invites.ts, which no longer closes an import cycle.
  *   2026-12-24 — The teams that use the app: their records go with it (services/team/tools-store.ts).
  *   2026-12-23 — Step 'AI settings' reads the one list the transfer reads too (ai-settings-names.ts), and
@@ -212,6 +214,25 @@ async function planRefs(c: SweepCtx): Promise<Ref[]> {
   return refs;
 }
 
+/** The app's data map, or nothing while an app of `apps` derives the same id from its filename (the id drops `.html`). */
+async function dataMapRefs(storage: Storage, ownerGhii: string, filename: string, apps: readonly string[]): Promise<Ref[]> {
+  const id = appDataMapId(filename);
+  return apps.some(f => appDataMapId(f) === id) ? [] : refsOf(storage, ownerGhii, appDataMapKey(id));
+}
+
+/** The filenames of the owner's apps. */
+const appFilenames = async (storage: Storage, ownerGhii: string): Promise<string[]> =>
+  (await storage.listApps({ ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: 1000 })).apps.map(a => a.filename);
+
+/**
+ * The data map alone, for the removal of an installed package's app (services/packages/install/package-remove.ts):
+ * the app's other records stay there, because the person may have priced its tools. Asked after the app is
+ * removed: an app that is still there keeps its map.
+ */
+export async function removeAppDataMap(storage: Storage, ownerGhii: string, filename: string): Promise<void> {
+  await dropRefs(storage, await dataMapRefs(storage, ownerGhii, filename, await appFilenames(storage, ownerGhii)));
+}
+
 /** The App Catalog's checkpoint slug (public/views/appcat/workcopy.js slugFor), written in one place there. */
 function catalogSlug(owner: string, filename: string): string {
   return `${owner}-${filename}`.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 80);
@@ -299,9 +320,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
       const { storage, t } = c;
       if (c.remaining === null) throw new Error('the owner\'s other apps are unknown, so a shared name cannot be ruled out');
       const remaining = c.remaining;
-      const stripped = (f: string) => appDataMapId(f);
-      const refs: Ref[] = [];
-      if (!remaining.some(f => stripped(f) === stripped(t.filename))) refs.push(...await refsOf(storage, t.ownerGhii, appDataMapKey(stripped(t.filename))));
+      const refs: Ref[] = await dataMapRefs(storage, t.ownerGhii, t.filename, remaining);
       const slug = catalogSlug(t.ownerName, t.filename);
       if (!remaining.some(f => catalogSlug(t.ownerName, f) === slug)) refs.push(...await refsOf(storage, t.ownerGhii, `app-catalog.wc.${slug}`, true));
       await dropRefs(storage, refs);
@@ -425,8 +444,7 @@ export async function removeAppLeftovers(storage: Storage, config: AimeatConfig,
   // cannot tell whether another app still derives the same key.
   let remaining: string[] | null = null;
   try {
-    const listed = await storage.listApps({ ownerGaii: t.ownerGhii, viewerGhii: t.ownerGhii, limit: 1000 });
-    remaining = listed.apps.map(a => a.filename).filter(f => f !== t.filename);
+    remaining = (await appFilenames(storage, t.ownerGhii)).filter(f => f !== t.filename);
   } catch (err) {
     logger.warn('removeAppLeftovers: the owner\'s other apps could not be listed; records a shared name derives stay', { filename: t.filename, error: String(err) });
   }

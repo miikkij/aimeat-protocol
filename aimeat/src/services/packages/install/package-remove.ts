@@ -19,8 +19,9 @@
  *   TAKING BACK IS NOT UNINSTALLING. An install or an update that stops halfway takes back the parts it
  *   made (takeBackParts), and an app it made goes with every record its registration wrote beside it
  *   (tool list, data map, config values), through the whole-app delete's own list
- *   (services/app/delete-sweep.ts). An uninstall and the replace step of an update leave those records:
- *   the person may have priced the tools or changed the config since.
+ *   (services/app/delete-sweep.ts). The replace step of an update leaves those records: the person may
+ *   have priced the tools or changed the config since. An uninstall leaves the tool list, which holds the
+ *   prices, and the config, and removes the data map (Jouni, 2026-12-27).
  *
  *   A COMPANY'S PUBLIC FACTS answer to the company permission wherever a key is deleted
  *   (services/company/company-facts-key.ts). A package may have brought them, so a removal, and the replace
@@ -32,6 +33,7 @@
  *   const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, id, { removeComponents: true });
  *   const left = await takeBackParts({ storage, config }, ownerGhii, { groupId, instanceId }, registered);
  * @version-history
+ *   2026-12-27 — The data map of a removed app goes with the parts of its package.
  *   2026-12-27 — A company's public facts stay for a caller without company:write, and the answer names them
  *     (`keptRecords`; change prover).
  *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
@@ -44,7 +46,8 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, InstalledComponent, PackageInstanceRecord } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
-import { removeAppLeftovers } from '../../app/delete-sweep.js';
+import { logger } from '../../../utils/logger.js';
+import { removeAppDataMap, removeAppLeftovers } from '../../app/delete-sweep.js';
 import { companyFactsWriteRefusal } from '../../company/company-facts-key.js';
 import { deleteComponent } from '../../component/registrar.js';
 import { emitChange } from '../../event-bus.js';
@@ -168,6 +171,12 @@ async function removeComponentsOf(
     let removed = 0;
     for (const ic of reversed) {
         if (await deleteComponent(deps.storage, ic.type, ic.registeredAs, ownerGhii, pkgRef)) removed++;
+        // Its public data map states where an app keeps data, and that app is gone. A map that cannot be
+        // removed does not stop the removal of the parts after it.
+        if (ic.type === 'app') {
+            await removeAppDataMap(deps.storage, ownerGhii, ic.registeredAs).catch(err =>
+                logger.warn('package-remove: the data map of a removed app stays', { app: ic.registeredAs, error: String(err) }));
+        }
     }
     if (reversed.some(ic => ic.type === 'skill')) emitChange('skills');
     return removed;

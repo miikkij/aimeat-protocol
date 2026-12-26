@@ -9,6 +9,7 @@
  *   tool list the person wrote. On SQLite and, when DATABASE_URL is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-account-gone-halfway.test.ts
  * @version-history
+ *   2026-12-27 — An ordinary uninstall takes the app's data map too (Jouni, 2026-12-27).
  *   v1.0.0 — 2026-12-26 — Initial, with the fix.
  */
 import { describe, it, expect, beforeEach, onTestFinished } from 'vitest';
@@ -248,13 +249,14 @@ describe.each(names)('packages beside an erased account: %s', which => {
     expect((await keysLeft(s, p)).filter(k => k === `apps.${name}.config`)).toHaveLength(1);
   }, 60_000);
 
-  it('an ordinary uninstall removes the app and keeps the records beside it, as before', async () => {
+  // The data map goes with the app since 2026-12-27; the prices in the tool list and the config stay.
+  it('an ordinary uninstall removes the app and its data map and keeps the other records beside it, as before', async () => {
     const s = storageOf(which); const p = await people(s);
     await kit(s, p.bob, [fullApp()]);
     const { instance } = must(await installPackage({ storage: s, config }, person(p), { groupId: `kit::${p.bob}`, config: { 'notes.html': { place: 'home' } } })) as unknown as { instance: { id: string; installedComponents: Array<{ registeredAs: string }> } };
     const name = instance.installedComponents[0]!.registeredAs;
     expect(await removePackageInstance({ storage: s, config }, { owner: p.alice, ownerGhii: p.aliceGhii }, instance.id, { removeComponents: true })).toEqual({ ok: true, componentsRemoved: 1 });
     expect(await s.getApp(p.aliceGhii, name)).toBeNull();
-    expect((await keysLeft(s, p)).filter(k => k.startsWith('apps.')).map(k => k.split('.').pop()).sort()).toEqual(['config', 'datamap', 'tools']);
+    expect((await keysLeft(s, p)).filter(k => k.startsWith('apps.')).map(k => k.split('.').pop()).sort()).toEqual(['config', 'tools']);
   }, 60_000);
 });

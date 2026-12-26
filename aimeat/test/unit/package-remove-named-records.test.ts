@@ -8,6 +8,7 @@
  *   memory routes themselves refuse to delete for the same caller.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-remove-named-records.test.ts
  * @version-history
+ *   2026-12-27 — The data map of an installed app goes with the parts of its package.
  *   2026-12-27 — A company's public facts stay for an agent without company:write, and the answer names them.
  *   2026-12-26 — A list that names a credential or a customer due diligence record, and entries that are no keys.
  *   2026-12-26 — Initial (security review portion 73).
@@ -175,5 +176,56 @@ describe('what a package removal deletes of the owner\'s memory', () => {
     expect(await storage.getMemory(ALICE, 'oldkit.plan')).toBeNull();
     // The list goes with the package.
     expect(await storage.getMemory(ALICE, list)).toBeNull();
+  });
+});
+
+describe('the data map of an installed app (Jouni, 2026-12-27)', () => {
+  const MAP = { spec: 'aimeat.datamap/2', what: 'Notes.', usedFor: 'Keeping notes.', form: 'one-person', arrangement: 'Nothing is stored yet.', machinery: [], leaves: [], held: [], elsewhere: [] };
+  /** Install a package with one app that brings a data map and a tool list, and price the tool as the person does. */
+  async function withApp(name: string): Promise<{ id: string; app: string; map: string; tools: string }> {
+    const pkg = await createPackageGroup({ storage, config }, { owner: 'bob' }, {
+      name, visibility: 'public', status: 'published', category: 'utility', description: `${name}, a fixture`,
+      components: [{
+        id: 'notes.html', type: 'app', label: 'Notes', dependencies: [], content: '<!doctype html><html><head><title>Notes</title></head><body><h1>Notes</h1></body></html>',
+        meta: { app: { name: 'Notes', datamap: MAP, tools: [{ name: 'add_note', description: 'Adds a note', inputSchema: { type: 'object', properties: {} } }] } },
+      }],
+    } as never);
+    if (!pkg.ok) throw new Error(`${pkg.code} ${pkg.message}`);
+    const out = await installPackage({ storage, config }, { owner: 'alice', ownerGhii: ALICE, sub: 'alice', roles: ['owner'], scopes: [] }, { groupId: pkg.package.packageGroupId });
+    if (!out.ok || out.kind !== 'installed') throw new Error(JSON.stringify(out).slice(0, 300));
+    const app = out.instance.installedComponents[0]!.registeredAs;
+    const at = { id: out.instance.id, app, map: `apps.${app.replace(/\.html$/, '')}.datamap`, tools: `apps.${app}.tools` };
+    const tools = (await storage.getMemory(ALICE, at.tools))!;
+    const doc = tools.value as { tools: object[] };
+    await storage.setMemory({ ...tools, value: { ...doc, tools: [{ ...doc.tools[0], priceMoney: { amount: 500, currency: 'EUR' } }] } });
+    expect(await storage.getMemory(ALICE, at.map), 'the install brought the map').not.toBeNull();
+    return at;
+  }
+
+  it('goes with the parts of the package, for good, and the price of the app\'s tool stays', async () => {
+    const at = await withApp('mapkit');
+    expect((await remove(at.id)).status).toBe(200);
+    expect(await storage.getApp(ALICE, at.app)).toBeNull();
+    expect(await storage.getMemory(ALICE, at.map)).toBeNull();
+    expect((await storage.listDeletedMemory(ALICE)).map(m => m.key)).not.toContain(at.map);
+    expect((await storage.getMemory(ALICE, at.tools))!.value).toMatchObject({ tools: [{ priceMoney: { amount: 500 } }] });
+  });
+
+  it('USE KEPT: a removal that leaves the parts leaves the app and its map', async () => {
+    const at = await withApp('leftkit');
+    expect((await call('DELETE', `/v1/instances/${at.id}`, {})).status).toBe(200);
+    expect(await storage.getApp(ALICE, at.app)).not.toBeNull();
+    expect(await storage.getMemory(ALICE, at.map)).not.toBeNull();
+  });
+
+  it('EDGE: a map that another app of the person states too stays, and so do the maps of their other apps', async () => {
+    const other = await withApp('otherkit');
+    const at = await withApp('twinkit');
+    // The id of a map drops `.html`, so an app of the bare name has the same one.
+    const app = (await storage.getApp(ALICE, at.app))!;
+    await storage.createApp({ ...app, filename: at.app.replace(/\.html$/, '') });
+    expect((await remove(at.id)).status).toBe(200);
+    expect(await storage.getMemory(ALICE, at.map)).not.toBeNull();
+    expect(await storage.getMemory(ALICE, other.map)).not.toBeNull();
   });
 });

@@ -10,11 +10,12 @@
  * @structure batchKeyRefusal(roles, gaii, key) · restoredVisibility(word)
  * @usage const refused = batchKeyRefusal(['owner'], ghii, key);
  * @version-history
+ *   2026-12-27 — A package's record list is refused with the tools that write it (security review portion 73).
  *   v1.0.0 — 2026-12-24 — Moved from routes/memory/batch-guards.ts and bulk.ts, unchanged, so that a
  *     service can ask them (security review portion 53).
  */
 import type { MemoryRecord } from '../../storage/interface.js';
-import { appMayWriteKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isPackageListKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
@@ -24,7 +25,7 @@ export function batchKeyRefusal(roles: string[], gaii: string, key: string): str
   if (isServerWrittenKey(key)) return serverWrittenKeyRefusal(key).message;
   const misaddressed = agentKeyRefusal(key);
   if (misaddressed) return misaddressed.message;
-  if (!appMayWriteKey(roles, key)) return 'reserved key — managed by the account owner';
+  if (!appMayWriteKey(roles, key)) return isPackageListKey(key) ? reservedKeyRefusalText(key) : 'reserved key — managed by the account owner';
   if (isSecretRecordKey(key)) return secretRecordWriteRefusal(key).message;
   if (isAnonymousGaii(gaii) && !key.startsWith('anonymous.')) return 'anonymous agents can only write anonymous.* keys';
   return null;
