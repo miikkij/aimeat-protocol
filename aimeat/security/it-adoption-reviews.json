@@ -189,7 +189,7 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:c3fa69fac40a76387acb101d"
+      "digest": "sha256:261b0cd4ccdd94ad3d12d6e7"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-26",
@@ -260,7 +260,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:27744057ffcb7e16d65ce273"
+      "digest": "sha256:27b7caec0052c3394d61e5ec"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-26",
@@ -565,7 +565,7 @@
     },
     "08-threat-model.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9",
-      "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
+      "aimeat/src/cli/connect/command-trust.ts": "85abfd79450fb060",
       "aimeat/src/services/content/internal/risk-core.ts": "fe3fe2c019f91289",
       "aimeat/src/services/content/risk-read.ts": "68103a8e0e5370c7",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
@@ -617,7 +617,7 @@
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
-      "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
+      "aimeat/src/cli/connect/command-trust.ts": "85abfd79450fb060",
       "aimeat/src/routes/connect-install.ts": "88e57c7803086b1b",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "42c6e9f5df9c083c",
       "aimeat/src/services/mcp-client/capability-consent.ts": "56b8d6b1b1cb4178",

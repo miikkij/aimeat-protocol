@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-26 -- install-skills-locally: step 5 tells the owner the tools in `allowed-tools`, which Claude
+ *     Code runs without asking; `aimeat skill install` now prints them (cli/skill-install.ts).
  *   2026-12-26 -- aimeat-node-guide, register: registration_mode says who may register (consumer accounts phase 4).
  *   2026-12-26 -- diagnose-a-workflow: a run whose reservation in the database fails three times does not
  *     run and is logged as skipped (security review portion 61a; the owner's decision of 2026-12-26).
@@ -751,6 +753,8 @@ skill discovery.)
 3. Stamp provenance INTO the SKILL.md frontmatter metadata so updates are checkable:
    \`aimeat_ref: {ref}@{version}\` and \`aimeat_node: {node url}\`.
 4. CLI alternative (no MCP needed): \`aimeat skill install {ref} [--dir <path>] [--project]\`.
+5. Tell the owner which tools the SKILL.md's top-level \`allowed-tools\` field names, because Claude
+   Code runs them without asking while the skill is active; the CLI prints them in one line.
 
 ## claude.ai / Claude Desktop chat (no filesystem)
 - Zero-install: keep using \`aimeat_skill_get\` through the connector.

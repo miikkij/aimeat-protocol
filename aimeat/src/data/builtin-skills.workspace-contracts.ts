@@ -30,6 +30,8 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.12 — 2026-12-26 — Section 6: the connector's REST proxy now ends a call after 120 s with 504
+ *     NODE_TIMEOUT, so an agent reads its output again before it repeats a write.
  *   v1.2.11 — 2026-12-26 — Section 3: QUOTA_EXCEEDED when the schemas go over a limit (security review portion 72).
  *   v1.2.10 — 2026-12-24 — A lead's agent starts the agents' work in a place again (security review, item 50.5c).
  *   v1.2.9 — 2026-12-24 — Structure changes are free unless a person turned that rule on.
@@ -258,6 +260,8 @@ A loop that runs again and again must not do the same work twice:
 - Keep the ids handled in this run in memory, as a second guard behind the output check.
 - Do not trust a status you wrote a moment ago: a read straight after a write can still show the old
   value. Decide from what you did in this run.
+- A 504 \`NODE_TIMEOUT\` from the connector's local address (after 120 seconds) does not say the write
+  failed: the node may have done it, so read the output again before you write again.
 - Take a few requests at a time (about five) and leave the rest for the next pass.
 - One claim, one result and one advance per request. Never publish one record many times in a row.
 

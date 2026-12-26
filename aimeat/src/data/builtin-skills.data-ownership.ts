@@ -30,6 +30,8 @@
  * @version-history
  *   2026-12-27 — Section 6: the name also leaves the records that other people's extensions keep
  *     (services/owner/internal/erasure-extension-records.ts; security review portion 84).
+ *   2026-12-26 — Section 6: an erasure ends the chat program that runs on the operator's one key once its
+ *     turns end, so its copy of the conversations goes then (services/owner/erasure.ts, chat/session.ts).
  *   2026-12-26 — Section 6: on a node that protects account names an erased name is given to nobody again.
  *   2026-12-26 — A record is opened only to a sharing group its writer owns or is in.
  *   2026-12-26 — Section 6: leaving a group withdraws the undecided sends and payments of the person's
@@ -726,8 +728,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   account name and when the erasure was done, as the proof that it was. When they used this node's own
   chat, the program that answers in it keeps a copy of those conversations in a temporary folder on the
   server while it runs. The erasure does not wait for that: its answer says so in \`note\`, and the
-  server deletes the folder when that program stops, some time after the last chat message or when the
-  server restarts. When they signed in on
+  server deletes the folder when that program stops. When the operator gave the chat one AI key for everybody,
+  the one program that answers them all stops as soon as the turns it is running end; a person's own
+  program stops some time after the last chat message or when the server restarts. When they signed in on
   other AIMEAT servers through this one and got an account of their own there (a member account),
   this server tells those servers, and each erases that account as it erases its own; a server that
   is down at that moment is told again until it has taken the message, or until the operator here
