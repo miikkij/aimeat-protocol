@@ -7,16 +7,18 @@
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain.html and re-run
  *   `node packages/build-company-brain-pkg.mjs`.
  * @version-history
+ *   v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes; finding the workspace is in company-brain-space.ts.
  *   v1.2.0 - 2026-12-23 - A refused source, check or read of the register is shown, in the page's language.
  *   v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish; its words are in company-brain-words.ts.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
+import { BRAIN_SPACE } from './company-brain-space.js';
 import { BRAIN_WORDS } from './company-brain-words.js';
 
 export const APP_BRAIN = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Company brain
-version: 1.2.0
+version: 1.2.1
 description: What your company knows, where each piece came from, what needs checking again, and what feeds it. Your details become its first facts, and it says out loud what its sources do not cover.
 entry: index.html
 -->
@@ -45,6 +47,9 @@ entry: index.html
   @structure boot -> pickCompany -> findWorkspace | renderSetup -> render (three sections)
   @usage published app; open it at your company's address, or let it ask which company.
   @version-history
+    v1.2.1 - 2026-12-26 - What a record holds is text also inside an attribute, and a finding's address is a
+      link only when it is a web address. A company opens the brain of its own shared place; one found
+      elsewhere is opened after the person says it is this company's (app-brain-space.js).
     v1.2.0 - 2026-12-23 - A refused source, a refused check and a register that could not be read say why,
       in the page's language, from the refusal's code. Before, a refusal showed nothing.
     v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish (app-brain-words.js), with a language button.
@@ -114,7 +119,13 @@ entry: index.html
 
 ${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null, brainState = null, records = {}, schedules = [];
     var $ = function (id) { return document.getElementById(id); };
-    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    // For text and for an attribute: innerHTML leaves quotation marks as they are, and one would end the attribute.
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    /** An address as a link when it is a web address, else as text: any member or agent can have written it. */
+    function sourceLink(url) {
+      if (!/^https?:\\/\\//i.test(String(url).trim())) return esc(url);
+      return '<a class="link" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + esc(url) + '</a>';
+    }
     function app() { return $('app'); }
     function say(html) { app().innerHTML = html; }
     function today() { return new Date().toISOString().slice(0, 10); }
@@ -190,43 +201,7 @@ ${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null
       });
     }
 
-    // ── finding, or making, the space the knowledge lives in ────────────────
-    async function open(co) {
-      company = co;
-      $('co-name').textContent = co.name;
-      busy('looking');
-      var found = await findWorkspace(co);
-      if (!found) return show(renderSetup);
-      CTX = found;
-      await load();
-    }
-
-    /**
-     * The workspace is found by CONTRACT, not by a stored id: a workspace whose manifest declares
-     * \`contract: 'brain'\`. When the company already points at an organism only that one is searched,
-     * which is both faster and right — two companies must not share one brain.
-     */
-    async function findWorkspace(co) {
-      var orgs = [];
-      if (co.organismId) {
-        var one = await AIMEAT.organism.get(co.organismId).catch(function () { return null; });
-        orgs = one ? [{ id: co.organismId, name: (one && one.name) || co.name }] : [];
-      }
-      if (!orgs.length) orgs = await AIMEAT.organism.list().catch(function () { return []; });
-      for (var i = 0; i < orgs.length; i++) {
-        var wss = await AIMEAT.organism.workspaces(orgs[i].id).catch(function () { return []; });
-        for (var j = 0; j < wss.length; j++) {
-          if (wss[j].access === 'none') continue;
-          var ws = await AIMEAT.organism.read(orgs[i].id, wss[j].id).catch(function () { return null; });
-          var types = (ws && ws.manifest && ws.manifest.objectTypes) || [];
-          var hit = types.some(function (o) { return o && o.contract === CONTRACT; });
-          if (hit) return { org: orgs[i].id, ws: wss[j].id };
-        }
-      }
-      return null;
-    }
-
-    function manifest(name) {
+${BRAIN_SPACE}    function manifest(name) {
       return {
         manifestVersion: '1.0', id: 'brain', name: name,
         kind: 'project', status: 'active',
@@ -306,17 +281,9 @@ ${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null
             var created = await AIMEAT.organism.create(company.name, { visibility: 'private', description: t('brainAbout', { co: company.name }) });
             org = (created && (created.id || (created.organism && created.organism.id))) || null;
             if (!org) throw new Error(t('spaceFailed'));
-            // Point the company at it, so the next copy and every finance record agree on where
-            // this company's things live. A brain beside a company that has never heard of it is
-            // exactly the state this whole target was written to end.
-            // PUT, and only this one field: the route merges what it is sent and leaves the rest of
-            // the record alone. Sending the whole company back would be the same act with a much
-            // larger blast radius, since a stale copy of the identity fields would overwrite
-            // whatever the owner changed while this page was open.
-            await session.fetch('/v1/companies/' + encodeURIComponent(company.id), {
-              method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ organism_id: org }),
-            }).catch(function () { /* the brain still works; the link is a convenience */ });
+            // A brain beside a company that has never heard of it is exactly the state this whole
+            // target was written to end.
+            await linkCompany(org);
           }
           var wsName = t('brainName', { co: company.name });
           var ws = await AIMEAT.organism.createWorkspace(org, wsName, manifest(wsName), schemas());
@@ -559,8 +526,7 @@ ${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null
             (f.found_by ? esc(f.found_by) + ' · ' : '') + esc(f.accessed || '') + '</div>' +
             // The address is the point of the record, so it is a link rather than a footnote: the
             // owner deciding whether this is true will want to open it.
-            '<div class="text-xs mt-0.5"><a class="link" target="_blank" rel="noopener noreferrer" href="' +
-            esc(f.source_url) + '">' + esc(f.source_url) + '</a></div>' +
+            '<div class="text-xs mt-0.5">' + sourceLink(f.source_url) + '</div>' +
             '<div class="flex gap-2 items-center flex-wrap mt-2">' +
             '<button class="btn btn-primary btn-sm px-3" data-promote="' + i + '">' + h('promote') + '</button>' +
             '<input type="date" class="input input-bordered input-sm" data-review="' + i + '" value="' + esc(defaultReview()) + '" title="' + h('reviewAfter') + '" />' +

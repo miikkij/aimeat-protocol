@@ -7,13 +7,14 @@
  *   GENERATED FILE — do not edit by hand. Edit packages/businesslauncher/app-back-office.html and re-run
  *   `node packages/build-businesslauncher-pkg.mjs`.
  * @version-history
+ *   v1.1.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v1.1.0 - 2026-12-23 - What the shop engine refuses is said in the page's language, from the refusal's code.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 export const APP_BACK_OFFICE = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Back office
-version: 1.2.0
+version: 1.2.1
 description: Where the shop is run: products, prices, what is in stock, the terms, the enquiries that came in, and the prompt that lets any AI chat do the same work.
 entry: index.html
 -->
@@ -34,6 +35,7 @@ entry: index.html
   @structure boot -> pickWorkspace | renderSetup -> renderHome (what is missing) -> tabs
   @usage published app; launch with #aimeat-ws=<org>/<ws> or let it find the workspace.
   @version-history
+    v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes too.
     v1.2.0 - 2026-12-23 - What the shop refuses is said in the page's language, from the refusal's code.
     v1.1.0 - 2026-12-23 - The page's words in English, Finnish and Spanish, with the shop front's language button.
     v1.0.0 — 2026-08-23 — Initial (TARGET-070).
@@ -184,7 +186,8 @@ entry: index.html
 
     var session = null, CTX = null, shopMeta = null, tab = 'home';
     var $ = function (id) { return document.getElementById(id); };
-    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    // For text and for an attribute: innerHTML leaves quotation marks as they are, and one would end the attribute.
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function app() { return $('app'); }
     function say(html) { app().innerHTML = html; }
 

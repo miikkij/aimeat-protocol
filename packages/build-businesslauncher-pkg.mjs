@@ -63,6 +63,7 @@ const appModule = (name, constName, html, source) => `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/businesslauncher/${source} and re-run
  *   \`node packages/build-businesslauncher-pkg.mjs\`.
  * @version-history
+ *   v1.1.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v1.1.0 - 2026-12-23 - What the shop engine refuses is said in the page's language, from the refusal's code.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */

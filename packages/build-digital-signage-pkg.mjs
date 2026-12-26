@@ -34,6 +34,7 @@ const out = `/**
  *   GENERATED FILE — do not edit by hand. Edit the sources packages/digital-signage/*.html and re-run
  *   \`node packages/build-digital-signage-pkg.mjs\`.
  * @version-history
+ *   v2.0.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v2.0.0 — 2026-07-11 — Rebuilt from the legacy memory-key package to the agent-faced document model
  *     (TARGET-029). Two apps, no CSM/memory/cortex seeding, per-user organism.
  */

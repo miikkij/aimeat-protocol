@@ -20,6 +20,8 @@
  *   Install rewrites `marketplace` → the scoped name in both /v1/ext/… and "ext:…" refs
  *   (component-registrar.rewriteComponentRefs).
  * @version-history
+ *   v1.2.1 - 2026-12-26 - A listing is text also inside an attribute: a seller writes it, and every visitor
+ *     opens it. App manifest 1.2.1.
  *   v1.2.0 - 2026-12-23 - A refusal carries a fixed `code` beside its English `error`, and the storefront
  *     says it in the page's language; a refused removal is shown instead of nothing. Extension manifest
  *     1.1.0, app manifest 1.2.0.
@@ -104,7 +106,7 @@ const EXTENSION_MARKETPLACE = JSON.stringify({
 const APP_MARKETPLACE = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: marketplace
-version: 1.2.0
+version: 1.2.1
 description: A multi-seller marketplace — browse + search listings, log in to post your own.
 entry: index.html
 -->
@@ -206,7 +208,8 @@ entry: index.html
     words();
     var gridEl = document.getElementById('grid'), emptyEl = document.getElementById('empty');
 
-    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    // For text and for an attribute: innerHTML leaves quotation marks as they are, and one would end the attribute.
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function show(id) { document.getElementById(id).style.display = 'flex'; }
     function hide(id) { document.getElementById(id).style.display = 'none'; }
     function extCall(action, body) {

@@ -1,6 +1,6 @@
 <!-- AIMEAT App Manifest
 name: Agent Kanban
-version: 1.0.0
+version: 1.0.1
 description: A task board humans fill and agents work — same workspace records, two faces
 entry: index.html
 -->
@@ -140,7 +140,9 @@ entry: index.html
       if (t.brief) inner += '<div class="opacity-70 mt-1">' + esc(t.brief) + '</div>';
       if (t.assignee) inner += '<div class="mt-1">🤖 ' + esc(t.assignee) + '</div>';
       if (t.notes) inner += '<div class="opacity-60 mt-1">' + esc(t.notes) + '</div>';
-      if (t.deliverable) inner += '<div class="mt-1"><a class="link link-primary" href="' + esc(t.deliverable) + '" target="_blank" rel="noopener">deliverable</a></div>';
+      // A link only when it is a web address or a path of this node; anything else is shown as text.
+      if (/^(https?:\/\/|\/(?!\/))/i.test(String(t.deliverable || ''))) inner += '<div class="mt-1"><a class="link link-primary" href="' + esc(t.deliverable) + '" target="_blank" rel="noopener">deliverable</a></div>';
+      else if (t.deliverable) inner += '<div class="mt-1">' + esc(t.deliverable) + '</div>';
       card.innerHTML = inner;
       // The human can override any task's status — same records, same write path as the agents.
       const sel = document.createElement('select');
@@ -155,7 +157,8 @@ entry: index.html
       return card;
     }
 
-    function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+    // For text and for an attribute: innerHTML leaves quotation marks as they are, and one would end the attribute.
+    function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
     // The AGENT face is a prompt, not code: paste this into any MCP-connected agent and it works
     // the board with the standard workspace tools. This is AIMEAT's prompt-driven pattern.

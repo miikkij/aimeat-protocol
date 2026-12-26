@@ -23,6 +23,9 @@
  *     node packages/build-company-brain-pkg.mjs
  * @usage node packages/build-company-brain-pkg.mjs   (run from the repo root)
  * @version-history
+ *   v1.3.0 - 2026-12-26 - The part that finds the company's workspace (app-brain-space.js) is emitted as its
+ *     own module, aimeat/src/data/company-brain-space.ts, and stands where app-brain.html has its
+ *     APP-BRAIN-SPACE line.
  *   v1.2.1 - 2026-12-23 - The generated headers carry the version line of the coded refusals.
  *   v1.2.0 - 2026-12-23 - The page's words (app-brain-words.js) are emitted as their own module,
  *     aimeat/src/data/company-brain-words.ts, and stand where app-brain.html has its APP-BRAIN-WORDS line.
@@ -76,8 +79,27 @@ const datamap = JSON.parse(read('datamap.json'));
  * languages are a second group and a second module, for the same reason.
  */
 const WORDS_LINE = '    // APP-BRAIN-WORDS\n';
-const [appHead, appTail, ...more] = appBrain.split(WORDS_LINE);
-if (appTail === undefined || more.length) throw new Error('app-brain.html must have exactly one APP-BRAIN-WORDS line');
+const [appHead, appRest, ...more] = appBrain.split(WORDS_LINE);
+if (appRest === undefined || more.length) throw new Error('app-brain.html must have exactly one APP-BRAIN-WORDS line');
+const SPACE_LINE = '    // APP-BRAIN-SPACE\n';
+const [appMiddle, appTail, ...moreSpace] = appRest.split(SPACE_LINE);
+if (appTail === undefined || moreSpace.length) throw new Error('app-brain.html must have exactly one APP-BRAIN-SPACE line after its words');
+
+writeFileSync(resolve(root, 'aimeat/src/data/company-brain-space.ts'), `/**
+ * @file company-brain-space.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description How the company brain app finds the workspace of the company it is open for: a part of
+ *   the app's own script, which company-brain-app.ts puts in its place.
+ *
+ *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain-space.js and re-run
+ *   \`node packages/build-company-brain-pkg.mjs\`.
+ * @version-history
+ *   v1.0.0 - 2026-12-26 - Moved out of the page. A linked company's own place only, and a question
+ *     before a brain found elsewhere is opened.
+ */
+export const BRAIN_SPACE = \`${esc(read('app-brain-space.js'))}\`;
+`);
 
 writeFileSync(resolve(root, 'aimeat/src/data/company-brain-words.ts'), `/**
  * @file company-brain-words.ts
@@ -89,6 +111,7 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-words.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain-words.js and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.2.0 - 2026-12-26 - Words for a shared place that does not open and for a brain found elsewhere.
  *   v1.1.0 - 2026-12-23 - Words for what the caretaker refuses, one per refusal code, and the functions
  *     that read the dictionary, moved here from the page.
  *   v1.0.0 - 2026-12-23 - Initial.
@@ -105,13 +128,15 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-app.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain.html and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes; finding the workspace is in company-brain-space.ts.
  *   v1.2.0 - 2026-12-23 - A refused source, check or read of the register is shown, in the page's language.
  *   v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish; its words are in company-brain-words.ts.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
+import { BRAIN_SPACE } from './company-brain-space.js';
 import { BRAIN_WORDS } from './company-brain-words.js';
 
-export const APP_BRAIN = \`${esc(appHead)}\${BRAIN_WORDS}${esc(appTail)}\`;
+export const APP_BRAIN = \`${esc(appHead)}\${BRAIN_WORDS}${esc(appMiddle)}\${BRAIN_SPACE}${esc(appTail)}\`;
 `);
 
 const out = `/**

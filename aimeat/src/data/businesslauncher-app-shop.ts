@@ -7,13 +7,14 @@
  *   GENERATED FILE — do not edit by hand. Edit packages/businesslauncher/app-shop.html and re-run
  *   `node packages/build-businesslauncher-pkg.mjs`.
  * @version-history
+ *   v1.1.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v1.1.0 - 2026-12-23 - What the shop engine refuses is said in the page's language, from the refusal's code.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 export const APP_SHOP = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Shop
-version: 1.2.0
+version: 1.2.1
 description: The shop front — what is for sale, what is left, the terms, and a way to get in touch. Opens without an account.
 entry: index.html
 -->
@@ -32,6 +33,7 @@ entry: index.html
   @structure boot -> loadPublic -> renderGrid -> openItem -> hold | renderPage | contact
   @usage published app; the address a person gives out is their company's front page.
   @version-history
+    v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes too.
     v1.2.0 - 2026-12-23 - A hold the shop refuses says why in the page's language, from the refusal's code.
     v1.1.0 - 2026-12-23 - Spanish beside English and Finnish, and the language button goes through the three;
       approved wording of the empty shop and the hold button.
@@ -179,7 +181,8 @@ entry: index.html
 
     var session = null, shop = null, cat = null, avail = {}, pages = null, items = [];
     var $ = function (id) { return document.getElementById(id); };
-    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    // For text and for an attribute: innerHTML leaves quotation marks as they are, and one would end the attribute.
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function money(n, currency) {
       if (n == null || isNaN(Number(n))) return '';
       return (Number(n) / 100).toFixed(2) + ' ' + (currency || '');

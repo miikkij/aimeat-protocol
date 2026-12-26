@@ -1,6 +1,6 @@
 <!-- AIMEAT App Manifest
 name: Signage Admin
-version: 2.1.0
+version: 2.1.1
 description: Manage digital signage screens — same public workspace documents an agent edits (Template 3)
 entry: index.html
 -->
@@ -17,6 +17,7 @@ entry: index.html
   @structure boot -> start -> (setup guide | pickWorkspace) -> manageScreens -> editScreen
   @usage published app; launch with #aimeat-ws=<org>/<ws> or pick a workspace.
   @version-history
+    v2.1.1 - 2026-12-26 - Text from a record is escaped for attributes too.
     v2.0.0 — 2026-07-11 — Rewritten from the memory-key admin panel to the workspace-document,
       agent-faced model (per-user org, public kiosk document, generated agent prompt + setup prompt).
     v2.1.0 - 2026-12-23 - The page in English, Finnish and Spanish, with a language button; the kiosk
@@ -120,7 +121,8 @@ entry: index.html
 
     const $app = () => document.getElementById('app');
     function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-    function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+    // For text and for an attribute: innerHTML leaves quotation marks as they are, and one would end the attribute.
+    function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function slugify(s) { return String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || ('screen-' + Date.now()); }
 
     function launchContext() {
