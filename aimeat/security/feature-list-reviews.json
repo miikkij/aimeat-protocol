@@ -1105,7 +1105,7 @@
       "aimeat/src/routes/signals.ts": "e540cda885b68d84",
       "aimeat/src/routes/commerce-ucp.ts": "c3fd0a30ac5bace8",
       "aimeat/src/routes/commerce-acp.ts": "896b6e0e9b1f26cf",
-      "aimeat/src/services/packages/sale/package-grant-keys.ts": "4d12a77ca4529334",
+      "aimeat/src/services/packages/sale/package-grant-keys.ts": "832c440a71b68e16",
       "aimeat/src/services/packages/sale/package-grant-key-migration.ts": "ca0356afbf8f65f3"
     },
     "9. AI on the node": {

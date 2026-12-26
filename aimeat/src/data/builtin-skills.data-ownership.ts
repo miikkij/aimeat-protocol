@@ -28,6 +28,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-26 — Section 6: the fork records and the gallery listings of an erased person name a pseudonym
+ *     (security review portion 60).
  *   2026-12-25 — Section 6: an expired record is removed for good, not kept in the bin (security review
  *     portion 59, F-20a94978d1).
  *   2026-12-25 — Section 6: the lines on connected accounts are joined, so SKILL.md is 500 lines again.
@@ -660,7 +662,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   everything its users added there. The rows the person added to other people's apps (a score on a
   leaderboard, a guest book entry) go too, whoever's app it was, and so does the feedback they gave
   on other people's apps; the feedback others gave on their apps goes with their apps. No log of the node names them after the erasure: the lines of the site change log
-  about their app deletes and forks name a pseudonym instead of their name, flags on their content
+  about their app deletes and forks, the fork records and their gallery listings name a pseudonym instead of their name, flags on their content
   and their appeals go, a review they made names the pseudonym, and the public activity feed drops
   the events about their apps. A Security page entry about a workflow run record of theirs names the pseudonym and is closed.
   Every other Security page entry that names them, and the node's record of the notices its operator sent
