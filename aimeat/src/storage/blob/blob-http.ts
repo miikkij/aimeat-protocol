@@ -6,11 +6,10 @@
  *   object key, reading the few XML elements a listing or an error carries, and turning a failed
  *   answer into a BlobStoreError whose message a person can act on. Both services answer in XML, and
  *   only a handful of elements are ever read, so this reads them by name rather than parsing a tree.
- * @structure uriEncode · xmlEscape · xmlValues · xmlValue · failure · bodyBuffer · bodyRange · bodyText · drain ·
+ * @structure uriEncode · xmlValues · xmlValue · failure · bodyBuffer · bodyRange · bodyText · drain ·
  *   SMALL_BODY_MAX_BYTES · OBJECT_READ_MAX_BYTES (every answer is read under a ceiling)
  * @usage const keys = xmlValues(text, 'Key');
  * @version-history
- *   2026-12-26 — xmlEscape, for the part list that completes an upload in pieces.
  *   2026-12-25 — xmlValues reads each part of the text once, and an error answer is read to its first
  *     64 KB (security review portion 59, F-974ab94f85). bodyBuffer takes the limit of its read, and
  *     bodyRange holds no more than the range asked for (F-c0af0b437c).
@@ -35,11 +34,6 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 function xmlDecode(s: string): string {
   return s.replace(/&(amp|lt|gt|quot|apos|#(\d+)|#x([0-9a-fA-F]+));/g, (_m, name: string, dec?: string, hex?: string) =>
     dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ENTITIES[name]);
-}
-
-/** Text as the content of an XML element of a request. */
-export function xmlEscape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /**

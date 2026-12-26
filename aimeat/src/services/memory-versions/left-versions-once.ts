@@ -47,7 +47,6 @@ export interface LeftVersionsResult {
   removed: number;
 }
 
-const PAGE_LAYOUTS: ReadonlySet<string> = new Set(SURFACE_IDS.map(layoutKey));
 const APP_LAYOUT_PREFIX = mosaicKey('');
 
 /**
@@ -55,7 +54,7 @@ const APP_LAYOUT_PREFIX = mosaicKey('');
  * (SurfaceLayoutService.restore) or the layout of an app file (AppUiService.restore).
  */
 function keepsVersions({ ownerGaii, key }: VersionKey): boolean {
-  if (ownerGaii === SITE_OWNER_GAII) return PAGE_LAYOUTS.has(key);
+  if (ownerGaii === SITE_OWNER_GAII) return SURFACE_IDS.some(surface => layoutKey(surface) === key);
   return key.startsWith(APP_LAYOUT_PREFIX) && APP_FILENAME_RE.test(key.slice(APP_LAYOUT_PREFIX.length));
 }
 

@@ -24,7 +24,8 @@
  */
 import { createHash, createHmac } from 'node:crypto';
 import { BlobStoreError, attachmentDisposition, strongEtag, type BlobFetch, type BlobListPage, type BlobStore, type S3Spec } from './blob-types.js';
-import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlEscape, xmlValue, xmlValues } from './blob-http.js';
+import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
+import { escapeHtml } from '../../utils/html-escape.js';
 
 const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
 
@@ -215,7 +216,8 @@ export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
           etags.push(etag);
         },
         async complete() {
-          const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${xmlEscape(e)}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+          // escapeHtml writes the five characters as entities that XML reads the same way.
+          const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${escapeHtml(e)}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
           const res = await request('POST', key, { query: { uploadId }, body: Buffer.from(xml), headers: { 'content-type': 'application/xml' } });
           if (!res.ok) throw await failure(res, 'Completing an upload in pieces', label);
           // S3 may answer 200 before it is done and write an error into the body after it.

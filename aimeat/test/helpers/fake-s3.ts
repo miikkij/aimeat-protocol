@@ -135,7 +135,7 @@ export async function startFakeS3(opts: { port: number; buckets: string[]; acces
       res.writeHead(200, { etag: `"part-${q.get('partNumber')}-${body.length}"` });
       res.end();
     } else if (req.method === 'POST') {
-      const listed = [...body.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>"part-\1-(\d+)"<\/ETag>/g)].map(m => up.parts.get(Number(m[1])));
+      const listed = [...body.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>(?:"|&quot;)part-\1-(\d+)(?:"|&quot;)<\/ETag>/g)].map(m => up.parts.get(Number(m[1])));
       if (listed.length !== up.parts.size || listed.some(p => !p)) { fail(res, 400, 'InvalidPart', 'One or more of the specified parts could not be found.'); return true; }
       objects.set(key, { body: Buffer.concat(listed as Buffer[]), type: up.type, modified: up.started });
       uploads.delete(id);
