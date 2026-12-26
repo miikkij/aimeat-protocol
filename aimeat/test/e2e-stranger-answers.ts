@@ -3,13 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What somebody without access is told of a closed thing: exactly what they are told of a
- *   thing that does not exist. For each of the fifteen kinds of phase 1 one closed thing is made by alice, and strangers ask the
+ *   thing that does not exist. For each core kind (an organism, a workspace, an app, an agent, a board and
+ *   the rest of kinds-core.ts) alice makes one closed thing with real content, and strangers ask the
  *   node about it and about an id nobody has: bob in person, carol's agent over REST and over MCP, and
  *   a caller signed out. The questions are read from openapi.yaml and from the session's own tool list
  *   (test/helpers/stranger-pairs.ts), so a route or a tool added later is asked too. The two answers
- *   must be equal once the ids are masked.
+ *   must be equal once the ids are masked, and alice's own two answers must differ.
  *
- *   The kinds are test/helpers/stranger/kinds-core.ts and the runner is test/helpers/stranger/kind.ts.
+ *   The kinds are test/helpers/stranger/kinds-core*.ts and the runner is test/helpers/stranger/kind.ts.
  *   The other kinds have a suite per area, and scripts/check-stranger-questions.ts holds that every
  *   route and tool that names a thing is asked by one of them.
  *
@@ -21,6 +22,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-answers
  *   STRANGER_KINDS=board,skill keeps to those kinds while developing.
  * @version-history
+ *   2026-12-26 -- Every kind has content, so each question reaches alice's thing; the kinds are in four files.
  *   2026-12-26 -- The kinds, the accounts and the runner moved to test/helpers/stranger/, for the suites of phase 3.
  *   2026-12-25 -- Initial (consumer accounts phase 1, row 7).
  */
@@ -28,7 +30,9 @@ import { randomUUID } from 'node:crypto';
 import { callTool, makeAgent } from './helpers/mcp-session.js';
 import { assert, BASE, finish, test } from './helpers/harness.js';
 import { askKinds, askWritesAsOwner } from './helpers/stranger/kind.js';
-import { CLOSED, coreKinds, makeBoard, makeOrganism, setAgentsHidden } from './helpers/stranger/kinds-core.js';
+import { coreKinds, makeBoard } from './helpers/stranger/kinds-core.js';
+import { setAgentsHidden } from './helpers/stranger/kinds-core-agent.js';
+import { CLOSED, makeOrganism } from './helpers/stranger/kinds-core-organism.js';
 import { openWorld } from './helpers/stranger/world.js';
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
