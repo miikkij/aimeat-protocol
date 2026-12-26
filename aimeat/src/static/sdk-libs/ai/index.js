@@ -13,6 +13,7 @@
  *   const caps = await AIMEAT.ai.capabilities({ app_id });
  *   if (caps.capabilities.text.on) { const r = await AIMEAT.ai.complete({ prompt, app_id }); }
  * @version-history
+ *   v1.14.0 - 2026-12-26 - stream() and speak() send `provider` and `fallback`, as complete() does (stream.js).
  *   v1.13.0 - 2026-12-25 - job.start() and fn() pass the spend guard; the confirm dialog of image() and
  *     speak() shows the price of the model that the call names; an availability answer that arrives after
  *     another person signed in is not kept (security review portion 56).

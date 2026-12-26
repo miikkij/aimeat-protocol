@@ -12,6 +12,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-commerce.js"></script>
  *   const s = await AIMEAT.commerce.buyOffer('vendor#alice@node', 'translate-doc');
  * @version-history
+ *   v1.7.0 — 2026-12-26 — Two presses are one purchase: buyOffer(), invokeAppTool() with a price and
+ *     buyPacingPack(), called again with the same content while the first call runs, give its answer
+ *     (_core/spend.js once()). `allowDuplicate` buys each time; a call that costs no money runs each time.
  *   v1.6.0 — 2026-12-25 — `expect` on buyOffer(), invokeAppTool(), buyPacingPack() and on a line item: the
  *     price the person saw, and the node refuses another one with PRICE_CHANGED (err.details has both).
  *     finishCardPayment() answers `completing: true` while the checkout is being completed and throws the
@@ -48,6 +51,7 @@ import { publicFetch } from '../_core/public-fetch.js';
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-commerce.js');
 import { attach } from '../_core/namespace.js';
+import { attachSpend, isBusy, keyOf, once, spender } from '../_core/spend.js';
 import { cardReturn, completeCardCheckout, settleCardReturn, withoutCardReturn } from '../_core/card-return.js';
 import { parseAmount } from './amount.js';
 import { makeProducts } from './products.js';
@@ -121,6 +125,50 @@ function normalizeItems(items) {
     if (i.quantity) out.quantity = i.quantity;
     return Object.assign(out, expectedFields(i.expect));
   });
+}
+
+/**
+ * What makes two calls the same purchase: the person, the item, the price they saw, the currency and the
+ * note. The payment is not in it, because a page may make a new payment token at each press.
+ * @param {string} kind
+ * @param {any} item
+ * @param {any} opts
+ */
+function purchaseKey(kind, item, opts) {
+  const buyer = spender();
+  return keyOf(['commerce-' + kind, buyer && buyer.ghii, JSON.stringify([normalizeItems(item), opts.currency, opts.note])]);
+}
+
+/**
+ * Open a checkout for one item and complete it. The same purchase asked for again while the first one runs
+ * is the first one, with its answer, so a double press buys once; `allowDuplicate` buys each time. A call
+ * that costs no money runs each time, and whether it does is known when the checkout is open: until then a
+ * second call waits for the first one's opening, and gets its refusal when it is refused.
+ * @param {string} kind
+ * @param {any} item
+ * @param {any} [options]
+ */
+async function buyOnce(kind, item, options) {
+  const opts = options || {};
+  const seen = expectedFields(item.expect).expected_price;
+  const open = function () { return commerce.openCheckout([item], opts); };
+  const pay = function (session) { return commerce.completeCheckout(session.id, opts.payment); };
+  if (opts.allowDuplicate || seen === 0) return pay(await open());
+  const key = purchaseKey(kind, item, opts);
+  const paying = key + ':pay';
+  // The payment runs already: once() answers with it and calls nothing.
+  if (isBusy(paying)) return once(paying, open);
+  let mine = false;
+  const started = await once(key + ':open', async function () {
+    mine = true;
+    const session = await open();
+    // A total of 0 with a price the person saw is an item that a contract of theirs carries.
+    const costs = Number(session.total) !== 0 || Number(seen) > 0;
+    // Started here, so that no moment is left in which the opening has ended and no payment runs.
+    return { session: session, paid: costs ? once(paying, function () { return pay(session); }) : null };
+  });
+  if (started.paid) return started.paid;
+  return pay(mine ? started.session : await open());
 }
 
 const commerce = {
@@ -266,21 +314,27 @@ const commerce = {
    * the pack's currency and completes it with opts.payment ({ handler, instrument? }), which a money
    * total needs. Ask the person first: it spends money. Throws code PACING_PACK_UNAVAILABLE when the
    * node sells none. `expect: pack.price` is the price of one pack the person saw; at another price
-   * nothing is bought and it throws PRICE_CHANGED (buyOffer).
+   * nothing is bought and it throws PRICE_CHANGED (buyOffer). A second press while the first purchase runs
+   * is that purchase; `allowDuplicate: true` buys each time (buyOffer).
    * @param {number} [quantity]
-   * @param {{ payment?: { handler?: string, instrument?: unknown }, note?: string, expect?: { price?: number, amount?: number, currency?: string }|null }} [opts]
+   * @param {{ payment?: { handler?: string, instrument?: unknown }, note?: string, expect?: { price?: number, amount?: number, currency?: string }|null,
+   *   allowDuplicate?: boolean }} [opts]
    */
   async buyPacingPack(quantity, opts) {
-    const pack = await commerce.pacingPack();
-    if (!pack) {
-      const err = /** @type {Error & { code?: string }} */ (new Error('This node does not sell pacing capacity; the daily allowance is POST /v1/wallet/request'));
-      err.code = 'PACING_PACK_UNAVAILABLE';
-      throw err;
-    }
-    const session = await commerce.openCheckout(
-      [{ kind: 'pacing-pack', quantity: Math.max(1, Math.trunc(Number(quantity) || 1)), expect: opts && opts.expect }],
-      { currency: pack.price.currency, note: opts && opts.note });
-    return commerce.completeCheckout(session.id, opts && opts.payment);
+    const o = opts || {};
+    const item = { kind: 'pacing-pack', quantity: Math.max(1, Math.trunc(Number(quantity) || 1)), expect: o.expect };
+    const buy = async function () {
+      const pack = await commerce.pacingPack();
+      if (!pack) {
+        const err = /** @type {Error & { code?: string }} */ (new Error('This node does not sell pacing capacity; the daily allowance is POST /v1/wallet/request'));
+        err.code = 'PACING_PACK_UNAVAILABLE';
+        throw err;
+      }
+      const session = await commerce.openCheckout([item], { currency: pack.price.currency, note: o.note });
+      return commerce.completeCheckout(session.id, o.payment);
+    };
+    // A pack always costs money, so the whole call is one purchase.
+    return o.allowDuplicate ? buy() : once(purchaseKey('pack', item, { note: o.note }), buy);
   },
 
   // ── Checkout sessions (/v1/commerce/checkout-sessions) ──
@@ -428,15 +482,17 @@ const commerce = {
    * is. When the price is another one now, nothing is opened or charged and it throws code PRICE_CHANGED
    * with err.details = { expected, current }: show the new price and ask again. Without `expect` the
    * purchase is made at the price of the moment.
+   *
+   * A second press is not a second purchase: the same offer, quantity, currency, note and `expect` asked for
+   * while the first purchase runs gets the first one's answer. `allowDuplicate: true` buys each time. A press
+   * after the first purchase has ended, also after a failure, is a new one. A free offer runs each time.
    * @param {string} agent
    * @param {string} offerId
    * @param {{ quantity?: number, payment?: { handler?: string, instrument?: unknown }, note?: string, currency?: string,
-   *   expect?: { price?: number, amount?: number, currency?: string }|null }} [opts]
+   *   expect?: { price?: number, amount?: number, currency?: string }|null, allowDuplicate?: boolean }} [opts]
    */
   async buyOffer(agent, offerId, opts) {
-    const session = await commerce.openCheckout(
-      [{ agent: agent, offer_id: offerId, quantity: (opts && opts.quantity) || 1, expect: opts && opts.expect }], opts);
-    return commerce.completeCheckout(session.id, opts && opts.payment);
+    return buyOnce('offer', { agent: agent, offer_id: offerId, quantity: (opts && opts.quantity) || 1, expect: opts && opts.expect }, opts);
   },
 
   /** The seller's received orders (completed sessions where you are the seller). */
@@ -476,13 +532,13 @@ const commerce = {
    * arrives via the seller's task flow). The receipt shows the charge either way.
    * One call per invocation. On a node without the resolver this throws
    * with code 'APP_TOOL_NOT_AVAILABLE'. `opts.expect` is the price the person saw, as in buyOffer().
+   * A second call of a priced tool with the same input while the first one runs is the first one, as in
+   * buyOffer(); `allowDuplicate: true` buys each time, and a tool that costs no money runs each time.
    */
   async invokeAppTool(ref, opts) {
     try {
-      const session = await commerce.openCheckout(
-        [{ kind: 'app-tool', app: ref.app, tool: ref.tool, input: ref.input, expect: opts && opts.expect }], opts);
       // Awaited, so a refusal at completion reaches the catch below as one at opening does.
-      return await commerce.completeCheckout(session.id, opts && opts.payment);
+      return await buyOnce('app-tool', { kind: 'app-tool', app: ref.app, tool: ref.tool, input: ref.input, expect: opts && opts.expect }, opts);
     } catch (e) {
       // Older nodes reject the kind at validation (zod enum error naming "kind"); a node with the
       // widened schema but no resolver answers UNKNOWN_ITEM_KIND. Both mean: not sellable here.
@@ -503,3 +559,5 @@ Object.assign(commerce, makeProducts(commerceError, authFetch));
 
 // ── Expose globally ──
 attach('commerce', commerce);
+// The running purchases belong to one account: this drops them when another person signs in.
+attachSpend();

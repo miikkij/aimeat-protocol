@@ -6,6 +6,8 @@
  * @structure streamReply, streamSpeech; bounded SSE parsing; speech price cache
  * @usage await streamReply(storage, config, principal, options, signal, emit)
  * @version-history
+ *   v1.16.0 - 2026-12-26 - The reply and the speech pass the call's own word on `fallback` to the plan, as
+ *     completeForOwner does. A named provider still answers alone, and the owner's rules still hold.
  *   v1.15.0 - 2026-12-23 - Speech on a paid key with neither a charge nor a price is recorded at what the
  *     call held, and cost_usd says it; cost_known stays false (security review portion 38, F-aac3d756a9).
  *   v1.14.0 - 2026-12-22 - Security review portion 31: the reply's and the speech's money is held while
@@ -99,6 +101,8 @@ export interface ReplyOptions extends VoicePolicyCaller {
   model?: string; app_id: string; temperature?: number; top_p?: number; max_tokens?: number;
   /** A provider id or type the call names: no fallback then. */
   provider?: string;
+  /** false keeps the call on its first provider; omitted, the owner's rules decide. */
+  fallback?: boolean;
   reasoning?: { enabled?: boolean; effort?: 'low' | 'medium' | 'high'; max_tokens?: number; exclude?: boolean } | null;
   /** 'exempt' for node-internal work; absent, the call counts against the account's AI call limit
    *  (services/account/limits.ts). */
@@ -110,6 +114,8 @@ export interface SpeakOptions extends VoicePolicyCaller {
   input: string; model?: string; app_id: string; voice?: string; response_format: 'pcm' | 'mp3'; speed: number; instructions?: string;
   /** A provider id or type the call names (and the provider test uses): no fallback then. */
   provider?: string;
+  /** false keeps the call on its first provider; omitted, the owner's rules decide. */
+  fallback?: boolean;
   /** 'exempt' for node-internal work (the provider test, which counts itself); absent, the call
    *  counts against the account's AI call limit (services/account/limits.ts). */
   limit?: AiCallLimitMark;
@@ -185,6 +191,7 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
   const inputTokens = Math.ceil(options.messages.reduce((n, m) => n + m.content.length, 0) / 4);
   const first = await prepareAiCall(storage, config, gaii, {
     model: options.model, appId: options.app_id, ...policyCallerOf(options),
+    ...(options.fallback !== undefined ? { fallback: options.fallback } : {}),
     ...(options.provider ? { provider: options.provider, fallback: false } : {}),
     estimate: { promptTokens: inputTokens, inputTokens, ...(options.max_tokens ? { maxTokens: options.max_tokens } : {}) },
   });
@@ -267,6 +274,7 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
   // A spoken reply asks for the speech capability: the owner's policy list for speech applies to it.
   const first = await prepareAiCall(storage, config, gaii, {
     op: 'speak', model: options.model, appId: options.app_id, capability: 'speech', ...policyCallerOf(options),
+    ...(options.fallback !== undefined ? { fallback: options.fallback } : {}),
     ...(options.provider ? { provider: options.provider, fallback: false } : {}),
     estimate: { characters },
   });

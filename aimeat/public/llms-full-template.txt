@@ -578,6 +578,7 @@ await AIMEAT.commerce.completeCheckout(id, { handler }?)  // pay the money total
 await AIMEAT.commerce.pacingPack()           // the operator's pacing pack { morsels, price, checkout_item } | null
 await AIMEAT.commerce.buyPacingPack(quantity, { payment })  // buy pacing capacity with money (ask the person first)
 await AIMEAT.commerce.buyOffer(agent, offerId, opts?) // open + complete in one call
+// buyOffer, invokeAppTool and buyPacingPack: the same purchase asked for again while it runs is one purchase; { allowDuplicate: true } buys each time
 await AIMEAT.commerce.listOrders()           // seller's received orders
 await AIMEAT.commerce.getAppTools(ownerGhii, appId)   // apps.{appId}.tools manifest (public)
 await AIMEAT.commerce.invokeAppTool({ app: 'owner/appId', tool, input })  // pay + invoke; result on session.fulfillment.results

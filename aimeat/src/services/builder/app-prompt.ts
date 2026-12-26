@@ -15,6 +15,7 @@
  * @usage import { buildAppPrompt } from './app-prompt.js';
  *   const { full, body } = buildAppPrompt(config, { lang: 'en', mode: 'new', idea: '...' });
  * @version-history
+ *   2026-12-26 - ADDITIVE: a purchase through AIMEAT.commerce that still runs is joined by a second press.
  *   2026-12-22 — ADDITIVE: the scope list names datapackage:read:<name>, one data package and nothing else.
  *   2026-12-22 — ADDITIVE: the data map's `reads`, and that an app uses another app's data through a data product.
  *   2026-12-10 — One key for everyone who uses the app: the owner's own, named with shared_vault_secrets.
@@ -527,7 +528,7 @@ function composeAppPrompt(
 
   body += '### Spending the user\'s money (AI calls and agent commissions)\n';
   body += "Two things here spend real money on the signed-in user's own account: an `AIMEAT.ai.*` call (their OpenRouter credit) and an `AIMEAT.agents.createTask()`/`run()` commission (an agent run, plus that agent's own model spend). Every control that triggers one is a spending control — build it like one:\n";
-  body += '- **One click, one run.** Both libraries already collapse repeats: an identical `ai.complete()` that is still in flight returns the SAME promise, and an identical commission returns THAT task for 60 seconds instead of queueing a second one. Keep that default — pass `allowDuplicate: true` only when the user genuinely asked for a second, parallel run. On top of it, disable the control while its call runs and show the in-flight state, so the screen says what actually happened.\n';
+  body += '- **One click, one run.** Both libraries already collapse repeats: an identical `ai.complete()` that is still in flight returns the SAME promise, and an identical commission returns THAT task for 60 seconds instead of queueing a second one. A purchase through `AIMEAT.commerce` (`buyOffer`, `invokeAppTool` with a price, `buyPacingPack`) that is still running is joined the same way; after it has ended, the next press buys again. Keep that default — pass `allowDuplicate: true` only when the user genuinely asked for a second, parallel run. On top of it, disable the control while its call runs and show the in-flight state, so the screen says what actually happened.\n';
   body += '- **Ask before a batch, and before commissioning an agent.** One summary the user just clicked: run it. "Summarise all 200 rows", "commission the agent", "regenerate everything": confirm first, naming the count and the cost.\n';
   body += '```javascript\n';
   body += 'const r = await AIMEAT.ai.complete({ app_id: "my-app", prompt,\n';

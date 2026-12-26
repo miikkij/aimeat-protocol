@@ -11,6 +11,9 @@
  * @usage const r = await AIMEAT.ai.stream({ app_id, prompt, onText: (d, all) => (el.textContent = all) });
  *   const s = await AIMEAT.ai.speak({ app_id, input: 'Hello' }); new Audio(URL.createObjectURL(s.blob)).play();
  * @version-history
+ *   v1.5.0 - 2026-12-26 - stream() and speak() send `provider` and `fallback`, as complete() does (media.js
+ *     routing()); both are part of what makes two calls the same call. The console line that said they
+ *     were not sent is gone.
  *   v1.4.2 - 2026-12-25 - speak()'s confirm dialog shows the price of the model that the call names, and
  *     stream() and speak() say in the console that they do not send `provider` and `fallback`
  *     (security review portion 56).
@@ -28,6 +31,7 @@ import { getSession } from '../_core/session.js';
 import { NODE_URL } from '../_core/config.js';
 import { aiError, paid, postJson, noteSpent, markCap } from './call.js';
 import { callEstimate } from './capabilities.js';
+import { routing } from './media.js';
 
 /** The session each stream was opened with: its budget belongs to that account. @type {WeakMap<Response, any>} */
 const madeWith = new WeakMap();
@@ -108,23 +112,6 @@ function withoutType(event) {
   return out;
 }
 
-/** The calls that have said it on this page. @type {Set<string>} */
-const warned = new Set();
-
-/**
- * The two streaming routes take no `provider` and no `fallback`, so the person's usual provider answers.
- * An app that passes one of them learns it here, once per page for each call.
- * @param {'stream' | 'speak'} name
- * @param {any} opts
- */
-function sayNotSent(name, opts) {
-  const given = ['provider', 'fallback'].filter((k) => opts[k] !== undefined);
-  if (!given.length || warned.has(name)) return;
-  warned.add(name);
-  console.warn('[aimeat-ai] ' + name + '() does not send ' + given.join(' and ') + ': the person\'s usual provider answers. '
-    + 'Name a model, or use a call that takes them (complete, image, transcribe, embed).');
-}
-
 /**
  * A text reply that arrives piece by piece. `onText(delta, soFar)` runs for each piece; the promise
  * resolves when the reply is complete, with { content, model, finish_reason, truncated, usage,
@@ -134,6 +121,9 @@ function sayNotSent(name, opts) {
  * `prompt` with an optional `systemPrompt` for one question. `signal` (an AbortSignal) stops it; what
  * was generated before the stop is still billed. Identical calls in flight collapse into one, and the
  * second caller gets the finished result without its own onText calls; `allowDuplicate` opts out.
+ *
+ * `provider` names one of the person's providers (its id, or a type) and `fallback: false` keeps the call
+ * on its first provider, as in complete(). Neither adds a provider or loosens the person's rules.
  * @param {any} opts
  * @returns {Promise<any>}
  */
@@ -144,15 +134,15 @@ export async function stream(opts) {
       ? [...(opts.systemPrompt ? [{ role: 'system', content: String(opts.systemPrompt) }] : []), { role: 'user', content: String(opts.prompt) }]
       : null;
   if (!messages || !messages.length) throw new Error('opts.messages or opts.prompt required');
-  sayNotSent('stream', opts);
+  const route = routing(opts);
   // The route validates strictly: only these keys, and undefined ones are dropped by JSON.stringify.
   const body = {
     app_id: opts.app_id, messages, model: opts.model,
     temperature: opts.temperature, top_p: opts.top_p, max_tokens: opts.max_tokens, reasoning: opts.reasoning,
-    role: typeof opts.role === 'string' && opts.role ? opts.role : undefined,
+    ...route,
   };
   return paid(opts, {
-    key: ['ai-stream', opts.app_id, opts.model, opts.role, JSON.stringify(messages)],
+    key: ['ai-stream', opts.app_id, opts.model, JSON.stringify(route), JSON.stringify(messages)],
     what: 'Run an AI request on your own AI provider.',
   }, async () => {
     const response = await postStream('/v1/ai/stream', body, opts.signal);
@@ -187,6 +177,8 @@ const SPEECH_MIME = { mp3: 'audio/mpeg', pcm: 'audio/pcm' };
  * arrives, for playback before the whole clip is in. `store: true` keeps the clip as a private file
  * in the person's storage instead and resolves with { storage_key, fetch_url, mime_type, size_bytes }.
  * `confirm: true` asks first and shows the price of the model that the call uses, or says that it is not known.
+ * `provider` and `fallback` as in stream(). Another provider speaks only when the person's rules allow
+ * another voice.
  * @param {any} opts
  * @returns {Promise<any>}
  */
@@ -194,19 +186,17 @@ export async function speak(opts) {
   if (!opts || typeof opts !== 'object') throw new Error('opts object required');
   const input = opts.input != null ? opts.input : opts.text;
   if (!input) throw new Error('opts.input required');
-  sayNotSent('speak', opts);
+  const route = routing(opts);
   const format = opts.format || opts.response_format || 'mp3';
   const body = {
     app_id: opts.app_id, input: String(input), model: opts.model, voice: opts.voice,
-    response_format: format, speed: opts.speed, instructions: opts.instructions,
-    role: typeof opts.role === 'string' && opts.role ? opts.role : undefined,
+    response_format: format, speed: opts.speed, instructions: opts.instructions, ...route,
   };
   return paid(opts, {
-    key: ['ai-speak', opts.app_id, opts.model, opts.voice, format, opts.role, opts.store ? 'store' : '', String(input)],
+    key: ['ai-speak', opts.app_id, opts.model, opts.voice, format, JSON.stringify(route), opts.store ? 'store' : '', String(input)],
     what: 'Read text aloud on your own AI provider.',
     remember: 'ai-speak:' + (opts.app_id || 'app'),
-    // Without `provider`: the call does not send it, so it changes neither the model nor the price.
-    estimate: () => callEstimate({ app_id: opts.app_id, model: opts.model, role: body.role }, 'speech', Array.from(String(input)).length),
+    estimate: () => callEstimate({ app_id: opts.app_id, model: opts.model, ...route }, 'speech', Array.from(String(input)).length),
   }, async () => {
     if (opts.store) return postJson('/v1/ai/speak?json=1', body, 'Speech failed');
     const response = await postStream('/v1/ai/speak', body, opts.signal);

@@ -18,6 +18,7 @@
  * @structure AI_CAPABILITIES_SKILL_ENTRY
  * @usage import { AI_CAPABILITIES_SKILL_ENTRY } from './builtin-skills.ai-capabilities.js';
  * @version-history
+ *   v1.7.4 - 2026-12-26 - The call table: stream() and speak() take provider and fallback.
  *   v1.7.3 — 2026-12-25 — Section 0: memory:read is the scope for giving a record to a model (security review
  *     portion 33). One sentence.
  *   v1.7.2 — 2026-12-23 — APP_NOT_ALLOWED: the tool and the page that change the owner's app list (security
@@ -211,9 +212,9 @@ Pass \`app_id\` on every call: the owner's usage shows spend per app, and a per-
 | \`capabilities({ app_id })\` | What is on for this app now, with \`fix\` and \`settingsUrl\` for what is off (section 1), \`roles\`, and \`budget\` (\`dailyBudgetUsd\`, \`spentTodayUsd\`). Spends nothing. |
 | \`complete({ app_id, prompt, systemPrompt?, images?, files?, role?, modelRole?, temperature?, top_p? })\` | One answer: \`{ content, model, finish_reason, truncated, usage, budget, route, provenance }\`. \`images\` (at most 8, data: or https: URLs) makes it a \`vision\` call, \`files\` a \`files\` call. \`modelRole: 'execution'\` takes the owner's cheaper default, \`'reasoning'\` the stronger one. The prompt holds at most 200 000 characters. |
 | \`completeJson(opts)\` | The same, parsed as JSON into \`parsed\`, with one retry on a bad answer; then \`JSON_PARSE_FAILED\` (or \`JSON_SCHEMA_MISMATCH\` when the asked keys are missing). |
-| \`stream({ app_id, prompt, onText })\` | The answer piece by piece, for a long text the person watches; resolves like \`complete()\`. |
+| \`stream({ app_id, prompt, onText })\` | The answer piece by piece, for a long text the person watches; resolves like \`complete()\` and takes the same \`provider\` and \`fallback\`. |
 | \`image({ app_id, prompt, confirm: true })\` | A picture stored in the owner's storage; \`r.src\` shows it, also when it is private. |
-| \`speak({ app_id, input, voice? })\` | Speech; \`onAudio\` for early playback, \`store: true\` keeps it as a private file. |
+| \`speak({ app_id, input, voice?, provider?, fallback? })\` | Speech; \`onAudio\` for early playback, \`store: true\` keeps it as a private file. |
 | \`transcribe({ app_id, storage_key })\` | Text from a stored recording: \`{ text, language, seconds }\`. |
 | \`embed({ app_id, input })\` | Vectors, at most 256 texts and 500 000 characters a call (section 4 first). |
 | \`models({ capability })\` | The model catalogue; each row's \`ref\` is what \`models=\` and \`prefer.\` take. |

@@ -2,6 +2,7 @@
  * @file ai-voice.ts
  * @description Shared voice tool metadata for node MCP, connector MCP and CLI.
  * @version-history
+ *   v1.3.0 - 2026-12-26 - Reply and speech declare `fallback`, which the shared schema takes now.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.0 - 2026-10-08 - aimeat_voice_speak says the `audio` block, INVALID_VOICE and PROVIDER_REJECTED
  *     (aiprov plan, A1, A4, A6).
@@ -31,6 +32,7 @@ export const voiceTools = [
       max_tokens: { type: 'number', description: 'Optional explicit output cap, 1-32768. Omitted by default.', zod: voiceReplySchema.shape.max_tokens },
       reasoning: { type: 'object', description: 'Optional {enabled, effort: low|medium|high, max_tokens, exclude}; provider-dependent.', zod: voiceReplySchema.shape.reasoning },
       provider: { type: 'string', description: 'One of the owner\'s AI providers (aimeat_ai_providers), or a type. No fallback then.', zod: voiceReplySchema.shape.provider },
+      fallback: { type: 'boolean', description: 'false keeps the call on its first provider; omitted, the owner\'s rules decide.', zod: voiceReplySchema.shape.fallback },
       role: { type: 'string', description: AI_ROLE_PARAM, zod: voiceReplySchema.shape.role },
     },
   },
@@ -49,6 +51,7 @@ export const voiceTools = [
       speed: { type: 'number', description: 'Speech speed, 0.25-4, default 1.', zod: voiceSpeechSchema.shape.speed },
       instructions: { type: 'string', description: 'Optional provider-specific speaking instructions, at most 2000 characters.', zod: voiceSpeechSchema.shape.instructions },
       provider: { type: 'string', description: 'One of the owner\'s AI providers (aimeat_ai_providers), or a type. No fallback then.', zod: voiceSpeechSchema.shape.provider },
+      fallback: { type: 'boolean', description: 'false keeps the call on its first provider; omitted, the owner\'s rules decide.', zod: voiceSpeechSchema.shape.fallback },
       role: { type: 'string', description: AI_ROLE_PARAM, zod: voiceSpeechSchema.shape.role },
     },
   },

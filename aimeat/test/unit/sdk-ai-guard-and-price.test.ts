@@ -8,8 +8,10 @@
  *     - image() and speak() show the price of the named model, and say that the price is not known when it is
  *       not; a call that names nothing shows what it showed;
  *     - a list that arrives after another person signed in is not kept for that person;
- *     - stream() and speak() say in the console that they do not send `provider` and `fallback`.
+ *     - stream() and speak() send `provider` and `fallback`, as complete() does.
  * @version-history
+ *   v1.1.0 - 2026-12-26 - stream() and speak() send `provider` and `fallback` (decision of 2026-12-26).
+ *     The two tests of the console line that said they were not sent are replaced.
  *   v1.0.0 - 2026-12-25 - Initial (security review portion 56).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -232,27 +234,61 @@ describe('a list that arrives after the person changed', () => {
   });
 });
 
-describe('stream() and speak() do not send provider and fallback', () => {
-  it('and say so once each in the console', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    for (let i = 0; i < 2; i++) await ai.speak({ input: 'Hello!', store: true, provider: 'openai', allowDuplicate: true });
-    const lines = () => warn.mock.calls.map(c => String(c[0]));
-    expect(lines()).toHaveLength(1);
-    expect(lines()[0]).toMatch(/speak\(\).*provider/);
-    expect(sent('/v1/ai/speak')[0]!.body).not.toHaveProperty('provider');
-
-    vi.stubGlobal('fetch', async () => new Response('{"type":"text","text":"Hi"}\n{"type":"done"}\n', { status: 200 }));
-    await ai.stream({ prompt: 'Hello?', fallback: false });
-    expect(lines()).toHaveLength(2);
-    expect(lines()[1]).toMatch(/stream\(\).*fallback/);
-    await ai.stream({ prompt: 'Again?' });
-    expect(lines()).toHaveLength(2);
+describe('stream() and speak() send provider and fallback', () => {
+  /** The bodies the two calls send with these options, in the order stream(), speak(), speak() to a file. */
+  async function bodies(o: Body): Promise<Body[]> {
+    const streamed: Body[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      streamed.push(JSON.parse(init.body) as Body);
+      return new Response('{"type":"text","text":"Hi"}\n{"type":"done"}\n', { status: 200 });
+    });
+    await ai.stream({ prompt: 'Hello?', app_id: 'shop', ...o });
+    await ai.speak({ input: 'Hello!', app_id: 'shop', ...o });
     vi.unstubAllGlobals();
+    await ai.speak({ input: 'Hello!', app_id: 'shop', store: true, ...o });
+    return [...streamed, sent('/v1/ai/speak').at(-1)!.body!];
+  }
+
+  it('each option reaches the request, and nothing is said in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const o of [{ provider: 'openai', fallback: false }, { fallback: true }, { provider: 'my-own' }]) {
+      const all = await bodies(o);
+      expect(all).toHaveLength(3);
+      for (const body of all) expect({ provider: body.provider, fallback: body.fallback }).toEqual({ provider: undefined, fallback: undefined, ...o });
+    }
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('a call without them says nothing', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await ai.speak({ input: 'Hello!', store: true });
-    expect(warn).not.toHaveBeenCalled();
+  it('a call without them, or with a value that says nothing, sends neither', async () => {
+    for (const o of [{}, { provider: '', fallback: null }]) {
+      for (const body of await bodies(o)) {
+        expect(body).not.toHaveProperty('provider');
+        expect(body).not.toHaveProperty('fallback');
+      }
+    }
+  });
+
+  it('the same words to two providers, or with another fallback, are two calls; the same call twice is one', async () => {
+    const say = (o: Body) => ai.speak({ input: 'Hello!', store: true, ...o });
+    await Promise.all([say({ provider: 'openai' }), say({ provider: 'local' }), say({ provider: 'openai' }), say({}), say({ fallback: false })]);
+    expect(sent('/v1/ai/speak')).toHaveLength(4);
+    const replies: Body[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => { replies.push(JSON.parse(init.body) as Body); return new Response('{"type":"done"}\n', { status: 200 }); });
+    const ask = (o: Body) => ai.stream({ prompt: 'Hello?', ...o });
+    await Promise.all([ask({ provider: 'openai' }), ask({ provider: 'local' }), ask({ provider: 'openai' }), ask({}), ask({ fallback: false })]);
+    vi.unstubAllGlobals();
+    expect(replies).toHaveLength(4);
+  });
+
+  it('the confirm dialog of speak() shows the price at the named provider', async () => {
+    routes['/v1/ai/models'] = () => ({ ok: true, data: { models: [
+      { ref: 'openrouter:twin', type: 'openrouter', id: 'twin', price: { speechPerChar: 0.5 } }, { ref: 'openai:twin', type: 'openai', id: 'twin', price: { speechPerChar: 1 } },
+    ] } });
+    const call = ai.speak({ input: 'Hello!', store: true, confirm: true, model: 'twin', provider: 'openai' });
+    const d = await dialog();
+    expect(priceLine(d)).toContain('~$6.00');
+    press(d, 'ok');
+    await call;
+    expect(sent('/v1/ai/speak')[0]!.body).toMatchObject({ model: 'twin', provider: 'openai' });
   });
 });
