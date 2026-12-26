@@ -21,7 +21,7 @@
         "aimeat/src/tool-catalog/definitions/packages.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts"
       ],
-      "digest": "sha256:2b23cc62bcb84cb3b5de7876"
+      "digest": "sha256:49d582882d62bb9a2c2ca278"
     },
     "node:aimeat-ai-onboarding": {
       "reviewedOn": "2026-12-26",
@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:f68290dd6956938f2e0ed589"
+      "digest": "sha256:7edd87c85cc93c2e0196302b"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-26",
@@ -422,7 +422,7 @@
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:41a1d389fa8782208057737b"
+      "digest": "sha256:6884d1b7c11388a79a9b9010"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-26",
@@ -463,7 +463,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:4d819807dcdcc5c08e39b965"
+      "digest": "sha256:87b0884b20d0bf1447ac2f33"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-26",
@@ -512,7 +512,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:4c4ef7db6e6c4a67de224403"
+      "digest": "sha256:b4b0c5a3dfff90a0979f88b3"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-26",
@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:a75a0b685661fa4bb719d4dd",
+      "digest": "sha256:0a4f886f00c06a0404d4baf9",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -985,7 +985,7 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "d4aaa1ee2e4edba1",
+      "aimeat/src/routes/agents/device-auth.ts": "11932a29fa928d07",
       "aimeat/src/routes/ghii/register-login.ts": "da1ba3628c6f4795",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
@@ -1004,7 +1004,7 @@
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "d4aaa1ee2e4edba1",
+      "aimeat/src/routes/agents/device-auth.ts": "11932a29fa928d07",
       "aimeat/src/tool-catalog/scopes.ts": "ef76687753055081",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "ffdb0e1348811e0e",
@@ -1152,14 +1152,14 @@
       "aimeat/src/services/extension/schedules.ts": "3c5a787804581161"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "88de6096db6a6b93",
-      "aimeat/src/routes/memory/key.ts": "05cc94743263072e",
+      "aimeat/src/routes/memory/bulk.ts": "137c2f8644076d3c",
+      "aimeat/src/routes/memory/key.ts": "ce28dfb264697d88",
       "aimeat/src/services/memory/bin.ts": "805b4f6e1c960cc7",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "b8987049a44acf2e",
+      "aimeat/src/services/owner/erasure.ts": "7a2aa607cca7db69",
       "aimeat/src/services/owner/internal/erasure-organisms.ts": "c41c97448a8a0136",
-      "aimeat/src/services/owner/internal/erasure-sweeps.ts": "905ba3bd9552b705",
+      "aimeat/src/services/owner/internal/erasure-sweeps.ts": "5030086bac993faa",
       "aimeat/src/services/archive.ts": "8968c6e1008adced",
       "aimeat/src/mcp/organisms.ts": "9bd64de25ad97331"
     },
@@ -1251,7 +1251,7 @@
       "aimeat/src/data/compliance-lia.ts": "b5799a15b7dd6503"
     },
     "node:aimeat-find-my-app": {
-      "aimeat/src/mcp/apps.ts": "9e92fd663be120a4",
+      "aimeat/src/mcp/apps.ts": "568bd92bf6aa9666",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "464866e15b89e65d",
       "aimeat/src/services/usage/usage-read.ts": "33cf81a9545088a6",
       "aimeat/public/views/appcat.js": "f3782e1f53d0aa2b"
@@ -1305,7 +1305,7 @@
     },
     "node:aimeat-app-payments": {
       "aimeat/src/services/app/products.ts": "d48a624f31317fc0",
-      "aimeat/src/commerce/product-sale.ts": "5c8147ec5987ba8b",
+      "aimeat/src/commerce/product-sale.ts": "c8785ee4cc5be011",
       "aimeat/src/services/app/internal/sale-readiness.ts": "2357b6635eeaedfc",
       "aimeat/src/routes/apps/products.ts": "b0cd754bb4492ce3",
       "aimeat/src/static/sdk-libs/commerce/products.js": "06ae6386e4d2c87e",
@@ -1332,7 +1332,7 @@
       "aimeat/src/services/install/set-view.ts": "2cf3ca0ad37c1ad6",
       "aimeat/src/services/install/set-examples.ts": "a29bc11d50a1ada3",
       "aimeat/src/services/install/set-remove.ts": "c9ed8bc82d320ea0",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "891e5eb9c6c3c088",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "1ec7962baee69c85",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445"
     },
     "node:aimeat-ai-onboarding": {

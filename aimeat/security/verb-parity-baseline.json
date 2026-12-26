@@ -18,6 +18,7 @@
     "/v1/apps/:": {
       "verbs": {
         "DELETE": [
+          "numberQuery(config.nodeId,'version')",
           "requireAuth()",
           "requireScope('app:manage')"
         ],
@@ -26,7 +27,21 @@
           "requireScope('app:write')"
         ]
       },
-      "why": "Designed: app:manage is the word for deleting an app, forking one and removing a template, app:write the word for changing one (services/scope/vocabulary-migration.ts); deleting asks the stronger word."
+      "why": "Designed: app:manage is the word for deleting an app, forking one and removing a template, app:write the word for changing one (services/scope/vocabulary-migration.ts); deleting asks the stronger word. DELETE takes the version from its query, so numberQuery refuses a value that is no version number there; PATCH reads no query (2026-12-26)."
+    },
+    "/v1/ecosystem/subscriptions": {
+      "verbs": {
+        "DELETE": [
+          "requireAuth()",
+          "requireRole('owner')",
+          "singleQuery(config.nodeId,'app','event')"
+        ],
+        "POST": [
+          "requireAuth()",
+          "requireRole('owner')"
+        ]
+      },
+      "why": "The same guards. DELETE names the subscription in its query, so singleQuery refuses a parameter given twice; POST names it in its body, which its handler checks (2026-12-26)."
     },
     "/v1/apps/:/:/roadmap": {
       "verbs": {
@@ -189,15 +204,15 @@
     "/v1/templates/:": {
       "verbs": {
         "DELETE": [
-          "requireAuth()",
-          "requireScope('app:manage')"
+          "requireAnyScope('packages:publish','app:manage')",
+          "requireAuth()"
         ],
         "PATCH": [
-          "requireAuth()",
-          "requireScope('app:write')"
+          "requireAnyScope('packages:publish','app:write')",
+          "requireAuth()"
         ]
       },
-      "why": "Designed: app:manage is the word for removing a template (services/scope/vocabulary-migration.ts), app:write for changing one."
+      "why": "Designed: app:manage is the word for removing a template (services/scope/vocabulary-migration.ts), app:write for changing one; packages:publish, the word that publishes a listing, also changes and removes one (Jouni, 2026-12-26)."
     }
   }
 }

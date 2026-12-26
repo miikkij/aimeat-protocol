@@ -201,9 +201,10 @@
     },
     "src/commerce/session-close.ts": {
       "reads": {
-        "listAllMemoryByKeyShape": 2
+        "listAllMemoryByKeyShape": 2,
+        "getMemory": 1
       },
-      "why": "Written 2026-12-22 (security review portion 34), the node's own read: the checkout sessions whose completion stopped (commerce.session.* with status completing), read by the hourly sweep to finish them or to tell the seller, the buyer and the operator."
+      "why": "Written 2026-12-22 (security review portion 34), the node's own read: the checkout sessions whose completion stopped (commerce.session.* with status completing), read by the hourly sweep to finish them or to tell the seller, the buyer and the operator. 2026-12-26 (portion U3): one such session is read again after the accounts of the sale, so its last writes carry the names an erasure left; nothing is answered from it."
     },
     "src/commerce/session-service.ts": {
       "reads": {
@@ -3794,6 +3795,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index; content goes through collectWorkspaceSummary with the reader."
     },
+    "src/services/notebook/place-names-scope.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-26 (security review U4-4), the node's own read: the once-only step's own record under system@<node>, which holds the time the notebook AI calls began to ask organism:read; no content is shown to anyone from here."
+    },
     "src/services/notifications/operator-alerts.ts": {
       "reads": {
         "getMemory": 1
@@ -4026,6 +4033,12 @@
       },
       "why": "2026-12-26 (security review portion 59), the node's own read: the start step reads the workspace registries (organism.<id>.meta.workspaces) for who archived a workspace, to put the erasure pseudonym in place of an erased account's name. Only that name is read and rewritten, on the version read. Nothing is shown or sent."
     },
+    "src/services/owner/rows-left-once.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-26 (security review portion 59), the node's own read: the erasure-pending records under system@<node>, which hold the erased account's name and the steps left, read once at start to finish an erasure that stopped. No person's content, and nothing is answered to a caller."
+    },
     "src/services/packages/catalogue/internal/catalogue-here.ts": {
       "reads": {
         "getMemory": 1
@@ -4056,11 +4069,12 @@
       },
       "why": "Reviewed 2026-10-02, the node's own read: the composer's own tool list for an app they put in a package, copied into the package without prices. Tool names and schemas are the app's interface, not classified content, and the composer reads their own record."
     },
-    "src/services/packages/compose/package-withdrawals.ts": {
+    "src/services/packages/compose/package-withdrawal-record.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 1,
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-10-02 (package sale design, phase 5), the node's own read: the withdrawn versions of a package group and their reasons, in the system namespace package-withdrawals that no principal addresses."
+      "why": "Reviewed 2026-10-02 (package sale design, phase 5), the node's own read: the withdrawn versions of a package group and their reasons, in the system namespace package-withdrawals that no principal addresses. 2026-12-26: moved here from package-withdrawals.ts (security review portion 63); the list read is for an account erasure, which changes the names, and for the person's own data export."
     },
     "src/services/packages/install/package-app-tools.ts": {
       "reads": {
@@ -5172,10 +5186,10 @@
     "src/services/workspace/operations/decision-archive.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemoryKeysByPrefix": 2,
-        "listAllMemory": 1
+        "listMemoryKeysByPrefix": 3,
+        "listAllMemory": 2
       },
-      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content. 2026-12-26: getMemory reads the once-only step's own record under system@<node>, for its time only."
+      "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content. 2026-12-26: getMemory reads the once-only step's own record under system@<node>, for its time only. 2026-12-26: pruneDecisionLog moved here from operations/gate.ts with its key scan and its read of the log's own rows, which it sorts by time to remove the oldest."
     },
     "src/services/workspace/operations/document-purge.ts": {
       "reads": {
@@ -5194,11 +5208,11 @@
     },
     "src/services/workspace/operations/gate.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 2,
-        "listAllMemory": 3,
+        "listMemoryKeysByPrefix": 1,
+        "listAllMemory": 2,
         "getMemoryByKeysAnyOwner": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances reads keys only (no value) to decide whether a publish can happen before an approval is filed; it shows and sends nothing. reopenRefusal reads through record-helpers.ts reopenRefusalOf."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances reads keys only (no value) to decide whether a publish can happen before an approval is filed; it shows and sends nothing. reopenRefusal reads through record-helpers.ts reopenRefusalOf."
     },
     "src/services/workspace/operations/import.ts": {
       "reads": {

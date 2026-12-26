@@ -576,12 +576,6 @@
         "write-no-readback :: POST /v1/auth/refresh": 1
       }
     },
-    "e2e-app-silent-rollback": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/apps/{owner}/{filename}/rollback.",
-      "rows": {
-        "refusal-no-read :: POST /v1/apps/{owner}/{filename}/rollback": 1
-      }
-    },
     "e2e-app-subscription-checkout": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/commerce/subscriptions/{ext}/{plan}/cancel; R-right: POST /v1/commerce/checkout-sessions/{id}/card.",
       "rows": {
@@ -1991,13 +1985,6 @@
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/packages/compose-set.",
       "rows": {
         "refusal-no-read :: POST /v1/packages/compose-set": 1
-      }
-    },
-    "e2e-package-withdraw": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/packages/{groupId}/install; R-state: POST /v1/packages/{groupId}/versions/{version}/withdraw.",
-      "rows": {
-        "refusal-no-read :: POST /v1/packages/{groupId}/install": 1,
-        "refusal-no-read :: POST /v1/packages/{groupId}/versions/{version}/withdraw": 1
       }
     },
     "e2e-packages": {

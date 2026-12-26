@@ -145,7 +145,7 @@
         "aimeat/src/services/datapackage/retention.ts",
         "aimeat/src/services/agent/outbound-secrets.ts"
       ],
-      "digest": "sha256:443410f2baec848a4c8fc8c0"
+      "digest": "sha256:74affef134822b8cc2fbd32a"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-26",
@@ -211,7 +211,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:ae2912577d9775932d795941"
+      "digest": "sha256:01350cb2714fe81aac7d892a"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-26",
@@ -224,7 +224,7 @@
         "aimeat/src/server-bootstrap/bus-relay-start.ts",
         "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:822eaf4c0cd464f386316889"
+      "digest": "sha256:69f798c5bdc2b708e549c94e"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-26",
@@ -522,19 +522,19 @@
       "aimeat/src/services/content/risk-store.ts": "68011603d36f57d2",
       "aimeat/src/services/content/risk-keys.ts": "2eda85522c0d47a5",
       "aimeat/src/services/content/risk-erasure.ts": "136f06b89b752c35",
-      "aimeat/src/services/workspace/place-held.ts": "5831176f468ae7ae",
-      "aimeat/src/storage/erased-account-records.ts": "832576c917df8166",
+      "aimeat/src/services/workspace/place-held.ts": "1a08b1e25e537775",
+      "aimeat/src/storage/erased-account-records.ts": "20154a0a053ab1a6",
       "aimeat/src/storage/erased-names.ts": "998dad70ab95e254",
       "aimeat/src/services/owner/names-left-once.ts": "3f0e3bef95e73550",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "2813c185ed70fcc4",
       "aimeat/src/services/app-space/internal/touch.ts": "0ec80e8dcbdf1894",
       "aimeat/src/services/packages/catalogue/internal/place-buy.ts": "2e7efcbfe6d8ae4a",
-      "aimeat/src/services/packages/sale/package-place-purchase.ts": "d1099130d741ade6",
+      "aimeat/src/services/packages/sale/package-place-purchase.ts": "1607e8ae128e800d",
       "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9",
       "aimeat/src/services/dataproduct/internal/history.ts": "b1b4dd126f22296a",
       "aimeat/src/services/datapackage/retention.ts": "ba515b3414046ea5",
-      "aimeat/src/services/agent/outbound-secrets.ts": "b477d537dedaf547"
+      "aimeat/src/services/agent/outbound-secrets.ts": "9d7c7ed44a2c9fbf"
     },
     "06-ai-and-models.md": {
       "aimeat/src/services/ai/internal/adapters/audio.ts": "31029d09d7baa209",
@@ -592,7 +592,7 @@
       "aimeat/src/services/node-admin/ops-events.ts": "c2a0381d010a1b1d",
       "aimeat/src/services/node-admin/organism-ownership-view.ts": "8d10bf27e264be01",
       "aimeat/src/services/node-admin/password.ts": "6dd1edf809abea2a",
-      "aimeat/src/services/node-admin/restore.ts": "c18a7c6c79e41a75",
+      "aimeat/src/services/node-admin/restore.ts": "d145bba9d7d80aaa",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
       "aimeat/src/services/node-admin/siem-export.ts": "193b1ddc027b08a9",
       "aimeat/src/services/node-admin/siem-formats.ts": "f71b984b8d37350a",
@@ -603,7 +603,7 @@
       "aimeat/src/services/agent/stop-report.ts": "77a2ba1312b20288"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "6dab1af03cbf1e72",
+      "docs/operations/backup-and-restore.md": "469f7e7d4743dd79",
       "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
       "aimeat/src/services/encryption.ts": "1268928a1d755471",
       "docs/operations/database-high-availability.md": "364da33fcd28ddcc",

@@ -168,7 +168,11 @@ file on a volume (`AIMEAT_NODE_KEY_PATH`), and back that volume up with the data
   The answer counts, per kind, the rows it imported, the rows it skipped because they already exist
   (`skipped_duplicates`) and the rows that failed for any other reason (`failed`, with the first errors
   in `failures`); `restored` is `true` only when nothing failed.
-  The operator in person restores a file as it is. When an agent holding `operator:admin` restores,
+  An agent that was removed since the backup comes back with what it wrote, and its old key and tokens do
+  not work until its owner connects it again (`reconnect` names these agents), as in a whole restore. The
+  import reads this from the account: when the account is on the node and the agent is not, the agent was
+  removed. When the same import brings the account back, as on a new machine, its agents keep their keys.
+  Everything else the operator in person restores as it is. When an agent holding `operator:admin` restores,
   accounts come back without the operator role and agents without the permissions that agent does not
   hold itself (`left_out` names them), and it writes a memory record only to the agent whose list the
   record is in, never one that only the server or the operator writes: those are counted in `failed`.

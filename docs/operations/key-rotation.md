@@ -81,6 +81,9 @@ What the job does not move, and what it means for removing the old key:
 - A sign-in round in progress (the OAuth round of a connected account or an MCP server, a two-step
   setup ticket) lives 10 to 15 minutes and opens with either key while it lives. One that is in
   progress when the old key is removed fails, and the person starts it again.
+- The private key and the token that wait for a newly approved agent live at most two hours and open with either
+  key while they live. An agent that has not collected them when the old key is removed is connected again.
+  The same holds for the token that waits for a newly approved outside app, at most 30 minutes.
 - An app's watermark is sealed into the copy a person downloads, not stored on the node. Reading the
   watermark of a copy made before the replacement needs the old key: keep it with the backups.
 - A memory record in the bin keeps the value it had when it was deleted, and the node refuses to

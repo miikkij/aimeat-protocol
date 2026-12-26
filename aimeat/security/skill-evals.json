@@ -8,10 +8,10 @@
       "note": "opus, 3 runs per arm. Before the label rule: commit-message 1.00/1.00, finnish-ui-copy 1.00/1.00, operator-help-line 1.00/0.92, ui-row-labels 1.00/1.00 (graders widened, rerun), ui-row-labels-fi 0.78/0.67. After: commit-message 1.00/0.93, finnish-ui-copy 1.00/1.00, operator-help-line 1.00/1.00, ui-row-labels 1.00/1.00, ui-row-labels-fi 1.00/0.67 (+0.33). Developer approved the run 2026-12-12."
     },
     "aimeat-ai-capabilities": {
-      "digest": "sha256:4966de6c3407f06a5182531e",
+      "digest": "sha256:b73793c59045144262c59d0a",
       "decision": "skipped",
-      "on": "2026-12-24",
-      "note": "one sentence that names memory:read beside the other scopes, no step of the skill changes; Jouni, 2026-12-25"
+      "on": "2026-12-26",
+      "note": "two table rows that name an existing parameter of stream() and speak(); waived by the developer, 2026-12-26"
     }
   }
 }
