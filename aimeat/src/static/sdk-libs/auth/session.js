@@ -14,7 +14,7 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
- *   v1.16.0 — 2026-12-26 — logout() removes what the node's pages kept for the person, their unsent
+ *   v1.17.0 — 2026-12-26 — logout() removes what the node's pages kept for the person, their unsent
  *     messages first of all, and its 'logout' carries { reason: 'signed_out', ghii, owner }
  *     (sign-out-device.js announceLogOut; Jouni, 2026-12-26).
  *   v1.16.0 — 2026-12-25 — session.fetch sends a plain object or a list as JSON.

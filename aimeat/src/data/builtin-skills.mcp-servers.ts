@@ -23,6 +23,7 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2026-12-26 — Section 3: what a call cap must hold (security review portion 66).
  *   2026-12-24 — Section 4: the operator's agent adds a server to the node's own list also while the node
  *     takes only that list (security review, item 50.5b).
  *   2026-12-22 — Section 3: removing an agent removes the grants written for it.
@@ -160,7 +161,7 @@ answers \`GRANT_NOT_APPLICABLE\`. \`aimeat_mcp_grant_set\` with:
 - \`tools\`: \`"*"\` or a list of tool names. Required: decide it with the person.
 - \`read_only: true\`: only tools the server itself marks as read-only (its \`readOnlyHint\`
   annotation) may be called. A tool without that mark is refused, whatever its name says.
-- \`call_cap: { count, windowHours }\`: at most that many successful calls on this server in the window.
+- \`call_cap: { count, windowHours }\`: at most that many successful calls on this server in the window. Both are needed: a whole \`count\`, 0 or more, and \`windowHours\` above 0; anything else is refused.
 - \`expires\`: an ISO date; after it, every call under the grant is refused. A value that is not a
   date is refused when the grant is written.
 - \`locked_input\`: values merged over what the caller sends, and they win. Use it to pin a project,

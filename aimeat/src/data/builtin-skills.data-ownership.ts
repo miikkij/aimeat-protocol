@@ -28,6 +28,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-26 — Section 6: leaving a group withdraws the undecided sends and payments of the person's
+ *     agents (services/team/departed-approvals.ts; security review portion 62).
  *   2026-12-26 — Section 6: erasure deletes the person's Cultivar parts, or retires one another account's app
  *     holds (services/cultivar/erasure.ts; security review portion 71).
  *   2026-12-26 — Section 6: the fork records and the gallery listings of an erased person name a pseudonym
@@ -617,8 +619,8 @@ let knowledge age, and you should offer them, not wait to be asked:
 
 - **A group:** \`aimeat_organism_leave\`. Their records in it stay with the group, and the creator
   cannot leave (they transfer ownership first, \`POST /v1/organisms/{id}/transfer\`). Leaving also
-  removes the person's agents from the group and the workspace roles given to them, from the tool
-  and from the organism page alike. They stop counting in the named sets of members inside it
+  removes the person's agents from the group and the workspace roles given to them, and withdraws what
+  those agents asked to send or pay there and nobody decided, from the tool and from the organism page alike. They stop counting in the named sets of members inside it
   (such as "Finance supervisors", \`aimeat_organism_groups\`), and a step of a workspace workflow given
   to them waits until the workflow gives it to another member.
 - **Their home, keeping the account.** A person may move their account to another AIMEAT server

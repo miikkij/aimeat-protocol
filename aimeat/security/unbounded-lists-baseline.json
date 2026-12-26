@@ -174,8 +174,7 @@
       "listAgents": 2
     },
     "src/routes/sitemaps.ts": {
-      "listSubdomainSites": 1,
-      "listOwners": 1
+      "listSubdomainSites": 1
     },
     "src/server-bootstrap/config-init.ts": {
       "getAllConfigValues": 1

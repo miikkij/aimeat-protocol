@@ -21304,6 +21304,10 @@ paths:
                                   type: array
                                   items:
                                     type: string
+                                visibility:
+                                  type: string
+                                  enum: [private]
+                                  description: Present only for an action a private cortex made, which is listed to its own account only.
                           trust_history:
                             type: object
                             properties:
@@ -21410,6 +21414,10 @@ paths:
                         type: array
                         items:
                           type: string
+                      visibility:
+                        type: string
+                        enum: [private, public]
+                        description: A private action stays listed to its own account only. Without the field the action is public.
       responses:
         '201':
           description: Agent imported with new keys
@@ -21451,6 +21459,20 @@ paths:
                                       type: string
                               actions:
                                 type: integer
+                              actions_failed:
+                                type: array
+                                description: >-
+                                  Actions that were not stored, each with the reason: the rules
+                                  POST /v1/actions applies (the number of actions one agent holds, the
+                                  trust score for pacing, the types and lengths of the fields), or an id
+                                  that is in the bundle twice. The rest of the bundle is imported.
+                                items:
+                                  type: object
+                                  properties:
+                                    id:
+                                      type: string
+                                    reason:
+                                      type: string
                           private_key:
                             type: string
                             description: New Ed25519 private key (hex). Store securely.
@@ -62270,7 +62292,11 @@ paths:
         memory:write, or the operator. Only the principal that set the lock, the
         account holder for a lock one of their agents set, an agent that may change it
         by PUT's rule (403 SCOPE_DENIED without the permission), or the operator, may
-        remove it (403 NOT_SCHEMA_OWNER). The prefix row at a registered CSM's own
+        remove it (403 NOT_SCHEMA_OWNER). A lock on an organism's or a workspace's keys
+        whose setter manages that place no more (left, removed, an admin made a member)
+        is the place's: the setter gets 403 NOT_SCHEMA_OWNER, and an admin of the
+        organism, the workspace's creator, or an agent of theirs holding
+        `organism:write` changes and removes it. The prefix row at a registered CSM's own
         key (`csm.<name>`) holds that CSM's schema: its holder removes it only as the
         account that registered the CSM, or that account's agent; any other holder,
         such as a later account of an erased author's name, gets 403
@@ -104518,6 +104544,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/msm/templates:
     get:
       operationId: listMsmTemplates
