@@ -1694,9 +1694,9 @@ await test('67. An erased account keeps no organism membership, so the name regi
         await json(`/v1/owners/${who.name}`, { method: 'DELETE', headers: auth(who.token) });
     }
 
-    assert(ws.status === 403, `the new holder of the name listed the workspaces: ${ws.status} ${JSON.stringify(ws.body?.data ?? ws.body?.error)}`);
-    assert(inv.status === 403, `the new holder of the name listed the invitations: ${inv.status} ${JSON.stringify(inv.body?.data ?? inv.body?.error)}`);
-    assert(wsOut.status === 403 && invOut.status === 403, `the non-member control: ${wsOut.status}/${invOut.status}`);
+    assert(ws.status === 404, `the new holder of the name listed the workspaces: ${ws.status} ${JSON.stringify(ws.body?.data ?? ws.body?.error)}`);
+    assert(inv.status === 404, `the new holder of the name listed the invitations: ${inv.status} ${JSON.stringify(inv.body?.data ?? inv.body?.error)}`);
+    assert(wsOut.status === 404 && invOut.status === 404, `the non-member control, a private organism answers as a missing one: ${wsOut.status}/${invOut.status}`);
     assert(wsKeep.status === 200, `the member who stayed lost the workspaces: ${wsKeep.status} ${JSON.stringify(wsKeep.body?.error)}`);
     const rows = (roster.body.data?.members ?? []) as Array<{ ghii?: string }>;
     assert(!rows.some(m => m.ghii === victim.name), `a membership row survived the erasure: ${JSON.stringify(rows)}`);

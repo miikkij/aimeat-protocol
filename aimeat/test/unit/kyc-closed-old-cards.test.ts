@@ -73,7 +73,7 @@ describe.each(['none', 'report'])('the mode is %s and an old card remains', (mod
     expect(await listCustomers(f.deps, f.alice, f.org)).toHaveLength(1);
   });
 
-  it('staff, a manager, an agent of the officer and an outsider get the same refusal, with no word of a card', async () => {
+  it('staff, a manager and an agent of the officer get the same refusal, with no word of a card, and an outsider none that the organism exists', async () => {
     const at = new Date().toISOString();
     await addAccount(f.storage, 'carol', at);
     await addAccount(f.storage, 'dave', at);
@@ -85,6 +85,7 @@ describe.each(['none', 'report'])('the mode is %s and an old card remains', (mod
         () => customerAsOf(f.deps, who, f.org, card, at), () => endCustomer(f.deps, who, f.org, card),
       ]) {
         const err = await act().then(() => { throw new Error('let in'); }, (e: { status: number; code: string; message: string }) => e);
+        if (who.owner === 'dave') { expect(err).toMatchObject({ status: 404, code: 'ORGANISM_NOT_FOUND', message: 'No such organism.' }); continue; }
         expect(err).toMatchObject({ status: 403, code: 'KYC_NOT_ENABLED' });
         texts.add(err.message);
       }

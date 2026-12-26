@@ -270,7 +270,8 @@ await test('7. A non-member cannot broadcast to a group (and cannot read its mem
     // Pin the door that is known to be closed, so the broadcast assertion is measured against it
     // rather than against an assumption about what Bob may see.
     const read = await json(`/v1/groups/${groupId}`, { headers: { Authorization: `Bearer ${bob.token}` } });
-    assert(read.status === 403, `Bob reading Alice's group expected 403, got ${read.status}`);
+    const none = await json('/v1/groups/group-that-is-not-there', { headers: { Authorization: `Bearer ${bob.token}` } });
+    assert(read.status === 404 && none.status === 404, `Bob reading Alice's group expected a missing group's 404, got ${read.status} (missing: ${none.status})`);
 
     const send = await json('/v1/messages/broadcast', {
         method: 'POST', headers: { Authorization: `Bearer ${bob.token}` },

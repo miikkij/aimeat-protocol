@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:ca1944d00285b50fe8877c62",
+      "digest": "sha256:093836e98821253c172c5415",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1161,7 +1161,7 @@
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "62f3964e1bfdc602",
       "aimeat/src/services/archive.ts": "1e77f9b221321ed7",
-      "aimeat/src/mcp/organisms.ts": "3fd8a7dc9ce44701"
+      "aimeat/src/mcp/organisms.ts": "99704cc0b2b25d3a"
     },
     "node:aimeat-mcp-servers": {
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "8514489ec5728883",

@@ -1852,8 +1852,8 @@ async function main(): Promise<void> {
     });
 
     await test('someone outside the organism is refused, not shown an empty space', async () => {
-      const r = await readWs(spaceOrg, spaceWs, jwtB);
-      assert(r.status === 403, `expected 403 for a non-member, got ${r.status}`);
+      const [r, none] = await Promise.all([spaceOrg, 'org-that-is-not-there'].map(org => readWs(org, spaceWs, jwtB)));
+      assert(r.status === 404 && none.status === 404, `expected a missing organism's 404 for a non-member, got ${r.status} (missing: ${none.status})`);
     });
 
     await test('an organism member with no workspace grant sees the space and none of its content', async () => {

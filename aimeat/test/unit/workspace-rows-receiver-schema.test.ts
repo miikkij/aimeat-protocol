@@ -138,10 +138,11 @@ describe('a receiver decides as its owner in person, never more', () => {
   });
 
   it('a non-member\'s receiver is refused both ways, as the non-member is', async () => {
-    expect(await codeOf(appendTo(inPerson('carol'), 'free', [{ body: { t: 1 } }]))).toBe('ACCESS_DENIED/403');
-    expect(await codeOf(appendTo(receiverOf('carol'), 'free', [{ body: { t: 1 } }]))).toBe('ACCESS_DENIED/403');
+    // The organism is private and carol has no relation to it: the answer is a missing organism's.
+    expect(await codeOf(appendTo(inPerson('carol'), 'free', [{ body: { t: 1 } }]))).toBe('NOT_FOUND/404');
+    expect(await codeOf(appendTo(receiverOf('carol'), 'free', [{ body: { t: 1 } }]))).toBe('NOT_FOUND/404');
     expect(await codeOf(readRows(deps(), receiverOf('carol'), { organismId: ORG, wsId: WS, space: 'free', reader: systemReader(deps(), 'x') })))
-      .toBe('ACCESS_DENIED/403');
+      .toBe('NOT_FOUND/404');
   });
 
   it('a plain member\'s receiver without the workspace grant is refused the write, as the member in person is', async () => {

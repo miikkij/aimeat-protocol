@@ -22,6 +22,8 @@ import { onChangeEvent, offChangeEvent, type ChangeEvent } from '../../src/servi
 
 const SEEN = 'Cash in small notes three days in a row.';
 const OFF = { status: 403, code: 'KYC_NOT_ENABLED' };
+/** dave has no relation to the private organism, so he meets the answer of an id that names nothing. */
+const NO_ORGANISM = [404, 'ORGANISM_NOT_FOUND', 'No such organism.'];
 const g = (name: string) => `${name}@${NODE}`;
 let f: KycFixture;
 let rid = '';
@@ -85,7 +87,7 @@ describe.each(['none', 'report'])('the mode is %s, a suspicion is open and there
         () => listSuspicions(f.deps, who, f.org), () => readSuspicion(f.deps, who, f.org, rid), () => readSuspicion(f.deps, who, f.org, 'r-none'),
         () => submitSuspicion(f.deps, who, f.org, rid, { goamlRef: 'X' }), () => closeSuspicion(f.deps, who, f.org, rid, 'x'),
         () => listCustomers(f.deps, who, f.org), () => markSuspicion(f.deps, who, f.org, { observation: SEEN }),
-      ]) expect(await refusal(act)).toEqual(plain);
+      ]) expect(await refusal(act)).toEqual(who.owner === 'dave' ? NO_ORGANISM : plain);
       for (const o of (await kycOrganismsOf(f.deps, who)).organisms) expect(Object.keys(o).sort()).toEqual(['declared', 'id', 'name', 'role']);
     }
     expect((await readSuspicion(f.deps, f.alice, f.org, rid)).status).toBe('marked');
@@ -132,9 +134,10 @@ describe('an authority asks for a longer hold after the server stopped', () => {
 
   it('nobody else records it, and they get the same refusal as before', async () => {
     await endCustomer(f.deps, f.alice, f.org, card);
-    for (const who of [f.bob, f.person('carol'), agentOf('alice'), f.person('dave')]) {
+    for (const who of [f.bob, f.person('carol'), agentOf('alice')]) {
       await expect(extendHold(f.deps, who, f.org, card, day(8), 'Request')).rejects.toMatchObject(OFF);
     }
+    await expect(extendHold(f.deps, f.person('dave'), f.org, card, day(8), 'Request')).rejects.toMatchObject({ status: NO_ORGANISM[0], code: NO_ORGANISM[1] });
     expect((await readCustomer(f.deps, f.alice, f.org, card)).card.change).toBe('ended');
   });
 });
