@@ -42,6 +42,7 @@
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-setup-and-verification
  * @version-history
  *   2026-12-26 — Test 23: a receipt of somebody else's consent is answered as for a consent that does not exist.
+ *   2026-12-26 — The restart has no time limit on a developer's machine (helpers/start-limit.ts).
  *   2026-12-25 — A test without its precondition is a skip.
  *   2026-12-16 — Test 10: an init whose node settings differ from the running ones is refused 409
  *     SETTINGS_NOT_APPLIED and creates nothing, the status names the settings the environment
@@ -85,6 +86,7 @@ import { fileURLToPath } from 'node:url';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { startLimitMs } from './helpers/start-limit.js';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { skip } from './helpers/skip.js';
@@ -502,9 +504,9 @@ try {
                 assert(saved.status === 202 && saved.body.data.restarting === true, `save: ${saved.status} ${JSON.stringify(saved.body.error ?? saved.body.data)}`);
 
                 // The node comes back as the new process, with the new id and type.
-                // A restart is a stop and a whole start, so it gets the start's budget (wait-for-server.ts).
+                // A restart is a stop and a whole start, so it is waited for as a start is (start-limit.ts).
                 let after: any = null;
-                const bootBudgetMs = Number(process.env.AIMEAT_E2E_BOOT_MS ?? 180_000);
+                const bootBudgetMs = startLimitMs();
                 const deadline = Date.now() + bootBudgetMs;
                 while (Date.now() < deadline) {
                     await new Promise(r => setTimeout(r, 1000));

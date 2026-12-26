@@ -21,10 +21,9 @@
  *   THREE THINGS CHANGE. A dead process is noticed the moment it dies rather than sixty seconds
  *   later, which is where most of the wasted minute went. The last lines of stdout and stderr come
  *   back in the error, so the next person reads the node's own complaint instead of guessing. And
- *   the budget is 180 seconds, because the sixty were not a measurement: four lanes start four tsx
- *   nodes on one CI runner, and in the run that failed a suite that takes 29 seconds here took 56
- *   there. A budget is not a timeout on the feature; nothing waits it out when the node is healthy,
- *   and `AIMEAT_E2E_BOOT_MS` moves it for a machine that needs longer or a test that wants shorter.
+ *   a slow start is waited for as long as the node lives, because every number that stood here was
+ *   passed by a healthy node on a loaded machine. GitHub's runners keep a ceiling, and
+ *   `AIMEAT_E2E_BOOT_MS` or `budgetMs` sets one for a test that wants it (start-limit.ts).
  * @structure waitForServer(child, base, opts) — resolves with the child once it answers and its boot
  *   seeding has settled · seedsSettled(base, child, deadline) — the second half, also for the runner
  * @usage
@@ -32,6 +31,7 @@
  *   const child = spawn('node', [...], { stdio: ['ignore', 'pipe', 'pipe'] });
  *   return waitForServer(child, BASE);
  * @version-history
+ *   v1.6.0 — 2026-12-26 — No limit on a developer's machine: the wait ends when the node answers or exits (start-limit.ts).
  *   v1.5.0 — 2026-12-26 — How far the start got, read from the node's own database, and the CPU reading on
  *     Windows too. A silent node is no longer said to have reached no log line: at the test log level a
  *     healthy start is silent.
@@ -63,9 +63,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { URL } from 'node:url';
 import { databaseStateOf } from './node-start-state.js';
-
-/** How long a spawned node may take to answer. Generous on purpose: see the file header. */
-const DEFAULT_BOOT_MS = 180_000;
+import { slowStartNotice, startLimitMs } from './start-limit.js';
 
 /** Lines of each stream kept for the error message. Enough for a stack, short enough to read. */
 const TAIL_LINES = 40;
@@ -73,7 +71,7 @@ const TAIL_LINES = 40;
 export interface WaitForServerOptions {
     /** Readiness path, appended to `base`. Default `/v1/spec`, which needs no credential. */
     path?: string;
-    /** Milliseconds to wait. Default 180 000, or AIMEAT_E2E_BOOT_MS when that is set. */
+    /** Milliseconds to wait. Default startLimitMs(): no limit on a developer's machine. */
     budgetMs?: number;
     /** What to call this node in the error, when a suite runs more than one. */
     label?: string;
@@ -91,7 +89,8 @@ export async function waitForServer(
     opts: WaitForServerOptions = {},
 ): Promise<ChildProcess> {
     const { path = '/v1/spec', label = 'the node' } = opts;
-    const budgetMs = opts.budgetMs ?? Number(process.env.AIMEAT_E2E_BOOT_MS ?? DEFAULT_BOOT_MS);
+    const budgetMs = opts.budgetMs ?? startLimitMs();
+    const stillStarting = slowStartNotice(label);
 
     const out: string[] = [];
     const err: string[] = [];
@@ -115,6 +114,7 @@ export async function waitForServer(
 
     const began = Date.now();
     while (Date.now() - began < budgetMs) {
+        stillStarting();
         if (child.exitCode !== null || child.signalCode !== null) {
             throw new Error(
                 `${label} exited during startup after ${Date.now() - began}ms `

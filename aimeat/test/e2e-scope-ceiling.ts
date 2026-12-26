@@ -27,6 +27,7 @@
  *   environment variable and the ecosystem route, not storage.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-scope-ceiling
  * @version-history
+ *   2026-12-26 — The start of its own node has no time limit of its own (helpers/start-limit.ts).
  *   2026-12-15 — Rule 2b: the agent's scopes after the allowed PATCH and the owner's access tokens after
  *     the issued and refused ones are read back.
  *   2026-11-21 — The node of its own is waited for with helpers/wait-for-server.ts, which keeps its output.
@@ -185,7 +186,7 @@ async function startNode(): Promise<void> {
         stdio: ['ignore', 'pipe', 'pipe'],
     });
     // Both output streams are kept, and a node that never answers fails with its own last lines.
-    await waitForServer(node, NODE_BASE, { label: `the node with a ceiling on ${PORT}`, budgetMs: 150_000 });
+    await waitForServer(node, NODE_BASE, { label: `the node with a ceiling on ${PORT}` });
 }
 
 try {

@@ -7,6 +7,7 @@
  *   it printed, and a serve.json another process left in the home is not taken for the new one's.
  * @usage cd aimeat && pnpm exec vitest run test/unit/wait-for-daemon.test.ts
  * @version-history
+ *   2026-12-26 — The limit is startLimitMs(): none on a developer's machine.
  *   v1.0.0 — 2026-12-22 — Initial, with the helper.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -14,7 +15,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DAEMON_READY_MS, waitForDaemon } from '../helpers/wait-for-daemon.js';
+import { waitForDaemon } from '../helpers/wait-for-daemon.js';
+import { startLimitMs } from '../helpers/start-limit.js';
 
 let home = '';
 let running: ChildProcess[] = [];
@@ -45,8 +47,12 @@ afterEach(async () => {
 });
 
 describe('waitForDaemon', () => {
-    it('gives the daemon the time a spawned node gets, not the 30 s that turned a suite red', () => {
-        expect(DAEMON_READY_MS).toBe(Number(process.env.AIMEAT_E2E_BOOT_MS ?? 180_000));
+    it('sets no limit on a start here, a ceiling on GitHub, and the one a person asks for', () => {
+        expect(startLimitMs({})).toBe(Infinity);
+        expect(startLimitMs({ GITHUB_ACTIONS: 'true' })).toBe(15 * 60_000);
+        expect(startLimitMs({ AIMEAT_E2E_BOOT_MS: '5000' })).toBe(5000);
+        expect(startLimitMs({ AIMEAT_E2E_SERVER_READY_MS: '7000' })).toBe(7000);
+        expect(startLimitMs({ AIMEAT_E2E_BOOT_MS: 'x' })).toBe(Infinity);
     });
 
     it('answers the serve.json of a daemon that starts late', async () => {

@@ -15,9 +15,11 @@
  *   SQLite is one file for one process, so on a SQLite run the test is skipped with that reason.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-boot-lock
  * @version-history
+ *   2026-12-26 — The starts have no time limit on a developer's machine (helpers/start-limit.ts).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 1: migration lock).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { startLimitMs } from './helpers/start-limit.js';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb, runBackend } from './helpers/own-node-db.js';
 import { skip } from './helpers/skip.js';
@@ -53,7 +55,7 @@ try {
             proc.once('exit', (c) => { code = c ?? -1; });
             procs.push({ proc, out: () => out, exit: () => code });
         }
-        const deadline = Date.now() + 240_000;
+        const deadline = Date.now() + startLimitMs();
         const ready = PORTS.map(() => false);
         while (ready.some((r) => !r) && Date.now() < deadline) {
             for (let i = 0; i < PORTS.length; i++) {

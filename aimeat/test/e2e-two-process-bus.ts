@@ -33,6 +33,7 @@
  *   so on a SQLite run the suite is skipped with that reason.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-two-process-bus
  * @version-history
+ *   2026-12-26 — A start has no time limit on a developer's machine (helpers/start-limit.ts).
  *   v1.2.0 — 2026-11-08 — Cases 7-11: tunnel revocations across processes and a lost registry event
  *     (secaudit2026nov08 round 14); cases 1-6 unchanged.
  *   v1.1.1 — 2026-11-05 — Both processes start with AIMEAT_NODE_PROCESSES=multiple, which several
@@ -45,6 +46,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb, runBackend, type OwnNodeDb } from './helpers/own-node-db.js';
 import { skip } from './helpers/skip.js';
+import { startLimitMs } from './helpers/start-limit.js';
 import { setupOperator, registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
@@ -96,7 +98,7 @@ async function startProcess(name: 'A' | 'B', db: { args: string[]; env: Record<s
     proc.once('exit', (c) => { code = c ?? -1; });
     const entry = { name, proc, out: () => out, exit: () => code };
     procs.push(entry);
-    const deadline = Date.now() + Number(process.env.AIMEAT_E2E_SERVER_READY_MS ?? 240_000);
+    const deadline = Date.now() + startLimitMs();
     while (Date.now() < deadline) {
         assert(entry.exit() === null, `process ${name} exited with code ${entry.exit()} while booting: ${out.slice(-1200)}`);
         const r = await fetch(`${base(name)}/v1/health/ready`, { signal: AbortSignal.timeout(2_000) }).catch(() => null);

@@ -17,6 +17,7 @@
  *
  *   Port 28433: checked against every other suite before it was picked.
  * @version-history
+ *   2026-12-26 — The wait ends when the node exits or announces a start, not after a number of seconds.
  *   2026-10-16 — The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
  *   v1.0.0 — 2026-09-17 — Initial.
  */
@@ -58,19 +59,20 @@ await test('a node whose port is already taken exits non-zero, names the port, a
         child.stdout!.on('data', d => { output += String(d); });
         child.stderr!.on('data', d => { output += String(d); });
 
-        // The old node never exits, so a bounded wait is the assertion. A boot takes a few seconds
-        // from dist and up to about fifteen through a cold tsx.
-        const budgetMs = Number(process.env.AIMEAT_E2E_BOOT_MS ?? 90_000);
+        // The old node never exited: it announced a start and stayed. Either ends the wait, so a slow
+        // machine is no failure.
         // Resolve on exit in both cases: on Windows the SQLite file stays locked until the process is
         // gone, and the directory removal below would fail on a node that was only signalled.
-        let timedOut = false;
+        let announced = false;
         const exitCode = await new Promise<number | null>(resolve => {
-            const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, budgetMs);
-            child.once('exit', c => { clearTimeout(timer); resolve(c); });
+            const watch = setInterval(() => {
+                if (output.includes('AIMEAT node started')) { announced = true; child.kill('SIGKILL'); }
+            }, 200);
+            child.once('exit', c => { clearInterval(watch); resolve(c); });
         });
-        const code = timedOut ? null : exitCode;
+        const code = announced ? null : exitCode;
 
-        assert(code !== null, `the node was still running after ${budgetMs} ms; last output: ${output.slice(-600)}`);
+        assert(code !== null, `the node announced a start on a port that is in use; last output: ${output.slice(-600)}`);
         assert(code !== 0, `exit code ${code}`);
         assert(output.includes(String(PORT)), `the error names the port: ${output.slice(-600)}`);
         assert(/EADDRINUSE|in use/i.test(output), `the error names the cause: ${output.slice(-600)}`);

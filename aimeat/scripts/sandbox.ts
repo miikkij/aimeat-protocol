@@ -72,6 +72,7 @@
  *   cd aimeat && pnpm sandbox --demo all               # up, then every demo (not the by-name ones)
  *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   v1.18.1 -- 2026-12-26 -- The start has no time limit: the wait ends when the node answers or its process ends.
  *   v1.18.0 -- 2026-12-23 -- The operator's country, hosting and supervisory authority are set (invented
  *     facts), so /v1/privacy and /v1/terms answer here: without them both answer 503, and the nightly
  *     accessibility sweep never saw them.
@@ -608,13 +609,13 @@ async function ensureMailbox(s: SandboxState): Promise<SandboxState> {
     return next;
 }
 
-async function waitUntilUp(baseUrl: string, timeoutMs = 180_000): Promise<void> {
-    const t0 = Date.now();
-    while (Date.now() - t0 < timeoutMs) {
+async function waitUntilUp(baseUrl: string, pid: number): Promise<void> {
+    const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    while (pid && alive()) {
         if (await isUp(baseUrl)) return;
         await new Promise(r => setTimeout(r, 250));
     }
-    throw new Error(`The sandbox node did not answer on ${baseUrl} within ${timeoutMs / 1000}s. Its log is ${LOG_FILE}.`);
+    throw new Error(`The sandbox node for ${baseUrl} ended during its start. Its log is ${LOG_FILE}.`);
 }
 
 function stopNode(pid: number): boolean {
@@ -795,7 +796,7 @@ async function up(reset: boolean): Promise<SandboxState> {
     if (PG_URL) await ensurePgDatabase(false);
     console.log(`  starting a sandbox node on :${port} (${PG_URL ? 'postgres-kysely' : 'sqlite'} at ${dbPath})…`);
     const pid = startNode(port, dbPath);
-    await waitUntilUp(baseUrl);
+    await waitUntilUp(baseUrl, pid);
 
     // Seeded already? The first owner answering is the test, so a stopped-and-restarted sandbox
     // keeps its accounts instead of failing on a name that is taken.

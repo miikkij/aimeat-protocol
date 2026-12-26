@@ -7,6 +7,8 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-26 — A start has no time limit on a developer's machine (helpers/start-limit.ts): the wait ends when
+ *     the node answers or exits. A killed node gets five minutes to go, not five seconds.
  *   2026-12-26 — Each node writes its data exports into a folder of its own database, emptied with it.
  *     A start that ran out of time says how far it got (helpers/node-start-state.ts).
  *   2026-12-25 — AIMEAT_MARKETPLACE_ENABLED is set, so e2e-app-store-license can assert.
@@ -44,7 +46,7 @@
  *            --production-settings every suite's node runs test mode, dev mode and anonymous mode off,
  *            the shipped default agent scopes, the admin setup route closed after the first operator
  *            and the production rate limits, except the groups a listed suite keeps (QA audit P1-01,
- *            P1-08, P7-03, P7-05, F03a-02, S1-08, F7d). AIMEAT_E2E_SERVER_READY_MS sets the start budget.
+ *            P1-08, P7-03, P7-05, F03a-02, S1-08, F7d). AIMEAT_E2E_BOOT_MS sets a start limit.
  *   v1.9.7 -- 2026-11-01 -- e2e-iam-parties joins ANONYMOUS_OFF_SUITES (WP9d).
  *   v1.9.6 -- 2026-11-01 -- e2e-dsp joins ANONYMOUS_OFF_SUITES (plan doc-mvwxcas3dom3, D8).
  *   v1.9.5 -- 2026-11-01 -- e2e-app-parties joins ANONYMOUS_OFF_SUITES (plan doc-mvwxcas3dom3, D4).
@@ -108,6 +110,7 @@ import { requirePortFree, waitForExit } from './helpers/runner-ports.js';
 import { recordNodeOutput } from './helpers/runner-node-log.js';
 import { databaseStateOf } from './helpers/node-start-state.js';
 import { seedsSettled } from './helpers/wait-for-server.js';
+import { slowStartNotice, startLimitMs } from './helpers/start-limit.js';
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -823,10 +826,12 @@ export function keepTails(child: ChildProcess): () => string {
     };
 }
 
-const SERVER_EXIT_TIMEOUT_MS = 10_000;
+/** How long a node may take to end by itself before it is killed. */
+const SERVER_STOP_MS = 5_000;
+/** How long a killed node may take to be gone. It ends in a moment; a loaded machine reports it late. */
+const SERVER_GONE_MS = 5 * 60_000;
 const PORT_FREE_TIMEOUT_MS = 15_000;
-// AIMEAT_E2E_SERVER_READY_MS raises it on a loaded machine, where a boot alone can pass a minute.
-const SERVER_READY_TIMEOUT_MS = Number(process.env.AIMEAT_E2E_SERVER_READY_MS ?? 60_000);
+const START_LIMIT_MS = startLimitMs();
 
 /**
  * With AIMEAT_COVERAGE_PER_SUITE=<dir> (the nightly's coverage shards), the coverage directory of
@@ -878,7 +883,9 @@ export async function startServer(target: RunnerTarget, suite?: string): Promise
     const where = `:${target.port}, ${target.dbType}`;
 
     const started = Date.now();
-    while (Date.now() - started < SERVER_READY_TIMEOUT_MS) {
+    const stillStarting = slowStartNotice(`the test server (${where})`);
+    while (Date.now() - started < START_LIMIT_MS) {
+        stillStarting();
         if (child.exitCode !== null || child.signalCode !== null) {
             throw new Error(`Test server (${where}) exited during startup (code ${child.exitCode}, signal ${child.signalCode}) after ${Date.now() - started}ms.${tail()}`);
         }
@@ -888,10 +895,10 @@ export async function startServer(target: RunnerTarget, suite?: string): Promise
                 // Answering is not seeded: the boot seeders the node did not wait for (bundled
                 // cortexes, example packages, core jobs) run on behind the first answer. A suite that
                 // reads one raced it, won on SQLite and lost on PostgreSQL. Wait for `seeds: settled`.
-                if (await seedsSettled(target.baseUrl, child, started + SERVER_READY_TIMEOUT_MS)) return child;
+                if (await seedsSettled(target.baseUrl, child, started + START_LIMIT_MS)) return child;
                 child.kill('SIGKILL');
-                await waitForExit(child, SERVER_EXIT_TIMEOUT_MS);
-                throw new SeedsNotSettled(`Test server (${where}) answered, but GET /v1/build still said \`seeds: pending\` ${SERVER_READY_TIMEOUT_MS}ms after the start: a boot seeder (server-bootstrap/service-init.ts, background-jobs.ts) did not finish.${tail()}`);
+                await waitForExit(child, SERVER_GONE_MS);
+                throw new SeedsNotSettled(`Test server (${where}) answered, but GET /v1/build still said \`seeds: pending\` ${START_LIMIT_MS}ms after the start: a boot seeder (server-bootstrap/service-init.ts, background-jobs.ts) did not finish.${tail()}`);
             }
         } catch (e) {
             if (e instanceof SeedsNotSettled) throw e;
@@ -904,8 +911,8 @@ export async function startServer(target: RunnerTarget, suite?: string): Promise
     // Gone before the caller hears about it: the runner retries the restart once (run-e2e-lane.ts),
     // and on Windows a killed node still holds the SQLite file for a moment, which turned the retry's
     // database clean into EBUSY (QA audit P1-09).
-    await waitForExit(child, SERVER_EXIT_TIMEOUT_MS);
-    throw new Error(`Test server (${where}) failed to start within ${SERVER_READY_TIMEOUT_MS}ms.${database}${tail()}`);
+    await waitForExit(child, SERVER_GONE_MS);
+    throw new Error(`Test server (${where}) failed to start within ${START_LIMIT_MS}ms.${database}${tail()}`);
 }
 
 /**
@@ -921,9 +928,9 @@ export async function stopServer(child: ChildProcess, target: RunnerTarget): Pro
     const label = `pid ${child.pid ?? 'unknown'}`;
     const started = Date.now();
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
-    if (!await waitForExit(child, SERVER_EXIT_TIMEOUT_MS / 2)) {
+    if (!await waitForExit(child, SERVER_STOP_MS)) {
         child.kill('SIGKILL');
-        if (!await waitForExit(child, SERVER_EXIT_TIMEOUT_MS / 2)) {
+        if (!await waitForExit(child, SERVER_GONE_MS)) {
             throw new Error(`Test server (${label}) is still running ${Date.now() - started}ms after SIGTERM and SIGKILL. It holds :${target.port} and, on SQLite, the database file, so nothing after this point would measure what it claims to.`);
         }
     }

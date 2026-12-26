@@ -27,6 +27,7 @@
  * @usage
  *   cd aimeat && pnpm build && pnpm gen:shrinkwrap && node scripts/pack-smoke.mjs [--keep]   # --keep leaves the directory
  * @version-history
+ *   v1.2.0 -- 2026-12-26 -- The start has no time limit on a developer's machine; GitHub keeps a ceiling.
  *   v1.1.0 -- 2026-10-29 -- The package carries npm-shrinkwrap.json: refused when it is missing, stale or not in the tarball, the tarball is installed as aimeat@<version> through a registry front on 127.0.0.1 (npm follows a dependency's shrinkwrap only for a registry version marked as carrying one), and the install (now with npm's own lock) is checked against it and pnpm.overrides (secaudit2026oct26 round 8c, operator-01). npm() moved to scripts/lib/npm-shrinkwrap.mjs.
  *   v1.0.1 -- 2026-10-19 -- npm runs without a shell on Windows too: node.exe runs npm-cli.js with an argument array (CodeQL 1747, 1748).
  *   v1.0.0 -- 2026-10-16 -- Initial (QA audit W08, P6-04).
@@ -43,7 +44,8 @@ import { npm, npmAsync, overrideViolations, pnpmMismatches, pnpmProduction, serv
 
 const AIMEAT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KEEP = process.argv.includes('--keep');
-const READY_MS = 180_000;
+/** No limit on a developer's machine, as in test/helpers/start-limit.ts: the wait ends when the node answers or exits. */
+const READY_MS = process.env.GITHUB_ACTIONS === 'true' ? 15 * 60_000 : Infinity;
 
 /**
  * The installed tree as the package itself sees it: npm-shrinkwrap.json lays the package's

@@ -22,8 +22,8 @@
             "sha": "e76e30904182db46"
         },
         "test/e2e-boot-lock.ts": {
-            "reason": "REVIEWED 2026-11-04 — the suite has no principal. Two processes boot on one empty database and both must answer readiness; no request in it carries a credential.",
-            "sha": "c085b6109c9044fe"
+            "reason": "REVIEWED 2026-11-04 — the suite has no principal. Two processes boot on one empty database and both must answer readiness; no request in it carries a credential. RE-STAMPED 2026-12-26: only how long it waits for a node to start changed; no assertion did, and the reason still holds.",
+            "sha": "3e8b889d6f26cfec"
         },
         "test/e2e-record-spec-pointers.ts": {
             "reason": "REVIEWED 2026-10-11 — the suite has no principal. It opens the record contracts a `spec` field names (GET /v1/specs/{name}, the /docs/specs/ redirect, /v1/spec, /v1/tracked-responses/spec) with no credentials, because a node or an AI reading someone's record must be able to open what it follows. The documents are the same for every caller by design, so there is no second principal whose answer could differ. The fence it does assert is that a name outside the public contracts (PUBLIC_CONTRACTS in services/contract-docs.ts, five since 2026-10-11) answers 404, and that a path climbing out of docs/specs does too.",
@@ -34,8 +34,8 @@
             "sha": "6f48caea7551a127"
         },
         "test/e2e-boot-port-in-use.ts": {
-            "reason": "REVIEWED 2026-09-17 — the suite has no principal at all. It starts a node on a port another listener already holds and asserts the process exits with the port and the cause named, instead of printing its start banner over the failed listen (scripts/check-suite-ports.ts). No request ever reaches the node, so there is no door to refuse anyone at. RE-STAMPED 2026-10-16: the node it starts follows the run's backend (test/helpers/own-node-db.ts, QA audit P1-02); arguments and environment only, no assertion changed. RE-STAMPED 2026-10-27 (cc-jouni-ports): the only change was its fixed ports moving from 40000-41999 to 28000-29999 with every suite's, out of the range the claims board hands out; the reason above was re-read and still holds.",
-            "sha": "9922a91b8d2f4098"
+            "reason": "REVIEWED 2026-09-17 — the suite has no principal at all. It starts a node on a port another listener already holds and asserts the process exits with the port and the cause named, instead of printing its start banner over the failed listen (scripts/check-suite-ports.ts). No request ever reaches the node, so there is no door to refuse anyone at. RE-STAMPED 2026-10-16: the node it starts follows the run's backend (test/helpers/own-node-db.ts, QA audit P1-02); arguments and environment only, no assertion changed. RE-STAMPED 2026-10-27 (cc-jouni-ports): the only change was its fixed ports moving from 40000-41999 to 28000-29999 with every suite's, out of the range the claims board hands out; the reason above was re-read and still holds. RE-STAMPED 2026-12-26: it waits until the process ends or says it started, with no time limit; no request reaches the node.",
+            "sha": "578a726fa1f6dd3d"
         },
         "test/e2e-oauth-login.ts": {
             "reason": "REVIEWED 2026-09-04 — in the standard test config no provider is configured, so every authorize and callback answers 503 before any principal question can be reached. That is the suite's purpose against a running node: prove the routes are MOUNTED and gated rather than 404, which is the failure a mounting mistake produces and which no unit test can see. The refusals that involve an identity — an unmapped subject, a state that does not match, a session issued to the wrong account — need a working IdP and are covered by test/unit/oauth-login.test.ts against a fake one. RE-STAMPED 2026-10-27 (cc-jouni-ports): the only change was its fixed ports moving from 40000-41999 to 28000-29999 with every suite's, out of the range the claims board hands out; the reason above was re-read and still holds.",

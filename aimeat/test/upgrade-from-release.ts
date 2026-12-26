@@ -28,6 +28,7 @@
  * @usage cd aimeat && pnpm test:upgrade                        (SQLite)
  *   cd aimeat && AIMEAT_DB=postgres-kysely DATABASE_URL=postgresql://… pnpm test:upgrade
  * @version-history
+ *   2026-12-26 — The starts have no time limit on a developer's machine (helpers/start-limit.ts).
  *   2026-12-15 — The current code is told from the release by its commit too: after the v4.7.0 tag both
  *     reported 4.7.0 and the nightly read that as no upgrade, until the next version bump. A different
  *     version still passes as before.
@@ -105,7 +106,7 @@ async function startNode(tree: string, db: Target, label: string): Promise<Child
     // A release override in the caller's environment would make both boots report one version; the
     // version checks below refuse that rather than pass.
     const child = spawn('node', ['--import', 'tsx', 'src/index.ts', 'start', ...dbArgs], { cwd: tree, env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] });
-    return waitForServer(child, BASE, { label, budgetMs: Number(process.env.AIMEAT_E2E_BOOT_MS ?? 300_000) });
+    return waitForServer(child, BASE, { label });
 }
 async function stopNode(child: ChildProcess): Promise<void> {
     if (child.exitCode === null && child.signalCode === null) {
