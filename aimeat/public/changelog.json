@@ -4,6 +4,29 @@
     {
       "date": "2026-12-26",
       "kind": "feature",
+      "id": "2026-12-26-extensions-ask-before-they-use-your-data",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Extensions ask before they use your data",
+        "fi": "Laajennus kysyy luvan, ennen kuin se käyttää tietojasi"
+      },
+      "body": {
+        "en": "An extension can now keep data about you in your own memory and read the records and files it names. It first tells you what it needs and why, and you choose what you allow. In the Data Wallet you see what each extension keeps and what it has read. You can withdraw the permission there at any time, and delete what the extension keeps.",
+        "fi": "Laajennus voi nyt säilyttää tietoja sinusta omassa muistissasi ja lukea nimeämänsä tietueet ja tiedostot. Se kertoo ensin, mitä se tarvitsee ja miksi, ja sinä valitset, mitä sallit. Tietolompakosta näet, mitä kukin laajennus säilyttää ja mitä se on lukenut. Voit perua luvan siellä milloin tahansa ja poistaa laajennuksen säilyttämät tiedot."
+      },
+      "summary": {
+        "en": "You choose what an extension may keep about you and read, and you can withdraw it.",
+        "fi": "Sinä valitset, mitä laajennus saa säilyttää sinusta ja lukea, ja voit perua luvan."
+      }
+    },
+    {
+      "date": "2026-12-26",
+      "kind": "feature",
       "id": "2026-12-26-private-stays-invisible-to-others",
       "highlight": false,
       "audience": [
