@@ -14,7 +14,8 @@
  * @structure extRow · codeByRow · unattendedRow · sharedRow · extOpen · cortexRow · cortexOpen
  * @usage import { extRow, cortexRow } from './rows.js';
  * @version-history
- *   v2.4.1 -- 2026-12-26 -- The developer of another account's extension is that account, not "You".
+ *   v2.4.1 -- 2026-12-26 -- The developer of another account's extension is that account, not "You", and
+ *     what it reads in an unattended run is said about that account's files.
  *   v2.4.0 -- 2026-12-26 -- An opened extension says what it keeps about the person and reads of theirs,
  *     or that it does not declare it (personDataRow). Its link uses the full name, because a short name
  *     can be several accounts' extensions.
@@ -166,18 +167,21 @@ function codeByRow(view, ext, own) {
  * What the extension reads when a schedule, an activation or a workflow step runs it with nobody
  * present, and the control that changes it. When narrowing would change nothing for this extension,
  * the note beside the control says so and why; the control stays, because the choice starts working
- * as soon as an agent publishes the extension's code.
+ * as soon as an agent publishes the extension's code. An operator reads another account's extension
+ * here too: the files are then that account's, and the words name it.
  */
-function unattendedRow(ctx, ext, view) {
+function unattendedRow(ctx, ext, view, own) {
   const busy = ctx.busy === 'reader:' + addressOf(ext);
-  const state = view.authority === 'installer' ? x('unattendedInstaller') : x('unattendedOwner');
+  const owner = ext.owner || ext.installedBy;
+  const words = (key, kind = '') => (own ? x(key + kind) : x(key + 'Other' + kind, { owner }));
+  const state = words(view.authority === 'installer' ? 'unattendedInstaller' : 'unattendedOwner');
   const control = html`<${Choice} ariaLabel=${x('readerAria')} value=${view.authority} disabled=${busy}
     onChange=${(v) => ctx.setReader(ext, v)}
-    options=${[['owner', x('readerOwner')], ['installer', x('readerInstaller')]]} />`;
+    options=${[['owner', own ? x('readerOwner') : owner], ['installer', x('readerInstaller')]]} />`;
   return {
     key: 'unattended',
     k: html`<${HelpLabel} term="extension.unattended_reader" label=${x('unattended')}>${x('unattended')}<//>`,
-    v: html`${state}${view.narrowingIsInert ? html`<${Note} kind="state">${x('unattendedInert.' + view.installedByKind)}<//>` : null}`,
+    v: html`${state}${view.narrowingIsInert ? html`<${Note} kind="state">${words('unattendedInert', '.' + view.installedByKind)}<//>` : null}`,
     sub: x('unattendedWhen'),
     actions: control,
   };
@@ -274,7 +278,7 @@ function extOpen(ctx, ext, own) {
         { k: x('memoryArea'), v: `ext:${storedNameOf(ext)}`, mono: true, sub: x(d.person_data?.space ? 'memoryAreaSubPerson' : 'memoryAreaSub') },
         personDataRow(ext, d),
         reader && codeByRow(reader, ext, own),
-        reader && unattendedRow(ctx, ext, reader),
+        reader && unattendedRow(ctx, ext, reader, own),
         own && sharedRow(ctx, ext, d),
         ext.instances?.supported
           ? {
