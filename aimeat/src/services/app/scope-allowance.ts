@@ -38,6 +38,7 @@
  * @version-history
  *   2026-12-25 — keepWorkingAppsOnce takes `find`: needs a step reads outside the app's own text, here the
  *     scripts of the extensions it calls (services/extension/caller-scope-keep.ts).
+ *   2026-12-26 — keepWorkingAppsOnce takes onKept, called after each app that got words.
  *   2026-12-23 — keepWorkingAppsOnce writes the live grants before the allowance and once more after it:
  *     a start that stopped between the two left the signed-in people without the words, because the next
  *     start skipped the app (change prover, security review portion 33).
@@ -112,6 +113,8 @@ export interface KeepWorkingAppsOptions {
    * loads (services/extension/caller-scope-keep.ts reads the scripts of the extensions the app calls).
    */
   find?: (app: { ownerName: string; filename: string }, sources: ReadonlyArray<{ source: string; text: string }>) => Promise<ScopeNeed[]>;
+  /** Called after each app that got words, so a step that stops halfway knows them (caller-scope-keep.ts). */
+  onKept?: (app: KeptApp) => Promise<void>;
 }
 
 /**
@@ -197,6 +200,7 @@ export async function keepWorkingAppsOnce(
         detail: { words: missing.join(', '), grants, reason, ...(narrowedLeft ? { narrowed_grants_left: narrowedLeft } : {}) },
       });
       kept.push({ appId, owner: app.ownerName, name: app.manifest?.name || app.filename, words: missing, grants });
+      await opts.onKept?.(kept[kept.length - 1]!);
     }
     offset += apps.length;
     if (!apps.length || offset >= total) break;

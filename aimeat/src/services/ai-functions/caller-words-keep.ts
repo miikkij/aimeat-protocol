@@ -26,12 +26,13 @@
  *     - the usage row of POST /v1/capabilities/:id/invoke, which names the function and not the version;
  *     - the usage row of aimeat_capabilities_invoke, which names nothing. It counts for a function that
  *       existed then and whose trace no longer reaches back to that time.
- * @structure KeptFunction · keepFunctionWords(storage, nodeId, owners, asking, cutoff) ·
+ * @structure KeptFunction · keepFunctionWords(storage, nodeId, owners, asking, cutoff, onKept) ·
  *   functionCallsOf(storage, account, asking, cutoff)
  * @usage
- *   const kept = await keepFunctionWords(storage, config.nodeId, owners, asking, cutoff);
+ *   await keepFunctionWords(storage, config.nodeId, owners, asking, cutoff, async kept => { … });
  *   const ran = await functionCallsOf(storage, { name: 'alice', ghii: 'alice@node' }, asking, cutoff);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — keepFunctionWords hands on each function as it is written, so a run that stops halfway is told.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
@@ -98,8 +99,8 @@ async function wordsFor(storage: Storage, asking: AskingExtensions, account: Acc
 /** Give the stored versions of every function that runs in its owner's name the words its body now needs. */
 export async function keepFunctionWords(
   storage: Storage, nodeId: string, owners: readonly string[], asking: AskingExtensions, cutoff: number,
-): Promise<KeptFunction[]> {
-  const out: KeptFunction[] = [];
+  onKept: (kept: KeptFunction) => Promise<void>,
+): Promise<void> {
   for (const owner of owners) {
     const account = { name: owner, ghii: `${owner}@${nodeId}` };
     if (!isValidGHII(account.ghii)) continue;
@@ -115,10 +116,9 @@ export async function keepFunctionWords(
         const now = live ?? rec;
         return { ...now, versions: now.versions.map(v => ({ ...v, ...withKept(kept.get(`${v.version} ${v.publishedAt}`)) })) };
       }, { existingOnly: true });
-      out.push({ id: functionRef(owner, rec.name), owner, name: rec.name, words: [...new Set([...kept.values()].flat().map(k => k.word))].sort() });
+      await onKept({ id: functionRef(owner, rec.name), owner, name: rec.name, words: [...new Set([...kept.values()].flat().map(k => k.word))].sort() });
     }
   }
-  return out;
 }
 
 const withKept = (words: KeptWord[] | undefined): Pick<AiFunctionVersion, 'keptWords'> => (words ? { keptWords: words } : {});

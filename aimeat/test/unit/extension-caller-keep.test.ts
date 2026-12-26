@@ -15,6 +15,7 @@
  *   Runs SQLite always and PostgreSQL when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-caller-keep.test.ts
  * @version-history
+ *   2026-12-26 — The app recorded as a caller has the sign-in its call needed.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -142,6 +143,7 @@ describe.each(names)('the callers of an extension that reads files or publishes 
     await writeAppScopeAllowance(storage, { spec: APP_SCOPE_ALLOWANCE_SPEC, appId: `${alice}/removed.html`, words: [], removed: ['storage:write'], evidence: [], at: MADE });
     await publish('later', `AIMEAT.data.action('${publisher}', 'release', {});`, 'ext:invoke', AFTER);
     await grant('path');
+    await grant('built');
     await grant('constant');
     await storage.updateAppGrant(`g-constant-${t}`, { scopesFixedAt: MADE });
     // An app whose code does not show the extension's name, and which the node recorded calling it.

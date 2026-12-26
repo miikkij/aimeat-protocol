@@ -15,7 +15,9 @@
  *   APPS (services/app/scope-allowance.ts keepWorkingAppsOnce). An app published before the step whose
  *   code, or a cortex library it loads, calls an extension and names it, or that is recorded as having
  *   called it, gets the words that extension's scripts ask for and its sign-in does not ask for: on its
- *   scope allowance and its live grants. A word its owner removed is not given back, and a grant its
+ *   scope allowance and its live grants. The record names the app by its file name, so the person's sign-in
+ *   says which app it is; of two apps of one file name the person is signed in to, the one whose publisher
+ *   installed the extension is taken, and none when that does not tell them apart. A word its owner removed is not given back, and a grant its
  *   holder narrowed by hand stays as it is. A name counts when it stands as a whole path part or string
  *   in code that calls extensions and one of the extension's action ids is in that code too.
  *
@@ -36,12 +38,15 @@
  *   earlier steps; an app grant has them from its next refresh.
  *
  *   WHO IS TOLD. The owner of each app, principal and function by one line in the account feed per kind,
- *   and the operator by one incident on the Security page. It runs once per node: a new install, a new
- *   app, a new principal and a new function get nothing.
+ *   and the operator by one incident on the Security page. Each change is noted in a record of the step as it
+ *   is made, so a run that stops halfway is told about by the run that finishes it. The step runs once per
+ *   node: a new install, a new app, a new principal and a new function get nothing.
  * @structure EXTENSION_CALLER_KEEP_KEY · CallerKeepResult · keepExtensionCallersOnce(storage, config, opts?)
  * @usage
  *   await keepExtensionCallersOnce(storage, config, { existedBefore: before });   // once-only-keep-steps.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A recorded app is the one the person signed in to, not every app of its file name; what
+ *     a run changed before it stopped is told by the next run; a free call over MCP counts (asking-extensions.ts).
  *   v1.1.0 — 2026-12-25 — AI functions with an extension body, and the principals that ran one as themselves.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -57,6 +62,7 @@ import { EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE, type ScopeNeed } fr
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
 import { keptAccounts, tellAppOwners, tellOwners, type KeptPrincipal } from '../rest-scope-keep-working-migration.js';
+import { updateRecord } from '../record-cas.js';
 import { changeScopeList, type ScopeListTarget } from '../scope/list-swap.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import {
@@ -66,6 +72,9 @@ import {
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const EXTENSION_CALLER_KEEP_KEY = 'migrations.extension-caller-scopes.keep';
+
+/** Beside it while the step is unfinished: what its runs changed so far. */
+const PROGRESS_KEY = `${EXTENSION_CALLER_KEEP_KEY}.changed`;
 
 const READ = 'storage:read';
 const PUBLISH = ['storage:write', 'memory:write'] as const;
@@ -81,6 +90,28 @@ export interface CallerKeepResult {
     functions: KeptFunction[];
 }
 
+type KeptList = Exclude<keyof CallerKeepResult, 'ran'>;
+type Kept = CallerKeepResult[KeptList][number];
+/** Notes one change in the record of the step and in the result. */
+type Note = (list: KeptList, kept: Kept) => Promise<void>;
+
+const LISTS: readonly KeptList[] = ['apps', 'agents', 'ecosystemApps', 'tokens', 'functions'];
+const idOf = (k: Kept): string => ('appId' in k ? k.appId : k.id);
+
+/** What the runs of the step changed so far, an unfinished one's included. */
+async function openProgress(storage: Storage, holder: string, result: CallerKeepResult): Promise<Note> {
+    const before = (await storage.getMemory(holder, PROGRESS_KEY))?.value as Partial<CallerKeepResult> | undefined;
+    for (const list of LISTS) result[list] = [...(before?.[list] ?? [])] as never;
+    return async (list, kept) => {
+        const all = result[list] as Kept[];
+        const same = all.findIndex(k => idOf(k) === idOf(kept));
+        const words = [...new Set([...(all[same]?.words ?? []), ...kept.words])];
+        if (same < 0) all.push(kept); else all[same] = { ...kept, words };
+        const changed = Object.fromEntries(LISTS.map(l => [l, result[l]]));
+        await updateRecord<unknown>(storage, holder, PROGRESS_KEY, v => v, () => changed, { tag: 'migration' });
+    };
+}
+
 /**
  * Give every app, agent, ecosystem app, personal access token and AI function from before
  * `existedBefore` the words the extensions it calls now ask of it, tell the owners and the operator, and record the run. Throws
@@ -90,17 +121,19 @@ export async function keepExtensionCallersOnce(
     storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>, opts: { existedBefore?: string } = {},
 ): Promise<CallerKeepResult> {
     const result: CallerKeepResult = { ran: false, apps: [], agents: [], ecosystemApps: [], tokens: [], functions: [] };
-    const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, EXTENSION_CALLER_KEEP_KEY);
+    const holder = `system@${config.nodeId}`;
+    const claim = await claimOnceOnlyStep(storage, holder, EXTENSION_CALLER_KEEP_KEY);
     if (!claim) return result;
     try {
-        const asking = await readAskingExtensions(storage);
+        const note = await openProgress(storage, holder, result);
+        const asking = await readAskingExtensions(storage, config.nodeId);
         const cutoff = keptBefore(claim, opts.existedBefore);
         const appCalls: AppCalls = new Map();
-        await keepPrincipals(storage, config.nodeId, asking, cutoff, result, appCalls);
-        if (asking.shortNames.size) result.functions = await keepFunctionWords(storage, config.nodeId, await keptAccounts(storage), asking, cutoff);
-        result.apps = await keepWorkingAppsOnce(storage, config, cutoff, {
+        await keepPrincipals(storage, config.nodeId, asking, cutoff, note, appCalls);
+        if (asking.shortNames.size) await keepFunctionWords(storage, config.nodeId, await keptAccounts(storage), asking, cutoff, kept => note('functions', kept));
+        await keepWorkingAppsOnce(storage, config, cutoff, {
             only: [READ, ...PUBLISH], rules: [EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE],
-            find: (app, sources) => extensionNeeds(asking, appCalls, app, sources),
+            find: (app, sources) => extensionNeeds(asking, appCalls, app, sources), onKept: kept => note('apps', kept),
             reason: 'kept working: it calls an extension that reads files or publishes data packages, which asks the permission of the calling app since 2026-12-25',
         });
         await tellAppOwners(storage, config, result.apps, EXTENSION_CALLER_KEEP_KEY);
@@ -115,6 +148,7 @@ export async function keepExtensionCallersOnce(
             agents: listed(result.agents), ecosystemApps: listed(result.ecosystemApps), tokens: listed(result.tokens),
             functions: listed(result.functions),
         });
+        await storage.deleteMemory(holder, PROGRESS_KEY, holder);
         if (changed.length + result.apps.length > 0) {
             logger.info(`Extension callers: ${result.apps.length} published app(s), ${result.agents.length} agent(s), ${result.ecosystemApps.length} ecosystem app(s), `
                 + `${result.tokens.length} access token(s) and ${result.functions.length} AI function(s) kept the permissions the extensions they call now ask for`,
@@ -128,27 +162,27 @@ export async function keepExtensionCallersOnce(
     return result;
 }
 
-/** The extensions each hosted app is recorded as having called, by the app's slug (callerPrincipal, utils/gaii.ts). */
+/** The extensions each hosted app is recorded as having called, by the app (`owner/filename`). */
 type AppCalls = Map<string, Map<string, AskingExtension>>;
 
 // ── agents, ecosystem apps and personal access tokens ──
 
 interface Candidate {
     target: ScopeListTarget; principal: string; owner: string; name: string; kind: 'agent' | 'ecosystem';
-    scopes: readonly string[] | undefined; createdAt: string | undefined; into: KeptPrincipal[];
+    scopes: readonly string[] | undefined; createdAt: string | undefined; into: 'agents' | 'ecosystemApps' | 'tokens';
 }
 
 /** The principals of one account that existed before the step. */
-async function candidatesOf(storage: Storage, owner: string, cutoff: number, result: CallerKeepResult): Promise<Candidate[]> {
+async function candidatesOf(storage: Storage, owner: string, cutoff: number): Promise<Candidate[]> {
     const out: Candidate[] = (await loadOwnerAgents(storage, owner)).map(a => ({
         target: { kind: 'agent', id: a.gaii }, principal: a.gaii, owner, name: a.name, kind: 'agent',
-        scopes: a.defaultScopes, createdAt: a.createdAt, into: result.agents,
+        scopes: a.defaultScopes, createdAt: a.createdAt, into: 'agents',
     }));
     for (const app of await storage.getEcosystemAppsByOwner(owner)) {
         if (app.status !== 'approved' && app.status !== 'active') continue;
         out.push({
             target: { kind: 'ecosystem-app', id: app.geai }, principal: app.geai, owner, name: app.displayName || app.app, kind: 'ecosystem',
-            scopes: app.scopes, createdAt: app.createdAt, into: result.ecosystemApps,
+            scopes: app.scopes, createdAt: app.createdAt, into: 'ecosystemApps',
         });
     }
     for (const pat of await storage.listPats(owner)) {
@@ -156,28 +190,45 @@ async function candidatesOf(storage: Storage, owner: string, cutoff: number, res
         if (pat.grantOwner || pat.grantOperator) continue;
         out.push({
             target: { kind: 'access-token', id: pat.id }, principal: pat.gaii, owner, name: pat.label, kind: 'agent',
-            scopes: pat.scopes, createdAt: pat.createdAt, into: result.tokens,
+            scopes: pat.scopes, createdAt: pat.createdAt, into: 'tokens',
         });
     }
     return out.filter(c => madeBefore(c.createdAt, cutoff));
 }
 
+/**
+ * The hosted app that a usage row names as `eco:<slug>#<person>` and that called `e`: the app of that slug the
+ * person signed in to. The row does not say whose app it was, so of several it is the one whose publisher
+ * installed the extension, and null when that does not leave one.
+ */
+function appThatCalled(signedInTo: ReadonlySet<string>, slug: string, e: AskingExtension): string | null {
+    const apps = [...signedInTo].filter(app => appSlug(app) === slug);
+    const meant = apps.length > 1 ? apps.filter(app => app.slice(0, app.lastIndexOf('/')) === e.installedBy) : apps;
+    return meant.length === 1 ? meant[0]! : null;
+}
+
 async function keepPrincipals(
-    storage: Storage, nodeId: string, asking: AskingExtensions, cutoff: number, result: CallerKeepResult, appCalls: AppCalls,
+    storage: Storage, nodeId: string, asking: AskingExtensions, cutoff: number, note: Note, appCalls: AppCalls,
 ): Promise<void> {
     // A call pinned to an older version can ask something the live scripts do not, so the calls are read
     // whenever an extension is installed at all.
     if (!asking.shortNames.size) return;
     const recordedSince = (await restCallsRecordedSince(storage)) ?? '9999';
     for (const owner of await keptAccounts(storage)) {
-        const candidates = await candidatesOf(storage, owner, cutoff, result);
+        const candidates = await candidatesOf(storage, owner, cutoff);
         const account = { name: owner, ghii: `${owner}@${nodeId}` };
-        const calls = await extensionCallsOf(storage, account, asking, cutoff);
+        const calls = await extensionCallsOf(storage, account, asking, cutoff, recordedSince);
         const functionCalls = await functionCallsOf(storage, account, asking, cutoff);
         const known = new Set(candidates.map(c => c.principal));
+        let signedInTo: Set<string> | undefined;
         for (const [actor, called] of calls) {
-            const app = known.has(actor) ? undefined : /^eco:([^#]+)#/.exec(actor)?.[1];
-            if (app) appCalls.set(app, new Map([...(appCalls.get(app) ?? []), ...called.named]));
+            const slug = known.has(actor) ? undefined : /^eco:([^#]+)#/.exec(actor)?.[1];
+            if (!slug || !called.named.size) continue;
+            signedInTo ??= new Set((await storage.listAppGrantsByOwner(owner)).map(g => g.app));
+            for (const [key, e] of called.named) {
+                const app = appThatCalled(signedInTo, slug, e);
+                if (app) appCalls.set(app, new Map([...(appCalls.get(app) ?? []), [key, e]]));
+            }
         }
         for (const c of candidates) {
             const unrecorded = (c.createdAt ?? '').slice(0, 10) < recordedSince;
@@ -189,7 +240,7 @@ async function keepPrincipals(
                 const missing = wordsAskedOf(c, held, scopeIsCovered([...held], 'ext:invoke') ? [...reached, ...byFunction] : byFunction);
                 return missing.length ? [...held, ...missing] : null;
             });
-            if (changed) c.into.push({ id: c.target.id, owner, name: c.name, words: changed.after.slice(changed.before.length) });
+            if (changed) await note(c.into, { id: c.target.id, owner, name: c.name, words: changed.after.slice(changed.before.length) });
         }
     }
 }
@@ -249,7 +300,7 @@ async function extensionNeeds(
         if (e.asks.packageRead) need(READ, EXTENSION_PACKAGE_READ_RULE, 'opens data packages (ctx.datapackage.open)');
         if (e.asks.publish) for (const w of PUBLISH) need(w, EXTENSION_CALLER_RULE, 'publishes data packages (ctx.datapackage.publish)');
     };
-    for (const e of appCalls.get(appSlug(app.filename))?.values() ?? []) add(e, 'app', 'called');
+    for (const e of appCalls.get(`${app.ownerName}/${app.filename}`)?.values() ?? []) add(e, 'app', 'called');
     if (!sources.some(s => CALLS_EXTENSION.test(s.text))) return needs;
     for (const { source, text } of sources) {
         for (const address of extensionNamesIn(text, asking.shortNames)) {

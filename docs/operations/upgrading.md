@@ -151,8 +151,9 @@ those words once to what used such an extension before it
 - a published app whose code, or a cortex library it loads, calls the extension by its name, or that
   the usage records show calling it;
 - an agent, an ecosystem app or an access token that the usage records show calling it. The records
-  name the extension of a REST call since 2026-11-01. For a call over MCP, and for one made before
-  the records began, the node takes the extensions of the caller's own account;
+  name the extension of a REST call since 2026-11-01, and of every call of another account's extension
+  over REST and MCP. For a call of the caller's own account over MCP, and for one made before the
+  records began, the node takes the extensions of the caller's own account;
 - an AI function whose body is an action of such an extension (`aimeat/src/services/ai-functions/caller-words-keep.ts`).
   One that runs in its owner's name (`runAs` owner) gets the words itself, on each stored version. One
   that runs as its caller needs the caller's own words, so each agent, ecosystem app or access token

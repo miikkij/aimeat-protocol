@@ -18,18 +18,26 @@
  *   WHO CALLED WHAT comes from the usage records (storage/types/usage.ts), successful calls only:
  *     `extension`  every call of another account's extension, by its stored name;
  *     `http`       every REST call since the node records them (middleware/trail-recorder.ts), by the name
- *                  as called;
+ *                  as called; a hosted app's is recorded under the person and does not name the app;
  *     `mcp`        aimeat_extension_invoke, without the name of the extension.
+ *   THE `extension` ROW IS THE CONTRACT DECISION (services/metered/access.ts). `ok` is a call a contract
+ *   settled. A free call has no contract, so its row says refused / no_right, as does a call the paywall then
+ *   answered with 402. Such a row counts when the call it belongs to succeeded: an `http` or `mcp` row of the
+ *   same caller that was running at that moment. From before REST was recorded there is no such row; then it
+ *   counts when the action is not sold for money, because nothing else refused a call after that decision
+ *   but a caller short of morsels.
  *   Two uses have no name: the MCP call, and a REST call from before the node recorded them. For those the
  *   extensions of the principal's own account are taken, and another account's whose app is free to
  *   everybody, because a call of any other extension has its own `extension` row.
  * @structure ScriptAsks · AskingExtension · AskingExtensions · readAskingExtensions(storage) ·
- *   PrincipalCalls · eachUsageCall(storage, ghii, wants, cutoff, visit) ·
- *   extensionCallsOf(storage, account, asking, cutoff) · restCallsRecordedSince(storage)
+ *   PrincipalCalls · eachUsageCall(storage, ghii, wants, cutoff, visit, takes?) ·
+ *   extensionCallsOf(storage, account, asking, cutoff, recordedSince) · restCallsRecordedSince(storage)
  * @usage
- *   const asking = await readAskingExtensions(storage);
- *   const calls = await extensionCallsOf(storage, { name: 'alice', ghii: 'alice@node' }, asking, cutoff);
+ *   const asking = await readAskingExtensions(storage, config.nodeId);
+ *   const calls = await extensionCallsOf(storage, { name: 'alice', ghii: 'alice@node' }, asking, cutoff, since);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A free call of another account's extension is found: its row says refused / no_right,
+ *     and only rows that said ok were read, so its caller lost the use.
  *   v1.1.0 — 2026-12-25 — What each action asks by itself (asksOf), and eachUsageCall, for the AI functions
  *     whose body is one action (services/ai-functions/caller-words-keep.ts).
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -38,6 +46,8 @@ import type { ExtensionRecord, Storage } from '../../storage/interface.js';
 import type { UsageCallRecord } from '../../storage/types/usage.js';
 import { heldBy, namespacedName, shortNameOf, splitComponentAddress } from '../component/address.js';
 import { splitPinnedName } from '../component/versions.js';
+import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { resolveGatedAppRef } from '../members-only.js';
 import { getCarryPlan } from '../app/members.js';
 import { readUsageRollup } from '../usage/usage-read.js';
@@ -66,6 +76,8 @@ export interface AskingExtensions {
     resolve(address: string, callerOwner: string): Promise<AskingExtension[]>;
     /** The extensions a call without a recorded name can have reached, for this account. */
     unnamed(callerOwner: string): Promise<AskingExtension[]>;
+    /** Does this action of the extension stored as `name` ask a caller without a contract for money? */
+    soldForMoney(name: string, actionId: string): Promise<boolean>;
 }
 
 /** Does the script use one of `methods` of ctx.<api>, directly or through a variable that holds ctx.<api>? */
@@ -86,7 +98,7 @@ function scriptAsks(actions: ReadonlyArray<{ scriptContent?: string }>): ScriptA
 const asksAnything = (a: ScriptAsks): boolean => a.file || a.packageRead || a.publish;
 
 /** Read the installed extensions once; scripts are read per extension when a call names it, and kept. */
-export async function readAskingExtensions(storage: Storage): Promise<AskingExtensions> {
+export async function readAskingExtensions(storage: Storage, nodeId: string): Promise<AskingExtensions> {
     // The lean list leaves the scripts out, so a node with many extensions does not hold them all at once.
     const lean = await storage.listExtensions({ lean: true });
     const byName = new Map(lean.map(e => [e.name, e]));
@@ -153,6 +165,11 @@ export async function readAskingExtensions(storage: Storage): Promise<AskingExte
             const open = await free();
             return (await asking()).filter(e => e.installedBy === callerOwner || open.has(e.name));
         },
+        async soldForMoney(name, actionId) {
+            const e = byName.get(name);
+            if (e?.actions.find(a => a.id === actionId)?.commercial?.payMoney) return true;
+            return !!e && (await pricedAppToolsFor(storage, `${localAccountName(e.installedBy)}@${nodeId}`, name, actionId)).some(b => b.money);
+        },
     };
 }
 
@@ -178,24 +195,25 @@ function addressesIn(row: UsageCallRecord): string[] {
 }
 
 /**
- * Visit the successful calls of one account before `cutoff` that `wants` names, from the recent rows and
- * the archived ones. The account's day totals (kept for good) say from which day such a call exists, so
+ * Visit the successful calls of one account before `cutoff` that `wants` names, oldest first, from the archived
+ * rows and the recent ones; `takes` lets other outcomes in. The account's day totals (kept for good) say from which day such a call exists, so
  * an account that never made one costs one read.
  */
 export async function eachUsageCall(
     storage: Storage, ghii: string, wants: (row: { surface: string; coordinate: string }) => boolean, cutoff: number,
     visit: (row: UsageCallRecord) => void | Promise<void>,
+    takes: (row: UsageCallRecord) => boolean = row => row.outcome === 'ok',
 ): Promise<void> {
     const totals = await readUsageRollup(storage, { cut: 'call.owner.tool', grain: 'day', ownerGhii: ghii }, 'call');
     const days = totals.rows.filter(wants).map(r => r.bucket.slice(0, 10)).sort();
     if (!days.length && !totals.rowsLeftOut) return;
     // Totals that did not fit in one read can hide an earlier day, so the rows are then read from the start.
     const from = totals.rowsLeftOut ? undefined : { ts: `${days[0]}T00:00:00.000Z`, id: '' };
-    for (const archive of [false, true]) {
+    for (const archive of [true, false]) {
         for (let after = from; ;) {
             const rows = await storage.listOwnerUsageCalls({ ownerGhii: ghii, archive, after, limit: PAGE });
             for (const row of rows) {
-                if (row.outcome === 'ok' && wants(row) && Date.parse(row.ts) < cutoff) await visit(row);
+                if (takes(row) && wants(row) && Date.parse(row.ts) < cutoff) await visit(row);
             }
             const last = rows.at(-1);
             if (rows.length < PAGE || !last) break;
@@ -204,12 +222,35 @@ export async function eachUsageCall(
     }
 }
 
-/** The successful extension calls of the principals of one account before `cutoff`, by principal. */
+/** The paywall's decision on a call no contract covers: a free call, or one it then refused. */
+const withoutContract = (r: UsageCallRecord): boolean => r.surface === 'extension' && r.outcome === 'refused' && r.reason === 'no_right';
+
+/** A call's row is written when it ends and holds how long it ran; both ends are whole milliseconds. */
+const ROUNDING_MS = 50;
+/** How long a decision waits for the row of its call: longer than any extension run. */
+const LONGEST_CALL_MS = 15 * 60_000;
+
+/** Is `decision` the paywall's row of the successful call `call`? */
+function decidedIn(call: UsageCallRecord, decision: UsageCallRecord): boolean {
+    const at = Date.parse(decision.ts);
+    const end = Date.parse(call.ts);
+    if (at > end || at < end - call.durationMs - ROUNDING_MS) return false;
+    if (call.surface === 'mcp') return call.actorGaii === decision.actorGaii;
+    // A hosted app's REST call is recorded under the person, its decision under the app.
+    if (call.actorGaii !== decision.actorGaii && !(call.actorKind === 'app' && decision.actorKind === 'app')) return false;
+    const target = (call.meta as { target?: unknown } | undefined)?.target;
+    return typeof target === 'string' && target.split('/').at(-1) === decision.coordinate.split('/').at(-1);
+}
+
+/**
+ * The successful extension calls of the principals of one account before `cutoff`, by principal.
+ * `recordedSince` is the first day the node recorded a REST call (restCallsRecordedSince).
+ */
 export async function extensionCallsOf(
-    storage: Storage, account: { name: string; ghii: string }, asking: AskingExtensions, cutoff: number,
+    storage: Storage, account: { name: string; ghii: string }, asking: AskingExtensions, cutoff: number, recordedSince: string,
 ): Promise<Map<string, PrincipalCalls>> {
     const out = new Map<string, PrincipalCalls>();
-    await eachUsageCall(storage, account.ghii, isExtensionCall, cutoff, async row => {
+    const take = async (row: UsageCallRecord): Promise<void> => {
         const calls = out.get(row.actorGaii) ?? { named: new Map<string, AskingExtension>(), unnamed: false };
         out.set(row.actorGaii, calls);
         const addresses = addressesIn(row);
@@ -217,7 +258,26 @@ export async function extensionCallsOf(
         for (const address of addresses) {
             for (const e of await asking.resolve(address, account.name)) calls.named.set(`${e.name}|${splitPinnedName(address).version ?? ''}`, e);
         }
-    });
+    };
+    let waiting: UsageCallRecord[] = [];
+    // Rows of one millisecond come in no order, so a decision also looks at the calls that ended in its own.
+    let justEnded: UsageCallRecord[] = [];
+    await eachUsageCall(storage, account.ghii, isExtensionCall, cutoff, async row => {
+        justEnded = justEnded.filter(c => c.ts === row.ts);
+        if (withoutContract(row)) {
+            const slash = row.coordinate.lastIndexOf('/');
+            const succeeded = justEnded.some(c => decidedIn(c, row))
+                || (row.ts.slice(0, 10) < recordedSince && !await asking.soldForMoney(row.coordinate.slice(0, slash), row.coordinate.slice(slash + 1)));
+            if (succeeded) await take(row); else waiting.push(row);
+            return;
+        }
+        if (row.surface !== 'extension') {
+            justEnded.push(row);
+            for (const decision of waiting) if (decidedIn(row, decision)) await take(decision);
+            waiting = waiting.filter(w => !decidedIn(row, w) && Date.parse(w.ts) > Date.parse(row.ts) - LONGEST_CALL_MS);
+        }
+        await take(row);
+    }, row => row.outcome === 'ok' || withoutContract(row));
     return out;
 }
 
