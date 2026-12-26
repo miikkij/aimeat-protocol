@@ -2109,9 +2109,9 @@
     },
     "src/services/cortex/activation.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 3
       },
-      "why": "Moved unchanged from src/routes/cortex/activation.ts on 2026-11-13 (structure programme 2026-11, unit 4). Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of cortex ontology, prompt and seed records. 2026-12-26: the seed read moved to parts.ts storeSeed."
+      "why": "Moved unchanged from src/routes/cortex/activation.ts on 2026-11-13 (structure programme 2026-11, unit 4). Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of cortex ontology, prompt and seed records. 2026-12-26: the seed read moved to parts.ts storeSeed. 2026-12-26: the seed records are read once more to measure the person's memory limits before the first write (security review U5, decision 17)."
     },
     "src/services/cortex/holder-change.ts": {
       "reads": {
@@ -2177,9 +2177,9 @@
     },
     "src/services/cultivar/erasure.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-12-26 (security review portion 71, F-4d7b20a80d), the node's own read: Cultivar's own records under the node's system identity, read by the account erasure to delete or retire the erased person's parts and to build their export section; nothing goes to a caller other than the person whose parts they are."
+      "why": "Reviewed 2026-12-26 (security review portion 71, F-4d7b20a80d), the node's own read: Cultivar's own records under the node's system identity, read by the account erasure to delete or retire the erased person's parts and to build their export section; nothing goes to a caller other than the person whose parts they are. 2026-12-26: the account's run and offer leases are read to remove them at erasure (security review U5, decision 19)."
     },
     "src/services/cultivar/internal/run-lease.ts": {
       "reads": {
@@ -2298,6 +2298,14 @@
       },
       "why": "Reviewed 2026-12-24, the node's own read: the definition of the data product that made a package (`dataproducts.<name>`, service-owned, under the package owner's own account), for its schedule and the time it was saved. Only the cron, its time zone and the package's dates leave, to a caller the package's own read already admitted. No row of data."
     },
+    "src/services/datapackage/purge.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listStorageFiles": 3,
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review U5, decisions 7), the node's own read: the owner's own package files, versions, catalogue manifest and audience record, read to remove what a refused take made or to move the package back to the version it stood on. Moved with the purge block from withdraw.ts. No content is shown to anyone."
+    },
     "src/services/datapackage/retention.ts": {
       "reads": {
         "listStorageFiles": 1
@@ -2353,13 +2361,6 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D6.4), the node's own read: the current version's descriptor for its retention policy, for the owner's versions list. No row of data."
     },
-    "src/services/datapackage/withdraw.ts": {
-      "reads": {
-        "listStorageFiles": 1,
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D0.3), the node's own read: the owner's own package files listed to delete them on a purge, and the package's catalogue manifest read for the entry keys to remove. Nothing read is answered; the caller is the owner or the owner's principal with storage:write."
-    },
     "src/services/dataproduct/data-links.ts": {
       "reads": {
         "listMemory": 1
@@ -2393,9 +2394,9 @@
     },
     "src/services/dataproduct/service.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 3
       },
-      "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D9), the node's own read: the caller's own data product definitions (dataproducts.*), a reserved, service-owned prefix, read to answer the caller about its own definitions and to build them. The material a definition names is read by the source readers, through the classification reader. 2026-12-22: the listing of the definitions moved to ./consumers.ts (ownDefinitions), and the second getMemory reads one definition after a run that a source change started has failed, for the notice to its owner."
+      "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D9), the node's own read: the caller's own data product definitions (dataproducts.*), a reserved, service-owned prefix, read to answer the caller about its own definitions and to build them. The material a definition names is read by the source readers, through the classification reader. 2026-12-22: the listing of the definitions moved to ./consumers.ts (ownDefinitions), and the second getMemory reads one definition after a run that a source change started has failed, for the notice to its owner. 2026-12-26: the owner's own data product record is read to write its earlier run facts back after a refused take (security review U5, decision 7)."
     },
     "src/services/dataproduct/internal/sources-memory.ts": {
       "reads": {
@@ -3619,6 +3620,12 @@
       },
       "why": "Written 2026-11-19, the node's own read: the metadata of public package manifests, moved from routes/public-stats.ts, counted for the front page; no value is loaded and only the number leaves."
     },
+    "src/services/living/internal/pulse-store.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-26 (security review U5, decisions 17), the node's own read: the pulse reads the section or ledger record it is about to write, to write it on its version and to check the holder's memory limits first. Moved from pulse.ts. No content is shown to anyone."
+    },
     "src/services/living/pulse-spend.ts": {
       "reads": {
         "listMemory": 1,
@@ -3629,7 +3636,7 @@
     },
     "src/services/living/pulse.ts": {
       "reads": {
-        "getMemory": 5,
+        "getMemory": 4,
         "listMemoryMeta": 2,
         "listMemory": 2,
         "listAllMemoryMeta": 2
@@ -4523,6 +4530,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-13, the node's own reads: the two run-once markers under the node's system identity that say each half of the 4.0.x keep-working scope grant (principals, published apps) has run, and the earlier steps' run records, read for the agent ids they name. No content is shown to anyone. 2026-10-18: the two markers are read by services/once-only-step.ts; the run records stay here."
+    },
+    "src/services/reuse/internal/import-folder.ts": {
+      "reads": {
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-12-26 (security review U5, decisions 7), the node's own read: the person's own stored file that an earlier import made at the same key, read so that a refused take puts it back as it was. No content is shown to anyone."
     },
     "src/services/reuse/internal/import-steps.ts": {
       "reads": {
