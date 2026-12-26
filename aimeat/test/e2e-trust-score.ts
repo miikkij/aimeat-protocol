@@ -104,10 +104,10 @@ await test('1a. One requester, delivered and rated positive: the score is 40', a
 });
 
 await test('1a+. The provider and another requester are refused rating that work, and the score stays 40', async () => {
-  for (const who of [provider, requesters[1]]) {
-    const r = await json(`/v1/work/${codes[0]}/rate`, { method: 'POST', headers: auth(who.token), body: JSON.stringify({ rating: 'positive' }) });
-    expectRefusal(r, 403, 'ACCESS_DENIED');
-  }
+  const rateAs = (who: typeof provider) => json(`/v1/work/${codes[0]}/rate`, { method: 'POST', headers: auth(who.token), body: JSON.stringify({ rating: 'positive' }) });
+  expectRefusal(await rateAs(provider), 403, 'ACCESS_DENIED');
+  // Another person's agent is answered as for a work that is not there.
+  expectRefusal(await rateAs(requesters[1]), 404, 'NOT_FOUND');
   assert(await storedScore() === 40, `after the refused ratings: ${await storedScore()}`);
 });
 

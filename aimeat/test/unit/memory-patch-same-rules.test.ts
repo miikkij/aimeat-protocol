@@ -45,7 +45,6 @@ describe('the tags, the visibility word and the lifetime of a patch', () => {
     ['tags that are not a list', { tags: 'garden' }],
     ['a visibility word nobody knows', { visibility: 'everyone' }],
     ['a visibility that is not text', { visibility: { level: 'public' } }],
-    ['a lifetime of more than a year', { ttlHours: 8761 }],
     ['a negative lifetime', { ttlHours: -1 }],
     ['a lifetime that is not a number', { ttlHours: 'soon' }],
   ];

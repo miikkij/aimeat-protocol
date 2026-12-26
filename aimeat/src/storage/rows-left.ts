@@ -42,7 +42,7 @@ const TIMES: Readonly<Record<string, RowTime>> = {
   WorkspaceRowRevision: text('createdAt'), 'WorkspaceRowRevision.updatedBy': text('updatedAt'), 'WorkspaceRowRevision.replacedBy': text('replacedAt'),
   ComponentVersion: stamp('createdAt'), PublishAttempt: text('createdAt'),
   UsageCall: text('ts'), UsageCallArchive: text('ts'), UsageRollup: { column: 'bucket', as: 'bucket' },
-  AgentUsageEvent: text('ts'), AgentUsageEventArchive: text('ts'),
+  AgentUsageEvent: text('ts'), AgentUsageEventArchive: text('ts'), AgentEnrolmentGrant: text('createdAt'),
   AccountEvent: text('at'), AccountEventArchive: text('at'),
   FinanceInvoice: text('createdAt'), FinanceVoucher: text('createdAt'), FinanceFiscalYear: text('createdAt'), FinanceQuote: text('createdAt'),
   // What its holder edits counts from the last edit, so nothing the current holder has worked on is older.

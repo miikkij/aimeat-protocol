@@ -422,7 +422,7 @@ await test('Publish new version (POST /v1/packages/:groupId/versions)', async ()
 });
 
 await test('List all versions (GET /v1/packages/:groupId/versions)', async () => {
-  const { status, body } = await json(`/v1/packages/${encodedGroupId}/versions`);
+  const { status, body } = await json(`/v1/packages/${encodedGroupId}/versions`, { headers: authed(ownerToken) });
   assert(status === 200, `Expected 200, got ${status}`);
   assert(body.data?.versions?.length >= 2, `Expected >= 2 versions, got ${body.data?.versions?.length}`);
 });

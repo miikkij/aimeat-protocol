@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-26 — The limit of `ttl_hours` is the one of every write (100 years, and the lifetime the record
+ *     has is accepted); a second one of a year was here (utils/memory-lifetime.ts).
  *   2026-12-26 — The room of a patch is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — `ttl_hours: null` keeps the record with no end, and a lifetime that would delete the record
  *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4). So is a new signal of an
@@ -89,7 +91,7 @@ import type { PeerInfo } from '../federation.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
-import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
+import { lifetimeFormProblem, lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { memoryVisibilityDefault } from '../content-defaults.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
@@ -198,11 +200,10 @@ const fail = (status: number, code: string, message: string, details?: unknown):
     ({ ok: false, status, code, message, ...(details !== undefined ? { details } : {}) });
 
 /** What a patch says about the record: the limits of PUT /v1/memory/:key, with the word `workspace` a
- *  record of a workspace already holds, and a lifetime of 0, which a patch has always taken. */
+ *  record of a workspace already holds. The lifetime is utils/memory-lifetime.ts's, as for every write. */
 const patchMetadataSchema = z.object({
     visibility: storedVisibilitySchema.nullish(),
     tags: MemoryUpdateSchema.shape.tags.nullable(),
-    ttl_hours: z.number().nonnegative().max(8760).nullish(),
 });
 
 const typeName = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'list' : typeof v);
@@ -221,14 +222,18 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
     if (if_version !== undefined && (typeof if_version !== 'number' || !Number.isInteger(if_version) || if_version < 0)) {
         return fail(400, 'INVALID_INPUT', 'if_version must be a non-negative integer');
     }
-    const about = patchMetadataSchema.safeParse({ visibility: input.visibility, tags: input.tags, ttl_hours: input.ttlHours });
+    // The limit is asked further down, with the stored record: the lifetime it already has is accepted.
+    const lifetimeForm = lifetimeFormProblem(input.ttlHours);
+    if (lifetimeForm) return fail(400, 'INVALID_INPUT', lifetimeForm);
+    const about = patchMetadataSchema.safeParse({ visibility: input.visibility, tags: input.tags });
     if (!about.success) {
-        return fail(400, 'INVALID_INPUT', 'visibility must be a word a memory write takes, tags a list of at most 20 tags of at most 64 characters each, and ttl_hours a number of at most 8760 (one year). Nothing was written.',
+        return fail(400, 'INVALID_INPUT', 'visibility must be a word a memory write takes, and tags a list of at most 20 tags of at most 64 characters each. Nothing was written.',
             { violations: about.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })) });
     }
     // null is as good as absent: the record keeps what it has.
     const visibility = about.data.visibility ?? undefined;
-    const { tags, ttl_hours } = about.data;
+    const { tags } = about.data;
+    const ttl_hours = input.ttlHours as number | null | undefined; // lifetimeFormProblem refused anything else
     // A declaration the caller may not make is refused before anything is read or merged, with the
     // same words and the same one-press address as a whole-value write (services/memory/write.ts).
     const declarationRefusal = await provenanceDeclarationRefusal(storage, {

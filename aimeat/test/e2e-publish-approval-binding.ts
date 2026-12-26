@@ -51,6 +51,12 @@ const publish = (token: string, inst: string, ns = NS, expected?: number) => cal
 const batch = (token: string, instances: string[], ns = NS) => call('POST', `/v1/organisms/${orgId}/workspace/records/publish`, token, { ws: WS, namespace: ns, instances });
 const decide = (token: string, aid: string, decision: string) => call('POST', `/v1/organisms/${orgId}/approvals/${aid}`, token, { decision });
 const latest = (token: string, inst: string, ns = NS) => call('GET', `/v1/memory/${encodeURIComponent(`${root()}.${ns}.${inst}.latest`)}`, token);
+/** The published price of an order as a member of the workspace reads it, whoever published it. */
+const priceSeenBy = async (token: string, inst: string): Promise<unknown> => {
+  const r = await call('GET', `/v1/organisms/${orgId}/workspace/records?ws=${WS}`, token);
+  assert(r.status === 200, `read the workspace: ${show(r)}`);
+  return (r.body.data.records as Body[]).find(x => x.id === inst)?.value?.price;
+};
 const setGate = (enabled: boolean) => call('POST', '/v1/memory', alice.token, { key: `organism.${orgId}.meta.config`, value: { gates: { publish: { enabled, approverRole: 'owner' } } }, visibility: 'private' });
 const ORDER_LOCK = { type: 'object', properties: { id: { type: 'string' }, price: { type: 'number' } }, required: ['price'], additionalProperties: false };
 const lockKey = () => encodeURIComponent(`${root()}.${NS}`);
@@ -133,7 +139,8 @@ await test('Bob names version 1 of a record that is at version 2: 409 WRITE_CONF
   assert(now.status === 200 && now.body.data.value.price === 2, `the published price stays: ${show(now)}`);
   const ok = await publish(bob.token, 'v1', NS, now.body.data.version);
   assert(ok.status === 200, `the version he reads: ${show(ok)}`);
-  assert((await latest(alice.token, 'v1')).body.data.value.price === 3, 'his draft is published');
+  const his = await priceSeenBy(alice.token, 'v1');
+  assert(his === 3, `his draft is published: ${his}`);
 });
 
 await test('An approval of a publish that names an older version answers the same refusal, publishes nothing and stays pending', async () => {
@@ -143,7 +150,8 @@ await test('An approval of a publish that names an older version answers the sam
   assert(ask.status === 202, `ask: ${show(ask)}`);
   const aid = ask.body.data.approval.id;
   expectRefusal(await decide(alice.token, aid, 'approve'), 409, 'WRITE_CONFLICT');
-  assert((await latest(alice.token, 'v1')).body.data.value.price === 3, 'the published price stays');
+  const stays = await priceSeenBy(alice.token, 'v1');
+  assert(stays === 3, `the published price stays: ${stays}`);
   const list = await call('GET', `/v1/organisms/${orgId}/approvals?status=pending`, alice.token);
   assert((list.body.data?.approvals ?? []).some((a: Body) => a.id === aid), `the approval stays pending: ${show(list)}`);
   assert((await decide(alice.token, aid, 'reject')).status === 200, 'reject it');
