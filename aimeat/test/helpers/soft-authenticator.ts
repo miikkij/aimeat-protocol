@@ -22,6 +22,7 @@
  * @structure SoftAuthenticator — register(options) · authenticate(options) · id · counter
  * @usage const auth = new SoftAuthenticator('http://localhost:40251', 'localhost');
  * @version-history
+ *   v1.1.1 — 2026-12-26 — The attestation map states its value type, so the stranger suites compile with it.
  *   v1.1.0 — 2026-09-24 — `userVerified: false` answers as a key with no PIN would: the UV flag is
  *     left out, so presence is all the answer proves.
  *   v1.0.0 — 2026-09-04 — Initial, with passkeys.
@@ -103,7 +104,7 @@ export class SoftAuthenticator {
     // UP | UV | AT, plus BE|BS when this is a synced key. UV is left out for a key with no PIN.
     const flags = 0x01 | (opts.userVerified === false ? 0 : 0x04) | 0x40 | (opts.backedUp ? 0x08 | 0x10 : 0);
     const authData = this.authData(flags, true);
-    const attestationObject = isoCBOR.encode(new Map<string, unknown>([
+    const attestationObject = isoCBOR.encode(new Map<string, any>([
       ['fmt', 'none'],
       ['attStmt', new Map()],
       ['authData', new Uint8Array(authData)],
