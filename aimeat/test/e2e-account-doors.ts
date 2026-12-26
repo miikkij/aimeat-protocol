@@ -30,6 +30,7 @@
  *            grants another party made to a deleted agent's exact GAII
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-account-doors
  * @version-history
+ *   2026-12-26 — Work of an earlier holder of the name reads as a missing item: 404, was 403 (consumer accounts phase 3).
  *   2026-12-25 — Rule 2b: a refused origin list sends an origin of its own, and the owner reads that it is not stored.
  *   2026-12-25 — Test 10: an account with no password is refused as an unknown name is (Core AUTH-06).
  *   2026-12-16 — Test 17: an imported trust score is capped at 50, not 65 (Lifecycle Central decision of
@@ -1083,7 +1084,7 @@ await test('56. When an account is deleted, open work its agent was to do is can
         for (const tc of [done, open, asked]) {
             if (mine.includes(tc)) reached.push(`${tc} listed`);
             const one = await json(`/v1/work/${tc}`, { headers: auth(who.token) });
-            if (one.status !== 403) reached.push(`${tc} read ${one.status}`);
+            if (one.status !== 404) reached.push(`${tc} read ${one.status}`);
         }
     }
     await json(`/v1/owners/${first.name}`, { method: 'DELETE', headers: auth(again.token) });
@@ -1161,7 +1162,7 @@ await test('57. When a person who published an action in person deletes the acco
     for (const tc of [done, open, asked]) {
         if (mine.includes(tc)) reached.push(`${tc} listed`);
         const one = await json(`/v1/work/${tc}`, { headers: auth(again.token) });
-        if (one.status !== 403) reached.push(`${tc} read ${one.status}`);
+        if (one.status !== 404) reached.push(`${tc} read ${one.status}`);
     }
     const found = await json(`/v1/actions/${encodeURIComponent(firstProvider)}/${firstAction}`);
     if (found.status !== 404) reached.push(`the action ${found.status}`);

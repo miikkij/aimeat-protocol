@@ -18,6 +18,7 @@
  *   Why: a dispute moves morsels between two parties, and each step is the act of one of them.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-commerce-3
  * @version-history
+ *   2026-12-26 — A third person's move is answered as for a code that names nothing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-25 — A refused offer and a refused withdrawal leave both wallets as they were.
  *   2026-12-15 — Rule 2b: the dispute is read after the requester's escalation.
  *   v1.0.0 — 2026-12-15 — Initial
@@ -112,7 +113,7 @@ await test('POST /v1/work/{tc}/progress: the requester and the stranger get 403,
     const byRequester = await call(requester, 'POST', `/v1/work/${tc}/progress`, {});
     assert(byRequester.status === 403 && byRequester.body?.error?.code === 'ACCESS_DENIED', `requester progress: ${byRequester.status} ${codeOf(byRequester)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/progress`, {});
-    assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger progress: ${byStranger.status} ${codeOf(byStranger)}`);
+    assert(byStranger.status === 404 && byStranger.body?.error?.code === 'NOT_FOUND', `stranger progress: ${byStranger.status} ${codeOf(byStranger)}`);
     const byNoScope = await call(noScope, 'POST', `/v1/work/${tc}/progress`, {});
     assert(byNoScope.status === 403 && byNoScope.body?.error?.code === 'SCOPE_DENIED', `memory:read agent progress: ${byNoScope.status} ${codeOf(byNoScope)}`);
     const kept = await call(requester, 'GET', `/v1/work/${tc}`);
@@ -140,7 +141,7 @@ await test('POST /v1/work/{tc}/offer-partial and /reject-partial: the other part
     const offerByRequester = await call(requester, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
     assert(offerByRequester.status === 403 && offerByRequester.body?.error?.code === 'ACCESS_DENIED', `requester offer: ${offerByRequester.status} ${codeOf(offerByRequester)}`);
     const offerByStranger = await call(stranger, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
-    assert(offerByStranger.status === 403 && offerByStranger.body?.error?.code === 'ACCESS_DENIED', `stranger offer: ${offerByStranger.status} ${codeOf(offerByStranger)}`);
+    assert(offerByStranger.status === 404 && offerByStranger.body?.error?.code === 'NOT_FOUND', `stranger offer: ${offerByStranger.status} ${codeOf(offerByStranger)}`);
     const offerByNoScope = await call(noScope, 'POST', `/v1/work/${tc}/offer-partial`, { refund_morsels: 3 });
     assert(offerByNoScope.status === 403 && offerByNoScope.body?.error?.code === 'SCOPE_DENIED', `memory:read agent offer: ${offerByNoScope.status} ${codeOf(offerByNoScope)}`);
     assert((await thread(tc)).events === before.events, 'a refused offer was written to the thread');
@@ -152,7 +153,7 @@ await test('POST /v1/work/{tc}/offer-partial and /reject-partial: the other part
     const rejectByProvider = await call(provider, 'POST', `/v1/work/${tc}/reject-partial`, {});
     assert(rejectByProvider.status === 403 && rejectByProvider.body?.error?.code === 'ACCESS_DENIED', `provider reject: ${rejectByProvider.status} ${codeOf(rejectByProvider)}`);
     const rejectByStranger = await call(stranger, 'POST', `/v1/work/${tc}/reject-partial`, {});
-    assert(rejectByStranger.status === 403 && rejectByStranger.body?.error?.code === 'ACCESS_DENIED', `stranger reject: ${rejectByStranger.status} ${codeOf(rejectByStranger)}`);
+    assert(rejectByStranger.status === 404 && rejectByStranger.body?.error?.code === 'NOT_FOUND', `stranger reject: ${rejectByStranger.status} ${codeOf(rejectByStranger)}`);
     assert((await thread(tc)).events === afterOffer.events, 'a refused rejection was written to the thread');
     const reject = await call(requester, 'POST', `/v1/work/${tc}/reject-partial`, {});
     assert(reject.status === 200 && reject.body.data.partial_rejected === true, `requester reject: ${reject.status} ${short(reject.body)}`);
@@ -164,7 +165,7 @@ await test('POST /v1/work/{tc}/redeliver and /accept-redelivery: the other party
     const byRequester = await call(requester, 'POST', `/v1/work/${tc}/redeliver`, { output });
     assert(byRequester.status === 403 && byRequester.body?.error?.code === 'ACCESS_DENIED', `requester redeliver: ${byRequester.status} ${codeOf(byRequester)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/redeliver`, { output });
-    assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger redeliver: ${byStranger.status} ${codeOf(byStranger)}`);
+    assert(byStranger.status === 404 && byStranger.body?.error?.code === 'NOT_FOUND', `stranger redeliver: ${byStranger.status} ${codeOf(byStranger)}`);
     const kept = await call(requester, 'GET', `/v1/work/${tc}`);
     assert(kept.body.data.output?.result === 'first output', `a refused re-delivery replaced the output: ${short(kept.body.data.output)}`);
     const redeliver = await call(provider, 'POST', `/v1/work/${tc}/redeliver`, { output });
@@ -173,7 +174,7 @@ await test('POST /v1/work/{tc}/redeliver and /accept-redelivery: the other party
     const acceptByProvider = await call(provider, 'POST', `/v1/work/${tc}/accept-redelivery`, {});
     assert(acceptByProvider.status === 403 && acceptByProvider.body?.error?.code === 'ACCESS_DENIED', `provider accept-redelivery: ${acceptByProvider.status} ${codeOf(acceptByProvider)}`);
     const acceptByStranger = await call(stranger, 'POST', `/v1/work/${tc}/accept-redelivery`, {});
-    assert(acceptByStranger.status === 403 && acceptByStranger.body?.error?.code === 'ACCESS_DENIED', `stranger accept-redelivery: ${acceptByStranger.status} ${codeOf(acceptByStranger)}`);
+    assert(acceptByStranger.status === 404 && acceptByStranger.body?.error?.code === 'NOT_FOUND', `stranger accept-redelivery: ${acceptByStranger.status} ${codeOf(acceptByStranger)}`);
     assert((await thread(tc)).status !== 'resolved', 'a refused acceptance resolved the dispute');
     const accept = await call(requester, 'POST', `/v1/work/${tc}/accept-redelivery`, {});
     assert(accept.status === 200 && accept.body.data.status === 'resolved', `requester accept-redelivery: ${accept.status} ${short(accept.body)}`);
@@ -185,7 +186,7 @@ await test('POST /v1/work/{tc}/accept-fault: the requester and the stranger get 
     const byRequester = await call(requester, 'POST', `/v1/work/${tc}/accept-fault`, {});
     assert(byRequester.status === 403 && byRequester.body?.error?.code === 'ACCESS_DENIED', `requester accept-fault: ${byRequester.status} ${codeOf(byRequester)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/accept-fault`, {});
-    assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger accept-fault: ${byStranger.status} ${codeOf(byStranger)}`);
+    assert(byStranger.status === 404 && byStranger.body?.error?.code === 'NOT_FOUND', `stranger accept-fault: ${byStranger.status} ${codeOf(byStranger)}`);
     assert(await wallets() === before, 'a refused accept-fault moved morsels');
     assert((await thread(tc)).status !== 'resolved', 'a refused accept-fault resolved the dispute');
     const own = await call(provider, 'POST', `/v1/work/${tc}/accept-fault`, {});
@@ -200,7 +201,7 @@ await test('POST /v1/work/{tc}/accept-partial: the provider and the stranger get
     const byProvider = await call(provider, 'POST', `/v1/work/${tc}/accept-partial`, {});
     assert(byProvider.status === 403 && byProvider.body?.error?.code === 'ACCESS_DENIED', `provider accept-partial: ${byProvider.status} ${codeOf(byProvider)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/accept-partial`, {});
-    assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger accept-partial: ${byStranger.status} ${codeOf(byStranger)}`);
+    assert(byStranger.status === 404 && byStranger.body?.error?.code === 'NOT_FOUND', `stranger accept-partial: ${byStranger.status} ${codeOf(byStranger)}`);
     assert(await wallets() === before, 'a refused accept-partial moved morsels');
     const own = await call(requester, 'POST', `/v1/work/${tc}/accept-partial`, {});
     assert(own.status === 200 && own.body.data.refund_morsels === 3, `requester accept-partial: ${own.status} ${short(own.body)}`);
@@ -212,7 +213,7 @@ await test('POST /v1/work/{tc}/withdraw-dispute: the provider and the stranger g
     const byProvider = await call(provider, 'POST', `/v1/work/${tc}/withdraw-dispute`, {});
     assert(byProvider.status === 403 && byProvider.body?.error?.code === 'ACCESS_DENIED', `provider withdraw: ${byProvider.status} ${codeOf(byProvider)}`);
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/withdraw-dispute`, {});
-    assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger withdraw: ${byStranger.status} ${codeOf(byStranger)}`);
+    assert(byStranger.status === 404 && byStranger.body?.error?.code === 'NOT_FOUND', `stranger withdraw: ${byStranger.status} ${codeOf(byStranger)}`);
     assert((await thread(tc)).status === 'open', 'a refused withdrawal changed the dispute');
     assert(await wallets() === money, 'a refused withdrawal moved morsels');
     const own = await call(requester, 'POST', `/v1/work/${tc}/withdraw-dispute`, {});
@@ -222,7 +223,7 @@ await test('POST /v1/work/{tc}/withdraw-dispute: the provider and the stranger g
 await test('POST /v1/work/{tc}/escalate: the stranger gets 403, the agent without the work words 403, the dispute stays; the requester escalates', async () => {
     const tc = await disputedWork();
     const byStranger = await call(stranger, 'POST', `/v1/work/${tc}/escalate`, {});
-    assert(byStranger.status === 403 && byStranger.body?.error?.code === 'ACCESS_DENIED', `stranger escalate: ${byStranger.status} ${codeOf(byStranger)}`);
+    assert(byStranger.status === 404 && byStranger.body?.error?.code === 'NOT_FOUND', `stranger escalate: ${byStranger.status} ${codeOf(byStranger)}`);
     const byNoScope = await call(noScope, 'POST', `/v1/work/${tc}/escalate`, {});
     assert(byNoScope.status === 403 && byNoScope.body?.error?.code === 'SCOPE_DENIED', `memory:read agent escalate: ${byNoScope.status} ${codeOf(byNoScope)}`);
     assert((await thread(tc)).status === 'open', 'a refused escalation changed the dispute');

@@ -37,6 +37,7 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — Accepting or delivering somebody else's work answers as for a code that names nothing (known-to.ts).
  *   2026-12-24 — An accept beside the erasure of the requester leaves no name in the task it makes (keepTaskWithItsWork; Jouni, 2026-12-24).
  *   2026-12-24 — A delivery writes its own time (WorkRecord.deliveredAt); the days in which it can be disputed count from it.
  *   2026-12-23 — The requester's home is asked outside the one-at-a-time section of the ceiling, with the room kept
@@ -73,6 +74,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord } from '../../storage/interface.js';
 import { settlePayment } from '../morsel.js';
 import { createTaskFromWork, keepTaskWithItsWork } from './task-bridge.js';
+import { knownWork, workNotFound } from './known-to.js';
 import { isWorkPayload, WORK_METADATA_MAX_BYTES, WORK_OUTPUT_NOT_OBJECT } from './work-payload.js';
 import { emitChange } from '../event-bus.js';
 import { fireHook } from '../../utils/fire-hook.js';
@@ -182,9 +184,9 @@ async function loadForProvider(
     verb: string,
     actsFor?: ActsForParty,
 ): Promise<{ ok: true; work: WorkRecord } | { ok: false; status: number; code: string; message: string }> {
-    const work = await storage.getWork(trackingCode);
+    const work = await knownWork(storage, trackingCode, { principal: providerGaii });
     if (!work) {
-        return { ok: false, status: 404, code: 'NOT_FOUND', message: `Work item not found: ${trackingCode}` };
+        return { ok: false, status: 404, code: 'NOT_FOUND', message: workNotFound(trackingCode) };
     }
     if (work.providerGaii !== providerGaii && !actsFor?.(work.providerGaii)) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: `Only the provider can ${verb} work` };

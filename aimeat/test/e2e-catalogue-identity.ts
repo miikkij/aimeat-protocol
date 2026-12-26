@@ -13,6 +13,7 @@
  *   person activates over REST publishes its actions under the same GHII.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=catalogue-identity
  * @version-history
+ *   2026-12-26 — A third owner's read and moves are answered as for a code that names nothing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-25 — The second operator comes from the role grant, as on a node whose setup route is closed.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the rejected work is read back as cancelled.
@@ -144,14 +145,14 @@ await test('A third owner can neither read nor move the work, and the publisher 
     tcOpen = req.body.data.tracking_code;
     for (const tc of [tcDone, tcOpen]) {
         const read = await json(`/v1/work/${tc}`, auth(cTok));
-        assert(read.status === 403, `a third owner read ${tc}: ${read.status}`);
+        assert(read.status === 404, `a third owner read ${tc}: ${read.status}`);
     }
     for (const step of ['accept', 'reject']) {
         const r = await json(`/v1/work/${tcOpen}/${step}`, { ...auth(cTok), method: 'POST' });
-        assert(r.status === 403, `a third owner could ${step}: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(r.status === 404, `a third owner could ${step}: ${r.status} ${JSON.stringify(r.body)}`);
     }
     const dlv = await json(`/v1/work/${tcOpen}/deliver`, { ...auth(cTok), method: 'POST', body: JSON.stringify({ output: {} }) });
-    assert(dlv.status === 403, `a third owner could deliver: ${dlv.status}`);
+    assert(dlv.status === 404, `a third owner could deliver: ${dlv.status}`);
     const own = await json(`/v1/work/${tcOpen}`, auth(aTok));
     assert(own.status === 200 && own.body.data?.provider_gaii === aGhii, `the publisher reads the work: ${own.status} ${JSON.stringify(own.body.data)}`);
     const rej = await json(`/v1/work/${tcOpen}/reject`, { ...auth(aTok), method: 'POST' });

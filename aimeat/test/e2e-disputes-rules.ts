@@ -12,6 +12,7 @@
  * @structure setup (operator, requester, provider and a third person, each with an agent) · dispute() · tests · finish()
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=disputes-rules
  * @version-history
+ *   2026-12-26 — A third person and their agent are answered as for a code that names nothing (consumer accounts phase 3).
  *   2026-12-24 — The delivered work says until when it can be disputed (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43).
  */
@@ -129,10 +130,10 @@ await test('Another agent of the provider reads and answers over MCP; a third pe
     assert(before.messages.some((m: any) => m.event === 'counter_dispute' && m.data.reason === 'Said over MCP.'), `alice reads: ${show(before)}`);
     for (const action of ['read', 'accept_fault', 'escalate']) {
         const no = await callTool(strangerMcp, TOOL, { action, tracking_code: tc });
-        assert(no.isError && /ACCESS_DENIED/.test(no.text), `${action} as a stranger: ${no.text.slice(0, 200)}`);
+        assert(no.isError && /NOT_FOUND/.test(no.text), `${action} as a stranger: ${no.text.slice(0, 200)}`);
     }
-    expectRefusal(await get(`/v1/work/${tc}/dispute`, carol.token), 403, 'ACCESS_DENIED');
-    expectRefusal(await post(`/v1/work/${tc}/accept-fault`, carol.token), 403, 'ACCESS_DENIED');
+    expectRefusal(await get(`/v1/work/${tc}/dispute`, carol.token), 404, 'NOT_FOUND');
+    expectRefusal(await post(`/v1/work/${tc}/accept-fault`, carol.token), 404, 'NOT_FOUND');
     // The other party cannot make the provider's move either.
     const wrongSide = await callTool(askerMcp, TOOL, { action: 'accept_fault', tracking_code: tc });
     assert(wrongSide.isError && /ACCESS_DENIED/.test(wrongSide.text), `accept_fault as the requester: ${wrongSide.text.slice(0, 200)}`);

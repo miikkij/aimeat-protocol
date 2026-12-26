@@ -12,6 +12,8 @@
  *   - Routes: POST /v1/work[/request|/batch], GET inbox/sent/:tc, POST :tc/{accept,progress,reject,deliver,rate}
  *
  * @version-history
+ *   2026-12-26 — Somebody else's work answers as a code that names nothing: 404, on every route with a code
+ *     (services/work/known-to.ts). A party that asks for the other side's move still reads the 403.
  *   2026-12-26 — GET /v1/work/:tc opens to the person whose agent is a party, as their lists and the rating
  *     already do (security review portion 62, CA4).
  *   2026-12-24 — A delivered item says when it was delivered and until when it can be disputed
@@ -109,6 +111,7 @@ import { createWorkItem } from '../services/work/create-work-item.js';
 import { acceptWork, deliverWork, fireWebhook, type ActsForParty } from '../services/work/lifecycle.js';
 import { refreshTrustScore } from '../services/trust.js';
 import { identitiesActingFor } from '../services/db/owner-identity.js';
+import { knownWork, workNotFound } from '../services/work/known-to.js';
 import { listPendingWork } from '../services/work/work-inbox.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';
 import { workServerFields } from '../services/work/work-server.js';
@@ -133,6 +136,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   /** The caller is this party of the work item, or acts for it (actsFor). */
   const isParty = (auth: Request['auth'], partyGaii: string): boolean =>
     partyGaii === resolveIdentity(auth!, config.nodeId) || actsFor(auth)(partyGaii);
+  /** The work item, for a caller who may know that it exists. */
+  const workOf = (auth: Request['auth'], tc: string) =>
+    knownWork(storage, tc, { principal: resolveIdentity(auth!, config.nodeId), auth });
   /** A work item's output record, for its two parties: the id and the record itself, whole for the account that made it. */
   const outputProvenance = async (req: Request, id: string | undefined) => (id
     ? { ai_provenance_id: id, ...provenanceItemBlock(await loadServedProvenance(storage, config, id, { fullFor: ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId)) })) }
@@ -290,9 +296,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   // GET /v1/work/:tc — work status (agent auth)
   router.get('/v1/work/:tc', requireAuth(), requireExternalPrincipal(), requireScope('work:read'), async (req, res) => {
     const tc = param(req.params.tc);
-    const work = await storage.getWork(tc);
+    const work = await workOf(req.auth, tc);
     if (!work) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', workNotFound(tc)));
       return;
     }
 
@@ -347,9 +353,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   // POST /v1/work/:tc/progress — transition accepted → in_progress (§10.3)
   router.post('/v1/work/:tc/progress', requireAuth(), requireExternalPrincipal(), requireScope('work:accept'), async (req, res) => {
     const tc = param(req.params.tc);
-    const work = await storage.getWork(tc);
+    const work = await workOf(req.auth, tc);
     if (!work) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', workNotFound(tc)));
       return;
     }
     if (!isParty(req.auth, work.providerGaii)) {
@@ -395,9 +401,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   // POST /v1/work/:tc/reject — reject work (provider, agent auth)
   router.post('/v1/work/:tc/reject', requireAuth(), requireExternalPrincipal(), requireScope('work:accept'), async (req, res) => {
     const tc = param(req.params.tc);
-    const work = await storage.getWork(tc);
+    const work = await workOf(req.auth, tc);
     if (!work) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', workNotFound(tc)));
       return;
     }
     if (!isParty(req.auth, work.providerGaii)) {
@@ -464,9 +470,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   // POST /v1/work/:tc/rate — rate delivered work (requester, agent auth)
   router.post('/v1/work/:tc/rate', requireAuth(), requireExternalPrincipal(), requireScope('work:request'), validateBody(WorkRatingSchema, config.nodeId), async (req, res) => {
     const tc = param(req.params.tc);
-    const work = await storage.getWork(tc);
+    const work = await workOf(req.auth, tc);
     if (!work) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', workNotFound(tc)));
       return;
     }
     if (!isParty(req.auth, work.requesterGaii)) {

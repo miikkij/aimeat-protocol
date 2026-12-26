@@ -9,9 +9,10 @@
  *     1. Delivered over REST with metadata, the requester reads it on GET /v1/work/:tc and in its sent list.
  *     2. Delivered over the node MCP tool with metadata, the requester reads it the same way.
  *     3. Metadata over 16 kB is refused before anything is settled: the item stays accepted.
- *     4. An owner who is not a party reads nothing of the item (403).
+ *     4. An owner who is not a party reads nothing of the item (404).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=work-delivery-metadata
  * @version-history
+ *   2026-12-26 — An outsider gets the 404 of a missing item, was 403 (consumer accounts phase 3).
  *   2026-12-14 — Initial, with the stored metadata.
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -98,11 +99,11 @@ await test('3. Metadata over 16 kB is refused before anything is settled: the it
         `the refused delivery changed the item: ${JSON.stringify(item.body.data).slice(0, 300)}`);
 });
 
-await test('4. An owner who is not a party reads nothing of the item (403)', async () => {
+await test('4. An owner who is not a party reads nothing of the item (404)', async () => {
     const r = await json(`/v1/work/${openTc}`, auth(outsider.token));
-    assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED' && r.body.data === undefined, `outsider: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND' && r.body.data === undefined, `outsider: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
     const deliver = await json(`/v1/work/${openTc}/deliver`, auth(outsider.token, { method: 'POST', body: JSON.stringify({ output: { result: 'x' }, metadata: { model: 'hijack' } }) }));
-    assert(deliver.status === 403, `outsider delivers: ${deliver.status}`);
+    assert(deliver.status === 404, `outsider delivers: ${deliver.status}`);
     const item = await json(`/v1/work/${openTc}`, auth(requester.token));
     assert(item.body.data.status === 'accepted' && item.body.data.metadata === undefined, 'the outsider changed the item');
 });

@@ -24,6 +24,7 @@
  * @usage const out = await counterDispute({ storage, config, me, isParty }, tc, reason);
  *        if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.1.1 — 2026-12-26 — Every move on somebody else's work answers as for a code that names nothing (work/known-to.ts).
  *   v1.1.0 — 2026-12-24 — openDispute refuses a delivery older than the operator's days (window.ts; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Moved from routes/disputes.ts, where each route held its own copy; the parties' own person and
  *     their other agents act too, accepting names the offer, the provider is told (security review portion 43).
@@ -35,6 +36,7 @@ import type { HintAction } from '../../middleware/envelope.js';
 import { emitChange } from '../event-bus.js';
 import { watchSignal } from '../usage-watch/watch.js';
 import { disputedAmount, takeBackFromProvider } from '../morsel.js';
+import { knownWork, workNotFound } from '../work/known-to.js';
 import { isWorkPayload, WORK_OUTPUT_NOT_OBJECT } from '../work/work-payload.js';
 import { acceptFaultAcross, resolveAcross, tellDisputeAcross } from '../federation/work/dispute.js';
 import { outcomeRefusal } from '../federation/work/dispute-refund.js';
@@ -69,8 +71,8 @@ const NO_ACTIVE = (): MoveRefusal => refusalOf('closed');
 
 /** The work item and its active dispute, for a caller who acts for `side`; or why the move is refused. */
 async function forSide(ctx: MoveContext, tc: string, side: 'provider' | 'requester' | 'either', refusal: string): Promise<{ ok: true; work: WorkRecord; dispute: DisputeRecord } | MoveRefusal> {
-  const work = await ctx.storage.getWork(tc);
-  if (!work) return no(404, 'NOT_FOUND', `Work item not found: ${tc}`);
+  const work = await knownWork(ctx.storage, tc, { principal: ctx.me });
+  if (!work) return no(404, 'NOT_FOUND', workNotFound(tc));
   const mayAct = (side !== 'requester' && ctx.isParty(work.providerGaii)) || (side !== 'provider' && ctx.isParty(work.requesterGaii));
   if (!mayAct) return no(403, 'ACCESS_DENIED', refusal);
   const dispute = await ctx.storage.getDisputeByTrackingCode(tc);
@@ -81,8 +83,8 @@ async function forSide(ctx: MoveContext, tc: string, side: 'provider' | 'request
 /** The requester opens a dispute about delivered work. */
 export async function openDispute(ctx: MoveContext, tc: string, reason: string): Promise<MoveResult> {
   const { storage, me } = ctx;
-  const work = await storage.getWork(tc);
-  if (!work) return no(404, 'NOT_FOUND', `Work item not found: ${tc}`);
+  const work = await knownWork(storage, tc, { principal: me });
+  if (!work) return no(404, 'NOT_FOUND', workNotFound(tc));
   if (!ctx.isParty(work.requesterGaii)) return no(403, 'ACCESS_DENIED', 'Only the requester can open a dispute');
   if (work.status !== 'delivered' && work.status !== 'rated') return no(409, 'CONFLICT', `Cannot dispute work in status "${work.status}"`);
   const existing = await storage.getDisputeByTrackingCode(tc);
@@ -134,8 +136,8 @@ export async function openDispute(ctx: MoveContext, tc: string, reason: string):
 /** Read a dispute and its thread. `mayArbitrate` says whether a caller who is no party is the operator. */
 export async function readDispute(ctx: MoveContext, tc: string, mayArbitrate: () => Promise<boolean>): Promise<MoveResult> {
   const { storage } = ctx;
-  const work = await storage.getWork(tc);
-  if (!work) return no(404, 'NOT_FOUND', `Work item not found: ${tc}`);
+  const work = await knownWork(storage, tc, { principal: ctx.me });
+  if (!work) return no(404, 'NOT_FOUND', workNotFound(tc));
   if (!ctx.isParty(work.providerGaii) && !ctx.isParty(work.requesterGaii) && !await mayArbitrate()) {
     return no(403, 'ACCESS_DENIED', 'You are not a party to this dispute');
   }
