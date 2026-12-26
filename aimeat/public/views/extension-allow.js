@@ -18,6 +18,7 @@
  * @structure areaWords(area) · default export ExtensionAllow() — signed out: sign in; gone; the question; done
  * @usage routed at /v1/extension-allow by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The answer goes to the extension the question names, by its stored name.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25; pattern of secret-allow.js).
  */
 import { h } from 'preact';
@@ -38,6 +39,7 @@ import { relayLiveUpdates, onLiveUpdate } from '/lib/live-updates.js';
 
 const html = htm.bind(h);
 const w = (key, vars) => t('extensionAllow.' + key, vars);
+const pathOf = (name) => `/v1/extension-permissions/${encodeURIComponent(name)}`;
 
 /**
  * What one asked thing lets the extension do, in words. A pattern that ends in a star reads as the
@@ -67,7 +69,7 @@ export default function ExtensionAllow() {
   const [picked, setPicked] = useState(new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const path = `/v1/extension-permissions/${encodeURIComponent(extension)}`;
+  const path = pathOf(extension);
   const shown = useRef('');
   const status = useRef('');
   status.current = view.status;
@@ -100,7 +102,8 @@ export default function ExtensionAllow() {
     const before = d.state !== 'none';
     setBusy(true); setMessage('');
     try {
-      await apiPut(path, { areas: d.areas.filter((a) => picked.has(a.id)).map((a) => a.id), asked: d.asked });
+      // The answer goes to the extension the node named in the question, which an address can write in another form.
+      await apiPut(pathOf(d.extension), { areas: d.areas.filter((a) => picked.has(a.id)).map((a) => a.id), asked: d.asked });
       setView((v) => ({ ...v, status: before ? 'saved' : 'allowed' }));
     } catch (err) {
       swallowed('extension-allow: allow', err);

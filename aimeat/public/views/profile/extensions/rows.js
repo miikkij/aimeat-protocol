@@ -15,6 +15,8 @@
  * @usage import { extRow, cortexRow } from './rows.js';
  * @version-history
  *   v2.4.0 -- 2026-12-26 -- An opened extension says what it keeps about the person and reads of theirs,
+ *     or that it does not declare it (personDataRow). Its link uses the full name, because a short name
+ *     can be several accounts' extensions.
  *     or that it does not declare it (personDataRow).
  *   v2.3.1 -- 2026-12-26 -- A row's state is kept under the exact address, the memory area and the last
  *     runs under the stored name, and the address, the example and the script tag name the account when
@@ -219,7 +221,7 @@ function personDataRow(ext, d) {
     k: x('personData'),
     v: areas.map((a) => html`<${FactLine} key=${a.kind + (a.pattern || '')} sub=${a.purpose}>${areaWords(a)}<//>`),
     sub: x('personDataSub'),
-    actions: html`<${Action} small href=${'/v1/extension-allow?extension=' + encodeURIComponent(ext.name)}>${x('personDataOpen')}<//>`,
+    actions: html`<${Action} small href=${'/v1/extension-allow?extension=' + encodeURIComponent(ext.full_name || ext.name)}>${x('personDataOpen')}<//>`,
   };
 }
 
