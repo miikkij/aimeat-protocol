@@ -78819,6 +78819,12 @@ paths:
         The team's context, latest decisions, open matters and what waits for the caller as text, in
         the caller's language, ending with how to tag the answer (DECISION:, OPEN:, BLOCKER:, WAITING:) that
         POST /v1/teams/{id}/paste brings back. Only for a team the caller is an active member of.
+        What waits for the caller includes work between teams: work another team sent that the caller
+        receives (its title, the sending team, the terms marked missing) and the caller's own work that
+        came back (title, team, reason), with the address of the team's page where the caller takes,
+        returns or corrects it. The text of the work is not in the prompt. The title and the terms are
+        left out when the caller may not read the work, or when the sending team's permission to use AI
+        does not allow this prompt. 409 AI_NOT_ALLOWED when this team's own permission allows no prompt.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -78828,6 +78834,7 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /v1/teams/{id}/paste:
     post:

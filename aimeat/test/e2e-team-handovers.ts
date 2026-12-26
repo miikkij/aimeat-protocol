@@ -5,11 +5,15 @@
  * @description Work goes from one team to another: the receiving lead writes the terms, the sender answers
  *   each one, the work comes back with a reason, is corrected and sent again, is taken by a named member,
  *   and the sender reads how it ended. Every step is read back by the person who needs it, over REST, the
- *   node MCP and the CLI handler; the refusals are followed by a read. The rules in detail are
+ *   node MCP and the CLI handler; the refusals are followed by a read. The prompt a person copies into an
+ *   AI without MCP names the work that waits for them, never its text. The rules in detail are
  *   test/unit/team-handovers.test.ts.
- * @structure h01..h11 in order; each later test reads what the earlier ones made.
+ * @structure h01..h11 in order; each later test reads what the earlier ones made. The prompt's waiting
+ *   work is read in h04 (sent), h05 (returned), h06 (sent again), h08 (taken) and h10 (no AI permission).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-handovers
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The team's prompt names incoming and returned work that waits for the person, and
+ *     leaves the title out when the sending team's AI permission does not allow it.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -45,6 +49,13 @@ const waitsFor = async (token: string) => {
     return viaMcp.data.to_decide as any[];
 };
 const promptOf = async (org: string, who: { token: string }) => String((await json(`/v1/teams/${org}/prompt`, { headers: auth(who.token) })).body.data.prompt);
+/** The lines of the prompt's section "Waiting for me", up to the next section or the closing instruction. */
+const waitingLines = (prompt: string) => prompt.split('## Waiting for me\n')[1].split(/\n## |\n\nWhen we are done/)[0].split('\n').filter(Boolean);
+const SENT = '- The team "Sales team" sent work that I take or return: ';
+const RETURNED = '- The team "Delivery team" returned my work, which I correct and send again: ';
+const actOn = (org: string) => `I take, return and correct work on the team's page: ${BASE}/v1/profile?tab=organisms&org=${org}#team-handovers`;
+/** A prompt with no waiting work has neither line, and no address to act on it. */
+const noWork = (prompt: string) => !/sent work that I take or return|returned my work|#team-handovers/.test(prompt);
 const told = async (who: { token: string }, kind: string) => JSON.stringify((await json('/v1/notifications', { headers: auth(who.token) })).body.data).includes(kind);
 const cli = async (token: string, input: Record<string, unknown>) => {
     const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_team_handover')!;
@@ -107,6 +118,13 @@ await test('h04 Alice\'s AI sends the matter; Carol is told, reads it whole, and
     assert(whole.text === 'Two languages. Must open in March.' && whole.refs[0] === 'https://example.org/offer' && whole.checks.find((c: any) => c.term === 'The budget is agreed')?.basis === 'Alice asks by Friday', `whole: ${JSON.stringify(whole)}`);
     assert(!(await promptOf(sales, alice)).includes('Web shop for the harbour'), 'the matter is still open in the sending team');
     assert((await view(sales, alice)).outgoing[0].state === 'sent', 'Alice sees it on its way');
+    const [forCarol, forBob, forAlice] = [await promptOf(delivery, carol), await promptOf(delivery, bob), await promptOf(sales, alice)];
+    assert(![forCarol, forBob, forAlice].some(p => p.includes('Must open in March')), 'a prompt has the text of the work');
+    assert(noWork(forBob), `Bob does not receive work, and his prompt names it: ${JSON.stringify(waitingLines(forBob))}`);
+    assert(noWork(forAlice), `the sender's prompt names work that waits for the other team: ${JSON.stringify(waitingLines(forAlice))}`);
+    const lines = waitingLines(forCarol);
+    assert(lines.includes(`${SENT}Web shop for the harbour (missing: The budget is agreed)`), `Carol's prompt does not name the sent work: ${JSON.stringify(lines)}`);
+    assert(lines.at(-1) === actOn(delivery), `Carol's prompt does not say where she acts: ${JSON.stringify(lines)}`);
 });
 
 await test('h05 Carol returns it with the CLI, and Alice reads why', async () => {
@@ -123,6 +141,12 @@ await test('h05 Carol returns it with the CLI, and Alice reads why', async () =>
     assert(await told(alice, 'team_work_returned') && (await homeOf(carol)).length === 0, 'Alice is told, and nothing waits for Carol');
     assert((await waitsFor(carolAgent.token)).length === 0, 'Carol\'s AI still names it');
     assert(code(await post(delivery, `/${work}`, carol, { action: 'take' })) === '409 RETURNED', 'a returned work is taken');
+    const [forCarol, forAlice] = [await promptOf(delivery, carol), await promptOf(sales, alice)];
+    assert(noWork(forCarol), `Carol's prompt still names the returned work: ${JSON.stringify(waitingLines(forCarol))}`);
+    assert(!forAlice.includes('Must open in March'), 'Alice\'s prompt has the text of the work');
+    const lines = waitingLines(forAlice);
+    assert(lines.includes(`${RETURNED}Web shop for the harbour (reason: We cannot start before the budget is agreed)`), `Alice's prompt does not name the returned work: ${JSON.stringify(lines)}`);
+    assert(lines.at(-1) === actOn(sales), `Alice's prompt does not say where she acts: ${JSON.stringify(lines)}`);
 });
 
 await test('h06 Alice corrects it and sends it again with the same id', async () => {
@@ -131,6 +155,11 @@ await test('h06 Alice corrects it and sends it again with the same id', async ()
     const whole = await view(delivery, carol, `/${work}`);
     assert(whole.state === 'sent' && whole.text.includes('20 000 euros') && whole.returns.length === 1 && whole.missing.length === 0, `whole: ${JSON.stringify(whole)}`);
     assert((await homeOf(alice)).length === 0, 'nothing waits for Alice');
+    const [forCarol, forAlice] = [await promptOf(delivery, carol), await promptOf(sales, alice)];
+    assert(noWork(forAlice), `Alice's prompt still names the returned work: ${JSON.stringify(waitingLines(forAlice))}`);
+    assert(!forCarol.includes('20 000 euros'), 'Carol\'s prompt has the text of the work');
+    // The whole line: with every term met it ends at the title, with no "missing" part.
+    assert(waitingLines(forCarol).includes(`${SENT}Web shop for the harbour`), `Carol's prompt does not name the work sent again: ${JSON.stringify(waitingLines(forCarol))}`);
 });
 
 await test('h07 refusals before anybody takes it: an outsider, the wrong team, a member\'s intake, an agent without the word, no token', async () => {
@@ -154,7 +183,11 @@ await test('h07 refusals before anybody takes it: an outsider, the wrong team, a
 await test('h08 Bob\'s AI gives it to Carol: it is the team\'s open matter, and Alice sees who has it', async () => {
     const r = await callTool(bobAi, 'aimeat_team_handover', { action: 'take', organism_id: delivery, id: work, who: carol.name });
     assert(!r.isError && r.data.who === carol.name, `take: ${r.text.slice(0, 300)}`);
-    assert((await promptOf(delivery, carol)).includes('Web shop for the harbour'), 'the work is not in the receiving team\'s shared work');
+    const forCarol = await promptOf(delivery, carol);
+    // The team's own context has the same heading before it, so the prompt's section is the last one.
+    const openMatters = forCarol.split('## Open matters\n').at(-1)!.split('\n\n')[0];
+    assert(openMatters.split('\n').includes('- Web shop for the harbour'), `the work is not in the receiving team's open matters: ${openMatters}`);
+    assert(noWork(forCarol), `the taken work still waits to be taken: ${JSON.stringify(waitingLines(forCarol))}`);
     const row = (await view(sales, alice)).outgoing[0];
     assert(row.state === 'taken' && row.who === carol.name, `Alice reads: ${JSON.stringify(row)}`);
     assert(await told(alice, 'team_work_taken') && await told(carol, 'team_work_given'), 'both are told');
@@ -176,6 +209,21 @@ await test('h10 new work that is withdrawn is the sending team\'s own open matte
     const sent = await cli((await makeAgent(BASE, alice, TEAM_WORDS)).token, { action: 'send', organism_id: sales, to: delivery, title: 'Maintenance of the shop', text: 'From April on', checks: checks('met') });
     assert(sent?.ok !== false && sent?.data?.id, `send: ${JSON.stringify(sent).slice(0, 300)}`);
     assert((await homeOf(carol)).length === 1, 'it waits for Carol');
+    // The sending team lets no AI have its material. The rule is taken away before the first check, so a failure here leaves the later tests as they were.
+    const permission = (body: unknown) => json(`/v1/organisms/${sales}/ai-permission`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify(body) });
+    const seen = async () => JSON.stringify([(await view(delivery, carol)).incoming, (await view(sales, alice)).outgoing, await homeOf(carol)]);
+    const before = await seen();
+    const set = await permission({ action: 'set', allow: 'none' });
+    const [closed, own, during] = [await promptOf(delivery, carol), await json(`/v1/teams/${sales}/prompt`, { headers: auth(alice.token) }), await seen()];
+    const cleared = await permission({ action: 'clear' });
+    assert(set.status === 200 && set.body.data.rule?.allow === 'none' && cleared.status === 200 && cleared.body.data.rule === null, `permission: ${code(set)}, ${code(cleared)}`);
+    assert(code(own) === '409 AI_NOT_ALLOWED', `Alice's own prompt while no AI may have the material: ${code(own)}`);
+    assert(during === before, `the permission changed more than the prompts: ${before} / ${during}`);
+    assert(!closed.includes('Maintenance of the shop') && !closed.includes('From April on'), 'Carol\'s prompt has the material of a team that allows no AI');
+    assert(waitingLines(closed).includes(`${SENT}its title is not here, I open it on the team's page`), `Carol's prompt does not say that work waits: ${JSON.stringify(waitingLines(closed))}`);
+    assert(waitingLines(closed).at(-1) === actOn(delivery), `Carol's prompt does not say where she acts: ${JSON.stringify(waitingLines(closed))}`);
+    const open = waitingLines(await promptOf(delivery, carol));
+    assert(open.includes(`${SENT}Maintenance of the shop`), `the title is not back after the permission was taken away: ${JSON.stringify(open)}`);
     const r = await callTool(aliceAi, 'aimeat_team_handover', { action: 'withdraw', organism_id: sales, id: sent.data.id });
     assert(!r.isError && r.data.withdrawn === true, `withdraw: ${r.text.slice(0, 300)}`);
     assert((await promptOf(sales, alice)).includes('Maintenance of the shop'), 'it is not among Alice\'s open matters');

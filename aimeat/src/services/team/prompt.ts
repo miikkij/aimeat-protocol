@@ -16,6 +16,7 @@
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   v1.4.0 — 2026-12-26 — Work from another team, and the person's own work that came back, are in what waits for them (prompt-work.ts).
  *   v1.3.0 — 2026-12-24 — No prompt when the permission keeps the material from an AI of the person's own; the programs are named when only some may have it (ai-permission/in-short.ts).
  *   v1.2.0 — 2026-12-24 — The apps the team uses are in the prompt, so the AI proposes one of them before a new one.
  *   v1.2.0 — 2026-12-24 — BLOCKER: a pasted matter that stops the work, which the team's unit can take forward.
@@ -37,6 +38,7 @@ import { isOpenMatter, teamMatters } from './matters-read.js';
 import { noteTeamAct } from './start-store.js';
 import { teamStatusFor } from './status.js';
 import { teamWaitingFor } from './waiting.js';
+import { workLinesFor } from './prompt-work.js';
 import { toolsInShort } from './tools.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -79,6 +81,7 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const decisions = matters.decisions.map(m => m.value).slice(0, 10);
     const open = matters.items.map(m => m.value).filter(isOpenMatter).slice(0, 15);
     const waiting = (await teamWaitingFor(deps, caller)).items.filter(i => i.organism_id === orgId);
+    const work = await workLinesFor(deps, caller, orgId, { lang, programs: rule.programs });
     const tools = await toolsInShort(deps, caller, orgId);
     const f = FRAME[lang];
     const list = (rows: string[]) => (rows.length ? rows.map(r => `- ${r}`).join('\n') : f.none);
@@ -88,7 +91,8 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
         `## ${f.context}\n${team.context?.core?.trim() || f.none}`,
         `## ${f.decisions}\n${list(decisions.map(d => [line(d.title), line(d.decision), line(d.why)].filter(Boolean).join(': ')))}`,
         `## ${f.open}\n${list(open.map(o => line(o.title)))}`,
-        `## ${f.waiting}\n${list(waiting.map(w => `${w.title}${w.detail ? `: ${line(w.detail)}` : ''}`))}`,
+        `## ${f.waiting}\n${list([...waiting.map(w => `${w.title}${w.detail ? `: ${line(w.detail)}` : ''}`), ...work.rows])}`,
+        ...(work.page ? [work.page] : []),
         // Only when there are some: an empty list says nothing about the team's work.
         ...(tools.length ? [`## ${f.tools}\n${list(tools.map(a => [a.name, line(a.used_for) || line(a.description), a.url ?? ''].filter(Boolean).join(': ')))}`] : []),
         f.back,

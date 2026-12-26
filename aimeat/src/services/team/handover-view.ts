@@ -13,8 +13,10 @@
  *
  *   THE FIGURES are about the team's intake, never about a sender: how large a share of the work of 90 days
  *   was taken without a return, from three on, and the term that was missing most often.
- * @structure HandoverRow · HandoverView · readHandovers · readIntake · readHandover · handoverWaiting
+ * @structure HandoverRow · HandoverView · readHandovers · readIntake · readHandover · waitingWork · handoverWaiting
  * @version-history
+ *   v1.1.0 — 2026-12-26 — waitingWork: the entries that wait, for the prompt too (prompt-work.ts). What waits
+ *     has a title only when the work and its entry name each other, as the page has (handovers.ts workOf).
  *   v1.0.2 — 2026-12-25 — What waits names the team in the caller's language, as every other read does.
  *   v1.0.1 — 2026-12-24 — The work of a team is read by the caller's right to its shared knowledge, and an
  *     agent the organism does not admit gets nothing of the team.
@@ -84,7 +86,8 @@ export interface HandoverView {
 }
 
 const intakeOf = (t: TeamRecord): Intake | null => (t.intake ? { takes: t.intake.takes, terms: t.intake.terms, receivers: t.intake.receivers } : null);
-const missingIn = (v: Value | undefined) => (Array.isArray(v?.checks) ? (v.checks as Value[]).filter(c => c.state === 'missing').map(c => str(c.term)).filter(Boolean) : []);
+/** The words of the terms the sender answered with "missing". */
+export const missingIn = (v: Value | undefined) => (Array.isArray(v?.checks) ? (v.checks as Value[]).filter(c => c.state === 'missing').map(c => str(c.term)).filter(Boolean) : []);
 const shown = (now: number) => (r: HandoverRow) => r.state !== 'done' || now - Date.parse(r.changed_at) < DONE_SHOWN_MS;
 const ORDER: Record<HandoverState, number> = { returned: 0, sent: 1, taken: 2, done: 3 };
 const mayReadWork = (deps: Deps, caller: CallerContext, orgId: string, team: TeamRecord) => mayReadPlace(deps, identityOf(caller), orgId, team.workspaces.shared);
@@ -233,29 +236,49 @@ export async function readHandover(deps: Deps, caller: CallerContext, orgId: str
 
 export interface HandoverWaiting { organism_id: string; team: string; needs: 'take' | 'fix'; count: number; first: string; at: string }
 
-/** What waits for this person: work that came to a team they receive for, and their own work that came back. */
-export async function handoverWaiting(deps: Deps, caller: CallerContext, only?: string): Promise<HandoverWaiting[]> {
+/** `other`: the team at the other end, which sent the work (`take`) or returned it (`fix`). */
+export interface WaitingWork {
+  organism: OrganismRecord; team: TeamRecord; needs: HandoverWaiting['needs'];
+  list: { entry: IncomingWork; other: OrganismRecord; otherTeam: TeamRecord }[];
+}
+
+/**
+ * The work that waits for this person, by team and need, the oldest first and never an empty list: work that
+ * came to a team they receive for, and their own work that came back. Entries only: the reader of the words
+ * asks for each one.
+ */
+export async function waitingWork(deps: Deps, caller: CallerContext, only?: string): Promise<WaitingWork[]> {
   const { storage } = deps;
-  const reader = readerFor(deps, caller.auth);
-  const locale = (await storage.getGHIIByOwner(caller.owner))?.locale ?? null;
-  const out: HandoverWaiting[] = [];
+  const out: WaitingWork[] = [];
+  const add = (organism: OrganismRecord, team: TeamRecord, needs: WaitingWork['needs'], list: WaitingWork['list']) => {
+    if (list.length) out.push({ organism, team, needs, list: [...list].sort((a, b) => a.entry.changed_at.localeCompare(b.entry.changed_at)) });
+  };
   for (const { organism, team } of await listTeamsOf(storage, caller.owner, MAX_TEAMS_LISTED, caller.principal)) {
     if (only && organism.id !== only) continue;
-    const row = async (needs: HandoverWaiting['needs'], list: { entry: IncomingWork; from: string; team: TeamRecord }[]) => {
-      const oldest = [...list].sort((a, b) => a.entry.changed_at.localeCompare(b.entry.changed_at))[0];
-      if (!oldest) return;
-      const item = await mayReadWork(deps, caller, organism.id, team) ? await readItem(deps, reader, oldest.from, oldest.team, oldest.entry.item) : null;
-      out.push({ organism_id: organism.id, team: teamDisplayName(team, locale, organism.name), needs, count: list.length, first: str(item?.value.title), at: oldest.entry.changed_at });
-    };
     const waits = (team.incoming ?? []).filter(e => e.state === 'sent');
     if (waits.length && (await receiversOf(storage, organism, team)).includes(caller.owner)) {
-      const live = await Promise.all(waits.map(async entry => ({ entry, from: entry.organism_id, team: await readTeamRecord(storage, entry.organism_id) })));
-      await row('take', live.filter((x): x is typeof x & { team: TeamRecord } => !!x.team));
+      const live = await Promise.all(waits.map(async entry => {
+        const [other, otherTeam] = await Promise.all([storage.getOrganism(entry.organism_id), readTeamRecord(storage, entry.organism_id)]);
+        return other && otherTeam ? [{ entry, other, otherTeam }] : [];
+      }));
+      add(organism, team, 'take', live.flat());
     }
     if (team.sentTo?.length) {
       const back = (await sentBy(storage, organism.id, team)).filter(s => s.entry.state === 'returned' && s.entry.by === caller.owner);
-      await row('fix', back.map(s => ({ entry: s.entry, from: organism.id, team })));
+      add(organism, team, 'fix', back.map(s => ({ entry: s.entry, other: s.org, otherTeam: s.there })));
     }
   }
   return out;
+}
+
+/** What waits for this person in short: one row per team and need, with the oldest one's title. */
+export async function handoverWaiting(deps: Deps, caller: CallerContext, only?: string): Promise<HandoverWaiting[]> {
+  const reader = readerFor(deps, caller.auth);
+  const locale = (await deps.storage.getGHIIByOwner(caller.owner))?.locale ?? null;
+  return Promise.all((await waitingWork(deps, caller, only)).map(async ({ organism, team, needs, list }) => {
+    const { entry } = list[0];
+    const own = async () => (needs === 'take' ? (await workOf(deps, reader, organism.id, entry))?.item : readItem(deps, reader, organism.id, team, entry.item));
+    const item = await mayReadWork(deps, caller, organism.id, team) ? await own() : null;
+    return { organism_id: organism.id, team: teamDisplayName(team, locale, organism.name), needs, count: list.length, first: str(item?.value.title), at: entry.changed_at };
+  }));
 }
