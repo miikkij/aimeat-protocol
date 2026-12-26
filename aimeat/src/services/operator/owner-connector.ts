@@ -10,21 +10,25 @@
  *   The caller proves the operator first; `actor` is who the record names. An agent of the operator
  *   that holds operator:admin does both acts itself, and the person's history names that agent
  *   (Jouni, 2026-12-25).
- * @structure ConnectorActor · ConnectorAnswer · connectorAccountRefusal · anchorOwnerConnector · moveOwnerAgentsToKey
+ * @structure ConnectorActor · ConnectorAnswer · connectorAccountRefusal · anchorOwnerConnector · moveOwnerAgentsToKey ·
+ *   recordConnectorMove
  * @usage const r = await anchorOwnerConnector({ config, storage }, actor, 'alice', { public_key });
  * @version-history
+ *   2026-12-26 — The enrolment records the move (recordConnectorMove), from the operator the grant names. It
+ *     was recorded from the answer of the press, so a connector that finished later left no line on the
+ *     person's history (security review portion 73, F-0137bd5d27).
  *   v1.0.0 — 2026-12-25 — Moved unchanged out of routes/admin/owner-connector.ts, so the operator's agent
  *     reaches both acts over MCP too (security review, item E2.5).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, AgentEnrolmentGrantRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { ANONYMOUS_ACCOUNT } from '../../auth/anonymous-principal.js';
 import { ANCHOR_SCOPES } from '../agent/anchor.js';
 import { createAnchor } from '../agent/anchor-create.js';
 import { runMigration } from '../agent/key-migration.js';
 import { emitChange } from '../event-bus.js';
-import { recordOperatorAction } from './access-audit.js';
+import { operatorActor, recordOperatorAction } from './access-audit.js';
 
 interface Deps { config: AimeatConfig; storage: Storage }
 
@@ -78,7 +82,10 @@ export async function anchorOwnerConnector(
   };
 }
 
-/** Move `owner`'s named agents onto their own key and record which moved. */
+/**
+ * Move `owner`'s named agents onto their own key. The enrolment that gives the keys records the act
+ * (recordConnectorMove), in the one place both an answer in time and a late one pass.
+ */
 export async function moveOwnerAgentsToKey(
   deps: Deps, actor: ConnectorActor, owner: string, input: { agents: string[]; install_id?: string },
 ): Promise<ConnectorAnswer> {
@@ -87,14 +94,20 @@ export async function moveOwnerAgentsToKey(
   if (refused) return refused;
   // The operator's act carries no access token of the person's, so no approval mark ties the new keys
   // to one: null, as for the person's own sign-in.
-  const r = await runMigration(config, storage, owner, input.agents, (input.install_id ?? '').trim(), async () => null);
-  const moved = r.status === 200 ? ((r.body as { data?: { moved?: string[] } }).data?.moved ?? []) : [];
-  if (moved.length) {
-    await recordOperatorAction(storage, config, {
-      ...actor,
-      ownerOf: `${owner}@${config.nodeId}`, area: 'connector', action: 'migrate', subject: moved.join(', '),
-      data: { agents: moved.join(',') },
-    });
-  }
-  return r;
+  return runMigration(config, storage, owner, input.agents, (input.install_id ?? '').trim(), async () => null, actor.actorGaii);
+}
+
+/**
+ * Record the operator's move of agents onto their own key, when the spent `grant` is one an operator
+ * opened: its `createdBy` is then their exact principal, and not the owner. POST /v1/agents/v2/enrol calls
+ * it as it spends the grant, so a move the connector finishes after the operator's press gave up is on the
+ * person's history too (F-0137bd5d27).
+ */
+export async function recordConnectorMove({ config, storage }: Deps, grant: AgentEnrolmentGrantRecord): Promise<void> {
+  if (grant.kind !== 'migrate' || grant.createdBy === grant.owner) return;
+  await recordOperatorAction(storage, config, {
+    ...operatorActor(grant.createdBy),
+    ownerOf: `${grant.owner}@${config.nodeId}`, area: 'connector', action: 'migrate', subject: grant.agents.join(', '),
+    data: { agents: grant.agents.join(',') },
+  });
 }

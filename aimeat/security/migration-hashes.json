@@ -197,6 +197,7 @@
     "0192_ledger_id_once.sql": "95f7976d942fc3a533ff70419335600ec2638bcfb3e3a64dce3d95b96727e1ba",
     "0193_gallery_erased_names.sql": "473f4369e8868a18144b63232f06bcc3d3168c4ba092e3e29eca2bb7324697e6",
     "0194_memory_removed_by_index.sql": "4c929a56135fc5e3a9849b8c0e7d1d21b6c6b761fef2afc523aa290a95d04a27",
-    "0195_workspace_row_future_index.sql": "629a3b6363204c4b468d7994d46c0a909d414a8dabf4800b9febfaa62d292415"
+    "0195_workspace_row_future_index.sql": "629a3b6363204c4b468d7994d46c0a909d414a8dabf4800b9febfaa62d292415",
+    "0196_enrolment_grant_approval.sql": "9f0de34cf3a1fe3c3ad596b22255a8f8931b8f295da494d2b37bd08c7c1c96b6"
   }
 }

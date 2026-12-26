@@ -9,6 +9,8 @@
  *   conflict (composite unique key), mirroring Prisma's `{ increment }` semantics. Both `ts` and
  *   `date` are plain string columns and pass through untouched.
  * @version-history
+ *   2026-12-26 — incrementUsageDaily holds a full token counter at the column's largest value, so the
+ *     day's cost and calls are still counted (security review portion 73, F-f83fcfa1df).
  *   v1.2.0 — 2026-12-23 — sumUsageEvents: an owner's events summed per run or per capability (security
  *     review portion 43, F-43e65d13fa).
  *   v1.2.0 — 2026-12-23 — The owner-scoped daily read gives a reported node-key call as `node`
@@ -32,6 +34,7 @@ import type {
 import { asReported } from '../../../reported-node-scope.js';
 import type { AgentUsageDaily, AgentUsageEvent as AgentUsageEventRow } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
+import { addedWithinInt4 } from '../helpers.js';
 
 function toDaily(r: Selectable<AgentUsageDaily>): AgentUsageDailyRecord {
   return {
@@ -145,8 +148,9 @@ export const agentUsageMethods = {
     }).onConflict((oc) => oc
       .columns(['date', 'agentGaii', 'ownerGhii', 'apiKeyScope', 'model', 'provider', 'organismId', 'workspaceId'])
       .doUpdateSet({
-        promptTokens: sql`"AgentUsageDaily"."promptTokens" + ${d.promptTokens}`,
-        completionTokens: sql`"AgentUsageDaily"."completionTokens" + ${d.completionTokens}`,
+        // The token columns are integers: a full one stays full, and the cost and the calls go on.
+        promptTokens: addedWithinInt4('AgentUsageDaily.promptTokens', d.promptTokens),
+        completionTokens: addedWithinInt4('AgentUsageDaily.completionTokens', d.completionTokens),
         costUsd: sql`"AgentUsageDaily"."costUsd" + ${d.costUsd}`,
         calls: sql`"AgentUsageDaily"."calls" + ${d.calls}`,
         unpricedCalls: sql`"AgentUsageDaily"."unpricedCalls" + ${d.unpricedCalls}`,

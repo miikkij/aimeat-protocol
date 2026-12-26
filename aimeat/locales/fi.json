@@ -24104,7 +24104,7 @@
       "rowDone": "Valmis. Sillä on nyt oma avain ja se pääsee taas sisään.",
       "rowStuck": "Kirjautumisen uusiminen epäonnistui. Mikään ei muuttunut, joten voit yrittää uudelleen.",
       "refused": "Tietokoneesi hylkäsi pyynnön. Mikään ei muuttunut: agentit ovat täsmälleen ennallaan.",
-      "connectorFailed": "Tietokoneesi ei saanut kirjautumisen uusimista valmiiksi. Mikään ei muuttunut. Tarkista, että aimeat connect serve on siellä käynnissä ja ajan tasalla, ja yritä uudelleen.",
+      "connectorFailed": "Tietokoneesi ei ole vielä saanut kirjautumisen uusimista valmiiksi. Se voi valmistua vielä lähiminuuttien aikana. Katso luettelo ennen kuin yrität uudelleen, ja tarkista, että aimeat connect serve on siellä käynnissä ja ajan tasalla.",
       "rowNotNeeded": "Uutta kirjautumista ei tarvita: agentti voi jo kirjautua."
     },
     "groupCount": "{n} agenttia",

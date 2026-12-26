@@ -7,6 +7,7 @@
  * @structure agentEnrolmentMethods — create / get / consume / cleanupExpired / deleteByOwner
  * @usage Object.assign(PostgresKyselyStorage.prototype, agentEnrolmentMethods)
  * @version-history
+ *   2026-12-26 — A grant's approvedByPat (migration 0196; security review portion 73).
  *   v1.1.0 — 2026-10-10 — A grant's kind is read as EnrolmentGrantKind, which gained 'move'.
  *   v1.0.0 — 2026-08-31 — Initial, with the basic-agents button.
  */
@@ -24,6 +25,8 @@ function toRecord(r: Selectable<AgentEnrolmentGrant>): AgentEnrolmentGrantRecord
     createdBy: r.createdBy,
     createdAt: r.createdAt, expiresAt: r.expiresAt,
     usedAt: r.usedAt ?? null, usedBy: r.usedBy ?? null,
+    // '' is a press that stands on no token; NULL is a grant that does not say (migration 0196).
+    ...(r.approvedByPat === null ? {} : { approvedByPat: r.approvedByPat || null }),
   };
 }
 
@@ -34,6 +37,7 @@ export const agentEnrolmentMethods = {
         id: grant.id, owner: grant.owner, agents: grant.agents, kind: grant.kind ?? 'create',
         createdBy: grant.createdBy, createdAt: grant.createdAt, expiresAt: grant.expiresAt,
         usedAt: grant.usedAt ?? null, usedBy: grant.usedBy ?? null,
+        approvedByPat: grant.approvedByPat === undefined ? null : grant.approvedByPat ?? '',
       }).execute();
     } catch (err) { throw dbError('createAgentEnrolmentGrant', err); }
   },

@@ -287,15 +287,16 @@
     },
     "AgentEnrolmentGrant.createdBy": {
       "role": "authorship",
-      "current": "Owner rows are deleted by eraseOwner through owner deletion methods; no creator-only sweep.",
+      "current": "Owner rows are deleted by eraseOwner through owner deletion methods. A grant an operator opened for another person's agents names the operator, and is deleted with the operator's account by the owner cascade on both providers (src/storage/erased-account-records.ts, action delete).",
       "reason": "The owning account and the creator are separate relations.",
       "evidence": [
         "src/services/owner/erasure.ts",
-        "src/storage/providers/postgres-kysely/methods/owner-cascade.ts",
-        "src/storage/providers/sqlite/methods/owner-cascade.ts"
+        "src/storage/erased-account-records.ts",
+        "src/storage/providers/postgres-kysely/methods/account-records-erasure.ts",
+        "src/storage/providers/sqlite/repos/account-records-erasure.ts"
       ],
-      "test": "test/unit/storage-owner-relations.test.ts",
-      "verification": "source-reviewed",
+      "test": "test/unit/late-enrolment.test.ts",
+      "verification": "behavior-tested",
       "decision": "existing-contract"
     },
     "AgentV2Task.createdBy": {

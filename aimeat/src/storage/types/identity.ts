@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — AgentEnrolmentGrantRecord.approvedByPat, and createdBy names an operator who pressed
+ *     (security review portion 73, F-0137bd5d27).
  *   2026-12-25 — AgentRecord.webhookSecret holds the sealed form (services/agent/outbound-secrets.ts;
  *     security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — AgentRecord.platformVersion may be null, which clears it (security review portion 58).
@@ -443,8 +445,18 @@ export interface AgentEnrolmentGrantRecord {
    * 2026-09-01 is one.
    */
   kind?: EnrolmentGrantKind | null;
-  /** The principal that pressed the button (the owner's bare name). */
+  /**
+   * The principal that pressed the button: the owner's bare name, or the exact principal of an operator
+   * who pressed for them (services/operator/owner-connector.ts), whom the enrolment then records.
+   */
   createdBy: string;
+  /**
+   * What the press stands on, for the key this grant gives: the personal access token whose session
+   * pressed, or null for a press that stands on none. The connector may finish after the press stopped
+   * waiting, so the grant carries it. Undefined when the grant does not say: the agent's own
+   * `approvedByPat` decides then.
+   */
+  approvedByPat?: string | null;
   createdAt: string;
   expiresAt: string;
   /** Set the moment the grant is spent. A second submit finds it here and is refused. */

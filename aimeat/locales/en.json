@@ -23319,7 +23319,7 @@
       "rowDone": "Done. It has its own key now and can sign in again.",
       "rowStuck": "Renewing the sign-in failed. Nothing changed, so you can try again.",
       "refused": "Your computer refused the request. Nothing changed: the agents are exactly as they were.",
-      "connectorFailed": "Your computer did not finish renewing the sign-in. Nothing changed. Check that aimeat connect serve is running there and up to date, then try again.",
+      "connectorFailed": "Your computer has not finished renewing the sign-in. It may still finish in the next minutes. Look at the list before you try again, and check that aimeat connect serve is running there and up to date.",
       "rowNotNeeded": "No new sign-in is needed: the agent can already sign in."
     },
     "groupCount": "{n} agents",

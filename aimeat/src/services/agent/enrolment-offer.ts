@@ -30,12 +30,15 @@
  *   approved proposal keeps the agent and says it is unconnected, because those are two different
  *   promises to the person pressing.
  * @structure ENROL_CAPABILITY · ENROL_INVOKE_TIMEOUT_MS · EnrolCandidate · enrolCandidateOf() ·
- *   EnrolmentOutcome · offerEnrolment() · isBeingOffered() · openEnrolmentGrant() ·
+ *   EnrolmentOutcome · offerEnrolment() · isBeingOffered() · EnrolmentPress · openEnrolmentGrant() ·
  *   enrolmentOfferFor() · sendEnrolmentOffer() · offerOnDaemon()
  * @usage
  *   const out = await offerEnrolment({ config, storage }, owner, [enrolCandidateOf(record)], { installId });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — EnrolmentPress: a grant can say who pressed and which access token the press stands on, so a
+ *     connector that finishes after the press gave up gives a key with the same facts (security review
+ *     portion 73, F-0137bd5d27).
  *   2026-12-21 — enrolTarget takes a connector's anchor first (services/agent/anchor.ts; crewfive
  *     recommendation 09).
  *   2026-12-20 — A computer whose agent may not add agents (the node answered its submission
@@ -144,7 +147,7 @@ export async function offerEnrolment(
   deps: { config: AimeatConfig; storage: Storage },
   owner: string,
   agents: EnrolCandidate[],
-  opts: { installId?: string; kind?: EnrolmentGrantKind } = {},
+  opts: { installId?: string; kind?: EnrolmentGrantKind; press?: EnrolmentPress } = {},
 ): Promise<EnrolmentOutcome> {
   if (agents.length === 0) {
     return { ok: false, status: 400, code: 'NOTHING_TO_ENROL', message: 'No agents were named.' };
@@ -175,7 +178,7 @@ export async function offerEnrolment(
   const keys = agents.map(a => offeringKey(owner, a.name));
   for (const k of keys) offering.add(k);
   try {
-    return await offerOnDaemon(deps, owner, agents, { ...chosen, target: await enrolTarget(deps.storage, chosen) }, opts.kind ?? 'create');
+    return await offerOnDaemon(deps, owner, agents, { ...chosen, target: await enrolTarget(deps.storage, chosen) }, opts.kind ?? 'create', opts.press);
   } finally {
     for (const k of keys) offering.delete(k);
   }
@@ -211,11 +214,19 @@ export async function enrolTarget(storage: Storage, daemon: { principals: string
 }
 
 /**
+ * The press behind a grant: who pressed, when it was not the owner, and the access token the press stands
+ * on (null for none). The grant lives longer than a press waits for the connector, so what the key gets
+ * from the press is on the grant, where a late enrolment reads it too.
+ */
+export interface EnrolmentPress { by?: string; approvedByPat?: string | null }
+
+/**
  * The grant: exactly these agents, for this owner, for a few minutes, once. `kind` is what the enrol
  * route accepts for them ('create', 'migrate' for v1 rows, 'move' over a held key). Answers its id.
  */
 export async function openEnrolmentGrant(
   deps: { config: AimeatConfig; storage: Storage }, owner: string, names: string[], kind: EnrolmentGrantKind,
+  press: EnrolmentPress = {},
 ): Promise<string> {
   const grantId = `aeg-${randomBytes(16).toString('hex')}`;
   await deps.storage.createAgentEnrolmentGrant({
@@ -223,7 +234,8 @@ export async function openEnrolmentGrant(
     owner,
     agents: names,
     kind,
-    createdBy: owner,
+    createdBy: press.by ?? owner,
+    approvedByPat: press.approvedByPat,
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + deps.config.agentEnrolmentGrantTtlSeconds * 1000).toISOString(),
     usedAt: null,
@@ -285,6 +297,7 @@ async function offerOnDaemon(
   agents: EnrolCandidate[],
   chosen: { target: string; installId: string | null },
   kind: EnrolmentGrantKind,
+  press?: EnrolmentPress,
 ): Promise<EnrolmentOutcome> {
   const { config, storage } = deps;
   await storage.cleanupExpiredAgentEnrolmentGrants();
@@ -296,7 +309,7 @@ async function offerOnDaemon(
     for (const a of await storage.getAgentsByOwner(owner)) keysBefore.set(a.name, a.publicKey ?? '');
   }
 
-  const grantId = await openEnrolmentGrant(deps, owner, agents.map(a => a.name), kind);
+  const grantId = await openEnrolmentGrant(deps, owner, agents.map(a => a.name), kind, press);
   const offer = await enrolmentOfferFor(deps, owner, grantId, agents);
 
   let enrolResult: { ok: boolean; result: unknown };

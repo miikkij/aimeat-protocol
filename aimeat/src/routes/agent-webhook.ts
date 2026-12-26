@@ -12,6 +12,8 @@
  *   - GET    /v1/agents/:name/webhook/log   -- Get delivery log
  *   - GET    /v1/agents/:name/integration/overview -- Integration subtab composite (webhook + delivery log + onboarding checklist)
  * @version-history
+ *   2026-12-26 -- The test's books are kept for the agent read at the start, and not for a later one of the
+ *     same name (security review portion 73, F-138024cf3e).
  *   2026-12-25 -- PUT stores the signing secret sealed with the node's data key, and the test opens it
  *     (services/agent/outbound-secrets.ts). The answers are unchanged (security review portion 61b, F-7edfe092d0).
  *   2026-12-22 -- The test keeps the same books as an event's delivery (services/webhook/delivery-books.ts):
@@ -212,7 +214,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
     const secret = openWebhookSecret(config, agent.gaii, agent.webhookSecret);
     if (secret === null) {
       // Nothing was sent, so nothing is counted against the receiver.
-      await logWebhookDelivery(storage, agentGaii, WEBHOOK_TEST_EVENT, payload, {
+      await logWebhookDelivery(storage, agent, WEBHOOK_TEST_EVENT, payload, {
         status: 'failed', errorMessage: WEBHOOK_SECRET_UNREADABLE, attemptCount: 0, latencyMs: 0,
       });
       res.json(success(config.nodeId, { delivered: false, status: 'failed', http_status: null, error: WEBHOOK_SECRET_UNREADABLE, latency_ms: 0 }));
@@ -243,10 +245,11 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
     const latencyMs = Date.now() - startMs;
     const deliveryStatus = deliveryError ? 'failed' : 'success';
 
-    // The same books as an event's delivery (services/webhook/delivery-books.ts).
-    if (deliveryStatus === 'success') await recordWebhookSuccess(storage, agentGaii);
-    else await recordWebhookFailure(storage, agentGaii);
-    await logWebhookDelivery(storage, agentGaii, WEBHOOK_TEST_EVENT, payload, {
+    // The same books as an event's delivery (services/webhook/delivery-books.ts), kept for the agent read
+    // above: the receiver had ten seconds to answer, and the agent may be gone by now.
+    if (deliveryStatus === 'success') await recordWebhookSuccess(storage, agent);
+    else await recordWebhookFailure(storage, agent);
+    await logWebhookDelivery(storage, agent, WEBHOOK_TEST_EVENT, payload, {
       status: deliveryStatus, httpStatus, errorMessage: deliveryError, attemptCount: 1, latencyMs,
     });
 

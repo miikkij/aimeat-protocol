@@ -34,6 +34,8 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.15.0 — 2026-12-26 — An enrolment grant an operator opened for another person's agents is deleted with
+ *     the operator's account (security review portion 73).
  *   v1.14.0 — 2026-12-26 — Who registered a service integration (MSM), a data description (CSM) and each of
  *     its kept versions, pseudonymised (security review portion 65).
  *   v1.14.0 — 2026-12-26 — ERASED_ACCOUNT_CLEARED: a kept company loses its register checks and the names
@@ -97,6 +99,9 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'WorkspaceRowRevision', sqlite: 'workspace_row_revisions', column: 'createdBy', action: 'pseudonymise' },
   { pg: 'WorkspaceRowRevision', sqlite: 'workspace_row_revisions', column: 'updatedBy', action: 'pseudonymise' },
   { pg: 'WorkspaceRowRevision', sqlite: 'workspace_row_revisions', column: 'replacedBy', action: 'pseudonymise' },
+  // A move of somebody else's agents this person pressed as the operator: the connector may still spend it
+  // for a few minutes, and nobody would answer for the move. The owner presses again.
+  { pg: 'AgentEnrolmentGrant', sqlite: 'agent_enrolment_grants', column: 'createdBy', action: 'delete' },
   // Version and publication history.
   { pg: 'ComponentVersion', sqlite: 'component_versions', column: 'createdBy', action: 'pseudonymise' },
   // Only an attempt on somebody else's shared connection is left here: the attempts on the person's

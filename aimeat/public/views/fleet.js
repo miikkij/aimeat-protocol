@@ -371,8 +371,8 @@ export default function FleetView({ embedded = false, starter = null, onFigures 
     } catch (err) {
       swallowed('fleet: migrate', err);
       // THE NODE'S REFUSALS ARE ACTIONABLE AND WERE BEING THROWN AWAY. A 502 here means the
-      // connector did not finish or refused, and both say "nothing changed, the agents are exactly
-      // as they were" — the one fact a person needs before deciding whether to press again. The
+      // connector refused, and nothing changed, or that it has not finished yet and may still do so in
+      // the next minutes. A person needs to know which before deciding whether to press again. The
       // generic "it failed" told them none of that.
       const code = err?.code;
       const key = code === 'ENROL_REFUSED' ? 'fleet.migrate.refused'

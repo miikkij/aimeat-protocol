@@ -9,6 +9,8 @@
  * @structure agentDirectiveMethods, agentActivityMethods, agentWebhookMethods, sharingGroupMethods
  * @usage Object.assign(SqliteStorage.prototype, agentDirectiveMethods, agentActivityMethods, agentWebhookMethods, sharingGroupMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — appendDeliveryLog can ask for the agent the delivery was for (security review portion 73,
+ *     F-138024cf3e).
  *   2026-12-25 — changeSharingGroupMembers (security review portion 58, coherence C3).
  *   2026-12-16 — patchAgentDirectives (security review portion 20, F-19ece15f24).
  *   v1.0.0 — 2026-10-05 — 20 methods (getAgentDirectives, upsertAgentDirectives, deleteAgentDirectives, …)
@@ -77,7 +79,10 @@ export const agentWebhookMethods = {
   // ── Webhook Delivery Log ──
   // ══════════════════════════════════════════════════════════
 
-  async appendDeliveryLog(this: SqliteStorage, log: WebhookDeliveryLog): Promise<void> {
+  async appendDeliveryLog(this: SqliteStorage, log: WebhookDeliveryLog, agentMadeAt?: string): Promise<void> {
+    // One connection and no await between the two statements, so no removal comes between them.
+    if (agentMadeAt !== undefined
+      && !this.db.prepare('SELECT 1 FROM agents WHERE gaii = ? AND createdAt = ?').get(log.agentGaii, agentMadeAt)) return;
     this.db.prepare(
       `INSERT INTO webhook_delivery_log
        (id, agentGaii, event, payload, status, httpStatus, errorMessage, attemptCount, latencyMs, createdAt)

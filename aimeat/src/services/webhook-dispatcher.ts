@@ -60,6 +60,9 @@
  *   See: docs/superpowers/specs/2026-05-23-agent-integration-architecture-design.md, Appendix A
  *
  * @version-history
+ *   2026-12-26 -- A delivery names the agent it is for by the moment it was made, too: a retry is not sent to
+ *     a later agent of the same name, and its result is not written to that one's books (security review
+ *     portion 73, F-138024cf3e).
  *   2026-12-25 -- The signing secret is stored sealed and opened where a delivery is signed
  *     (services/agent/outbound-secrets.ts); one that does not open sends nothing, counts no failure and is
  *     named in the delivery log (security review portion 61b, F-7edfe092d0).
@@ -111,12 +114,15 @@ const WEBHOOK_LEASE_MS = FETCH_TIMEOUT_MS + 50_000;
 // ── Types ──────────────────────────────────────────────────────────────
 
 /**
- * One delivery: what the outbox stores (agent, event, data, body, delivery id) and one in-memory
+ * One delivery: what the outbox stores (agent and when it was made, event, data, body, delivery id) and one in-memory
  * field. The address and the secret are not part of it: every attempt reads the agent's webhook as
  * it is then (fireOnce).
  */
 interface WebhookDelivery {
   agentGaii: string;
+  /** When the agent the event is for was made: a later agent of the same name is another one. An entry
+   *  stored before 2026-12-26 does not say, and takes the agent its next attempt finds. */
+  agentMadeAt?: string;
   event: WebhookEventType;
   data: Record<string, unknown>;
   body: string;
@@ -214,8 +220,9 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
         url: agent.webhookUrl,
         reason: urlCheck.reason,
       });
-      await recordWebhookFailure(storage, agentGaii);
-      await logWebhookDelivery(storage, agentGaii, event, data, {
+      const of = { gaii: agentGaii, createdAt: agent.createdAt };
+      await recordWebhookFailure(storage, of);
+      await logWebhookDelivery(storage, of, event, data, {
         status: 'failed',
         errorMessage: `URL validation failed: ${urlCheck.reason}`,
         attemptCount: 0,
@@ -231,7 +238,7 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     // Fire with retry (async, does not block the caller's response). The retries are kept in the
     // stored outbox (services/outbox.ts), so a restart inside the 2.5-minute window resumes them.
     void deliverWithRetries<WebhookDelivery>(storage, config.nodeId, 'webhook', {
-      agentGaii, event, data, body, deliveryId: randomUUID(),
+      agentGaii, agentMadeAt: agent.createdAt, event, data, body, deliveryId: randomUUID(),
     }).catch((err: unknown) => {
       logger.error('Webhook delivery bookkeeping failed after the request finished', {
         agentGaii, event, error: err instanceof Error ? err.message : String(err),
@@ -283,6 +290,14 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       logger.info('Webhook delivery dropped (the webhook was removed or switched off)', { agentGaii, event, attempt: attemptNo });
       return true;
     }
+    // The agent was removed and the name is taken again, by this person or by another: the event is the
+    // earlier agent's, and the later one's receiver is not told of it (F-138024cf3e).
+    d.agentMadeAt ??= current.createdAt;
+    if (current.createdAt !== d.agentMadeAt) {
+      logger.info('Webhook delivery dropped (the agent it was for was removed)', { agentGaii, event, attempt: attemptNo });
+      return true;
+    }
+    const of = { gaii: agentGaii, createdAt: d.agentMadeAt };
     // dispatch() asked this just before the first attempt.
     if (attemptNo > 1 && await heldBack(current, agentGaii, event)) return true;
     const url = current.webhookUrl;
@@ -290,7 +305,7 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     // this node's fault: nothing is sent, no failure is counted, and the delivery log says why.
     const secret = openWebhookSecret(config, agentGaii, current.webhookSecret);
     if (secret === null) {
-      await logWebhookDelivery(storage, agentGaii, event, data, { status: 'failed', errorMessage: WEBHOOK_SECRET_UNREADABLE, attemptCount: attemptNo - 1, latencyMs: 0 });
+      await logWebhookDelivery(storage, of, event, data, { status: 'failed', errorMessage: WEBHOOK_SECRET_UNREADABLE, attemptCount: attemptNo - 1, latencyMs: 0 });
       return true;
     }
 
@@ -313,8 +328,8 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       logger.info('Webhook delivered', { agentGaii, event, attempt: attemptNo, httpStatus: response.status, latencyMs });
       // THE BOOKKEEPING CAN FAIL TOO. Each step is a database write; both functions log their own failure
       // and never reject, so it is not counted as a failed delivery, which would send the event again.
-      await recordWebhookSuccess(storage, agentGaii);
-      await logWebhookDelivery(storage, agentGaii, event, data, { status: 'success', httpStatus: response.status, attemptCount: attemptNo, latencyMs });
+      await recordWebhookSuccess(storage, of);
+      await logWebhookDelivery(storage, of, event, data, { status: 'success', httpStatus: response.status, attemptCount: attemptNo, latencyMs });
       return true;
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
@@ -329,9 +344,11 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     const { agentGaii, event, data } = d;
     logger.error('Webhook delivery failed permanently', { agentGaii, event, totalAttempts: attempts });
 
-    await recordWebhookFailure(storage, agentGaii);
+    // The agent was read by the last attempt; it may have been removed while the receiver was answering.
+    const of = { gaii: agentGaii, createdAt: d.agentMadeAt };
+    await recordWebhookFailure(storage, of);
 
-    await logWebhookDelivery(storage, agentGaii, event, data, {
+    await logWebhookDelivery(storage, of, event, data, {
       status: 'failed',
       httpStatus: d.last?.httpStatus,
       errorMessage: d.last?.errorMessage ?? 'failed',
@@ -349,7 +366,7 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     }),
     onExhausted: recordFinalFailure,
     // The last result stays in memory; the delivery log already keeps `data`. No secret is stored.
-    seal: ({ agentGaii, event, data, body, deliveryId }) => ({ agentGaii, event, data, body, deliveryId }),
+    seal: ({ agentGaii, agentMadeAt, event, data, body, deliveryId }) => ({ agentGaii, agentMadeAt, event, data, body, deliveryId }),
     open: (stored, id) => {
       const s = stored as Partial<WebhookDelivery>;
       if (!s || typeof s.agentGaii !== 'string' || typeof s.body !== 'string' || typeof s.event !== 'string') {
@@ -358,7 +375,8 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       // An entry stored before 2026-12-16 has no delivery id (and a `url` no attempt reads any more):
       // the outbox entry's own id stands in for it, the same on each of its attempts.
       const deliveryId = typeof s.deliveryId === 'string' ? s.deliveryId : id;
-      return { agentGaii: s.agentGaii, event: s.event as WebhookEventType, data: (s.data ?? {}) as Record<string, unknown>, body: s.body, deliveryId };
+      const agentMadeAt = typeof s.agentMadeAt === 'string' ? s.agentMadeAt : undefined;
+      return { agentGaii: s.agentGaii, agentMadeAt, event: s.event as WebhookEventType, data: (s.data ?? {}) as Record<string, unknown>, body: s.body, deliveryId };
     },
   });
 

@@ -132,6 +132,7 @@ export interface AgentEnrolmentGrant {
   expiresAt: string;
   usedAt: string | null;
   usedBy: string | null;
+  approvedByPat: string | null;
 }
 
 export interface AgentV2Message {

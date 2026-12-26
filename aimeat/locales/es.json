@@ -24104,7 +24104,7 @@
       "rowDone": "Listo. Ya tiene su propia clave y puede volver a iniciar sesión.",
       "rowStuck": "No se pudo renovar el acceso. Nada cambió, así que puedes intentarlo de nuevo.",
       "refused": "Tu computadora rechazó la solicitud. Nada cambió: los agentes están exactamente como estaban.",
-      "connectorFailed": "Tu computadora no terminó de renovar el acceso. Nada cambió. Comprueba que aimeat connect serve está en marcha y actualizado allí, e inténtalo de nuevo.",
+      "connectorFailed": "Tu computadora todavía no terminó de renovar el acceso. Puede terminar en los próximos minutos. Revisa la lista antes de intentarlo de nuevo y comprueba que aimeat connect serve está en marcha y actualizado allí.",
       "rowNotNeeded": "No hace falta un acceso nuevo: el agente ya puede iniciar sesión."
     },
     "groupCount": "{n} agentes",

@@ -10,6 +10,9 @@
  * @structure MAX_CARDS_PER_SUBMIT · migrateBatchSize · migrationCandidates · MigrationAnswer · runMigration
  * @usage const r = await runMigration(config, storage, owner, ['worker'], '', async () => null);
  * @version-history
+ *   2026-12-26 — The access token a press stands on and the operator who pressed are on the grant, not on
+ *     the agents, so a connector that finishes after the press gave up gives a key with both (security
+ *     review portion 73, F-0137bd5d27).
  *   v1.0.0 — 2026-12-25 — Moved unchanged out of routes/agents-v2/migrate.ts, so the MCP tool of the
  *     operator's act runs it too (security review, item E2.5).
  */
@@ -123,11 +126,13 @@ export interface MigrationAnswer { status: number; body: unknown }
  * through the owner's connected connector. POST /v1/agents/v2/migrate and the operator's act for one
  * account (services/operator/owner-connector.ts) both run this, so the two decide alike. `approvalMark` answers the
  * access token whose session pressed (null for a person's own sign-in or the operator; false when that
- * token is gone), asked only once a connector is known to be there.
+ * token is gone), asked only once a connector is known to be there. `pressedBy` is the exact principal of
+ * an operator who pressed for the owner; the enrolment records the operator's act from it
+ * (routes/agents-v2/enrolment.ts), because the connector can finish the move after this answered.
  */
 export async function runMigration(
   config: AimeatConfig, storage: Storage, owner: string, named: string[] | null, askedFor: string,
-  approvalMark: () => Promise<string | null | false>,
+  approvalMark: () => Promise<string | null | false>, pressedBy?: string,
 ): Promise<MigrationAnswer> {
     const out = (status: number, body: unknown): MigrationAnswer => ({ status, body });
     const { movable, skipped } = await migrationCandidates(storage, config, owner, named);
@@ -179,27 +184,23 @@ export async function runMigration(
         undefined, { would_move: batch.map(a => a.name) }));
     }
 
-    // This press is the approval the new keys come from: each agent records the access token whose
-    // session pressed, or null for the person's own sign-in. Revoking that token ends their
-    // credentials, and the enrolment refuses them once the token is gone (services/owner/pat-approvals.ts).
+    // This press is the approval the new keys come from. The grant carries the access token whose session
+    // pressed, or null for the person's own sign-in, and the enrolment writes it on the agent together
+    // with the key. Revoking that token ends their credentials, and the enrolment refuses them once the
+    // token is gone (services/owner/pat-approvals.ts). Nothing is written on the agents here: one that did
+    // not move keeps its old key and the approval that key stands on, and one whose connector finishes
+    // after this press gave up still gets this press's (security review portion 73).
     const viaPat = await approvalMark();
     if (viaPat === false) {
       return out(401, error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
     }
-    const marksBefore = new Map(batch.map(a => [a.gaii, a.approvedByPat ?? null]));
-    for (const a of batch) await storage.updateAgent(a.gaii, { approvedByPat: viaPat });
-    // An agent that did not move keeps its old key, so it keeps the mark it had: a later revoke of
-    // this token must not end an approval the person gave in another way.
-    const restoreMarks = async (gaiis: string[]) => {
-      for (const g of gaiis) await storage.updateAgent(g, { approvedByPat: marksBefore.get(g) ?? null });
-    };
 
     // The grant and the offer the enrolment offer builds (services/agent/enrolment-offer.ts). The one
     // thing that makes this different from the button: these rows are still v1, so the grant's kind is
     // 'migrate'. Each agent's scopes are what its record already grants: the migration changes how the
     // agent proves who it is and nothing about what it may do.
     const ctx = { config, storage };
-    const grantId = await openEnrolmentGrant(ctx, owner, batch.map(a => a.name), 'migrate');
+    const grantId = await openEnrolmentGrant(ctx, owner, batch.map(a => a.name), 'migrate', { by: pressedBy, approvedByPat: viaPat });
     const offer = await enrolmentOfferFor(ctx, owner, grantId, batch.map(a => enrolCandidateOf(a)));
 
     let enrolResult: { ok: boolean; result: unknown };
@@ -208,15 +209,14 @@ export async function runMigration(
     } catch (err) {
       const code = (err as { code?: string }).code ?? 'ENROL_FAILED';
       logger.warn('migrate: the daemon did not complete the enrolment', { owner, grantId, error: String(err) });
-      await restoreMarks(batch.map(a => a.gaii));
+      // The grant is still open for a few minutes, so a slow connector can finish after this answer.
       return out(502, error(config.nodeId, code,
-        'Your connector did not finish the move. Nothing changed: the agents are exactly as they were. Check that it is up to date and press again.',
+        'Your connector has not finished the move. It may still finish in the next minutes. Look at your agents before you press again, and check that the connector is running and up to date.',
         undefined, { would_move: batch.map(a => a.name) }));
     }
 
     if (!enrolResult.ok) {
       logger.warn('migrate: the enrolment was refused', { owner, grantId, result: enrolResult.result });
-      await restoreMarks(batch.map(a => a.gaii));
       // NAME THE PARTY THAT ACTUALLY REFUSED. This said "your connector refused the move" whatever
       // came back, and the refusal a real owner hit had been made HERE — the enrol route's own card
       // limit — so the sentence sent them to look at a daemon that had done nothing wrong.
@@ -236,7 +236,6 @@ export async function runMigration(
       .filter(a => after.find(x => x.gaii === a.gaii)?.identityVersion === 2)
       .map(a => a.name);
     const stillStuck = batch.map(a => a.name).filter(n => !moved.includes(n));
-    await restoreMarks(batch.filter(a => stillStuck.includes(a.name)).map(a => a.gaii));
 
     // NO ACCOUNT EVENT. The kinds are a closed union and adding one is a locale key in three
     // languages plus a call site — worth it for something a person needs told about without asking,

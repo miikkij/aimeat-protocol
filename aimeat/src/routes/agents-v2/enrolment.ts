@@ -36,6 +36,9 @@
  * @version-history
  *   2026-12-26 — Another account's grant reads as missing, 404 (consumer accounts phase 3).
  *   2026-12-26 — A card is held to the size limits of an arriving card (security review U8).
+ *   2026-12-26 — The access token a new key stands on is the grant's when the grant says it, written with the
+ *     key, and a move an operator pressed is recorded as the grant is spent, so a connector that finishes
+ *     after the press gave up leaves both (security review portion 73, F-0137bd5d27).
  *   2026-12-25 — MAX_CARDS_PER_SUBMIT is defined in services/agent/key-migration.ts, which batches by it
  *     (security review, item E2.5).
  *   2026-12-21 — The route takes agent:enrol beside agent:write: the word a connector's anchor holds
@@ -92,6 +95,7 @@ import { logger } from '../../utils/logger.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
 import { patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { recordConnectorMove } from '../../services/operator/owner-connector.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 
@@ -174,6 +178,11 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       return;
     }
 
+    // The access token the new key stands on: the press's, when the grant says it, and otherwise the one
+    // the route that opened the grant wrote on the agent. The press may have stopped waiting long ago.
+    const approvalOf = (record: AgentRecord): string | null =>
+      (grant.approvedByPat !== undefined ? grant.approvedByPat : record.approvedByPat) ?? null;
+
     // ── Read and verify EVERYTHING before writing anything ──
     const rejected: RejectedCard[] = [];
     const accepted: Array<{ record: AgentRecord; jws: string; issuedAt: string; publicKeyBase64: string }> = [];
@@ -233,7 +242,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       }
       // The approval this key comes from was given by a session on an access token that is revoked or
       // expired now: that approval has ended, so it gives no key (services/owner/pat-approvals.ts).
-      if (defects.length === 0 && record?.approvedByPat && !await patStillLive(storage, record.approvedByPat)) {
+      const approvedByPat = record && approvalOf(record);
+      if (defects.length === 0 && approvedByPat && !await patStillLive(storage, approvedByPat)) {
         defects.push({ field: 'name', reason: 'The approval of this agent was given with an access token that has since been revoked. The owner approves the agent again.' });
       }
 
@@ -281,6 +291,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       res.status(409).json(error(config.nodeId, 'ALREADY_USED', 'That enrolment grant was spent by another daemon a moment ago.'));
       return;
     }
+    // Before the keys change, for a move an operator pressed: the person's history says who did it.
+    await recordConnectorMove({ config, storage }, grant);
 
     const enrolled: Array<Record<string, unknown>> = [];
     const approvalEnded: string[] = [];
@@ -302,6 +314,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         enrolledAt: now,
         lastSeen: now,
         ...(grant.kind === 'migrate' ? { identityVersion: 2 } : {}),
+        // With the key, in the one write, so a revoke of that token finds every key it gave.
+        ...(grant.approvedByPat !== undefined ? { approvedByPat: grant.approvedByPat } : {}),
       };
       if (grant.kind === 'move' || grant.kind === 'migrate') {
         // A MOVE OR A MIGRATION ENDS THE OLD HOLD FIRST, through the cut every key change shares
@@ -361,7 +375,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       await storage.createSession({ sessionId, gaii, owner: item.record.owner, issuedAt: now, expiresAt });
       // The approving access token revoked while this key was pinned: the revoke may have read the
       // agents before the pin, so this request ends the key it pinned and hands out no credential.
-      if (item.record.approvedByPat && !await patStillLive(storage, item.record.approvedByPat)) {
+      const standsOn = approvalOf(item.record);
+      if (standsOn && !await patStillLive(storage, standsOn)) {
         await endAgentApproval(storage, gaii, patApprovalHooks);
         approvalEnded.push(item.record.name);
         continue;

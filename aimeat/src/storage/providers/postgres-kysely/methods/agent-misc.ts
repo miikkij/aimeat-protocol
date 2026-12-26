@@ -10,6 +10,9 @@
  *   countEntriesReferencingGroup sums Memory + StorageFile rows carrying the group id — identical
  *   to the Prisma count.
  * @version-history
+ *   2026-12-26 — recordActivity holds a full counter at the column's largest value and the daily read sums
+ *     past it (F-f83fcfa1df); appendDeliveryLog can ask for the agent the delivery was for
+ *     (F-138024cf3e). Security review portion 73.
  *   2026-12-25 — changeSharingGroupMembers changes the member list under the row's lock, and
  *     updateSharingGroup writes only the fields it is given (security review portion 58, coherence C3).
  *   2026-12-16 — patchAgentDirectives: one statement that writes only the sections given (security
@@ -38,7 +41,8 @@ import type {
 } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import type { AgentDirectivesSections } from '../../../repositories/agent-directives.repository.js';
-import { jsonb } from '../helpers.js';
+import { localAccountOf } from '../../../../utils/gaii.js';
+import { INT4_MAX, addedWithinInt4, jsonb } from '../helpers.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -206,10 +210,10 @@ export const agentActivityMethods = {
       date: record.date,
       hour: record.hour,
       metric: record.metric,
-      value: record.value,
+      value: Math.min(record.value, INT4_MAX),
     }).onConflict(oc => oc
       .columns(['agentGaii', 'date', 'hour', 'metric'])
-      .doUpdateSet({ value: sql`"AgentActivity"."value" + ${record.value}` })).execute();
+      .doUpdateSet({ value: addedWithinInt4('AgentActivity.value', record.value) })).execute();
   },
 
   async getActivityHistory(this: PostgresKyselyStorage, agentGaii: string, opts?: { days?: number; granularity?: 'daily' | 'hourly' }): Promise<AgentActivityRecord[]> {
@@ -222,7 +226,8 @@ export const agentActivityMethods = {
     if (granularity === 'daily') {
       const rows = await this.db.selectFrom('AgentActivity')
         .select(['agentGaii', 'date', 'metric'])
-        .select(sql<number>`SUM("value")::int`.as('value'))
+        // A day's sum can pass what one integer column holds, so it is not cast back to one.
+        .select(sql<string>`SUM("value")`.as('value'))
         .where('agentGaii', '=', agentGaii)
         .where('date', '>=', cutoffStr)
         .groupBy(['agentGaii', 'date', 'metric'])
@@ -245,7 +250,17 @@ export const agentActivityMethods = {
 // ── 3. Webhook Delivery Log (WebhookDeliveryLog) ──
 
 export const agentWebhookMethods = {
-  async appendDeliveryLog(this: PostgresKyselyStorage, log: WebhookDeliveryLog): Promise<void> {
+  async appendDeliveryLog(this: PostgresKyselyStorage, log: WebhookDeliveryLog, agentMadeAt?: string): Promise<void> {
+    if (agentMadeAt !== undefined) {
+      // The account's hold first, as an erasure takes it, then the agent's row, which deleteAgent locks:
+      // a removal either finds this row or is found here.
+      const account = localAccountOf(log.agentGaii);
+      return this.withAccounts(account ? [account] : [], async () => {
+        const same = await this.db.selectFrom('Agent').select('gaii').where('gaii', '=', log.agentGaii)
+          .where('createdAt', '=', new Date(agentMadeAt) as never).forKeyShare().executeTakeFirst();
+        if (same) await this.appendDeliveryLog(log);
+      });
+    }
     await this.db.insertInto('WebhookDeliveryLog').values({
       id: log.id,
       agentGaii: log.agentGaii,

@@ -7,6 +7,8 @@
  *   same way (matching the Mongo/SQLite backends: byteSize = utf8 bytes of the JSON value; searchBlob =
  *   key + tags + recursively-collected scalar values, which the DB turns into the ranked tsvector).
  * @version-history
+ *   2026-12-26 — INT4_MAX and addedWithinInt4: a running counter in an integer column stops at the column's
+ *     largest value (security review portion 73, F-f83fcfa1df).
  *   2026-12-17 — lockAppWrites: the app's write lock, held by a publish from its read of the live row
  *     to its commit and taken by every writer of the app's rows (F-34f87f51fd).
  *   2026-12-08 — rowToRecord carries writtenByApp.
@@ -35,6 +37,18 @@ import type { DB, Memory } from './db-types.js';
 export async function lockAppWrites(db: Kysely<DB>, ownerGaii: string, filename: string): Promise<void> {
   await sql`SELECT pg_advisory_xact_lock(hashtext(${`app-write:${ownerGaii}/${filename}`}))`.execute(db);
 }
+
+/** The largest value a Postgres `integer` column holds. */
+export const INT4_MAX = 2_147_483_647;
+
+/**
+ * `column + delta` for a running counter in an `integer` column, held at the column's largest value. A
+ * plain addition past it is an error, and the error drops the whole upsert: a day's reported tokens
+ * reached the limit and from then on that row's cost and call count stopped too, which a spending limit
+ * reads (F-f83fcfa1df). `column` is the qualified name, "Table.column".
+ */
+export const addedWithinInt4 = (column: string, delta: number) =>
+  sql<number>`LEAST(${sql.ref(column)}::bigint + ${delta}::bigint, ${sql.lit(INT4_MAX)})::int`;
 
 /** utf8 byte length of a value's JSON encoding — the stored per-row byteSize (quota accounting). */
 export const byteSize = (value: unknown): number => Buffer.byteLength(JSON.stringify(value ?? null), 'utf8');

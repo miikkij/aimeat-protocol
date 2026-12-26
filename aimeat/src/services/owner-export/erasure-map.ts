@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-26 — agent_enrolment_grants is a cascade table too, for the ones an operator opened (security
+ *     review portion 73).
  *   2026-12-26 — cultivar_parts: the person's Cultivar parts, which the erasure step of the same name takes
  *     (security review portion 71).
  *   2026-12-26 — pending_approvals is in the export: the person's own undecided questions (security review
@@ -175,6 +177,7 @@ export const CASCADE_TABLES_IN_EXPORT: Readonly<Record<string, ErasureStepInExpo
   owners: { sections: ['owner'] },
   ghiis: { sections: ['ghii'] },
   agents: { sections: ['agents'] },
+  agent_enrolment_grants: { out: `${CREDENTIAL} The cascade takes the ones the person opened as the operator, for another account's agents.` },
   // Memory and what the node keeps about it.
   memory: { sections: ['memories', 'agents.memories', 'ecosystem_app_data'] },
   memory_history: { sections: ['memory_history', 'ecosystem_app_data'] },

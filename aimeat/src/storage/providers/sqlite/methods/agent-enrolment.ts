@@ -7,6 +7,7 @@
  * @structure agentEnrolmentMethods — create / get / consume / cleanupExpired / deleteByOwner
  * @usage Object.assign(SqliteStorage.prototype, agentEnrolmentMethods)
  * @version-history
+ *   2026-12-26 — A grant's approvedByPat (security review portion 73).
  *   v1.1.0 — 2026-10-10 — A grant's kind is read as EnrolmentGrantKind, which gained 'move'.
  *   v1.0.0 — 2026-08-31 — Initial, with the basic-agents button.
  */
@@ -25,17 +26,20 @@ function toRecord(row: Record<string, unknown>): AgentEnrolmentGrantRecord {
     expiresAt: row.expiresAt as string,
     usedAt: (row.usedAt as string) ?? null,
     usedBy: (row.usedBy as string) ?? null,
+    // '' is a press that stands on no token; NULL is a grant that does not say (migration 0196).
+    ...(row.approvedByPat == null ? {} : { approvedByPat: (row.approvedByPat as string) || null }),
   };
 }
 
 export const agentEnrolmentMethods = {
   async createAgentEnrolmentGrant(this: SqliteStorage, grant: AgentEnrolmentGrantRecord): Promise<void> {
     this.db.prepare(
-      `INSERT INTO agent_enrolment_grants (id, owner, agents, kind, createdBy, createdAt, expiresAt, usedAt, usedBy)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO agent_enrolment_grants (id, owner, agents, kind, createdBy, createdAt, expiresAt, usedAt, usedBy, approvedByPat)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       grant.id, grant.owner, JSON.stringify(grant.agents), grant.kind ?? 'create', grant.createdBy,
       grant.createdAt, grant.expiresAt, grant.usedAt ?? null, grant.usedBy ?? null,
+      grant.approvedByPat === undefined ? null : grant.approvedByPat ?? '',
     );
   },
 

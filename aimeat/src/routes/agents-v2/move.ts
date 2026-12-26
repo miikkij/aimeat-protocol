@@ -27,6 +27,9 @@
  * @structure registerAgentMoveRoute(router, config, storage)
  * @usage registerAgentMoveRoute(router, config, storage);
  * @version-history
+ *   2026-12-26 — The grant carries the access token the press stands on, and an agent that holds a key is not
+ *     marked before its new key is given: a connector that finished late gave a key with the old mark
+ *     (security review portion 73).
  *   2026-12-16 — The offer's candidate is enrolCandidateOf (services/agent/enrolment-offer.ts) with this
  *     route's run mode, in place of the fields written by hand (security review portion 18, remark 10).
  *   2026-12-13 — A failed move puts the agent's earlier token mark back: no key was given, so the
@@ -115,23 +118,26 @@ export function registerAgentMoveRoute(router: Router, config: AimeatConfig, sto
     } : null;
     const applyRunMode = async () => { if (corrected) await storage.updateAgent(record.gaii, { runMode: 'spawn' }); };
 
-    // This press is the approval the new key comes from: the agent records the access token whose
-    // session pressed, or null for the person's own sign-in. Revoking that token ends the agent's
-    // credentials, and the enrolment refuses the agent once the token is gone (services/owner/pat-approvals.ts).
+    // This press is the approval the new key comes from: the access token whose session pressed, or null
+    // for the person's own sign-in. Revoking that token ends the agent's credentials, and the enrolment
+    // refuses the agent once the token is gone (services/owner/pat-approvals.ts). The grant carries it, so a
+    // connector that finishes after this press gave up gives a key that stands on it too. An agent that
+    // holds a key keeps that key's own approval until the new one is given. An agent that waits records it
+    // now, because the offer that gives its key may be a later one (services/agent/pending-enrolment.ts).
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
       return;
     }
     const markBefore = record.approvedByPat ?? null;
-    await storage.updateAgent(record.gaii, { approvedByPat: viaPat });
+    if (!keyed) await storage.updateAgent(record.gaii, { approvedByPat: viaPat });
 
     // A waiting agent's order is changed first, so the connector it was ordered to before is no
     // longer offered it, whatever the offer below answers.
     if (!keyed) await setWanted(ctx, owner, name, target.id);
 
     const out = await offerEnrolment(ctx, owner, [enrolCandidateOf(record, { runMode })],
-      { installId: target.id, kind: keyed ? 'move' : 'create' });
+      { installId: target.id, kind: keyed ? 'move' : 'create', press: { approvedByPat: viaPat } });
 
     const connector = { id: target.id, name: target.name };
     if (!out.ok) {
@@ -147,9 +153,9 @@ export function registerAgentMoveRoute(router: Router, config: AimeatConfig, sto
         emitChange('agents');
         return;
       }
-      // Nothing was approved: the agent keeps the key and the mark it had, so a later revoke of this
-      // token does not end an approval the person gave in another way.
-      await storage.updateAgent(record.gaii, { approvedByPat: markBefore });
+      // Nothing was approved: a waiting agent has the mark it had, so a later revoke of this token does
+      // not end an approval the person gave in another way.
+      if (!keyed) await storage.updateAgent(record.gaii, { approvedByPat: markBefore });
       logger.warn('Agent move failed', { event: 'agent_v2.move_failed', owner, name, code: out.code });
       res.status(out.status).json(error(config.nodeId, out.code, out.message, undefined, out.details));
       return;
