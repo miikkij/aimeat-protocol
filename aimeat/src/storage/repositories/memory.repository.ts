@@ -14,6 +14,7 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-26 — setMemory states what a write that names no flag count or no origins keeps (security review portion 72, C2).
  *   2026-12-26 — holdMemoryAtVersions: many rows held at the versions that were read, for a publish that
  *     decides on several records and writes them together (security review portion 65, coherence C1).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions final deletes left (portion 59, D6).
@@ -197,6 +198,11 @@ export interface MemoryRepository {
    * Write a record. Over a stored one the answer's `version` is one more than the version the write
    * replaced, so two writers never answer the same one. Over a record in the bin it goes on from that
    * version and the record is live and not archived; over an expired record it is a new record.
+   *
+   * THE FLAG COUNT AND THE CORS ORIGINS BELONG TO THE KEY. A record without `flagCount`, or without the
+   * property `allowedOrigins`, keeps the ones stored at the moment of the write; a number sets the count,
+   * and `allowedOrigins` present as undefined clears the list. Over a record in the bin both start empty.
+   * setMemoryIfVersion and bulkSetMemory follow the same rule.
    */
   setMemory(record: MemoryRecord): Promise<MemoryRecord>;
   /** Atomically update memory only if the current version matches expectedVersion. Returns null on conflict. */

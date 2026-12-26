@@ -12,6 +12,10 @@
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
  *     only with the tools for sale (services/app/tools-manifest-reach.ts appRecordFor).
  *   2026-12-26 — A listing's address that is not http or https is copied with its record (security review U8).
+ *   2026-12-26 — A copy follows the rules of the other writers: not over an archived record or into an
+ *     archived workspace (409 ARCHIVED), not into a space the workspace does not declare (422), a new key
+ *     counts against the key limit (413), and a crew definition only under its agent (403; security
+ *     review portion 72, coherence C4).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
@@ -92,6 +96,11 @@ import { legacyPacingWriteRefusal } from '../../services/legacy-pacing-write.js'
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';
 import { decisionToolRefusal } from '../../services/app-tools/decision-binding.js';
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
+import { misdirectedCrewKey } from '../../services/crews/def-envelope.js';
+import { isKeyArchived, RECORD_ARCHIVED } from '../../services/archive.js';
+import { undeclaredSpaceForKey } from '../../services/workspace/write-items.js';
+import { heldEchoRefusal, withoutRiskMark } from '../../services/content/risk-echo.js';
+import { newKeyRefusal } from '../../services/memory/ceilings.js';
 import { crewModelWriteRefusal } from '../../services/crews/llm-guard.js';
 import { classifyAfterWrite } from '../../services/classify-on-write.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
@@ -163,6 +172,19 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       res.status(orgRefusal.status).json(error(config.nodeId, orgRefusal.code, orgRefusal.message));
       return;
     }
+    // An archived organism or workspace, and a space the workspace does not declare, take no copy either.
+    if (key.startsWith('organism.')) {
+      const guard = await isKeyArchived(storage, key);
+      if (guard.archived) {
+        res.status(409).json(error(config.nodeId, 'ARCHIVED', `This ${guard.level} is archived (read-only). Unarchive it before writing.`));
+        return;
+      }
+      const undeclared = await undeclaredSpaceForKey(storage, key, { audience: req.auth!.roles.includes('ecosystem') ? 'writer' : 'member' });
+      if (undeclared) {
+        res.status(undeclared.status).json(error(config.nodeId, undeclared.code, undeclared.message, undeclared.status, undeclared.details));
+        return;
+      }
+    }
     // A copy made visible to one organism names an organism the caller's account is a member of.
     const audience = await organismVisibilityRefusal(storage, targetVis, { identity: callerGaii, federated: isForeignPrincipal(req.auth) });
     if (audience) {
@@ -180,12 +202,17 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     const agentHidden = !!found && (await withoutHiddenAgents(storage, config, [found], { principal: callerGaii, auth: req.auth })).length === 0;
     const stored = found && !agentHidden
       ? await appRecordFor(storage, config, found, { owner: req.auth!.owner as string, auth: req.auth }) : null;
-    const sourceRecord = stored && stored.visibility === 'public'
+    const presented = stored && stored.visibility === 'public'
       ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
-    if (!stored || !sourceRecord) {
+    if (!stored || !presented) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public memory entry not found'));
       return;
     }
+    // Under an organism's key a held item without its words replaces nothing, and the read's risk field
+    // is not stored, as on every other write (services/content/risk-echo.ts).
+    const echo = await heldEchoRefusal({ storage, config }, callerOf(req, config.nodeId, storage), [{ key, value: presented.value }]);
+    if (echo) { res.status(echo.status).json(error(config.nodeId, echo.code, echo.message, echo.status, echo.details)); return; }
+    const sourceRecord = key.startsWith('organism.') ? { ...presented, value: withoutRiskMark(presented.value) } : presented;
 
     // A schema lock holds on the copy as on every other write: the copy lands under the caller's own
     // key, so it is validated against the schema that key falls under (feature-list audit #51). A CSM's
@@ -205,6 +232,14 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // A copy over a record of the caller's own replaces it, so only the difference counts, and one that
     // adds past the quota is refused, as every memory write is (services/quota.ts).
     const existing = await storage.getMemory(callerGaii, key);
+    if (existing?.archived) { res.status(409).json(error(config.nodeId, 'ARCHIVED', RECORD_ARCHIVED)); return; }
+    // A new key counts against the key limit. The value may be larger than one memory value: a copied
+    // skill file can be, so only the byte quota below bounds it.
+    const noKey = existing ? null : await newKeyRefusal({ storage, config }, callerGaii);
+    if (noKey) { res.status(noKey.status).json(error(config.nodeId, noKey.code, noKey.message)); return; }
+    // A crew definition lands only under the agent it names, as on every other write (crews/def-envelope.ts).
+    const misdirected = misdirectedCrewKey(key, callerGaii, targetVis || 'private');
+    if (misdirected) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', misdirected)); return; }
     const replacedBytes = existing ? Buffer.byteLength(JSON.stringify(existing.value), 'utf8') : 0;
     const measuredAt = performance.now();
     const quotaCheck = await checkMemoryQuota(config, storage, callerGaii, sourceBytes, replacedBytes);

@@ -14,13 +14,17 @@
  *   organism admin in person for content inside the organism; never an admin's agent. An appeal:
  *   the content's owner or one of the owner's agents, or the operator. An appeal's decision: the
  *   operator, or the organism's creator or an admin, in person or through one of their own agents
- *   (services/archive.ts archiveRoleOf); an agent attached to the organism decides nothing.
- * @structure ModerationAuth · Refusal · listFlagsForReview · reviewFlag · getContentOwner ·
+ *   (services/archive.ts archiveRoleOf); an agent attached to the organism decides nothing. What the
+ *   operator decided against the content, only the operator changes (standsByOperator).
+ * @structure ModerationAuth · Refusal · listFlagsForReview · standsByOperator · reviewFlag · getContentOwner ·
  *   appealFlag · listAppealsFor · reviewAppeal
  * @usage
  *   const out = await reviewAppeal({ storage, config }, req.auth!, id, { decision, note });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.3.0 — 2026-12-26 — An organism's admin no longer changes a decision the operator made against the
+ *     content, on the flag or on its appeal (403 FORBIDDEN); an admin's overturn dismisses the flag only
+ *     as it was read (security review portion 72, F-ce18dfd800).
  *   v1.2.0 — 2026-12-25 — A flag's and an appeal's decision is written only on the status it read, and
  *     the second of two decisions at once answers 409 ALREADY_REVIEWED; an appeal is checked and stored
  *     under the run lock of its flag, so two at once store one. One decision was lost before, and the
@@ -35,12 +39,12 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
-import { resolveIdentity, isForeignPrincipal, isValidGAII, ownerGhiiOf } from '../../utils/gaii.js';
+import type { FlagRecord, Storage } from '../../storage/interface.js';
+import { resolveIdentity, isForeignPrincipal, isValidGAII, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
-import { isOperatorCaller, operatorOverride } from '../operator/override.js';
+import { actsForOperatorAccount, isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { archiveRoleOf } from '../archive.js';
 import { resolveOrganismForFlag, inAppealOrder } from '../moderation-flags.js';
 
@@ -71,6 +75,25 @@ export async function listFlagsForReview(
     storage: Storage, filter: { status?: string; targetType?: string; page: number; perPage: number },
 ) {
     return storage.listFlags(filter);
+}
+
+const OPERATOR_DECIDED = 'The operator of this node decided against this content, so only the operator can change that. '
+    + 'The owner of the content can appeal the flag once, and the operator decides the appeal.';
+
+/** Did the operator of this node make a decision? Read from who made it: the operator in person, or an agent of theirs. */
+const decidedByOperator = async (storage: Storage, reviewedBy: string | undefined): Promise<boolean> =>
+    !!reviewedBy && actsForOperatorAccount(storage, undefined, { principal: reviewedBy, owner: localAccountName(reviewedBy) });
+
+/**
+ * Does a flag stand against its content by the operator's decision: actioned by the operator, or upheld by
+ * the operator on an appeal? Then an organism's admin does not change it: the admin can be the one who
+ * wrote the content (F-ce18dfd800). What the operator dismissed is still the organism's to hide.
+ */
+async function standsByOperator(storage: Storage, flag: FlagRecord): Promise<boolean> {
+    if (flag.status === 'actioned' && await decidedByOperator(storage, flag.reviewedBy)) return true;
+    if (flag.status === 'dismissed') return false;
+    const appeal = await storage.getAppealByFlagId(flag.id);
+    return appeal?.status === 'upheld' && await decidedByOperator(storage, appeal.reviewedBy);
 }
 
 /** Decide one flag: dismissed (the content shows again) or actioned. */
@@ -111,6 +134,7 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
         }
     }
     if (!isOperator && !isOrganismAdmin) return refuse(403, 'FORBIDDEN', 'Only operators or organism admins can moderate flags');
+    if (!isOperator && await standsByOperator(storage, existing)) return refuse(403, 'FORBIDDEN', OPERATOR_DECIDED);
 
     const now = new Date().toISOString();
     // Written only on the status read above: of two decisions at once, one holds, and the other is
@@ -332,8 +356,8 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
     // name used to decide it, so an attached agent of an admin decided appeals (Jouni, 2026-10-16).
     const isOperator = await isOperatorCaller(storage, auth);
     let isOrganismAdmin = false;
+    const flag = isOperator ? null : await storage.getFlag(appeal.flagId);
     if (!isOperator) {
-        const flag = await storage.getFlag(appeal.flagId);
         if (flag && flag.targetType === 'memory' && flag.targetId.includes('::')) {
             const [, ...keyParts] = flag.targetId.split('::');
             const memoryKey = keyParts.join('::');
@@ -353,6 +377,7 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
     if (appeal.status !== 'pending') {
         return refuse(409, 'ALREADY_REVIEWED', `Appeal has already been reviewed with decision: ${appeal.status}`);
     }
+    if (flag && await standsByOperator(storage, flag)) return refuse(403, 'FORBIDDEN', OPERATOR_DECIDED);
 
     const now = new Date().toISOString();
     const reviewer = auth.sub;
@@ -374,12 +399,22 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
         // Flag status -> "dismissed", content is restored. When that write fails, the appeal is pending
         // again, so the decision can be made again and the record does not say overturned for content
         // that stays hidden.
-        try {
-            await storage.updateFlag(appeal.flagId, { status: 'dismissed', reviewedBy: reviewer, reviewedAt: now });
-        } catch (err) {
+        const pendingAgain = async (): Promise<void> => {
             await storage.updateAppeal(id, { status: 'pending' }, decided)
                 .catch((e: Error) => logger.warn('An appeal could not be made pending again after its flag write failed', { appeal: id, error: e.message }));
+        };
+        let shown: FlagRecord | null;
+        try {
+            // An organism's admin dismisses the flag that was read above: one decided meanwhile, by the
+            // operator among others, keeps that decision.
+            shown = await storage.updateFlag(appeal.flagId, { status: 'dismissed', reviewedBy: reviewer, reviewedAt: now }, flag?.status);
+        } catch (err) {
+            await pendingAgain();
             throw err;
+        }
+        if (flag && !shown) {
+            await pendingAgain();
+            return refuse(409, 'ALREADY_REVIEWED', 'The flag was decided by someone else at the same moment. The appeal is still waiting: read it again and decide.');
         }
     }
     // If "upheld", the flag stays active (content remains hidden)

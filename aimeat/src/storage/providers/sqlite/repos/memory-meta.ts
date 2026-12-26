@@ -4,19 +4,35 @@
  * SPDX-License-Identifier: MIT
  * @description The memory row's metadata projection for the SQLite memory methods: the projected
  *   columns, the row-to-meta mapping, and a keyspace listing run unpaged or with its SQL page.
- * @structure META_COLS · rowToMeta · allPaged
+ * @structure META_COLS · keptColumn · flagsAndOrigins · rowToMeta · allPaged
  * @usage import { META_COLS, rowToMeta, allPaged } from '../repos/memory-meta.js';   // in ../methods/memory.ts
  * @version-history
+ *   2026-12-26 — keptColumn and flagsAndOrigins, for setMemory's UPDATE (security review portion 72, C2).
  *   v1.0.0 — 2026-11-04 — Moved unchanged out of methods/memory.ts, which passed the 800-line limit when
  *     the wave 2 performance branches were merged (codebase analysis 2026-11-03).
  */
 import type { MemoryListOpts, MemoryMetaRow } from '../../../repositories/memory.repository.js';
+import type { MemoryRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { memoryPageSql } from './memory.js';
 
 /** The projected columns, in one place so the three reads below cannot drift apart on what META means. */
 export const META_COLS = 'key, ownerGaii, visibility, groupId, workspaceRef, allowedOrigins, aiProvenanceId, '
   + 'archived, tags, version, flagCount, byteSize, ttlHours, createdAt, updatedAt';
+
+/** An UPDATE's assignment that keeps a live row's column, and gives a row in the bin `none`. */
+export const keptColumn = (column: string, none: string): string => `${column} = CASE WHEN deletedAt IS NULL THEN ${column} ELSE ${none} END`;
+
+/** The flag count and the CORS origins an UPDATE sets: the ones the record names, otherwise the row's own as
+ *  it is now (repositories/memory.repository.ts setMemory). `args` are the values of the `?` in `set`, in order. */
+export function flagsAndOrigins(record: MemoryRecord): { set: string; args: unknown[] } {
+  const flags = record.flagCount !== undefined;
+  const origins = Object.hasOwn(record, 'allowedOrigins');
+  return {
+    set: `${flags ? 'flagCount = ?' : keptColumn('flagCount', '0')}, ${origins ? 'allowedOrigins = ?' : keptColumn('allowedOrigins', 'NULL')}`,
+    args: [...(flags ? [record.flagCount] : []), ...(origins ? [record.allowedOrigins ? JSON.stringify(record.allowedOrigins) : null] : [])],
+  };
+}
 
 /** Shared row→meta mapping for the projections below (tags parsed, defaults applied). */
 export function rowToMeta(row: Record<string, unknown>): MemoryMetaRow {

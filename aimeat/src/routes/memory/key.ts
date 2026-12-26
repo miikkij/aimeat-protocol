@@ -7,6 +7,7 @@
  *   2026-12-26 — A record's origin list has at most 300 origins of 300 characters (utils/origin-list.ts;
  *     security review portion 76).
  *   2026-12-26 — PUT with `ttl_hours: null` keeps the record with no end; it kept the old lifetime (U8, C4).
+ *   2026-12-26 — A change of a key's CORS origins keeps a flag raised while it ran (security review portion 72, C2).
  *   2026-12-24 — A read by an operator service's agent as the owner is one line on the person's feed
  *     (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
@@ -725,7 +726,8 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     for (let attempt = 0; attempt < CORS_ATTEMPTS && current && !landed; attempt++) {
       current.allowedOrigins = origins;
       current.updatedAt = new Date().toISOString();
-      landed = !!(await storage.setMemoryIfVersion({ ...current, key: current.key }, current.version));
+      // The flag count is storage's to keep: a flag may have been raised since the read.
+      landed = !!(await storage.setMemoryIfVersion({ ...current, key: current.key, flagCount: undefined }, current.version));
       if (!landed) current = await readRecord();
     }
     if (!current) {

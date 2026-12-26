@@ -8,6 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../repos/memory-removal.ts).
  *   2026-12-25 — Security review portion 59, as in the PostgreSQL twin: a create over a deleted or expired
@@ -71,7 +72,7 @@ import {
 } from '../repos/memory.js';
 import type { KeyActivityRow } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
-import { META_COLS, rowToMeta, allPaged } from '../repos/memory-meta.js';
+import { META_COLS, rowToMeta, allPaged, keptColumn, flagsAndOrigins } from '../repos/memory-meta.js';
 import { deleteAbsentRow, deleteRowAndVersions, deleteRowsAndVersions, deleteVersionsWithoutRecord, versionKeysWithoutRecord, EXPIRED_SQL } from '../repos/memory-removal.js';
 
 export const memoryMethods = {
@@ -128,18 +129,16 @@ export const memoryMethods = {
       }
       record.version = existing.version + 1;
       // The archive mark of a deleted record goes with it, or the new value would be in no list.
-      const kept = (column: string, none: string): string => `${column} = CASE WHEN deletedAt IS NULL THEN ${column} ELSE ${none} END`;
+      const own = flagsAndOrigins(record);
       this.db.prepare(
-        `UPDATE memory SET ${kept('archived', '0')}, ${['archivedAt', 'archivedBy', 'archivedRoot'].map(c => kept(c, 'NULL')).join(', ')}, value = ?, visibility = ?, groupId = ?, workspaceRef = ?, tags = ?, ttlHours = ?, version = ?,
-         createdAt = ?, updatedAt = ?, flagCount = ?, allowedOrigins = ?, trackable = ?, byteSize = ?,
+        `UPDATE memory SET ${keptColumn('archived', '0')}, ${['archivedAt', 'archivedBy', 'archivedRoot'].map(c => keptColumn(c, 'NULL')).join(', ')}, value = ?, visibility = ?, groupId = ?, workspaceRef = ?, tags = ?, ttlHours = ?, version = ?,
+         createdAt = ?, updatedAt = ?, ${own.set}, trackable = ?, byteSize = ?,
          aiProvenanceId = ?, writtenByApp = ?, searchValues = ?, deletedAt = NULL, deletedBy = NULL WHERE ownerGaii = ? AND key = ?`
       ).run(
         valueStr, record.visibility, groupId, record.workspaceRef ?? null,
         JSON.stringify(record.tags), record.ttlHours,
         record.version, record.createdAt, record.updatedAt,
-        record.flagCount ?? 0,
-        record.allowedOrigins ? JSON.stringify(record.allowedOrigins) : null,
-        trackable ? 1 : 0, byteSize,
+        ...own.args, trackable ? 1 : 0, byteSize,
         // Write-through, deliberately NOT inherited from `existing`: a new value is new content, and
         // keeping the old provenance id would assert something about bytes that no longer exist.
         record.aiProvenanceId ?? null, record.writtenByApp ?? null,

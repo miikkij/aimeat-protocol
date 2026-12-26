@@ -17,7 +17,8 @@
  *   an account that is at its key limit or its byte quota opens checkouts of at most PURCHASE_ROOM_VALUES
  *   memory values together in a day. That is about a thousand ordinary checkouts, and it keeps a checkout
  *   from being free storage. A removed checkout counts in its day too: it lies in the bin, and the bin
- *   keeps it that long (services/memory/bin-room.ts). An account with room is not asked.
+ *   keeps it that long (services/memory/bin-room.ts). An account with room for all the checkouts it opens
+ *   at that moment is not asked.
  *
  *   A FREE CHECKOUT IS NO STORAGE. A completed checkout is kept, so with nothing to pay, a line's input over
  *   SMALL_INPUT_BYTES would be stored for ever for nothing. It counts as an ordinary write and needs
@@ -30,6 +31,8 @@
  * @structure PURCHASE_ROOM_VALUES · SMALL_INPUT_BYTES · checkoutRoomRefusal · writeCheckout
  * @usage const out = await writeCheckout({ storage, config }, buyerGhii, key, session, () => putRecord(…), writer); if (!out.ok) …
  * @version-history
+ *   v1.3.0 — 2026-12-26 — Checkouts opened at one moment near the quota share the room that is left; each
+ *     one read the total before the others were stored (security review portion 72, F-1ce80856da).
  *   v1.2.0 — 2026-12-22 — The free checkout of an account holder in person makes room in the bin, as
  *     every other write of theirs (change-prover).
  *   v1.1.0 — 2026-12-22 — A removed checkout counts in its day, checkouts opened at one moment share the
@@ -100,7 +103,7 @@ export async function checkoutRoomRefusal(deps: Deps, holder: string, key: strin
 }
 
 /**
- * Store a checkout session when it may be stored. In a full account the question and `write` are one step
+ * Store a checkout session when it may be stored. In a full account, and near the quota, the question and `write` are one step
  * under the holder's lock, so checkouts opened at the same moment share the day's room. `writer` is who
  * opens or changes it: the ordinary write of a free checkout makes room in the bin as any write of theirs.
  */
@@ -110,7 +113,12 @@ export async function writeCheckout<T>(
   const j = await judge(deps, holder, key, session);
   if ('refused' in j) return { ok: false, reason: j.refused };
   if ('ordinary' in j) return writeInRoom(deps, memoryRoom(deps, holder, j.ordinary, writer), write);
-  if (!j.full) return { ok: true, value: await write() };
+  if (!j.full) {
+    // Beside the checkouts opened at the same moment (room.ts). Without a writer: a purchase gives up no
+    // deleted record. Refused there, it is asked below as in a full account, and a full bin stops nobody.
+    const roomy = await writeInRoom(deps, memoryRoom(deps, holder, valueBytesOf(session)), write);
+    if (roomy.ok) return roomy;
+  }
   return deps.storage.transaction(async () => {
     await lockMemoryRoom(deps.storage, holder);
     const refused = await checkoutRoomRefusal(deps, holder, key, session);

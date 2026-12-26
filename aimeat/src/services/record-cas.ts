@@ -15,6 +15,8 @@
  * @version-history
  *   2026-12-26 — storeAgain(): a listed record stored again unchanged, on the version read; deleteFrom() from
  *     services/agent/clearing.ts (portion 77).
+ *   2026-12-26 — updateMemoryRecord leaves the flag count to storage, so a flag raised between its read and
+ *     its write is kept (security review portion 72, C2).
  *   2026-12-23 — updateRecord and updateMemoryRecord wait a short random time between tries and take more of
  *     them: eight purchases of one seller at the same moment used up ten tries on PostgreSQL, and some were
  *     refused, also after payment (security review portion 48). `opts.firstVersion` for a key that is deleted
@@ -154,6 +156,8 @@ export async function updateMemoryRecord(
     };
     const record: MemoryRecord = {
       ...base, ...patch, key, ownerGaii: owner, version: base.version + 1, createdAt: base.createdAt, updatedAt: now,
+      // Not the count that was read: storage keeps the one the row has, with a flag raised meanwhile.
+      flagCount: undefined,
     };
     if (!rec) {
       if (await storage.createMemoryIfAbsent(record)) return record;

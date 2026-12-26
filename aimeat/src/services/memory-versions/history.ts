@@ -19,6 +19,7 @@
  * @usage
  *   const out = await readMemoryHistory({ storage, config }, caller, reader, { key, ownerScope: true });
  * @version-history
+ *   v1.0.3 — 2026-12-26 — The node serves other requests between two comparisons (security review portion 72, F-d683a8286a).
  *   v1.0.2 — 2026-12-24 — A read of the person's record is noted for their feed line (security review, item 49.5).
  *   v1.0.1 — 2026-11-28 — The caller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-09 — Initial (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
@@ -111,12 +112,14 @@ export async function readMemoryHistory(
     }
 
     const limit = Math.min(Math.max(1, input.limit ?? 20), HISTORY_LIST_MAX);
-    const versions: MemoryHistoryEntry[] = shown.slice(0, limit).map((r, i) => {
+    const versions: MemoryHistoryEntry[] = [];
+    for (const [i, r] of shown.slice(0, limit).entries()) {
         const prev = shown[i + 1];
-        if (!prev) return { version: r.version, recorded_at: r.recordedAt, current: r.current, changes: null };
-        const d = diffJson(prev.value, r.value);
-        return { version: r.version, recorded_at: r.recordedAt, current: r.current, changes: d.changes, ...(d.truncated ? { changes_truncated: true } : {}) };
-    });
+        const d = prev ? diffJson(prev.value, r.value) : null;
+        versions.push({ version: r.version, recorded_at: r.recordedAt, current: r.current, changes: d ? d.changes : null, ...(d?.truncated ? { changes_truncated: true } : {}) });
+        // Up to fifty comparisons of large values: the node serves other requests between them.
+        await new Promise<void>(resolve => { setImmediate(resolve); });
+    }
     return {
         ok: true,
         data: {

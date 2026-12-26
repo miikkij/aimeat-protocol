@@ -30,6 +30,7 @@
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
  *   2026-12-26 — A record is not bound to a sharing group the writer neither owns nor is in.
+ *   2026-12-26 — Storage keeps the flag count and the CORS origins; a flag raised while this write ran was lost (portion 72, C2).
  *   2026-12-26 — The anonymous identity writes a `board.` key from the welcome board's post, which goes
  *     through this writer now (routes/portal-api.ts; security review portion 64, F-6a14dc1661).
  *   2026-12-26 — A lifetime that would delete the record at once is refused (utils/memory-lifetime.ts;
@@ -723,11 +724,8 @@ async function writeOnVersionRead(
         version: existing ? existing.version + 1 : 1,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
-        // What belongs to the record rather than to this write survives it. Both providers write
-        // these columns from the record on an update, so leaving them out reset a key's moderation
-        // flag count, its CORS origin list and its version tracking on every overwrite.
-        ...(existing?.flagCount !== undefined ? { flagCount: existing.flagCount } : {}),
-        ...(existing?.allowedOrigins !== undefined ? { allowedOrigins: existing.allowedOrigins } : {}),
+        // The key's flag count and its CORS origins are not named here: storage keeps the row's own as it
+        // is when it is written, with a flag raised after the read above (setMemory).
         ...(existing?.trackable !== undefined ? { trackable: existing.trackable } : {}),
         // A context and its ontology keep the version each write replaces (context/history-keys.ts).
         ...(keepsHistory(input.key) ? { trackable: true } : {}),

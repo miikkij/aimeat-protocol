@@ -9,6 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../memory-rows.ts).
  *   2026-12-25 — Security review portion 59. setMemory: the UPDATE computes the version and answers it, and
@@ -203,6 +204,14 @@ const insertCols = (r: MemoryRecord) => ({
 const archiveKept = (column: 'archived' | 'archivedAt' | 'archivedBy' | 'archivedRoot') =>
   sql`CASE WHEN "deletedAt" IS NULL THEN ${sql.ref(column)} ELSE ${column === 'archived' ? sql`false` : sql`NULL`} END`;
 
+/** The flag count and the CORS origins an UPDATE sets: the ones the record names, otherwise the row's own
+ *  as it is now, and none for a row in the bin (repositories/memory.repository.ts setMemory). */
+const flagsAndOrigins = (record: MemoryRecord) => ({
+  flagCount: record.flagCount ?? sql<number>`CASE WHEN "deletedAt" IS NULL THEN "flagCount" ELSE 0 END`,
+  allowedOrigins: Object.hasOwn(record, 'allowedOrigins') ? record.allowedOrigins ?? null
+    : sql<string[] | null>`CASE WHEN "deletedAt" IS NULL THEN "allowedOrigins" ELSE NULL END`,
+});
+
 const META_COLS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 'allowedOrigins',
   'aiProvenanceId', 'archived', 'tags', 'version', 'flagCount', 'byteSize', 'ttlHours', 'createdAt', 'updatedAt'] as const;
 
@@ -276,7 +285,7 @@ export const memoryMethods = {
         // Computed on the row as it is now, never from the read before it: a second writer that waited
         // for the first counts on from the first one's version.
         version: sql<number>`"version" + 1`, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
-        flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null, trackable,
+        ...flagsAndOrigins(record), trackable,
         groupId: updGroupId, workspaceRef: record.workspaceRef ?? null,
         byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
         // Write-through, deliberately NOT inherited from `existing`: a new value is new content, and
@@ -354,7 +363,7 @@ export const memoryMethods = {
       await trx.updateTable('Memory').set({
         value: jsonb(record.value), visibility: record.visibility, tags: record.tags ?? [], ttlHours: record.ttlHours,
         version: newVersion, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
-        flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null, trackable,
+        ...flagsAndOrigins(record), trackable,
         groupId: cswGroupId, workspaceRef: record.workspaceRef ?? null,
         byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
         aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,

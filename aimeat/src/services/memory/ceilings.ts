@@ -19,6 +19,7 @@
  *   records each passes on its own and the batch still lands over the line.
  * @structure
  *   - memoryCeilingRefusal() — value size, key count and byte budget for a planned set
+ *   - newKeyRefusal() — the key limit alone, for a copy of a public record
  *   - flipWithinCeilings() — a restore or unarchive kept only when it leaves every principal it grew within the limits
  *   - archiveWithinCeiling() — an archive kept only when it leaves every principal it grew within the archive's limits (keys, bytes)
  *   - archivedKeyCount() — a principal's archived keys, counted from the rows on both providers
@@ -27,6 +28,7 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const kept = await flipWithinCeilings({ storage, config }, [owner], () => storage.restoreMemory(owner, key), words);
  * @version-history
+ *   2026-12-26 — newKeyRefusal, and the key limit's words in one place (security review portion 72, C4).
  *   2026-12-26 — An operator can limit the bytes of one principal's archive (memoryArchivedQuotaMb), asked
  *     where the archived keys are; archived bytes are outside the memory quota on both providers (Jouni, 2026-12-26).
  *   2026-12-22 — memoryCeilings answers `addedBytes`, and a restore holds the principal's write lock
@@ -86,6 +88,28 @@ export type CeilingResult =
     | { ok: true; measured: CeilingMeasurement }
     | { ok: false; refusal: CeilingRefusal };
 
+/** The refusal of a new key past the key limit. */
+function keyLimitRefusal(config: AimeatConfig): CeilingRefusal {
+    // The remedy named here matters: "delete unused keys" sends someone who hit the wall
+    // through one-key-per-small-fact off to delete data instead of fixing the shape that
+    // will refill the space next week.
+    return {
+        status: 413, code: 'QUOTA_EXCEEDED',
+        message: `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold `
+            + `${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding `
+            + `an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}`,
+    };
+}
+
+/**
+ * The key limit alone, for a writer of one new key that asks the byte quota itself and stores a value of
+ * any size: a copy of a public record (routes/memory/copy.ts), whose source can be larger than one value.
+ */
+export async function newKeyRefusal(deps: { storage: Storage; config: AimeatConfig }, targetGaii: string): Promise<CeilingRefusal | null> {
+    const { keys } = await deps.storage.getMemoryTotals(targetGaii);
+    return keys + 1 > deps.config.memoryMaxKeysPerAgent ? keyLimitRefusal(deps.config) : null;
+}
+
 /**
  * Do these writes fit?
  *
@@ -137,20 +161,7 @@ export async function memoryCeilings(
         // owner's own key limit (secaudit2026oct22): the kept totals leave them out
         // (MEMORY_COUNT_EXCLUDED_PREFIXES, storage/memory-totals.ts).
         keyCount = totals.keys;
-        if (keyCount + newKeys > config.memoryMaxKeysPerAgent) {
-            // The remedy named here matters: "delete unused keys" sends someone who hit the wall
-            // through one-key-per-small-fact off to delete data instead of fixing the shape that
-            // will refill the space next week.
-            return {
-                ok: false,
-                refusal: {
-                    status: 413, code: 'QUOTA_EXCEEDED',
-                    message: `Memory key limit reached (${config.memoryMaxKeysPerAgent}). One value may hold `
-                        + `${config.memoryMaxValueSizeKb} kB, so fold a set of small keys into one record holding `
-                        + `an array or an object keyed by id, rather than deleting data. ${PUBLISHED_RECORDS_COUNT}`,
-                },
-            };
-        }
+        if (keyCount + newKeys > config.memoryMaxKeysPerAgent) return { ok: false, refusal: keyLimitRefusal(config) };
     }
 
     const quota = await checkMemoryQuota(config, storage, targetGaii, additional, replacing, totals.bytes);

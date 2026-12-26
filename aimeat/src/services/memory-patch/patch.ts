@@ -26,6 +26,10 @@
  *   2026-12-26 — `ttl_hours: null` keeps the record with no end, and a lifetime that would delete the record
  *     at once is refused (utils/memory-lifetime.ts; security review U8, C3 and C4). So is a new signal of an
  *     agent's offers over SIGNAL_LIMITS (utils/signal-limits.ts).
+ *   2026-12-26 — A patch follows three more rules of a whole-value write: the limits of tags, visibility
+ *     and ttl_hours (400 INVALID_INPUT), the refusal of a held item written back without its words (409
+ *     CONTENT_HELD), and a crew definition only under the agent it names (security review portion 72,
+ *     F-504bcd2840, F-92a5d6a502).
  *   2026-12-25 — A patch over a deleted record goes on from its version and keeps its history, as POST
  *     does (security review portion 59, F-a49a7a1ec5).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
@@ -72,6 +76,7 @@
  *     is not an object is refused with 409 NOT_AN_OBJECT; a writer that lost the swap waits a random,
  *     growing moment (MERGE_BACKOFF_MS) before it reads again.
  */
+import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
@@ -107,6 +112,8 @@ import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
 import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
 import { ecoMayWriteKey } from '../ecosystem/access.js';
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { misdirectedCrewKey } from '../crews/def-envelope.js';
+import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
 import { crewSitesWriteRefusal } from '../crews/def-store.js';
 import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
@@ -133,7 +140,8 @@ import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { actOfKey } from '../place/agent-policy.js';
-import { visibilityToZone, isAnonymousGaii } from '../../utils/visibility-words.js';
+import { visibilityToZone, isAnonymousGaii, storedVisibilitySchema } from '../../utils/visibility-words.js';
+import { MemoryUpdateSchema } from '../../models/schemas.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 
 /**
@@ -186,15 +194,21 @@ export type MemoryPatchResult =
 const fail = (status: number, code: string, message: string, details?: unknown): MemoryPatchResult =>
     ({ ok: false, status, code, message, ...(details !== undefined ? { details } : {}) });
 
+/** What a patch says about the record: the limits of PUT /v1/memory/:key, with the word `workspace` a
+ *  record of a workspace already holds, and a lifetime of 0, which a patch has always taken. */
+const patchMetadataSchema = z.object({
+    visibility: storedVisibilitySchema.nullish(),
+    tags: MemoryUpdateSchema.shape.tags.nullable(),
+    ttl_hours: z.number().nonnegative().max(8760).nullish(),
+});
+
 const typeName = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'list' : typeof v);
 
 /** Merge `input.patch` into the record at `input.key`. */
 export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchWho, input: MemoryPatchInput): Promise<MemoryPatchResult> {
     const { storage, config, stats, peers } = deps;
     const { auth, caller: capCaller } = who;
-    const { key, patch, ifVersion: if_version, tags } = input;
-    const visibility = input.visibility as string | undefined;
-    const ttl_hours = input.ttlHours as number | null | undefined;
+    const { key, patch, ifVersion: if_version } = input;
 
     // A merge patch must be an object. RFC 7386 says a scalar patch REPLACES the whole document,
     // which is a legal merge patch and a terrible thing to receive by accident on a shared record.
@@ -204,6 +218,14 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
     if (if_version !== undefined && (typeof if_version !== 'number' || !Number.isInteger(if_version) || if_version < 0)) {
         return fail(400, 'INVALID_INPUT', 'if_version must be a non-negative integer');
     }
+    const about = patchMetadataSchema.safeParse({ visibility: input.visibility, tags: input.tags, ttl_hours: input.ttlHours });
+    if (!about.success) {
+        return fail(400, 'INVALID_INPUT', 'visibility must be a word a memory write takes, tags a list of at most 20 tags of at most 64 characters each, and ttl_hours a number of at most 8760 (one year). Nothing was written.',
+            { violations: about.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })) });
+    }
+    // null is as good as absent: the record keeps what it has.
+    const visibility = about.data.visibility ?? undefined;
+    const { tags, ttl_hours } = about.data;
     // A declaration the caller may not make is refused before anything is read or merged, with the
     // same words and the same one-press address as a whole-value write (services/memory/write.ts).
     const declarationRefusal = await provenanceDeclarationRefusal(storage, {
@@ -346,6 +368,19 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         }
 
         let merged = applyMergePatch(heldBase ? heldBase.value : (existing?.value ?? {}), patch);
+        if (key.startsWith('organism.')) {
+            // An item held from this writer, written back as the read gave it: without its words
+            // (services/content/risk-echo.ts). Over a stored record the merge keeps the words the patch
+            // does not name, so there the read's own field is removed and only an emptied value is refused.
+            const sent = merged;
+            merged = withoutRiskMark(merged);
+            const echo = await heldEchoRefusal({ storage, config },
+                { principal: writer, roles: auth.app ? [...auth.roles, 'app'] : auth.roles }, [{ key, value: existing ? merged : sent }]);
+            if (echo) return fail(echo.status, echo.code, echo.message, echo.details);
+        }
+        // A crew definition is written under the agent it names, as on a whole-value write (crews/def-envelope.ts).
+        const misdirected = misdirectedCrewKey(key, gaii, levelAfter);
+        if (misdirected) return fail(403, 'ACCESS_DENIED', misdirected);
         const asked = await memoryWriteAsks({ storage, config }, {
             principal: writer, targetGaii: gaii, roles: capCaller.roles, scopes: capCaller.scopes, federated: capCaller.visitor,
             ...(auth.app ? { app: auth.app } : {}),

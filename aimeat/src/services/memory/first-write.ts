@@ -10,6 +10,7 @@
  * @structure continueOrCreate
  * @usage const landed = await continueOrCreate(storage, record);   // null: another writer has the key
  * @version-history
+ *   2026-12-26 — The record names its flag count and origins, because a write that names neither keeps the row's (portion 72).
  *   v1.0.0 — 2026-12-25 — Moved out of write.ts so that PATCH keeps the history as POST does (security
  *     review portion 59, F-a49a7a1ec5), and the record that comes back is not archived.
  */
@@ -23,6 +24,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 export async function continueOrCreate(storage: Storage, record: MemoryRecord): Promise<MemoryRecord | null> {
     return storage.transaction(async () =>
         await storage.restoreMemory(record.ownerGaii, record.key, undefined, { unarchive: true })
-            ? storage.setMemory(record)
+            // The row is live again here, and a new record starts with no flags and no origins of the deleted one.
+            ? storage.setMemory({ ...record, flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins })
             : storage.createMemoryIfAbsent(record));
 }
