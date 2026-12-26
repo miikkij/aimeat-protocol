@@ -15,9 +15,10 @@
  *   Real SQLite storage in memory; the live tunnel roster (connectedDaemons) is stubbed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/connector-registry-bounds.test.ts
  * @version-history
+ *   2026-12-26 — A report that says nothing new writes nothing and announces nothing.
  *   2026-12-16 — Initial (security review portion 21).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -41,6 +42,7 @@ const { recordPlacement, setWanted, wantedInstalls, CONNECTORS_KEY } = await imp
 const { reportAgentPrograms } = await import('../../src/services/connector/programs.js');
 const { recordProgramDecision } = await import('../../src/services/connector/program-decision.js');
 const { agentSessionCaller } = await import('../../src/services/caller-context.js');
+const { onChangeEvent, offChangeEvent } = await import('../../src/services/event-bus.js');
 
 let storage: SqliteStorage;
 let config: AimeatConfig;
@@ -112,5 +114,80 @@ describe('the questions about programs on one connector', () => {
     expect(first.ok && first.answer.request_id).toBeTruthy();
     expect(second.ok && second.answer.request_id).toBe(first.ok && first.answer.request_id);
     expect((await asksOf())[hash]).toBeTruthy();
+  });
+});
+
+describe('a report that says nothing new', () => {
+  const HASH = 'a'.repeat(64);
+  const RUNS = { hash: HASH, status: 'allowed', runner: 'node run.js', source: 'connected', since: '2026-12-01T00:00:00.000Z' };
+  const row = async () => (await storage.getMemory(ghii, CONNECTORS_KEY))!;
+  const stored = async () => {
+    const conn = ((await row()).value as { connectors: Array<{ id: string; agents: string[]; programs?: Record<string, { runner: string; reported_at: string }> }> }).connectors;
+    return conn.find(c => c.id === INSTALL)!;
+  };
+  /** The report, and how many change announcements of the agents' pages it made. */
+  async function report(body: unknown) {
+    const caller = agentSessionCaller(GAII, OWNER, ['agent:write'], NODE, storage as unknown as Storage);
+    let announced = 0;
+    const count = (e: { domain: string }) => { if (e.domain === 'agents') announced++; };
+    onChangeEvent(count);
+    try {
+      const out = await reportAgentPrograms({ config, storage: storage as unknown as Storage }, caller, body);
+      return { out, announced };
+    } finally { offChangeEvent(count); }
+  }
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('writes nothing and announces nothing, and answers as before', async () => {
+    const first = await report(RUNS);
+    const version = (await row()).version;
+    const second = await report(RUNS);
+    expect((await row()).version).toBe(version);
+    expect([first.announced, second.announced]).toEqual([1, 0]);
+    expect(second.out).toEqual(first.out);
+    // An agent with nothing to run: the same.
+    await report({ hash: null });
+    const cleared = (await row()).version;
+    expect(cleared).toBeGreaterThan(version);
+    expect((await report({ hash: null })).announced).toBe(0);
+    expect((await row()).version).toBe(cleared);
+  });
+
+  it('a changed command is written at once', async () => {
+    await report(RUNS);
+    const { announced } = await report({ ...RUNS, runner: 'node other.js' });
+    expect(announced).toBe(1);
+    expect((await stored()).programs?.[AGENT]?.runner).toBe('node other.js');
+  });
+
+  it('a "no" from the owner is read back by an unchanged report, and a spent "yes" is taken off', async () => {
+    const ctx = { config, storage: storage as unknown as Storage };
+    await report(RUNS);
+    await recordProgramDecision(ctx, OWNER, INSTALL, HASH, 'declined');
+    const { out } = await report(RUNS);
+    expect(out.ok && out.answer.decision).toBe('declined');
+    await recordProgramDecision(ctx, OWNER, INSTALL, HASH, 'allowed');
+    await report(RUNS);
+    const conn = await stored() as unknown as { program_asks?: Record<string, unknown> };
+    expect(conn.program_asks?.[HASH]).toBeUndefined();
+  });
+
+  it('the time of the list is renewed after an hour', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T10:00:00.000Z') });
+    await report(RUNS);
+    vi.setSystemTime(new Date('2026-12-26T10:59:00.000Z'));
+    await report(RUNS);
+    expect((await stored()).programs?.[AGENT]?.reported_at).toBe('2026-12-26T10:00:00.000Z');
+    vi.setSystemTime(new Date('2026-12-26T11:00:00.000Z'));
+    await report(RUNS);
+    expect((await stored()).programs?.[AGENT]?.reported_at).toBe('2026-12-26T11:00:00.000Z');
+  });
+
+  it('an agent the record does not hold yet is recorded on its computer', async () => {
+    const ctx = { config, storage: storage as unknown as Storage };
+    await recordPlacement(ctx, OWNER, ['other'], INSTALL);
+    await report(RUNS);
+    expect((await stored()).agents).toEqual([AGENT, 'other']);
   });
 });

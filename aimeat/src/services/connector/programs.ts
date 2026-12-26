@@ -26,6 +26,8 @@
  *   const out = await reportAgentPrograms(ctx, caller, req.body);            // PUT /v1/agents/:name/programs
  *   const out = await setProgramDecision(ctx, { caller }, id, hash, 'allow'); // PUT /v1/agents/v2/connectors/:id/programs/:hash
  * @version-history
+ *   2026-12-26 — A report that says what the stored one says writes nothing and announces nothing, and
+ *     its time is renewed once an hour (REPORT_TIME_KEPT_MS).
  *   v1.2.0 — 2026-12-17 — The question about a program records the agent whose report filed it
  *     (ProgramAsk.agent); the owner reads every agent's text under the hash, each named, on the
  *     computer's rows and in the question (programs-view.ts programTextsOf). The decision stays per hash
@@ -85,6 +87,18 @@ function parseReport(body: unknown): AgentProgramsReport | Fail {
   return { hash: b.hash, status: b.status, runner: runner as string | null, wake: wake as string | null, source, since };
 }
 
+/**
+ * How long a stored report keeps its time when the same report comes again. The connector reports each
+ * of its agents on every reconnect, so a machine with many agents wrote its whole row, and told every
+ * open page to read it again, for reports that said nothing new. The page shows the time as the age of
+ * the list, and an hour is close enough for that.
+ */
+const REPORT_TIME_KEPT_MS = 60 * 60 * 1000;
+
+/** Whether two reports say the same about an agent's programs: every field but the time. */
+const sameReport = (a: StoredAgentPrograms, b: StoredAgentPrograms): boolean =>
+  a.hash === b.hash && a.status === b.status && a.runner === b.runner && a.wake === b.wake && a.source === b.source && a.since === b.since;
+
 /** The commands of a report as one line a person reads. */
 const commandLine = (p: Pick<StoredAgentPrograms, 'runner' | 'wake'>) => [p.runner, p.wake].filter(Boolean).join(' · ').slice(0, 200);
 
@@ -127,48 +141,62 @@ export async function reportAgentPrograms(ctx: Ctx, caller: CallerContext, body:
   const installId = liveConnectorOf(caller.owner, caller.principal);
   if (!installId) return fail(409, 'NOT_ON_A_CONNECTOR', 'This agent is not on a connected computer right now, so there is no computer to report for.');
 
-  const now = new Date().toISOString();
-  type Stored = 'cleared' | { p: StoredAgentPrograms; ask: ProgramAsk | undefined };
-  const stored = await mutateConnector<Stored>(ctx, caller.owner, installId, (rec) => {
+  const now = new Date();
+  // `changed` is what the open pages are told: a new report, or an agent the record has just placed here.
+  type Stored = { changed: boolean; p: StoredAgentPrograms | null; ask: ProgramAsk | undefined };
+  const stored = await mutateConnector<Stored>(ctx, caller.owner, installId, (rec, synced) => {
     const programs = { ...(rec.programs ?? {}) };
+    const before = Object.hasOwn(programs, agent) ? programs[agent] : undefined;
     if (!report.hash) {
+      // `programs` present and empty says "this machine reports, and runs nothing"; absent says it never did.
+      if (!before && rec.programs) return { write: false, result: { changed: synced, p: null, ask: undefined } };
       delete programs[agent];
       rec.programs = programs;
-      return { write: true, result: 'cleared' };
+      return { write: true, result: { changed: true, p: null, ask: undefined } };
     }
-    const p: StoredAgentPrograms = { hash: report.hash, status: report.status!, runner: report.runner, wake: report.wake, source: report.source, since: report.since, reported_at: now };
-    programs[agent] = p;
-    rec.programs = programs;
+    const p: StoredAgentPrograms = { hash: report.hash, status: report.status!, runner: report.runner, wake: report.wake, source: report.source, since: report.since, reported_at: now.toISOString() };
     const asks = { ...(rec.program_asks ?? {}) };
     // A "yes" the machine has acted on is spent; a "no" stays, because it may be newer than the machine's trust.
-    if (p.status === 'allowed' && asks[p.hash]?.decision !== 'declined') delete asks[p.hash];
+    const spent = p.status === 'allowed' && !!asks[p.hash] && asks[p.hash]!.decision !== 'declined';
+    if (before && !spent && sameReport(before, p) && now.getTime() - Date.parse(before.reported_at) < REPORT_TIME_KEPT_MS) {
+      return { write: false, result: { changed: synced, p: before, ask: asks[p.hash] } };
+    }
+    if (spent) delete asks[p.hash];
+    programs[agent] = p;
+    rec.programs = programs;
     rec.program_asks = boundProgramAsks(asks, programs);
-    return { write: true, result: { p, ask: asks[p.hash] } };
-  });
+    return { write: true, result: { changed: true, p, ask: asks[p.hash] } };
+  }, agent);
   if (stored === null) return fail(409, 'NOT_ON_A_CONNECTOR', 'The computer this agent runs on could not be recorded. Try again in a moment.');
-  emitChange('agents');
-  if (stored === 'cleared') return { ok: true, answer: { connector: installId, hash: null, decision: null } };
+  if (stored.changed) emitChange('agents');
+  if (!stored.p) return { ok: true, answer: { connector: installId, hash: null, decision: null } };
+  return answerReport(ctx, caller, installId, agent, stored.p, stored.ask);
+}
 
-  let ask = stored.ask;
-  if (stored.p.status === 'waiting' && !ask?.decision) {
+/** What the connector reads back: the owner's decision on the hash, after the question is filed when one is due. */
+async function answerReport(
+  ctx: Ctx, caller: CallerContext, installId: string, agent: string, p: StoredAgentPrograms, known: ProgramAsk | undefined,
+): Promise<{ ok: true; answer: Record<string, unknown> }> {
+  let ask = known;
+  if (p.status === 'waiting' && !ask?.decision) {
     const open = ask?.request_id ? await readPublishRequest(ctx.storage, caller.ownerGhii, ask.request_id) : null;
     if (!open || effectiveState(open) !== 'awaiting_owner') {
-      const requestId = await askOwner(ctx, caller, installId, agent, stored.p);
+      const requestId = await askOwner(ctx, caller, installId, agent, p);
       if (requestId) {
         // The question records the agent whose report filed it (decision 2026-12-17, F-9a22ea9dc4).
         ask = { decision: null, decided_at: null, request_id: requestId, agent };
         await mutateConnector(ctx, caller.owner, installId, (rec) => {
-          rec.program_asks = boundProgramAsks({ ...(rec.program_asks ?? {}), [stored.p.hash]: rec.program_asks?.[stored.p.hash]?.decision ? rec.program_asks[stored.p.hash] : ask! }, rec.programs ?? {});
+          rec.program_asks = boundProgramAsks({ ...(rec.program_asks ?? {}), [p.hash]: rec.program_asks?.[p.hash]?.decision ? rec.program_asks[p.hash] : ask! }, rec.programs ?? {});
           return { write: true, result: null };
         });
       }
     }
   }
-  const { status, applied } = programStatusOf(stored.p, ask);
+  const { status, applied } = programStatusOf(p, ask);
   return {
     ok: true,
     answer: {
-      connector: installId, hash: stored.p.hash, status, applied,
+      connector: installId, hash: p.hash, status, applied,
       decision: ask?.decision ?? null, decided_at: ask?.decided_at ?? null,
       request_id: status === 'waiting' ? ask?.request_id ?? null : null,
       ...(status === 'waiting' ? { approve_url: approveUrl(ctx.config.baseUrl) } : {}),

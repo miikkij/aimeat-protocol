@@ -36,6 +36,8 @@
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-26 — mutateConnector() syncs with the live tunnel only when the record lacks the connector
+ *     or the agent named, so a change that writes nothing leaves the row as it is.
  *   2026-12-22 — forgetPlacement(): a removed agent leaves the record, so a new agent of the same name is
  *     not ordered to its computer (security review portion 31).
  *   2026-12-21 — A connector's view lists its anchors in `anchors` and not in `agents`
@@ -482,20 +484,31 @@ export function principalsOnConnector(owner: string, installId: string): string[
 }
 
 /**
- * One change to one connector's stored row, in the owner's one-at-a-time queue. A connector that is
- * live and not yet recorded is recorded first. `change` answers whether to write and what to return;
- * a connector the owner does not have answers null.
+ * One change to one connector's stored row, in the owner's one-at-a-time queue. `change` answers
+ * whether to write and what to return; a connector the owner does not have answers null.
+ *
+ * The record is synced with the live tunnel first only when it lacks the connector, or lacks `agent`
+ * on it: an agent attached to a socket that was already open gives no socket event. A sync writes the
+ * row of every live connector, so one before every change was a write even when nothing changed.
+ * `change` reads whether a sync ran: then the record moved, also when `change` itself writes nothing.
  */
 export async function mutateConnector<T>(
   ctx: RegistryContext, owner: string, installId: string,
-  change: (rec: StoredConnector) => { write: boolean; result: T },
+  change: (rec: StoredConnector, synced: boolean) => { write: boolean; result: T },
+  agent?: string,
 ): Promise<T | null> {
-  await syncConnectors(ctx, owner);
-  return mutate(ctx, owner, (reg) => {
+  let synced = false;
+  const run = () => mutate<{ found: boolean; result: T | null }>(ctx, owner, (reg) => {
     const rec = reg.connectors.find(c => c.id === installId);
-    if (!rec) return { write: false, result: null };
-    return change(rec);
+    if (!rec || (!synced && agent && !rec.agents.includes(agent))) return { write: false, result: { found: false, result: null } };
+    const out = change(rec, synced);
+    return { write: out.write, result: { found: true, result: out.result } };
   });
+  const first = await run();
+  if (first.found) return first.result;
+  await syncConnectors(ctx, owner);
+  synced = true;
+  return (await run()).result;
 }
 
 const scheduled = new Map<string, ReturnType<typeof setTimeout>>();
