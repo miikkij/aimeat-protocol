@@ -9,6 +9,7 @@
  *   records than one page. SQLite always, PostgreSQL when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/paged-reads-beside-writers.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The purchases made without an account.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -30,6 +31,9 @@ import { isInMemoryBin } from '../../src/services/content/risk-keys.js';
 import { filesSharedPlacesUse, keepPlaceFiles } from '../../src/services/workspace/place-files.js';
 import { bindOld } from '../../src/services/content/risk-holder.js';
 import { hashText } from '../../src/services/content/risk-entry.js';
+import { NS_PRODUCT_PURCHASE, endProductPurchasesByCharge, eraseProductPurchasesOf } from '../../src/commerce/product-sale.js';
+import { NS_PURCHASE, sweepGuestPurchases } from '../../src/commerce/membership-guest.js';
+import { NS_PLACE_PURCHASE, sweepPlacePurchases } from '../../src/services/packages/sale/package-place-purchase.js';
 
 requirePostgresWhenAsked('paged-reads-beside-writers');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
@@ -136,6 +140,48 @@ describe.each(names)('a keyspace read in pages while another writer removes a re
     betweenPages(s, 'listAllMemory', () => s.bulkDeleteMemory([{ ownerGaii: 'bob@node', key: rows[0].key }]));
     await keepPlaceFiles({ storage: s, config: { nodeId: 'node' } as AimeatConfig }, { name: alice, ghii, identities: [ghii] }, orgId, { ownRowKeys: new Set(), pseudonym: 'erased:p1' });
     expect((await s.getMemory('bob@node', rows[200].key))?.value).toEqual({ picture: '/v1/pub/erased%3Ap1/tulip.png' });
+  }, 60_000);
+});
+
+describe.each(names)('purchases without an account, read in pages while another writer removes one (%s)', which => {
+  const paid = (appId: string, i: number, trackingCode?: string) => ({
+    id: `p${i}`, appId, product: 'full', title: 'Full', amount: 1, currency: 'EUR', uses: 1, refs: [], status: 'paid', cardPages: [],
+    createdAt: now(), expiresAt: now(), paidAt: now(), ...(trackingCode ? { trackingCode } : {}),
+  });
+
+  it('a refund ends the purchase it was made for', async () => {
+    const s = storageOf(which);
+    const seller = `erin${randomUUID().slice(0, 8)}`, appId = `${seller}/maps.html`;
+    const rows = Array.from({ length: 1001 }, (_, i) => rec(NS_PRODUCT_PURCHASE, `appprodpur.${appKeySegment(appId)}.${pad(i)}`, paid(appId, i, i === 1000 ? 'pi_refunded' : 'pi_other')));
+    await s.bulkSetMemory(rows);
+    betweenPages(s, 'listAllMemory', () => s.bulkDeleteMemory([{ ownerGaii: NS_PRODUCT_PURCHASE, key: rows[0].key }]));
+    expect(await endProductPurchasesByCharge(s, `${seller}@node`, ['pi_refunded'])).toBe(1);
+    restore!();
+    expect((await s.getMemory(NS_PRODUCT_PURCHASE, rows[1000].key))?.value).toMatchObject({ status: 'refunded' });
+    await eraseProductPurchasesOf(s, seller);
+  }, 60_000);
+
+  it('the erasure of a seller deletes every purchase of their apps', async () => {
+    const s = storageOf(which);
+    const seller = `erin${randomUUID().slice(0, 8)}`, appId = `${seller}/maps.html`;
+    const rows = Array.from({ length: 1001 }, (_, i) => rec(NS_PRODUCT_PURCHASE, `appprodpur.${appKeySegment(appId)}.${pad(i)}`, paid(appId, i)));
+    await s.bulkSetMemory(rows);
+    betweenPages(s, 'listAllMemory', () => s.bulkDeleteMemory([{ ownerGaii: NS_PRODUCT_PURCHASE, key: rows[0].key }]));
+    await eraseProductPurchasesOf(s, seller);
+    expect(await s.getMemory(NS_PRODUCT_PURCHASE, rows[1000].key)).toBeNull();
+  }, 60_000);
+
+  // A record that does not parse is an old one for both sweeps. The keys sort before a real purchase's.
+  it.each([
+    ['a node\'s package purchases', NS_PLACE_PURCHASE, 'pp.', sweepPlacePurchases],
+    ['guest membership purchases', NS_PURCHASE, 'appmempur.', sweepGuestPurchases],
+  ])('the hourly sweep of %s takes the first record of the second page', async (_what, ns, prefix, sweep) => {
+    const s = storageOf(which);
+    const rows = Array.from({ length: 1001 }, (_, i) => rec(ns, `${prefix}!${pad(i)}`, { old: i }));
+    await s.bulkSetMemory(rows);
+    betweenPages(s, 'listAllMemory', () => s.bulkDeleteMemory([{ ownerGaii: ns, key: rows[0].key }]));
+    await sweep(s);
+    expect(await s.getMemory(ns, rows[1000].key)).toBeNull();
   }, 60_000);
 });
 

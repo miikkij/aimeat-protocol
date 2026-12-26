@@ -4,6 +4,7 @@
  *   listings it reads: which public copies of an app's agent face count as stray, how they group by
  *   app, and that both listings are read past their first page.
  * @version-history
+ *   v1.0.1 -- 2026-12-25 -- The fake reads a page after a row (`after`), as the storage does.
  *   v1.0.0 -- 2026-11-26 -- Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -26,14 +27,15 @@ function fakeStorage(apps: FakeApp[], rows: FakeRow[]) {
       const page = apps.slice(offset, offset + (opts.limit ?? apps.length));
       return { apps: page.map(a => ({ ...a, ownerGaii: `${a.ownerName}@${NODE}` })), total: apps.length };
     },
-    async listAllMemoryMeta(opts: { prefix?: string; visibility?: string; limit?: number; offset?: number; archived?: string } = {}) {
+    async listAllMemoryMeta(opts: { prefix?: string; visibility?: string; limit?: number; after?: { key: string; ownerGaii: string }; archived?: string } = {}) {
       calls.memory++;
+      const { after } = opts;
       const match = rows
         .filter(r => !opts.prefix || r.key.startsWith(opts.prefix))
         .filter(r => !opts.visibility || r.visibility === opts.visibility)
         .filter(r => opts.archived === 'include' || !r.archived)
         .sort((a, b) => (a.key + a.ownerGaii).localeCompare(b.key + b.ownerGaii));
-      const offset = opts.offset ?? 0;
+      const offset = after ? match.findIndex(r => r.key === after.key && r.ownerGaii === after.ownerGaii) + 1 : 0;
       const page = match.slice(offset, offset + (opts.limit ?? match.length));
       return { items: page.map(r => ({ ...r, tags: [], version: 1, flagCount: 0, byteSize: 1, createdAt: '', updatedAt: '' })), total: match.length };
     },

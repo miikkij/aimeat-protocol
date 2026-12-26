@@ -41,6 +41,8 @@
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
  *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
+ *   2026-12-25 — The purchases are read by the last row of each page: a purchase deleted meanwhile left another
+ *     one out, so a refund or a seller's erasure missed it (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told;
  *     it was answered as a purchase paid already.
  *   2026-12-22 — A paid product books the seller's income (sale-income.ts).
@@ -66,6 +68,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { listAllMemoryPages } from '../storage/memory-pages.js';
 import type { CheckoutSessionRecord } from './types.js';
 import { CommerceError } from './errors.js';
 import { getPaymentHandler } from './payment-handlers.js';
@@ -457,14 +460,8 @@ export async function listProductPurchases(
 
 /** Every purchase record under a key prefix, read in pages. */
 async function scan(storage: Storage, prefix: string): Promise<Array<{ key: string; p: ProductPurchase | null }>> {
-  const out: Array<{ key: string; p: ProductPurchase | null }> = [];
-  for (let offset = 0; ; ) {
-    const page = await storage.listAllMemory({ ownerPrefix: NS_PRODUCT_PURCHASE, prefix, limit: 1000, offset });
-    for (const r of page.items) if (r.ownerGaii === NS_PRODUCT_PURCHASE) out.push({ key: r.key, p: parse(r.value) });
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
-  }
-  return out;
+  const { items } = await listAllMemoryPages(storage, { ownerPrefix: NS_PRODUCT_PURCHASE, prefix });
+  return items.filter(r => r.ownerGaii === NS_PRODUCT_PURCHASE).map(r => ({ key: r.key, p: parse(r.value) }));
 }
 
 /**

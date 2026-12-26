@@ -51,6 +51,8 @@
  *   StrayAgentFaceGroup · strayAgentFaces() · reportStrayAgentFacesOnce() · deleteStrayAgentFaceCopies()
  * @usage await reportStrayAgentFacesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-26 -- The step does not finish when its incident could not be written (security review portion 59).
+ *   v1.0.2 -- 2026-12-25 -- The copies are read by the last row of each page (security review portion 59, F-bc9dc1a667).
  *   v1.0.1 -- 2026-12-07 -- The incident's texts say "description for AIs", not the project's own name.
  *   v1.0.0 -- 2026-11-26 -- Initial (owner ruling 2026-11-26: the node finds the copies, the operator
  *     decides their removal on the Security page).
@@ -61,7 +63,7 @@ import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf, localAccountOf, runAsNode } from '../../utils/gaii.js';
 import { agentFaceKey } from '../agent/face.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident, type IncidentEntry } from '../security-incident.js';
+import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
 import { emitChange } from '../event-bus.js';
 
 /** The incident's type, which services/incident-decisions.ts dispatches on. */
@@ -135,9 +137,10 @@ export async function strayAgentFaces(
   const owners = await appOwnersByFilename(storage, pageSize);
   const groups = new Map<string, StrayAgentFaceGroup>();
   const prefix = opts.filename ? agentFaceKey(opts.filename) : 'apps.';
-  for (let offset = 0; ; offset += pageSize) {
-    const { items, total } = await storage.listAllMemoryMeta({
-      prefix, visibility: 'public', excludeVersionRows: true, archived: 'include', limit: pageSize, offset,
+  // Each page begins after the last row of the one before it, so a copy removed meanwhile leaves none out.
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemoryMeta({
+      prefix, visibility: 'public', excludeVersionRows: true, archived: 'include', limit: pageSize, ...(after ? { after } : {}),
     });
     for (const row of items) {
       const filename = FACE_KEY.exec(row.key)?.[1];
@@ -154,7 +157,9 @@ export async function strayAgentFaces(
       group.copies++;
       groups.set(filename, group);
     }
-    if (items.length === 0 || offset + pageSize >= total) break;
+    const last = items.at(-1);
+    if (!last || items.length < pageSize) break;
+    after = { key: last.key, ownerGaii: last.ownerGaii };
   }
   return [...groups.values()].sort((a, b) => a.filename.localeCompare(b.filename));
 }
@@ -191,7 +196,7 @@ export async function reportStrayAgentFacesOnce(
     const found = await strayAgentFaces(storage, config.nodeId);
     if (found.length) {
       const copies = found.reduce((n, g) => n + g.copies, 0);
-      await recordSecurityIncident(storage, config, {
+      await recordRequiredIncident(storage, config, {
         type: STRAY_AGENT_FACES_INCIDENT_TYPE,
         code: 'AGENT_FACE_IN_VISITOR_MEMORY',
         actorGhii: `system@${config.nodeId}`,

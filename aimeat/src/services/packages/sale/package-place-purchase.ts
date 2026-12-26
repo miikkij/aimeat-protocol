@@ -38,6 +38,7 @@
  *   sweepPlacePurchases
  * @version-history
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
+ *   2026-12-25 — The sweep reads by the last row of each page (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
  *     no order is written under the erased name; it was answered as delivered already.
  *   2026-12-22 — A package of a deactivated seller opens no purchase, and a card page paid after the account
@@ -69,6 +70,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
+import { listAllMemoryPages } from '../../../storage/memory-pages.js';
 import type { PeerInfo } from '../../federation.js';
 import type { CheckoutSessionRecord, RefundOutcome } from '../../../commerce/types.js';
 import { CommerceError } from '../../../commerce/errors.js';
@@ -482,20 +484,15 @@ export async function setPlaceAutoRenew(
 /** Delete open purchases past their day and finished ones after 30 days. Answers how many went. */
 export async function sweepPlacePurchases(storage: Storage, now = Date.now()): Promise<number> {
     const stale: string[] = [];
-    for (let offset = 0; ; ) {
-        const page = await storage.listAllMemory({ ownerPrefix: NS_PLACE_PURCHASE, prefix: KEY_PREFIX, limit: 1000, offset });
-        for (const r of page.items) {
-            if (r.ownerGaii !== NS_PLACE_PURCHASE) continue;
-            const p = parse(r.value);
-            // An open purchase with a card page stays while Stripe still retries its webhook, so a page
-            // paid before it closed is still carried out (commerce/late-card-page.ts).
-            const old = !p || (p.status === 'open'
-                ? openPurchaseStale(p.expiresAt, p.cardPages, now)
-                : Date.parse(p.finishedAt ?? p.createdAt) + KEEP_MS < now);
-            if (old) stale.push(r.key);
-        }
-        offset += page.items.length;
-        if (!page.items.length || offset >= page.total) break;
+    for (const r of (await listAllMemoryPages(storage, { ownerPrefix: NS_PLACE_PURCHASE, prefix: KEY_PREFIX })).items) {
+        if (r.ownerGaii !== NS_PLACE_PURCHASE) continue;
+        const p = parse(r.value);
+        // An open purchase with a card page stays while Stripe still retries its webhook, so a page
+        // paid before it closed is still carried out (commerce/late-card-page.ts).
+        const old = !p || (p.status === 'open'
+            ? openPurchaseStale(p.expiresAt, p.cardPages, now)
+            : Date.parse(p.finishedAt ?? p.createdAt) + KEEP_MS < now);
+        if (old) stale.push(r.key);
     }
     let n = 0;
     for (const key of stale) if (await storage.deleteMemory(NS_PLACE_PURCHASE, key)) n++;

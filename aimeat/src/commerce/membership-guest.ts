@@ -33,6 +33,7 @@
  *   completeGuestPurchase · sweepGuestPurchases
  * @version-history
  *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
+ *   2026-12-25 — The sweep reads by the last row of each page (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told;
  *     it was answered as delivered already.
  *   2026-12-22 — A given membership books the seller's income (sale-income.ts).
@@ -57,6 +58,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { listAllMemoryPages } from '../storage/memory-pages.js';
 import type { CheckoutSessionRecord } from './types.js';
 import { CommerceError } from './errors.js';
 import { getPaymentHandler } from './payment-handlers.js';
@@ -354,16 +356,11 @@ export async function completeGuestPurchase(
 /** Delete open purchases past their day and delivered ones after 30 days. Answers how many went. */
 export async function sweepGuestPurchases(storage: Storage, now = Date.now()): Promise<number> {
   const stale: string[] = [];
-  for (let offset = 0; ; ) {
-    const page = await storage.listAllMemory({ ownerPrefix: NS_PURCHASE, prefix: KEY_PREFIX, limit: 1000, offset });
-    for (const r of page.items) {
-      if (r.ownerGaii !== NS_PURCHASE) continue;
-      const p = parse(r.value);
-      const old = !p || (p.status === 'open' ? openPurchaseStale(p.expiresAt, p.cardPages, now) : Date.parse(p.deliveredAt ?? p.finishedAt ?? p.createdAt) + KEEP_DELIVERED_MS < now);
-      if (old) stale.push(r.key);
-    }
-    offset += page.items.length;
-    if (!page.items.length || offset >= page.total) break;
+  for (const r of (await listAllMemoryPages(storage, { ownerPrefix: NS_PURCHASE, prefix: KEY_PREFIX })).items) {
+    if (r.ownerGaii !== NS_PURCHASE) continue;
+    const p = parse(r.value);
+    const old = !p || (p.status === 'open' ? openPurchaseStale(p.expiresAt, p.cardPages, now) : Date.parse(p.deliveredAt ?? p.finishedAt ?? p.createdAt) + KEEP_DELIVERED_MS < now);
+    if (old) stale.push(r.key);
   }
   let n = 0;
   for (const key of stale) if (await storage.deleteMemory(NS_PURCHASE, key)) n++;
