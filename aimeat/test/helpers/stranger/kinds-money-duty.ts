@@ -14,7 +14,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { pick, type Kind } from './kind.js';
-import { CLOSED, makeOrganism } from './kinds-core.js';
+import { CLOSED, makeOrganism } from './kinds-core-organism.js';
 import { madeUp } from './kinds-money-books.js';
 import type { World } from './world.js';
 

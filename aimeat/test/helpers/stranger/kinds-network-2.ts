@@ -21,7 +21,8 @@ import { makeAgent } from '../mcp-session.js';
 import { BROWSER_START, roundCookie } from '../oauth-round.js';
 import { plantMemoryRecord } from '../plant-memory.js';
 import { appConsent } from '../purpose-kit.js';
-import { CLOSED, makeOrganism, setAgentsHidden } from './kinds-core.js';
+import { setAgentsHidden } from './kinds-core-agent.js';
+import { CLOSED, makeOrganism } from './kinds-core-organism.js';
 import { pick, type Kind } from './kind.js';
 import type { World } from './world.js';
 

@@ -17,7 +17,8 @@
  *   The routes under /v1/admin/ are called with every method and refused before anything else is said.
  * @structure setup · admin · lists · searches · writes · tools
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-lists
- *   STRANGER_KINDS=board,skill keeps to those kinds while developing.
+ *   STRANGER_KINDS=board,skill keeps to those kinds while developing. STRANGER_BLAME=1 names the kind whose making put
+ *   alice in a list, when a list shows her.
  * @version-history
  *   2026-12-26 -- Initial (consumer accounts phase 3).
  */
@@ -91,21 +92,6 @@ const kinds = Object.values(strangerKinds).flat().filter((k) => !k.inPublic && (
 const marks = new Map<string, string>([[w.word, 'the text of a closed thing'], [w.alice.name, 'her account'], [w.aliceAgent.name, 'her agent']]);
 const reads = new Map<string, string>();
 
-await test(`Alice makes one closed thing of each of ${kinds.length} kinds`, async () => {
-    for (const k of kinds) {
-        const ids = await k.make(w);
-        reads.set(k.name, k.read(w, ids.real));
-        // A short id (a row number, a version) stands in answers that have nothing to do with it.
-        if (ids.real.length >= 8 && !marks.has(ids.real)) marks.set(ids.real, k.name);
-    }
-});
-const aliceReads = async () => {
-    const out = new Map<string, string>();
-    for (const [name, path] of reads) { const r = await w.get(path, w.alice.token); out.set(name, `${r.status} ${masked(r.text, [])}`); }
-    return out;
-};
-const before = await aliceReads();
-
 /** What an answer shows of alice, or null. */
 const shows = (text: string): string | null => {
     for (const [mark, what] of marks) {
@@ -114,6 +100,35 @@ const shows = (text: string): string | null => {
     }
     return null;
 };
+const plain = operationsUnder(contract(), (p) => !p.includes('{') && !p.startsWith('/v1/admin/'));
+const gets = plain.filter((o) => o.method === 'GET');
+const blamed = new Set<string>();
+/** Prints the lists that show alice since this kind was made. For developing (STRANGER_BLAME=1): it asks every list once for each kind. */
+async function blame(kind: string): Promise<void> {
+    const answers = await each(gets, (o) => said('GET', o.path, w.bob.token));
+    const now = answers.flatMap((a, i) => { const s = shows(a.text); return s && !blamed.has(gets[i]!.path) ? [`${gets[i]!.path}  ${s.slice(0, 260)}`] : []; });
+    for (const line of now) { blamed.add(line.split('  ')[0]!); console.log(`    BLAME ${kind}: ${line}`); }
+}
+
+await test(`Alice makes one closed thing of each of ${kinds.length} kinds`, async () => {
+    const failed: string[] = [];
+    for (const k of kinds) {
+        let ids;
+        try { ids = await k.make(w); } catch (e) { failed.push(`${k.name}: ${(e as Error).message.slice(0, 200)}`); continue; }
+        if (process.env.STRANGER_BLAME) await blame(k.name);
+        reads.set(k.name, k.read(w, ids.real));
+        // A short id (a row number, a version) stands in answers that have nothing to do with it.
+        if (ids.real.length >= 8 && !marks.has(ids.real)) marks.set(ids.real, k.name);
+    }
+    assert(failed.length === 0, `not made:\n      ${failed.join('\n      ')}`);
+});
+const aliceReads = async () => {
+    const out = new Map<string, string>();
+    for (const [name, path] of reads) { const r = await w.get(path, w.alice.token); out.set(name, `${r.status} ${masked(r.text, [])}`); }
+    return out;
+};
+const before = await aliceReads();
+
 const designedSeen = new Set<RegExp>();
 /** Fails on the lines DESIGNED does not name. */
 function judge(lines: Array<{ what: string; line: string }>): void {
@@ -126,8 +141,6 @@ function judge(lines: Array<{ what: string; line: string }>): void {
 }
 
 const strangers = [['person', w.bob.token], ['agent', w.carolAgent.token], ['signed out', undefined]] as const;
-const plain = operationsUnder(contract(), (p) => !p.includes('{') && !p.startsWith('/v1/admin/'));
-const gets = plain.filter((o) => o.method === 'GET');
 const named = (o: Operation) => `${o.method} ${o.path}`;
 
 await test('Every route under /v1/admin/ refuses a stranger before it says anything else', async () => {
