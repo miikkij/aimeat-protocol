@@ -561,7 +561,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:56c30f846c80d0f588d83d86"
+      "digest": "sha256:b3199de6f93a1342f4a6f981"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-26",
@@ -670,11 +670,11 @@
       "digest": "sha256:acbe61ff6b01e8927a3f0995"
     },
     "node:install-skills-locally": {
-      "reviewedOn": "2026-11-15",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/cli/skill-install.ts"
       ],
-      "digest": "sha256:8156c64f2abb9ca9e3d39307"
+      "digest": "sha256:41f9c354f5210730006d444d"
     },
     "node:diagnose-a-workflow": {
       "reviewedOn": "2026-12-26",
@@ -826,7 +826,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:cf6a31b5342f7c5094870cdc",
+      "digest": "sha256:cd191586fdb1b346cfb7d3fe",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -854,7 +854,7 @@
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:24d08d649c8d7282c7c79a02",
+      "digest": "sha256:f1c8b90f3d6791d5385d70b4",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1023,7 +1023,7 @@
       "aimeat/src/routes/skills.ts": "405288910992ac89"
     },
     "node:install-skills-locally": {
-      "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
+      "aimeat/src/cli/skill-install.ts": "f67c1a1434635085"
     },
     "node:diagnose-a-workflow": {
       "aimeat/src/models/workflow-schemas.ts": "1904c76097f7159a",
@@ -1136,7 +1136,7 @@
     },
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "8d6e5dde19f5f964",
-      "aimeat/src/cli/connect/mcp/local-server.ts": "6ecc3c695ff520c8",
+      "aimeat/src/cli/connect/mcp/local-server.ts": "effc9af568dd7145",
       "aimeat/src/routes/organisms/workspace-ops.ts": "33c6e1b34cfb9e1b",
       "aimeat/src/routes/organisms/workspace-access.ts": "35dc3bb89a190ce2",
       "aimeat/src/services/agent/profile-write.ts": "d9d45404689c6a14",
@@ -1265,7 +1265,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "13a89f6e312923d1"
+      "aimeat/test/run-e2e-ci.ts": "7f1bdd571ef6be36"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "b47c20c30139a021",
@@ -1274,7 +1274,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "13a89f6e312923d1"
+      "aimeat/test/run-e2e-ci.ts": "7f1bdd571ef6be36"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
