@@ -26,6 +26,8 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  unreleased -- 2026-12-26 -- A pid in serve.json that a process of another user now holds is no serve
+    daemon: the probe and the daemon route send it no secret (secaudit 2026-12 p74).
   unreleased -- 2026-12-26 -- Security review portion 83: a crew and a `node_llm()` follow the local serve
     daemon to a new address, one failing task does not stop the round, `read_answers()` returns the newest answer and
     `answered_by`, function tools name their owner, and `.aimeat/` is private and kept out of git.

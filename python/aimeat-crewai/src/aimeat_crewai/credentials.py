@@ -237,13 +237,15 @@ def daemon_route(agent_name: str | None) -> tuple[str, str] | None:
     credential (aimeat/src/cli/connect/mcp/local-server.ts), so the caller never holds a token."""
     if not agent_name:
         return None
-    from .mcp_client import _pid_alive, _read_discovery, serve_discovery_path, serve_secret
+    from .mcp_client import _pid_alive_as_this_user, _read_discovery, serve_discovery_path, serve_secret
 
     doc = _read_discovery(serve_discovery_path())
     if doc is None:
         return None
     pid = doc.get("pid")
-    if isinstance(pid, int) and not _pid_alive(pid):
+    # A pid of another user's process is no daemon of ours: the secret would go to whoever listens
+    # on the recorded port (secaudit 2026-12 p74, F-c208855c23).
+    if isinstance(pid, int) and not _pid_alive_as_this_user(pid):
         return None
     rows = doc.get("agents") or []
     served = any(

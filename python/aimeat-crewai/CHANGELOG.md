@@ -5,6 +5,11 @@ What each release gives you as a user of the package. Releases up to 0.27.1 are 
 
 ## Unreleased
 
+- **Your crew sends the daemon's secret only to your own daemon.** When the connector daemon stopped
+  without removing its `serve.json`, another user on the same computer could get the same process
+  number and listen on the same port. The package took that process for your daemon and sent it the
+  daemon's secret. Now a process number that belongs to another user counts as no daemon: nothing is
+  sent, and `ensure_serve()` tells you to delete the old file.
 - **A rule you judge offline asks a person when one answer came without a certainty.** `evaluate_rule`
   could say `act` when only some of the answers that have a threshold told how sure the model was.
   It now says `ask`, as the node does. Rules whose answers all have a certainty act as before.

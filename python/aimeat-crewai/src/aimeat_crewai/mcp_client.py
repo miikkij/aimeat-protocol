@@ -34,6 +34,10 @@ This module returns dictionaries (for HTTP/SSE/serve) or
 `create_liaison_agent()`.
 
 Changelog:
+  unreleased -- 2026-12-26 -- A pid in serve.json that belongs to another user's process is no daemon:
+    `ensure_serve()` and `credentials.daemon_route()` read `_pid_alive_as_this_user()`, so neither the
+    probe nor a call sends the secret to that pid's port (secaudit 2026-12 p74, F-c208855c23).
+    `_pid_alive()` still counts it as alive.
   unreleased -- 2026-12-26 -- On Windows a command name that the current folder and PATH both hold
     starts the program on PATH, and cmd.exe is started by its full path (`_resolve_windows_command`).
     The daemon start prepares the connector home as the connector does (`paths.prepare_home`).
@@ -297,14 +301,38 @@ def serve_discovery_path() -> Path:
 
 
 def _pid_alive(pid: int) -> bool:
-    """Is the process with this pid alive? Cross-platform, no extra deps.
+    """Does a process with this pid exist, whoever owns it? Cross-platform, no extra deps.
+
+    A process of another user counts: this is the answer for "may a second daemon start", and the
+    Node daemon refuses to start on the same rule (`pidAlive()` in local-discovery.ts). Whether the
+    pid is the daemon a caller may send its secret to is `_pid_alive_as_this_user()`.
+    """
+    return _pid_state(pid) != "none"
+
+
+def _pid_alive_as_this_user(pid: int) -> bool:
+    """Is the pid a live process of THIS operating-system user?
+
+    The daemon a caller sends its secret and its calls to runs as the same user (its home is 0700).
+    After a crash serve.json stays, and on a shared machine the recorded pid can be given to a
+    process of another user who listens on the recorded port. That process answers EPERM on Unix and
+    ERROR_ACCESS_DENIED from OpenProcess on Windows, and `_pid_alive()` counts it as alive. Same rule
+    as `pidAliveAsThisUser()` in aimeat/src/cli/connect/mcp/local-discovery.ts (secaudit 2026-12 p74,
+    F-c208855c23).
+    """
+    return _pid_state(pid) == "mine"
+
+
+def _pid_state(pid: int) -> str:
+    """``"mine"`` (a live process this user may signal or open), ``"other"`` (a live process this
+    user may not: another user's), or ``"none"`` (no such process).
 
     On Windows, `os.kill(pid, 0)` would TERMINATE the target process (Python
     maps non-CTRL signals to TerminateProcess), so we must go through
     OpenProcess instead.
     """
     if pid <= 0:
-        return False
+        return "none"
     if sys.platform == "win32":
         import ctypes
         import ctypes.wintypes
@@ -316,22 +344,22 @@ def _pid_alive(pid: int) -> bool:
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
             # Access denied means the pid exists but belongs to another user.
-            return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+            return "other" if ctypes.get_last_error() == ERROR_ACCESS_DENIED else "none"
         try:
             code = ctypes.wintypes.DWORD()
             if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return code.value == STILL_ACTIVE
-            return True  # handle opened -- assume alive
+                return "mine" if code.value == STILL_ACTIVE else "none"
+            return "mine"  # handle opened -- assume alive
         finally:
             kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
-        return False
+        return "none"
     except PermissionError:
-        return True  # exists, owned by someone else
+        return "other"  # exists, owned by someone else
     except OSError:
-        return False
+        return "none"
 
     # A ZOMBIE ANSWERS THE SIGNAL TOO. On Unix a child that has exited and has not been reaped is
     # still a pid, and `os.kill(pid, 0)` succeeds for it — so this said "alive" about a daemon that
@@ -347,12 +375,12 @@ def _pid_alive(pid: int) -> bool:
         try:
             reaped, _status = os.waitpid(pid, os.WNOHANG)
             if reaped == pid:
-                return False
+                return "none"
         except ChildProcessError:
             pass
         except OSError:
             pass
-    return True
+    return "mine"
 
 
 def _read_discovery(path: Path) -> dict[str, Any] | None:
@@ -536,7 +564,17 @@ def ensure_serve(
     doc = _read_discovery(path)
     if doc is not None:
         pid = doc.get("pid") or 0
-        if _pid_alive(pid):
+        state = _pid_state(pid)
+        if state == "other":
+            # Another user's process holds the recorded pid: the file is stale, and whoever listens
+            # on its port is not our daemon, so neither the probe nor a call carries the secret
+            # there. A spawn would refuse too, because the daemon counts that pid as alive.
+            raise AimeatServeError(
+                f"{path} names pid {pid}, which is now a process of another user, so it is no serve "
+                f"daemon of yours and nothing was sent to port {doc['port']}. The file is stale: "
+                f"delete it and run `aimeat connect serve --http` again."
+            )
+        if state == "mine":
             if _probe_serve(doc["port"], pid, secret=serve_secret(doc)):
                 return doc
             # Pid alive but the daemon does not answer -- we must not spawn a
@@ -558,7 +596,7 @@ def ensure_serve(
     deadline = time.monotonic() + start_timeout
     while time.monotonic() < deadline:
         doc = _read_discovery(path)
-        if doc is not None and doc.get("pid") and _pid_alive(doc["pid"]) \
+        if doc is not None and doc.get("pid") and _pid_alive_as_this_user(doc["pid"]) \
                 and _probe_serve(doc["port"], doc["pid"], timeout=1.0, secret=serve_secret(doc)):
             return doc
         if child.poll() is not None:
