@@ -7,10 +7,11 @@
  *   memory history (undo is one call, so the set tool needs no undo machinery of its own), and
  *   validation before a single byte is written.
  *
- *   THE LAYOUT LIVES IN THE APP OWNER'S OWN NAMESPACE at `atelier.mosaic.<filename>`, visibility
- *   public — an app's arrangement is as public as the app, and the app page reads it without a
- *   session. Writing it is the owner's (and their agents'): every door resolves the caller to an
- *   owner and compares against the app's, and a mismatch is a 403 with the owner's name in it.
+ *   THE LAYOUT LIVES IN THE APP OWNER'S OWN NAMESPACE at `atelier.mosaic.<filename>`. An app's
+ *   arrangement is as public as the app: the record of an open app is public and its page reads the
+ *   layout without a session, and the record of a closed app is private (closed-record.ts) and its page
+ *   carries the layout (services/app/closed-layout.ts). Writing it is the owner's (and their agents'): every caller is
+ *   resolved to an owner and compared with the app's, and a mismatch is a 403 with the owner's name in it.
  *
  *   ONE CAPABILITY, ONE IMPLEMENTATION: the REST routes and the node MCP tools both call this
  *   class; the connector and CLI doors proxy the routes. Nothing validates or writes anywhere
@@ -20,6 +21,8 @@
  *   const svc = new AppUiService(storage, config);
  *   const { layout } = await svc.read(app.ownerGaii, filename);
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The layout of a closed app is stored private (security review U4, decision 8).
+ *     mosaicKey moved unchanged to keys.ts.
  *   v1.1.0 — 2026-09-28 — write, restore and remove refuse the layout of an app a managed package
  *     install owns, 409 MANAGED_BY_PACKAGE (services/packages/install/package-managed.ts).
  *   v1.0.0 — 2026-08-27 — Initial (TARGET-074 phase 2).
@@ -30,6 +33,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import { resolveAppOwnerScope } from '../app/owner-scope.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { provenanceForWrite, type DeclaredProvenance } from '../ai/provenance.js';
+import { closeLayoutWithApp, layoutVisibility } from './closed-record.js';
+import { mosaicKey } from './keys.js';
 import { validateUiLayout, AppUiError, type AppUiLayout } from './validate.js';
 
 /** Who wrote the layout and what they said about how it was made. Minted HERE, once, so every
@@ -41,11 +46,6 @@ export interface WriteProvenance {
   declaredId?: string;
   /** What the caller declared about how the layout was made. */
   declared?: DeclaredProvenance;
-}
-
-/** The record address, per app file. Stable: later writes and overlays key on it. */
-export function mosaicKey(filename: string): string {
-  return `atelier.mosaic.${filename}`;
 }
 
 export interface ReadResult {
@@ -109,6 +109,7 @@ export class AppUiService {
   ): Promise<WriteResult> {
     await this.refuseIfManaged(ownerGaii, filename);
     const layout = validateUiLayout(raw);
+    const visibility = layoutVisibility(await this.storage.getApp(ownerGaii, filename));
     // A layout carries free text a person reads (titles, empty-state wording), so it is stamped
     // like any other write: declared if the caller said something, Mint-3 if it said nothing.
     // A declaredId is checked against the caller's own account — never attached raw.
@@ -118,7 +119,7 @@ export class AppUiService {
       declaredId: provenance.declaredId,
       declared: provenance.declared,
       pipeline: 'app-ui.write',
-      surface: { visibility: 'public', humanAudience: true },
+      surface: { visibility, humanAudience: true },
       labelPolicy: this.config.aiLabelPublic,
       nodeId: this.config.nodeId,
       baseUrl: this.config.baseUrl,
@@ -131,7 +132,7 @@ export class AppUiService {
       key,
       ownerGaii,
       value: JSON.stringify(layout),
-      visibility: 'public',
+      visibility,
       tags: ['atelier', 'mosaic'],
       ttlHours: null,
       version: existing ? existing.version + 1 : 1,
@@ -141,6 +142,11 @@ export class AppUiService {
       trackable: true,
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
+    if (visibility === 'public') {
+      // An app that was closed since its row was read above closes this record too.
+      const now = await this.storage.getApp(ownerGaii, filename);
+      if (now) await closeLayoutWithApp(this.storage, now);
+    }
     return { version: existing ? existing.version + 1 : 1, replaced_version: existing?.version ?? null };
   }
 

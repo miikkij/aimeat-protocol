@@ -10,9 +10,10 @@
  *   2026-10-19). publicFetch() sends the read as before; when the node answers SIGN_IN_REQUIRED and
  *   the page has a session, it sends it again with the session, and from then on it sends the
  *   session first. On an open node nothing changes: the first answer is never that refusal.
- * @structure publicFetch(url, init) · knownSignedInOnly()
+ * @structure publicFetch(url, init) · knownSignedInOnly() · sessionJwt()
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.4.2 — 2026-12-27 — sessionJwt() is exported: the layout of a closed app is asked with the session.
  *   v1.4.1 — 2026-12-25 — An address with a `.` or `..` part is refused and not sent: the session may go
  *     along, and the browser would ask for another address (node-path.js; security review portion 55).
  *   v1.4.0 — 2026-12-16 — `opts.mayBeOpen` for a route the node may keep open on a signed-in-only
@@ -83,7 +84,7 @@ function learnSignedInOnly() {
 }
 
 /** The page's session token, or null when nobody is signed in or aimeat-auth.js is absent. */
-function sessionJwt() {
+export function sessionJwt() {
   const auth = typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth;
   const s = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
   return (s && s.jwt) || null;

@@ -15,6 +15,7 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-27 — The page of an app that is not open to anyone carries its layout (security review U4, decision 8).
  *   2026-12-26 — Whether an app is a page is the test the main address asks (utils/app-content-type.ts
  *     isHtmlApp), so an app published as XHTML carries the AI label, the badge and its protection here too.
  *   2026-12-26 — The company of an erased account is not found at its address (utils/company-served.ts,
@@ -230,6 +231,7 @@ import { legalLinksFor } from '../services/app/legal.js';
 import { appCsp } from '../utils/app-csp.js';
 import { appPageContentType, isHtmlApp } from '../utils/app-content-type.js';
 import { appToolNames } from '../services/app/tool-names.js';
+import { pageLayoutOf } from '../services/app/closed-layout.js';
 import { appAiUse, appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
 import { appInfoMarkFor } from '../services/app/news.js';
 import { feedbackMarkFor } from '../services/app/feedback-notice.js';
@@ -397,6 +399,8 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
             webmcp: wantsWebmcpBridge(relaxed) && !appHiddenFromPublicSurfaces(protect.config, app),
             // The owner's switch for the guided tour's invitation (atelier/tour.js reads it).
             tourInvite: app.manifest?.tourInviteOff ? false : undefined,
+            // The page layout of an app that is not open to anyone (services/app/closed-layout.ts).
+            ...(await pageLayoutOf(storage, protect.config, app)),
           }
         : undefined,
       // The app's name and description, visible in the document as sent (TARGET-089). Only for an

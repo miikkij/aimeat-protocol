@@ -16,6 +16,8 @@
  *   Self-spawns its own node with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-access
  * @version-history
+ *   v1.4.0 — 2026-12-27 — closedLayoutTests: the page layout of an app only its owner opens and of one behind
+ *     an access code, at its address, in its record and in the served page.
  *   v1.3.1 — 2026-12-26 — ownerOnlyTests: the public records the app keeps (its description for AIs, its config, its
  *     data map), its member list, its sales and its icon tell a stranger nothing, and a screenshot address
  *     handed out before the closing shows nothing after it.
@@ -343,6 +345,83 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
     });
 }
 
+/**
+ * The page layout of an app follows who the app opens for: at its address, in its memory record and in the
+ * page the app is served as. The app is open first, and a stranger reads the layout then.
+ */
+async function closedLayoutTests(carol: Person, dave: Person, stamp: number) {
+    const file = `errands${stamp}.html`, sub = `errands${stamp}`, at = `/v1/apps/${carol.name}/${file}`, HEADING = `Errands of ${stamp}`, CODE = 'errands-code-1';
+    const record = `/v1/memory/${encodeURIComponent(`${carol.name}@${NODE_ID}`)}/${encodeURIComponent(`atelier.mosaic.${file}`)}`;
+    const as = (who: Person | null) => ({ headers: who ? auth(who.token) : {} });
+    const address = (who: Person | null) => json(`${at}/ui?catalogue=none`, as(who));
+    const set = async (body: Record<string, unknown>) => {
+        const r = await json(`/v1/apps/${file}`, { method: 'PATCH', headers: auth(carol.token), body: JSON.stringify(body) });
+        assert(r.status === 200, `settings ${JSON.stringify(body)}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    };
+    /** The app-ref block of a served page. */
+    const refOf = (html: string) => JSON.parse(/<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
+    const tellsNothing = async (who: Person | null, state: string) => {
+        const [a, r] = [await address(who), await json(record, as(who))];
+        assert(!JSON.stringify([a.body, r.body]).includes(HEADING), `${state}: the layout reached ${who ? 'another account' : 'a signed-out caller'}: ${JSON.stringify([a.body.data, r.status])}`);
+        assert(r.status === 404, `${state}: the record answers ${r.status}`);
+        return a;
+    };
+    const ownerReads = async (state: string) => {
+        const a = await address(carol);
+        assert(a.body.data?.layout?.blocks?.[0]?.props?.title === HEADING, `${state}: the owner reads the layout: ${a.status} ${JSON.stringify(a.body.data)}`);
+    };
+
+    await test('layout, setup: the layout of an open app answers a stranger, and its page does not carry it', async () => {
+        const pub = await json('/v1/apps', { method: 'POST', headers: auth(carol.token),
+            body: JSON.stringify({ filename: file, content: b64('<!DOCTYPE html><html><head><title>Errands</title></head><body><h1>ERRANDS BODY</h1></body></html>'), name: 'Errands', description: 'd', category: 'utility', tags: [] }) });
+        assert(pub.status === 201, `publish ${pub.status} ${JSON.stringify(pub.body.error)}`);
+        await set({ open_to: 'anyone', listing: 'listed' });
+        const put = await json(`${at}/ui`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ layout: { v: 1, blocks: [{ id: 'top', component: 'hero', props: { title: HEADING, sub: 'x' } }] } }) });
+        assert(put.status === 200, `layout ${put.status} ${JSON.stringify(put.body.error)}`);
+        await json(`${at}?mode=inline`, { headers: { ...auth(carol.token), Accept: 'text/html' } });   // assigns the subdomain
+        assert((await address(null)).body.data?.layout?.blocks?.[0]?.props?.title === HEADING, 'a signed-out caller reads the open app\'s layout');
+        const stored = await json(record, as(dave));
+        assert(stored.status === 200, `its record is public: ${stored.status} ${JSON.stringify(stored.body.error)}`);
+        const page = await onOrigin(sub, '/');
+        assert(page.status === 200 && !('ui_layout' in refOf(page.body)), `the open page: ${page.status} ${JSON.stringify(refOf(page.body))}`);
+    });
+
+    await test('layout, only its owner opens the app: nobody else reads it, and the owner\'s page carries it', async () => {
+        await set({ open_to: 'owner' });
+        assert((await tellsNothing(null, 'owner only')).status === 401, 'a signed-out caller is asked to sign in');
+        assert((await tellsNothing(dave, 'owner only')).body.data?.source === 'unpublished', 'another account gets the answer for a missing app');
+        await ownerReads('owner only');
+        const open = await json(`${at}/open`, { method: 'POST', headers: auth(carol.token), body: '{}' });
+        assert(open.status === 200, `the owner opens it: ${open.status}`);
+        const u = new URL(open.body.data.url);
+        const h = await hop(sub, `${u.pathname}${u.search}`);
+        const page = await onOrigin(sub, h.res.header('location')!, 'text/html', h.cookie);
+        assert(refOf(page.body).ui_layout?.blocks?.[0]?.props?.title === HEADING, `the owner's page: ${page.status} ${JSON.stringify(refOf(page.body))}`);
+    });
+
+    await test('layout, behind an access code: the page of a visitor with the code carries it, and the address tells nobody else', async () => {
+        await set({ open_to: 'anyone', access_code: CODE });
+        for (const who of [null, dave]) assert((await tellsNothing(who, 'access code')).body.data?.source === 'unpublished', 'the answer for a missing app');
+        await ownerReads('access code');
+        const without = await onOrigin(sub, '/');
+        assert(!without.body.includes(HEADING), `the page without the code shows the layout: ${without.status}`);
+        // The code is given at the node's own address, which sends the visitor to the app's origin with a grant.
+        const given = await json(`${at}?mode=inline&code=${CODE}`, { headers: { Accept: 'text/html' } });
+        assert(given.status === 302, `the code opens the app: ${given.status}`);
+        const u = new URL(given.headers.get('location')!);
+        const h = await hop(sub, `${u.pathname}${u.search}`);
+        const page = await onOrigin(sub, h.res.header('location')!, 'text/html', h.cookie);
+        assert(refOf(page.body).ui_layout?.blocks?.[0]?.props?.title === HEADING, `the page with the code: ${page.status} ${page.header('location')} ${JSON.stringify(refOf(page.body))}`);
+    });
+
+    await test('layout, open to anyone again: the address answers a stranger as before', async () => {
+        await set({ access_code: null });
+        assert((await address(dave)).body.data?.layout?.blocks?.[0]?.props?.title === HEADING, 'a stranger reads the layout again');
+        const page = await onOrigin(sub, '/');
+        assert(page.status === 200 && page.body.includes('ERRANDS BODY') && !('ui_layout' in refOf(page.body)), `the page: ${page.status}`);
+    });
+}
+
 async function main() {
     const server = await startServer();
     const stamp = Date.now() % 100000;
@@ -509,6 +588,7 @@ async function main() {
         const dave = await registerOwner(BASE, `accdave${stamp}`);
         const erin = await registerOwner(BASE, `accerin${stamp}`);
         await ownerOnlyTests(carol, dave, erin, { name: owner, token: ownerTok }, stamp);
+        await closedLayoutTests(carol, dave, stamp);
     } finally {
         server.kill('SIGTERM');
         setTimeout(() => { if (!server.killed) server.kill('SIGKILL'); }, 3000);

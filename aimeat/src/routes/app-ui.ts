@@ -7,9 +7,10 @@
  *   AppUiService these routes do, and the connector + CLI doors proxy these routes — one
  *   capability, one implementation.
  *
- *   READS ARE PUBLIC, EXCEPT FOR AN APP ONLY ITS OWNER OPENS: the app page fetches its layout without
- *   a session, and the catalogue and the validator are build guidance like the prompts. The page of an
- *   owner-only app gets 401 there and asks again with the session. WRITES ARE THE OWNER'S:
+ *   THE LAYOUT IS AS OPEN AS THE APP: the page of an open app fetches it without a session, and the
+ *   catalogue and the validator are build guidance like the prompts. An app that is not open to anyone
+ *   carries its layout in its page, and this address answers it only to those services/app/closed-layout.ts
+ *   admits. WRITES ARE THE OWNER'S:
  *   the caller resolves to an owner (an agent resolves to the owner it acts for) and must match
  *   the app's owner; anyone else is refused with the owner's name in the answer.
  * @structure appUiRouter(config, storage) —
@@ -21,6 +22,8 @@
  *   POST /v1/apps/:owner/:filename/ui/restore  · bring one version back (re-validated)
  * @usage app.use(appUiRouter(config, storage)) from mountRoutes.
  * @version-history
+ *   v1.4.0 — 2026-12-27 — The layout of an app for some people only, behind an access code or hidden by the
+ *     operator is read by those the app opens for, its owner and an operator (security review U4, decision 8).
  *   v1.3.0 — 2026-12-26 — The layout of an app only its owner opens is read by its owner and an operator:
  *     nobody signed in gets 401 SIGN_IN_REQUIRED, another account the answer for an app not published
  *     (GET) or not found (the writes and the history).
@@ -42,11 +45,13 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { callerOf } from '../middleware/caller.js';
 import { success, error } from '../middleware/envelope.js';
 import { appIsOwnerOnly } from '../services/app/access.js';
-import { readerOfCaller, signInGateOf, SIGN_IN_REFUSAL, type SignInGate } from '../services/app/read-gate.js';
+import { hiddenFromReader, readerOfCaller, signInGateOf, SIGN_IN_REFUSAL } from '../services/app/read-gate.js';
+import type { CallerContext } from '../services/caller-context.js';
 import { resolveIdentity, ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { buildUiCatalogue } from '../services/app-ui/catalogue.js';
 import { buildUiCatalogueView, catalogueMode } from '../services/app-ui/catalogue-index.js';
+import { layoutReaderAnswer } from '../services/app/closed-layout.js';
 import { validateUiLayout, AppUiError } from '../services/app-ui/validate.js';
 import { AppUiService, type WriteProvenance } from '../services/app-ui/service.js';
 
@@ -63,11 +68,15 @@ export function appUiRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const svc = new AppUiService(storage, config);
 
-  /** The gate of an app only its owner opens, as the app read asks it; null for every other app. */
-  async function ownerOnlyGate(req: Request, app: AppRecord): Promise<SignInGate | null> {
-    if (!appIsOwnerOnly(app)) return null;
-    const caller = req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
-    return signInGateOf(storage, config, app, app, readerOfCaller(storage, config, caller, app.filename)(app.ownerName));
+  /** The signed-in caller, or null for nobody and for the anonymous identity. */
+  const callerIn = (req: Request): CallerContext | null =>
+    (req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null);
+
+  /** Whether a write or the history is answered as for a missing app: the operator hid the app, or only its owner opens it. */
+  async function missingTo(req: Request, app: AppRecord): Promise<boolean> {
+    const reader = readerOfCaller(storage, config, callerIn(req), app.filename)(app.ownerName);
+    return await hiddenFromReader(app, app.ownerName, reader)
+      || (appIsOwnerOnly(app) && !!await signInGateOf(storage, config, app, app, reader));
   }
 
   /** The app row, or a worded 404 the caller can act on: also for an app this caller may not open. */
@@ -76,7 +85,7 @@ export function appUiRouter(config: AimeatConfig, storage: Storage): Router {
     const ownerName = localAccountName(ownerParam);
     const filename = req.params.filename as string;
     const app = await storage.getAppByOwnerName(ownerName, filename);
-    if (!app || await ownerOnlyGate(req, app)) {
+    if (!app || await missingTo(req, app)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND',
         `No published app "${filename}" under "${ownerName}". A layout belongs to a published app — publish first.`));
       return null;
@@ -143,12 +152,12 @@ export function appUiRouter(config: AimeatConfig, storage: Storage): Router {
     // The catalogue is the node's, so an app not published yet still gets it, with no layout: cold
     // runs of a new app asked for the layouts here while planning and were refused (2026-10-30).
     const app = await storage.getAppByOwnerName(localAccountName(req.params.owner as string), req.params.filename as string);
-    const gate = app ? await ownerOnlyGate(req, app) : null;
-    if (gate && !gate.account) {
+    const reads = app ? await layoutReaderAnswer(storage, config, app, callerIn(req), req.auth?.app) : 'absent';
+    if (reads === 'sign-in') {
       res.status(SIGN_IN_REFUSAL.none.status).json(error(config.nodeId, SIGN_IN_REFUSAL.none.code, SIGN_IN_REFUSAL.none.message));
       return;
     }
-    if (!app || gate) {
+    if (!app || reads === 'absent') {
       res.json(success(config.nodeId, { layout: null, version: null, source: 'unpublished', ...(catalogue ? { catalogue } : {}) }));
       return;
     }

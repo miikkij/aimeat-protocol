@@ -21,6 +21,7 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   2026-12-27 — A setting that closes the app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-26 — A code, and an access that opens the app for some, take the capability rows of the tools
  *     that are not for sale away at once, not at the next scan.
  *   v1.4.1 — 2026-12-26 — closeMapWithApp takes no config any more; no change in behaviour.
@@ -64,6 +65,7 @@ import { removeAppToolCapabilities } from './internal/tool-capabilities.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { parseAudience } from '../audience.js';
 import { announceAppBecamePublic } from './announce.js';
+import { closeLayoutWithApp } from '../app-ui/closed-record.js';
 import { closeMapWithApp } from '../data-map/data-map-store.js';
 import { appDataMapId } from './app-ref.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
@@ -471,8 +473,12 @@ export async function applyOwnerSettingsUpdate(
     // fields can do that, so any other change reads nothing more.
     if (settings.listing !== undefined || settings.access || settings.accessCode) {
         const after = await storage.getApp(ownerGaii, filename);
-        // What the app keeps and why is told to those who may open it (data-map-store.ts).
-        if (after) await closeMapWithApp(storage, after, appDataMapId(filename));
+        // What the app keeps and why, and the layout of its page, are told to those who may open it
+        // (data-map-store.ts, app-ui/closed-record.ts).
+        if (after) {
+            await closeMapWithApp(storage, after, appDataMapId(filename));
+            await closeLayoutWithApp(storage, after);
+        }
         await announceAppBecamePublic(storage, config, before, after, callerGaii);
     }
     return { notes };

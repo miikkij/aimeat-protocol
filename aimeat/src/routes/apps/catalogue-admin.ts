@@ -6,6 +6,7 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-27 — Hiding an app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-26 — Hiding an app makes its data map record private too (security review portion 72, F-3785c13f85).
  *   2026-12-25 — The step that added the 3.x `priceMorsels` mirror to a listed manifest is gone; the answers are unchanged.
  *   2026-12-25 — A negative limit or offset of GET /v1/apps and GET /v1/admin/apps is held to the page
@@ -107,6 +108,7 @@ import type { CanonicalOwner } from './helpers.js';
 import { appSeoState } from '../../services/app/seo.js';
 import { stripLegalContent } from '../../services/app/legal.js';
 import { appDataMapId } from '../../services/app/app-ref.js';
+import { closeLayoutWithApp } from '../../services/app-ui/closed-record.js';
 import { closeMapWithApp } from '../../services/data-map/data-map-store.js';
 import { logger } from '../../utils/logger.js';
 import { dependencyIndex, appRef as depAppRef } from '../../services/dependency-map.js';
@@ -512,11 +514,15 @@ export function registerCatalogueAdminRoutes(
             return;
         }
 
-        // The app's data map is a public memory record beside the app, so it is closed with the hide. The hide
-        // stands when that fails, and the operator is told by the log; every later map write is private.
+        // The app's data map and its page layout are public memory records beside the app, so they are closed
+        // with the hide. The hide stands when that fails, and the operator is told by the log; every later
+        // write of them is private.
         if (body.hidden) {
-            await closeMapWithApp(storage, { ...app, operatorHidden: true }, appDataMapId(filename))
+            const hidden = { ...app, operatorHidden: true };
+            await closeMapWithApp(storage, hidden, appDataMapId(filename))
                 .catch(err => logger.error('The data map of an app the operator hid is still public', { owner, filename, error: String(err) }));
+            await closeLayoutWithApp(storage, hidden)
+                .catch(err => logger.error('The page layout of an app the operator hid is still public', { owner, filename, error: String(err) }));
         }
 
         emitChange('apps');

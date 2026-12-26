@@ -56,7 +56,7 @@ import { agentFaceKey } from '../../src/services/agent/face.js';
 import { appToolsKey } from '../../src/models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../src/models/behaviour-schemas.js';
 import { appDataMapKey } from '../../src/services/data-map/data-map-types.js';
-import { mosaicKey } from '../../src/services/app-ui/service.js';
+import { mosaicKey } from '../../src/services/app-ui/keys.js';
 import { OWNER_NOTES_PREFIX } from '../../src/services/design-book/reasons.js';
 import { APP_SCOPE_ALLOWANCE_NS, appScopeAllowanceKey } from '../../src/services/app/scope-allowance-store.js';
 import { NS_REQUEST, NS_SEEN, NS_PLAN, requestKey, seenKey, planKey } from '../../src/services/app/members.js';

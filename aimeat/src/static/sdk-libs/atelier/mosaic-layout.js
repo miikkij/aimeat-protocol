@@ -9,6 +9,8 @@
  * @structure appRef() · loadLayout(owner, filename) · labelOf(block) · applyViewerOverlay(layout, o)
  * @usage  import { appRef, loadLayout, labelOf, applyViewerOverlay } from './mosaic-layout.js';
  * @version-history
+ *   v0.84.0 — 2026-12-27 — loadLayout() draws the layout the page of a closed app carries, and asks the
+ *     address with the session when there is one (security review U4, decision 8). An open app's read is as it was.
  *   v0.53.5 — 2026-10-19 — The layout read goes through _core/public-fetch.js (signed-in-only node).
  *   v0.53.4 — 2026-09-28 — appRef() moved unchanged to _core/app-ref.js and is re-exported here, so
  *     aimeat-data reads the same identity for AIMEAT.data.appConfig().
@@ -21,29 +23,51 @@
  *     past the 800-line rule. No behaviour change.
  */
 import { APEX_URL } from '../_core/config.js';
-import { publicFetch } from '../_core/public-fetch.js';
+import { layoutInPage } from '../_core/app-ref.js';
+import { publicFetch, sessionJwt } from '../_core/public-fetch.js';
 
 export { appRef } from '../_core/app-ref.js';
 
 /**
- * The one fetch: this app's stored layout, sessionless. Resolves to the layout object or null
- * (none stored, or the read failed — the caller falls back either way).
- * @param {string} owner @param {string} filename
- * @returns {Promise<object|null>}
+ * What the layout's address answers, or null when the read failed.
+ * @param {string} owner @param {string} filename @param {RequestInit} [init]
+ * @returns {Promise<{ layout: object|null, source?: string }|null>}
  */
-export async function loadLayout(owner, filename) {
+async function askLayout(owner, filename, init) {
   try {
     const base = APEX_URL || '';
     const res = await publicFetch(base + '/v1/apps/' + encodeURIComponent(owner)
       // The layout alone: without the parameter the route sends its whole 89 kB catalogue too,
       // on every open of every app, and a page reads none of it.
-      + '/' + encodeURIComponent(filename) + '/ui?catalogue=none');
+      + '/' + encodeURIComponent(filename) + '/ui?catalogue=none', init);
     if (!res.ok) return null;
     const body = await res.json();
-    return (body && body.data && body.data.layout) || null;
+    return (body && body.data) || null;
   } catch {
     return null;
   }
+}
+
+/**
+ * This app's stored layout, or null (none stored, or the read failed — the caller falls back either
+ * way). An open app's is read from its address without a session.
+ *
+ * The page of an app that is not open to anyone carries its layout, because the address does not answer
+ * everybody the page opens for: a visitor who gave the access code has no session. With a session the
+ * address is asked first, so a layout its owner has just changed is drawn; when it answers no layout for
+ * this person ('unpublished'), refuses or cannot be reached, the page's own is drawn.
+ * @param {string} owner @param {string} filename
+ * @returns {Promise<object|null>}
+ */
+export async function loadLayout(owner, filename) {
+  const inPage = layoutInPage(owner, filename);
+  if (!inPage) {
+    const stored = await askLayout(owner, filename);
+    return (stored && stored.layout) || null;
+  }
+  const jwt = sessionJwt();
+  const now = jwt ? await askLayout(owner, filename, { headers: { Authorization: 'Bearer ' + jwt } }) : null;
+  return now && now.source !== 'unpublished' ? now.layout || null : inPage.layout;
 }
 
 /** The unit's tab/step/tile label: its own words first, the component name as the visible

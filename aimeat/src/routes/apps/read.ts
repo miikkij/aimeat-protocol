@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-27 — The page of an app that is not open to anyone carries its layout (security review U4, decision 8).
  *   2026-12-26 — GET /v1/apps/:owner/:filename with a version that is no number answers 400 with the
  *     parameter's name (security review, decision U3-9).
  *   2026-12-26 — Whether an app is a page, and the type of the page, come from utils/app-content-type.ts,
@@ -223,6 +224,7 @@ import { keptFromStranger } from '../../services/app/stranger-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';
 import { appDisplayName } from '../../services/app/app-ref.js';
 import { stableIdOfApp } from '../../services/app-space/identity.js';
+import { pageLayoutOf } from '../../services/app/closed-layout.js';
 import {
     loadServedProvenance, envelopeMeta, setProvenanceHeaders,
 } from '../../services/ai/provenance-marks.js';
@@ -810,6 +812,8 @@ export function registerReadRoutes(
                     webmcp: wantsWebmcpBridge(app.data) && !appHiddenFromPublicSurfaces(config, app),
                     // The owner's switch for the guided tour's invitation (atelier/tour.js reads it).
                     tourInvite: app.manifest?.tourInviteOff ? false : undefined,
+                    // The page layout of an app that is not open to anyone (services/app/closed-layout.ts).
+                    ...(await pageLayoutOf(storage, config, current)),
                 },
             })
             : app.data;

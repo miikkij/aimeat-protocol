@@ -56505,10 +56505,14 @@ paths:
       summary: One app's stored mosaic layout + the catalogue
       description: >-
         The stored layout (or null when the app has never stored one — its own code then decides),
-        its version, and the catalogue in the same answer. Public: an app page reads its own
-        layout without a session. For an app only its owner opens (`open_to: owner`) the layout goes to
-        its owner and an operator: a caller with no session gets 401 SIGN_IN_REQUIRED, another account
-        the answer for an app that is not published. The whole
+        its version, and the catalogue in the same answer. For an app that is open to anyone it needs
+        no session. For an app that is not, the layout goes to those the app opens for: with an
+        `open_to` other than `anyone`, a caller with no session gets 401 SIGN_IN_REQUIRED and an
+        account the app does not open for gets the answer for an app that is not published. The layout
+        of an app behind an access code goes to its owner, the owner's agents and an operator, and the
+        layout of an app the operator hid to its owner and an operator; anyone else gets the answer for
+        an app that is not published. The page of an app that is not open to anyone has its layout in
+        it, as `ui_layout` in the `aimeat-app-ref` block, so a visitor's page needs no call here. The whole
         catalogue is 89 kB, so a reader says how much of it it wants: `catalogue=none` for a page
         (the layout alone), `catalogue=index` for an AI (every component with its one line and its
         setting names, every other section by id), with `detail` naming the parts to get whole.
@@ -56519,8 +56523,8 @@ paths:
         - { name: catalogue, in: query, schema: { type: string, enum: [full, index, none], default: full } }
         - { name: detail, in: query, schema: { type: string }, description: "With catalogue=index: comma-separated component ids or section names to answer in full, e.g. table,statRow,effects." }
       responses:
-        '200': { description: "{ layout, version, source: stored|none|unpublished, catalogue? } — `unpublished` when no app of that name is published: the layout is null and the catalogue comes as asked, so an AI planning a new app can read it. With catalogue=index the catalogue includes `detail` for the names asked and `detail_unknown` for the ones it does not hold" }
-        '401': { description: "SIGN_IN_REQUIRED: only the app's owner opens it, and the caller has no session." }
+        '200': { description: "{ layout, version, source: stored|none|unpublished, catalogue? } — `unpublished` when no app of that name is published, or none that the caller may open: the layout is null and the catalogue comes as asked, so an AI planning a new app can read it. With catalogue=index the catalogue includes `detail` for the names asked and `detail_unknown` for the ones it does not hold" }
+        '401': { description: "SIGN_IN_REQUIRED: the app opens for signed-in people, for some people or for its owner only, and the caller has no session." }
     put:
       operationId: putAppUiLayout
       summary: Replace one app's mosaic layout (validated, versioned)

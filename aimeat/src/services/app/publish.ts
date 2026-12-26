@@ -40,6 +40,7 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-27 — A version that closes the app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-26 — The data map of an app the operator hid stays private through a new version, and the app is read
  *     again after the store for it (security review portion 72, F-3785c13f85).
  *   2026-12-26 — The result carries `openTo`: who may open the app.
@@ -237,6 +238,7 @@ import { buildPublishNextSteps } from './internal/publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './internal/version-label.js';
 import { closeMapWithApp, mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
+import { closeLayoutWithApp } from '../app-ui/closed-record.js';
 import { publishModelTools } from '../app-model-tools/store.js';
 import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
@@ -779,10 +781,15 @@ export async function publishApp(
       await storage.updateAppMeta(ownerGhii, filename, { dataMap });
     }
   }
-  // A version that closes the app, or an act since the row was stored, closes a map the owner wrote too.
-  await storage.getApp(ownerGhii, filename)
-    .then(now => closeMapWithApp(storage, now ?? { ownerGaii: ownerGhii, ...exposure, operatorHidden }, appDataMapId(filename)))
+  // A version that closes the app, or an act since the row was stored, closes a map the owner wrote and the page layout too.
+  const closing = await storage.getApp(ownerGhii, filename).catch(err => {
+    logger.warn('publishApp: the stored app could not be read again; its map and layout follow this version', { filename, owner: ownerName, error: String(err) });
+    return null;
+  }) ?? { ownerGaii: ownerGhii, filename, ...exposure, operatorHidden };
+  await closeMapWithApp(storage, closing, appDataMapId(filename))
     .catch(err => logger.warn('publishApp: the data map of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
+  await closeLayoutWithApp(storage, closing)
+    .catch(err => logger.warn('publishApp: the page layout of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
 
   // The app tools the model offers, as this version declares them. Best-effort, as the map above.
   const dataModel = isHtml ? modelReport(live && /html/i.test(live.mimeType) ? Buffer.from(live.data).toString('utf8') : null, html) : null;

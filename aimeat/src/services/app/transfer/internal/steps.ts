@@ -42,6 +42,8 @@
  * @structure MoveCtx · AppGoneError · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-27 — An app closed while it moves has a private data map and page layout under its new owner
+ *     (security review U4, decision 8).
  *   2026-12-26 — The records that follow a moved app are renamed by services/app-rename/, moved out of this folder.
  *   2026-12-26 — A kept internet opening takes the app's new reference as its id (security review portion 72,
  *     F-8820449fa7).
@@ -92,7 +94,9 @@ import { appToolsKey } from '../../../../models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../../../models/behaviour-schemas.js';
 import { appErrorsKey } from '../../error-reports.js';
 import { appDataMapKey } from '../../../data-map/data-map-types.js';
-import { mosaicKey } from '../../../app-ui/service.js';
+import { closeMapWithApp } from '../../../data-map/data-map-store.js';
+import { closeLayoutWithApp } from '../../../app-ui/closed-record.js';
+import { mosaicKey } from '../../../app-ui/keys.js';
 import { streamKey, monthKeyPrefix } from '../../../../models/signal-schemas.js';
 import { pageStreamId } from '../../../signals/page-views.js';
 import { OWNER_NOTES_PREFIX } from '../../../design-book/reasons.js';
@@ -271,6 +275,12 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
         keys.push(mapKey);
       }
       const moved = await storage.reassignMemoryOwner(c.from.ownerGhii, c.to.ownerGhii, keys);
+      // An app closed while it moves: the act that closed it looks for these two records under the former owner.
+      const app = await storage.getApp(c.to.ownerGhii, filename);
+      if (app) {
+        await closeMapWithApp(storage, app, appDataMapId(filename));
+        await closeLayoutWithApp(storage, app);
+      }
       // The visitor stream names its app in its group.
       await updateMemoryRecord(storage, c.to.ownerGhii, streamKey(pageStreamId(filename)), rec => {
         const v = rec?.value as { group?: string } | null;

@@ -136,7 +136,7 @@ import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { behaviourAppKey } from '../../models/behaviour-schemas.js';
 import { appErrorsKey } from './error-reports.js';
 import { appDataMapKey } from '../data-map/data-map-types.js';
-import { mosaicKey } from '../app-ui/service.js';
+import { mosaicKey } from '../app-ui/keys.js';
 import { streamKey, monthKeyPrefix } from '../../models/signal-schemas.js';
 import { getStream, deleteStream } from '../signals/signal-service.js';
 import { pageStreamId } from '../signals/page-views.js';

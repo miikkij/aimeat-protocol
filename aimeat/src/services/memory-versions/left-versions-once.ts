@@ -28,7 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { VersionKey } from '../../storage/repositories/memory.repository.js';
 import { logger } from '../../utils/logger.js';
 import { APP_FILENAME_RE } from '../app/app-ref.js';
-import { mosaicKey } from '../app-ui/service.js';
+import { mosaicKey } from '../app-ui/keys.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { SITE_OWNER_GAII } from '../site.js';
 import { layoutKey } from '../surface-layout/keys.js';

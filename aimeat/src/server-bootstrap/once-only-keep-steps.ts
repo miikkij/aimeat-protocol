@@ -25,6 +25,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-27 -- closeLayoutsOfClosedAppsOnce, after the data maps: the page layout records of closed apps,
+ *     stored public before (services/app-ui/close-layouts-once.ts; security review U4, decision 8).
  *   2026-12-26 -- markDecisionRowsOnce, last: from when the approval gate's decision rows have their own key
  *     (services/workspace/operations/decision-archive.ts; security review portion 72, F-b74534863d).
  *   2026-12-26 -- keepPlaceNameReadersOnce, after keepBoardReadersOnce: the callers from before the notebook AI
@@ -264,6 +266,7 @@ import { movePublishRequestsOnce } from '../services/publish-requests/records.js
 import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
 import { REMOVED_AGENT_GRANTS_KEY, clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 import { dropTemplatePolicyOnce } from '../services/workspace/operations/template-policy-drop.js';
+import { CLOSED_APP_LAYOUTS_KEY, closeLayoutsOfClosedAppsOnce } from '../services/app-ui/close-layouts-once.js';
 import { CLOSED_APP_MAPS_KEY, closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
 import { CLOSED_SKILL_VERSIONS_KEY, closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
 import { markDecisionRowsOnce } from '../services/workspace/operations/decision-archive.js';
@@ -609,6 +612,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // The data map of an app that is not open to anyone was stored as a public record before 2026-12-24
   // (services/data-map/close-maps-once.ts). Awaited, so no memory read meets such a record first.
   await closing.run({ key: CLOSED_APP_MAPS_KEY, what: 'make the data maps of closed apps private', run: () => closeMapsOfClosedAppsOnce(storage, config) });
+  // The page layout of such an app was stored as a public record before 2026-12-27
+  // (services/app-ui/close-layouts-once.ts). Awaited, for the same reason.
+  await closing.run({ key: CLOSED_APP_LAYOUTS_KEY, what: 'make the page layouts of closed apps private', run: () => closeLayoutsOfClosedAppsOnce(storage, config) });
   // A skill that was made private before 2026-12-26 left the copies of its older versions open
   // (services/skill/versions-close-once.ts). Awaited, so no memory read meets such a copy first.
   await closing.run({ key: CLOSED_SKILL_VERSIONS_KEY, what: 'close the older versions of skills that were made private', run: () => closeVersionsOfNarrowedSkillsOnce(storage, config) });

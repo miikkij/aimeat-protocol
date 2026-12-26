@@ -22,6 +22,8 @@
  *   goes and whether the document can take it is decided once, in services/app/serve-marks.ts.
  * @usage import { agentDiscoverySnippet, appRefSnippet } from '../utils/app-agent-discovery.js';
  * @version-history
+ *   v3.3.0 — 2026-12-27 — #aimeat-app-ref carries `ui_layout`, the stored page layout of an app that is not
+ *     open to anyone (AppDiscoverySpec.uiLayout; security review U4, decision 8).
  *   2026-12-16 — wantsWebmcpBridge reads the opt-out meta with metaMatchAfterName (utils/html-tag-scan.ts):
  *     the pattern was cubic on a head of repeated names, 5.5 s for 32 kB, on every serve of the app
  *     (secaudit 2026-12, portion 23). Same answer.
@@ -100,6 +102,12 @@ export interface AppDiscoverySpec {
    * invites a first-time visitor (atelier/tour.js). Absent or true: nothing is written.
    */
   tourInvite?: boolean;
+  /**
+   * The stored page layout of an app that is not open to anyone, or null when it has none
+   * (services/app/closed-layout.ts pageLayoutOf). The #aimeat-app-ref block then carries `ui_layout`, so the
+   * page needs no request for it. Absent: nothing is written, and the page asks the address.
+   */
+  uiLayout?: unknown;
 }
 
 /** Present in a document that already carries the block — what makes a re-serve idempotent. */
@@ -170,6 +178,7 @@ export function appRefSnippet(spec: AppDiscoverySpec): string {
   };
   if (spec.tourInvite === false) ref.tour_invite = false;
   if (spec.stableId) ref.stable_id = spec.stableId;
+  if (spec.uiLayout !== undefined) ref.ui_layout = spec.uiLayout;
   const json = JSON.stringify(ref)
     .replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
   return `<script type="application/json" ${APP_REF_MARK}>${json}</script>`;
