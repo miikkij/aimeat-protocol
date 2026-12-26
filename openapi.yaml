@@ -17323,7 +17323,7 @@ paths:
                                 card_url: { type: string }
                                 jwks_url: { type: string }
         '403':
-          description: Not an agent principal of this account, or the grant belongs to another owner
+          description: Not an agent principal of this account. Another owner's grant answers 404, as one that is not there
         '404':
           description: No such enrolment grant
         '409':

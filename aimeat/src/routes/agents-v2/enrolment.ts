@@ -34,6 +34,7 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-26 — Another account's grant reads as missing, 404 (consumer accounts phase 3).
  *   2026-12-25 — MAX_CARDS_PER_SUBMIT is defined in services/agent/key-migration.ts, which batches by it
  *     (security review, item E2.5).
  *   2026-12-21 — The route takes agent:enrol beside agent:write: the word a connector's anchor holds
@@ -160,7 +161,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
     // anything in the request body.
     if (grant.owner !== auth.owner) {
       logger.warn('[agent-v2] cross-owner enrolment refused', { event: 'agent_v2.enrol_denied', principal: auth.sub, grantOwner: grant.owner });
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'That enrolment grant belongs to another account.'));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such enrolment grant.'));
       return;
     }
     if (grant.usedAt) {

@@ -19,6 +19,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2
  * @version-history
+ *   2026-12-26 — Another owner's enrolment grant reads as missing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-25 — The owner's edit reaches the concierge's own runtime and is published; it was refused, and the test passed.
  *   2026-12-20 — The fake daemon says crew_def, as crewaimeat does, so its agents read a crew runtime;
  *     publishing to an agent no computer has held is refused CREW_RUNTIME_ABSENT.
@@ -790,12 +791,15 @@ async function run() {
     await test('a daemon of another owner cannot spend this grant', async () => {
         const key = await makeKey();
         const cards = await Promise.all(offerC.agents.map((o: any) => signWith(cardFor(o, c.owner, key), key)));
-        const r = await json('/v1/agents/v2/enrol', {
+        const enrol = (grant: string) => json('/v1/agents/v2/enrol', {
             method: 'POST', headers: { Authorization: `Bearer ${daemonB.token}` },
-            body: JSON.stringify({ grant_id: grantC, cards }),
+            body: JSON.stringify({ grant_id: grant, cards }),
         });
-        assert(r.status === 403, `expected 403, got ${r.status}`);
-        assert(r.body?.error?.code === 'ACCESS_DENIED', `expected ACCESS_DENIED, got ${r.body?.error?.code}`);
+        const r = await enrol(grantC);
+        assert(r.status === 404 && r.body?.error?.code === 'NOT_FOUND', `expected 404 NOT_FOUND, got ${r.status} ${r.body?.error?.code}`);
+        const none = await enrol('no-such-grant');
+        assert(none.status === 404 && JSON.stringify(none.body?.error) === JSON.stringify(r.body?.error),
+            `a grant nobody has is answered in other words: ${JSON.stringify(none.body?.error)} / ${JSON.stringify(r.body?.error)}`);
     });
 
     await test('a credential with no live tunnel cannot enrol', async () => {
