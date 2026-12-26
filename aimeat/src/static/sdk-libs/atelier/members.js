@@ -35,6 +35,8 @@
  *   through the SDK's formatter; an unknown code keeps the node's own sentence (members-shared.js
  *   refusal).
  * @version-history
+ *   v0.84.0 — 2026-12-26 — In joinRequest and accessState only the newest draw writes to the block, so one
+ *     account that replaces another is not drawn twice (security review portion 84).
  *   2026-12-25 — joinRequest says when a paid membership is still being completed, and offers no second
  *     purchase meanwhile (security review portion 55).
  *   v0.76.1 — 2026-12-20 — joinRequest and accessState take `roleLabels` ({ role: text | { en, fi, es } }):
@@ -72,8 +74,12 @@ export function joinRequest(spec) {
   const sample = wantsSample(spec);
   const root = el('section', { class: 'ak-root ak-mem ak-mem-join', 'data-ak-part': 'root' });
   if (spec.target) resolve(spec.target).appendChild(root);
+  /** One more each time the block is drawn: an answer that an earlier draw asked for is dropped. */
+  let drawing = 0;
 
   async function build() {
+    const mine = ++drawing;
+    const late = function () { return mine !== drawing; };
     clear(root);
     root.hidden = false;
     const status = el('p', { class: 'ak-mem__status', role: 'status', 'data-ak-part': 'status' });
@@ -106,11 +112,13 @@ export function joinRequest(spec) {
 
     if (sample) { form(null); root.appendChild(status); return; }
     const iam = await ready(spec);
+    if (late()) return;
     if (!iam) { root.appendChild(el('p', { class: 'ak-mem__none' }, tm('members.noLib'))); return; }
     // Back from the card page: the purchase completes here, and the standing is read again.
     if (iam.membership) {
       try {
         const back = await iam.membership.finish();
+        if (late()) return;
         if (back && back.completing) {
           status.textContent = tm('join.completing');
           root.appendChild(status);
@@ -120,11 +128,13 @@ export function joinRequest(spec) {
       } catch (e) {
         status.textContent = tm('members.failed', { why: refusal(e) || String(e) });
       }
+      if (late()) return;
     }
     const me = iam.me();
     // A role the owner sells is offered before the ask: signed in it is bought here, signed out on
     // the node's own join page, which takes an email address in place of an account.
-    if (!me || (!me.isOwner && !me.member)) await offerPurchase(iam, root, !!me, spec.roleLabels);
+    if (!me || (!me.isOwner && !me.member)) await offerPurchase(iam, root, !!me, spec.roleLabels, late);
+    if (late()) return;
     if (!me) { status.textContent = tm('join.signIn'); root.appendChild(status); return; }
     if (me.isOwner) { root.hidden = true; return; }
     if (me.member) {
@@ -165,14 +175,16 @@ function price(micros, currency) {
  * The roles the owner sells (AIMEAT.iam.membership), each with its price, period and renewal, and a
  * buy button: signed in it opens the card page, signed out it opens the node's join page. Draws
  * nothing when nothing is sold, or the library predates the membership sale. A role reads as the
- * app's label for it (roleName).
+ * app's label for it (roleName). `late` answers whether the block has been drawn anew since the call.
  */
-async function offerPurchase(iam, root, signedIn, labels) {
+async function offerPurchase(iam, root, signedIn, labels, late) {
   if (!iam.membership) return;
   let st;
   try {
     st = await iam.membership.status();
+    if (late()) return;
   } catch (e) {
+    if (late()) return;
     // The ask below still works; the block says the offer could not be read rather than hiding it.
     root.appendChild(el('p', { class: 'ak-mem__none' }, tm('members.failed', { why: refusal(e) || String(e) })));
     return;
@@ -214,6 +226,8 @@ export function accessState(spec) {
   if (spec.target) resolve(spec.target).appendChild(root);
   /** @type {{ destroy: () => void }|null} */
   let ask = null;
+  /** One more each time the block is drawn: an answer that an earlier draw asked for is dropped. */
+  let drawing = 0;
 
   function locked() {
     root.appendChild(el('h3', { class: 'ak-mem__title', 'data-ak-part': 'title' },
@@ -225,12 +239,14 @@ export function accessState(spec) {
   }
 
   async function build() {
+    const mine = ++drawing;
     // The ask inside listens on its own; the old one goes before a new one is drawn.
     if (ask) { ask.destroy(); ask = null; }
     clear(root);
     root.classList.remove('is-open');
     if (sample) { locked(); return; }
     const iam = await ready(spec);
+    if (mine !== drawing) return;
     if (!iam) { root.appendChild(el('p', { class: 'ak-mem__none' }, tm('members.noLib'))); return; }
     const me = iam.me();
     if (me && (me.isOwner || iam.can(spec.cap))) {

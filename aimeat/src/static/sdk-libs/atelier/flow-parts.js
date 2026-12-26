@@ -23,6 +23,9 @@
  *   AIMEAT.atelier.notices({ target, data: { items }, onOpen(item) {}, onRead(ids) {} });
  *   AIMEAT.atelier.facets({ target, data: { facets }, onChange(selection) {} });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — notices: an item's `href` is a link only with a web, mail or relative address
+ *     (_core/safe-href.js). facets: a facet id may be a word every object inherits (security review
+ *     portion 84).
  *   v0.78.0 — 2026-12-24 — facets: an option with the id `all` is no filter. It is not counted, and it
  *     stands pressed while its facet has no other pick.
  *   v0.62.1 — 2026-10-01 — cart moved to ./cart.js by pure extraction (this file was at its line
@@ -37,6 +40,7 @@ import { emptyState } from './state.js';
 import { spring, stagger, drag } from './motion.js';
 import { odometer } from './materials.js';
 import { date, time } from '../_core/format.js';
+import { sanitizeActionHref } from '../_core/safe-href.js';
 import { t } from './i18n.js';
 
 /** The hand's spring: quick enough to feel attached to the pointer, soft enough to read. */
@@ -272,7 +276,8 @@ function clockOf(when) {
  * Items keep their nodes across a `set` (they are matched by id and moved into the new grouping),
  * so only the ones that just arrived stagger in; the rest stand still, which is what tells a
  * reader that something is new. "Mark all read" reports the unread ids and settles their dots.
- * An item carrying `href` renders as a link, so the middle click and the context menu work.
+ * An item carrying `href` (http, https, mailto or relative) renders as a link, so the middle click and
+ * the context menu work; with any other address it is the button that calls onOpen.
  *
  * @param {{ target?: string|Element, title?: string,
  *   data?: { items: Array<{ id: string, title: string, text?: string, at: string,
@@ -346,9 +351,11 @@ export function notices(spec) {
       text: el('span', { class: 'ak-notices__text' }),
       time: el('span', { class: 'ak-notices__time' }),
     });
-    rec.node = el(u.item.href ? 'a' : 'button', {
-      class: 'ak-notices__item', type: u.item.href ? null : 'button',
-      href: u.item.href || null, 'data-ak-noguard': true,
+    // A record's address: another scheme than web, mail, phone or relative makes the item a button.
+    const href = u.item.href ? sanitizeActionHref(String(u.item.href)) : null;
+    rec.node = el(href ? 'a' : 'button', {
+      class: 'ak-notices__item', type: href ? null : 'button',
+      href: href, 'data-ak-noguard': true,
       on: { click: function () { if (s.onOpen) s.onOpen(rec.item); } },
     }, [
       el('span', { class: 'ak-notices__mark', 'aria-hidden': 'true' }),
@@ -450,13 +457,13 @@ export function facets(spec) {
   }, null);
   /** @type {Map<string, any>} */
   const chips = new Map();
-  /** @type {Record<string, string[]>} */
-  let picked = {};
+  /** No inherited keys: a facet's id can be any text. @type {Record<string, string[]>} */
+  let picked = Object.create(null);
   let mounted = false;
   let emptyCard = null;
 
   function adopt(source) {
-    picked = {};
+    picked = Object.create(null);
     Object.keys(source || {}).forEach(function (key) {
       const list = source[key];
       if (Array.isArray(list) && list.length) picked[key] = list.slice();
@@ -506,7 +513,7 @@ export function facets(spec) {
   }
 
   function reset() {
-    picked = {};
+    picked = Object.create(null);
     paint();
     if (s.onClear) s.onClear();
     if (s.onChange) s.onChange(selection());

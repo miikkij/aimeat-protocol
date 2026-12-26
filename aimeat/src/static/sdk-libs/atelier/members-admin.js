@@ -27,6 +27,8 @@
  *   AIMEAT.atelier.members({ target, app, roles, roleLabels: { member: { en: 'Member', fi: 'Jäsen' } } });
  *   AIMEAT.atelier.members({ target, app, roles, variant: 'table', columns: (m) => m.role === 'admin' ? 'keys' : '', actions: [{ label: 'Message', run: (m) => open(m) }] });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Only the newest draw writes to the block, and what one person searched for, typed or
+ *     just did is not shown to the next (security review portion 84).
  *   2026-12-23 — The sample's admin is an invented person.
  *   v0.76.1 — 2026-12-20 — members() takes `roleLabels`, the option joinRequest takes: the role
  *     selects, the raise question, invitation rows, history lines and the plan's rows name each role
@@ -44,6 +46,7 @@ import {
   wantsSample, sampleBadge, watch, ask, ready, refusal, day, power, roleName, roleSelect, person,
 } from './members-shared.js';
 import { personPicker } from './person-picker.js';
+import { accountNow } from '../_core/account-change.js';
 
 // ── The sample ───────────────────────────────────────────────────────────────────────────────
 
@@ -92,20 +95,33 @@ export function members(spec) {
   let typed = '';
   let query = '';
   let shown = pageSize;
+  /** One more each time the block is drawn: an answer that an earlier draw asked for is dropped. */
+  let drawing = 0;
+  let who = accountNow();
   /** A role as the person reads it (roleLabels, else the stored name). */
   const named = function (r) { return roleName(spec.roleLabels, r); };
   /** A role select whose options read as the roles' labels and whose values stay the stored names. */
   const pickRole = function (list0, value) { return roleSelect(list0, value, tm('members.role'), named); };
 
-  async function act(work, done) {
+  /** @param {() => any} work @param {((r: any) => string)|null} [done] @param {string} [asked]  who began it, when a question was answered in between */
+  async function act(work, done, asked) {
+    const by = asked === undefined ? accountNow() : asked;
+    if (by !== accountNow()) return;
     failure = ''; notice = '';
+    /** @type {string} */
+    let bad;
+    let good = '';
     try {
       const r = await work();
-      failure = refusal(r);
-      if (!failure && done) notice = done(r) || '';
+      bad = refusal(r);
+      if (!bad && done) good = done(r) || '';
     } catch (e) {
-      failure = refusal(e) || String(e);
+      bad = refusal(e) || String(e);
     }
+    // Another person is here now: the block is drawn for them, and this was not theirs.
+    if (by !== accountNow()) return;
+    failure = bad;
+    notice = good;
     await render();
   }
 
@@ -148,6 +164,7 @@ export function members(spec) {
   }
 
   async function render() {
+    const mine = ++drawing;
     clear(root);
     let iam = null;
     let st = SAMPLE;
@@ -160,13 +177,16 @@ export function members(spec) {
 
     if (!sample) {
       iam = await ready(spec);
+      if (mine !== drawing) return;
       if (!iam) { root.appendChild(el('p', { class: 'ak-mem__none' }, tm('members.noLib'))); return; }
       me = iam.me();
       if (!me || !(me.isOwner || me.canManage)) { root.appendChild(el('p', { class: 'ak-mem__none' }, tm('members.notOwner'))); return; }
       st = await iam.admin('state').catch(function () { return null; }) || { roles: {}, requests: [], seen: {}, members: [], invites: [] };
+      if (mine !== drawing) return;
       if (!Array.isArray(st.members)) {
         // An extension that keeps its own roster answers it through roster(), one row shape for all.
         const r = await iam.roster().catch(function () { return { members: [] }; });
+        if (mine !== drawing) return;
         st = Object.assign({}, st, { members: (r.members || []).map(function (m) { return { owner: m.id, role: m.role, since: m.since }; }) });
       }
     }
@@ -240,7 +260,8 @@ export function members(spec) {
       const next = sel.value;
       if (sample || next === m.role) return;
       const raising = power(caps, next) > power(caps, m.role);
-      const go = function () { act(function () { return iam.admin('assign', { ghii: m.owner, owner: m.owner, role: next }); }); };
+      const by = accountNow();
+      const go = function () { act(function () { return iam.admin('assign', { ghii: m.owner, owner: m.owner, role: next }); }, null, by); };
       if (!raising) { go(); return; }
       const may = caps[next] || [];
       ask({
@@ -294,11 +315,12 @@ export function members(spec) {
           return row(person(m.owner, m.displayName, m.email), since, own.concat([
             sel,
             button(tm('members.remove'), 'ghost', sample ? noop : function () {
+              const by = accountNow();
               ask({
                 title: tm('members.confirmRemove', { who: m.displayName || m.owner }), text: tm('members.confirmRemoveText'),
                 confirmLabel: tm('members.remove'), tone: 'danger',
               }).then(function (yes) {
-                if (yes) act(function () { return iam.admin('revoke', { ghii: m.owner, owner: m.owner }); });
+                if (yes) act(function () { return iam.admin('revoke', { ghii: m.owner, owner: m.owner }); }, null, by);
               });
             }, sample),
           ]), columnsOf(m));
@@ -496,7 +518,13 @@ export function members(spec) {
   }
 
   const ready0 = render().then(function () { enter(root); });
-  const stop = watch(function () { failure = ''; notice = ''; render(); }, root);
+  const stop = watch(function () {
+    const now = accountNow();
+    if (who && now !== who) { typed = ''; query = ''; tab = ''; shown = pageSize; }
+    who = now;
+    failure = ''; notice = '';
+    render();
+  }, root);
   return {
     el: root,
     refresh: function () { return ready0.then(render); },

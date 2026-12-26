@@ -47,7 +47,7 @@
  * @use aiTask act · view
  * @structure exported helpers, shared with ai-chat.js (aiOf · authOf · signedOut · unset · money ·
  *   errorWords · errorOf · paintFailure · settingsLink · probeAi · aiNotice · sampleMark · aiLabelInto ·
- *   drawText · madeWhen) · aiTask(spec)
+ *   drawText · drawAnswerText · madeWhen) · aiTask(spec)
  * @usage
  *   AIMEAT.atelier.aiTask({ target: '#ask', appId: 'my-app', title: 'Read my situation',
  *     input: { placeholder: 'Describe it in your own words', minChars: 10 },
@@ -61,6 +61,9 @@
  * @version-history
  *   v0.84.0 — 2026-12-26 — `input.value` and `input.onInput`: the text the box starts with, and each change of it. An answer
  *     that the app's own `render` cannot draw is shown as it came, with a line that says so.
+ *     When the signed-in person leaves, the text, the answer and a call under way leave with them; a guest
+ *     who signs in keeps the text and the answer. A picture at an outside address in an answer is a link
+ *     (security review portion 84).
  *   v0.83.0 — 2026-12-25 — `title: false` draws no title, for a place that already has one.
  *   2026-11-28 — Comment only: AiResult's JSDoc says the app passes it to show() again.
  *   v0.64.0 — 2026-10-02 — The way to the fix: with the AI off, the notice carries an Open AI
@@ -84,6 +87,8 @@ import { tai } from './ai-task-i18n.js';
 import { isPlaceholder, sampleBadge, watch } from './members-shared.js';
 import { promptPanel } from './workbench-parts.js';
 import { applyVariant } from './parts-model.js';
+import { followPerson } from './ai-person.js';
+import { holdPictures, settlePictures } from './ai-pictures.js';
 
 /** The page's AIMEAT.ai, or null. @returns {any} */
 export function aiOf() {
@@ -242,6 +247,20 @@ export function drawText(text, host, mode, cls) {
     try { md.render(text, host); return; } catch (e) { console.debug('aimeat-atelier: markdown not drawn', e); }
   }
   host.appendChild(el('div', { class: cls || 'ak-aitask__text' }, text));
+}
+
+/**
+ * drawText() for a text a model wrote: a picture at an outside address is a link the person opens, never
+ * loaded by itself (ai-pictures.js). The app's and the node's own pictures are drawn.
+ * @param {string} text
+ * @param {HTMLElement} host
+ * @param {string} [mode]  'text' draws plain text
+ * @param {string} [cls]  the class of the plain-text box
+ * @returns {void}
+ */
+export function drawAnswerText(text, host, mode, cls) {
+  drawText(mode === 'text' ? text : holdPictures(text), host, mode, cls);
+  settlePictures(host);
 }
 
 /**
@@ -585,7 +604,7 @@ export function aiTask(spec) {
       return;
     }
     if (s.schema || (r.parsed !== undefined && r.content == null)) { body.appendChild(el('pre', { class: 'ak-aitask__json' }, json)); return; }
-    drawText(json, body, s.render, 'ak-aitask__text');
+    drawAnswerText(json, body, s.render, 'ak-aitask__text');
   }
 
   /** One run from the button or from run(). Resolves to the result, or null when nothing ran. */
@@ -610,9 +629,11 @@ export function aiTask(spec) {
     state.answer = null;
     paint();
     drawAnswer(parts.answer);
+    const left = person.mark();
     // A library that throws before it returns a promise is a failed call like any other.
     const call = new Promise(function (ok) { ok(s.schema ? lib.completeJson(opts) : lib.complete(opts)); });
     inFlight = call.then(function (got) {
+      if (left()) return null;
       // The time it was made rides on the result, so the record the app keeps can say it later.
       // A copy: the library's own object stays as the library made it.
       const r = got && typeof got === 'object' ? Object.assign({}, got, { at: got.at || new Date().toISOString() }) : got;
@@ -620,9 +641,11 @@ export function aiTask(spec) {
       return r;
     }, function (e) {
       // A cancelled spend confirm is the person's own no: nothing to say.
-      if (!(e && e.code === 'SPEND_CANCELLED')) state.error = errorOf(e);
+      if (!left() && !(e && e.code === 'SPEND_CANCELLED')) state.error = errorOf(e);
       return null;
     }).then(function (r) {
+      // The person who asked has left: the block is another person's now, and so is its state.
+      if (left()) return null;
       state.busy = false;
       inFlight = null;
       if (dead) return r;
@@ -635,21 +658,33 @@ export function aiTask(spec) {
     return inFlight;
   }
 
-  // A sign-in or a sign-out reads the route again, with the library's caches dropped (a signed-out
-  // isAvailable() is cached as false for a minute); a language change only draws again.
+  /** Read the route again for the session as it is now, with the library's caches dropped (a signed-out
+   *  isAvailable() is cached as false for a minute). */
+  function readAgain() {
+    state.session = !signedOut();
+    state.error = null;
+    const lib = aiOf();
+    if (lib && typeof lib.invalidateCache === 'function') lib.invalidateCache();
+    refresh();
+  }
+  function empty() {
+    state.answer = null;
+    state.stored = false;
+  }
+  // The text and the answer belong to the person who left, and so does a call under way.
+  const person = followPerson(root, function () {
+    empty();
+    state.text = '';
+    state.busy = false;
+    inFlight = null;
+    readAgain();
+  });
+  // A sign-in or a sign-out reads the route again; a language change only draws again.
   const stopWatch = watch(function () {
-    const now = !signedOut();
-    if (now !== state.session) {
-      state.session = now;
-      state.answer = null;
-      state.stored = false;
-      state.error = null;
-      const lib = aiOf();
-      if (lib && typeof lib.invalidateCache === 'function') lib.invalidateCache();
-      refresh();
-      return;
-    }
-    build();
+    if (signedOut() !== state.session) { build(); return; }
+    // A sign-out of a session that names no person: followPerson() cannot tell it.
+    if (signedOut()) empty();
+    readAgain();
   }, root);
 
   const ready = refresh().then(function () { enter(root); });
@@ -693,6 +728,7 @@ export function aiTask(spec) {
     destroy: function () {
       dead = true;
       gen += 1;
+      person.stop();
       stopWatch();
       if (panel) { panel.destroy(); panel = null; }
       if (root.parentNode) root.parentNode.removeChild(root);

@@ -44,6 +44,8 @@
  *   AIMEAT.atelier.workspaceTeam({ target, org, ws, variant: 'table', actions: [{ label: 'Message', run: (m) => open(m.account) }] });
  *   AIMEAT.atelier.workspaceTeam({ target, org, ws: b12, inviteInto: [{ ws: b12, label: 'B1–B2' }, { ws: b34, label: 'B3–B4', checked: false }] });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — What one person began is not finished, drawn or told when another one is signed in, and
+ *     what they typed is not shown to the next (security review portion 84).
  *   v0.74.0 — 2026-12-11 — The invite field is personPicker: the organism's members and the address
  *     book by name, so nobody has to guess an account name that is already on the node.
  *   v0.64.0 — 2026-11-09 — An account name that is not yet a member of the organism: the node's
@@ -58,6 +60,7 @@ import { tw } from './workspace-i18n.js';
 import { isPlaceholder, sampleBadge, watch, ask, refusal, day, person } from './members-shared.js';
 import { followsWorkspace, followWorkspace } from './workspace-choice.js';
 import { personPicker } from './person-picker.js';
+import { accountNow } from '../_core/account-change.js';
 
 const SAMPLE = {
   members: [
@@ -155,7 +158,9 @@ export function workspaceTeam(spec) {
   const targets = targetsOf(spec);
   /** @type {Record<string, { on: boolean, role: string }>} */
   const picked = {};
-  (targets || []).forEach(function (t) { picked[t.ws] = { on: t.checked, role: t.role }; });
+  const pickAnew = function () { (targets || []).forEach(function (t) { picked[t.ws] = { on: t.checked, role: t.role }; }); };
+  pickAnew();
+  let who = accountNow();
   // The open invitations shown: those naming this workspace or one the block invites into.
   const watched = [spec.ws].concat((targets || []).map(function (t) { return t.ws; }))
     .filter(function (w, i, a) { return w && a.indexOf(w) === i; });
@@ -167,15 +172,30 @@ export function workspaceTeam(spec) {
     return ws === spec.ws ? tw('team.thisWorkspace') : ws;
   }
 
-  async function act(work, done) {
+  /**
+   * Run an action and say how it went. When another person is signed in meanwhile, nothing more is asked, told or drawn.
+   * @param {(over: () => boolean) => any} work  `over` answers whether the person has changed
+   * @param {((r: any) => string)|null} [done]
+   * @param {string} [by]  who began it, when a question was answered in between
+   */
+  async function act(work, done, by) {
+    const mine = by === undefined ? accountNow() : by;
+    const over = function () { return mine !== accountNow(); };
+    if (over()) return;
     failure = ''; notice = '';
+    /** @type {any} */
+    let r = null;
+    /** @type {string} */
+    let bad;
     try {
-      const r = await work();
-      failure = refusal(r);
-      if (!failure && done) notice = done(r) || '';
+      r = await work(over);
+      bad = refusal(r);
     } catch (e) {
-      failure = refusal(e) || String(e);
+      bad = refusal(e) || String(e);
     }
+    if (over()) return;
+    failure = bad;
+    if (!bad && done) notice = done(r) || '';
     await render();
   }
 
@@ -277,9 +297,10 @@ export function workspaceTeam(spec) {
     function changeRole(m, sel) {
       const next = sel.value;
       if (sample || next === m.role) return;
+      const by = accountNow();
       const go = function () {
         act(function () { return lib.grant(spec.org, spec.ws, m.account, next); },
-          function () { return tw('team.granted', { who: nameOf(m), role: tw('role.' + next) }); });
+          function () { return tw('team.granted', { who: nameOf(m), role: tw('role.' + next) }); }, by);
       };
       if (!(next === 'contributor' && m.role === 'viewer')) { go(); return; }
       ask({ title: tw('team.raise', { who: nameOf(m) }), text: tw('team.raiseText'), confirmLabel: tw('team.raiseYes') })
@@ -311,7 +332,8 @@ export function workspaceTeam(spec) {
         const since = m.since ? tw('team.since', { d: day(m.since) }) : '';
         const own = (spec.actions || []).map(function (a) {
           return button(a.label, a.tone || 'ghost', sample ? noop : function () {
-            Promise.resolve(a.run(m)).then(function () { render(); });
+            const by = accountNow();
+            Promise.resolve(a.run(m)).then(function () { if (by === accountNow()) render(); });
           }, sample);
         });
         if (m.role === 'creator') {
@@ -324,11 +346,12 @@ export function workspaceTeam(spec) {
         return row(person(m.account, m.displayName), since, own.concat([
           sel,
           button(tw('team.remove'), 'ghost', sample ? noop : function () {
+            const by = accountNow();
             ask({
               title: tw('team.confirmRemove', { who: nameOf(m) }), text: tw('team.confirmRemoveText'),
               confirmLabel: tw('team.remove'), tone: 'danger',
             }).then(function (yes) {
-              if (yes) act(function () { return lib.revoke(spec.org, spec.ws, m.account); }, function () { return tw('team.removed', { who: nameOf(m) }); });
+              if (yes) act(function () { return lib.revoke(spec.org, spec.ws, m.account); }, function () { return tw('team.removed', { who: nameOf(m) }); }, by);
             });
           }, sample),
         ]), columnsOf(m));
@@ -437,11 +460,11 @@ export function workspaceTeam(spec) {
               : tw('team.inviteSent', { email: value });
           });
         } else {
-          act(async function () {
+          act(async function (over) {
             // One grant per workspace, in order; a refusal stops there and says which sentence.
             // The last answer says where the account stands in the organism; it is the same for each.
             let last = null;
-            for (const g of into) last = await lib.grant(spec.org, g.ws, value, g.role);
+            for (const g of into) if (!over()) last = await lib.grant(spec.org, g.ws, value, g.role);
             return last;
           }, function (r) {
             typed = '';
@@ -498,7 +521,13 @@ export function workspaceTeam(spec) {
     });
   }
   const ready0 = run().then(function () { enter(root); });
-  const stop = watch(function () { failure = ''; notice = ''; run(); }, root);
+  const stop = watch(function () {
+    const now = accountNow();
+    if (who && now !== who) { typed = ''; typedRole = 'viewer'; tab = ''; pickAnew(); }
+    who = now;
+    failure = ''; notice = '';
+    run();
+  }, root);
   return {
     el: root,
     refresh: function () { return ready0.then(run); },

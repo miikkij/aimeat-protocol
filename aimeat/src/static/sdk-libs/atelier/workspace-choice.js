@@ -10,12 +10,16 @@
  *   (AIMEAT.organism.recall, the same `<app>.workspace` record the picker writes). When the person
  *   keeps the app private (workspacePicker allowPrivate), the event carries `private: true` with
  *   orgId and wsId null, and a following block says there is nothing to share instead.
+ *
+ *   A CHOICE IS THE PERSON'S. When another person, or nobody, is signed in, the choice of the one before counts
+ *   no more: a following block says "choose above" and opens on what the next person chose.
  * @structure WORKSPACE_EVENT · announceWorkspace(app, choice) · announcePrivate(app) ·
  *   chosenWorkspace(app) · pickerOpened(app) · followsWorkspace(spec) · followWorkspace(spec, factory)
  * @usage
  *   if (followsWorkspace(spec)) return followWorkspace(spec, workspaceTeam);   // first line of a block
  *   window.addEventListener('aimeat-workspace-change', (e) => console.log(e.detail.wsId));
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The workspace one person chose is not opened for the next (security review portion 84).
  *   v0.63.0 — 2026-10-02 — announcePrivate(app): the choice of no shared workspace reaches the
  *     following blocks, which show one line (follow.private) instead of the last workspace.
  *   v0.62.0 — 2026-10-01 — Initial (workspacePicker as a mosaic block).
@@ -23,12 +27,19 @@
 import { el, clear, resolve } from './dom.js';
 import { tw } from './workspace-i18n.js';
 import { isPlaceholder, watch } from './members-shared.js';
+import { accountNow } from '../_core/account-change.js';
 
 /** The window event a choice sends. */
 export const WORKSPACE_EVENT = 'aimeat-workspace-change';
 
-/** @type {Map<string, { orgId: string, wsId: string } | { private: true }>} the last choice per app on this page */
+/** @typedef {{ orgId: string, wsId: string } | { private: true }} Choice */
+/** @type {Map<string, { choice: Choice, by: string }>} the last choice per app on this page, and whose it is ('' while nobody was signed in) */
 const CHOSEN = new Map();
+
+/** Whether something that was made for `by` is not for the person who is signed in now. @param {string} by */
+function ofOther(by) {
+  return !!by && by !== accountNow();
+}
 
 /** @type {Map<string, number>} how many pickers per app are on the page */
 const PICKERS = new Map();
@@ -56,9 +67,9 @@ export function pickerOpened(app) {
  */
 export function announceWorkspace(app, choice) {
   if (!app || !choice || !choice.orgId || !choice.wsId) return;
-  const before = /** @type {any} */ (CHOSEN.get(app));
+  const before = /** @type {any} */ (chosenWorkspace(app));
   if (before && before.orgId === choice.orgId && before.wsId === choice.wsId) return;
-  CHOSEN.set(app, { orgId: choice.orgId, wsId: choice.wsId });
+  CHOSEN.set(app, { choice: { orgId: choice.orgId, wsId: choice.wsId }, by: accountNow() });
   send({ app: app, orgId: choice.orgId, wsId: choice.wsId, name: choice.name, orgName: choice.orgName, recalled: !!choice.recalled });
 }
 
@@ -70,9 +81,9 @@ export function announceWorkspace(app, choice) {
  */
 export function announcePrivate(app, recalled) {
   if (!app) return;
-  const before = /** @type {any} */ (CHOSEN.get(app));
+  const before = /** @type {any} */ (chosenWorkspace(app));
   if (before && before.private) return;
-  CHOSEN.set(app, { private: true });
+  CHOSEN.set(app, { choice: { private: true }, by: accountNow() });
   send({ app: app, orgId: null, wsId: null, private: true, recalled: !!recalled });
 }
 
@@ -85,9 +96,13 @@ function send(detail) {
   }
 }
 
-/** The app's choice on this page ({ orgId, wsId }, or { private: true }), or null. @param {string} app */
+/**
+ * The app's choice on this page ({ orgId, wsId }, or { private: true }), or null. What another person chose
+ * here is not an answer. @param {string} app @returns {Choice|null}
+ */
 export function chosenWorkspace(app) {
-  return CHOSEN.get(app) || null;
+  const c = CHOSEN.get(app);
+  return c && !ofOther(c.by) ? c.choice : null;
 }
 
 /** An empty prop or a fill's placeholder. */
@@ -118,6 +133,7 @@ export function followWorkspace(spec, factory) {
   let inner = null;
   let at = '';
   let stopped = false;
+  let who = accountNow();
 
   /** One line in place of the block: `key` is follow.wait before a choice, follow.private after the private one. */
   function line(key) {
@@ -162,9 +178,10 @@ export function followWorkspace(spec, factory) {
     const ns = /** @type {any} */ (window).AIMEAT;
     const o = ns && ns.organism;
     if (!o || typeof o.recall !== 'function') return;
+    const by = accountNow();
     try {
       const c = await o.recall(spec.app, { verify: true });
-      if (!at && c && c.orgId && c.wsId) mount(c);
+      if (!at && !ofOther(by) && c && c.orgId && c.wsId) mount(c);
     } catch (e) {
       console.debug('aimeat-atelier: remembered workspace not read', e);
     }
@@ -176,6 +193,13 @@ export function followWorkspace(spec, factory) {
   else { waiting(); recall(); }
   // Before a choice, a sign-in may bring one and a language change redraws the sentence.
   const stopWatch = watch(function () {
+    if (ofOther(who)) {
+      // The next person starts as a page that has just opened: with what they chose, or with no choice.
+      at = '';
+      if (inner) inner.destroy();
+      inner = null;
+    }
+    who = accountNow();
     if (at === 'private') { line('follow.private'); return; }
     if (at) return;
     waiting();

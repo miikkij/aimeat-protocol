@@ -23,7 +23,8 @@
  *
  *   THE APP'S CONTENT IS DRAWN ONCE. `render(host, ctx)` runs when the needs become met, not on
  *   every language change or repeated sign-in event, so what the person was doing stays. When a
- *   need stops being met (a sign-out) the content is removed and the stop stands in its place.
+ *   need stops being met (a sign-out) the content is removed and the stop stands in its place. What was
+ *   drawn for one person is removed when another one, or nobody, is signed in, and `render` runs again.
  *
  *   THE STATE IS ON THE ELEMENT. `data-ak-state` on the root is `checking`, the kind of the stop
  *   that stands (`signIn`, `settings`, `access`, `offline`), `blocked` for a page that lacks a
@@ -40,6 +41,7 @@
  *   AIMEAT.atelier.requires({ target: '#work', needs: ['session', 'ai'], app: 'me/notes.html',
  *     render(host) { drawNotes(host); } });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The content drawn for one person is not left for the next (security review portion 84).
  *   v0.73.0 — 2026-11-27 — Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
  */
 import { el, clear, resolve } from './dom.js';
@@ -48,6 +50,7 @@ import { tmo } from './moments-i18n.js';
 import { probeAi } from './ai-task.js';
 import { watch, ready, isPlaceholder } from './members-shared.js';
 import { joinRequest } from './members.js';
+import { accountNow } from '../_core/account-change.js';
 
 /** The plain needs; `member:<cap>` is the fourth. */
 export const NEEDS = ['session', 'ai', 'online'];
@@ -97,6 +100,8 @@ export function requires(spec) {
   /** @type {any} */
   let timer = null;
   let open = false;
+  /** Whose session the content was drawn with, '' for a guest: a guest who signs in keeps it. */
+  let drawnFor = '';
   let state = 'checking';
   let destroyed = false;
   let seq = 0;
@@ -125,6 +130,19 @@ export function requires(spec) {
     dropStop();
     open = false;
     clear(root);
+  }
+
+  function checking() {
+    root.appendChild(el('p', { class: 'ak-ask__checking', 'data-ak-part': 'checking' }, tmo('checking')));
+  }
+
+  /** The content of a person who is no longer signed in goes at once: a need may take a request to read. */
+  function dropOther() {
+    if (!open || !drawnFor || drawnFor === accountNow()) return;
+    empty();
+    checking();
+    state = 'again';
+    root.setAttribute('data-ak-state', 'checking');
   }
 
   /**
@@ -199,6 +217,7 @@ export function requires(spec) {
   function run() {
     const mine = ++seq;
     if (timer) { clearTimeout(timer); timer = null; }
+    dropOther();
     if (sample) {
       show(needs.length ? kindOfNeed(needs[0]) : 'signIn', needs[0] === 'ai'
         ? { title: tmo('ask.settings.ai.title'), lead: tmo('ask.settings.ai.lead') } : undefined);
@@ -210,6 +229,7 @@ export function requires(spec) {
         if (open) return;
         empty();
         open = true;
+        drawnFor = accountNow();
         setState('ready');
         const auth = authOf();
         if (typeof spec.render === 'function') {
@@ -220,7 +240,7 @@ export function requires(spec) {
       if (v.blocked) { blocked(v.blocked); return; }
       if (v.kind === 'signIn' && v.wait) {
         if (state === 'checking' && Date.now() - started < GRACE_MS) {
-          if (!root.firstChild) root.appendChild(el('p', { class: 'ak-ask__checking', 'data-ak-part': 'checking' }, tmo('checking')));
+          if (!root.firstChild) checking();
           timer = setTimeout(run, POLL_MS);
           return;
         }
@@ -245,7 +265,8 @@ export function requires(spec) {
   const watchesNet = needs.indexOf('online') >= 0;
   if (watchesNet) { window.addEventListener('online', onNet); window.addEventListener('offline', onNet); }
   // A sign-in, a sign-out or a language change: look again. A stop that stands is drawn again in
-  // the new language; content that stands is left alone (run() returns when it is already open).
+  // the new language; content that stands is left alone (run() returns when it is already open), unless
+  // it was drawn for another person (dropOther).
   const stopWatch = watch(function () {
     if (state !== 'ready' && state !== 'checking') { state = 'again'; }
     run();

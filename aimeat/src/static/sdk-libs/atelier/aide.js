@@ -21,6 +21,9 @@
  *   (tour.js), and "Show me again" lights them again. When the model proposes an action whose
  *   declaration names its control (`target`), that control is lit with the proposal and a Run on
  *   it, so the person sees on the screen what the aide would do for them before anything runs.
+ *
+ *   ONE PERSON'S CONVERSATION. When the signed-in person leaves, the conversation, its panels and its
+ *   open proposals leave the screen, and an answer that lands later draws nothing (ai-person.js).
  * @structure aide(spec) → { el, open, destroy }
  * @usage
  *   AIMEAT.atelier.aide({ target: a.main, appName: 'Errands', tour: a.tour,
@@ -28,6 +31,9 @@
  *     actions: [{ id: 'complete', summary: 'Mark one errand done', params: { id: 'string' },
  *                 target: 'complete', run: (p) => completeErrand(p.id) }] });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A generated panel holds the six block kinds the prompt names, on a declared
+ *     source, with a title, and nothing else the model wrote; the person change above (security review
+ *     portion 84).
  *   v0.4.0 — 2026-11-22 — The aide shows where: the answer's `show` lights places on the screen,
  *     and a proposed action lights its control (`target`) with the proposal and Run on it; one
  *     press, in either place, decides (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-).
@@ -47,12 +53,15 @@ import { el, clear, resolve, enter } from './dom.js';
 import { t } from './i18n.js';
 import { tour } from './tour.js';
 import { wordsOf } from './handbook.js';
+import { followPerson } from './ai-person.js';
 
 /** How much resolved source data rides in the prompt — per source and in total. */
 const SOURCE_CHARS_MAX = 2000;
 const CONTEXT_CHARS_MAX = 8000;
 /** A generated panel stays a panel. */
 const PANEL_BLOCKS_MAX = 8;
+/** The block kinds a generated panel may hold: the prompt names them and renderPanel() draws no other. */
+const PANEL_COMPONENTS = ['list', 'statRow', 'table', 'timeline', 'figure', 'cardGrid'];
 /** Turns of history the model sees. */
 const HISTORY_TURNS = 12;
 /** The places on screen the model is told about, and how many it may light in one answer. */
@@ -94,6 +103,8 @@ export function aide(spec) {
   const s = spec || {};
   const history = [];
   let firstSend = true;
+  /** What takes each drawn panel and each open proposal away. @type {Array<() => void>} */
+  const ends = [];
   /** The tour that lights places: the app's own, or one made here on first use. */
   let ownPointer = null;
   function pointer() {
@@ -231,7 +242,9 @@ export function aide(spec) {
       bubble('assistant', t('aideNoAi'), null);
       return;
     }
+    const left = person.mark();
     const available = await aiNs.isAvailable().catch(function () { return false; });
+    if (left()) return;
     if (!available) {
       bubble('assistant', t('aideNoAi'), null);
       return;
@@ -242,16 +255,19 @@ export function aide(spec) {
     const thinking = bubble('assistant', '…', null);
 
     const onScreen = places();
+    const data = await contextText();
+    // The person who asked has left while the sources were read: the next one is not billed for it.
+    if (left()) return;
     const prompt = [
       'You are the in-app aide of "' + (s.appName || document.title || 'this app') + '" on the AIMEAT platform.',
       'You may ONLY act through the declared actions below, and only propose one when the person asked to DO something.',
       'Answer as JSON: { "reply": "<plain words for the person>", "action"?: { "id", "params" }, "panel"?: { "blocks": [...] } when a visual answer helps, "show"?: ["<place id>", ...] }.',
-      'A panel block is exactly { "id": "<short-slug>", "component": "<one of: list, statRow, table, timeline, figure, cardGrid>", "props": { "source": "<one of the SOURCE names below>", "title": "<a heading>" } } — no other component names, and only source names that appear below.',
+      'A panel block is exactly { "id": "<short-slug>", "component": "<one of: ' + PANEL_COMPONENTS.join(', ') + '>", "props": { "source": "<one of the SOURCE names below>", "title": "<a heading>" } } — no other component names, and only source names that appear below.',
       'When the person asks how or where to do something on this screen, answer with "show": the place ids they press, in the order they press them (at most ' + SHOW_MAX + '). The app highlights each place on the screen. Use only ids from the PLACES list.',
       placesText(onScreen),
       actionsText(),
       'DATA the screen shows right now:',
-      await contextText(),
+      data,
       'CONVERSATION so far:',
       history.slice(-HISTORY_TURNS).map(function (h) { return h.who + ': ' + h.text; }).join('\n'),
     ].join('\n\n');
@@ -264,8 +280,10 @@ export function aide(spec) {
         app_id: s.appId || s.appName || 'atelier-aide',
         confirm: firstSend,
       });
+      if (left()) return;
       firstSend = false;
     } catch (err) {
+      if (left()) return;
       thinking.remove();
       const code = err && /** @type {any} */ (err).code;
       bubble('assistant', code === 'SPEND_CANCELLED' ? t('cancel') + '.' : t('aideFailed'), null);
@@ -337,6 +355,7 @@ export function aide(spec) {
       el('button', { type: 'button', class: 'ak-btn ak-btn--ghost', on: { click: cancel } }, t('cancel')),
     ]);
     into.appendChild(row);
+    ends.push(cancel);
     // What the aide would do for the person, shown on the screen: the control that does the same.
     if (declared.target) {
       lit = pointer().point(declared.target, {
@@ -347,28 +366,63 @@ export function aide(spec) {
     }
   }
 
+  /**
+   * One block of a generated panel, made anew from what the prompt allows: a kind, a declared source and a
+   * title. The data in the prompt holds other people's text, which can ask the model for more than that.
+   * @param {any} b @returns {{ id: string, component: string, props: { source: string, title?: string } }|null}
+   */
+  function panelBlock(b) {
+    const props = (b && b.props) || {};
+    const sources = s.sources || {};
+    if (!b || PANEL_COMPONENTS.indexOf(b.component) < 0) return null;
+    if (typeof props.source !== 'string' || !Object.prototype.hasOwnProperty.call(sources, props.source)) return null;
+    return {
+      id: String(b.id || ''), component: b.component,
+      props: Object.assign({ source: props.source }, typeof props.title === 'string' ? { title: props.title } : {}),
+    };
+  }
+
   /** The governed generative panel: a mosaic fragment over the app's OWN sources. */
   function renderPanel(panel, into) {
-    if (!panel || !Array.isArray(panel.blocks) || panel.blocks.length === 0 || panel.blocks.length > PANEL_BLOCKS_MAX) return;
+    if (!panel || !Array.isArray(panel.blocks) || panel.blocks.length > PANEL_BLOCKS_MAX) return;
+    const blocks = panel.blocks.map(panelBlock).filter(Boolean);
+    if (!blocks.length) return;
     const ns = /** @type {any} */ (window).AIMEAT;
     if (!ns || !ns.atelier || typeof ns.atelier.mosaic !== 'function') return;
     const host = el('div', { class: 'ak-aide__panel' });
     into.appendChild(host);
     try {
-      const handle = ns.atelier.mosaic({ target: host, layout: { v: 1, blocks: panel.blocks }, sources: s.sources || {} });
-      root.addEventListener('ak-destroy', function () { handle.destroy(); }, { once: true });
+      const handle = ns.atelier.mosaic({ target: host, layout: { v: 1, blocks: blocks }, sources: s.sources || {} });
+      ends.push(function () { handle.destroy(); });
     } catch (err) {
       console.warn('aimeat-atelier: a generated panel did not render — the words above stand alone.', err);
       host.remove();
     }
   }
 
+  /** The panels go, and a proposal nobody decided is put away with its lit control. */
+  function endAll() {
+    ends.splice(0).forEach(function (end) { end(); });
+  }
+
+  // The conversation, the half-written question and the proposals belong to the person who left. The next
+  // one starts a conversation of their own, and their first call asks about the spend.
+  const person = followPerson(root, function () {
+    endAll();
+    history.length = 0;
+    firstSend = true;
+    input.value = '';
+    clear(log);
+    if (s.intro) bubble('assistant', s.intro, null);
+  });
+
   return {
     el: root,
     open() { input.focus(); },
     destroy() {
+      person.stop();
+      endAll();
       if (ownPointer) ownPointer.destroy();
-      root.dispatchEvent(new Event('ak-destroy'));
       if (root.parentNode) root.parentNode.removeChild(root);
     },
   };

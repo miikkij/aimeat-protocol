@@ -40,6 +40,10 @@
  *   under the threshold asks the person and then says what was recorded; failed, in the kit's
  *   words for decide's error codes; loading and stored, for a stored decision.
  *
+ *   WHEN THE PERSON CHANGES. The answer, what was given through ask() and a call under way leave with
+ *   the signed-in person. What the app set in the spec or through set() stays, and a stored decision is
+ *   read again as the person who is signed in now. A renewed session changes nothing.
+ *
  *   SHARED WITH THE LIVING DOCUMENT. The "taken out before sending" sentence and the two-decimal
  *   number come from decide/removed-line.js, which living/render-decide.js uses too. The rest of
  *   living's decide row is drawn over a living graph and a state machine (its buttons send machine
@@ -58,6 +62,7 @@
  *   d.ask(mail.body).then((r) => { if (r && r.outcome === 'act') file(mail); });
  *   AIMEAT.atelier.decision({ target: row, appId: 'mail-sorter', decisionId: item.decisionId });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The person change above (security review portion 84).
  *   v0.77.0 — 2026-12-21 — The review stays in the page inside an app too (Jouni, 2026-10-03): Confirm
  *     and Override are drawn, and only an OWN_DECISION refusal (the app asked itself) or `via: 'node'`
  *     sends the person to the node's page. Before, every app session got the link, also for a decision
@@ -77,6 +82,7 @@ import { td, hasWords } from './decision-i18n.js';
 import { isPlaceholder, sampleBadge, watch, refusal, day } from './members-shared.js';
 import { removedLine } from '../decide/removed-line.js';
 import { drawAnswer, firstUnder, overrideChoices, fromRow, reviewedWords } from './decision-answer.js';
+import { followPerson } from './ai-person.js';
 
 /** The most calls one ask() makes through onAnswered: each call spends the owner's AI budget. */
 const MAX_ROUNDS = 5;
@@ -180,6 +186,8 @@ export function decision(spec) {
   let state = s.state;
   let questions = s.questions;
   /** @type {string[] | null} */ let names = Array.isArray(s.names) ? s.names : null;
+  /** The same three as the app set them, without what one person's ask() gave: the next person starts here. */
+  const ofApp = { state: state, questions: questions, names: names };
   /** The stored decision this block draws, or '' when it asks. */
   let storedId = s.decisionId ? String(s.decisionId) : '';
   /** @type {any} */ let stored = null;
@@ -359,8 +367,9 @@ export function decision(spec) {
       if (sample) { say(td('decision.sampleReview')); return Promise.resolve(); }
       const n = note.value.trim();
       if (n) extra.note = n;
+      const left = person.mark();
       return whileBusy(btn, decideOf().review(target.decision_id, outcome, extra)).then(function () {
-        if (destroyed) return;
+        if (destroyed || left()) return;
         verdict = { outcome: outcome, shown: shown };
         say(outcome === 'confirmed' ? td('decision.recorded.confirmed') : td('decision.recorded.overridden', { v: shown }));
         if (typeof s.onOutcome === 'function') {
@@ -368,7 +377,7 @@ export function decision(spec) {
         }
         draw();
       }, function (e) {
-        if (destroyed) return;
+        if (destroyed || left()) return;
         // The node refuses the review from the principal that asked; the owner reviews it on the
         // node's own page instead, and the block says so rather than failing the press again.
         if (e && /** @type {any} */ (e).code === 'OWN_DECISION' && settingsHref(decideOf())) { forcedNode = true; draw(); return; }
@@ -531,7 +540,14 @@ export function decision(spec) {
     }
     if (s.provider === 'pick' && phase !== 'asking') {
       if (!providerList && !providerError && typeof lib.providers === 'function') {
-        try { providerList = await lib.providers(); } catch (e) { providerError = errorWords(e); }
+        const left = person.mark();
+        let list = null;
+        let why = '';
+        try { list = await lib.providers(); } catch (e) { why = errorWords(e); }
+        // The list is the one of the person who was signed in when it was read.
+        if (left()) return;
+        providerList = list;
+        providerError = why;
         if (mine !== drawn || destroyed) return;
       }
       drawPicker();
@@ -626,7 +642,10 @@ export function decision(spec) {
     if (chosen) opts.provider = chosen;
     if (names) opts.names = names;
     if (s.rule && round === 0) {
+      const left = person.mark();
       const handle = await ruleOf(lib);
+      // The person who asked has left: the next one is not billed for it.
+      if (left()) return null;
       ruleThresholds = (handle && handle.thresholds) || {};
       return handle.ask(state, opts);
     }
@@ -651,6 +670,24 @@ export function decision(spec) {
     return done;
   }
 
+  /** The stored decision as it was read. */
+  function dropStored() {
+    stored = null;
+    storedLoad = null;
+    storedThresholds = {};
+  }
+
+  /** The answer on screen, and any call for one: it lands stale. */
+  function dropAnswer() {
+    asked++;
+    phase = 'idle';
+    result = null;
+    steps = [];
+    verdict = null;
+    root.removeAttribute('aria-busy');
+    say('');
+  }
+
   const api = {
     el: root,
     /**
@@ -672,9 +709,11 @@ export function decision(spec) {
       if (!lib || signedOut() || (!s.rule && !questions) || noState(state)) {
         phase = 'idle'; result = null; await draw(); return null;
       }
+      const left = person.mark();
       if (typeof lib.isAvailable === 'function') {
         let ok;
         try { ok = !!(await lib.isAvailable()); } catch { ok = false; }
+        if (left()) return null;
         if (!ok) { await draw(); return null; }
       }
       const mine = ++asked;
@@ -683,9 +722,11 @@ export function decision(spec) {
       root.setAttribute('aria-busy', 'true');
       say(td('decision.asking'));
       await draw();
+      if (left()) return null;
       /** @type {any[]} */ let done = [];
       let err = null;
       try { done = await rounds(lib, mine); } catch (e) { err = e; }
+      if (left()) return null;
       const last = done[done.length - 1];
       const r = done.length > 1 ? Object.assign({}, last, { steps: done.slice() }) : last;
       // A newer ask or a destroy while this one was out: its answer describes nothing on screen.
@@ -722,21 +763,14 @@ export function decision(spec) {
       const fresh = patch.questions !== undefined || patch.state !== undefined || patch.decisionId !== undefined;
       if (patch.questions !== undefined) questions = patch.questions;
       if (patch.state !== undefined) state = patch.state;
+      if (patch.names !== undefined) ofApp.names = names;
+      if (patch.questions !== undefined) ofApp.questions = questions;
+      if (patch.state !== undefined) ofApp.state = state;
       if (patch.decisionId !== undefined) {
         storedId = patch.decisionId ? String(patch.decisionId) : '';
-        stored = null;
-        storedLoad = null;
-        storedThresholds = {};
+        dropStored();
       }
-      if (fresh) {
-        asked++;
-        phase = 'idle';
-        result = null;
-        steps = [];
-        verdict = null;
-        root.removeAttribute('aria-busy');
-        say('');
-      }
+      if (fresh) dropAnswer();
       await draw();
     },
     /** Read availability, the providers and a stored decision again, and draw. */
@@ -750,12 +784,30 @@ export function decision(spec) {
       destroyed = true;
       drawn++;
       asked++;
+      person.stop();
       stop();
       window.removeEventListener('focus', onFocus);
       if (root.parentNode) root.parentNode.removeChild(root);
     },
   };
 
+  // What the person who left asked, and what was read as them: the answer, their rule and their providers.
+  const person = followPerson(root, function () {
+    state = ofApp.state;
+    questions = ofApp.questions;
+    names = ofApp.names;
+    dropAnswer();
+    dropStored();
+    failure = '';
+    ruleHandle = null;
+    ruleThresholds = {};
+    providerList = null;
+    providerError = '';
+    pick = '';
+    forcedNode = false;
+    away = false;
+    draw();
+  });
   draw();
   const stop = watch(function () { draw(); }, root);
   return api;

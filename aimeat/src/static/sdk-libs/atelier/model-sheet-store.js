@@ -8,24 +8,54 @@
  *   shows, so the difference is what is not stored yet. Records that are read again bring in other people's
  *   changes, and the difference is laid over them (carried()).
  *   UNDO IS A CHANGE TOO: it is stored like any other, and a deleted record comes back with its own id.
+ *   THE ROWS ARE THE PERSON'S. When another person, or nobody, is signed in, what was not stored yet is not
+ *   stored any more: the next save would be in the next person's name. The grid is then made anew (moved()).
+ *   THE ROWS ARE THE WORKSPACE'S TOO. The data model saves into the workspace that is open now, so when the person
+ *   opens another one, the rest is not stored either, and `left` hears which rows those were. A renewed session makes
+ *   the model find the workspace again, and a save waits until it has.
  * @structure recordRows(conf) · lineRows(conf) — where the rows are · keeper(from, on) — what is stored and what waits · reasonOf(e)
  * @usage import { recordRows, keeper } from './model-sheet-store.js'; const keep = keeper(recordRows({ from: model.item }), { … }); keep.change(rows);
  * @version-history
+ *   v0.84.0 — 2026-12-26 — Unsaved rows are not stored as the next person's, nor in another workspace (security review portion 84).
  *   v0.84.0 — 2026-12-26 — Initial.
  */
 import { ts } from './sheet-grid-i18n.js';
 import { byId, carried, isBlank, isObject, same } from './sheet-grid-values.js';
+import { accountNow } from '../_core/account-change.js';
+import { say as modelText } from '../data/model-fields.js';
 
 /**
  * What a store hears of a row that was stored or refused. `away` is a row that was to be deleted.
  * @typedef {{ kept: (row: any, away?: boolean) => void, refused: (row: any, why: any, away?: boolean) => void, all: (rows: any[]) => void }} Say
  */
 /**
- * Where the rows are.
- * @typedef {{ source: any, raw: Record<string, any>, order: boolean, read: () => any[]|null, rows: (stored: any[], shown: any[]) => any[],
- *   check: (row: any) => any, locked: (row: any) => boolean, mayRemove: (row: any) => boolean,
- *   store: (base: any[], rows: any[], held: (row: any) => boolean, say: Say) => Promise<void> }} RowSource
+ * Asked before each further save. `ready` waits until it is known which workspace is open, and `over` says whether the
+ * rows are of another person or workspace than the one that is open.
+ * @typedef {{ ready: () => Promise<void>, over: () => boolean }} Still
  */
+/**
+ * Where the rows are. `at` is the workspaces they are read from (none for a kind that is not a team's, or while that is
+ * not known), `find` has the data model look for them, and `name` is what a row is called.
+ * @typedef {{ source: any, raw: Record<string, any>, order: boolean, read: () => any[]|null, rows: (stored: any[], shown: any[]) => any[],
+ *   at: () => string[], find: () => Promise<void>, name: (row: any) => string,
+ *   check: (row: any) => any, locked: (row: any) => boolean, mayRemove: (row: any) => boolean,
+ *   store: (base: any[], rows: any[], held: (row: any) => boolean, say: Say, still: Still) => Promise<void> }} RowSource
+ */
+
+/** The workspaces a collection is read from, as the data model knows them now. @param {any} col @returns {string[]} */
+function workspacesOf(col) {
+  if (col.raw.store !== 'team' || !col.store) return [];
+  if (col.place && col.place.many) return col.workspaces.map(function (/** @type {any} */ w) { return w.orgId + '/' + w.wsId; });
+  const at = col.store.files().workspaceRef;
+  return at ? [at] : [];
+}
+
+/** Have the workspace of a collection found again. @param {any} col */
+async function findAgain(col) {
+  await col.load();
+  // An app that keeps its own copy of the kind reads no workspace, so its records are there without one.
+  if (!workspacesOf(col).length && col.state !== 'ready') throw new Error(modelText('notReady'));
+}
 
 /** A value as it goes to the store: an empty cell is null, and so is an empty language. @param {any} v */
 function tidy(v) {
@@ -49,6 +79,9 @@ export function recordRows(conf) {
     source: col,
     raw: col.raw.fields,
     order: false,
+    at: function () { return workspacesOf(col); },
+    find: function () { return findAgain(col); },
+    name: function (row) { return col.text(row, col.title); },
     read: function () { return col.items({ where: conf.where, sort: conf.sort }); },
     // The rows keep the places they have on the screen: a new value does not take a row away from the person's hands.
     rows: function (stored, shown) {
@@ -59,21 +92,31 @@ export function recordRows(conf) {
     check: function (row) { return col.check(row); },
     locked: function (row) { return !!col.get(row.id) && !col.owns(row); },
     mayRemove: function (row) { return !col.mayRemove || !col.get(row.id) || col.mayRemove(row); },
-    store: function (base, rows, held, say) {
+    store: function (base, rows, held, say, still) {
       const was = byId(base), now = byId(rows);
       return col.together(async function () {
         for (const row of rows) {
           const old = was.get(String(row.id));
           if (old === row || held(row)) continue;
+          await still.ready();
+          if (still.over()) return;
           const names = Object.keys(Object.assign({}, old, row)).filter(function (n) { return own(n) && !(old && equal(old[n], row[n])); });
+          // The only workspace of the place is named, so a new record does not go to the one that is found next.
+          const only = !old && !row.workspace && col.workspaces && col.workspaces.length === 1 ? { workspace: col.workspaces[0].wsId } : null;
           try {
-            if (names.length) await col.save(Object.assign({ id: row.id }, Object.fromEntries(names.map(function (n) { return [n, tidy(row[n])]; }))));
+            if (names.length) await col.save(Object.assign({ id: row.id }, only, Object.fromEntries(names.map(function (n) { return [n, tidy(row[n])]; }))));
             say.kept(row);
           } catch (e) { say.refused(row, e); }
         }
         for (const old of base) {
           if (now.has(String(old.id))) continue;
-          try { await col.removeUnused(old); say.kept(old, true); } catch (e) { say.refused(old, e, true); }
+          await still.ready();
+          if (still.over()) return;
+          try {
+            const gone = await col.removeUnused(old);
+            // Null is "no such record", which says nothing of this one once another workspace is open.
+            if (gone || !still.over()) say.kept(old, true);
+          } catch (e) { say.refused(old, e, true); }
         }
       });
     },
@@ -91,6 +134,9 @@ export function lineRows(conf) {
     source: inner,
     raw: col.raw.fields[list].fields,
     order: true,
+    at: function () { return workspacesOf(col); },
+    find: function () { return findAgain(col); },
+    name: function (row) { return inner.text(row, inner.title); },
     read: function () { const rec = col.get(id); return rec ? rec[list] || [] : null; },
     rows: function (stored) {
       if (bare) known = stored.map(function (l, i) { return Object.assign({}, l, { id: known[i] ? known[i].id : 'line' + i }); });
@@ -99,7 +145,7 @@ export function lineRows(conf) {
     check: function (row) { return inner.check(row); },
     locked: function () { return false; },
     mayRemove: function () { return true; },
-    store: async function (base, rows, held, say) {
+    store: async function (base, rows, held, say, still) {
       const was = byId(base);
       const wrong = new Set(rows.filter(function (r) {
         if (was.get(String(r.id)) === r) return false;
@@ -116,6 +162,8 @@ export function lineRows(conf) {
         if (bare) delete line.id;
         return line;
       });
+      await still.ready();
+      if (still.over()) return;
       try { await col.save({ id: id, [list]: lines }); } catch (e) {
         const at = String((e && /** @type {any} */ (e).field) || '').split('.');
         const row = at[0] === list ? send[Number(at[1])] : null;
@@ -134,8 +182,10 @@ export function lineRows(conf) {
  * What is stored and what waits, of one source of rows.
  * @param {RowSource} from
  * @param {{ show: (rows: any[]) => void, refused: (row: any, why: any) => void, stays: (row: any, why: any) => void,
- *   state: (s: { running: boolean, waiting: number, trouble: string }) => void, stored: () => void }} on  `show` hears the rows as they are now,
- *   `stays` a row that could not be deleted, `state` what the person should know, and `stored` that nothing waits
+ *   state: (s: { running: boolean, waiting: number, trouble: string }) => void, stored: () => void,
+ *   left: (rows: any[]) => void, gone: () => boolean }} on  `show` hears the rows as they are now,
+ *   `stays` a row that could not be deleted, `state` what the person should know, `stored` that nothing waits, and `left` the
+ *   rows whose change was not stored when another workspace was opened; `gone` answers whether the grid was taken away for good
  */
 export function keeper(from, on) {
   /** @type {any[]} */
@@ -149,6 +199,27 @@ export function keeper(from, on) {
   /** @type {Promise<void>|null} */
   let running = null;
   let trouble = '';
+  /** Whose rows these are. */
+  let by = accountNow();
+  /** The workspaces they are in. */
+  let at = from.at();
+  /** One more each time the rows of another person or workspace begin: a save that runs for the one before is over. */
+  let turn = 0;
+  /** The rows the last run has stored. @type {Set<any>} */
+  let sent = new Set();
+  /**
+   * What the rows are not of any more: the 'person' who is signed in, the 'workspace' that is open, or '' when they are
+   * of both. A guest who signs in keeps theirs.
+   */
+  const moved = function () {
+    const who = accountNow();
+    if (!by) by = who;
+    if (by !== who) return 'person';
+    const now = from.at();
+    if (!at.length) at = now;
+    return now.length && !at.every(function (w) { return now.indexOf(w) >= 0; }) ? 'workspace' : '';
+  };
+  const ready = async function () { if (at.length && !from.at().length && by === accountNow()) await from.find(); };
 
   const heldIn = function (/** @type {Map<string, any>} */ map, /** @type {any} */ row) { const was = map.get(String(row.id)); return was !== undefined && same(was, row); };
   const held = function (/** @type {any} */ row) { return heldIn(refused, row) || heldIn(quiet, row); };
@@ -198,40 +269,96 @@ export function keeper(from, on) {
     all: function (rows) { base = rows; rows.forEach(function (r) { if (!heldIn(refused, r)) refused.delete(String(r.id)); }); },
   };
 
-  async function run() {
+  /** Tell which rows were not stored before another workspace was opened, once the save that was on its way is answered. */
+  function leave() {
+    const who = by, stored = sent, now = byId(want);
+    const late = open().concat(base.filter(function (r) { return !now.has(String(r.id)); }));
+    (running || Promise.resolve()).then(function () {
+      const left = late.filter(function (r) { return !stored.has(r); });
+      if (left.length && who === accountNow()) on.left(left);
+    });
+  }
+
+  /** @param {() => boolean} over */
+  async function run(over) {
+    /** @type {Set<any>} */
+    const mine = new Set();
+    sent = mine;
+    /** What is answered to the person or in the workspace before is not of the rows that are here now. @type {Say} */
+    const heard = {
+      kept: function (row, away) { mine.add(row); if (!over()) say.kept(row, away); },
+      refused: function (row, why, away) { if (!over()) say.refused(row, why, away); },
+      all: function (rows) { rows.forEach(function (r) { mine.add(r); }); if (!over()) say.all(rows); },
+    };
     do {
-      try { await from.store(base, want, held, say); } catch (e) {
+      try { await from.store(base, want, held, heard, { ready: ready, over: over }); } catch (e) {
+        if (over()) return;
         console.error('aimeat-atelier: the rows of the grid were not saved', e);
         trouble = reasonOf(e);
         break;
       }
-    } while (take() && (open().some(function (r) { return !held(r); }) || reshaped()));
+    } while (!over() && take() && (open().some(function (r) { return !held(r); }) || reshaped()));
   }
   function store() {
+    if (moved()) return Promise.resolve();
     if (running) return running;
     trouble = '';
-    running = run().finally(function () {
-      running = null;
+    const mine = turn;
+    const over = function () { return mine !== turn || !!moved(); };
+    /** @type {Promise<void>} */
+    const now = run(over).finally(function () {
+      if (running === now) running = null;
+      if (over()) {
+        // No grid begins anew here any more, so nothing else would tell.
+        if (mine === turn && moved() === 'workspace' && on.gone()) leave();
+        return;
+      }
       tell();
       if (!open().length && !trouble) on.stored();
     });
+    running = now;
     tell();
     return running;
   }
 
   return {
-    /** The rows as the store has them, to begin with. */
-    start: function () { base = from.rows(from.read() || [], []); want = base; return want; },
-    take: function () { if (!running) take(); },
+    /** The rows as the store has them, to begin with. For another person or workspace nothing of the one before is left. */
+    start: function () {
+      const why = moved();
+      if (why) {
+        if (why === 'workspace') leave();
+        turn++;
+        running = null;
+        refused = new Map();
+        quiet = new Map();
+        trouble = '';
+      }
+      by = accountNow();
+      at = from.at();
+      base = from.rows(from.read() || [], []);
+      want = base;
+      return want;
+    },
+    /** 'person' or 'workspace' when the grid shows the rows of the one before: it is to be made anew, with start(). */
+    moved: moved,
+    take: function () { if (!running && !moved()) take(); },
     /** The rows after a change of the person. @param {any[]} rows @param {string[]} [added]  the rows that were only added */
     change: function (rows, added) {
+      const why = moved();
+      // An edit that was open when another workspace was opened is one of the rows that leave() tells of.
+      if (why === 'workspace') want = rows;
+      if (why) return;
       want = rows;
       const was = byId(base);
       rows.forEach(function (r) { if (added && added.indexOf(r.id) >= 0 && !was.has(String(r.id)) && from.check(r)) quiet.set(String(r.id), r); });
       store();
     },
     retry: function () { refused = new Map(); store(); },
-    waiting: function () { return open().length; },
-    done: async function () { if (running || open().length || reshaped()) await store(); return !open().length && !reshaped(); },
+    waiting: function () { return moved() ? 0 : open().length; },
+    done: async function () {
+      const mine = turn;
+      if (running || open().length || reshaped()) await store();
+      return mine === turn && !moved() && !open().length && !reshaped();
+    },
   };
 }

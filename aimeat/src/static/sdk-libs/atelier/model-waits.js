@@ -5,13 +5,14 @@
  *   the page, the badge on a row and this list mean the same records.
  *
  *   queue     the records as rows with their actions, a heading for each group, and one card when nothing waits
- *   notices   the same as messages under days, with read and unread kept on this device
+ *   notices   the same as messages under days, with read and unread kept on this device, for each person apart
  * @structure boundQueue(spec) · boundNotices(spec, draw) · sourcesOf(from)
  * @usage
  *   AIMEAT.atelier.queue({ target: '#now', from: [
  *     { from: model.request, where: 'waiting', actions: ['moves'] },
  *     { from: model.loan, where: 'late', actions: ['moves'] }], onCount: (n) => tabs.set({ badge: n }) });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — What was read is kept for the person who read it (security review portion 84).
  *   v0.81.0 — 2026-12-25 — `empty: false` hides the queue while nothing waits; the notices say what cannot be read.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -22,6 +23,7 @@ import { emptyState } from './state.js';
 import { records } from './records.js';
 import { openRecord } from './detail.js';
 import { tb } from './model-i18n.js';
+import { accountNow, onPersonChange } from '../_core/account-change.js';
 
 /** The most read marks kept for one list. */
 const READ_MOST = 500;
@@ -125,10 +127,21 @@ const dayField = (col) => Object.keys(col.fields).find(function (n) { return ['d
 export function boundNotices(spec, draw) {
   const conf = Object.assign({}, spec);
   const app = (sourcesOf(conf) || [])[0];
-  const key = 'ak.read.' + (app ? app.from.model.app : '') + '.' + (conf.id || 'notices');
+  const name = (app ? app.from.model.app : '') + '.' + (conf.id || 'notices');
+  let key = '';
   /** @type {string[]} */
   let kept = [];
-  try { kept = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { console.debug('[atelier] notices: what was read is not kept here', e); }
+  /** The marks of the person who is signed in. */
+  function recall() {
+    key = 'ak.readby.' + accountNow() + '.' + name;
+    kept = [];
+    try {
+      // Until v0.84.0 the marks named nobody, so nobody gets them.
+      localStorage.removeItem('ak.read.' + name);
+      kept = JSON.parse(localStorage.getItem(key) || '[]');
+    } catch (e) { console.debug('[atelier] notices: what was read is not kept here', e); }
+  }
+  recall();
   const read = function () { return new Set((conf.read || kept).map(String)); };
   let counted = -1;
 
@@ -177,8 +190,9 @@ export function boundNotices(spec, draw) {
   }
   const off = cols.length ? follow(cols[0], paint, cols.slice(1).concat(conf.with || []), handle.el) : null;
   paint();
+  const offPerson = onPersonChange(function () { recall(); paint(); });
   return Object.assign({}, handle, {
     set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); if (off) off.lift(); paint(); },
-    destroy: function () { if (off) off(); over.destroy(); handle.destroy(); },
+    destroy: function () { offPerson(); if (off) off(); over.destroy(); handle.destroy(); },
   });
 }

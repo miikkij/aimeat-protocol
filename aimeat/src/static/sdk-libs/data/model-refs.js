@@ -6,12 +6,15 @@
  *   putAllOf(col, patches)
  * @usage usedBy(model.item, item);   // every loan of the thing
  * @version-history
+ *   v1.0.2 — 2026-12-26 — readUsers() refuses when another person or another workspace is there after the read, so
+ *     a deletion does not go to a record with the same id there (security review portion 84).
  *   v1.0.1 — 2026-12-26 — usedBy() finds a ref to a record of a public kind under either of its two ids
  *     (security review portion 56).
  *   v1.0.0 — 2026-12-26 — Moved out of model.js.
  */
-import { applyPatch, toStored } from './model-fields.js';
+import { applyPatch, say, toStored } from './model-fields.js';
 import { nameOnly } from './model-rules.js';
+import { accountNow } from '../_core/account-change.js';
 
 /** An id made by AIMEAT.id(): never a name somebody wrote. */
 export const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i;
@@ -24,10 +27,23 @@ export function usersOf(col) {
   }).filter(function (/** @type {any} */ u) { return u.by.length > 0; });
 }
 
-/** Read the kinds that point at this one; what cannot be read is thrown, since nothing is known of its records. @param {any} col */
+/** Where a collection is read from, in words that can be compared. @param {any} col */
+const placeOf = (col) => JSON.stringify([col.store.domains(), col.store.files ? col.store.files() : null]);
+
+/**
+ * Read the kinds that point at this one, before a deletion; what cannot be read is thrown, since nothing is known of its
+ * records. Refused with RECORD_CHANGED when another person or workspace is there afterwards. A guest who signs in goes on.
+ * @param {any} col
+ */
 export async function readUsers(col) {
   const users = usersOf(col).map(function (/** @type {any} */ u) { return u.from; });
+  const who = accountNow(), at = placeOf(col), here = col.sameTurn();
   await Promise.all(users.map(function (/** @type {any} */ c) { return c.state === 'ready' ? c : c.load(); }));
+  if (!here()) {
+    // A renewed session finds the same workspace again, and its records with it.
+    await col.load();
+    if ((who && accountNow() !== who) || placeOf(col) !== at) throw Object.assign(new Error(say('moved')), { code: 'RECORD_CHANGED' });
+  }
   const unread = users.find(function (/** @type {any} */ c) { return c.state === 'failed'; });
   if (unread) throw unread.error;
 }

@@ -27,6 +27,8 @@
  * @fork dialog Do not: the focus trap, Escape and focus return are the browser's through native <dialog>, and a hand-rolled overlay loses all three. Put your own markup in body(host) instead.
  * @use dialog open · confirm
  * @version-history
+ *   v0.84.0 — 2026-12-26 — confirm() closes with "no" when the person it asked is not signed in any more (security
+ *     review portion 84).
  *   v0.84.0 — 2026-12-26 — `focus`: the element inside that has the focus when the dialog opens.
  *   v0.70.0 — 2026-11-21 — An action closes its dialog: without `run` the press closes it with the
  *     action's id as the reason, and a `run` that returns anything but `false` (or whose promise
@@ -48,6 +50,7 @@ import { el, reducedMotion, wearLook } from './dom.js';
 import { t } from './i18n.js';
 import { mosaic } from './mosaic.js';
 import { slotInto } from './parts-model.js';
+import { onPersonChange } from '../_core/account-change.js';
 
 /** How far a dialog travels on entry, and from where — the sheet arrives from the edge. */
 const ENTER_FROM = { center: '12px', bottom: '100%' };
@@ -220,6 +223,8 @@ export function dialog(spec) {
 /**
  * THE ASK. One question, two answers, and a dismiss is always "no" — a person closing a box is
  * never agreement. `tone: 'danger'` colours the confirming button for a destructive answer.
+ * It asks one person: when another one, or nobody, is signed in, it closes and the answer is "no". A guest who
+ * signs in is still the one it asked.
  * @param {{ title: string, text?: string, confirmLabel?: string, cancelLabel?: string, tone?: 'primary'|'danger' }} spec
  * @returns {Promise<boolean>}
  */
@@ -239,7 +244,13 @@ export function confirm(spec) {
           run: function () { answer = true; handle.close('confirm'); },
         },
       ],
-      onClose: function () { resolve(answer); },
+      onClose: function () { off(); resolve(answer); },
+    });
+    const off = onPersonChange(function (_next, left) {
+      if (!left) return;
+      // Answered before the box has faded out, so a press on it meanwhile changes nothing.
+      resolve(false);
+      handle.close('person');
     });
     const go = handle.el.querySelector('[data-ak-action="confirm"]');
     if (go) /** @type {HTMLElement} */ (go).focus();

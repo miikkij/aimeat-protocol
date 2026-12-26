@@ -5,6 +5,7 @@
  * @description Writing a message to records (atelier/composer.js) and its merge fields (merge-text.js): what
  *   each recipient gets, who lacks something, templates, links, the actions with their refusals, the draft.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The draft of a guest who signs in (security review portion 84).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -361,6 +362,34 @@ describe('the draft', () => {
     d.destroy();
     ghii = 'alice@test-node';
     expect(make({ draftKey: 'offer' }).values().body).toBe('Secret of Alice');
+  });
+
+  it('follows a guest who signs in: it leaves the guest key, and a draft the person had stays theirs', () => {
+    let ghii = '';
+    const heard: Record<string, (() => void)[]> = {};
+    (globalThis as any).AIMEAT = { auth: { getSession: () => (ghii ? { ghii } : null), on: (t: string, f: any) => { (heard[t] ||= []).push(f); }, off: () => {} } };
+    const change = (next: string) => { ghii = next; (heard[next ? 'login' : 'logout'] || []).forEach((f) => f()); };
+    const keys = () => [...localStorage.map.keys()].filter((k: any) => k.startsWith('ak.draft.'));
+    const drafted = () => { const c = make({ draftKey: 'offer' }); type(c.el, 'body', 'Written as a guest'); c.destroy(); return make({ draftKey: 'offer' }); };
+    const c = drafted();
+    expect(c.values().body).toBe('Written as a guest');
+    change('alice@test-node');
+    expect(c.values().body).toBe('Written as a guest');
+    expect(keys()).toEqual(['ak.draft.alice@test-node.offer']);
+    c.destroy();
+    expect(make({ draftKey: 'offer' }).values().body).toBe('Written as a guest');
+
+    change('');
+    const d = drafted();
+    localStorage.setItem('ak.draft.bob@test-node.offer', JSON.stringify({ body: 'Of Bob' }));
+    change('bob@test-node');
+    expect(d.values().body).toBe('Written as a guest');
+    expect(keys().sort()).toEqual(['ak.draft.alice@test-node.offer', 'ak.draft.bob@test-node.offer']);
+    d.destroy();
+    ghii = '';
+    expect(make({ draftKey: 'offer' }).values().body).toBe('');
+    ghii = 'bob@test-node';
+    expect(make({ draftKey: 'offer' }).values().body).toBe('Of Bob');
   });
 });
 

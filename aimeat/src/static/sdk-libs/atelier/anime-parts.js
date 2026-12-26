@@ -34,7 +34,8 @@
  *   ("pacing 40 morsels"): a morsel is never a price.
  * @version-history
  *   v0.84.0 — 2026-12-26 — calendar: `data.today` is the day marked as today, for a page in another time zone, and
- *     `data.picked` marks the picked day. Without them it draws as before.
+ *     `data.picked` marks the picked day. Without them it draws as before. An event whose date is a word
+ *     every object inherits no longer stops the month (security review portion 84).
  *   v0.81.0 — 2026-12-25 — calendar: a day with a `chosen` event is marked.
  *   v0.74.1 — 2026-12-11 — Loads anime 5 (/lib/anime@5.min.js); animate and stagger keep their v4 form.
  *   v0.66.2 — 2026-10-11 — priceTable shows a 'morsels' amount as pacing, never as a price
@@ -170,7 +171,7 @@ export function calendar(spec) {
   /** Every event of the shown record, gathered under its own day. */
   function eventsByDay() {
     /** @type {Record<string, any[]>} */
-    const byDay = {};
+    const byDay = Object.create(null); // no inherited keys: a date can be any text a record holds
     const list = (data && Array.isArray(data.events)) ? data.events : [];
     for (const e of list) {
       if (!e || typeof e.date !== 'string') continue;

@@ -31,7 +31,9 @@
  *   THE HISTORY IS THE APP'S. The block keeps the conversation in memory for the page's life and
  *   hands a copy to onTurn(history) after every answer and after Start over; `history` in the spec
  *   (or set({ history })) draws a kept one again, labels included, because each answer turn keeps
- *   its provenance. Nothing here fetches or writes memory.
+ *   its provenance. Nothing here fetches or writes memory. When the signed-in person leaves, the
+ *   conversation leaves the screen and onTurn is not called, so the copy the app kept stays; the app
+ *   gives the next person's own with set({ history }).
  * @parts aiChat root · title · sample · hint · notice · signIn · settings · chatNotice · log · empty · turn · who · question · aiLabel · body · meta · model · made · truncated · failure · form · field · label · input · bar · send · clear · reason · status
  * @variants aiChat compact
  * @tokens aiChat --ak-ai-width
@@ -44,6 +46,9 @@
  *     onTurn: (h) => AIMEAT.data.set('my-app.analyses.' + analysis.id, { ...analysis, chat: h }) });
  *   chat.ask('What must the CV contain?');
  * @version-history
+ *   v0.84.0 — 2026-12-26 — When the signed-in person leaves, the conversation, the typed question and a
+ *     call under way leave with them; a guest who signs in keeps the conversation. A picture at an outside
+ *     address in an answer is a link (security review portion 84).
  *   v0.64.0 — 2026-10-02 — With the AI off, the notice carries an Open AI settings button to the
  *     node's `settingsUrl`; a refused turn's failure line says the node's sentence for the person and
  *     carries the same button (ai-task.js errorOf, paintFailure).
@@ -53,7 +58,8 @@ import { el, clear, resolve, uid, enter, attention } from './dom.js';
 import { tai } from './ai-task-i18n.js';
 import { watch } from './members-shared.js';
 import { applyVariant } from './parts-model.js';
-import { aiOf, signedOut, unset, errorOf, paintFailure, probeAi, aiNotice, aiLabelInto, drawText, madeWhen, sampleMark } from './ai-task.js';
+import { aiOf, signedOut, unset, errorOf, paintFailure, probeAi, aiNotice, aiLabelInto, drawAnswerText, madeWhen, sampleMark } from './ai-task.js';
+import { followPerson } from './ai-person.js';
 
 /** The instructions sent with every question unless the app gives its own `systemPrompt`. */
 const DEFAULT_SYSTEM = 'You answer follow-up questions about one document. Answer from the document '
@@ -263,7 +269,7 @@ export function aiChat(spec) {
     const body = el('div', { class: 'ak-aichat__body', 'data-ak-part': 'body' });
     node.appendChild(body);
     // A sample answer is drawn in the current language, so a language change redraws it too.
-    drawText(m.sample ? tai('aiChat.sampleAnswer') : m.content, body, 'markdown', 'ak-aichat__text');
+    drawAnswerText(m.sample ? tai('aiChat.sampleAnswer') : m.content, body, 'markdown', 'ak-aichat__text');
     const meta = [];
     if (m.model) meta.push(el('span', { class: 'ak-aichat__model', 'data-ak-part': 'model' }, tai('aiTask.model', { model: m.model })));
     const when = m.sample ? '' : madeWhen(m.at);
@@ -430,9 +436,11 @@ export function aiChat(spec) {
     });
     state.busy = true;
     paint();
+    const left = person.mark();
     // A library that throws before it returns a promise is a failed call like any other.
     const call = new Promise(function (ok) { ok(lib.complete(opts)); });
     inFlight = call.then(function (r) {
+      if (left()) return null;
       /** @type {AiChatTurn} */
       const turn = {
         role: 'assistant', content: String(r && r.content != null ? r.content : ''),
@@ -443,6 +451,7 @@ export function aiChat(spec) {
       state.history.push(turn);
       return turn;
     }, function (e) {
+      if (left()) return null;
       // The question leaves the conversation and goes back into the box, so a retry is one press.
       const i = state.history.lastIndexOf(asked);
       if (i >= 0) state.history.splice(i, 1);
@@ -451,6 +460,8 @@ export function aiChat(spec) {
       if (!(e && e.code === 'SPEND_CANCELLED')) state.error = errorOf(e);
       return null;
     }).then(function (turn) {
+      // The person who asked has left: the block is another person's now, and so is its state.
+      if (left()) return null;
       state.busy = false;
       inFlight = null;
       if (dead) return turn;
@@ -468,19 +479,27 @@ export function aiChat(spec) {
     return inFlight;
   }
 
-  // A sign-in or a sign-out reads the route again, with the library's caches dropped; a language
-  // change only draws again. The conversation is the app's and stays.
+  /** Read the route again for the session as it is now, with the library's caches dropped. */
+  function readAgain() {
+    state.session = !signedOut();
+    state.error = null;
+    const lib = aiOf();
+    if (lib && typeof lib.invalidateCache === 'function') lib.invalidateCache();
+    refresh();
+  }
+  // The conversation belongs to the person who left. onTurn is not told: an empty conversation there
+  // would erase the copy the app keeps for them.
+  const person = followPerson(root, function () {
+    state.history = [];
+    state.text = '';
+    state.nudged = false;
+    state.busy = false;
+    inFlight = null;
+    readAgain();
+  });
+  // A sign-in or a sign-out reads the route again; a language change only draws again.
   const stopWatch = watch(function () {
-    const now = !signedOut();
-    if (now !== state.session) {
-      state.session = now;
-      state.error = null;
-      const lib = aiOf();
-      if (lib && typeof lib.invalidateCache === 'function') lib.invalidateCache();
-      refresh();
-      return;
-    }
-    build();
+    if (signedOut() === state.session) readAgain(); else build();
   }, root);
 
   const ready = refresh().then(function () { enter(root); });
@@ -508,6 +527,7 @@ export function aiChat(spec) {
     destroy: function () {
       dead = true;
       gen += 1;
+      person.stop();
       stopWatch();
       if (root.parentNode) root.parentNode.removeChild(root);
     },

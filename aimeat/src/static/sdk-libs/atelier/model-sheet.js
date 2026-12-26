@@ -9,6 +9,8 @@
  *   sheetGrid({ target: '#prices', from: model.item, columns: ['name', 'group', { name: 'price', sum: true }] });
  *   sheetGrid({ target: '#rows', from: model.plan, id: plan.id, list: 'items', groupBy: 'group' });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The grid begins anew, Undo too, when another person signs in or another workspace is opened,
+ *     and names the rows that were not stored before the workspace changed (security review portion 84).
  *   v0.84.0 — 2026-12-26 — Initial.
  */
 import { drawn } from './model-host.js';
@@ -21,6 +23,8 @@ import { recordRows, lineRows, keeper, reasonOf } from './model-sheet-store.js';
 const SOURCE = ['id', 'list', 'where', 'sort'];
 /** What the grid itself is not given. */
 const OWN = SOURCE.concat(['from', 'with', 'target', 'empty', 'look', 'onSaved']);
+/** How many rows are named that were not stored: ten names are read at a glance, and the sentence gives the number of all. */
+const NAMED = 10;
 
 /**
  * The editable grid of a kind. `from` alone: a row is a record, and a new row is a new record. With `id` and `list`: a row
@@ -39,6 +43,7 @@ export function boundSheetGrid(spec, plain) {
   const col = conf.from;
   /** The rows of the source that is shown now, with the grid that shows them. @type {ReturnType<typeof sitting>} */
   let now = sitting();
+  let ended = false;
 
   /** One source of rows and its grid. Its last save goes on after the grid has gone. */
   function sitting() {
@@ -59,6 +64,13 @@ export function boundSheetGrid(spec, plain) {
         else grid.note(null);
       },
       stored: function () { if (conf.onSaved) conf.onSaved(); },
+      left: function (rows) {
+        const names = rows.map(from.name).filter(Boolean);
+        const text = many('lost', rows.length) + (names.length ? ': ' + names.slice(0, NAMED).join(', ') + (names.length > NAMED ? '…' : '.') : '.');
+        if (grid) grid.note({ text: text, tone: 'err' });
+        else toast({ title: text, tone: 'err', ttl: 0, action: { label: ts('done'), onPick: function () { /* the press closes it */ } } });
+      },
+      gone: function () { return ended || now !== self; },
     });
 
     /** What the grid is given beside its rows. */
@@ -79,15 +91,27 @@ export function boundSheetGrid(spec, plain) {
       });
     };
 
-    return {
+    const self = {
       read: from.read,
       keep: keep,
       options: options,
       grid: function () { return grid; },
       make: function (/** @type {HTMLElement} */ box) {
-        grid = plain(Object.assign(options(), { target: box, rows: keep.start() }));
+        const begin = function () { grid = plain(Object.assign(options(), { target: box, rows: keep.start() })); };
+        begin();
         return {
           set: function () {
+            const why = keep.moved();
+            if (why) {
+              // The steps of Undo go with the rows. An open edit goes with its person; of another workspace it is told.
+              const g = grid;
+              if (why === 'workspace') g.finish();
+              grid = null;
+              g.destroy();
+              could = col.canWrite;
+              begin();
+              return;
+            }
             // Whether the person may write here is known only after the records are there.
             if (col.canWrite !== could) { could = col.canWrite; grid.set({ editable: options().editable }); }
             keep.take();
@@ -96,6 +120,7 @@ export function boundSheetGrid(spec, plain) {
         };
       },
     };
+    return self;
   }
 
   const host = drawn(conf, [col].concat(kindsPointedAt(conf.list ? col.inner(conf.list) : col, conf.columns)), {
@@ -131,6 +156,6 @@ export function boundSheetGrid(spec, plain) {
     unsaved: function () { return now.keep.waiting(); },
     /** Ends an open edit and waits for the store. Answers whether everything is stored. @returns {Promise<boolean>} */
     saved: function () { const grid = now.grid(); if (grid) grid.finish(); return now.keep.done(); },
-    destroy: host.destroy,
+    destroy: function () { ended = true; host.destroy(); },
   };
 }

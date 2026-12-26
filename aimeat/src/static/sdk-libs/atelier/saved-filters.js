@@ -13,6 +13,8 @@
  *
  *   A SAVE THAT FAILS TAKES NOTHING AWAY: the filter stays in use and the person is told that it is not kept.
  *
+ *   A FILTER IN USE IS THE PERSON'S, kept or not: when another person, or nobody, is signed in, none is in use.
+ *
  *   A CONDITION WHOSE FIELD IS GONE is left out of the matching and named beside the button, so records are
  *   not hidden by something nobody can see.
  * @parts savedFilters root · button · name · note · editor · name-field · share · problem
@@ -24,6 +26,7 @@
  *   AIMEAT.atelier.savedFilters({ target: '#find', from: seen });
  *   AIMEAT.atelier.records({ target: '#loans', from: seen });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The filter one person uses does not stay for the next (security review portion 84).
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 import { el, resolve, uid } from './dom.js';
@@ -37,7 +40,7 @@ import { conditionEditor, readerOf, ruleFields } from './condition-editor.js';
 import { tc } from './condition-editor-i18n.js';
 import { cleaned, matches } from '../_core/rule-set.js';
 import { id as newId } from '../_core/id.js';
-import { onAccountChange } from '../_core/account-change.js';
+import { onAccountChange, onPersonChange } from '../_core/account-change.js';
 import { mineStore } from '../data/model-stores.js';
 
 /** The name this part narrows the view under. */
@@ -159,6 +162,8 @@ export function savedFilters(spec) {
   /** @type {string|null} an id asked for before the list was read */
   let wanted = null;
   let reads = 0;
+  /** One more each time a person leaves: what they were still saving or deleting is not the next one's. */
+  let people = 0;
   let gone = false;
   /** @type {ReturnType<typeof dialog>|null} */
   let open = null;
@@ -270,10 +275,11 @@ export function savedFilters(spec) {
   /** Use a filter and keep it. @param {SavedFilter} f */
   async function keep(f) {
     const mine = Object.assign({}, f, { id: f.id || newId(), mine: true, saved: false });
+    const by = people;
     apply(mine);
     try {
       const stored = await store.save({ id: mine.id, name: mine.name, rules: mine.rules, shared: !!mine.shared, mine: true });
-      if (gone) return;
+      if (gone || by !== people) return;
       const kept = Object.assign({}, mine, { id: String((stored && stored.id) || mine.id), saved: true });
       const at = list.findIndex(function (x) { return x.id === mine.id; });
       list = at < 0 ? list.concat(kept) : list.map(function (x, i) { return i === at ? kept : x; });
@@ -282,7 +288,7 @@ export function savedFilters(spec) {
       refresh();
     } catch (e) {
       console.warn('aimeat-atelier: the filter "' + mine.name + '" was not saved:', e);
-      if (!gone) toast({ title: tc('notKept'), sub: textOf(e), tone: 'err' });
+      if (!gone && by === people) toast({ title: tc('notKept'), sub: textOf(e), tone: 'err' });
     }
   }
 
@@ -367,16 +373,17 @@ export function savedFilters(spec) {
   async function removeCurrent() {
     const f = current;
     if (!f || !f.id) return;
+    const by = people;
     const yes = await confirm({ title: tc('deleteAsk', { name: f.name || tc('unnamed') }), text: f.shared ? tc('deleteShared') : undefined, confirmLabel: tc('delete'), tone: 'danger' });
-    if (!yes || gone) return;
+    if (!yes || gone || by !== people) return;
     try {
       await store.remove(f.id);
     } catch (e) {
       console.warn('aimeat-atelier: the filter "' + f.name + '" was not deleted:', e);
-      if (!gone) toast({ title: tc('notDeleted'), sub: textOf(e), tone: 'err' });
+      if (!gone && by === people) toast({ title: tc('notDeleted'), sub: textOf(e), tone: 'err' });
       return;
     }
-    if (gone) return;
+    if (gone || by !== people) return;
     list = list.filter(function (x) { return x.id !== f.id; });
     // The store may have told of the deletion already, and then the filter in use has lost its id.
     if (current && (current.id === f.id || (current.id === null && current.rules === f.rules))) apply(null); else paint();
@@ -428,6 +435,19 @@ export function savedFilters(spec) {
   const off = follow(view, paint);
   connect();
   paint();
+  const offPerson = onPersonChange(function (_next, left) {
+    // Where nobody was signed in the page has just opened: what the app asked for, or a visitor built, stays.
+    if (!left) return;
+    people++;
+    if (open) open.destroy();
+    list = [];
+    listed = false;
+    wanted = null;
+    apply(null);
+    paint();
+    // The person's own memory is read on every account event already; another store may not hear of one.
+    if (conf.store) refresh();
+  });
 
   return {
     el: root,
@@ -448,6 +468,7 @@ export function savedFilters(spec) {
       gone = true;
       off();
       offClear();
+      offPerson();
       if (offStore) offStore();
       if (open) open.destroy();
       picker.destroy();

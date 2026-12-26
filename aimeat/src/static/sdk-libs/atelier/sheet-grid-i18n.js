@@ -6,6 +6,7 @@
  *   one thing or several · combo(letter) — a shortcut as this device writes it
  * @usage import { ts, many } from './sheet-grid-i18n.js'; ts('row', { n: 2 }); many('count', rows.length);
  * @version-history
+ *   v0.84.0 — 2026-12-26 — `lost`: the rows that were not stored before another workspace was opened.
  *   v0.84.0 — 2026-12-26 — Initial.
  */
 import { i18n, t as kitWord } from './i18n.js';
@@ -77,6 +78,8 @@ const STRINGS = {
     saved: 'Saved.',
     unsaved1: '1 row is not saved yet.',
     unsaved: '{n} rows are not saved yet.',
+    lost1: '1 row was not saved, because the workspace changed',
+    lost: '{n} rows were not saved, because the workspace changed',
     kept: 'The row was not deleted',
     failed: 'The change was not saved. Try again.',
     retry: 'Try again',
@@ -148,6 +151,8 @@ const STRINGS = {
     saved: 'Tallennettu.',
     unsaved1: '1 rivi on vielä tallentamatta.',
     unsaved: '{n} riviä on vielä tallentamatta.',
+    lost1: '1 rivi jäi tallentamatta, koska työtila vaihtui',
+    lost: '{n} riviä jäi tallentamatta, koska työtila vaihtui',
     kept: 'Riviä ei poistettu',
     failed: 'Muutosta ei tallennettu. Yritä uudelleen.',
     retry: 'Yritä uudelleen',
@@ -219,6 +224,8 @@ const STRINGS = {
     saved: 'Guardado.',
     unsaved1: 'Falta guardar 1 fila.',
     unsaved: 'Falta guardar {n} filas.',
+    lost1: 'No se guardó 1 fila porque cambió el espacio de trabajo',
+    lost: 'No se guardaron {n} filas porque cambió el espacio de trabajo',
     kept: 'La fila no se ha eliminado',
     failed: 'El cambio no se ha guardado. Inténtalo de nuevo.',
     retry: 'Reintentar',

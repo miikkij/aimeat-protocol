@@ -53,6 +53,8 @@
  *     body: draftText, onAccept: send, onEdit: openEditor, onReject: drop });
  *   AIMEAT.atelier.handoff({ target: host, kind: 'say', text: 'Make me an agent that watches my invoices.' });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — A way out is a link only with a web, mail or relative address
+ *     (_core/safe-href.js; security review portion 84).
  *   v0.73.0 — 2026-11-27 — Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
  */
 import { el, clear, resolve, enter, uid, whileBusy } from './dom.js';
@@ -62,6 +64,7 @@ import { partValue, fillPart, applyVariant } from './parts-model.js';
 import { promptPanel } from './workbench-parts.js';
 import { refusalWords } from './members-shared.js';
 import { dateTime } from '../_core/format.js';
+import { sanitizeActionHref } from '../_core/safe-href.js';
 import { tmo } from './moments-i18n.js';
 
 /** The eight stops, in the order `requires` reports them. */
@@ -147,8 +150,9 @@ function frame(root, spec, block, kind, words) {
 function wayButton(way, first, sample, onFail) {
   const cls = 'ak-btn' + ((way.tone ? way.tone === 'primary' : first) ? ' ak-btn--primary' : '');
   const part = way.part || 'way';
-  if (way.href) {
-    return el('a', { class: cls, href: sample ? null : way.href, target: '_blank', rel: 'noopener', 'data-ak-part': part }, way.label);
+  const href = way.href ? sanitizeActionHref(String(way.href)) : null;
+  if (href) {
+    return el('a', { class: cls, href: sample ? null : href, target: '_blank', rel: 'noopener', 'data-ak-part': part }, way.label);
   }
   const b = el('button', { type: 'button', class: cls, 'data-ak-part': part, 'data-ak-noguard': way.direct ? true : null }, way.label);
   b.addEventListener('click', function () {
@@ -241,7 +245,9 @@ export function ask(spec0) {
       lead: lead,
     });
     put(root, spec, 'body', 'div', spec.body);
-    const ways = spec.ways === null ? [] : (Array.isArray(spec.ways) ? spec.ways : ownWays(kind, key));
+    // A way whose address is not one a link may have, and that runs nothing, would be a dead button.
+    const ways = (spec.ways === null ? [] : (Array.isArray(spec.ways) ? spec.ways : ownWays(kind, key)))
+      .filter(function (w) { return !w.href || sanitizeActionHref(String(w.href)) || typeof w.run === 'function'; });
     if (ways.length) {
       const row = el('div', { class: 'ak-ask__ways', 'data-ak-part': 'ways' });
       ways.forEach(function (w, i) {

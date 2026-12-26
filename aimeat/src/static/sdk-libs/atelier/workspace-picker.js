@@ -52,6 +52,7 @@
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lattice', name: 'LATTICE', allowPrivate: true, onReady: (c) => setHome(c) });
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lahetin', name: 'Space', multiple: true, onReady: (list, now) => open(now) });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The names one person typed are not shown to the next (security review portion 84).
  *   v0.84.0 — 2026-12-26 — find: 'schemas': the workspace is known by its record forms, not by its name.
  *     onCancel(): the person kept the workspace in use.
  *   v0.63.0 — 2026-10-02 — schemas and manifest pass through to findOrCreateWorkspace; allowPrivate
@@ -91,7 +92,7 @@ function orgLib() {
     && typeof o.remember === 'function' && typeof o.recall === 'function' ? o : null;
 }
 
-/** Who is signed in on the page ('' when nobody): the session's owner or GHII. */
+/** Who is signed in on the page ('' when nobody): the session's GHII, as the blocks that follow the choice ask it, or its owner. */
 function identity() {
   const ns = /** @type {any} */ (window).AIMEAT;
   const auth = ns && ns.auth;
@@ -99,7 +100,7 @@ function identity() {
   try {
     const s = auth.getSession();
     if (!s) return '';
-    return String(s.owner || s.ghii || (s.user && s.user.owner) || 'signed-in');
+    return String(s.ghii || s.owner || (s.user && s.user.owner) || 'signed-in');
   } catch { return ''; }
 }
 
@@ -573,7 +574,7 @@ export function workspacePicker(spec) {
   });
   // A sign-in or sign-out starts over for the new person; a language change only draws again.
   const stop = watch(function () {
-    if (!sample && identity() !== who) start();
+    if (!sample && identity() !== who) { typedOrg = ''; typedWs = ''; start(); }
     else draw();
   }, root);
   return {

@@ -14,7 +14,8 @@
  *   the page, feature-detected, or from `people` (an array, or a function of the typed text that
  *   answers one). A source that refuses (no session, no contacts:read) adds nobody, and the field
  *   still takes an account name or an email address by hand. The sources are read once, the first
- *   time the field is opened, and refresh() reads them again.
+ *   time the field is opened, and refresh() reads them again. They belong to the session that read them:
+ *   when another person, or nobody, is signed in, the list closes and the next one reads its own.
  *
  *   WHO IS LEFT OUT. `exclude` (account names or email addresses, or a function answering them)
  *   leaves out the people the block already shows, such as those who hold a role.
@@ -31,11 +32,13 @@
  *   pick.input.value; // what to add: an account name or an email address
  *   AIMEAT.atelier.personPicker({ target, people: [{ account: 'bob', displayName: 'Bob' }] });
  * @version-history
+ *   v0.84.0 — 2026-12-26 — The people one person knows are not listed to the next (security review portion 84).
  *   v0.74.0 — 2026-12-11 — Initial: workspaceTeam's invite tab and the members block's add field use it.
  */
 import { el, clear, resolve, uid } from './dom.js';
 import { tm } from './members-i18n.js';
 import { person } from './members-shared.js';
+import { accountNow, onPersonChange } from '../_core/account-change.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** How many rows the list shows at once; the rest are counted and found by typing. */
@@ -94,6 +97,33 @@ export function personPicker(spec) {
   let alive = true;
   /** True while pick() tells the host's listeners about the new value. */
   let picking = false;
+  /** One more each time the people are read anew: an answer to an earlier read is dropped. */
+  let reading = 0;
+  /** Who picked the value from their list, '' for a value that was typed. */
+  let pickedBy = '';
+  /** @type {(() => void)|null} */
+  let offPerson = null;
+
+  function forget() {
+    reading++;
+    known = null;
+    loading = null;
+  }
+
+  /** From the first read on. A picker that was taken off the page without destroy() stops listening here. */
+  function followPerson() {
+    if (offPerson) return;
+    offPerson = onPersonChange(function (next) {
+      forget();
+      drawing++;
+      setOpen(false);
+      clear(list);
+      options = [];
+      // The address of somebody the person before knows; what was typed stays, as in the form around it.
+      if (pickedBy && next && next !== pickedBy) put('');
+      if (!root.isConnected && offPerson) { offPerson(); offPerson = null; }
+    });
+  }
 
   function excluded() {
     const raw = typeof s.exclude === 'function' ? s.exclude() : s.exclude;
@@ -137,7 +167,11 @@ export function personPicker(spec) {
   /** The known people (read on first need), and a host's own search for the typed text. */
   async function candidates(q) {
     if (!known) {
-      if (!loading) loading = gather().then(function (rows) { known = rows; }, function () { known = []; });
+      if (!loading) {
+        followPerson();
+        const mine = ++reading;
+        loading = gather().then(function (rows) { if (mine === reading) known = rows; }, function () { if (mine === reading) known = []; });
+      }
       await loading;
     }
     let rows = /** @type {any[]} */ (known || []);
@@ -187,12 +221,18 @@ export function personPicker(spec) {
     } else input.removeAttribute('aria-activedescendant');
   }
 
-  function pick(p) {
-    input.value = p.account || p.email || '';
+  /** @param {string} value */
+  function put(value) {
+    input.value = value;
     // The host's own listeners (its button's words) follow the value as if it had been typed; this
     // picker's own listener skips the event, so the list stays closed.
     picking = true;
     try { input.dispatchEvent(new Event('input', { bubbles: true })); } finally { picking = false; }
+  }
+
+  function pick(p) {
+    put(p.account || p.email || '');
+    pickedBy = p.source === 'typed' ? '' : accountNow();
     setOpen(false);
     input.focus();
     if (typeof s.onPick === 'function') s.onPick(p);
@@ -261,6 +301,7 @@ export function personPicker(spec) {
   input.addEventListener('focus', open);
   input.addEventListener('click', function () { if (list.hidden) open(); });
   input.addEventListener('input', function () {
+    pickedBy = '';
     if (typeof s.onInput === 'function') s.onInput(input.value);
     if (!picking) draw();
   });
@@ -285,8 +326,8 @@ export function personPicker(spec) {
     el: root,
     input: input,
     value: function () { return input.value.trim(); },
-    set: function (v) { input.value = v || ''; },
-    refresh: function () { known = null; loading = null; return document.activeElement === input ? draw() : Promise.resolve(); },
-    destroy: function () { alive = false; if (root.parentNode) root.parentNode.removeChild(root); },
+    set: function (v) { input.value = v || ''; pickedBy = ''; },
+    refresh: function () { forget(); return document.activeElement === input ? draw() : Promise.resolve(); },
+    destroy: function () { alive = false; if (offPerson) offPerson(); if (root.parentNode) root.parentNode.removeChild(root); },
   };
 }
