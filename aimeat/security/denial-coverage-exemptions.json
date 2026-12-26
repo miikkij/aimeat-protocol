@@ -74,8 +74,8 @@
             "sha": "4edaffd53acfe3e3"
         },
         "test/e2e-memory-bin-purge.ts": {
-            "reason": "ANSWERED 2026-10-16 (QA audit F05a-02). The refusal under test is the closed grace window: a restore after seven days answers 404 NOT_RESTORABLE and the purge removes only binned rows older than the window. Cross-owner reads of the bin are held by e2e-memory-bin and the memory suites. RE-STAMPED 2026-12-16: three tests added that a purged workspace document takes its comment thread and a document with a copy left keeps it; no second principal was added and the reason holds. Sha re-stamped 2026-12-26: the edit made an assertion name one status where it took two (200 or 201); it adds and removes no refusal.",
-            "sha": "11e5ef9c8f220360"
+            "reason": "ANSWERED 2026-10-16 (QA audit F05a-02). The refusal under test is the closed grace window: a restore after seven days answers 404 NOT_RESTORABLE and the purge removes only binned rows older than the window. Cross-owner reads of the bin are held by e2e-memory-bin and the memory suites. RE-STAMPED 2026-12-16: three tests added that a purged workspace document takes its comment thread and a document with a copy left keeps it; no second principal was added and the reason holds. Sha re-stamped 2026-12-26: the edit made an assertion name one status where it took two (200 or 201); it adds and removes no refusal. The same day again: only the path of a moved file in a comment changed.",
+            "sha": "53ba7ee8819d5e73"
         },
         "test/e2e-stripe-testmode.ts": {
             "reason": "REVIEWED 2026-10-16 — the suite proves that a card sale settles on Stripe test mode (QA audit W30) and runs only with STRIPE_TEST_SECRET_KEY. Who may set a payout key, read it and complete a checkout is refused in test/e2e-commerce.ts (tests 34-36) and test/e2e-agent-checkout.ts on every run; repeating those here would put access-control cases in a suite most runs skip. RE-STAMPED 2026-12-15 (Rule 2b round): the edit reads the declined checkout's session back as the buyer; no principal was added and the reason holds.",
