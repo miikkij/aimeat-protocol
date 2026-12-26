@@ -23,6 +23,7 @@
  *   and the C4 tests were green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-instances-manage.test.ts
  * @version-history
+ *   2026-12-26 — The creator of an instance is stored as the full identity (red on the old code: `bob`).
  *   2026-12-17 — Initial (security review portion 27, F-bde5fb14b1, C2 and C4).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -166,6 +167,18 @@ describe('C2: a bare name is read the manager\'s way', () => {
     expect(made.status).toBe(201);
     expect(made.body.data.instance.extensionName).toBe('weather');
     expect((await call('bob', 'GET', '/v1/extensions/weather/instances/west')).status).toBe(200);
+  });
+
+  it('the creator is stored as the full identity, and an instance stored under the bare name is still bob\'s', async () => {
+    await call('bob', 'POST', '/v1/extensions/weather/instances', { id: 'full', config: { region: 'eu' } });
+    expect((await storage.getExtensionInstance('weather', 'full'))?.createdBy).toBe(`bob@${NODE_ID}`);
+    const at = new Date().toISOString();
+    await storage.createExtensionInstance({ id: 'older', extensionName: 'weather', config: {}, status: 'active', createdBy: 'bob', createdAt: at, updatedAt: at });
+    const ids = async (who: string) => (await call(who, 'GET', '/v1/extensions/weather/instances')).body.data.instances.map((i: { id: string }) => i.id);
+    expect(await ids('bob')).toEqual(expect.arrayContaining(['full', 'older']));
+    expect((await call('carol', 'GET', '/v1/extensions/weather/instances/full')).status).toBe(404);
+    expect((await call('carol', 'GET', '/v1/extensions/weather/instances/older')).status).toBe(404);
+    // The export and the erasure of both forms: extension-instances-of-account.test.ts.
   });
 });
 

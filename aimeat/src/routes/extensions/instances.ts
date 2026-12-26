@@ -5,6 +5,8 @@
  * @description Extension instance REST routes — create, list, get, update (PATCH), delete, and
  *   public per-instance translations. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A new instance stores its creator as the full identity (alice@node-id). It was the bare account
+ *     name for an owner session; those rows are read, exported and erased as before.
  *   2026-12-25 — A new instance is stored only while the account that makes it stands, 410 ACCOUNT_GONE
  *     (services/account/late-write.ts; security review portion 60).
  *   2026-12-17 — The installer's routes read a bare `:name` the manager's way (the caller's own
@@ -34,6 +36,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { resolveIdentity } from '../../utils/gaii.js';
 import { getEncryptionKey } from '../../services/encryption.js';
 import {
   getInstanceSecretKeys, encryptSecretFields, maskSecretFields, preserveMaskedSecrets, stripClientEncryptedValues,
@@ -126,7 +129,7 @@ export function registerExtensionInstanceRoutes(router: Router, config: AimeatCo
         extensionName: name,
         config: encInstConfig,
         status: 'active',
-        createdBy: req.auth!.sub,
+        createdBy: resolveIdentity(req.auth!, config.nodeId),
         createdAt: now,
         updatedAt: now,
       };

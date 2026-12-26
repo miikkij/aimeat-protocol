@@ -117,7 +117,7 @@ export function canSeeExtensionInstanceAs(
   isOperator: boolean,
 ): boolean {
   if (isOperator) return true;
-  // createdBy is a bare owner name; accept a GHII/GAII form defensively, as resolveGatedApp does.
+  // createdBy is the full identity (a GHII or a GAII), and the bare account name on a row stored before 2026-12-26.
   const creator = localAccountName(createdBy.toLowerCase());
   return caller.owner.toLowerCase() === creator;
 }
