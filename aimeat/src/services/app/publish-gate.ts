@@ -29,6 +29,8 @@
  *   res.status(askedStatus(asked, 201)).json(success(nodeId, { ...publishAskedFields(asked), ... }));
  * @version-history
  *   2026-12-26 — appAudienceOf: an app only its owner opens is private.
+ *   2026-12-26 — publishAskFromMeta keeps which publisher's app asked, so the request filed after an
+ *     upload belongs to that app (security review portion 76, F-22f28f9f61).
  *   2026-12-17 — firstStoreExposure(): the defaults, the cap and the gate of a first store, for
  *     publishApp, the fork (which now keeps the code the cap adds) and a backup restored as a new app
  *     (which took none of them). gateRepublishExposure(): a republish that removes the access code asks
@@ -237,7 +239,7 @@ export function publishAskFromMeta(value: unknown): PublishAsk | null {
   }
   const r = (v as { requester?: Partial<PublishRequester> }).requester;
   if (v.kind === 'ask' && r && typeof r.principal === 'string' && typeof r.sub === 'string' && (r.kind === 'agent' || r.kind === 'app')) {
-    return { kind: 'ask', requester: { principal: r.principal, kind: r.kind, sub: r.sub } };
+    return { kind: 'ask', requester: { principal: r.principal, kind: r.kind, sub: r.sub, ...(typeof r.app === 'string' ? { app: r.app } : {}) } };
   }
   return null;
 }
