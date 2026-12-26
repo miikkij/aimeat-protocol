@@ -12,6 +12,8 @@
  *   - requestStorageGrant(ctx, message, attachment) — recipient→origin signed grant + download
  * @usage import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
  * @version-history
+ *   2026-12-26 — A copy is kept only while the message is still the recipient's (keepCopy): the file
+ *     can take long to arrive, and the account can be erased meanwhile (security review portion 65).
  *   2026-12-25 — storeAttachmentOutcome: a copy attempt writes its own fields on the message as it is stored
  *     then, so a transcript written meanwhile stays (security review portion 59, coherence C5). Only
  *     `expired: true` ends a file (F-a0c4099268).
@@ -58,7 +60,7 @@
  */
 
 import type { AimeatConfig } from '../config.js';
-import type { Storage, DirectMessageRecord, DirectMessageAttachment } from '../storage/interface.js';
+import type { Storage, DirectMessageRecord, DirectMessageAttachment, StorageFileRecord } from '../storage/interface.js';
 import type { PeerInfo } from './federation.js';
 import { sign } from '../auth/keypair.js';
 import { audienceProof } from './signed-node-request.js';
@@ -66,7 +68,7 @@ import { checkStorageQuota } from './quota.js';
 import { fileRoom, reserveRoom } from './quota/room.js';
 import { notify } from './notify.js';
 import { logger } from '../utils/logger.js';
-import { parseGaiiLoose, localAccountName } from '../utils/gaii.js';
+import { parseGaiiLoose, localAccountName, localAccountOf } from '../utils/gaii.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { pqRequestHeaders } from '../auth/pq-request.js';
 import { peerTakesMessages } from './federation/peer-gate.js';
@@ -314,6 +316,22 @@ async function downloadGranted(ctx: AttachmentCtx, att: DirectMessageAttachment,
 }
 
 /**
+ * Store one fetched file, and remove it again when the message it came with is no longer in the
+ * recipient's mailbox: the erasure of the account removed the message, or the recipient deleted it. An
+ * erased name is released for reuse, so a file left there would belong to the next holder of the name.
+ * The question waits for an erasure in progress (storage/account-hold.ts), and an erasure that starts
+ * after it finds the file. The bytes are stored before it, outside the hold: they can go to an object
+ * store, and on SQLite a write inside the hold stops every other write of the node.
+ */
+async function keepCopy(storage: Storage, recipientGhii: string, messageId: string, file: StorageFileRecord): Promise<boolean> {
+  await storage.createStorageFile(file);
+  const account = localAccountOf(recipientGhii);
+  const kept = await storage.withAccounts(account ? [account] : [], async () => !!await storage.getDirectMessage(messageId, recipientGhii));
+  if (!kept) await storage.deleteStorageFile(recipientGhii, file.key);
+  return kept;
+}
+
+/**
  * Duplicate every not-yet-duplicated attachment of `message` into `recipientGhii`'s storage. Returns
  * the (possibly) updated attachment descriptors and whether anything changed. Attachments that can't
  * be duplicated yet (over quota, or bytes unavailable) stay `reference` and are retried later.
@@ -381,7 +399,7 @@ export async function duplicateMessageAttachments(
     const room = await reserveRoom(ctx, fileRoom(ctx, recipientGhii, quota.addedBytes === 0 ? 0 : bytes.length,
       others => checkStorageQuota(ctx.config, ctx.storage, recipientGhii, bytes.length, undefined, undefined, others)));
     if (!room.ok) { result.push({ ...att, mode: 'reference' }); continue; }
-    await ctx.storage.createStorageFile({
+    const kept = await keepCopy(ctx.storage, recipientGhii, message.id, {
       key: localKey,
       ownerGaii: recipientGhii,
       visibility: 'private',
@@ -391,6 +409,8 @@ export async function duplicateMessageAttachments(
       tags: ['dm-attachment'],
       createdAt: new Date().toISOString(),
     }).finally(room.release);
+    // The message went while its files were fetched: there is nothing left to copy them for.
+    if (!kept) return { attachments: atts, changed: false };
     result.push({ ...att, mode: 'duplicate', localKey });
     changed = true;
   }

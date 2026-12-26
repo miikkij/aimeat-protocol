@@ -9,6 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-25 — Security review portion 59. setMemory: the UPDATE computes the version and answers it, and
  *     a row that changed or went after the first read is read again (F-3002f45591); a write over a deleted
  *     record is not archived (C2). createMemoryIfAbsent over a deleted or expired row starts a new record
@@ -465,6 +466,21 @@ export const memoryMethods = {
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('version', '=', expectedVersion).where('deletedAt', 'is', null)
       .executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+
+  // SELECT … FOR UPDATE with the version in the WHERE: a row another writer holds is waited for, and then
+  // tested again as it stands. Locked in key order, so two calls with the same rows do not wait for each other.
+  async holdMemoryAtVersions(this: PostgresKyselyStorage, refs: readonly { ownerGaii: string; key: string; version: number }[]): Promise<{ ownerGaii: string; key: string }[]> {
+    const order = (r: { ownerGaii: string; key: string }): string => `${r.key} ${r.ownerGaii}`;
+    const sorted = [...refs].sort((a, b) => (order(a) < order(b) ? -1 : 1));
+    const held: { ownerGaii: string; key: string }[] = [];
+    for (let i = 0; i < sorted.length; i += 500) {
+      const chunk = sorted.slice(i, i + 500);
+      held.push(...await this.db.selectFrom('Memory').select(['ownerGaii', 'key']).where('deletedAt', 'is', null)
+        .where(eb => eb.or(chunk.map(r => eb.and([eb('ownerGaii', '=', r.ownerGaii), eb('key', '=', r.key), eb('version', '=', r.version)]))))
+        .orderBy(sql`"key" COLLATE "C"`).orderBy(sql`"ownerGaii" COLLATE "C"`).forUpdate().execute());
+    }
+    return held;
   },
 
   /** Out of the bin, whole. False when nothing of that key is in it — including after the sweeper

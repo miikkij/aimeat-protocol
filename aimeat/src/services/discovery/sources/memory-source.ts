@@ -16,6 +16,8 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-26 — A description's links are read in one pass (utils/markdown-link.ts), in time in
+ *     proportion to the record's size (security review portion 65).
  *   2026-12-26 — The public scope reads every level the node serves as public (publicLevelsServed): 'members'
  *     too on a node that shows its content to signed-in accounts only (security review portion 70, coherence C3).
  *   2026-12-23 — A record held from the caller for its content risk marks is listed by its id, `held`,
@@ -85,6 +87,7 @@ import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '
 import { classifyMemoryKey } from '../classify.js';
 import { bestTitle, bestDescription, normalizeTags, normalizeVisibility, toFullOwner } from '../normalize.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
+import { replaceLinks } from '../../../utils/markdown-link.js';
 import { publicLevelsServed, servedAsPublic } from '../../closed-node-level.js';
 import { ownerScopeView, readsAsOwner } from '../../owner/scope-read.js';
 import { organismReadableRecords } from '../../place/namespace-access.js';
@@ -162,9 +165,9 @@ function parsed(value: unknown): unknown {
   return value;
 }
 
-/** Markdown marks out, one line, so a description reads as a sentence. */
-function plain(s: string): string {
-  return s.replace(/```[\s\S]*?```/g, ' ').replace(/^[#>\-*\s]+/gm, '').replace(/[*_`]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+/** Markdown marks out, one line, so a description reads as a sentence. Exported for its test. */
+export function plain(s: string): string {
+  return replaceLinks(s.replace(/```[\s\S]*?```/g, ' ').replace(/^[#>\-*\s]+/gm, '').replace(/[*_`]+/g, ''), { open: '[' }, text => text);
 }
 
 /**

@@ -24,6 +24,9 @@
  *   // ...every refusal, then the write...
  *   await scopeDocImagesToWorkspace(storage, config, v, { principal, ownerName, ownerGhii }, `${orgId}/${ws}`);
  * @version-history
+ *   2026-12-26 — The image addresses of a document are read in one pass (utils/markdown-link.ts), in time in
+ *     proportion to the document's size, and an address whose owner part cannot be decoded names no
+ *     file instead of ending the step after the write (security review portion 65).
  *   v1.2.0 — 2026-10-30 — An embedded image is bound through record-files.ts bindFileToWorkspace: only
  *     the writer's own images (a person's: their own and their agents'), and a public, members, group
  *     or organism image is never narrowed (Jouni, 2026-10-30). Rewriting a URL changes no visibility
@@ -38,12 +41,23 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
+import { decodeUriSegment } from '../utils/uri-decode.js';
+import { linkSpans } from '../utils/markdown-link.js';
 import { bindFileToWorkspace, type RecordFileWriter } from './record-files.js';
 
-/** Matches an image embed whose URL is one of the three owner/storage forms. Groups: (1) `![alt](`,
- *  (2) the URL, (3) `)`. Kept in step with the frontend STORAGE_IMG_RE, broadened to also catch the
- *  `/v1/memory/files/` form (which the frontend regex omits). */
-const DOC_IMG_RE = /(!\[[^\]]*\]\()(\/v1\/(?:storage\/|memory\/files\/|pub\/[^/)\s]+\/)[^\s)]+)(\))/g;
+/** An address of one of the three owner/storage forms, tested on a whole address (no space, no `)`).
+ *  Kept in step with the frontend STORAGE_IMG_RE, broadened to also catch the `/v1/memory/files/`
+ *  form (which the frontend regex omits). */
+const EMBED_URL_RE = /^\/v1\/(?:storage\/|memory\/files\/|pub\/[^/]+\/)[^]/;
+
+/** Where the storage addresses of a body's image embeds stand, in order. */
+function embedUrlSpans(md: string): Array<{ start: number; end: number }> {
+  return linkSpans(md, { open: '![', noSpace: true, accept: (_alt, address) => EMBED_URL_RE.test(address) })
+    .map(l => ({ start: l.addressAt, end: l.addressAt + l.address.length }));
+}
+
+/** The distinct storage addresses a body's images name, in order. */
+const embedUrls = (md: string): string[] => [...new Set(embedUrlSpans(md).map(s => md.slice(s.start, s.end)))];
 
 /** Per-segment decode of a URL key path back to the stored key (keys can contain slashes). */
 function decodeKey(k: string): string {
@@ -75,7 +89,11 @@ function parseEmbedUrl(rawUrl: string): { key: string; ownerInUrl?: string } | n
   let m: RegExpMatchArray | null;
   if ((m = url.match(/^\/v1\/storage\/(.+)$/))) return { key: decodeKey(m[1]) };
   if ((m = url.match(/^\/v1\/memory\/files\/(.+)$/))) return { key: decodeKey(m[1]) };
-  if ((m = url.match(/^\/v1\/pub\/([^/]+)\/(.+)$/))) return { ownerInUrl: decodeURIComponent(m[1]), key: decodeKey(m[2]) };
+  if ((m = url.match(/^\/v1\/pub\/([^/]+)\/(.+)$/))) {
+    // An owner that cannot be decoded names no identity, so the address names no file here.
+    const ownerInUrl = decodeUriSegment(m[1]);
+    return ownerInUrl === null ? null : { ownerInUrl, key: decodeKey(m[2]) };
+  }
   return null;
 }
 
@@ -119,8 +137,8 @@ export async function normalizeDocImageUrls(
   storage: Storage, config: AimeatConfig, markdown: string, ownerName: string,
 ): Promise<string> {
   if (typeof markdown !== 'string' || !markdown.includes('/v1/')) return markdown;
-  DOC_IMG_RE.lastIndex = 0;
-  const urls = [...new Set([...markdown.matchAll(DOC_IMG_RE)].map(m => m[2]))];
+  const spans = embedUrlSpans(markdown);
+  const urls = [...new Set(spans.map(s => markdown.slice(s.start, s.end)))];
   if (!urls.length) return markdown;
 
   const candidates = await ownerIdentities(storage, config, ownerName);
@@ -134,7 +152,14 @@ export async function normalizeDocImageUrls(
       rewrites.set(url, url);
     }
   }
-  return markdown.replace(DOC_IMG_RE, (_full, pre, url, post) => `${pre}${rewrites.get(url) ?? url}${post}`);
+  let out = '';
+  let at = 0;
+  for (const { start, end } of spans) {
+    const url = markdown.slice(start, end);
+    out += markdown.slice(at, start) + (rewrites.get(url) ?? url);
+    at = end;
+  }
+  return out + markdown.slice(at);
 }
 
 /**
@@ -179,8 +204,7 @@ export async function scopeDocImagesToWorkspace(
   if (!workspaceRef || !value || typeof value !== 'object' || Array.isArray(value)) return;
   const md = (value as Record<string, unknown>).markdown;
   if (typeof md !== 'string' || !md.includes('/v1/')) return;
-  DOC_IMG_RE.lastIndex = 0;
-  const urls = [...new Set([...md.matchAll(DOC_IMG_RE)].map(m => m[2]))];
+  const urls = embedUrls(md);
   if (!urls.length) return;
 
   const candidates = await ownerIdentities(storage, config, writer.ownerName);

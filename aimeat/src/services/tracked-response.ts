@@ -11,14 +11,20 @@
  *   Firing is reactive (the memory-write hook calls evaluateTrackedKey); the reconciler is the safety
  *   net that retriggers errored / missed / stale-in-flight contracts so nothing fails silently.
  * @structure
- *   - createTrackedResponse(ctx, ownerGaii, input) — build + persist + register + initial evaluate
+ *   - createTrackedResponse(ctx, ownerGaii, input, writer?) — build + persist + register + initial evaluate
+ *   - TrackedResponseRefused — a new contract the memory limits refuse
  *   - evaluateTrackedKey(ctx, key) — reactive: evaluate active contracts watching `key`
- *   - reconcileTrackedResponses(ctx) — safety-net sweep
+ *   - reconcileTrackedResponses(ctx, round?) — safety-net sweep, every account in turn
  *   - startTrackedResponseReconciler(config, storage, peers) — periodic sweep (setInterval)
  *   - markReplied(storage, ownerGaii, id, sentMessageId) / cancelTrackedResponse(...) — state ops
  *   - TRACKED_RESPONSE_SPEC — served inline spec for self-description
  * @usage import { createTrackedResponse, evaluateTrackedKey } from '../services/tracked-response.js';
  * @version-history
+ *   2026-12-26 — Security review portion 65. A contract is decided on its record as it is stored now, and
+ *     every change is written on the version it was decided on, so a reply goes once and never after a
+ *     stored cancel (F-96bb79c1e7). One automatic reply per message that arrived is outside the send
+ *     limit, more of them count (F-9024ea54ee). A round of the reconciler gives every account its turn
+ *     (F-17bac3aef5). A new contract answers to the memory limits (coherence C3).
  *   v1.6.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.tracked_response_ready).
  *   v1.6.0 -- 2026-11-04 -- The reconciler runs in one node process per round (process-lease.ts claimedSweep;
@@ -48,7 +54,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { DirectMessageRecord, MemoryRecord, Storage } from '../storage/interface.js';
 import type { PeerInfo } from './federation.js';
 import { logger } from '../utils/logger.js';
 import { notify } from './notify.js';
@@ -60,6 +66,11 @@ import { systemReader } from './classification/reader.js';
 import { memoryTarget } from './classification/labels.js';
 import { isSameOwner } from '../utils/gaii.js';
 import { claimedSweep } from './process-lease.js';
+import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
+import { memoryCeilings } from './memory/ceilings.js';
+import { memoryRoom, writeInRoom, type RoomWriter } from './quota/room.js';
+import { rateBuckets } from './rate-buckets.js';
+import { retryTurn } from '../storage/retry-turns.js';
 
 // ── Types ───────────────────────────────────────────────────────────────────
 export type TrackedResponseState =
@@ -108,6 +119,8 @@ const SPEC_REF = '/v1/tracked-responses/spec';
 const CONTRACT_PREFIX = 'tracked-response.';
 const DRAFT_PREFIX = 'tracked-response-draft.';
 const MAX_PER_SCAN = 100;       // safety cap per reconciler tick
+const SCAN_PAGE = 1000;         // contract rows read at a time
+const CLAIM_ATTEMPTS = 5;       // decisions on a record that somebody writes meanwhile, before the next round takes it
 const MAX_ATTEMPTS = 5;         // give up auto-retry after this many failed sends
 const STALE_INFLIGHT_MS = 5 * 60_000;   // a 'sent' marker older than this with no sentMessageId → retry
 const RECONCILE_INTERVAL_MS = 10 * 60_000;
@@ -116,9 +129,21 @@ const LEDGER_CAP = 50;
 const contractKey = (id: string) => `${CONTRACT_PREFIX}${id}.latest`;
 const draftKey = (id: string) => `${DRAFT_PREFIX}${id}.latest`;
 
-/** Synchronous in-process lock: prevents the reactive hook and the reconciler from double-firing the
- *  same contract. Set before any await, so single-threaded JS guarantees mutual exclusion. */
+/** The contracts this process is evaluating now, so that the reactive hook and the reconciler do not do
+ *  one contract's work twice. What makes a reply go once is the write that claims it (evaluateContract),
+ *  which holds between processes too. */
 const inFlight = new Set<string>();
+
+/** Automatic replies to one message of one account in a day: the first is outside the send limit. */
+const automaticReplies = rateBuckets(24 * 60 * 60_000);
+
+/** Where a contract is stored. Everything is read from and written to this record. */
+interface ContractRow { ownerGaii: string; key: string }
+
+/** A new contract the account's memory limits refuse, with the answer a memory write gives. */
+export class TrackedResponseRefused extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); this.name = 'TrackedResponseRefused'; }
+}
 
 async function upsert(storage: Storage, ownerGaii: string, key: string, value: unknown, aiProvenanceId?: string): Promise<void> {
   const now = new Date().toISOString();
@@ -152,10 +177,53 @@ function stampReply(ctx: DeliveryCtx, c: TrackedResponse, body: string): Promise
   });
 }
 
-async function persist(storage: Storage, c: TrackedResponse): Promise<void> {
+/** The contract a stored record holds, or null for a record that is not one. */
+function contractOf(rec: Pick<MemoryRecord, 'value'> | null | undefined): TrackedResponse | null {
+  const c = rec?.value as TrackedResponse | null | undefined;
+  return c && typeof c === 'object' && c.type === 'tracked-response' ? c : null;
+}
+
+/** The fields every write of a contract sets. */
+function stored(c: TrackedResponse) {
   c.updatedAt = new Date().toISOString();
   if (c.ledger.length > LEDGER_CAP) c.ledger = c.ledger.slice(-LEDGER_CAP);
-  await upsert(storage, c.ownerGaii, contractKey(c.id), c);
+  return { value: c, visibility: 'private' as const, tags: [], ttlHours: null };
+}
+
+/** Store what was decided on `rec`, unless the record was written meanwhile. */
+async function storeOn(storage: Storage, rec: MemoryRecord, c: TrackedResponse): Promise<boolean> {
+  const now = new Date().toISOString();
+  return !!await storage.setMemoryIfVersion({ ...rec, ...stored(c), version: rec.version + 1, updatedAt: now }, rec.version);
+}
+
+/**
+ * Change a contract as it is stored now, and again on a fresh read when somebody wrote it meanwhile.
+ * `change` may answer UNCHANGED to write nothing. Null when there is no such contract, or no change.
+ */
+async function changeContract(storage: Storage, row: ContractRow, change: (c: TrackedResponse) => void | typeof UNCHANGED): Promise<TrackedResponse | null> {
+  const written = await updateMemoryRecord(storage, row.ownerGaii, row.key, rec => {
+    const held = contractOf(rec);
+    if (!held) return UNCHANGED;
+    const c = structuredClone(held);
+    return change(c) === UNCHANGED ? UNCHANGED : stored(c);
+  });
+  return contractOf(written);
+}
+
+/** Whether a stored row's owner is a person, not an agent or an app: only a person's contracts act. */
+const isPerson = (owner: string): boolean => !!owner && !owner.includes('#') && !owner.startsWith('eco:');
+
+/** Watching, or failed and to be tried again. */
+const isDue = (c: TrackedResponse): boolean => c.state === 'watching' || (c.state === 'error' && c.tracking.attempts < MAX_ATTEMPTS);
+
+/** Neither answered nor cancelled: its watched key is in the registry. */
+const isActive = (c: TrackedResponse): boolean => c.state !== 'replied' && c.state !== 'cancelled';
+
+/** A reply that was being sent when its process ended: the marker is old and no result was stored. */
+function isStaleInFlight(c: TrackedResponse): boolean {
+  if (c.state !== 'sent' || c.delivery.sentMessageId) return false;
+  const at = c.tracking.lastTriggeredAt ? new Date(c.tracking.lastTriggeredAt).getTime() : 0;
+  return Date.now() - at > STALE_INFLIGHT_MS;
 }
 
 function ledger(c: TrackedResponse, event: string, extra?: Record<string, unknown>): void {
@@ -176,18 +244,18 @@ async function readWatched(storage: Storage, key: string, ownerGhii: string): Pr
  * 2026-10-14, K2). The spec lets the owner edit any field of the record, so three things come from
  * where it is stored instead: the account (the stored row's owner, which must be a person's GHII),
  * the sender (that account), and the recipient (the other side of the message the contract names,
- * read from that account's own mailbox). False, with the record left alone, when the row is not a
- * person's or names no message of theirs.
+ * read from that account's own mailbox). Answers that message, or null, with the record left alone,
+ * when the row is not a person's or names no message of theirs.
  */
-async function bindToStore(storage: Storage, c: TrackedResponse, storedOwner: string): Promise<boolean> {
-  if (!storedOwner || storedOwner.includes('#') || storedOwner.startsWith('eco:')) return false;
+async function bindToStore(storage: Storage, c: TrackedResponse, storedOwner: string): Promise<DirectMessageRecord | null> {
+  if (!isPerson(storedOwner)) return null;
   const msg = c.source?.messageId ? await storage.getDirectMessage(c.source.messageId, storedOwner) : null;
-  if (!msg) return false;
+  if (!msg) return null;
   c.ownerGaii = storedOwner;
   c.source.ownerGhii = storedOwner;
   c.source.peerGhii = msg.direction === 'inbound' ? msg.senderGhii : msg.recipientGhii;
   c.source.conversationId = msg.conversationId;
-  return true;
+  return msg;
 }
 
 /**
@@ -236,8 +304,14 @@ export interface CreateTrackedResponseInput {
   response: TrackedResponseResponse;
 }
 
+/**
+ * Store a new contract and evaluate it at once. It answers to the account's memory limits as any memory
+ * write does, and throws TrackedResponseRefused with nothing stored when it does not fit. Only the new
+ * record asks them: a full account can still cancel a contract, and a due reply still goes. `writer` is
+ * who asks, for the room deleted records can give up (services/quota/room.ts).
+ */
 export async function createTrackedResponse(
-  ctx: DeliveryCtx, ownerGaii: string, input: CreateTrackedResponseInput,
+  ctx: DeliveryCtx, ownerGaii: string, input: CreateTrackedResponseInput, writer: RoomWriter | null = null,
 ): Promise<TrackedResponse> {
   const now = new Date().toISOString();
   const id = 'tr_' + randomUUID().replace(/-/g, '').slice(0, 12);
@@ -260,131 +334,199 @@ export async function createTrackedResponse(
     createdAt: now,
     updatedAt: now,
   };
-  await persist(ctx.storage, c);
+  const key = contractKey(id);
+  const fits = await memoryCeilings(ctx, ownerGaii, [{ key, value: c }], new Map([[key, null]]));
+  if (!fits.ok) throw new TrackedResponseRefused(fits.refusal.status, fits.refusal.code, fits.refusal.message);
+  const made = await writeInRoom(ctx, memoryRoom(ctx, ownerGaii, fits.measured.addedBytes, writer), () => ctx.storage.createMemoryIfAbsent({
+    key, ownerGaii, ...stored(c), version: 1, createdAt: now, updatedAt: now,
+  }));
+  if (!made.ok) throw new TrackedResponseRefused(413, 'QUOTA_EXCEEDED', made.reason);
   trackKey(c.watch.key);
   // The condition may already hold (work done before the contract was created) — evaluate immediately.
-  await evaluateContract(ctx, c, ownerGaii).catch(err =>
-    logger.warn(`tracked-response initial evaluate failed for ${id}: ${String((err as Error).message || err)}`));
-  return c;
+  const after = await evaluateContract(ctx, { ownerGaii, key }).catch(err => {
+    logger.warn(`tracked-response initial evaluate failed for ${id}: ${String((err as Error).message || err)}`);
+    return null;
+  });
+  return after ?? c;
 }
 
 // ── Evaluate + fire ───────────────────────────────────────────────────────────
-/** Evaluate one contract: if its watched condition is met, fire the reply (auto) or draft it (approve).
- *  Idempotent + locked. Mutates + persists the passed contract object. */
-async function evaluateContract(ctx: DeliveryCtx, c: TrackedResponse, storedOwner: string): Promise<void> {
-  if (c.state !== 'watching' && c.state !== 'error') return;
-  if (c.state === 'error' && c.tracking.attempts >= MAX_ATTEMPTS) return;   // gave up
-  if (inFlight.has(c.id)) return;
-  inFlight.add(c.id);
+/**
+ * Evaluate one contract: when its watched condition is met, send the reply (auto) or draft it (approve).
+ * The record is read here, and what is decided is stored on the version that was read, before the send:
+ * of two that decide at the same moment one stores, and the other reads again and finds nothing to do.
+ * A cancel stored in between is found the same way. Answers the contract as it is after this, or null
+ * when there is none or this process is at it already.
+ */
+async function evaluateContract(ctx: DeliveryCtx, row: ContractRow): Promise<TrackedResponse | null> {
+  const { storage } = ctx;
+  const at = `${row.ownerGaii} ${row.key}`;
+  if (inFlight.has(at)) return null;
+  inFlight.add(at);
   try {
-    const { storage } = ctx;
-    if (!(await bindToStore(storage, c, storedOwner))) {
-      logger.warn('tracked-response: a contract that names no message of the account storing it is skipped', { id: c.id, storedOwner });
-      return;
-    }
-    const watched = await readWatched(storage, c.watch.key, c.ownerGaii);
-    if (watched !== undefined) c.tracking.lastUpdatedAt = new Date().toISOString();
-    if (!watched || !conditionMet(watched.value, c.watch.condition)) return;   // not yet — stay watching
+    for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
+      const rec = await storage.getMemory(row.ownerGaii, row.key);
+      const held = contractOf(rec);
+      if (!rec || !held || !isDue(held)) return held;
+      const c = structuredClone(held);
+      const source = await bindToStore(storage, c, row.ownerGaii);
+      if (!source) {
+        logger.warn('tracked-response: a contract that names no message of the account storing it is skipped', { id: c.id, storedOwner: row.ownerGaii });
+        return held;
+      }
+      const watched = await readWatched(storage, c.watch.key, c.ownerGaii);
+      if (!watched || !conditionMet(watched.value, c.watch.condition)) return held;   // not yet — stay watching
 
-    // Both modes: an approved draft is sent to the same peer as it stands.
-    const result = await resultForPeer(ctx, c, watched);
-    const body = renderTemplate(c, result);
-    c.tracking.lastTriggeredAt = new Date().toISOString();
-
-    if (c.response.mode === 'approve') {
-      // Draft the suggested reply for the owner to approve/edit; do NOT send. The draft carries its
-      // record, on the row and in the value the draft read returns, so a send of the draft as it
-      // stands can attach it (aiprov D17); an edited draft is the owner's own words and attaches none.
-      const aiProvenanceId = await stampReply(ctx, c, body);
-      await upsert(storage, c.ownerGaii, draftKey(c.id),
-        { body, result, builtAt: c.tracking.lastTriggeredAt, ...(aiProvenanceId ? { aiProvenanceId } : {}) }, aiProvenanceId);
-      c.delivery.draftKey = draftKey(c.id);
-      c.state = 'awaiting-approval';
-      ledger(c, 'awaiting-approval');
-      await persist(storage, c);
-      await notify(storage, c.ownerGaii, {
-        type: 'tracked_response_ready',
-        title: 'Reply ready to send',
-        body: `"${c.title}" — the linked work is done; a suggested reply is ready.`,
-        link: `/v1/profile#inbox/${c.source.conversationId}`,
-        i18n: { key: 'tracked_response_ready', vars: { title: c.title } },
-      }).catch(err => { logger.warn('evaluateContract: notify best-effort', { error: String(err) }); });
-      return;
+      // Both modes: an approved draft is sent to the same peer as it stands.
+      const result = await resultForPeer(ctx, c, watched);
+      const body = renderTemplate(c, result);
+      c.tracking.lastTriggeredAt = c.tracking.lastUpdatedAt = new Date().toISOString();
+      if (c.response.mode === 'approve') {
+        if (await draftReply(ctx, row, rec, c, body, result)) return c;
+        continue;
+      }
+      // Auto: the claim, stored before the send so a crash or a second evaluation won't double-send.
+      c.state = 'sent';
+      if (!await storeOn(storage, rec, c)) continue;
+      return await sendReply(ctx, row, c, body, source) ?? c;
     }
-
-    // Auto: mark in-flight (persisted) before the send so a crash/retry won't double-send.
-    c.state = 'sent';
-    await persist(storage, c);
-    // TARGET-058. This is an automated reply DELIVERED to a person, and it goes out with nobody
-    // having read it — the owner wrote the template once and configured the trigger, which is not
-    // the same as reading this message. So `humanInvolvement` stays `none` (stampReply above).
-    const aiProvenanceId = await stampReply(ctx, c, body);
-    const sent = await sendDirectMessage(ctx, {
-      senderGhii: c.source.ownerGhii,
-      recipientGhii: c.source.peerGhii,
-      body,
-      replyToId: c.source.messageId,
-      aiProvenanceId,
-      // The node sends this, one reply to one message that arrived, on a rule the owner set up
-      // once. It is not a send the owner makes, so it does not use up their message limit.
-      sendLimit: 'exempt',
-    });
-    if (sent.ok) {
-      c.delivery.sentMessageId = sent.message.id;
-      c.delivery.sentAt = new Date().toISOString();
-      c.state = 'replied';
-      c.tracking.lastError = null;
-      ledger(c, 'replied', { messageId: sent.message.id, status: sent.message.status });
-      untrackKey(c.watch.key);
-    } else {
-      c.tracking.attempts += 1;
-      c.tracking.lastError = sent.code;
-      c.state = 'error';
-      ledger(c, 'reply-failed', { code: sent.code, attempts: c.tracking.attempts });
-    }
-    await persist(storage, c);
+    logger.info('tracked-response: the record changed under every attempt; the next round takes it', { key: row.key });
+    return null;
   } finally {
-    inFlight.delete(c.id);
+    inFlight.delete(at);
+  }
+}
+
+/** Draft the suggested reply for the owner to approve or edit; nothing is sent. False when the contract changed meanwhile. */
+async function draftReply(ctx: DeliveryCtx, row: ContractRow, rec: MemoryRecord, c: TrackedResponse, body: string, result: string): Promise<boolean> {
+  const { storage } = ctx;
+  // The draft carries its record, on the row and in the value the draft read returns, so a send of the
+  // draft as it stands can attach it (aiprov D17); an edited draft is the owner's own words and attaches none.
+  const aiProvenanceId = await stampReply(ctx, c, body);
+  c.delivery.draftKey = draftKey(c.id);
+  c.state = 'awaiting-approval';
+  ledger(c, 'awaiting-approval');
+  // The contract and its draft in one step: whoever reads the state finds the draft, and a contract that
+  // changed or went meanwhile leaves none.
+  const drafted = await storage.transaction(async () => {
+    if (!await storeOn(storage, rec, c)) return false;
+    await upsert(storage, row.ownerGaii, draftKey(c.id),
+      { body, result, builtAt: c.tracking.lastTriggeredAt, ...(aiProvenanceId ? { aiProvenanceId } : {}) }, aiProvenanceId);
+    return true;
+  });
+  if (!drafted) return false;
+  await notify(storage, c.ownerGaii, {
+    type: 'tracked_response_ready',
+    title: 'Reply ready to send',
+    body: `"${c.title}" — the linked work is done; a suggested reply is ready.`,
+    link: `/v1/profile#inbox/${c.source.conversationId}`,
+    i18n: { key: 'tracked_response_ready', vars: { title: c.title } },
+  }).catch(err => { logger.warn('evaluateContract: notify best-effort', { error: String(err) }); });
+  return true;
+}
+
+/** Send the reply of a contract this evaluation claimed, and store what came of it on the record as it is then. */
+async function sendReply(ctx: DeliveryCtx, row: ContractRow, c: TrackedResponse, body: string, source: DirectMessageRecord): Promise<TrackedResponse | null> {
+  // TARGET-058. This is an automated reply DELIVERED to a person, and it goes out with nobody
+  // having read it — the owner wrote the template once and configured the trigger, which is not
+  // the same as reading this message. So `humanInvolvement` stays `none` (stampReply above).
+  const aiProvenanceId = await stampReply(ctx, c, body);
+  // The node sends this, one reply to one message that arrived, on a rule the owner set up once. It is
+  // not a send the owner makes, so it does not use up their message limit. More contracts on the same
+  // message, and a reply to a message the owner sent, are sends of the owner's and count.
+  const outsideLimit = source.direction === 'inbound' && automaticReplies(`${row.ownerGaii} ${source.id}`, 1).ok;
+  const sent = await sendDirectMessage(ctx, {
+    senderGhii: c.source.ownerGhii,
+    recipientGhii: c.source.peerGhii,
+    body,
+    replyToId: c.source.messageId,
+    aiProvenanceId,
+    ...(outsideLimit ? { sendLimit: 'exempt' as const } : {}),
+  });
+  let answered = false;
+  const after = await changeContract(ctx.storage, row, now => {
+    // A cancel or an answer in person stored while the reply went is kept; the record still says that it went.
+    const claimed = now.state === 'sent';
+    answered = sent.ok && claimed;
+    if (sent.ok) {
+      now.delivery.sentMessageId = sent.message.id;
+      now.delivery.sentAt = new Date().toISOString();
+      now.tracking.lastError = null;
+      if (claimed) now.state = 'replied';
+      ledger(now, 'replied', { messageId: sent.message.id, status: sent.message.status });
+    } else {
+      now.tracking.attempts += 1;
+      now.tracking.lastError = sent.code;
+      if (claimed) now.state = 'error';
+      ledger(now, 'reply-failed', { code: sent.code, attempts: now.tracking.attempts });
+    }
+  });
+  if (answered) untrackKey(c.watch.key);
+  return after;
+}
+
+/** Every stored contract of the node, a page at a time. */
+async function* storedContracts(storage: Storage): AsyncGenerator<{ row: ContractRow; contract: TrackedResponse }> {
+  let after: ContractRow | undefined;
+  for (;;) {
+    const { items } = await storage.listAllMemory({ prefix: CONTRACT_PREFIX, limit: SCAN_PAGE, ...(after ? { after } : {}) });
+    for (const rec of items) {
+      const contract = contractOf(rec);
+      if (contract) yield { row: { ownerGaii: rec.ownerGaii, key: rec.key }, contract };
+    }
+    if (items.length < SCAN_PAGE) return;
+    const last = items[items.length - 1]!;
+    after = { ownerGaii: last.ownerGaii, key: last.key };
   }
 }
 
 /** Reactive entrypoint: a watched key was written — evaluate the active contracts watching it. */
 export async function evaluateTrackedKey(ctx: DeliveryCtx, key: string): Promise<void> {
-  const { items } = await ctx.storage.listAllMemory({ prefix: CONTRACT_PREFIX, limit: 10_000 });
-  for (const rec of items) {
-    const c = rec.value as TrackedResponse | null;
-    if (!c || c.type !== 'tracked-response' || c.watch?.key !== key) continue;
-    if (c.state !== 'watching' && c.state !== 'error') continue;
-    try { await evaluateContract(ctx, c, rec.ownerGaii); }
-    catch (err) { logger.warn(`tracked-response evaluate failed for ${c.id}: ${String((err as Error).message || err)}`); }
+  const rows: ContractRow[] = [];
+  for await (const { row, contract } of storedContracts(ctx.storage)) if (contract.watch?.key === key && isDue(contract)) rows.push(row);
+  for (const row of rows) {
+    try { await evaluateContract(ctx, row); }
+    catch (err) { logger.warn(`tracked-response evaluate failed for ${row.key}: ${String((err as Error).message || err)}`); }
   }
 }
 
+/**
+ * The contracts one round takes, MAX_PER_SCAN at most: the same number from each account, and what one
+ * does not use goes to the others. Where an account's contracts start moves on from round to round, so
+ * each has its turn (storage/retry-turns.ts), and one account's contracts that wait keep nobody else's.
+ */
+function rowsOfRound(waiting: ReadonlyMap<string, ContractRow[]>, round: number): ContractRow[] {
+  const accounts = [...waiting.keys()].sort();
+  const { first, skip } = retryTurn(accounts.length, round, MAX_PER_SCAN);
+  const lists = accounts.slice(first, first + MAX_PER_SCAN).map(a => {
+    const rows = waiting.get(a)!;
+    const from = skip % rows.length;
+    return [...rows.slice(from), ...rows.slice(0, from)];
+  });
+  const taken: ContractRow[] = [];
+  for (let i = 0; taken.length < MAX_PER_SCAN && lists.some(l => l.length > i); i++) {
+    for (const l of lists) if (l.length > i && taken.length < MAX_PER_SCAN) taken.push(l[i]!);
+  }
+  return taken;
+}
+
 /** Safety-net sweep: retrigger errored, missed (condition already true but never fired), or
- *  stale-in-flight contracts. Idempotent — relies on evaluateContract's lock + state guards. */
-export async function reconcileTrackedResponses(ctx: DeliveryCtx): Promise<{ evaluated: number }> {
-  const { storage } = ctx;
-  const { items } = await storage.listAllMemory({ prefix: CONTRACT_PREFIX, limit: 10_000 });
+ *  stale-in-flight contracts. `round` counts the rounds; without it, it follows from the clock. */
+export async function reconcileTrackedResponses(ctx: DeliveryCtx, round = Math.floor(Date.now() / RECONCILE_INTERVAL_MS)): Promise<{ evaluated: number }> {
+  const waiting = new Map<string, ContractRow[]>();
+  for await (const { row, contract } of storedContracts(ctx.storage)) {
+    if (!isPerson(row.ownerGaii) || (!isDue(contract) && !isStaleInFlight(contract))) continue;
+    const rows = waiting.get(row.ownerGaii);
+    if (rows) rows.push(row); else waiting.set(row.ownerGaii, [row]);
+  }
   let evaluated = 0;
-  for (const rec of items) {
-    if (evaluated >= MAX_PER_SCAN) break;
-    const c = rec.value as TrackedResponse | null;
-    if (!c || c.type !== 'tracked-response') continue;
-    // Bound to its storing account before anything is persisted, so a write goes back to that row
-    // and never to an account its fields name (QA audit 2026-10-14, K2).
-    if (!(await bindToStore(storage, c, rec.ownerGaii))) continue;
-
-    // Recover a stale in-flight 'sent' marker (process died between marker + send result).
-    if (c.state === 'sent' && !c.delivery.sentMessageId) {
-      const trig = c.tracking.lastTriggeredAt ? new Date(c.tracking.lastTriggeredAt).getTime() : 0;
-      if (Date.now() - trig > STALE_INFLIGHT_MS) { c.state = 'watching'; await persist(storage, c); }
-    }
-
-    if (c.state === 'watching' || c.state === 'error') {
-      if (c.state === 'error' && c.tracking.attempts >= MAX_ATTEMPTS) continue;
-      try { await evaluateContract(ctx, c, rec.ownerGaii); evaluated++; }
-      catch (err) { logger.warn(`tracked-response reconcile failed for ${c.id}: ${String((err as Error).message || err)}`); }
-    }
+  for (const row of rowsOfRound(waiting, round)) {
+    try {
+      // Recover a stale in-flight 'sent' marker (process died between marker + send result).
+      await changeContract(ctx.storage, row, c => { if (!isStaleInFlight(c)) return UNCHANGED; c.state = 'watching'; });
+      await evaluateContract(ctx, row);
+      evaluated++;
+    } catch (err) { logger.warn(`tracked-response reconcile failed for ${row.key}: ${String((err as Error).message || err)}`); }
   }
   return { evaluated };
 }
@@ -394,10 +536,9 @@ export async function evaluateOwnerTrackedResponses(ctx: DeliveryCtx, ownerGaii:
   const items = await ctx.storage.listMemory(ownerGaii, { prefix: CONTRACT_PREFIX });
   let evaluated = 0;
   for (const rec of items) {
-    const c = rec.value as TrackedResponse | null;
-    if (!c || c.type !== 'tracked-response') continue;
-    if (c.state !== 'watching' && c.state !== 'error') continue;
-    try { await evaluateContract(ctx, c, rec.ownerGaii); evaluated++; }
+    const c = contractOf(rec);
+    if (!c || !isDue(c)) continue;
+    try { await evaluateContract(ctx, { ownerGaii: rec.ownerGaii, key: rec.key }); evaluated++; }
     catch (err) { logger.warn(`tracked-response owner-eval failed for ${c.id}: ${String((err as Error).message || err)}`); }
   }
   return { evaluated };
@@ -421,24 +562,26 @@ export async function listTrackedResponses(storage: Storage, ownerGaii: string, 
 
 /** Mark a contract replied after the owner sent the (possibly edited) draft via the normal composer. */
 export async function markReplied(storage: Storage, ownerGaii: string, id: string, sentMessageId?: string): Promise<TrackedResponse | null> {
-  const c = await getTrackedResponse(storage, ownerGaii, id);
-  if (!c) return null;
-  c.state = 'replied';
-  c.delivery.sentMessageId = sentMessageId || c.delivery.sentMessageId;
-  c.delivery.sentAt = new Date().toISOString();
-  ledger(c, 'replied', { messageId: c.delivery.sentMessageId, via: 'manual' });
-  untrackKey(c.watch.key);
-  await persist(storage, c);
+  let wasActive = false;
+  const c = await changeContract(storage, { ownerGaii, key: contractKey(id) }, now => {
+    wasActive = isActive(now);
+    now.state = 'replied';
+    now.delivery.sentMessageId = sentMessageId || now.delivery.sentMessageId;
+    now.delivery.sentAt = new Date().toISOString();
+    ledger(now, 'replied', { messageId: now.delivery.sentMessageId, via: 'manual' });
+  });
+  if (c && wasActive) untrackKey(c.watch.key);
   return c;
 }
 
 export async function cancelTrackedResponse(storage: Storage, ownerGaii: string, id: string): Promise<TrackedResponse | null> {
-  const c = await getTrackedResponse(storage, ownerGaii, id);
-  if (!c) return null;
-  c.state = 'cancelled';
-  ledger(c, 'cancelled');
-  untrackKey(c.watch.key);
-  await persist(storage, c);
+  let wasActive = false;
+  const c = await changeContract(storage, { ownerGaii, key: contractKey(id) }, now => {
+    wasActive = isActive(now);
+    now.state = 'cancelled';
+    ledger(now, 'cancelled');
+  });
+  if (c && wasActive) untrackKey(c.watch.key);
   return c;
 }
 

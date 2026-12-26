@@ -29,6 +29,8 @@
  *   deliveringSchedule(storage, task) · deliverTaskResult(storage, config, task, message)
  * @usage void deliverTaskResult(storage, config, task, message).catch(…);
  * @version-history
+ *   2026-12-26 — plainText reads the links in one pass (utils/markdown-link.ts) and a run of spaces once
+ *     (security review portion 65).
  *   2026-12-23 — The lines about a result that was not mailed, in the approved words.
  *   2026-11-10 — The bell entry opens the task on the home (/v1/home?agent=&work=), not the list of agents (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
@@ -57,6 +59,7 @@ import { mailOwnerFrom, ownerMailLimitReached } from '../notifications/create.js
 import { notificationEmailUnverified } from '../owner/mail-address.js';
 import { displayPrefsFor, formatForPerson, type DisplayPrefs } from '../display-prefs.js';
 import { logger } from '../../utils/logger.js';
+import { replaceLinks } from '../../utils/markdown-link.js';
 
 /** The scope entry's name that marks a task whose result the node delivers to the owner. */
 export const DELIVERY_SCOPE = 'deliver';
@@ -152,13 +155,12 @@ async function mayEmail(storage: Storage, config: AimeatConfig, ownerGhii: strin
  * list. The email carries the Markdown as written.
  */
 export function plainText(text: string): string {
-  return text
-    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+  return replaceLinks(text, { open: '[', noSpace: true, accept: (words, address) => !!words && !!address }, words => words)
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,:;!?]|$)/gm, '$1$2')
     .replace(/`([^`]+)`/g, '$1')
-    .replace(/[ \t]+\n/g, '\n');
+    .replace(/(?<![ \t])[ \t]+\n/g, '\n');
 }
 
 /** The body with a leading heading line (Markdown # or a whole **bold** line) taken off. */

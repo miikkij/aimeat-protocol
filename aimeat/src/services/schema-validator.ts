@@ -8,6 +8,8 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-26 — Each schema is compiled in a validator of its own (compileAlone), so a $id is a name in
+ *     its own schema only and a schema that left the cache is released (security review portion 65).
  *   2026-12-25 — validateMemoryWrite takes the namespace the record is stored in, whose account's own
  *     locks govern beside the node-wide ones (Core 6.6).
  *   2026-12-20 — strictCloseNote(): the strict-lock sentence on its own, for the row path, which lists
@@ -83,31 +85,50 @@ const addFormats = formatsPkg.default ?? formatsPkg;
 // Every `pattern`, `patternProperties` key and `propertyNames` pattern a schema holds is compiled by
 // schemaRegExp (utils/schema-pattern.ts), not by a native RegExp: a schema is written by one account
 // and run against what another sends, and a pattern with a nested repeat held the main thread for
-// seconds on 30 characters (F-266b9b6454). Both validators below take it.
-const ajv = new AjvClass({ allErrors: true, verbose: true, code: { regExp: schemaRegExp } }) as {
+// seconds on 30 characters (F-266b9b6454). Every validator below takes it.
+interface Validator {
   compile: (schema: object) => ValidateFunction;
+  validateSchema: (schema: object, throwError?: boolean) => unknown;
   addKeyword: (def: Record<string, unknown>) => void;
   addFormat: (name: string, format: { type: 'string'; validate: (value: string) => boolean }) => void;
-};
-addFormats(ajv);
-// "x-default" is a UI annotation (e.g. "currentUser" pre-fills the signed-in identity in
-// workspace record forms). Register it as a no-op keyword so strict-mode compile accepts it.
-ajv.addKeyword({ keyword: 'x-default' });
-// The formats and keywords the served aimeat-validate library checks in the browser, so a schema
-// an app's form uses can lock a workspace space unchanged (input-formats.ts).
-registerInputFormats(ajv);
+}
 
-// The same validator without allErrors: it stops at the first violation, so its cost does not grow
-// with the number of things wrong in the value. See getFirstErrorValidator for why the untrusted
-// door asks this one first.
-const ajvFirstError = new AjvClass({ allErrors: false, verbose: true, code: { regExp: schemaRegExp } }) as {
-  compile: (schema: object) => ValidateFunction;
-  addKeyword: (def: Record<string, unknown>) => void;
-  addFormat: (name: string, format: { type: 'string'; validate: (value: string) => boolean }) => void;
-};
-addFormats(ajvFirstError);
-ajvFirstError.addKeyword({ keyword: 'x-default' });
-registerInputFormats(ajvFirstError);
+/**
+ * A validator of the library. `allErrors` lists every violation; without it the validator stops at the
+ * first one, so its cost does not grow with the number of things wrong in the value. See
+ * getFirstErrorValidator for why the untrusted door asks that one first.
+ */
+function newValidator(opts: { allErrors: boolean; validateSchema?: boolean }): Validator {
+  const v = new AjvClass({ ...opts, verbose: true, code: { regExp: schemaRegExp } }) as Validator;
+  addFormats(v);
+  // "x-default" is a UI annotation (e.g. "currentUser" pre-fills the signed-in identity in
+  // workspace record forms). Register it as a no-op keyword so strict-mode compile accepts it.
+  v.addKeyword({ keyword: 'x-default' });
+  // The formats and keywords the served aimeat-validate library checks in the browser, so a schema
+  // an app's form uses can lock a workspace space unchanged (input-formats.ts).
+  registerInputFormats(v);
+  return v;
+}
+
+// Whether a schema is a valid draft-07 schema, asked of one validator per kind for the whole process:
+// that check keeps nothing of the schema it is asked about, and compiling the draft-07 schema itself
+// takes longer than compiling most schemas.
+const schemaCheck = { all: newValidator({ allErrors: true }), first: newValidator({ allErrors: false }) };
+const DRAFT_07: readonly unknown[] = [undefined, 'http://json-schema.org/draft-07/schema', 'http://json-schema.org/draft-07/schema#'];
+
+/**
+ * Compile one schema in a validator of its own. The library keeps every schema it compiles, and what it
+ * was compiled to, for as long as the validator lives, and it reads each `$id` as one name for all of
+ * them. Schemas come from many accounts, so in a shared validator one account's `$id` was taken for
+ * everybody (the next schema with it did not compile), a `$ref` could reach another account's schema,
+ * and the memory of every schema ever checked stayed. What this returns holds its own schema only.
+ */
+function compileAlone(schema: Record<string, unknown>, kind: 'all' | 'first'): ValidateFunction {
+  // A schema that names another `$schema` is checked where it is compiled, so nothing of it is kept.
+  const draft07 = !!schema && typeof schema === 'object' && DRAFT_07.includes(schema.$schema);
+  if (draft07) schemaCheck[kind].validateSchema(schema, true);
+  return newValidator({ allErrors: kind === 'all', validateSchema: !draft07 }).compile(schema);
+}
 
 // Compiled validator cache — key = JSON.stringify(schema). Bounded as an LRU (memory audit
 // 2026-08-17): the values are COMPILED FUNCTIONS with closures, the keys arrive from
@@ -141,7 +162,7 @@ function getValidator(schema: Record<string, unknown>): ValidateFunction {
     validatorCache.set(key, hit);
     return hit;
   }
-  const compiled = ajv.compile(schema);
+  const compiled = compileAlone(schema, 'all');
   makeRoom(validatorCache);
   validatorCache.set(key, compiled);
   return compiled;
@@ -166,7 +187,7 @@ function getFirstErrorValidator(schema: Record<string, unknown>): ValidateFuncti
     firstErrorCache.set(key, hit);
     return hit;
   }
-  const compiled = ajvFirstError.compile(schema);
+  const compiled = compileAlone(schema, 'first');
   makeRoom(firstErrorCache);
   firstErrorCache.set(key, compiled);
   return compiled;
@@ -492,7 +513,7 @@ export function exceedsMaxDepth(value: unknown, max: number): boolean {
  */
 export function validateSchemaItself(schema: Record<string, unknown>): string | null {
   try {
-    ajv.compile(schema);
+    compileAlone(schema, 'all');
   } catch (err: unknown) {
     return (err as Error).message;
   }

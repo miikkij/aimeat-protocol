@@ -11,6 +11,10 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-26 — Two publishes of one record at the same moment: publishDraft and publishDraftsBatch store what
+ *     they decided only while the record they read is still the stored one, and decide again when it is not. A
+ *     draft goes at the version that was read. A single publish opens a document's files after it is stored,
+ *     as the batch does (publish-store.ts; security review portion 65, coherence C1).
  *   2026-12-25 — publishDraft and publishDraftsBatch answer ARCHIVED for an archived record; the scan leaves
  *     archived rows out, so it was published over as version 1 (security review portion 59, coherence C1).
  *   2026-12-24 — A person's publish of what an AI drafted is logged where a permission to use AI is
@@ -186,7 +190,7 @@ import { createPublicCollectors } from './public-collectors.js';
 import { logger } from '../../../utils/logger.js';
 import { classifyAfterWrite } from '../../classify-on-write.js';
 
-import { fresherRec, ownerGhiiOf, collapseKeyTo, canWriteNamespaceRule, reopenRefusalOf, revertRecordToDraft, readOrganismConfig, readOrganismMetaValue } from '../../place/record-helpers.js';
+import { fresherRec, ownerGhiiOf, canWriteNamespaceRule, reopenRefusalOf, revertRecordToDraft, readOrganismConfig, readOrganismMetaValue } from '../../place/record-helpers.js';
 
 // The share shapes live in routes/organisms/share-types.ts (a type-only import).
 import type { ResolvedShare } from '../../../routes/organisms/share-types.js';
@@ -201,18 +205,14 @@ import { binGoneRiskEntries, carryRiskEntries, copyRiskEntry, type HolderChange 
 import { checkPublished, publishRiskEntries, type DraftPublish } from '../../content/risk-publish.js';
 import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from '../../place/draft-binding.js';
 import { archiveTrimmedDecisions, dropExpiredArchive } from './decision-archive.js';
+import {
+  draftToPublish, firstPublishViolations, isFirstOfAnother, lostResult, publishBatchUntilStored, publishUntilStored, storePublishes,
+  type BatchAttempt, type BatchPublishItemResult, type LostPublish, type PublishRow,
+} from './publish-store.js';
 
 export type OrganismGate = ReturnType<typeof createOrganismGate>;
 
-/** What publishDraftsBatch decided for one id. `code` says why a record failed: NO_DRAFT (nothing to
- *  publish), INVALID (the locked schema or the space's write guard), EXISTS (createOnly), VERSION_CONFLICT
- *  (the expected version the caller named), DUPLICATE_ID (the id came twice in one batch), ARCHIVED (the
- *  record is archived, so read-only). */
-export interface BatchPublishItemResult {
-  instance: string; ok: boolean; version?: number; skipped?: boolean;
-  code?: 'NO_DRAFT' | 'INVALID' | 'EXISTS' | 'VERSION_CONFLICT' | 'DUPLICATE_ID' | 'ARCHIVED';
-  violations?: unknown;
-}
+export type { BatchPublishItemResult } from './publish-store.js';
 
 /** The closure-bound helpers shared by every organism route group, MCP tool and service. Created once per router. */
 export function createOrganismGate(config: AimeatConfig, storage: Storage) {
@@ -297,23 +297,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   // Schema-validated (the draft must be a valid object). Returns the new version number.
   // TARGET-009 S1: expectedVersion carries the publisher's optimistic lock into the write guards
   // (a namespace with requires_expected_version refuses a publish over a version it didn't read).
-  /**
-   * EVERY copy of this record's draft, across all the identities that may hold one.
-   *
-   * A workspace record can have a draft under more than one same-owner identity, because a draft is
-   * stored under whoever WROTE it: an agent writing into its owner's workspace stores the draft
-   * under its own GAII, and the owner reviewing it in an app stores theirs under the owner GHII.
-   * Publishing picked the freshest and consumed only that one, so the other survived — and since a
-   * workspace read renders `draft || latest`, the record went on showing the PRE-DECISION value
-   * with an undecided draft badge for good.
-   *
-   * That is the documented agent pattern breaking: an agent writes drafts, the owner reviews and
-   * publishes, and the queue never empties. Found on 2026-08-23 by promoting a research finding in
-   * the company brain and watching it stay in the queue with the fact already written.
-   * `.latest` already collapses its forked copies the same way (see the batch path); drafts did not.
-   */
-  const draftCopies = (items: MemoryRecord[], base: string): MemoryRecord[] =>
-    items.filter(r => r.key === `${base}.draft`);
+  // It consumes EVERY copy of the record's draft (publish-store.ts draftToPublish has the reason).
 
   /**
    * The ids among `instances` that have a draft in this space, from one key read that loads no value.
@@ -353,12 +337,18 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   const draftBinding = (organismId: string, ws: string | undefined, namespace: string, instance: string): Promise<DraftBinding | null> =>
     readDraftBinding(storage, `${ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`}.${namespace}.${instance}`);
 
-  const publishDraft = async (
+  const publishDraft = (
     organismId: string, ws: string | undefined, namespace: string, instance: string, publisher: string,
     expectedVersion?: number | null,
     // The draft an approval was filed for (draftBinding): another draft is not published.
     expectDraft?: DraftBinding | null,
-  ): Promise<{ ok: true; version: number; skipped?: boolean } | { ok: false; code: 'NO_DRAFT' | 'INVALID' | 'DRAFT_CHANGED' | 'ARCHIVED'; violations?: unknown } | { ok: false; code: 'UNDECLARED_SPACE'; refusal: UndeclaredSpaceRefusal }> => {
+  ) => publishUntilStored({ storage, config }, instance, (earlier, reads) => publishOnce(organismId, ws, namespace, instance, publisher, expectedVersion, expectDraft, earlier, reads));
+
+  // One attempt: `lost` when another publish of the record was stored after this one had read it.
+  const publishOnce = async (
+    organismId: string, ws: string | undefined, namespace: string, instance: string, publisher: string,
+    expectedVersion: number | null | undefined, expectDraft: DraftBinding | null | undefined, earlier: LostPublish | undefined, reads: (draft: MemoryRecord) => void,
+  ): Promise<{ lost: LostPublish } | { ok: true; version: number; skipped?: boolean } | { ok: false; code: 'NO_DRAFT' | 'INVALID' | 'DRAFT_CHANGED' | 'ARCHIVED'; violations?: unknown } | { ok: false; code: 'UNDECLARED_SPACE'; refusal: UndeclaredSpaceRefusal }> => {
     const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
     const base = `${wsRoot}.${namespace}.${instance}`;
     const ownerGhii = ownerGhiiOf(publisher);
@@ -369,11 +359,12 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // Value-free version handling: skip `.version.N` rows in the scan (their full values were loaded
     // just to find maxN) — the version numbers come from the key names alone (listVersionRefs below).
     const { items } = await storage.listAllMemory({ prefix: `${base}.`, limit: 2000, excludeVersionRows: true });
-    const draft = items.filter(r => r.key === `${base}.draft`).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
+    const { draft, copies } = draftToPublish(items, base, earlier);
     // The scan above leaves archived rows out: without this an archived record looked like a new one, and
     // the publish replaced its value and its `.version.1`. Before the draft: its draft is archived with it.
     if (!items.some(r => r.key === `${base}.latest`) && await isRecordArchived(storage, base)) return { ok: false, code: 'ARCHIVED' };
     if (!draft) return { ok: false, code: 'NO_DRAFT' };
+    reads(draft);
     if (expectDraft && !sameDraftBinding(draftBindingOfRecord(draft), expectDraft)) return { ok: false, code: 'DRAFT_CHANGED' };
 
     // Scope embedded document images to this workspace (members-only) + rewrite to /v1/pub before the
@@ -389,19 +380,22 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     const validation = await validateMemoryWrite(`${base}.latest`, schemaViewOfDocument(draftValue, docSpace), storage, { viaPublish: true, expectedVersion });
     if (!validation.valid) return { ok: false, code: 'INVALID', violations: validation.errors };
 
-    // Past the refusal: the document is being published, so its images may be scoped to the members
-    // who are about to be able to read it, and every file it links; only what the publisher controls
-    // (services/record-files.ts).
-    const publishWriter = { principal: publisher, ownerName: localAccountName(ownerGhii), ownerGhii };
-    if (ws) await scopeDocImagesToWorkspace(storage, config, draftValue, publishWriter, `${organismId}/${ws}`);
-    if (ws) await scopeRecordFilesToWorkspace(storage, draftValue, publishWriter, `${organismId}/${ws}`);
+    // Past every refusal, once the document is published: its images are scoped to the members who can
+    // read it, and every file it links; only what the publisher controls (services/record-files.ts).
+    const openFiles = async (): Promise<void> => {
+      if (!ws) return;
+      const writer = { principal: publisher, ownerName: localAccountName(ownerGhii), ownerGhii };
+      await scopeDocImagesToWorkspace(storage, config, draftValue, writer, `${organismId}/${ws}`);
+      await scopeRecordFilesToWorkspace(storage, draftValue, writer, `${organismId}/${ws}`);
+    };
 
     const versionRefs = await listVersionRefs(storage, base);
     const maxN = maxVersionOf(versionRefs);
     const now = new Date().toISOString();
     const vis = draft.visibility;
     const tags = draft.tags ?? [];
-    const existingLatest = items.filter(r => r.key === `${base}.latest`).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
+    const seen = items.filter(r => r.key === `${base}.latest`);
+    const existingLatest = seen.reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
     // A living config published over by another account keeps its holder's status (pause, retirement,
     // pulse count, cadence clock): services/living/config-publish.ts.
     if (existingLatest) draftValue = holderLivingStatus(`${base}.latest`, draftValue, existingLatest.value, ownerGhii, ownerGhiiOf(existingLatest.ownerGaii));
@@ -410,10 +404,12 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // cycle) must NOT append a byte-identical .version.N. Consume the draft and return without touching
     // .latest or firing the Tracked-Response side effect.
     if (existingLatest && JSON.stringify(existingLatest.value) === JSON.stringify(draftValue)) {
-      for (const d of draftCopies(items, base)) await storage.deleteMemory(d.ownerGaii, `${base}.draft`);
+      await openFiles();
+      await storePublishes(storage, `${wsRoot}.${namespace}.`, [], { consume: copies, forGood: false });
       await dropConsumedDraftMarks([`${base}.draft`]);
       return { ok: true, version: maxN, skipped: true };
     }
+    if (existingLatest && isFirstOfAnother(earlier, existingLatest, ownerGhii)) return { ok: false, code: 'INVALID', violations: firstPublishViolations(instance, existingLatest) };
     // Honour the manifest's `versioned` flag (default true): a `versioned:false` space (e.g. a request
     // queue) keeps only .latest — no immutable per-publish history.
     const versioned = pubOt?.versioned !== false;
@@ -434,8 +430,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // .latest (current state) is owned by a member's GHII — ONE owner per key, so it never forks into
     // per-agent duplicates a read then has to disambiguate. Preserve the record's existing owner
     // (normalised to their GHII — never a raw agent GAII); a brand-new record is owned by the publisher's
-    // GHII. The immutable .version.N below keeps the publisher's attribution. collapseKeyTo removes any
-    // copy of .latest left under another identity.
+    // GHII. The immutable .version.N below keeps the publisher's attribution. storePublishes removes any
+    // copy of .latest left under another identity, and the draft: it was the proposal-for-publishing; now
+    // it's a frozen version + the new .latest. Re-editing the published instance starts a fresh draft.
     const latestOwner = existingLatest ? ownerGhiiOf(existingLatest.ownerGaii) : ownerGhii;
     // What was decided on the draft's words goes to the published record before the words do.
     const risk = await publishRiskEntries({ storage, config }, [{
@@ -443,29 +440,34 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       latest: { key: `${base}.latest`, ...(existingLatest ? { from: existingLatest.ownerGaii } : {}), to: latestOwner, value: draftValue },
     }]);
 
-    // The version copy and .latest in one transaction, as the batch writes them: a failure between the two
-    // left a version of words that were never published.
-    await risk.write(() => storage.transaction(async () => {
-      if (versioned) {
-        await storage.setMemory({
-          key: `${base}.version.${n}`, ownerGaii: publisher, value: draftValue,
-          ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
-          visibility: vis, tags, ttlHours: null, version: 1, createdAt: now, updatedAt: now,
-        });
-      }
-      await storage.setMemory({
+    // The version copy (`.version.N`), .latest and the consumed draft in one transaction, as the batch writes
+    // them: a failure between the two left a version of words that were never published. Not stored when
+    // another publish got to the record after the scan above: the caller decides again on what stands.
+    const row: PublishRow = {
+      latest: {
         key: `${base}.latest`, ownerGaii: latestOwner, value: draftValue,
         ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
         visibility: vis, tags, ttlHours: null,
         version: (existingLatest?.version ?? 0) + 1,
         createdAt: existingLatest?.createdAt ?? now, updatedAt: now,
-      });
-    }));
+      },
+      ...(versioned ? { version: {
+        key: `${base}.version.${n}`, ownerGaii: publisher, value: draftValue,
+        ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
+        visibility: vis, tags, ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+      } } : {}),
+      seen, drafts: copies,
+    };
+    const lost = await risk.write(() => storePublishes(storage, `${wsRoot}.${namespace}.`, [row], { consume: [], forGood: false }));
+    if (lost.size) {
+      await risk.takeBack(lost);
+      return { lost: { first: !existingLatest, from: { draft, copies } } };
+    }
+    await openFiles();
     // Retention: prune history beyond the space's window (append-only spaces never pruned). An HTML page
     // keeps at most five: it can fill a whole memory value, and every version is a full copy. After the
     // transaction, not in it: on PostgreSQL a prune that fails there would undo the publish.
     if (versioned) await pruneVersionsAfterPublish(storage, config, { refs: versionRefs, publishedN: n, ot: docSpace && isHtmlPageValue(draftValue) ? htmlPageRetention(pubOt, config) : pubOt });
-    await collapseKeyTo(storage, `${base}.latest`, latestOwner);
     if (existingLatest) await carryPublishedMarks([{ key: `${base}.latest`, from: existingLatest.ownerGaii, to: latestOwner }]);
     // Who wrote it, as every memory write door records: the publisher, which may be a member of
     // another account writing over the holder's record (the living pulse reads this; secaudit2026nov02d).
@@ -482,11 +484,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       risk.checks.get(`${base}.latest`), draft.ownerGaii || publisher);
     // A person's publish of what an AI drafted, where a permission to use AI is written down.
     void noteResultApproved(storage, { orgId: organismId, ws: ws ?? null, writer: draft.ownerGaii, statement: provenanceId, approver: publisher, what: namespace });
-    // Consume the draft — it was the proposal-for-publishing; now it's a frozen version + the new
-    // .latest. Re-editing the published instance starts a fresh draft. (Without this the workspace
-    // shows a stale draft alongside the identical published copy.) EVERY copy: see draftCopies.
-    for (const d of draftCopies(items, base)) await storage.deleteMemory(d.ownerGaii, `${base}.draft`);
-    await dropConsumedDraftMarks([`${base}.draft`, ...(items.some(r => r.key === `${base}.latest` && r.ownerGaii !== latestOwner) ? [`${base}.latest`] : [])]);
+    await dropConsumedDraftMarks([`${base}.draft`, ...(seen.some(r => r.ownerGaii !== latestOwner) ? [`${base}.latest`] : [])]);
     // The memory bands for whoever now holds the new keys; the publish asks no ceiling, so it is the
     // only place they hear the account filling. Never awaited, never fails the publish.
     void checkMemoryQuotaAlarmFromTotals(config, storage, versioned ? [publisher, latestOwner] : [latestOwner]);
@@ -519,7 +517,17 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // fromOutside: a program or a visitor sent the values (an incoming webhook, a public form), so their
     // content risk marks are made at the intake point, on the record as it is held after the publish.
     opts?: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean; fromOutside?: boolean },
-  ): Promise<{ results: BatchPublishItemResult[]; refusal?: UndeclaredSpaceRefusal }> => {
+  ): Promise<{ results: BatchPublishItemResult[]; refusal?: UndeclaredSpaceRefusal }> =>
+    publishBatchUntilStored({ storage, config }, instances, (ids, earlier) => publishBatchOnce(organismId, ws, namespace, ids, publisher, expectedVersions, directValues, opts, earlier));
+
+  // One attempt: a record another publish was stored for after the scan is in `lost`, and the others are stored.
+  const publishBatchOnce = async (
+    organismId: string, ws: string | undefined, namespace: string, instances: string[], publisher: string,
+    expectedVersions: Record<string, number | null> | undefined,
+    directValues: Record<string, { value: unknown; visibility?: MemoryRecord['visibility']; aiProvenanceId?: string }> | undefined,
+    opts: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean; fromOutside?: boolean } | undefined,
+    earlier: ReadonlyMap<string, LostPublish>,
+  ): Promise<BatchAttempt<UndeclaredSpaceRefusal>> => {
     const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
     const ownerGhii = ownerGhiiOf(publisher);
     const nsPrefix = `${wsRoot}.${namespace}.`;
@@ -527,7 +535,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // entire batch. The whole batch is one namespace, so an undeclared space refuses all of it, before
     // the scan and before any record is touched (the developer's decision, 2026-09-13).
     const { ot: pubOt, refusal } = await readPublishSpace(storage, organismId, ws, namespace, { nodeId: config.nodeId });
-    if (refusal) return { results: [], refusal };
+    if (refusal) return { results: [], refusal, lost: new Map() };
     // excludeVersionRows: the batch needs each record's .draft/.latest VALUES but only the version
     // NUMBERS — those come from ONE value-free key scan (versionRefsByBase below).
     const { items: allRows } = await storage.listAllMemory({ prefix: nsPrefix, limit: 100000, excludeVersionRows: true });
@@ -562,8 +570,10 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     };
 
     const now = new Date().toISOString();
-    const toUpsert: MemoryRecord[] = [];
-    const toDelete: { ownerGaii: string; key: string }[] = [];
+    // The records to store, by their id, and the drafts whose words are published already.
+    const toStore = new Map<string, PublishRow>();
+    const toConsume: MemoryRecord[] = [];
+    const lostOf = new Map<string, LostPublish>();
     const toEmit: Array<{ owner: string; key: string; value: unknown; writer: string; statement?: string }> = [];
     const toCarry: HolderChange[] = [];
     // The published drafts, whose content risk entries go to the published records (content/risk-publish.ts).
@@ -572,7 +582,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     const arrived: Array<{ owner: string; key: string }> = [];
     // The values of the records that passed every refusal, whose embedded files are opened to the
     // workspace's members once the batch has written (see the loop).
-    const toScope: unknown[] = [];
+    const toScope: Array<{ key: string; value: unknown }> = [];
     const results: BatchPublishItemResult[] = [];
     // The archived records among the ids with no active published copy (see publishDraft); one read.
     const published = new Set(allRows.filter(r => r.key.endsWith('.latest')).map(r => r.key));
@@ -591,14 +601,16 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       const items = allRows.filter(r => r.key === base || r.key.startsWith(`${base}.`));
       // Draft-less import: use the supplied value as the source; else read the record's .draft.
       const direct = directValues ? directValues[instance] : undefined;
+      const fromDraft = draftToPublish(items, base, earlier.get(instance));
       const draft = direct
         ? { value: direct.value, ownerGaii: publisher, visibility: (direct.visibility ?? 'owner') as MemoryRecord['visibility'], tags: [] as string[], aiProvenanceId: direct.aiProvenanceId }
-        : items.filter(r => r.key === `${base}.draft`).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
+        : fromDraft.draft;
       if (sealed.has(base)) { results.push({ instance, ok: false, code: 'ARCHIVED', violations: [{ message: RECORD_ARCHIVED, path: '/' }] }); continue; }
       if (!draft) { results.push({ instance, ok: false, code: 'NO_DRAFT' }); continue; }
       // The statement about how the content was made travels with it, as publishDraft carries it.
       const provenanceId = draft.aiProvenanceId ?? undefined;
-      const existingLatestEarly = items.filter(r => r.key === `${base}.latest`).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
+      const copies = items.filter(r => r.key === `${base}.latest`);
+      const existingLatestEarly = copies.reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
       // createOnly is the CALLER's demand for this batch, so it is decided before the change-guard: an
       // identical record that already exists is still a record that exists.
       if (opts?.createOnly && existingLatestEarly) {
@@ -624,8 +636,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       // Change-guard: an unchanged re-publish just consumes the draft (no new version/latest, no side
       // effect). Runs FIRST — a byte-identical write is never a guard conflict (mirrors checkWriteGuard).
       if (existingLatest && JSON.stringify(existingLatest.value) === JSON.stringify(draftValue)) {
-        if (!direct) for (const d of draftCopies(items, base)) toDelete.push({ ownerGaii: d.ownerGaii, key: `${base}.draft` });
-        toScope.push(draftValue);
+        if (!direct) toConsume.push(...fromDraft.copies);
+        toScope.push({ key: `${base}.latest`, value: draftValue });
         if (opts?.fromOutside) arrived.push({ owner: existingLatest.ownerGaii, key: `${base}.latest` });
         results.push({ instance, ok: true, version: maxN, skipped: true });
         continue;
@@ -657,6 +669,10 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
           continue;
         }
       }
+      if (existingLatest && isFirstOfAnother(earlier.get(instance), existingLatest, ownerGhii)) {
+        results.push({ instance, ok: false, code: 'VERSION_CONFLICT', violations: firstPublishViolations(instance, existingLatest) });
+        continue;
+      }
       // Schema: the lock of this record's own key, compiled once per lock.
       const lock = await lockFor(`${base}.latest`);
       if (lock) {
@@ -668,20 +684,22 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
         }
       }
       const n = maxN + 1;
-      if (versioned) {
-        toUpsert.push({ key: `${base}.version.${n}`, ownerGaii: publisher, value: draftValue, ...(provenanceId ? { aiProvenanceId: provenanceId } : {}), visibility: vis, tags, ttlHours: null, version: 1, createdAt: now, updatedAt: now });
-        // Retention: history rows beyond the window ride the batch's ONE bulk delete; an HTML page keeps at most five.
-        const window = docSpace && isHtmlPageValue(draftValue) ? effectiveMaxVersions(config, htmlPageRetention(pubOt, config)) : pruneWindow;
-        for (const r of versionRefsToPrune(versionsByBase.get(base) ?? [], n, window)) toDelete.push({ ownerGaii: r.ownerGaii, key: r.key });
-      }
+      // Retention: history rows beyond the window ride the batch's ONE bulk delete; an HTML page keeps at most five.
+      const window = docSpace && isHtmlPageValue(draftValue) ? effectiveMaxVersions(config, htmlPageRetention(pubOt, config)) : pruneWindow;
       // .latest is owned by a member GHII (never a raw agent GAII) — ONE owner per key. A brand-new
       // record is owned by the publisher's GHII; an existing one keeps its (GHII-normalised) owner. The
       // explicit version is what setMemory INSERTs; on an in-place UPDATE setMemory recomputes it — same
       // as publishDraft, since bulkSetMemory reuses setMemory verbatim.
       const latestOwner = existingLatest ? ownerGhiiOf(existingLatest.ownerGaii) : ownerGhii;
-      toUpsert.push({ key: `${base}.latest`, ownerGaii: latestOwner, value: draftValue, ...(provenanceId ? { aiProvenanceId: provenanceId } : {}), visibility: vis, tags, ttlHours: null, version: (existingLatest?.version ?? 0) + 1, createdAt: existingLatest?.createdAt ?? now, updatedAt: now });
-      // Collapse: any pre-existing .latest copy under a DIFFERENT owner is removed (single-owner key).
-      for (const r of items) if (r.key === `${base}.latest` && r.ownerGaii !== latestOwner) toDelete.push({ ownerGaii: r.ownerGaii, key: r.key });
+      const written = { value: draftValue, ...(provenanceId ? { aiProvenanceId: provenanceId } : {}), visibility: vis, tags, ttlHours: null, updatedAt: now };
+      // With it go (storePublishes): any .latest copy under a DIFFERENT owner (single-owner key), and EVERY
+      // copy of the draft (none for a direct import).
+      toStore.set(instance, {
+        latest: { ...written, key: `${base}.latest`, ownerGaii: latestOwner, version: (existingLatest?.version ?? 0) + 1, createdAt: existingLatest?.createdAt ?? now },
+        ...(versioned ? { version: { ...written, key: `${base}.version.${n}`, ownerGaii: publisher, version: 1, createdAt: now }, prune: versionRefsToPrune(versionsByBase.get(base) ?? [], n, window) } : {}),
+        seen: copies, drafts: direct ? [] : fromDraft.copies,
+      });
+      lostOf.set(instance, { first: !existingLatest, ...(!direct && fromDraft.draft ? { from: { draft: fromDraft.draft, copies: fromDraft.copies } } : {}) });
       if (existingLatest) toCarry.push({ key: `${base}.latest`, from: existingLatest.ownerGaii, to: latestOwner });
       if (!direct) {
         fromDrafts.push({
@@ -689,50 +707,53 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
           latest: { key: `${base}.latest`, ...(existingLatest ? { from: existingLatest.ownerGaii } : {}), to: latestOwner, value: draftValue },
         });
       }
-      // Consume the draft (none for a direct import) — EVERY copy of it, see draftCopies.
-      if (!direct) for (const d of draftCopies(items, base)) toDelete.push({ ownerGaii: d.ownerGaii, key: `${base}.draft` });
       // The writer the content risk reads is the draft's author, as publishDraft names it (F-4c5000ef59).
       toEmit.push({ owner: latestOwner, key: `${base}.latest`, value: draftValue, writer: draft.ownerGaii || publisher, ...(provenanceId && !direct ? { statement: provenanceId } : {}) });
       if (opts?.fromOutside) arrived.push({ owner: latestOwner, key: `${base}.latest` });
-      toScope.push(draftValue);
+      toScope.push({ key: `${base}.latest`, value: draftValue });
       results.push({ instance, ok: true, version: n });
     }
     // A dry run has decided every record; it stops before the first write.
-    if (opts?.dryRun) return { results };
+    if (opts?.dryRun) return { results, lost: new Map() };
 
     // ONE bulk upsert (every version + latest), then ONE bulk delete (consumed drafts + collapsed
     // copies) — both inside ONE transaction. Publishing a record writes its new version, moves
     // .latest, prunes history past the retention window and consumes the draft; a failure between
     // those left a version with no .latest, or a consumed draft whose publish never landed.
+    // A record another publish got to after the scan is not stored, and only that one.
     const risk = await publishRiskEntries({ storage, config }, fromDrafts);
-    if (toUpsert.length || toDelete.length) {
-      await risk.write(() => storage.transaction(async () => {
-        if (toUpsert.length) await storage.bulkSetMemory(toUpsert);
-        if (toDelete.length) await storage.bulkDeleteMemory(toDelete);
-      }));
-      await carryPublishedMarks(toCarry);
-      await dropConsumedDraftMarks([...new Set(toDelete.filter(r => r.key.endsWith('.draft') || r.key.endsWith('.latest')).map(r => r.key))]);
+    const rows = [...toStore.values()];
+    const lostKeys = rows.length || toConsume.length
+      ? await risk.write(() => storePublishes(storage, nsPrefix, rows, { consume: toConsume, forGood: true })) : new Set<string>();
+    if (lostKeys.size) await risk.takeBack(lostKeys);
+    const stored = (at: { key: string }): boolean => !lostKeys.has(at.key);
+    if (rows.length || toConsume.length) {
+      await carryPublishedMarks(toCarry.filter(stored));
+      const done = rows.filter(r => stored(r.latest));
+      await dropConsumedDraftMarks([...new Set([...toConsume, ...done.flatMap(r => [...r.drafts, ...r.seen.filter(c => c.ownerGaii !== r.latest.ownerGaii)])].map(r => r.key))]);
     }
     // Past every refusal and the write: the published documents' images may now be scoped to the
     // members who can read them. A record the batch refused opens nothing.
     const batchWriter = { principal: publisher, ownerName: localAccountName(ownerGhii), ownerGhii };
-    if (ws && opts?.bindLinkedFiles !== false) for (const v of toScope) {
+    if (ws && opts?.bindLinkedFiles !== false) for (const { value: v } of toScope.filter(stored)) {
       await scopeDocImagesToWorkspace(storage, config, v, batchWriter, `${organismId}/${ws}`);
       await scopeRecordFilesToWorkspace(storage, v, batchWriter, `${organismId}/${ws}`);
     }
     // Fire Tracked-Response evaluation for each published record (gated O(1) in the subscriber).
     // ...and schedule write-time classification of each (TARGET-082 V3), never awaited.
-    for (const e of toEmit) {
+    for (const e of toEmit.filter(stored)) {
       recordMemoryTouch({ ownerGaii: e.owner, key: e.key, writerPrincipal: publisher, kind: 'write', bytes: valueBytes(e.value) });
       emitMemoryWritten(e.owner, e.key);
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
       if (!opts?.fromOutside) checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, risk.checks.get(e.key), e.writer);
       void noteResultApproved(storage, { orgId: organismId, ws: ws ?? null, writer: e.writer, statement: e.statement, approver: publisher, what: namespace });
     }
-    for (const at of arrived) contentRiskAfterWrite({ storage, config }, { kind: 'memory', ...at }, { point: 'intake' });
+    for (const at of arrived.filter(stored)) contentRiskAfterWrite({ storage, config }, { kind: 'memory', ...at }, { point: 'intake' });
     // The memory bands for every principal the batch wrote keys for (see publishDraft).
-    if (toUpsert.length) void checkMemoryQuotaAlarmFromTotals(config, storage, toUpsert.map(r => r.ownerGaii));
-    return { results };
+    const wrote = rows.filter(r => stored(r.latest)).flatMap(r => [...(r.version ? [r.version.ownerGaii] : []), r.latest.ownerGaii]);
+    if (wrote.length) void checkMemoryQuotaAlarmFromTotals(config, storage, wrote);
+    const lost = new Map([...toStore].filter(([, r]) => !stored(r.latest)).map(([id]) => [id, lostOf.get(id)!]));
+    return { results: results.map(r => (r.ok && lost.has(r.instance) ? lostResult(r.instance) : r)), lost };
   };
 
   // Reopen a published record for editing (copy .latest → .draft): ./organism-record-helpers.ts

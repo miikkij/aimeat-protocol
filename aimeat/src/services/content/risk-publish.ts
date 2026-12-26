@@ -31,6 +31,8 @@
  * @structure DraftPublish · PublishedCheck · PublishedRisk · publishRiskEntries · checkPublished
  * @usage const risk = await publishRiskEntries(deps, [publish]); await risk.write(() => store()); checkPublished(deps, subject, risk.checks.get(subject.key), writer);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `takeBack`: a record another publish got to first was not stored, while the rest of
+ *     its batch was, and the published record had the entry of the words that lost (security review portion 65).
  *   v1.0.3 — 2026-12-24 — When the entries cannot be stored, the published words are checked at the point their
  *     draft came by, with its writer: they were checked as words from outside, which a workspace that holds
  *     shared writes only marks (security review portion 41).
@@ -72,6 +74,8 @@ export interface PublishedRisk {
   checks: ReadonlyMap<string, PublishedCheck>;
   /** Store the published words: when `store` throws, the published records keep the entries they had. */
   write<T>(store: () => Promise<T>): Promise<T>;
+  /** These published records were not stored, because another publish came first: they keep the entries they had. */
+  takeBack(keys: ReadonlySet<string>): Promise<void>;
 }
 
 const isMarks = (v: unknown): v is RiskMarks => !!v && typeof v === 'object' && (v as RiskMarks).v === 1 && Array.isArray((v as RiskMarks).marks);
@@ -161,7 +165,13 @@ export async function publishRiskEntries(deps: Deps, publishes: readonly DraftPu
       logger.warn('contentrisk: the entries of published records were not confirmed after their words were stored', { records: given.size, error: String((err as Error)?.message ?? err) }));
     return out;
   };
-  if (!publishes.length) return { checks, write };
+  const takeBack = async (keys: ReadonlySet<string>): Promise<void> => {
+    // A first publish too: the record stands now, with the words of the publish that came first.
+    const mine = new Map([...given].filter(([key]) => keys.has(key)).map(([key, g]) => [key, { ...g, first: false }]));
+    if (mine.size) await putBack(deps, mine).catch((err: unknown) =>
+      logger.warn('contentrisk: a publish came second and the published record did not get its earlier entry back', { records: mine.size, error: String((err as Error)?.message ?? err) }));
+  };
+  if (!publishes.length) return { checks, write, takeBack };
   for (const p of publishes) {
     const waits = contentRiskWaiting({ kind: 'memory', owner: p.draft.owner, key: p.draft.key });
     if (waits) checks.set(p.latest.key, waits);
@@ -201,7 +211,7 @@ export async function publishRiskEntries(deps: Deps, publishes: readonly DraftPu
       if (origin) checks.set(p.latest.key, origin);
     }
   }
-  return { checks, write };
+  return { checks, write, takeBack };
 }
 
 /** The entry a publish gave a published record, and the one it had. `first`: there was no published record. */

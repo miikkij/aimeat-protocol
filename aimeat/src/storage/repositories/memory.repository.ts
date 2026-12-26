@@ -14,6 +14,8 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-26 — holdMemoryAtVersions: many rows held at the versions that were read, for a publish that
+ *     decides on several records and writes them together (security review portion 65, coherence C1).
  *   2026-12-25 — Security review portion 59: a hard delete and the expiry take the kept versions with the
  *     row, a create over a deleted or expired record starts a history of its own, restoreMemory takes
  *     `unarchive`, listAllMemory, listAllMemoryMeta and listAllDeletedMemory take `after`, and the bin has one order.
@@ -348,6 +350,14 @@ export interface MemoryRepository {
    * changed, is gone or is already in the bin; the caller reads again and decides again.
    */
   deleteMemoryIfVersion(ownerGaii: string, key: string, expectedVersion: number, deletedBy?: string): Promise<boolean>;
+  /**
+   * Hold MANY rows, each only while it is still at the version that was read, until the open transaction
+   * ends. Answers the rows it holds: they are stored, not in the bin, and nobody else writes them before
+   * the commit, so the writes and deletes that follow are decided on what is there. A row that changed, is
+   * gone or is in the bin is not in the answer. Called inside `transaction()` only: outside one nothing is
+   * held after the call. For one row, setMemoryIfVersion and deleteMemoryIfVersion do it in one step.
+   */
+  holdMemoryAtVersions(refs: readonly { ownerGaii: string; key: string; version: number }[]): Promise<{ ownerGaii: string; key: string }[]>;
   /** Out of the bin, whole. False when nothing of that key is in it — including after the sweeper
    *  has been past, which is the honest answer to "can I have it back". With `visibility`, the record
    *  comes back at that level in the same UPDATE (version + 1, groupId cleared), so it is never

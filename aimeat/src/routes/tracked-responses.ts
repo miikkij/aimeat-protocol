@@ -19,6 +19,8 @@
  *   - POST   /v1/tracked-responses/:id/cancel        -- cancel + deregister
  * @usage app.use(trackedResponsesRouter(config, storage, peers));
  * @version-history
+ *   2026-12-26 — POST answers the memory limits' refusal (413 QUOTA_EXCEEDED) when a new contract does not
+ *     fit in the account's memory (security review portion 65, coherence C3).
  *   v1.2.1 — 2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl).
  *   v1.0.0 — 2026-06-21 — Initial Tracked Response routes (first Memory Contract instance).
  *   v1.1.0 — 2026-09-29 — The triage passes the caller's classification reader (TARGET-082).
@@ -37,7 +39,7 @@ import type { DeliveryCtx } from '../services/message/delivery.js';
 import {
   createTrackedResponse, getTrackedResponse, listTrackedResponses, cancelTrackedResponse,
   markReplied, evaluateOwnerTrackedResponses, evaluateTrackedKey, TRACKED_RESPONSE_SPEC,
-  type TrackedResponseState, type CreateTrackedResponseInput,
+  TrackedResponseRefused, type TrackedResponseState, type CreateTrackedResponseInput,
 } from '../services/tracked-response.js';
 import { triageMessage, fillRecord } from '../services/tracked-classify.js';
 import { readerFor } from '../services/classification/reader.js';
@@ -161,11 +163,12 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
     };
 
     try {
-      const c = await createTrackedResponse(ctx, ownerGhii, input);
+      const c = await createTrackedResponse(ctx, ownerGhii, input, req.auth);
       res.status(201).json(success(config.nodeId, { trackedResponse: c }, [
         { description: 'View contract', method: 'GET', url: `/v1/tracked-responses/${c.id}` },
       ]));
     } catch (e) {
+      if (e instanceof TrackedResponseRefused) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
       res.status(500).json(error(config.nodeId, 'CREATE_FAILED', (e as Error).message));
     }
   });

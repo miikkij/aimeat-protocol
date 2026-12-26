@@ -13,6 +13,8 @@
  *   - GET /v1/owner/usage — cached usage summary for the authenticated owner
  *   - GET /v1/owner/home  — composite home dashboard (stats + usage + agents) in one call
  * @version-history
+ *   2026-12-26 — GET /v1/owner/home names the owner's agents to the owner in person and to a caller with
+ *     agent:read, as GET /v1/agents does; another caller gets the figures (security review portion 67).
  *   v1.0.0 — 2026-06-22 — Initial owner usage summary endpoint (backs the profile Home usage card).
  *   v1.1.0 — 2026-07-15 — Phase 3: add GET /v1/owner/home composite (HomeDashboardService).
  */
@@ -23,6 +25,8 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { getOwnerUsageSummary } from '../services/usage/summary.js';
 import { createHomeDashboardService } from '../services/db/index.js';
+import { isOwnerInPerson } from '../utils/gaii.js';
+import { scopeIsCovered } from '../utils/scope-coverage.js';
 
 export function usageRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -46,6 +50,7 @@ export function usageRouter(config: AimeatConfig, storage: Storage): Router {
   // GET /v1/owner/home — the whole profile Home dashboard in one call: the stats-bar counts, the cached
   // usage summary, and the agents list, with the owner's agent list resolved ONCE and shared across all
   // three (IdentityMap). Owner + agent sessions both resolve to the same owner (req.auth.owner).
+  // The figures ask wallet:read; the list of agents also asks agent:read, the word of GET /v1/agents.
   router.get('/v1/owner/home', requireAuth(), requireScope('wallet:read'), async (req, res) => {
     const ownerName = req.auth!.owner as string | undefined;
     if (!ownerName) {
@@ -53,7 +58,10 @@ export function usageRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     const home = await homeDashboard.load(ownerName);
-    res.json(success(config.nodeId, home, [
+    const namesAgents = isOwnerInPerson(req.auth) || scopeIsCovered(req.auth!.scopes ?? [], 'agent:read');
+    const shown = namesAgents ? home
+      : { ...home, agents: [], agents_note: 'The list of agents needs the permission agent:read. `stats.agents` is their number.' };
+    res.json(success(config.nodeId, shown, [
       { description: 'Full usage summary', method: 'GET', url: '/v1/owner/usage' },
       { description: 'Manage agents', method: 'GET', url: '/v1/agents' },
     ]));

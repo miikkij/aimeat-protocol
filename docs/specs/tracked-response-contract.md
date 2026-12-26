@@ -4,6 +4,8 @@
   state machine, and the rules any human/AI system must honor when reading or advancing one. A
   Tracked Response's `spec` field points here so external agents know how to handle the structure.
 @version-history
+  v1.1.2 - 2026-12-26 - Rule 4 says how the node keeps a reply to one, what a cancel stops, and that
+    further automatic replies to one message count in the send limit.
   v1.1.1 - 2026-11-15 - The example watches a record in the owner's own memory, `{{result}}` names
     the classified case, and "How an AI advances the work" says that only the owner or an agent of
     the owner fires the contract. No change to the contract.
@@ -16,7 +18,7 @@
   v1.0.0 — 2026-06-21 — Initial spec (Tracked Response = first Memory Contract instance).
 -->
 
-# Tracked Response — contract spec (v1, revision 1.1.1)
+# Tracked Response — contract spec (v1, revision 1.1.2)
 
 **One line:** *an important inbox message that is owed a response once a linked follow-up has been completed.*
 
@@ -89,7 +91,7 @@ cancelled         — owner cancelled; deregistered
 1. **Never delete the `source` message** — it is the reply target. A Tracked Response without its source can never fulfil.
 2. **Only `watch.key` + `watch.condition` drive firing, and only in the owner's own account.** The node reads the watched key from the account that stores the contract: the owner's own record first, then a record with that key stored by one of the owner's agents. A record with the same key in any other account never fires the contract. To make a Tracked Response fulfil, the owner or one of the owner's agents advances that record so the condition becomes true (for example, writes the bug with `status: "done"`). The writer does **not** need to know this contract exists.
 3. **Inject the result, don't fabricate it.** The reply contains `response.inject.field` from the watched value verbatim. If you want a richer reply, write a richer field (e.g. `resolution`) on the watched record before it goes `done`.
-4. **Idempotency is sacred.** A contract with `delivery.sentMessageId` set has already replied — never re-send. The system guards on this before every send.
+4. **Idempotency is sacred.** A contract with `delivery.sentMessageId` set has already replied — never re-send. The system guards on this before every send: it stores `sent` on the version of the record it decided on, and sends only when that write was accepted. A cancel stored before that write stops the reply. The first automatic reply to a message that arrived is outside the owner's message limit; further contracts on the same message count in it.
 5. **Editing is allowed; the shape is the contract.** Any field may be edited by an authorized human/AI as long as the shape above is preserved and `type` stays `tracked-response`. Add data under `references` freely. Four fields are not taken from the record when the node evaluates it: `ownerGaii` and `source.ownerGhii` become the account that stores the record (it must be a person, not an agent or an app), and `source.peerGhii` and `source.conversationId` come from that account's own copy of the message `source.messageId` names. A record that names no message of that account is skipped.
 6. **A classified result stays home.** When the watched record's classification label may not leave its organism, `{{result}}` is empty, the reply still goes, and the ledger records a `result-withheld` event with the key and the reason.
 

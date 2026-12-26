@@ -17,6 +17,8 @@
  * @structure schemaOrgOfOpened · datasetPageOf · factsOf
  * @usage const page = await datasetPageOf({ storage, config }, owner, name);
  * @version-history
+ *   2026-12-26 — plainLead reads the links in one pass (utils/markdown-link.ts) and a run of spaces and
+ *     line ends once, in time in proportion to the description's size (security review portion 65).
  *   2026-12-14 — datasetPageOf gives no head to a package whose catalogue entry carries a label that
  *     keeps it from a reader with no account, as DCAT and the sitemap leave it out (coherence review
  *     m11, C6). The schema.org audience is the recorded one (./odps-read.ts versionAudienceOf).
@@ -43,6 +45,7 @@ import { datasetLandingUrl, catalogueEntryShownToAnyone } from './catalogue-fact
 import { PACKAGE_NAME_RE, type Descriptor } from './contract.js';
 import { copyOriginOf } from './copy-origin.js';
 import { logger } from '../../utils/logger.js';
+import { replaceLinks } from '../../utils/markdown-link.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Opened = NonNullable<Awaited<ReturnType<typeof openPackage>>>;
@@ -71,10 +74,12 @@ const OWNER_RE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 export function plainLead(md: string): string {
     const paragraphs = md.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
     const first = paragraphs.find(p => !/^#{1,6}\s/.test(p) || p.split('\n').length > 1) ?? paragraphs[0] ?? '';
-    return first
+    // Spaces with no list mark after them are matched too and put back: else each line end in a run of
+    // them would read the rest of the run again.
+    const words = first
         .replace(/^#{1,6}\s+/gm, '')
-        .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/^\s*((?:[-*+]|\d+[.)])\s+)?/gm, (all, mark: string | undefined) => (mark ? '' : all));
+    return replaceLinks(words, { open: '!?[' }, text => text)
         .replace(/[*_`]+/g, '')
         .replace(/\s+/g, ' ')
         .trim();

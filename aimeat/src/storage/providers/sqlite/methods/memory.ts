@@ -8,6 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
  *   2026-12-25 — Security review portion 59, as in the PostgreSQL twin: a create over a deleted or expired
  *     row and a write over an expired one start a new record with its own history (F-a49a7a1ec5,
  *     F-84321fcdfc); every hard delete and the expiry take the kept versions (F-dcd75c545e,
@@ -409,6 +410,12 @@ export const memoryMethods = {
       'UPDATE memory SET deletedAt = ?, deletedBy = ? WHERE ownerGaii = ? AND key = ? AND version = ? AND deletedAt IS NULL'
     ).run(new Date().toISOString(), deletedBy ?? null, ownerGaii, key, expectedVersion);
     return result.changes > 0;
+  },
+
+  // No lock to take: a transaction here holds the one write lock of the database (BEGIN IMMEDIATE).
+  async holdMemoryAtVersions(this: SqliteStorage, refs: readonly { ownerGaii: string; key: string; version: number }[]): Promise<{ ownerGaii: string; key: string }[]> {
+    const at = this.db.prepare('SELECT 1 FROM memory WHERE ownerGaii = ? AND key = ? AND version = ? AND deletedAt IS NULL');
+    return refs.filter(r => at.get(r.ownerGaii, r.key, r.version)).map(({ ownerGaii, key }) => ({ ownerGaii, key }));
   },
 
   /** Out of the bin, whole. Returns false when nothing of that key is in it — including when the
