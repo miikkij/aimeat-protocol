@@ -22,6 +22,8 @@
  * @structure CortexTab (default) · RightNow · WhatOffDoes · WhoCanRead · CortexList · the dialogs
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v3.1.1 — 2026-12-26 — Every read and every action uses the exact address (js/component-address.js):
+ *     an action from an open cortex went by its short name, which can be another account's.
  *   v3.1.0 — 2026-12-19 — The libraries the operator added have a section of their own, with the
  *     dialog that adds one or gives one a new version (cortex-tab.library.js).
  *   v3.0.0 — 2026-09-27 — Every part is a library component that gets data (admin page group G7): the
@@ -62,6 +64,7 @@ import { TextField } from '/components/TextField.js';
 import { Split } from '/components/Layout.js';
 import { swallowed } from '/js/swallowed.js';
 import * as cortexService from '/js/services/cortex.js';
+import { addressOf, sharedNames, shownName } from '/js/component-address.js';
 import { groupUnused, isSiteOwn } from './cortex-tab.groups.js';
 import CortexDetail from './cortex-tab.detail.js';
 import { LibrariesSection, LibraryDialog } from './cortex-tab.library.js';
@@ -136,7 +139,7 @@ function CortexList({ rows, busy, onOpen, onTurnOff, onTurnOn, empty }) {
         const apps = appsOf(e);
         const names = e.used_by?.app_names ?? [];
         return html`
-        <${Row} key=${e.name} faded=${!on}>
+        <${Row} key=${addressOf(e)} faded=${!on}>
           <${Name} onOpen=${() => onOpen(e)} meta=${names.length > 0 ? appNames(names, apps) : undefined}
             after=${html`
               ${isSiteOwn(e) ? html` <${Badge} type="muted" label=${C('thisSite')} />` : null}
@@ -192,6 +195,9 @@ export default function CortexTab() {
     useEffect(() => onLiveUpdate(['cortex'], () => load()), [load]);
 
     const all = useMemo(() => list ?? [], [list]);
+    // The name a dialog, a message and the typed confirmation say: the full one when two cortexes have
+    // the same short name. A row of the list says whose it is in its own column.
+    const shared = useMemo(() => sharedNames(all), [all]);
 
     const facts = useMemo(() => {
         const carrying = all.filter(e => appsOf(e) > 0);
@@ -239,11 +245,11 @@ export default function CortexTab() {
 
     const openDetail = useCallback(async (row) => {
         try {
-            const d = await cortexService.getExtensionDetail(row.name);
+            const d = await cortexService.getExtensionDetail(addressOf(row));
             if (d) setDetail({ ext: d, row });
-            else showErr(C('toast.noDetail', { name: row.name }));
+            else showErr(C('toast.noDetail', { name: shownName(row, shared) }));
         } catch (err) { swallowed('cortex-tab: detail', err); showErr(err?.message || String(err)); }
-    }, [showErr]);
+    }, [showErr, shared]);
 
     const runAndReload = useCallback(async (fn, okText) => {
         setBusy(true);
@@ -255,7 +261,7 @@ export default function CortexTab() {
                 // The open screen is refreshed so its status, versions and pieces match what just
                 // happened. A cortex that was REMOVED no longer reads, and that is the one case
                 // where closing the screen is the right answer rather than an error.
-                const d = await cortexService.getExtensionDetail(detail.ext.name)
+                const d = await cortexService.getExtensionDetail(addressOf(detail.row))
                     .catch((err) => { swallowed('cortex-tab: detail refresh', err); return null; });
                 setDetail(d ? { ext: d, row: detail.row } : null);
             }
@@ -264,25 +270,25 @@ export default function CortexTab() {
     }, [load, showOk, showErr, detail]);
 
     const doTurnOn = useCallback((e) => runAndReload(
-        () => cortexService.activateExtension(e.name), C('toast.turnedOn', { name: e.name })), [runAndReload]);
+        () => cortexService.activateExtension(addressOf(e)), C('toast.turnedOn', { name: shownName(e, shared) })), [runAndReload, shared]);
 
     const doTurnOff = useCallback(() => {
         const e = turningOff;
         if (!e) return undefined;
         setTurningOff(null);
-        return runAndReload(() => cortexService.deactivateExtension(e.name), C('toast.turnedOff', { name: e.name }));
-    }, [turningOff, runAndReload]);
+        return runAndReload(() => cortexService.deactivateExtension(addressOf(e)), C('toast.turnedOff', { name: shownName(e, shared) }));
+    }, [turningOff, runAndReload, shared]);
 
     const doVisibility = useCallback((e) => runAndReload(
-        () => cortexService.toggleVisibility(e.name, e.visibility || 'private'),
-        C('toast.visibility', { name: e.name })), [runAndReload]);
+        () => cortexService.toggleVisibility(addressOf(e), e.visibility || 'private'),
+        C('toast.visibility', { name: shownName(e, shared) })), [runAndReload, shared]);
 
     const doRemove = useCallback(() => {
         const e = removing;
         if (!e || e.typed !== e.name) return undefined;
         setRemoving(null);
         setDetail(null);
-        return runAndReload(() => cortexService.uninstallExtension(e.name), C('toast.removed', { name: e.name }));
+        return runAndReload(() => cortexService.uninstallExtension(e.address), C('toast.removed', { name: e.name }));
     }, [removing, runAndReload]);
 
     /**
@@ -299,7 +305,7 @@ export default function CortexTab() {
         let gone = 0;
         let kept = 0;
         for (const e of g.items) {
-            try { await cortexService.uninstallExtension(e.name); gone++; }
+            try { await cortexService.uninstallExtension(addressOf(e)); gone++; }
             catch (err) { swallowed('cortex-tab: batch remove', err); kept++; }
         }
         if (kept > 0) showErr(C('toast.batchPartly', { gone: num(gone), kept: num(kept) }));
@@ -314,7 +320,7 @@ export default function CortexTab() {
         const apps = appsOf(e);
         const names = e?.used_by?.app_names ?? [];
         return html`
-      <${Modal} open=${!!e} onClose=${() => setTurningOff(null)} title=${e ? C('dialog.offTitle', { name: e.name }) : ''}
+      <${Modal} open=${!!e} onClose=${() => setTurningOff(null)} title=${e ? C('dialog.offTitle', { name: shownName(e, shared) }) : ''}
         footer=${e && html`
           <${Action} onClick=${() => setTurningOff(null)}>${t('common.cancel')}<//>
           <${Loud} control disabled=${busy} onClick=${doTurnOff}>
@@ -361,7 +367,7 @@ export default function CortexTab() {
         onTurnOff=${() => setTurningOff(detail.row)}
         onTurnOn=${() => doTurnOn(detail.ext)}
         onVisibility=${() => doVisibility(detail.ext)}
-        onRemove=${() => setRemoving({ name: detail.ext.name, typed: '' })} />
+        onRemove=${() => setRemoving({ name: shownName(detail.ext, shared), address: addressOf(detail.row), typed: '' })} />
       ${offDialog()}
       ${removeDialog()}`;
     }

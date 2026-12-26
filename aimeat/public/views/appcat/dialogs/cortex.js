@@ -14,6 +14,7 @@
  *   bar's chip carries it); token (optional: an anonymous token the caller already holds; without it
  *   the dialog mints one).
  * @version-history
+ *   v1.1.1 — 2026-12-26 — "Edit extension" opens the editor with the exact address, not the short name.
  *   v1.1.0 — 2026-09-27 — Parity: the description in the old light grey at the running size, the
  *     "What your apps can use" label over the ink rule (Label ruled), each part under a hairline with
  *     its code framed (Box part), the loading and prompt lines in the grey typewriter face.
@@ -27,6 +28,7 @@ import { Note } from '/components/Note.js';
 import { Label, Code } from '/components/Mark.js';
 import { Box } from '/components/Box.js';
 import { copyToClipboard } from '/js/utils.js';
+import { addressOf } from '/js/component-address.js';
 import { x } from '/views/appcat/i18n.js';
 import { Dialog, openDialog } from '/views/appcat/dialogs/host.js';
 import { useFlash } from '/views/appcat/dialogs/parts.js';
@@ -106,7 +108,7 @@ export default function CortexDialog({ name, token, close }) {
   }
 
   const footerStart = isOwner
-    ? html`<${Action} onClick=${() => openDialog('cortex-editor', { name: ext.name || name })}>${x('cortex.edit')}<//>`
+    ? html`<${Action} onClick=${() => openDialog('cortex-editor', { name: addressOf({ ...ext, name }) })}>${x('cortex.edit')}<//>`
     : null;
   return html`<${Dialog} title=${(ext && ext.name) || name} size="md" footerStart=${footerStart}
     footer=${html`<${Action} onClick=${close}>${x('common.close')}<//>`}>

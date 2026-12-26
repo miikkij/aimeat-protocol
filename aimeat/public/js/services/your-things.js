@@ -12,6 +12,7 @@
  * @structure loadYourThings(owner) → Promise<FindPlace[]> · openYourThing(place)
  * @usage const items = await loadYourThings(session.owner);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — An extension or a cortex opens by its exact address (js/component-address.js).
  *   v1.0.0 — 2026-10-16 — Initial (Jouni searched an agent's name in the menu find and it found
  *     nothing: it searched only pages).
  */
@@ -28,6 +29,7 @@ import { getLibrary } from '/js/services/skills.js';
 import { listV8Extensions } from '/js/services/extensions.js';
 import { listExtensions as listCortexes } from '/js/services/cortex.js';
 import { openItem, openOrganism } from '/js/open-item.js';
+import { addressOf } from '/js/component-address.js';
 
 /** A list read that cannot take the others down: [] and a trace on failure. */
 async function safe(where, fn) {
@@ -88,9 +90,9 @@ export async function loadYourThings(owner) {
     ...contacts.map((c) => place('contact', c.contact_id, c.saved_name || c.display_name || c.contact_id,
       { tab: 'contacts', id: c.contact_id }, { words: [c.display_name].filter(Boolean) })),
     ...(library?.user || []).map((s) => place('skill', s.ref || s.name, s.name, { tab: 'skills', id: s.ref })),
-    ...exts.filter((e) => e.installedBy === owner).map((e) => place('extension', e.name, e.name, { tab: 'extensions', id: `ext:${e.name}` })),
+    ...exts.filter((e) => e.installedBy === owner).map((e) => place('extension', e.name, e.name, { tab: 'extensions', id: `ext:${addressOf(e)}` })),
     ...(cortexes?.extensions || []).filter((c) => c.installed_by === owner).map((c) => place('cortex', c.name, c.name,
-      { tab: 'extensions', id: `cx:${c.name}` })),
+      { tab: 'extensions', id: `cx:${addressOf(c)}` })),
   ];
 }
 

@@ -9,6 +9,7 @@
  * @structure CortexReadRefusal · cortexDetail · cortexSource
  * @usage const out = await cortexDetail(storage, config, caller, name); if (!out.ok) …
  * @version-history
+ *   2026-12-26 — The detail adds `stored_name`, the key the cortex is kept under (component/address.ts).
  *   2026-12-25 — cortexSource answers another account's private cortex as a missing name
  *     (lifecycle.ts notYoursRefusal), and takes the config for it.
  *   v1.1.0 — 2026-10-25 — The name is read through services/component-address.ts: the detail like a
@@ -20,7 +21,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { canSeeCortex, missingCortex, notYoursRefusal, type CortexCaller } from './lifecycle.js';
 import { listVersions } from '../component/versions.js';
-import { findCortex, withOwnerFields } from '../component/address.js';
+import { findCortex, nameFieldsOf } from '../component/address.js';
 
 export interface CortexReadRefusal { ok: false; status: 403 | 404; code: 'NOT_FOUND' | 'FORBIDDEN'; message: string }
 
@@ -42,8 +43,8 @@ export async function cortexDetail(
         ok: true,
         status: ext.status,
         data: {
-            // `name` as the manifest gives it, plus `owner` and `full_name` (services/component/address.ts).
-            ...(({ name: shown, owner, full_name }) => ({ name: shown, owner, full_name }))(withOwnerFields(ext)),
+            // `name` as the manifest gives it, plus `owner`, `full_name` and `stored_name` (services/component/address.ts).
+            ...nameFieldsOf(ext),
             namespace: ext.namespace,
             short_name: ext.shortName,
             api_version: ext.apiVersion,

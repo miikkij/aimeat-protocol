@@ -10,6 +10,7 @@
  * @structure x · day · kindOf · attentionOf · refusalText · cronWords · appName · appUrlOf · crumb · pageLinks · goTab
  * @usage import { x, day, kindOf, cronWords, crumb, pageLinks } from './frame.js';
  * @version-history
+ *   2026-12-26 — attentionOf finds an extension's jobs by its stored name, as the scheduler names them.
  *   2026-12-10 — refusalText words SECRET_NOT_READY and NOT_THE_INSTALLER (an own extension's secrets for everyone).
  *   v1.2.0 — 2026-11-27 — attentionOf: an own extension that is stopped while a published app calls it,
  *     or whose last scheduled run failed, from the list and the scheduler's jobs the page already
@@ -22,6 +23,7 @@
  */
 import { t } from '/js/i18n.js';
 import { openTab } from '/components/Rail.js';
+import { storedNameOf } from '/js/component-address.js';
 import { date as fmtDate, dateTime as fmtDateTime } from '/js/format.js';
 
 export const x = (key, vars) => t('extpage.' + key, vars);
@@ -50,7 +52,7 @@ export function kindOf(ext) {
  */
 export function attentionOf(ext, jobs) {
   if (ext.status !== 'active') return kindOf(ext) === 'apps' ? 'stoppedInUse' : null;
-  const failed = (jobs || []).some((j) => j.extensionName === ext.name && j.lastRunResult && j.lastRunResult !== 'success');
+  const failed = (jobs || []).some((j) => j.extensionName === storedNameOf(ext) && j.lastRunResult && j.lastRunResult !== 'success');
   return failed ? 'runFailed' : null;
 }
 

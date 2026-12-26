@@ -5982,6 +5982,11 @@ components:
         full_name:
           type: string
           description: '`<owner>/<name>`, the exact address of this extension (`/v1/ext/<owner>%2F<name>/...`).'
+        stored_name:
+          type: string
+          description: |
+            The key the node keeps the extension under: the plain name, or `<owner>/<name>`. Its memory
+            area is `ext:<stored_name>`, and a scheduler job names it so in `extensionName`.
         version:
           type: string
         description:
@@ -75703,6 +75708,7 @@ paths:
       description: |
         Returns all installed extensions with their name, version, description,
         status, action count, and federation settings. No authentication required (Tier 0).
+        Two extensions can have the same `name`; `full_name` tells them apart and is the address to use.
       tags: [Extensions]
       responses:
         '200':
@@ -75721,6 +75727,15 @@ paths:
                           properties:
                             name:
                               type: string
+                            owner:
+                              type: string
+                              description: The installing account (`system` for what the node ships).
+                            full_name:
+                              type: string
+                              description: '`<owner>/<name>`, the exact address.'
+                            stored_name:
+                              type: string
+                              description: 'The key the node keeps it under: the plain name, or `<owner>/<name>`.'
                             version:
                               type: string
                             description:
@@ -78026,7 +78041,10 @@ paths:
     get:
       operationId: listCortexModels
       summary: List cortex models
-      description: List available cortex models/configurations.
+      description: |
+        List available cortex models/configurations. Each row has `owner`, `full_name`
+        (`<owner>/<name>`, the exact address, which every `/v1/cortex/{name}` path takes encoded as one
+        segment) and `stored_name` (the key the node keeps it under, which is also the row's `name`).
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -78091,6 +78109,9 @@ paths:
       x-aimeat-scope: { word: 'catalogue:read', enforcedIn: '4.0.0' }
       operationId: getCortexModel
       summary: Get cortex model details
+      description: |
+        One cortex. `name` is the name its manifest gives; `owner`, `full_name` (`<owner>/<name>`, the
+        exact address) and `stored_name` (the key the node keeps it under) say which one it is.
       tags: [Cortex]
       security:
         - BearerAuth: []

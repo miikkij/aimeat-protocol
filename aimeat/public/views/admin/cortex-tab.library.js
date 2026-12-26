@@ -16,6 +16,8 @@
  * @structure LibrariesSection · LibraryDialog · manifestOf · kindOf
  * @usage html`<${LibrariesSection} number=${n()} rows=${libraries} onAdd=${...} onNewVersion=${...} onOpen=${...} />`
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A library stored as `<owner>/<name>` can get a new version: the name rule for a
+ *     new library refused its slash, so the button stayed off.
  *   v1.0.0 — 2026-12-19 — Initial (wish-kirjastojen-hallinta-operaattorin-valikosta).
  */
 import { h } from 'preact';
@@ -25,6 +27,7 @@ import { t } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
 import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
+import { addressOf } from '/js/component-address.js';
 import { num } from './shared.js';
 import { Modal } from '/components/Modal.js';
 import { Section } from '/components/Section.js';
@@ -103,7 +106,7 @@ export function LibrariesSection({ number, rows, busy, onAdd, onNewVersion, onOp
       <${Note} kind="lead">${L('lead')}<//>
       <${List} cols="name-doors" empty=${L('none')}>
         ${rows.map((e) => html`
-          <${Row} key=${e.name}>
+          <${Row} key=${addressOf(e)}>
             <${Name} meta=${[e.name, L('version', { v: e.version }),
                 e.library?.licence_status === 'unknown' ? L('licenceUnknown') : e.library?.licence,
                 L('apps', { n: num(e.used_by?.apps ?? 0) })].filter(Boolean).join(' · ')}
@@ -149,7 +152,8 @@ export function LibraryDialog({ library, onClose, onSaved }) {
     const entryName = scripts.includes(entry) ? entry : (scripts[0] || '');
     const wrongKind = picked.filter((f) => !KINDS.includes(kindOf(f.name))).map((f) => f.name);
     const sameVersion = !!library && version.trim() === library.version;
-    const ready = NAME.test(name) && VERSION.test(version.trim()) && !sameVersion && !!description.trim()
+    // A version goes out under the name the library is stored with, which can be `<owner>/<name>`.
+    const ready = (!!library || NAME.test(name)) && VERSION.test(version.trim()) && !sameVersion && !!description.trim()
         && !!guide.trim() && !!entryName && wrongKind.length === 0;
 
     const save = async () => {

@@ -11,6 +11,7 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-26 — GET /v1/cortex answers `owner`, `full_name` and `stored_name` on each row, as the detail does.
  *   2026-12-25 — GET /:name/libs/:libFile answers every failed read with one sentence, so the address does
  *     not say that a private cortex exists (consumer accounts phase 1, row 7).
  *   2026-12-25 — POST /v1/cortex/:name/visibility answers 403 BOARD_QUOTA when the cortex's boards would
@@ -103,7 +104,7 @@ import { cortexDetail, cortexSource } from '../services/cortex/read.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
 import { heldForRequest } from '../services/cortex/holder-change.js';
 import { resolveCortexLib, listVersions } from '../services/component/versions.js';
-import { findCortex } from '../services/component/address.js';
+import { findCortex, nameFieldsOf } from '../services/component/address.js';
 import { nameReaderOfRequest } from '../services/component/app-name-context.js';
 import { libFileType, libFileBody, nodeShelfNames, libraryFactsOf, licenceStatusOf } from '../services/cortex/library.js';
 import { cortexOntologyToSkos } from '../services/cortex/ontology-skos.js';
@@ -156,6 +157,9 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
       extensions: extensions.map(e => ({
         used_by: usedBySummary(deps.byCortex.get(e.name), visible),
         ...libraryOf(e),
+        // `owner`, `full_name` and `stored_name` as on the detail (services/component/address.ts). `name`
+        // stays the stored name here, as this list has always answered it.
+        ...nameFieldsOf(e),
         name: e.name,
         namespace: e.namespace,
         short_name: e.shortName,

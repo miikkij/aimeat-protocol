@@ -16,6 +16,8 @@
  *   moved app go on reaching what they were written against.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-own-and-platform-names
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The lists and the details answer `owner`, `full_name` and `stored_name`, and the
+ *     operator switches off and removes one of two of a name while the other stays.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { Kysely } from 'kysely';
@@ -322,6 +324,47 @@ async function part(mode: Mode): Promise<void> {
                 const got = await inApp(`${carol.name}/${file}`, HELD, visitor);
                 assert(got === ann.name, `${file} for ${who}: ${got}`);
             }
+        }
+    });
+
+    await test('the lists and the details say which is whose and what each is stored under; the operator acts on one and the other stays', async () => {
+        // bea first, then the operator: with 'shared' the plain name is hers, with 'own' it is the operator's.
+        const TWO = `two${mode}${stamp}`, TWOLIB = `twolib${mode}${stamp}`;
+        for (const who of [bea, op]) { await installExt(who, TWO); await installLib(who, TWOLIB); }
+        const plain = mode === 'shared' ? bea : op;
+        const storedBy = (who: Person, name: string) => (who === plain ? name : `${who.name}/${name}`);
+        const extRows = (await send(op, 'GET', '/v1/extensions')).body.data.extensions.filter((e: any) => e.name === TWO);
+        const libRows = (await send(op, 'GET', '/v1/cortex')).body.data.extensions.filter((e: any) => String(e.name).endsWith(TWOLIB));
+        assert(extRows.length === 2 && libRows.length === 2, `the rows: ${extRows.length} and ${libRows.length}`);
+        for (const who of [bea, op]) {
+            const ext = { owner: who.name, full_name: `${who.name}/${TWO}`, stored_name: storedBy(who, TWO) };
+            const lib = { owner: who.name, full_name: `${who.name}/${TWOLIB}`, stored_name: storedBy(who, TWOLIB) };
+            const same = (row: any, want: typeof ext) => Object.entries(want).every(([k, v]) => row?.[k] === v);
+            assert(extRows.some((r: any) => same(r, ext)), `the extension list for ${who.name}: ${short(extRows)}`);
+            // The cortex list goes on answering the stored name as `name`.
+            assert(libRows.some((r: any) => same(r, lib) && r.name === lib.stored_name), `the library list for ${who.name}: ${short(libRows)}`);
+            const detail = (await send(op, 'GET', `/v1/extensions/${q(ext.full_name)}`)).body.data.extension;
+            const libDetail = (await send(op, 'GET', `/v1/cortex/${q(lib.full_name)}`)).body.data;
+            assert(same(detail, ext) && detail.name === TWO, `the detail of ${ext.full_name}: ${short(detail)}`);
+            assert(same(libDetail, lib) && libDetail.name === TWOLIB, `the detail of ${lib.full_name}: ${short(libDetail)}`);
+        }
+        // A scheduler job and the memory area carry the stored name.
+        const hers = storedBy(bea, TWO);
+        const job = ok(await send(bea, 'POST', '/v1/schedules', { name: `two-${mode}`, kind: 'extension', cron: '0 6 * * *', extension_name: `${bea.name}/${TWO}`, action_id: 'mark' }), 'the schedule');
+        const named = job.body.data.schedule?.extensionName ?? job.body.data.extensionName;
+        assert(named === hers, `the job names ${named}, and the extension is stored as ${hers}`);
+        ok(await send(bea, 'POST', `/v1/ext/${q(`${bea.name}/${TWO}`)}/mark`, {}), 'bea writes a mark');
+        assert(whoOf(await json(`/v1/memory/${q(`ext:${hers}`)}/mark`)) === bea.name, `the memory area ext:${hers}`);
+
+        const state = async (kind: 'extensions' | 'cortex', who: Person, name: string) => {
+            const r = await send(op, 'GET', `/v1/${kind}/${q(`${who.name}/${name}`)}`);
+            return r.status === 200 ? (r.body.data.extension ?? r.body.data).status : r.status;
+        };
+        for (const [kind, name] of [['extensions', TWO], ['cortex', TWOLIB]] as const) {
+            ok(await send(op, 'POST', `/v1/${kind}/${q(`${bea.name}/${name}`)}/deactivate`, {}), `switch off bea's ${kind}`);
+            assert(await state(kind, bea, name) === 'inactive' && await state(kind, op, name) === 'active', `after the switch: ${await state(kind, bea, name)}, ${await state(kind, op, name)}`);
+            ok(await send(op, 'DELETE', `/v1/${kind}/${q(`${bea.name}/${name}`)}`), `remove bea's ${kind}`);
+            assert(await state(kind, bea, name) === 404 && await state(kind, op, name) === 'active', `after the remove: ${await state(kind, bea, name)}, ${await state(kind, op, name)}`);
         }
     });
 

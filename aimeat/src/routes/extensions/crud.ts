@@ -6,6 +6,7 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — Every answer adds `stored_name`, the key the extension is kept under (component/address.ts).
  *   2026-12-25 — POST and PUT under a plain name another account holds store the extension as
  *     `<owner>/<name>` in place of 409 and 403, and `warnings` says so (component/address.ts). A plain
  *     name in the detail read that means nothing to the caller is tried as the calling app's.
@@ -124,7 +125,7 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { workspaceDeclarationOf } from '../../services/extension/workspace-declaration.js';
 import { manifestOfRecord } from '../../services/extension/manifest-export.js';
 import {
-  findExtension, extensionToUpdate, placeExtensionInstall, splitComponentAddress, shortNameOf, addressSegment, withOwnerFields,
+  findExtension, extensionToUpdate, placeExtensionInstall, splitComponentAddress, shortNameOf, addressSegment, nameFieldsOf, withOwnerFields,
 } from '../../services/component/address.js';
 import { nameReaderOfRequest } from '../../services/component/app-name-context.js';
 
@@ -172,8 +173,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       const { visible } = await visibleAppRefs(storage, req.auth?.owner ? `${req.auth.owner}@${config.nodeId}` : undefined);
       res.json(success(config.nodeId, {
         extensions: extensions.map(ext => ({
-          // `name` as the manifest gives it, plus `owner` and `full_name` (services/component/address.ts).
-          ...(({ name, owner, full_name }) => ({ name, owner, full_name }))(withOwnerFields(ext)),
+          // `name` as the manifest gives it, plus `owner`, `full_name` and `stored_name` (services/component/address.ts).
+          ...nameFieldsOf(ext),
           version: ext.version,
           description: ext.description,
           author: ext.author,

@@ -11,6 +11,8 @@
  * @structure CatBand({ counts, n }) · CatTools({ q, onQuery, sort, onSort }) · CortexBar() · loadCortex()
  * @usage html`<${CatBand} …/><${CatTools} …/><${CortexBar} />`
  * @version-history
+ *   v1.2.2 — 2026-12-26 — Two extensions with one short name are two tiles that name their accounts, and
+ *     each opens its own popup (js/component-address.js).
  *   v1.2.1 — 2026-11-28 — The extensions bar reads with the person's own session when signed in (the
  *     anonymous token holds no scope outside anonymous mode, so on such a node the bar was hidden
  *     from everyone and every visit logged a 403); a visitor is asked only where anonymous reads work.
@@ -32,6 +34,7 @@ import { Action } from '/components/Action.js';
 import { Row, Space } from '/components/Layout.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { onLocaleChange } from '/js/i18n.js';
+import { addressOf, callName, isShared, sharedNames } from '/js/component-address.js';
 import { x, xn } from '/views/appcat/i18n.js';
 import { openDialog } from '/views/appcat/dialogs/host.js';
 import { anonymousToken } from '/views/appcat/dialogs/app-io.js';
@@ -105,6 +108,7 @@ export function CortexBar() {
     return () => { live = false; off?.(); window.removeEventListener('appcat-cortex-changed', load); };
   }, []);
   if (!data.list.length) return null;
+  const shared = sharedNames(data.list);
   return html`<${Space} below="section" inset="section">
     <${Row} justify="between" below="medium">
       <${SubHeading} level=${3} quiet>${x('cortex.active')}<//>
@@ -115,9 +119,11 @@ export function CortexBar() {
         const types = ext.component_types || [];
         const libs = types.filter((tp) => tp === 'lib').length;
         const schemas = types.filter((tp) => tp === 'schema').length;
-        return html`<${Card} key=${ext.name} tone="framed" name=${'📦 ' + (ext.short_name || ext.name)}
-          meta=${x('cortex.chipMeta', { libs, schemas })} openLabel=${ext.name}
-          onOpen=${() => openDialog('cortex', { name: ext.name, token: data.token })} />`;
+        // Two accounts' extensions with one short name: the tile and what it opens name the account.
+        const called = callName(ext, shared);
+        return html`<${Card} key=${addressOf(ext)} tone="framed" name=${'📦 ' + (isShared(ext, shared) ? called : ext.short_name || ext.name)}
+          meta=${x('cortex.chipMeta', { libs, schemas })} openLabel=${called}
+          onOpen=${() => openDialog('cortex', { name: called, token: data.token })} />`;
       })}
     <//>` : null}
   <//>`;

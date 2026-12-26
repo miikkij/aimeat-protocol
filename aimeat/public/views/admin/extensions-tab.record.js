@@ -9,10 +9,13 @@
  *   before; they keep working and lose the card around them.
  *
  * @structure
- *   - ExtensionRecord({ ext, onClose, onUninstall, onReload }) — the whole record, the List's Panel
+ *   - ExtensionRecord({ ext, shared, onClose, onUninstall, onReload }) — the whole record, the List's
+ *     Panel; `shared` is the short names the list has more than once (js/component-address.js)
  *   - Instances: create, pause, delete, edit config and translations for a multi-instance extension
  *
  * @version-history
+ *   v2.0.1 — 2026-12-26 — Every move and every instance call uses the exact address, the storage line and
+ *     the reinstall the stored name, and the routes name the account when two have one short name.
  *   v2.0.0 — 2026-09-27 — Every part is a library component that gets data (admin page group G7): the
  *     record is the List's Panel (its title, the close door at its right, its doors at the foot), the
  *     chips Marks, the actions and the callers Lists, the installation facts Facts, the instances a
@@ -42,6 +45,7 @@ import {
   getExtensionInstances, createExtensionInstance, updateExtensionInstance, deleteExtensionInstance,
   activateExtension, deactivateExtension, reinstallExtension,
 } from '/js/services/admin.js';
+import { addressOf, callName, shownName, storedNameOf } from '/js/component-address.js';
 import { buildDefaults, ConfigForm } from './extensions-tab.config-form.js';
 import { TranslationEditor } from './extensions-tab.translation-editor.js';
 import { ActionScriptEditor } from './extensions-tab.action-editor.js';
@@ -50,6 +54,7 @@ const X = (key, params) => t('admin.ext.' + key, params);
 
 /** The instances of a multi-instance extension: create one, pause it, configure it, remove it. */
 function Instances({ ext, schema, onError }) {
+  const address = addressOf(ext);
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newId, setNewId] = useState('');
@@ -61,21 +66,21 @@ function Instances({ ext, schema, onError }) {
 
   function load() {
     setLoading(true);
-    getExtensionInstances(ext.name)
+    getExtensionInstances(address)
       .then(r => setList(r.data?.instances || []))
       .catch(() => setList([]))
       .finally(() => setLoading(false));
   }
-  // One read per opened extension; the name is the only signal that should refetch.
+  // One read per opened extension; the address is the only signal that should refetch.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, [ext.name]);
+  useEffect(() => { load(); }, [address]);
 
   async function create() {
     if (!newId.trim()) return;
     const cfg = {};
     for (const [k, v] of Object.entries(newConfig)) if (v !== '' && v != null) cfg[k] = v;
     try {
-      await createExtensionInstance(ext.name, { id: newId.trim(), ...(Object.keys(cfg).length ? { config: cfg } : {}) });
+      await createExtensionInstance(address, { id: newId.trim(), ...(Object.keys(cfg).length ? { config: cfg } : {}) });
       setNewId('');
       setNewConfig(buildDefaults(schema));
       load();
@@ -83,21 +88,22 @@ function Instances({ ext, schema, onError }) {
   }
   async function toggle(inst) {
     try {
-      await updateExtensionInstance(ext.name, inst.id, { status: inst.status === 'active' ? 'paused' : 'active' });
+      await updateExtensionInstance(address, inst.id, { status: inst.status === 'active' ? 'paused' : 'active' });
       load();
     } catch (e) { onError(e.message); }
   }
   function remove(inst) {
     confirm(X('inst.removeAsk', { id: inst.id }), async () => {
-      try { await deleteExtensionInstance(ext.name, inst.id); load(); } catch (e) { onError(e.message); }
+      try { await deleteExtensionInstance(address, inst.id); load(); } catch (e) { onError(e.message); }
     }, { danger: true });
   }
   async function saveConfig(inst) {
-    try { await updateExtensionInstance(ext.name, inst.id, { config: cfgData }); setEditCfg(null); load(); }
+    try { await updateExtensionInstance(address, inst.id, { config: cfgData }); setEditCfg(null); load(); }
     catch (e) { onError(e.message); }
   }
-  async function saveTranslations(extName, instId, translations) {
-    await updateExtensionInstance(extName, instId, { translations });
+  // The editor hands back the name it shows; the call takes the address.
+  async function saveTranslations(_extName, instId, translations) {
+    await updateExtensionInstance(address, instId, { translations });
     load();
   }
 
@@ -134,7 +140,7 @@ function Instances({ ext, schema, onError }) {
           <//>`)}
       <//>
 
-      <${TextField} id=${'ex-inst-' + ext.name} size="medium" label=${X('inst.newId')} value=${newId}
+      <${TextField} id=${'ex-inst-' + address} size="medium" label=${X('inst.newId')} value=${newId}
         placeholder="my-instance-01" onInput=${setNewId}
         actions=${html`<${Loud} control onClick=${create} disabled=${!newId.trim()}>${X('inst.create')}<//>`} />
       <${Note}>${X('inst.createWhy')}<//>
@@ -143,7 +149,11 @@ function Instances({ ext, schema, onError }) {
     <//>`;
 }
 
-export default function ExtensionRecord({ ext, onClose, onUninstall, onReload }) {
+export default function ExtensionRecord({ ext, shared, onClose, onUninstall, onReload }) {
+  // The name the row shows, the address every call takes, and the one segment a request names it with.
+  const title = shownName(ext, shared);
+  const address = addressOf(ext);
+  const segment = encodeURIComponent(callName(ext, shared));
   const [toast, showErr, , clearToast] = useToast();
   const [busy, setBusy] = useState(false);
   const [scripts, setScripts] = useState(false);
@@ -165,14 +175,16 @@ export default function ExtensionRecord({ ext, onClose, onUninstall, onReload })
   async function setActive(next) {
     setBusy(true);
     try {
-      await (next ? activateExtension(ext.name) : deactivateExtension(ext.name));
+      await (next ? activateExtension(address) : deactivateExtension(address));
       onReload();
     } catch (e) { showErr(e.message); }
     setBusy(false);
   }
   async function reinstall() {
     setBusy(true);
-    try { await reinstallExtension(ext.name); onReload(); } catch (e) { showErr(e.message); }
+    // The catalogue on the server's disk is read by the stored name: `<owner>/<name>` is never in it, so
+    // that one is refused, where its short name would reinstall another account's.
+    try { await reinstallExtension(storedNameOf(ext)); onReload(); } catch (e) { showErr(e.message); }
     setBusy(false);
   }
 
@@ -189,11 +201,11 @@ export default function ExtensionRecord({ ext, onClose, onUninstall, onReload })
   const doors = html`
     <${Loud} control onClick=${() => setActive(!active)} disabled=${busy}>${active ? X('switchOff') : X('switchOn')}<//>
     <${Action} small soft onClick=${reinstall} disabled=${busy}>${X('reinstall')}<//>
-    <${Action} small soft tone="danger" onClick=${() => onUninstall(ext)}>${X('uninstall')}<//>
+    <${Action} small soft tone="danger" onClick=${() => onUninstall(ext, title)}>${X('uninstall')}<//>
     <${Note} inline>${active ? X('switchOffWhy') : X('switchOnWhy')}<//>`;
 
   return html`
-    <${Panel} title=${ext.name} mark=${html`<${Action} small soft onClick=${onClose}>${X('close')} ↩<//>`} doors=${doors}>
+    <${Panel} title=${title} mark=${html`<${Action} small soft onClick=${onClose}>${X('close')} ↩<//>`} doors=${doors}>
       ${toast && html`<${Toast} ...${toast} onDismiss=${clearToast} />`}
       <${Note}>${ext.description || X('noDescription')}<//>
       <${Marks}>
@@ -210,7 +222,7 @@ export default function ExtensionRecord({ ext, onClose, onUninstall, onReload })
           ${actions.map(a => html`
             <${Row} key=${a.id}>
               <${Cell} sign>${a.method || 'POST'}<//>
-              <${Cell} code>/v1/ext/${ext.name}/${a.id}<//>
+              <${Cell} code>/v1/ext/${segment}/${a.id}<//>
               <${Cell} meta clip>${a.id}<//>
             <//>`)}
         <//>
@@ -220,7 +232,7 @@ export default function ExtensionRecord({ ext, onClose, onUninstall, onReload })
           { k: X('f.when'), v: shortDate(ext.installedAt), sub: active ? X('f.activatedAt', { when: shortDate(ext.activatedAt) }) : X('f.notActive') },
           { k: X('f.by'), v: who, sub: who === ext.installedBy ? '' : (ext.installedBy || '') },
           { k: X('f.asks'), v: asks.length ? asks.join(', ') : X('f.asksNone'), sub: X('f.asksWhy') },
-          { k: X('f.storage'), v: 'ext:' + ext.name, mono: true, sub: X('f.storageWhy') },
+          { k: X('f.storage'), v: 'ext:' + storedNameOf(ext), mono: true, sub: X('f.storageWhy') },
           schedules.length > 0 && { k: X('f.clock'), v: schedules.map(s => s.cron).join(', '), sub: X('f.clockWhy', { actions: schedules.map(s => s.action).join(', ') }) },
         ]} />
       <//>
@@ -230,7 +242,7 @@ export default function ExtensionRecord({ ext, onClose, onUninstall, onReload })
           <${Action} small soft expanded=${scripts} onClick=${() => setScripts(!scripts)}>
             ${scripts ? X('hideScripts') : X('showScripts')}
           <//>
-          ${scripts ? html`<${ActionScriptEditor} extName=${ext.name} actions=${actions} />` : null}
+          ${scripts ? html`<${ActionScriptEditor} address=${address} extName=${title} actions=${actions} />` : null}
         <//>` : null}
 
       ${ext.instances ? html`<${Instances} ext=${ext} schema=${schema} onError=${showErr} />` : null}

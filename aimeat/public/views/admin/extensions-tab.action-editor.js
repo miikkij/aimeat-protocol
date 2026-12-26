@@ -6,6 +6,7 @@
  *   extension's actions, read its script, change it and save it (Tab indents, Ctrl+S or Cmd+S saves).
  *   Extracted from the tab file to satisfy max-file-lines.
  * @version-history
+ *   v2.0.1 — 2026-12-26 — The script is read and saved by the extension's exact address.
  *   v2.0.0 — 2026-09-27 — The library's parts (admin page group G7): the editor stands in the dashed
  *     field Box, the actions are a row of Tabs (the open one chosen), the script a typewriter TextArea
  *     that owns its Tab-indent and its Ctrl+S save, the answer the form message. No class, no style.
@@ -26,7 +27,8 @@ import { Note } from '/components/Note.js';
 import { Stack, Row } from '/components/Layout.js';
 
 // ── Action Script Editor ──
-function ActionScriptEditor({ extName, actions, onUpdated }) {
+// `address` is what the calls take (js/component-address.js), `extName` the name the person reads.
+function ActionScriptEditor({ address, extName, actions, onUpdated }) {
   const [selectedAction, setSelectedAction] = useState(null);
   const [script, setScript] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,7 +39,7 @@ function ActionScriptEditor({ extName, actions, onUpdated }) {
     if (selectedAction === actionId) { setSelectedAction(null); return; }
     setLoading(true); setMsg(null);
     try {
-      const res = await getActionScript(extName, actionId);
+      const res = await getActionScript(address, actionId);
       setScript(res.data?.action?.scriptContent || '');
       setSelectedAction(actionId);
     } catch (e) { setMsg({ ok: false, text: e.message }); }
@@ -47,7 +49,7 @@ function ActionScriptEditor({ extName, actions, onUpdated }) {
   async function handleSave() {
     setSaving(true); setMsg(null);
     try {
-      await updateActionScript(extName, selectedAction, script);
+      await updateActionScript(address, selectedAction, script);
       setMsg({ ok: true, text: t('dashboard.servicesScriptSaved') });
       if (onUpdated) onUpdated();
     } catch (e) { setMsg({ ok: false, text: e.message }); }

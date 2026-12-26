@@ -20,6 +20,9 @@
  *   - Sections 03 and 04 are in extensions-tab.add.js, the record in extensions-tab.record.js
  *
  * @version-history
+ *   v3.0.1 — 2026-12-26 — A row, its record and its uninstall use the exact address, and two extensions
+ *     with one short name show their full names (js/component-address.js): the uninstall of one row could
+ *     remove the operator's own.
  *   v3.0.0 — 2026-09-27 — Every part is a library component that gets data (admin page group G7):
  *     the sections are Section, the status and its six rows the Verdict with its Readings, the strip
  *     the FigureStrip, the filters the filter Tabs, the list the List with its Panel, the foot More.
@@ -48,6 +51,7 @@ import { Note } from '/components/Note.js';
 import { Tinted } from '/components/Figure.js';
 import { Row as Line } from '/components/Layout.js';
 import { uninstallExtension } from '/js/services/admin.js';
+import { addressOf, sharedNames, shownName, storedNameOf } from '/js/component-address.js';
 import ExtensionRecord from './extensions-tab.record.js';
 import { Bundled, Scaffold } from './extensions-tab.add.js';
 
@@ -134,13 +138,14 @@ export default function ExtensionsTab({ data, reload }) {
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState(null);
 
-  const uninstall = useCallback((ext) => {
+  // `name` is the name the row showed, so the question names the same one.
+  const uninstall = useCallback((ext, name) => {
     const users = [...(ext.used_by?.app_names || []), ...(ext.used_by?.cortex_names || [])];
     const ask = users.length
-      ? X('uninstallAskUsed', { name: ext.name, list: users.join(', ') })
-      : X('uninstallAsk', { name: ext.name });
+      ? X('uninstallAskUsed', { name, list: users.join(', ') })
+      : X('uninstallAsk', { name });
     confirm(ask, async () => {
-      try { await uninstallExtension(ext.name); setOpen(null); reload(); } catch (e) { showErr(e.message); }
+      try { await uninstallExtension(addressOf(ext)); setOpen(null); reload(); } catch (e) { showErr(e.message); }
     }, { danger: true });
   }, [confirm, reload, showErr]);
 
@@ -150,6 +155,8 @@ export default function ExtensionsTab({ data, reload }) {
   const list = data.extensions?.extensions || [];
   if (!list.length) return html`<${Empty} text=${X('none')} />`;
 
+  // A row here does not say whose the extension is, so two with one short name show their full names.
+  const shared = sharedNames(list);
   const c = countAll(list);
   const idleInstalls = list.filter(isIdle).map(e => e.installedAt).filter(Boolean).sort();
   const q = query.trim().toLowerCase();
@@ -161,9 +168,9 @@ export default function ExtensionsTab({ data, reload }) {
       if (filter === 'off') return e.status !== 'active';
       return true;
     })
-    .filter(e => !q || [e.name, e.description, e.author, ...(e.used_by?.app_names || []), ...(e.used_by?.cortex_names || [])]
+    .filter(e => !q || [shownName(e, shared), e.description, e.author, ...(e.used_by?.app_names || []), ...(e.used_by?.cortex_names || [])]
       .some(v => String(v || '').toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name) || addressOf(a).localeCompare(addressOf(b)));
   const shown = rows.slice(0, limit);
   const more = rows.length > shown.length;
 
@@ -188,18 +195,19 @@ export default function ExtensionsTab({ data, reload }) {
         <${List} cols="name-desc-count-when-doors" empty=${X('list.nothing')}
           head=${[X('col.extension'), X('col.calledBy'), { label: X('col.actions'), num: true }, X('col.installed'), '']}>
           ${shown.map(e => {
-            const isOpen = open === e.name;
+            const address = addressOf(e);
+            const isOpen = open === address;
             const users = [...(e.used_by?.app_names || []), ...(e.used_by?.cortex_names || [])];
-            const toggle = () => setOpen(isOpen ? null : e.name);
+            const toggle = () => setOpen(isOpen ? null : address);
             return html`
-              <${Row} key=${e.name} open=${isOpen}>
+              <${Row} key=${address} open=${isOpen}>
                 <${Name} onOpen=${toggle} attention=${isOpen} desc=${e.description || X('noDescription')}
-                  after=${e.status !== 'active' ? html` <${Mark} tone="coral">${X('switchedOff')}<//>` : null}>${e.name}<//>
+                  after=${e.status !== 'active' ? html` <${Mark} tone="coral">${X('switchedOff')}<//>` : null}>${shownName(e, shared)}<//>
                 ${callersCell(e, users, type)}
                 <${Num}>${num(e.actionCount ?? (e.actions || []).length)}<//>
                 <${When}>${shortDate(e.installedAt)}<//>
                 <${Doors}><${Action} small row soft onClick=${toggle}>${isOpen ? X('close') : X('open')}<//><//>
-                ${isOpen ? html`<${ExtensionRecord} ext=${e} onClose=${() => setOpen(null)}
+                ${isOpen ? html`<${ExtensionRecord} ext=${e} shared=${shared} onClose=${() => setOpen(null)}
                   onUninstall=${uninstall} onReload=${reload} />` : null}
               <//>`;
           })}
@@ -211,7 +219,7 @@ export default function ExtensionsTab({ data, reload }) {
         <${Note}>${X('list.note')}<//>
       <//>
 
-      <${Bundled} installedNames=${new Set(list.map(e => e.name))} onReload=${reload} />
+      <${Bundled} installedNames=${new Set(list.map(storedNameOf))} onReload=${reload} />
       <${Scaffold} onReload=${reload} />
       <${ConfirmUI} />
     <//>`;

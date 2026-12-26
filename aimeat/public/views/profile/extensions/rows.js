@@ -14,6 +14,9 @@
  * @structure extRow · codeByRow · unattendedRow · sharedRow · extOpen · cortexRow · cortexOpen
  * @usage import { extRow, cortexRow } from './rows.js';
  * @version-history
+ *   v2.3.1 -- 2026-12-26 -- A row's state is kept under the exact address, the memory area and the last
+ *     runs under the stored name, and the address, the example and the script tag name the account when
+ *     two have one short name (js/component-address.js).
  *   v2.3.0 -- 2026-12-10 -- An opened own extension shows the person's secrets it uses for everyone who
  *     calls it, with a picker of their secrets that have an address and a stop per secret (sharedRow).
  *   v2.2.0 -- 2026-11-27 -- An own extension that needs the person (frame.js attentionOf) has the warn
@@ -65,6 +68,7 @@ import { Choice } from '/components/Choice.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { Select } from '/components/Select.js';
+import { addressOf, callName, storedNameOf } from '/js/component-address.js';
 import { x, day, when, kindOf, attentionOf, cronWords, appName, appUrlOf } from './frame.js';
 
 /** A copy inside a fact's grey line: the coral link that says it copied. */
@@ -92,13 +96,14 @@ function usedCell(ext, ids) {
 export function extRow(ctx, ext) {
   const own = ext.installedBy === ctx.session?.owner;
   const active = ext.status === 'active';
-  const open = ctx.expanded === 'ext:' + ext.name;
-  const busy = ctx.busy === 'ext:' + ext.name;
+  const key = 'ext:' + addressOf(ext);
+  const open = ctx.expanded === key;
+  const busy = ctx.busy === key;
   const ids = (ext.actions || []).map((a) => a.id);
   // What needs the person, on their own extension only: the reason is the row's coral line.
   const needs = own ? attentionOf(ext, ctx.jobs) : null;
   return html`
-    <${Row} key=${'ext:' + ext.name} open=${open} rail=${needs ? 'warn' : undefined}>
+    <${Row} key=${key} open=${open} rail=${needs ? 'warn' : undefined}>
       <${Name} dot=${active ? 'active' : 'inactive'} tag=${'v' + (ext.version || '?')} attention=${!!needs} note=${needs ? x('attention.' + needs) : undefined}
         meta=${`${active ? x('stateActive') : x('stateOff')} · ${x('actionsN', { n: ext.actionCount ?? ids.length })}${own ? '' : ' · ' + x('ownedBy', { owner: ext.installedBy || ext.author || '' })}`}>${ext.name}<//>
       <${Desc}>${ext.description || ''}<//>
@@ -157,7 +162,7 @@ function codeByRow(view) {
  * as soon as an agent publishes the extension's code.
  */
 function unattendedRow(ctx, ext, view) {
-  const busy = ctx.busy === 'reader:' + ext.name;
+  const busy = ctx.busy === 'reader:' + addressOf(ext);
   const state = view.authority === 'installer' ? x('unattendedInstaller') : x('unattendedOwner');
   const control = html`<${Choice} ariaLabel=${x('readerAria')} value=${view.authority} disabled=${busy}
     onChange=${(v) => ctx.setReader(ext, v)}
@@ -179,9 +184,9 @@ function unattendedRow(ctx, ext, view) {
  */
 function sharedRow(ctx, ext, d) {
   const shared = Array.isArray(d.shared_vault_secrets) ? d.shared_vault_secrets : [];
-  const busy = ctx.busy === 'shared:' + ext.name;
+  const busy = ctx.busy === 'shared:' + addressOf(ext);
   const offer = (ctx.vault || []).filter((s) => (s.hosts || []).length && !shared.includes(s.name));
-  const pick = ctx.sharedPick[ext.name] || '';
+  const pick = ctx.sharedPick[addressOf(ext)] || '';
   const stops = shared.map((n) => html`<${Action} small soft key=${'stop-' + n} disabled=${busy}
     onClick=${() => ctx.setShared(ext, shared.filter((m) => m !== n), n, false)}>${x('sharedSecretsStop', { secret: n })}<//>`);
   let add = null;
@@ -203,23 +208,27 @@ function sharedRow(ctx, ext, d) {
 }
 
 function extOpen(ctx, ext, own) {
-  const d = ctx.details['ext:' + ext.name];
+  const id = addressOf(ext);
+  const d = ctx.details['ext:' + id];
   if (!d || d.error) return waitPanel(d);
   const active = ext.status === 'active';
-  const base = `${ctx.nodeUrl}/v1/ext/${encodeURIComponent(ext.name)}`;
+  // The address and the example reach this very extension: one path segment, encoded, with the account
+  // when the list has the short name twice (js/component-address.js).
+  const segment = encodeURIComponent(callName(ext, ctx.sharedExt));
+  const base = `${ctx.nodeUrl}/v1/ext/${segment}`;
   const firstAction = (d.actions || [])[0]?.id || 'action';
   const address = `POST ${base}/${firstAction}`;
-  const example = `const r = await session.fetch('/v1/ext/${ext.name}@${ext.version}/${firstAction}', { method: 'POST', body: JSON.stringify({}) });`;
+  const example = `const r = await session.fetch('/v1/ext/${segment}@${ext.version}/${firstAction}', { method: 'POST', body: JSON.stringify({}) });`;
   const schedules = Array.isArray(d.config?.__schedules) ? d.config.__schedules : [];
-  const jobs = ctx.jobs.filter((j) => j.extensionName === ext.name);
+  const jobs = ctx.jobs.filter((j) => j.extensionName === storedNameOf(ext));
   const cfgKeys = Object.keys(d.config || {}).filter((k) => !k.startsWith('__'));
-  const test = ctx.test && ctx.test.ext === ext.name ? ctx.test : null;
+  const test = ctx.test && ctx.test.ext === id ? ctx.test : null;
   const used = ext.used_by || {};
-  const instances = ctx.instances[ext.name] || [];
+  const instances = ctx.instances[id] || [];
   // The two lines stand once /v1/extensions/:name/unattended-reader has answered. The server refuses
   // that door to everybody but the account holder in person, so its answer, and not a test here,
   // decides who sees the setting.
-  const reader = ctx.readers[ext.name] || null;
+  const reader = ctx.readers[id] || null;
   const doors = own ? html`
     <${Action} small onClick=${() => (active ? ctx.deactivateExt(ext) : ctx.activateExt(ext))}>${active ? x('deactivate') : x('activate')}<//>
     <${Action} small soft onClick=${() => ctx.removeExt(ext)}>${x('removeExt')}<//>` : null;
@@ -242,7 +251,7 @@ function extOpen(ctx, ext, own) {
         (used.apps || 0) + (used.cortexes || 0)
           ? { k: x('usedBy'), v: appLinks(used), sub: (used.cortex_names || []).length ? x('usedCortexList', { list: used.cortex_names.join(', ') }) : undefined }
           : { k: x('usedBy'), v: x('usedNone'), sub: x('usedNoneSub') },
-        { k: x('memoryArea'), v: `ext:${ext.name}`, mono: true, sub: x('memoryAreaSub') },
+        { k: x('memoryArea'), v: `ext:${storedNameOf(ext)}`, mono: true, sub: x('memoryAreaSub') },
         reader && codeByRow(reader),
         reader && unattendedRow(ctx, ext, reader),
         own && sharedRow(ctx, ext, d),
@@ -271,13 +280,14 @@ function extOpen(ctx, ext, own) {
 
 export function cortexRow(ctx, cx) {
   const own = cx.installed_by === ctx.session?.owner;
-  const open = ctx.expanded === 'cx:' + cx.name;
-  const busy = ctx.busy === 'cx:' + cx.name;
+  const key = 'cx:' + addressOf(cx);
+  const open = ctx.expanded === key;
+  const busy = ctx.busy === key;
   const isPublic = cx.visibility === 'public';
   const used = cx.used_by || {};
   const types = (cx.component_types || []).map((k) => x('part.' + k) || k);
   return html`
-    <${Row} key=${'cx:' + cx.name} open=${open}>
+    <${Row} key=${key} open=${open}>
       <${Name} dot=${cx.status === 'active' ? 'active' : 'inactive'} tag=${'v' + (cx.version || '?')}
         meta=${`${isPublic ? x('public') : x('private')} · ${types.join(' + ')}${own ? '' : ' · ' + x('ownedBy', { owner: cx.installed_by || '' })}`}>${cx.name}<//>
       <${Desc}>${cx.description || ''}<//>
@@ -295,12 +305,12 @@ export function cortexRow(ctx, cx) {
 }
 
 function cortexOpen(ctx, cx, own) {
-  const d = ctx.details['cx:' + cx.name];
+  const d = ctx.details['cx:' + addressOf(cx)];
   if (!d || d.error) return waitPanel(d);
   const comps = d.components || [];
   const libs = comps.filter((c) => c.type === 'lib');
   const prompts = comps.filter((c) => c.type === 'prompt');
-  const tag = (lib) => `<script src="${ctx.nodeUrl}/v1/cortex/${encodeURIComponent(cx.name)}@${cx.version}/libs/${encodeURIComponent(lib.filename)}"></script>`;
+  const tag = (lib) => `<script src="${ctx.nodeUrl}/v1/cortex/${encodeURIComponent(callName(cx, ctx.sharedCx))}@${cx.version}/libs/${encodeURIComponent(lib.filename)}"></script>`;
   const used = cx.used_by || {};
   const doors = own ? html`
     <${Action} small onClick=${() => (cx.status === 'active' ? ctx.deactivateCortex(cx) : ctx.activateCortex(cx))}>${cx.status === 'active' ? x('deactivate') : x('activate')}<//>

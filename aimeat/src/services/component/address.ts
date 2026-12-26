@@ -37,10 +37,12 @@
  *   shortNameOf · findExtension · findCortex · cortexMeantInPage · ownComponent · Installer · installNameFor ·
  *   releaseBareName · isLegacyExtensionHead · extensionCallTarget · ownExtensionFileKey ·
  *   ownExtensionMemoryOwner · readExtensionMemory · readExtensionFile · InstallPlace · ownNameNotice · extensionToUpdate ·
- *   cortexToUpdate · placeExtensionInstall · placeCortexInstall · settleReclaimed · cortexLibPath · addressSegment · withOwnerFields ·
- *   extensionHoldersOf
+ *   cortexToUpdate · placeExtensionInstall · placeCortexInstall · settleReclaimed · cortexLibPath · addressSegment · nameFieldsOf ·
+ *   withOwnerFields · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-26 — An answer adds `stored_name` beside `owner` and `full_name` (nameFieldsOf): a page could
+ *     not name the memory area or the scheduler's rows of an extension stored as `<owner>/<name>`.
  *   2026-12-26 — A plain name another account takes between the reads of one placement puts the new cortex
  *     under `<owner>/<name>`, as a name it held before does; it answered 403.
  *   2026-12-26 — The account of an installer is read with localAccountOf. An uninstall keeps the date a
@@ -293,17 +295,26 @@ export function findCortex(
 const cortexLook = (storage: Storage, address: string): NameLook<CortexExtensionRecord> =>
   ({ get: n => storage.getCortexExtension(n), list: () => leanCortexes(storage, address), kind: 'cortex', storage, address });
 
+/** The names an answer gives a record. */
+export interface NameFields { name: string; owner: string; full_name: string; stored_name: string }
+
 /**
- * A record as an answer shows it: `name` is the name its manifest gives, as always, and two fields
- * are added, `owner` (the installing account) and `full_name` (`<owner>/<name>`, the exact address
- * that works everywhere). A record stored under `<owner>/<name>` keeps that key internally.
+ * The names of a record as an answer shows them: `name` is the name its manifest gives, as always, and
+ * three fields are added: `owner` (the installing account), `full_name` (`<owner>/<name>`, the exact
+ * address that works everywhere) and `stored_name`, the key the record is kept under, which is what its
+ * memory area `ext:<stored name>` and a scheduler job's `extensionName` are written with.
  */
-export function withOwnerFields<T extends { name: string; installedBy?: string }>(rec: T): T & { owner: string; full_name: string } {
+export function nameFieldsOf(rec: { name: string; installedBy?: string }): NameFields {
   const parts = splitComponentAddress(rec.name);
   const owner = parts?.owner ?? (holds(rec.installedBy, SYSTEM_NAMESPACE) ? SYSTEM_NAMESPACE : String(rec.installedBy ?? ''));
   const name = parts?.name ?? rec.name;
+  return { name, owner, full_name: owner && OWNER_SEGMENT.test(owner) ? namespacedName(owner, name) : rec.name, stored_name: rec.name };
+}
+
+/** A whole record with the names of nameFieldsOf. */
+export function withOwnerFields<T extends { name: string; installedBy?: string }>(rec: T): T & NameFields {
   // `nameSince` is the resolver's own; JSON leaves an undefined field out of the answer.
-  return { ...rec, nameSince: undefined, name, owner, full_name: owner && OWNER_SEGMENT.test(owner) ? namespacedName(owner, name) : rec.name };
+  return { ...rec, nameSince: undefined, ...nameFieldsOf(rec) };
 }
 
 /**
