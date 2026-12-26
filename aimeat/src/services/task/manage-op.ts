@@ -16,6 +16,9 @@
  *   const out = await pauseTask({ storage, config, webhook }, callerOf(req, config.nodeId, storage), id);
  *   if (!out.ok) return refuse(res, out);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Request changes writes only on the version of the task it read, so a plan the
+ *     agent proposed meanwhile answers 409 instead of being marked outdated unseen (security review
+ *     portion 70, F-eb34792410).
  *   v1.0.0 — 2026-12-25 — Initial: the three routes' bodies moved here unchanged for the owner in
  *     person and the app, with the sibling agent added (security review, item E1.4).
  */
@@ -163,7 +166,10 @@ export async function requestTaskChanges(
 
   const now = new Date().toISOString();
   const newTodos: AgentTaskTodo[] = (task.todos ?? []).map(t => t.status === 'outdated' ? t : { ...t, status: 'outdated' as const });
-  const moved = await moveTask(storage, task, { status: 'revision_requested', todos: newTodos, lastEventAt: now, updatedAt: now });
+  // The request marks outdated the plan it read: a plan the agent proposed meanwhile keeps the task
+  // queued, so the version read is asked too, and the person reads the new plan first (F-eb34792410).
+  const moved = await moveTask(storage, task, { status: 'revision_requested', todos: newTodos, lastEventAt: now, updatedAt: now },
+    { version: task.updatedAt });
   if (!moved.ok) return moved;
   await storage.appendTaskEvent({
     id: randomUUID(), taskId: task.id, type: 'revision_requested', message, timestamp: now,

@@ -26,6 +26,9 @@
  *   import { taskOutcome } from './outcome.js';
  *   const outcome = await taskOutcome(storage, task);   // null unless done/failed/declined
  * @version-history
+ *   v1.2.1 — 2026-12-26 — The terminal event is looked for from the last page of events back (up to
+ *     four pages), so a task with more than 50 events names its completion message (security review
+ *     portion 70, note of unit u013).
  *   v1.2.0 — 2026-10-11 — `shared_with` on the read of one task (`withPlace`): the workspaces the
  *     result is shared with, by name.
  *   v1.1.0 — 2026-10-04 — A declined task has an outcome too: state 'declined', and the agent's
@@ -33,7 +36,7 @@
  *   v1.0.0 — 2026-08-16 — Initial. Reported by crewaimeat-dev against aimeat-crewai 0.20.0: a
  *     completed task-runner leaves its output where the caller cannot read it.
  */
-import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
+import type { Storage, AgentTaskRecord, AgentTaskEventRecord } from '../../storage/interface.js';
 import { placeNames } from '../agent/ties.js';
 
 /** What a finished task produced. Null while it is still running — an unfinished task has no
@@ -85,6 +88,26 @@ async function sharedWith(storage: Storage, task: AgentTaskRecord): Promise<NonN
 }
 
 const TERMINAL = new Set(['completed', 'failed', 'declined']);
+/** Events read per page. */
+const EVENTS_PAGE = 50;
+/** The most pages read back from the newest: a terminal event this far from the end is not looked for. */
+const EVENT_PAGES_BACK = 4;
+
+/**
+ * The newest terminal event of a task. listTaskEvents orders oldest-first, so the pages are read from
+ * the last one back: a task with more than one page of events has its completion on a later page
+ * than the first (until 2026-12-26 only the first 50 events were read).
+ */
+async function latestTerminalEvent(storage: Storage, taskId: string): Promise<AgentTaskEventRecord | undefined> {
+    const first = await storage.listTaskEvents(taskId, { page: 1, perPage: EVENTS_PAGE });
+    const pages = Math.max(1, Math.ceil(first.total / EVENTS_PAGE));
+    for (let page = pages; page >= Math.max(1, pages - EVENT_PAGES_BACK + 1); page--) {
+        const { events } = page === 1 ? first : await storage.listTaskEvents(taskId, { page, perPage: EVENTS_PAGE });
+        const found = [...events].reverse().find(e => TERMINAL.has(e.type));
+        if (found) return found;
+    }
+    return undefined;
+}
 
 /**
  * The outcome of a task, or null if it has not finished.
@@ -101,9 +124,7 @@ export async function taskOutcome(
     if (task.status !== 'done' && task.status !== 'failed' && task.status !== 'declined') return null;
     const shared = opts.withPlace && task.status === 'done' ? await sharedWith(storage, task) : [];
 
-    const { events } = await storage.listTaskEvents(task.id, { page: 1, perPage: 50 });
-    // listTaskEvents orders oldest-first; the terminal one is at the end.
-    const terminal = [...events].reverse().find(e => TERMINAL.has(e.type));
+    const terminal = await latestTerminalEvent(storage, task.id);
 
     return {
         state: task.status,
