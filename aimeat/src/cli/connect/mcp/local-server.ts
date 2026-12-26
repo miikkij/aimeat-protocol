@@ -35,6 +35,10 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-26 -- The REST proxy's direct-HTTP path (proxyDirect) waits at most 120 s for the node's
+ *     whole answer (a model call: the LLM turn limit, as over the tunnel) and reads at most 4 MiB,
+ *     answered as 504 NODE_TIMEOUT and 502 ANSWER_TOO_LARGE; it read with no limit and no end
+ *     (security review U7, item 3, coherence C4).
  *   2026-12-26 -- attachNewAgent carries the commands an enrolment held back into the registry entry, so
  *     an agent enrolled over a credential this machine did not write reports them as waiting (security
  *     review U7, decision item 1; F-305a37f2d7).
@@ -198,6 +202,7 @@ import { registerLocalCallRoute } from './local-call.js';
 import { registerLocalDepartedRoute } from './local-departed.js';
 import { registerLocalNoticesRoute } from './local-notices.js';
 import { LLM_TURN_TIMEOUT_MS, isLlmRoutePath } from '../../../services/ai/turn-timeout.js';
+import { readBodyCapped } from '../../../utils/read-capped.js';
 
 // The `serve.json` contract -- schema version, its two row shapes, where the file lives and
 // whether the pid in an existing one is still alive -- is its own unit in ./local-discovery.ts:
@@ -214,6 +219,47 @@ import { routingAgentName } from '../../../tool-dispatch/index.js';
 /** How long an agent left off the tunnel waits before trying again, doubling up to the cap. */
 const TUNNEL_REJOIN_FIRST_MS = 60_000;
 const TUNNEL_REJOIN_MAX_MS = 15 * 60_000;
+
+/** The most of one node answer the REST proxy's direct-HTTP path reads: a JSON envelope (security review U7, item 3). */
+export const PROXY_ANSWER_MAX_BYTES = 4 * 1024 * 1024;
+/** How long the REST proxy's direct-HTTP path waits for the node's whole answer, headers and body together. */
+export const PROXY_DIRECT_TIMEOUT_MS = 120_000;
+
+/** What the direct-HTTP path answers: the node's own answer, or the proxy's when the node's did not end in bounds. */
+export type DirectProxyAnswer =
+  | { fromNode: true; status: number; body: unknown }
+  | { fromNode: false; status: 502 | 504; body: { ok: false; error: { code: 'ANSWER_TOO_LARGE' | 'NODE_TIMEOUT'; message: string } } };
+
+/**
+ * One call of the REST proxy over direct HTTP, when the agent is not on the tunnel. One signal for
+ * the request and the body, so a node that sends its headers and then stalls ends too, and the body
+ * is read under the byte limit as it arrives (utils/read-capped.ts). A node that does not answer in
+ * time is 504 NODE_TIMEOUT, one that answers more than the limit is 502 ANSWER_TOO_LARGE; any other
+ * failure is thrown, and the route answers it as before (security review U7, item 3).
+ */
+export async function proxyDirect(
+  url: URL, init: RequestInit, limits: { timeoutMs: number; maxBytes: number } = { timeoutMs: PROXY_DIRECT_TIMEOUT_MS, maxBytes: PROXY_ANSWER_MAX_BYTES },
+): Promise<DirectProxyAnswer> {
+  let status: number;
+  let bytes: Buffer | null;
+  try {
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(limits.timeoutMs) });
+    status = r.status;
+    bytes = await readBodyCapped(r, limits.maxBytes);
+  } catch (err) {
+    const name = (err as { name?: string })?.name;
+    if (name !== 'TimeoutError' && name !== 'AbortError') throw err;
+    return { fromNode: false, status: 504, body: { ok: false, error: { code: 'NODE_TIMEOUT', message: `${url.host} did not answer within ${Math.round(limits.timeoutMs / 1000)} seconds, so the call was stopped. The node may still have done the work: read the result back before you call again.` } } };
+  }
+  if (bytes === null) {
+    return { fromNode: false, status: 502, body: { ok: false, error: { code: 'ANSWER_TOO_LARGE', message: `The answer from ${url.host} passed ${Math.round(limits.maxBytes / (1024 * 1024))} MiB, so the connector stopped reading it. Ask for less (a smaller limit or page), or fetch a large file from its download address.` } } };
+  }
+  const text = bytes.toString('utf-8');
+  let parsed: unknown;
+  // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
+  try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
+  return { fromNode: true, status, body: parsed };
+}
 
 export interface ServeDaemonOptions {
   registry: AgentRegistry;
@@ -787,13 +833,12 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
       if (held) { res.status(401).json(held); return; }
       const headers: Record<string, string> = { 'Content-Type': 'application/json', Connection: 'close' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      const r = await fetch(url, { method: req.method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
-      const text = await r.text();
-      let parsed: unknown;
-      // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-      try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
-      if (token) noteCredentialAnswer(token, r.status, parsed);
-      res.status(r.status).json(parsed);
+      // Bounded in time and size. A model call keeps the turn limit the tunnel path gives it.
+      const a = await proxyDirect(url, { method: req.method, headers, body: body !== undefined ? JSON.stringify(body) : undefined }, {
+        timeoutMs: isLlmRoutePath(req.path) ? LLM_TURN_TIMEOUT_MS : PROXY_DIRECT_TIMEOUT_MS, maxBytes: PROXY_ANSWER_MAX_BYTES,
+      });
+      if (token && a.fromNode) noteCredentialAnswer(token, a.status, a.body);
+      res.status(a.status).json(a.body);
     } catch (err) {
       res.status(502).json({ ok: false, error: { code: 'PROXY_ERROR', message: (err as Error).message } });
     }
