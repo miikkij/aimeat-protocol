@@ -115,7 +115,7 @@ import { usesSecretsOf } from '../../services/extension/secret-uses.js';
 import { sharedVaultNames } from '../../services/extension/shared-vault-secrets.js';
 import { withoutFirstUseKeep } from '../../services/extension/first-use-keep.js';
 import { dependencyIndex, usedBySummary } from '../../services/dependency-map.js';
-import { namesForReader } from '../../services/component/names-for-reader.js';
+import { namesForReader } from '../../services/cortex/names-for-reader.js';
 import {
   listVersions, isPinnableVersion, nextFreeVersion, keptVersionRefusal, versionExistsRefusal, extensionCodeOf,
   snapshotExtensionVersion,

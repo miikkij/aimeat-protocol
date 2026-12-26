@@ -147,7 +147,7 @@ import { logger } from '../utils/logger.js';
 import { generateUploadToken, buildUploadMeta } from '../services/upload/token.js';
 import { annotationsFor } from './annotations.js';
 import { dependencyIndex, usersOf, usedBySummary } from '../services/dependency-map.js';
-import { namesForReader } from '../services/component/names-for-reader.js';
+import { namesForReader } from '../services/cortex/names-for-reader.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { defineAppIam } from '../services/iam/define-app-iam.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';

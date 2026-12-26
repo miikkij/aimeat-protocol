@@ -514,7 +514,7 @@ export function byHandSummary(d: Dependants | undefined, visible: Set<string>): 
 
 /**
  * The shape every list row carries: counts over everyone, names only for what the viewer may see.
- * `cortexNames` are the cortexes the viewer may see (services/component/names-for-reader.ts). Only an
+ * `cortexNames` are the cortexes the viewer may see (services/cortex/names-for-reader.ts). Only an
  * extension has cortexes among its users, so a cortex or a library pack leaves it out.
  */
 export function usedBySummary(d: Dependants | undefined, visible: Set<string>, cortexNames: ReadonlySet<string> = new Set()): { apps: number; cortexes: number; app_names: string[]; cortex_names: string[] } {

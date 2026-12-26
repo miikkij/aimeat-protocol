@@ -28,7 +28,7 @@ import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireAnyScope } from '../auth/middleware.js';
 import { usersOf, requirementsOf, dependencyIndex, usedBySummary, appRef } from '../services/dependency-map.js';
-import { namesForReader } from '../services/component/names-for-reader.js';
+import { namesForReader } from '../services/cortex/names-for-reader.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { resolveOwnerAppRef } from '../services/app/app-ref.js';
 

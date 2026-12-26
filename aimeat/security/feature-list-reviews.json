@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:7a48d0239a850495003916f1"
+      "digest": "sha256:d7cc968af5d8172d699ce124"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-26",
@@ -1152,7 +1152,7 @@
       "aimeat/src/services/app/visitors.ts": "f5372753f77a6423",
       "aimeat/src/routes/apps-backup.ts": "fb088360bd92516e",
       "aimeat/src/routes/app-store.ts": "06cebeb06c351e1f",
-      "aimeat/src/services/dependency-map.ts": "b8d38546e10c9b80",
+      "aimeat/src/services/dependency-map.ts": "6ac6dbfd3265e85f",
       "aimeat/src/services/app/rollback-ops.ts": "d84aea175e4e9b8b"
     },
     "11. Served libraries and the Design Book": {

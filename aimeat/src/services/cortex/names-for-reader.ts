@@ -1,5 +1,5 @@
 /**
- * @file src/services/component/names-for-reader.ts
+ * @file src/services/cortex/names-for-reader.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which apps and which cortexes a "used by" answer may name to one reader: the apps the app
@@ -16,7 +16,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { isNodeAccount } from '../audience.js';
-import { listVisibleCortexes } from '../cortex/cortex-list.js';
+import { listVisibleCortexes } from './cortex-list.js';
 import { visibleAppRefs, type MapReader } from '../dependency-map.js';
 
 export interface ReaderNames {
