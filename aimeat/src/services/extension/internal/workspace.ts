@@ -58,6 +58,8 @@
  *   const ctx = buildExtensionCtx({ …, workspace: wsCap.workspace });
  *   … catch (err) { const r = workspaceRefusalFor(err, wsCap); if (r) res.status(r.status).json(error(…, r.code, r.message)); }
  * @version-history
+ *   2026-12-26 — createWorkspace answers 413 QUOTA_EXCEEDED where the organism has no room for a schema lock
+ *     (security review portion 72, F-7e4aeccbbb).
  *   v1.9.0 — 2026-12-14 — createWorkspace and addSpace (manifest `workspace.structure`), as the
  *     caller, through the functions the REST routes and the MCP tools run. A setup extension in a
  *     package handed the chat a create or update call to run instead.
@@ -375,7 +377,8 @@ function buildStructureCalls(args: {
                 return { created: true, ...result };
             } catch (e) {
                 if (e instanceof WorkspaceProvisionError || e instanceof WorkspaceMetaError) {
-                    return refuse(400, (e as WorkspaceMetaError).code ?? 'INVALID_MANIFEST', e.message);
+                    const code = (e as WorkspaceMetaError).code ?? 'INVALID_MANIFEST';
+                    return refuse(code === 'QUOTA_EXCEEDED' ? 413 : 400, code, e.message);
                 }
                 throw e;
             }

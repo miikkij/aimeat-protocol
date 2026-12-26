@@ -7,6 +7,7 @@
  *   released from memory.
  * @usage cd aimeat && pnpm exec vitest run test/unit/schema-validator-own-schema.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The compiled schemas a cache keeps have a size together (portion 72).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 65, F-d50b23e94c and F-a864c48d97).
  */
 import { setFlagsFromString } from 'node:v8';
@@ -90,5 +91,21 @@ describe('memory', () => {
     for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 5)); gc(); }
     // The last few may still stand on the stack.
     expect(held.filter(w => w.deref()).length).toBeLessThan(5);
+  });
+
+  it('large compiled schemas are kept by their size together, and not by their number alone', async () => {
+    setFlagsFromString('--expose_gc');
+    const gc = runInNewContext('gc') as () => void;
+    const held: Array<WeakRef<object>> = [];
+    // 24 schemas of one million characters: far under the 200 a cache keeps by number.
+    for (let i = 0; i < 24; i++) {
+      const schema = invoice({ description: `${i} `.padEnd(1_000_000, 'x') });
+      expect(validateValueAgainstSchema({ total: 1 }, schema)).toEqual({ ok: true });
+      held.push(new WeakRef(schema));
+    }
+    for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 5)); gc(); }
+    expect(held.filter(w => w.deref()).length).toBeLessThanOrEqual(12);
+    // One that left the cache is compiled again and answers the same.
+    expect(validateValueAgainstSchema({ total: 'one' }, invoice({ description: '0 '.padEnd(1_000_000, 'x') })).ok).toBe(false);
   });
 });

@@ -19,6 +19,8 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-26 — aimeat_workspace_update names QUOTA_EXCEEDED where the organism has no room for a schema
+ *     lock (security review portion 72, F-7e4aeccbbb).
  *   2026-12-15 — aimeat_workspace_object_delete asks the workflow check of the key it removes as well
  *     (workflowKeyRefusal), so a dotted ws or a space name in place of the namespace no longer deletes
  *     a workflow record past the workflow service (security review M16, F-f573d38502, coherence K2).
@@ -618,7 +620,7 @@ export function registerWorkspaceTools(
             } catch (e) {
                 // The refusal of a protected change is new on this tool and takes the toolError
                 // shape, with the code the REST route answers; the older refusals keep their sentence.
-                if (e instanceof WorkspaceMetaError && (e.code === 'ACCESS_DENIED' || e.code === 'VERSION_CONFLICT'
+                if (e instanceof WorkspaceMetaError && (e.code === 'ACCESS_DENIED' || e.code === 'VERSION_CONFLICT' || e.code === 'QUOTA_EXCEEDED'
                     || e.code === 'AGENT_APPROVAL_REQUIRED' || e.code === 'AGENT_APPROVAL_DECLINED')) return toolError(e.code, e.message);
                 if (e instanceof WorkspaceMetaError) return fail(e.message);
                 return withCaughtError(fail((e as Error).message || 'Update failed'), e);

@@ -205,6 +205,9 @@ Defaults as shipped in `.env.example`.
 | `quota.memory_archived_mb` | `AIMEAT_MEMORY_ARCHIVED_QUOTA_MB` | `0` | Archived memory in MB, for each owner and for each agent separately; 0 is no limit. An archive that would pass it is refused with `QUOTA_EXCEEDED` and nothing is archived; bringing content back and deleting it are never refused by it |
 | `quota.memory_max_keys_per_agent` | `AIMEAT_MEMORY_MAX_KEYS` | `1000` | Memory keys, for each owner and for each agent separately; query the target node for its configured limit |
 | `quota.memory_max_value_size_kb` | `AIMEAT_MEMORY_MAX_VALUE_SIZE_KB` | `1024` | One memory value |
+| `quota.structure_lock_max_kb` | `AIMEAT_STRUCTURE_LOCK_MAX_KB` | `256` | One structure lock (schema lock) in kB, 16 to 4096. A new or larger one past it is refused with `QUOTA_EXCEEDED`; a stored one keeps working. A lock a cortex or a package brings can be as large as `cortex.max_lib_size_kb` when that is larger |
+| `quota.structure_locks_max_per_organism` | `AIMEAT_STRUCTURE_LOCKS_MAX_PER_ORGANISM` | `20000` | Structure locks of one organism, its workspaces included. A new one past it is refused; the stored ones keep working |
+| `quota.structure_locks_quota_mb` | `AIMEAT_STRUCTURE_LOCKS_QUOTA_MB` | `50` | Structure locks in MB, for each account and for each organism separately. A lock that adds past it is refused; the stored ones keep working |
 | `quota.storage_mb` | `AIMEAT_STORAGE_QUOTA_MB` | `100` | Files in MB, for each owner and for each agent separately. Past it as for memory above |
 | `quota.storage_max_file_size_mb` | `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `50` | One file |
 | `quota.table_file_max_mb` | `AIMEAT_TABLE_FILE_MAX_MB` | `50` | The largest Excel, CSV or JSON file read as a table. A larger file is refused, never read in part |

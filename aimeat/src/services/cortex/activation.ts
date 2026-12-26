@@ -6,6 +6,8 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — The size of the schema locks is asked with their number (services/place/lock-room.ts;
+ *     security review portion 72, F-8b85baf2ef).
  *   2026-12-26 — A deactivation leaves the lock on an organism's keys when neither its setter nor the
  *     deactivating account manages the place any more (security review portion 65, F-d321cad7d1).
  *   2026-12-26 — A seed row is written on the version that was read (parts.ts storeSeed). Every activation
@@ -82,8 +84,9 @@ import { accountPrincipals } from '../db/owner-identity.js';
 import { keepsPlaceLock, schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
 import { lockAccountFor } from '../schema-lock/account.js';
-import { accountLockLimitRefusal, accountLockMax, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
-import { lockPlace, storeLocks } from '../schema-lock/place.js';
+import { accountLockLimit, accountLockMax, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
+import { libraryLockRefusal, lockPlace, storeLocks } from '../schema-lock/place.js';
+import { lockRoom } from '../place/lock-room.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
@@ -247,13 +250,11 @@ async function activationSchemaRefusal(
     }
   }
   if (locks.nodeWide) return null;
-  // The account's limit, for all of the locks together, less the ones the redeploy removes.
-  const adds: LockRow[] = [];
-  for (const row of schemaLocksOf(ext)) {
-    if ((await lockPlace(storage, config.nodeId, { ...row, owner, isOperator: false, stays: locks.stays })).account) adds.push(row);
-  }
+  // The limits of the account and of an organism, for all of the locks together, less the ones the redeploy removes.
   const recorded = new Set(replacing?.activationArtifacts.schemaKeys ?? []);
-  const full = await accountLockLimitRefusal(storage, config.nodeId, owner, adds, replacing ? schemaLocksOf(replacing).filter(r => recorded.has(r.keyPattern)) : []);
+  const full = await libraryLockRefusal(storage, config, owner,
+    schemas.map(c => ({ keyPattern: c.key_pattern, applyTo: c.apply_to, schemaJson: c.schema })),
+    { leaves: replacing ? schemaLocksOf(replacing).filter(r => recorded.has(r.keyPattern)) : [], stays: locks.stays });
   return full ? { ok: false, status: full.status, code: full.code, message: full.message } : null;
 }
 
@@ -331,7 +332,9 @@ async function storeActivationLocks(
   }
   if (rows.length === 0) return;
   const max = await accountLockMax(storage, config.nodeId, localAccountName(gaii));
-  if (!(await storeLocks(storage, rows, locks.nodeWide ? null : max, account))) throw new SchemaLockLimitError(max);
+  const stored = locks.nodeWide ? await storeLocks(storage, rows, null, account)
+    : await storeLocks(storage, rows, max, account, lockRoom(config, 'library'));
+  if (!stored) throw new SchemaLockLimitError(accountLockLimit(max));
 }
 
 export async function activateExtension(

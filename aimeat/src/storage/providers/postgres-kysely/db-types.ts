@@ -2604,6 +2604,7 @@ export interface ScheduledJob {
 export interface AccountSchemaLock {
   account: string;
   applyTo: string;
+  bytes: number | null;
   keyPattern: string;
   lockedBy: string;
   schemaJson: Json;
@@ -2615,6 +2616,7 @@ export interface AccountSchemaLock {
 
 export interface SchemaLock {
   applyTo: string;
+  bytes: number | null;
   id: Generated<string>;
   keyPattern: string;
   lockedBy: string;
@@ -2706,7 +2708,10 @@ export interface StorageFile {
   mimeType: string;
   ownerGaii: string;
   rowVersion: string | null;
+  /** Held at 2147483647 for a larger file: read the size through stored-file-size.ts. */
   size: number;
+  /** The whole size (migration 0204); null on a row written before it. */
+  sizeBytes: string | number | bigint | null;
   tags: Generated<string[] | null>;
   utf8Verified: boolean | null;
   visibility: string;

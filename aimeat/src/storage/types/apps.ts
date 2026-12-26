@@ -2,9 +2,10 @@
  * @file src/storage/types/apps.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
+ * @description App, subdomain, CSM/MSM and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-26 — ClosedApp moved to types/app-gates.ts, beside GatedApp (max-file-lines).
+ *   2026-12-26 — SchemaRecord moved to types/schema-locks.ts (max-file-lines).
  *   2026-12-26 — `access` takes 'owner': only the app's owner opens it, and every listing leaves it out for
  *     everybody else (ownerOnlyLeftOut, AppListOptions.includeOwnerOnly). ClosedApp.
  *   2026-12-25 — AppManifest.forkedFrom.namesSince. In the manifest JSON, so no column on either backend.
@@ -84,7 +85,7 @@
  *   v1.4.0 — 2026-08-19 — AppSummaryRecord — an app as a LISTING sees it, without its bytes. The field is
  *     omitted rather than emptied so a caller needing content fails to compile.
  */
-import type { SemanticAnnotation, SemanticContext } from './common.js';
+import type { SemanticAnnotation } from './common.js';
 import type { AppAiPosture } from '../../services/app/ai-posture.js';
 import type { DataMapStamp } from '../../services/data-map/data-map-types.js';
 
@@ -826,23 +827,6 @@ export interface MsmRecord {
   registeredAt: string;            // ISO timestamp
   updatedAt: string;               // ISO timestamp
   federate?: boolean;              // share across federation
-}
-
-export interface SchemaRecord {
-  keyPattern: string;         // memory key name or prefix
-  applyTo: 'exact' | 'prefix'; // 'exact' = this key only, 'prefix' = this and all sub-keys
-  schemaJson: Record<string, unknown>; // JSON Schema object
-  schemaMode: 'open' | 'strict';      // open = additionalProperties: true, strict = false
-  lockedBy: string;           // GAII or GHII that set the schema
-  setAt: string;              // ISO timestamp
-  updatedAt: string;          // ISO timestamp
-  semanticContext?: SemanticContext;  // Phase 0.7 — optional JSON-LD-compatible semantic type
-  /**
-   * The account (bare owner name) whose records the lock governs. Absent on a node-wide lock: an
-   * organism's, a registered CSM's, the node's own and the operator's. It is part of the lock's key
-   * (services/schema-lock/account.ts decides it).
-   */
-  account?: string;
 }
 
 // Node Portal (Site)

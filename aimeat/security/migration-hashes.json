@@ -198,6 +198,8 @@
     "0193_gallery_erased_names.sql": "473f4369e8868a18144b63232f06bcc3d3168c4ba092e3e29eca2bb7324697e6",
     "0194_memory_removed_by_index.sql": "4c929a56135fc5e3a9849b8c0e7d1d21b6c6b761fef2afc523aa290a95d04a27",
     "0195_workspace_row_future_index.sql": "629a3b6363204c4b468d7994d46c0a909d414a8dabf4800b9febfaa62d292415",
-    "0196_enrolment_grant_approval.sql": "9f0de34cf3a1fe3c3ad596b22255a8f8931b8f295da494d2b37bd08c7c1c96b6"
+    "0196_enrolment_grant_approval.sql": "9f0de34cf3a1fe3c3ad596b22255a8f8931b8f295da494d2b37bd08c7c1c96b6",
+    "0204_storage_file_size_bytes.sql": "a63bee54cc927f82a4ecf59ab9323937fca494050246c3c18ea3916188784ddc",
+    "0205_schema_lock_bytes.sql": "414e733c4aa0358569719760fc3816345f0afd3bbf3564c6a21dba50db80259d"
   }
 }

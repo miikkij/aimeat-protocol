@@ -14,6 +14,8 @@
  *   - removeWorkspaceRegistration(): the entry out of every registry copy that lists it
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   2026-12-26 — The locks answer to the room of the organism: QUOTA_EXCEEDED, and nothing is written
+ *     (services/place/lock-room.ts; security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 — The locks and the registry entry are written only while the maker's account stands
  *     (accountsNow): a lock written after its erasure named the next account of the released name. An
  *     erasure meanwhile answers ACCOUNT_GONE and leaves nothing (security review portion 59).
@@ -66,6 +68,7 @@ import { updateRecord } from '../record-cas.js';
 import { AccountGoneError, accountsNow } from '../account/late-write.js';
 import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
+import { storeOrganismLocks } from '../place/lock-room.js';
 
 /** An organism's workspace registry record, as stored. */
 const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
@@ -237,9 +240,9 @@ export async function provisionWorkspace(
     const locks = Object.entries(schemaMap).filter(([, schema]) => schema && typeof schema === 'object')
       .map(([namespace, schema]) => ({ keyPattern: `${root}.${namespace}`, schemaJson: schema }));
     if (locks.length) {
-      await accounts.write(async () => {
-        for (const lock of locks) await storage.setSchema({ ...lock, applyTo: 'prefix', schemaMode: 'strict', lockedBy: holder, setAt: now, updatedAt: now });
-      });
+      const full = await accounts.write(() => storeOrganismLocks(storage, _config, input.orgId,
+        locks.map(lock => ({ ...lock, applyTo: 'prefix' as const, schemaMode: 'strict' as const, lockedBy: holder, setAt: now, updatedAt: now }))));
+      if (full) throw new WorkspaceMetaError(full.code, full.message, { ...full.details });
       invalidateSchemaLockCache(); // a memory write before the commit cached the locks without these
       for (const { keyPattern } of locks) done.push({ kind: 'schema', keyPattern });
     }
@@ -279,7 +282,7 @@ export async function provisionWorkspace(
     if (err instanceof AccountGoneError) {
       // The erasure removed or renamed part of what was stored, so it is taken out by the workspace's
       // own root, whoever holds it now. The id was made here and nothing else uses it.
-      for (const lock of await storage.listSchemas(`${root}.`)) await storage.deleteSchema(lock.keyPattern);
+      for (const lock of await storage.listSchemas(`${root}.`, { heads: true })) await storage.deleteSchema(lock.keyPattern);
       await storage.deleteMemoryByPrefix(`${root}.`);
       throw err;
     }

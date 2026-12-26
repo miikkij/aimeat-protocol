@@ -9,6 +9,8 @@
  * @usage Object.assign(SqliteStorage.prototype, schemaMethods) in ../index.ts
  * @version-history
  *   2026-12-26 — setSchemaHolder (security review portion 77). Parity with PostgreSQL.
+ *   2026-12-26 — setOrganismSchemas, the size of each lock (`bytes`), and lists without the schemas
+ *     (`heads`); findApplicableSchema is storage/schema-lock-find.ts (security review portion 72).
  *   2026-12-25 — The locks of one account are in account_schema_locks (Core 6.6); the matching moved to
  *     storage/schema-lock-match.ts. setAccountSchemas counts and stores in one transaction.
  *   2026-10-16 — deleteSchema(keyPattern, applyTo?): with applyTo it deletes that one row (QA audit S2-04).
@@ -16,12 +18,35 @@
  *     deserializeSchema moved here from governance.ts so the file mirrors postgres-kysely/methods/schema.ts
  *     (secaudit 2026-10, M8).
  */
-import type { SchemaRecord } from '../../../interface.js';
+import type { SchemaLockHead, SchemaRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
-import { governingLock } from '../../../schema-lock-match.js';
-import {
-  getCachedAccountLocks, getCachedSchemaLocks, invalidateSchemaLockCache, setCachedAccountLocks, setCachedSchemaLocks,
-} from '../../../schema-lock-cache.js';
+import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
+import { findGoverningLock } from '../../../schema-lock-find.js';
+import { lockBytes, lockLimitHit, lockRowKey, type HeldLock, type LockLimitHit, type LockLimits } from '../../../schema-lock-size.js';
+
+/** The size of a stored lock. A row from before the column has none, and its text is measured. */
+const BYTES = `COALESCE(bytes, LENGTH(CAST(schemaJson AS BLOB)) + COALESCE(LENGTH(CAST(semanticContext AS BLOB)), 0))`;
+const HEAD = `keyPattern, applyTo, schemaMode, lockedBy, setAt, updatedAt, semanticContext IS NOT NULL AS hasSemantic, ${BYTES} AS bytes`;
+
+const SET_NODE_WIDE = `INSERT OR REPLACE INTO schemas (keyPattern, applyTo, schemaJson, schemaMode, lockedBy, setAt, updatedAt, semanticContext, bytes)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+const SET_ACCOUNTS = `INSERT OR REPLACE INTO account_schema_locks (account, keyPattern, applyTo, schemaJson, schemaMode, lockedBy, setAt, updatedAt, semanticContext, bytes)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+/** The values of a lock row, in the order both statements name them. */
+const valuesOf = (r: SchemaRecord): unknown[] => [
+  r.keyPattern, r.applyTo, JSON.stringify(r.schemaJson), r.schemaMode, r.lockedBy, r.setAt, r.updatedAt,
+  r.semanticContext ? JSON.stringify(r.semanticContext) : null, lockBytes(r),
+];
+
+type HeadRow = Omit<SchemaLockHead, 'hasSemantic'> & { hasSemantic: number };
+const headOf = (r: HeadRow): SchemaLockHead => ({
+  keyPattern: r.keyPattern, applyTo: r.applyTo, schemaMode: r.schemaMode, lockedBy: r.lockedBy, setAt: r.setAt, updatedAt: r.updatedAt,
+  hasSemantic: r.hasSemantic === 1, bytes: r.bytes, ...(r.account ? { account: r.account } : {}),
+});
+
+const heldOf = (rows: unknown[]): HeldLock[] => (rows as Array<Pick<SchemaRecord, 'keyPattern' | 'applyTo'> & { bytes: number }>)
+  .map(r => ({ row: lockRowKey(r), bytes: r.bytes }));
+const addsOf = (records: readonly SchemaRecord[]): HeldLock[] => records.map(r => ({ row: lockRowKey(r), bytes: lockBytes(r) }));
 
 export const schemaMethods = {
 
@@ -32,51 +57,47 @@ export const schemaMethods = {
 
   async setSchema(this: SqliteStorage, record: SchemaRecord): Promise<SchemaRecord> {
     if (record.account) {
-      this.db.prepare(
-        `INSERT OR REPLACE INTO account_schema_locks (account, keyPattern, applyTo, schemaJson, schemaMode, lockedBy, setAt, updatedAt, semanticContext)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        record.account, record.keyPattern, record.applyTo,
-        JSON.stringify(record.schemaJson), record.schemaMode,
-        record.lockedBy, record.setAt, record.updatedAt,
-        record.semanticContext ? JSON.stringify(record.semanticContext) : null,
-      );
+      this.db.prepare(SET_ACCOUNTS).run(record.account, ...valuesOf(record));
       invalidateSchemaLockCache(record.account);
       return record;
     }
-    this.db.prepare(
-      `INSERT OR REPLACE INTO schemas (keyPattern, applyTo, schemaJson, schemaMode, lockedBy, setAt, updatedAt, semanticContext)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      record.keyPattern, record.applyTo,
-      JSON.stringify(record.schemaJson), record.schemaMode,
-      record.lockedBy, record.setAt, record.updatedAt,
-      record.semanticContext ? JSON.stringify(record.semanticContext) : null,
-    );
+    this.db.prepare(SET_NODE_WIDE).run(...valuesOf(record));
     invalidateSchemaLockCache();
     return record;
   },
 
   /** Count and write in one immediate transaction with no await between them. */
-  async setAccountSchemas(this: SqliteStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limit: number): Promise<boolean> {
+  async setAccountSchemas(this: SqliteStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits): Promise<LockLimitHit | null> {
     const account = records[0]?.account;
-    if (!account) return true;
-    const stored = this.db.transaction(() => {
-      const held = new Set((this.db.prepare('SELECT keyPattern, applyTo FROM account_schema_locks WHERE account = ?')
-        .all(account) as Array<{ keyPattern: string; applyTo: string }>).map(r => `${r.applyTo} ${r.keyPattern}`));
-      const added = new Set(records.map(r => `${r.applyTo} ${r.keyPattern}`).filter(k => !held.has(k)));
-      if (added.size > 0 && held.size + added.size > limit) return false;
-      const write = this.db.prepare(
-        `INSERT OR REPLACE INTO account_schema_locks (account, keyPattern, applyTo, schemaJson, schemaMode, lockedBy, setAt, updatedAt, semanticContext)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-      for (const r of records) {
-        write.run(account, r.keyPattern, r.applyTo, JSON.stringify(r.schemaJson), r.schemaMode, r.lockedBy, r.setAt, r.updatedAt,
-          r.semanticContext ? JSON.stringify(r.semanticContext) : null);
-      }
-      return true;
+    if (!account) return null;
+    const hit = this.db.transaction(() => {
+      const held = heldOf(this.db.prepare(`SELECT keyPattern, applyTo, ${BYTES} AS bytes FROM account_schema_locks WHERE account = ?`).all(account));
+      const over = lockLimitHit(held, addsOf(records), limits);
+      if (over) return over;
+      const write = this.db.prepare(SET_ACCOUNTS);
+      for (const r of records) write.run(account, ...valuesOf(r));
+      return null;
     }).immediate();
-    if (stored) invalidateSchemaLockCache(account);
-    return stored;
+    if (!hit) invalidateSchemaLockCache(account);
+    return hit;
+  },
+
+  /**
+   * Counts and writes in one transaction, each lock by setSchema: every node-wide lock is stored there.
+   * '/' follows '.' in the byte order the key is indexed by, so the range is the organism's keys.
+   */
+  async setOrganismSchemas(this: SqliteStorage, organismId: string, records: readonly SchemaRecord[], limits: LockLimits): Promise<LockLimitHit | null> {
+    if (records.length === 0) return null;
+    const root = `organism.${organismId}`;
+    const hit = await this.transaction(async () => {
+      const held = heldOf(this.db.prepare(`SELECT keyPattern, applyTo, ${BYTES} AS bytes FROM schemas WHERE keyPattern = ? OR (keyPattern >= ? AND keyPattern < ?)`)
+        .all(root, `${root}.`, `${root}/`));
+      const over = lockLimitHit(held, addsOf(records), limits);
+      if (!over) for (const r of records) await this.setSchema(r);
+      return over;
+    });
+    if (!hit) invalidateSchemaLockCache();
+    return hit;
   },
 
   async setSchemaHolder(this: SqliteStorage, lock: Pick<SchemaRecord, 'keyPattern' | 'applyTo'>, from: string, to: string): Promise<boolean> {
@@ -118,29 +139,23 @@ export const schemaMethods = {
     return result.changes > 0;
   },
 
-  async listSchemas(this: SqliteStorage, prefix?: string): Promise<SchemaRecord[]> {
-    let sql = 'SELECT * FROM schemas';
-    const params: unknown[] = [];
-    if (prefix) { sql += ' WHERE keyPattern LIKE ?'; params.push(prefix + '%'); }
-    const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
-    return rows.map(r => this.deserializeSchema(r));
+  async listSchemas(this: SqliteStorage, prefix?: string, opts?: { heads: true }): Promise<SchemaRecord[]> {
+    const rows = this.db.prepare(`SELECT ${opts?.heads ? HEAD : '*'} FROM schemas${prefix ? ' WHERE keyPattern LIKE ?' : ''}`)
+      .all(...(prefix ? [prefix + '%'] : []));
+    // A caller that asks for heads gets the type without the schema (SchemaRepository).
+    if (opts?.heads) return (rows as HeadRow[]).map(headOf) as SchemaRecord[];
+    return (rows as Record<string, unknown>[]).map(r => this.deserializeSchema(r));
   },
 
-  async listAccountSchemas(this: SqliteStorage, account: string, prefix?: string): Promise<SchemaRecord[]> {
-    const rows = this.db.prepare(`SELECT * FROM account_schema_locks WHERE account = ?${prefix ? ' AND keyPattern LIKE ?' : ''}`)
-      .all(account, ...(prefix ? [prefix + '%'] : [])) as Record<string, unknown>[];
-    return rows.map(r => this.deserializeSchema(r));
+  async listAccountSchemas(this: SqliteStorage, account: string, prefix?: string, opts?: { heads: true }): Promise<SchemaRecord[]> {
+    const rows = this.db.prepare(`SELECT ${opts?.heads ? `account, ${HEAD}` : '*'} FROM account_schema_locks WHERE account = ?${prefix ? ' AND keyPattern LIKE ?' : ''}`)
+      .all(account, ...(prefix ? [prefix + '%'] : []));
+    if (opts?.heads) return (rows as HeadRow[]).map(headOf) as SchemaRecord[];
+    return (rows as Record<string, unknown>[]).map(r => this.deserializeSchema(r));
   },
 
   async findApplicableSchema(this: SqliteStorage, memoryKey: string, account?: string): Promise<SchemaRecord | null> {
-    // Resolve against the process-cached locks (loaded once, dropped by setSchema/deleteSchema).
-    // findApplicableSchema runs on every write; matching in memory keeps it off the DB after warm-up.
-    let locks = getCachedSchemaLocks();
-    if (!locks) { locks = await this.listSchemas(); setCachedSchemaLocks(locks); }
-    if (!account) return governingLock(locks, memoryKey);
-    let own = getCachedAccountLocks(account);
-    if (!own) { own = await this.listAccountSchemas(account); setCachedAccountLocks(account, own); }
-    return governingLock(own.length ? [...locks, ...own] : locks, memoryKey);
+    return findGoverningLock(this, memoryKey, account);
   },
 
   deserializeSchema(this: SqliteStorage, row: Record<string, unknown>): SchemaRecord {

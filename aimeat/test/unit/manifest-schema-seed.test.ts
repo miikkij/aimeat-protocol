@@ -22,7 +22,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import type { SchemaRecord } from '../../src/storage/types/apps.js';
+import type { SchemaRecord } from '../../src/storage/types/schema-locks.js';
 import {
   seedManifestSchema,
   seededVersionOf,

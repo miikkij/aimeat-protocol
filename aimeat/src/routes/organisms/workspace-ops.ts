@@ -7,6 +7,8 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — Creating and updating a workspace answer 413 QUOTA_EXCEEDED where its schema locks go over
+ *     the organism's room (services/place/lock-room.ts; security review portion 72, F-7e4aeccbbb).
  *   2026-12-25 — The three public reads answer a missing organism as one that shares nothing: the two
  *     messages told a visitor which organism ids are real (consumer accounts phase 1, row 7).
  *   2026-12-26 — POST /v1/organisms/:id/workspaces answers 410 ACCOUNT_GONE when the maker's account is
@@ -482,7 +484,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
       if (e instanceof WorkspaceMetaError) {
         const status = e.code === 'WS_NOT_FOUND' ? 404
           : e.code === 'NOT_CREATOR' || e.code === 'ACCESS_DENIED' || e.code === 'AGENT_APPROVAL_REQUIRED' || e.code === 'AGENT_APPROVAL_DECLINED' ? 403
-            : e.code === 'VERSION_CONFLICT' ? 409 : 400;
+            : e.code === 'VERSION_CONFLICT' ? 409 : e.code === 'QUOTA_EXCEEDED' ? 413 : 400;
         res.status(status).json(error(config.nodeId, e.code, e.message, status, e.details));
         return;
       }
@@ -525,7 +527,9 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     } catch (e) {
       if (e instanceof AccountGoneError) throw e; // 410 from the global error handler
       if (e instanceof WorkspaceProvisionError || e instanceof WorkspaceMetaError) {
-        res.status(400).json(error(config.nodeId, (e as WorkspaceMetaError).code ?? 'INVALID_MANIFEST', e.message));
+        const { code, details } = e as WorkspaceMetaError;
+        const status = code === 'QUOTA_EXCEEDED' ? 413 : 400;
+        res.status(status).json(error(config.nodeId, code ?? 'INVALID_MANIFEST', e.message, status, details));
         return;
       }
       res.status(500).json(error(config.nodeId, 'CREATE_FAILED', (e as Error).message || 'Could not create the workspace'));

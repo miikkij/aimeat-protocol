@@ -34,6 +34,7 @@
  *   reportLostWorkspacesOnce · rebuildLostWorkspace (EntryActor)
  * @usage const lost = await findLostWorkspaces({ storage, config });
  * @version-history
+ *   2026-12-26 — The schema locks are listed without their schemas (security review portion 72).
  *   2026-12-26 — An incident that could not be written is an error, so the start step does not finish and the
  *     operator's check does not answer with the id of an incident that is not there (security review portion 59).
  *   2026-12-25 — The key scan pages by the last row read (security review portion 59, F-bc9dc1a667).
@@ -126,7 +127,7 @@ export async function findLostWorkspaces(deps: Deps): Promise<LostWorkspace[]> {
     // The spaces the rows show. A stored schema lock names its namespace exactly; without one the
     // namespace is the key without its last part, the record's id.
     const root = `organism.${s.org}.w.${s.ws}.`;
-    const locked = (await storage.listSchemas(root)).map(x => x.keyPattern.slice(root.length)).filter(Boolean)
+    const locked = (await storage.listSchemas(root, { heads: true })).map(x => x.keyPattern.slice(root.length)).filter(Boolean)
       .sort((a, b) => b.length - a.length);
     const spaces = new Map<string, { records: Set<string>; sample: { owner: string; key: string } | null }>();
     for (const row of s.rows) {

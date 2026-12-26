@@ -114,6 +114,8 @@
  *     a workspace registered meanwhile (coherence review 2026-12-13, C5).
  *   v1.18.5 — 2026-12-24 — updateWorkspaceMeta asks the agent policy about changed `schemas` too: where
  *     the rule on structure changes is on, a call with `schemas` alone was written without the approval.
+ *   v1.18.7 — 2026-12-26 — updateWorkspaceMeta answers QUOTA_EXCEEDED where its schema locks go over the
+ *     organism's room, before anything is written (security review portion 72, F-7e4aeccbbb).
  *   v1.18.6 — 2026-12-26 — updateWorkspaceMeta locks schemas through storeSpaceLocks: the holder is the one
  *     the workspace has when the locks are written. The manifest, the readme, the app list, the rules and
  *     the registry entry are written the same way (holder-write.ts), so a change beside the erasure of the
@@ -148,7 +150,10 @@ export class WorkspaceMetaError extends Error {
       | 'VERSION_CONFLICT'
       // An agent's change of structure or of the AI rules that waits for a person
       // (services/place/agent-policy.ts). The HTTP status is 403, and `details` names the approval.
-      | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED',
+      | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED'
+      // The structure locks would go over a limit of the node (services/place/lock-room.ts). The HTTP
+      // status is 413, and `details` names the setting.
+      | 'QUOTA_EXCEEDED',
     message: string,
     /** Set with ACCESS_DENIED: the spaces the refused change touches. */
     public details?: Record<string, unknown>,
@@ -650,8 +655,10 @@ export async function updateWorkspaceMeta(
     // Held by whoever holds the workspace when the locks are written: the creator's account can be erased
     // meanwhile, and the organism holds the workspace then.
     const toLock = Object.fromEntries(Object.entries(schemas).filter(([, schema]) => schema && typeof schema === 'object'));
-    if (!await storeSpaceLocks(storage, { orgId, ws }, toLock, reg => reg.record.ownerGaii)) {
-      throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
+    const out = await storeSpaceLocks({ storage, config }, { orgId, ws }, toLock, reg => reg.record.ownerGaii);
+    if (!out.stored) {
+      throw out.full ? new WorkspaceMetaError(out.full.code, out.full.message, { ...out.full.details })
+        : new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
     }
     updated.push('schemas');
   }

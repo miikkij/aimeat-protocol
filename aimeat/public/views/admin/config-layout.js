@@ -25,6 +25,7 @@
  *   - entryMatches / pageRank / groupOfPath / domainOf / groupRank / partsOf
  * @usage import { DOMAINS, groupOfPath, partsOf } from './config-layout.js';
  * @version-history
+ *   2026-12-26 — quota.structure_lock* in the memory part of the quotas (security review portion 72).
  *   2026-12-24 — The group reuse (the open data catalogues a search asks), under reach.
  *   2026-12-24 — The group home_computers, under Federation.
  *   2026-12-23 -- ai.chat_max_message_kb in the chat part (security review portion 42, F-5572626f9b).
@@ -163,7 +164,7 @@ export const GROUP_PARTS = {
     { id: 'network', paths: ['security.profile', 'security.trust_proxy', 'security.allow_private_egress', 'security.screenshot_egress'] },
   ],
   quota: [
-    { id: 'memory', paths: ['quota.memory_*'] },
+    { id: 'memory', paths: ['quota.memory_*', 'quota.structure_lock*'] },
     { id: 'files', paths: ['quota.storage_*', 'quota.table_file_*'] },
     { id: 'workspaces', paths: ['quota.ws_rows_*', 'quota.workspace_max_versions', 'quota.organism_decision_*', 'quota.approvals_export_max_rows'] },
     { id: 'app_space', paths: ['quota.app_space_*', 'quota.app_max_size_mb', 'quota.max_apps_per_agent'] },

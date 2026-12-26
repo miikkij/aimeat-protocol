@@ -8,6 +8,8 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-26 — The two caches of compiled schemas are bounded by the size of the schemas too, not by
+ *     their number alone (security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 — The validator that stops at the first violation and the one that lists every violation
  *     are each made in a function of their own, so no reader takes one for the other (code scanning #1973).
  *   2026-12-26 — Each schema is compiled in a validator of its own (compileForEvery), so a $id is a name in
@@ -171,6 +173,9 @@ function compileForFirst(schema: Record<string, unknown>): ValidateFunction {
 const validatorCache = new Map<string, ValidateFunction>();
 const firstErrorCache = new Map<string, ValidateFunction>();
 const VALIDATOR_CACHE_MAX = 200;
+// The schemas of one cache together, in characters: each entry keeps its schema and the code made of it, so
+// a number alone lets 200 large schemas keep hundreds of MB. 200 ordinary ones of 2 kB are 0.4 million.
+const VALIDATOR_CACHE_MAX_CHARS = 8_000_000;
 
 /**
  * How big a value may be before the full violation list is worth building for it.
@@ -196,7 +201,7 @@ function getValidator(schema: Record<string, unknown>): ValidateFunction {
     return hit;
   }
   const compiled = compileForEvery(schema);
-  makeRoom(validatorCache);
+  makeRoom(validatorCache, key);
   validatorCache.set(key, compiled);
   return compiled;
 }
@@ -221,14 +226,20 @@ function getFirstErrorValidator(schema: Record<string, unknown>): ValidateFuncti
     return hit;
   }
   const compiled = compileForFirst(schema);
-  makeRoom(firstErrorCache);
+  makeRoom(firstErrorCache, key);
   firstErrorCache.set(key, compiled);
   return compiled;
 }
 
-/** Drop the least recently used key once a cache is full. It reads keys only, never a validator. */
-function makeRoom(cache: Map<string, unknown>): void {
-  if (cache.size >= VALIDATOR_CACHE_MAX) cache.delete(cache.keys().next().value as string);
+/** Drop the least recently used keys until `next` fits. It reads keys only, never a validator. */
+function makeRoom(cache: Map<string, unknown>, next: string): void {
+  let chars = next.length;
+  for (const key of cache.keys()) chars += key.length;
+  for (const key of cache.keys()) {
+    if (cache.size < VALIDATOR_CACHE_MAX && chars <= VALIDATOR_CACHE_MAX_CHARS) return;
+    cache.delete(key);
+    chars -= key.length;
+  }
 }
 
 export function clearValidatorCache(): void {

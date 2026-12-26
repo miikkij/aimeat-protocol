@@ -24,10 +24,12 @@
  *   isWorkspaceLock · isOldFill · saysOpenAdmitsNothing · settleWorkspaceSchemasAtStart(config, storage)
  * @usage await settleWorkspaceSchemasAtStart(config, storage);   // server-bootstrap/config-init.ts
  * @version-history
+ *   2026-12-26 — The locks are read one organism at a time (security review portion 72, F-7e4aeccbbb).
  *   v1.0.0 — 2026-10-01 — Initial.
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, SchemaRecord } from '../../../storage/interface.js';
+import { locksOfOrganisms } from '../../place/lock-room.js';
 import { listSecurityIncidents, recordSecurityIncident, securityOwner } from '../../security-incident.js';
 import { logger } from '../../../utils/logger.js';
 
@@ -71,17 +73,9 @@ export async function settleWorkspaceSchemasAtStart(
 ): Promise<{ relocked: string[]; reported: string[] }> {
   const relocked: string[] = [];
   const reported: string[] = [];
-  let locks: SchemaRecord[];
-  try {
-    locks = await storage.listSchemas('organism.');
-  } catch (err) {
-    logger.error('workspace-schema-relock: the schema locks were not read at start. The next start tries again.', { error: String(err) });
-    return { relocked, reported };
-  }
-
   const ambiguous: string[] = [];
-  for (const l of locks) {
-    if (l.schemaMode !== 'strict' || !isWorkspaceLock(l.keyPattern)) continue;
+  const settle = async (l: SchemaRecord): Promise<void> => {
+    if (l.schemaMode !== 'strict' || !isWorkspaceLock(l.keyPattern)) return;
     if (isOldFill(l.schemaJson)) {
       try {
         await storage.setSchema({ ...l, schemaJson: structuredClone(OPEN_RECORDS_SCHEMA) as Record<string, unknown>, updatedAt: new Date().toISOString() });
@@ -92,6 +86,12 @@ export async function settleWorkspaceSchemasAtStart(
     } else if (saysOpenAdmitsNothing(l.schemaJson)) {
       ambiguous.push(l.keyPattern);
     }
+  };
+  try {
+    for await (const lock of locksOfOrganisms(storage)) await settle(lock);
+  } catch (err) {
+    logger.error('workspace-schema-relock: the schema locks were not read at start. The next start tries again.', { error: String(err) });
+    return { relocked, reported };
   }
   if (relocked.length) {
     logger.info('workspace-schema-relock: re-opened workspace spaces the strict lock had closed to every field', { count: relocked.length, keys: relocked });

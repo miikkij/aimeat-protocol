@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-26 — schemas.bytes and account_schema_locks.bytes, the size of a schema lock (migration 0205).
  *   2026-12-25 — One subscription of an identity on a board and one membership of a person in an organism,
  *     and the page files of migration 0103 made the owner's once instead of at every start
  *     (repos/start-repairs.ts; security review portion 61b, F-7cc6533253 and F-c2a7edaf2e).
@@ -810,6 +811,10 @@ export function initializeSchema(db: Database.Database): void {
   applyFileColumns(safeAddColumn, sql => db.exec(sql));
   // memory: the app whose grant wrote the value (schema-columns-memory.ts).
   applyMemoryColumns(safeAddColumn, sql => db.exec(sql));
+  // The size of a schema lock (storage/schema-lock-size.ts); NULL on an older row, whose text is measured.
+  // Mirrors Postgres 0205.
+  safeAddColumn('schemas', 'bytes', 'INTEGER');
+  safeAddColumn('account_schema_locks', 'bytes', 'INTEGER');
   // Who chose a subdomain label, 'operator' or 'publisher'; NULL until classified. Mirrors Postgres 0116.
   safeAddColumn('subdomain_sites', 'origin', 'TEXT');
   // When the app a label served went away, so the label is held (ISO text); NULL otherwise. Mirrors Postgres 0117.

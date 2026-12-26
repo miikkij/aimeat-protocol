@@ -15,9 +15,13 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-26 — Removing a memory component leaves a record the node trusts, a credential and a due
+ *     diligence record where they are, whatever the component's list names (internal/memory-part-removal.ts;
+ *     security review portion 72).
  *   2026-12-26 — A package's CSM and MSM are stored while the installing account stands, as its
  *     extension and cortex are (security review portion 65).
  *   2026-12-26 — `odpsFrom`: a stored package's extension installs with an ODPS address from before the http(s) rule.
+ *   2026-12-26 — The size of a cortex part's structure locks is asked in the step that stores them (security review portion 72, F-8b85baf2ef).
  *   2026-12-25 — The lock limit a refusal names is the account's own number (accountLockMax).
  *   2026-12-26 — The prompts of a package's cortex part are public, or with cortex.private_parts on the
  *     installing account's alone; an update keeps what the replaced cortex had (services/cortex/parts.ts).
@@ -132,9 +136,11 @@ import { forgetDependencies, appRef } from '../dependency-map.js';
 import { removeCortex } from '../cortex/lifecycle.js';
 import { newCortexMark, partsPlace, storePackagePrompts } from '../cortex/parts.js';
 import { schemaLocksOf } from '../cortex/activation.js';
-import { accountLockLimit, accountLockMax } from '../schema-lock/limit.js';
+import { lockRoom } from '../place/lock-room.js';
+import { accountLockLimit, accountLockMax, SchemaLockLimitError } from '../schema-lock/limit.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { storeCortexPartLocks } from './internal/cortex-part-locks.js';
+import { deleteMemoryPart } from './internal/memory-part-removal.js';
 import { shelfRefusal } from '../cortex/library.js';
 import { holdAppLabels } from '../held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
@@ -553,9 +559,9 @@ export async function registerComponent(
         // Auto-activate: process components that need native registration. The structure locks first, all
         // of them or none.
         const locked = await storeCortexPartLocks(storage, input.config.nodeId, accounts, {
-          components: cortexComponents, owner, ownerGaii, isOperator: lockCaller.isOperator, stays, now,
-        }).catch((err: unknown) => { if (err instanceof AccountGoneError) return err; throw err; });
-        if (!locked || locked instanceof AccountGoneError) {
+          components: cortexComponents, owner, ownerGaii, isOperator: lockCaller.isOperator, stays, now, room: lockRoom(input.config, 'library'),
+        }).catch((err: unknown) => { if (err instanceof AccountGoneError || err instanceof SchemaLockLimitError) return err; throw err; });
+        if (!locked || locked instanceof Error) {
           // Another request took the account's last places since the question above, or the account was
           // erased meanwhile: this part goes too.
           await deleteComponent(storage, 'cortex', registeredAs, ownerGaii);
@@ -884,15 +890,7 @@ export async function deleteComponent(
       case 'msm':
         return await storage.deleteMsm(registeredAs);
       case 'memory': {
-        // Read the manifest key to find which memory keys belong to this component
-        const manifest = await storage.getMemory(ownerGaii, `_pkg:${registeredAs}`);
-        if (manifest && Array.isArray(manifest.value)) {
-          for (const key of manifest.value as string[]) {
-            await storage.deleteMemory(ownerGaii, key);
-          }
-        }
-        // Delete the manifest key itself
-        await storage.deleteMemory(ownerGaii, `_pkg:${registeredAs}`);
+        await deleteMemoryPart(storage, ownerGaii, registeredAs);
         return true;
       }
       case 'translation':

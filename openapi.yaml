@@ -14478,7 +14478,7 @@ paths:
         Since 2026-12-25 it also includes `ecosystem_app_data`: what the person's outside (ecosystem)
         apps stored in the person's name under their own identity, one entry per app `{ app,
         display_name, geai, connected, removed_at, memories, memory_history, storage_files,
-        board_posts, boards_owned, actions_published, consents_granted, connections }`. An app the
+        board_posts, flags_filed, boards_owned, actions_published, consents_granted, connections }`. An app the
         person removed is in it with `connected: false` when it left something. No token, secret or
         connection credential is in it. The ZIP export writes the memory records and the files' bytes
         under the parts `memories` and `files`.
@@ -26481,6 +26481,10 @@ paths:
 
         `filename` may be `eco:<app>`: the map of an outside app (ecosystem app) the account connected.
         The account, its agents and the app itself read it; a hosted app and everyone else get the 404.
+
+        A map is text its maker wrote. A signed-in AI (an agent or an app) that reads another account's
+        map gets `content_risk` and `content_risk_warning` as on GET /v1/memory/{gaii}/{key}; when the
+        reader's setting holds the marked map, `data_map` is null and `content_risk.held` says so.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
@@ -26499,7 +26503,11 @@ paths:
                         type: object
                         properties:
                           app: { type: string }
-                          data_map: { type: object, description: The full document. }
+                          data_map: { type: object, nullable: true, description: 'The full document. Null for an app with no map, and for a map held from the reading AI (`content_risk.held`).' }
+                          content_risk:
+                            allOf: [{ $ref: '#/components/schemas/ContentRisk' }]
+                            description: For an AI that reads another account's map, when the map has content risk marks.
+                          content_risk_warning: { type: string, description: One line for the reading AI when the map is marked and the reader's setting warns. }
                           stamp:
                             allOf: [{ $ref: '#/components/schemas/DataMapStamp' }]
                             nullable: true
@@ -26554,7 +26562,12 @@ paths:
 
         The account is the check, not the role: an owner session and that owner's agent both write
         here, and a different person never does. A granted app is refused outright; it is scoped to
-        one app and must not restate another one's promises.
+        one app and must not restate another one's promises. An outside app (`eco:<app>`) states its
+        own map only.
+
+        `space` decides who reads and writes the app's own space. An agent whose `space` opens a part or
+        a row space to more people needs `app:write` or `memory:write-as-owner`; without them the rest of the map is stored, `space`
+        stays as it was, and the answer has `space_kept`.
       tags: [Apps]
       security: [{ bearerAuth: [] }]
       parameters:
@@ -26581,9 +26594,11 @@ paths:
                 controlledBy and deletion is DATAMAP_ELSEWHERE_INCOMPLETE.
       responses:
         '200':
-          description: Stored. `hints` says what is still unfinished; it never refuses.
+          description: >
+            Stored. `findings` says what is still unfinished; it never refuses. `space_kept`, one
+            sentence, is there when the write left the `space` field as it was.
         '400': { description: Not a data map }
-        '403': { description: "Another account's map, or a granted app" }
+        '403': { description: "Another account's map, a granted app, or an outside app on another app's map" }
         '404': { description: No such app }
         '422': { description: The map could not be stored }
 
@@ -26618,8 +26633,9 @@ paths:
       responses:
         '200': { description: 'The map after the change, with `stamp` and `findings`.' }
         '400': { description: Not an app reference or not an agent name }
-        '403': { description: "Another account's map, or a granted app" }
+        '403': { description: "Another account's map, a granted app, or an outside app" }
         '404': { description: "No such app, or no such agent on this account" }
+        '422': { description: "Rows of the map cannot be read, so one row cannot be changed; state the whole map again" }
     delete:
       summary: Take the tie between an app and an agent away
       description: |
@@ -26633,8 +26649,9 @@ paths:
         - { name: agent, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: 'The map after the change, with `stamp` and `findings`.' }
-        '403': { description: "Another account's map, or a granted app" }
+        '403': { description: "Another account's map, a granted app, or an outside app" }
         '404': { description: "No such app, or the app is not tied to that agent" }
+        '422': { description: "Rows of the map cannot be read, so one row cannot be changed; state the whole map again" }
 
   /v1/classification/policy:
     get:
@@ -27672,8 +27689,10 @@ paths:
 
         `visibility`, `tags` and `ttl_hours` are optional and the record keeps its existing values
         when they are omitted, because a writer that owns one subtree has no business restating the
-        whole record's metadata. Size, quota, reserved-key, data-area and schema checks all run
-        against the MERGED value.
+        whole record's metadata. A value outside the limits POST /v1/memory sets on them answers 400
+        INVALID_INPUT with the `violations`. Size, quota, reserved-key, data-area and schema checks all
+        run against the MERGED value. A crew definition is written only under the agent it names (403
+        ACCESS_DENIED).
 
 
         With `owner_scope: true` an agent holding `memory:write-as-owner` merges into its owner's
@@ -27717,6 +27736,7 @@ paths:
                   $ref: '#/components/schemas/Visibility'
                 tags:
                   type: array
+                  description: At most 20 tags of at most 64 characters, as on POST /v1/memory. Left out, the record keeps its tags.
                   items:
                     type: string
                 ttl_hours:
@@ -27750,7 +27770,9 @@ paths:
         '409':
           description: >
             VERSION_CONFLICT — either `if_version` did not match, or the record kept changing under
-            the merge retries. The payload includes the current version to retry with.
+            the merge retries. The payload includes the current version to retry with. NOT_AN_OBJECT: the
+            stored value is not an object. ARCHIVED: the record, its workspace or its organism is archived.
+            CONTENT_HELD: the patch gives back a held organism item that was read without its words.
         '413':
           description: >
             QUOTA_EXCEEDED — the MERGED value exceeds the per-value size cap, or the principal is at
@@ -38350,7 +38372,8 @@ paths:
         applies, and a caller that may not write it there is refused (403 ACCESS_DENIED
         or CONSENT_REQUIRED, 404 NOT_FOUND for an organism that does not exist). A
         Design Book part is not copied: 403 DESIGN_BOOK_PART names GET /v1/designbook/{id},
-        the one endpoint that reads a part. A copy takes no group id, so visibility `group` onto a
+        the one endpoint that reads a part. A crew definition is copied only by the agent it names
+        (403 ACCESS_DENIED). A copy takes no group id, so visibility `group` onto a
         record that has no group is refused with 400 INVALID_INPUT.
 
         The source is read the way GET /v1/memory/{gaii}/{key} reads it: a record the caller's
@@ -38418,11 +38441,25 @@ paths:
           $ref: '#/components/responses/AimeatError'
         '404':
           $ref: '#/components/responses/AimeatError'
+        '409':
+          description: |
+            Nothing was written. ARCHIVED: the caller's own record under this key is archived, or the
+            key's workspace or organism is. CONTENT_HELD: the source is a held organism item whose words
+            the caller does not see. LABEL_CAPS_AUDIENCE: the copy would be readable wider than its label
+            or its place allows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
         '413':
-          description: The copy would put the caller over its memory quota (QUOTA_EXCEEDED), the same answer every memory write gives.
+          description: >
+            The copy would put the caller over its memory quota, or a new key over its key limit
+            (QUOTA_EXCEEDED), the same answer every memory write gives.
         '422':
           description: |
-            Three refusals, nothing written. SCHEMA_VALIDATION_FAILED: the copied value does not match the
+            Four refusals, nothing written. UNDECLARED_SPACE: a workspace record whose space the workspace
+            manifest does not declare (see components/responses/UndeclaredSpace).
+            SCHEMA_VALIDATION_FAILED: the copied value does not match the
             schema lock on its key, the check POST /v1/memory makes (`error.details` is
             `{ key, violations, schema_url }`). ODPS_FIELD_TOO_LONG: the copy would publish an EXCHANGE
             listing past an ODPS length cap (see the OdpsFieldTooLong response). PERSON_DECIDES: the copy
@@ -45478,6 +45515,11 @@ paths:
                                       fi: { type: string }
                                       es: { type: string }
                                   classification_on: { type: boolean }
+                                  classification_since:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                    description: Since when the classification of the account's content has been on without a break, as far as the node's records show. The confidential count covers no call before it. Null when it is off or no record says it was ever off; absent from a proof signed before 2026-12-26.
                                   reported_by_agents: { type: integer }
                               recording:
                                 type: object
@@ -55777,8 +55819,10 @@ paths:
       summary: Approve or decline what waits on an app's opening
       description: >-
         The first opening, an extension, or forms a new version added (`which` forms). A decline
-        needs `note`. The owner is told; the decision is recorded on their account. 409
-        NOTHING_TO_DECIDE when nothing waits. Reserved to the node operator.
+        needs `note`. The owner is told; the decision is recorded on their account. Approving the
+        first opening opens the forms the request shows; forms that a later version declares wait in
+        `forms_request`. `requested_at` names the request you read: 409 REQUEST_CHANGED when another
+        request waits now. 409 NOTHING_TO_DECIDE when nothing waits. Reserved to the node operator.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -55796,10 +55840,11 @@ paths:
                 decision: { type: string, enum: [approve, decline] }
                 note: { type: string }
                 which: { type: string, enum: [request, forms] }
+                requested_at: { type: string, format: date-time, description: "The `requested_at` of the request the decision is about; without it, what waits now is decided" }
       responses:
         '200': { description: Decided }
         '400': { description: "No decision, or a decline without a note" }
-        '409': { description: "Nothing waits, or the app no longer qualifies" }
+        '409': { description: "Nothing waits, another request waits than the one named, or the app no longer qualifies" }
   /v1/admin/internet-openings/{owner}/{filename}/close:
     post:
       operationId: operatorCloseInternetOpening
@@ -62218,7 +62263,8 @@ paths:
         which: the account's name, or null for every account.
         The account holder, an agent of theirs holding memory:write, or the operator
         may set one (auth/schema-lock-caller.ts; PUT and DELETE ask the same). An app
-        or a connected outside app changes only a lock it holds and sets no new one,
+        sets, changes and removes no lock, also not one stored under its owner's identity;
+        a connected outside app changes only a lock it holds and sets no new one,
         and a visitor from another node is refused. An agent changes the lock its owner or
         another of the owner's agents set when it holds `memory:write-as-owner` (and
         `organism:write` for a key in an organism's space, `csm:write` for a `csm.` key), and a
@@ -62293,7 +62339,15 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: 'QUOTA_EXCEEDED: the account holds as many locks on its own records as it can. `details.limit` is the number: 5000, or the larger number the account held when locks became per account (2026-12-25). Changing one of them is still possible.'
+          description: >-
+            QUOTA_EXCEEDED: a limit on locks is met, and nothing is stored. `details.limit` is the
+            limit in locks or bytes, and `details.setting` names the operator's setting where it is one.
+            An account holds 5000 locks on its own records, or the larger number it held when locks
+            became per account (2026-12-25). One lock's schema has a largest size
+            (`quota.structure_lock_max_kb`, 256 kB by default). One organism, with its workspaces, holds
+            `quota.structure_locks_max_per_organism` locks (20 000). The locks of one account, and
+            separately those of one organism, take `quota.structure_locks_quota_mb` together (50 MB). A
+            stored lock over a limit keeps working, and it can be set again, made smaller and removed.
         '422':
           description: Invalid JSON Schema
           content:
@@ -67883,7 +67937,9 @@ paths:
         signed in from another node get 403 on the organism branch. The reviewer and the time are
         stored on the flag (reviewedBy, reviewedAt). The decision is written only on the status the
         review read: when another reviewer decided the flag at the same moment, the second answers
-        409 ALREADY_REVIEWED and changes nothing. A later review decides the flag again.
+        409 ALREADY_REVIEWED and changes nothing. A later review decides the flag again. A flag the
+        operator actioned, or whose appeal the operator upheld, is decided again only by an operator:
+        an organism admin gets 403 FORBIDDEN.
       tags: [Flags]
       security:
         - BearerAuth: []
@@ -69094,6 +69150,8 @@ paths:
             POST .../workspace/spaces/{space}/extensions.
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          description: "QUOTA_EXCEEDED: the structure locks of `schemas` go over a limit of the organism's locks (see PUT /v1/memory/{key}/schema). `error.details.setting` names the setting. Nothing was written."
 
   /v1/organisms/{id}/workspace/spaces:
     post:
@@ -69141,6 +69199,7 @@ paths:
         '403': { description: "Not an active member, or a member without the contributor role; or an agent where the AI rules hold structure changes (AGENT_APPROVAL_REQUIRED, runs after a person approves)" }
         '404': { description: No such organism or workspace }
         '409': { description: "The workspace is archived, or it has no structure yet" }
+        '413': { description: "QUOTA_EXCEEDED: the schemas go over a limit of the organism's structure locks (see PUT /v1/memory/{key}/schema)" }
         '429': { description: The member already has 20 space suggestions waiting in this workspace }
 
   /v1/organisms/{id}/workspace/spaces/{space}/extensions:
@@ -70235,6 +70294,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '410':
           description: "ACCOUNT_GONE: the caller's account was erased while the workspace was made. Nothing of it is stored."
+        '413':
+          description: "QUOTA_EXCEEDED: the workspace's schemas go over a limit of the organism's structure locks (see PUT /v1/memory/{key}/schema). Nothing of the workspace is stored."
     get:
       x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.0.0' }
       operationId: discoverOrganismWorkspaces
@@ -70806,8 +70867,8 @@ paths:
         '413':
           description: >-
             The archive does not fit a limit a direct write of the same items answers to: a memory
-            ceiling (QUOTA_EXCEEDED), the limit for one row (ROW_TOO_LARGE) or the row quotas
-            (QUOTA_EXCEEDED). Nothing was restored.
+            ceiling (QUOTA_EXCEEDED), the limit for one row (ROW_TOO_LARGE), the row quotas
+            (QUOTA_EXCEEDED) or the organism's structure locks (QUOTA_EXCEEDED). Nothing was restored.
 
   /v1/organisms/{id}/workspace/share:
     get:
@@ -72722,7 +72783,10 @@ paths:
         decided by that organism's creator or an admin, in person or through one of their own
         agents, by the rule archiving asks: an agent attached to the organism is a member there,
         whoever its owner is, and is refused. A plain member and anyone outside the organism are
-        refused with 403 FORBIDDEN. An appeal already decided answers 409 ALREADY_REVIEWED.
+        refused with 403 FORBIDDEN. So is an organism's creator or admin when the operator actioned
+        the flag: that appeal is the operator's to decide. An appeal already decided answers 409
+        ALREADY_REVIEWED, and so does an overturn when the flag was decided again at the same moment;
+        the appeal then stays pending.
       tags: [Appeals]
       security:
         - BearerAuth: []
@@ -78888,7 +78952,7 @@ paths:
           description: BOARD_ID_TAKEN, a board-template's board id is a board of another account.
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones this cortex sets; nothing is activated. The message names the account's number, 5000 or the larger number it held when locks became per account.
+          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones this cortex sets; nothing is activated. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -87923,7 +87987,7 @@ paths:
           description: LIMIT_EXCEEDED. An extension part would pass the node's extension ceiling (extensions.max_installed), as a direct install would; nothing of the package is kept.
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would, or the account would hold more schema locks on its own records than it can (5000, or the larger number it held when locks became per account; the message names it) with the ones all cortex parts set together; nothing of the package is kept.
+          description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would, or the account would hold more schema locks on its own records than it can (5000, or the larger number it held when locks became per account; the message names it) with the ones all cortex parts set together, or those locks would take more than quota.structure_locks_quota_mb; nothing of the package is kept.
         '429':
           description: EXTENSION_LIMIT. An extension part would pass the per-owner extension ceiling (extensions.max_per_owner), as a direct install would; or CORTEX_LIMIT, a cortex part would pass the per-owner cortex ceiling (cortex.max_per_owner). Nothing of the package is kept.
         '503':
@@ -89144,7 +89208,7 @@ paths:
           description: Instance or target version not found
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account.
+          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -89254,7 +89318,7 @@ paths:
           description: Instance not found, or the package has no published version
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account.
+          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -95002,7 +95066,8 @@ paths:
         participant, which is how an answer travels back without a foreign member.
 
         ANSWERS TO A STRUCTURED QUESTION (`interactive.role: answers`) are checked against the
-        question they reply to (`answersFor`), whoever sends them: every answered question id is one
+        question they reply to (`answersFor`), whoever sends them, in a group conversation too, where
+        the question is one asked in that conversation: every answered question id is one
         of the question set, every `selected` id is one of that question's options, given once, a
         single-choice question takes one answer (one option or `other`), `other` is given only where
         the question allows it, and every required question is answered. Answers that do not fit are

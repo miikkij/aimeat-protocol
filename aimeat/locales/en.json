@@ -13787,6 +13787,7 @@
   "privacyProof.doc.conf.title": "Confidential content",
   "privacyProof.doc.conf.count": "Calls in which the server gave stored content classified {label} or higher to a model outside its own machine: {n}.",
   "privacyProof.doc.conf.off": "On {date} the classification of content was switched off for this account. While it is off the server records no classification for a call, so this figure does not count such calls.",
+  "privacyProof.doc.conf.since": "The server can show that the classification of content has been on for this account without a break only since {date}. While it is off the server records no classification for a call, so this figure does not count such calls.",
   "privacyProof.doc.conf.scope": "The server classifies stored content, which is records and files. Text that a person or a program writes directly into a call has no classification, and this figure does not count it.",
   "privacyProof.doc.cover.title": "Scope",
   "privacyProof.doc.cover.since": "The server has recorded the region of calls since {date}. A call before that date is counted as region not recorded.",
@@ -20256,6 +20257,9 @@
     "cfg_quota_memory_max_keys_per_agent": "Memory keys cap",
     "cfg_quota_memory_max_archived_keys_per_agent": "Archived memory keys cap",
     "cfg_quota_memory_archived_mb": "Archived memory quota (MB)",
+    "cfg_quota_structure_lock_max_kb": "Structure lock size cap",
+    "cfg_quota_structure_locks_max_per_organism": "Structure locks per organism",
+    "cfg_quota_structure_locks_quota_mb": "Structure lock quota",
     "cfg_connections_enabled": "Outbound connections",
     "cfg_connections_google_client_id": "Google app id",
     "cfg_connections_google_services": "Google app services",
@@ -20675,6 +20679,9 @@
     "cfgDesc_quota_memory_max_keys_per_agent": "The most memory keys each owner and each agent may hold.",
     "cfgDesc_quota_memory_max_archived_keys_per_agent": "The most archived memory keys each owner and each agent may hold. Archived keys do not count toward the memory keys cap; they count here. 0: no limit.",
     "cfgDesc_quota_memory_archived_mb": "Archived memory quota in MB, for each owner and for each agent separately. Archived content does not count toward the memory quota; it counts here. 0: no limit.",
+    "cfgDesc_quota_structure_lock_max_kb": "The largest size of one structure lock, in KB. A larger one that is stored keeps working.",
+    "cfgDesc_quota_structure_locks_max_per_organism": "The most structure locks one organism may hold, its workspaces included. Stored locks keep working.",
+    "cfgDesc_quota_structure_locks_quota_mb": "Structure lock quota in MB, for each account and for each organism separately. Stored locks keep working.",
     "cfgDesc_connections_enabled": "Master switch for outbound connections. Off: no connection is offered, whatever app or credentials a person brought.",
     "cfgDesc_connections_google_client_id": "Google app for YouTube, Gmail and Google Calendar (NOT the sign-in client)",
     "cfgDesc_connections_google_services": "The services this server's own Google app offers: youtube, google-mail, google-mail-send, google-calendar, google-calendar-write. Empty offers none of them. google-calendar-write adds events to a person's own calendar and needs the scopes calendar.events.owned and userinfo.email declared. List only the services the app declares on its consent screen at Google. Otherwise people see a warning about an unverified app. A service you leave out still works with a person's own Google app, and a connection made earlier keeps working. Takes effect at the next start.",
@@ -40597,6 +40604,33 @@
           "ex1": "10,000 (the default): an agent that keeps 1,000 keys in use can archive all of them ten times before it must delete old archived content.",
           "ex2": "0: no limit, as before this setting existed.",
           "tip": "Keep the value well above the memory keys cap. When someone reaches the limit, they delete archived content they no longer need. Raise the value only when that content is still needed."
+        },
+        "structure_lock_max_kb": {
+          "title": "Structure lock size cap",
+          "short": "Sets how large one structure lock may be, in kilobytes. The default is 256.",
+          "what": "A structure lock is a rule that says which fields the records under a key must have; a record that does not fit is refused. When you lower the value, a stored lock that is larger keeps working, and only a new or larger one is refused.",
+          "range": "16 to 4,096 kilobytes, in whole numbers. The default is 256.",
+          "low": "Lower: one lock takes less memory and time, and a schema with many fields or long texts may not fit.",
+          "high": "Higher: larger schemas fit, and the first check against a large one takes longer.",
+          "tip": "Raise it when somebody's schema is refused for its size and its fields are all needed."
+        },
+        "structure_locks_max_per_organism": {
+          "title": "Structure locks per organism",
+          "short": "Sets how many structure locks one organism may hold, its workspaces included. The default is 20,000.",
+          "what": "A structure lock says which fields the records under a key must have, and every space of a workspace that has a schema takes one. When you lower the value, the stored locks keep working, and only a new one past the limit is refused.",
+          "range": "100 to 1,000,000. The default is 20,000.",
+          "low": "Lower: one organism takes less room, and a large organism reaches the limit sooner and cannot add spaces with a schema.",
+          "high": "Higher: an organism can have more workspaces and spaces, and the server keeps more locks in memory.",
+          "tip": "Raise it when an organism that is in real use reaches the limit."
+        },
+        "structure_locks_quota_mb": {
+          "title": "Structure lock quota",
+          "short": "Sets how many megabytes of structure locks one account may hold, and one organism. The default is 50.",
+          "what": "Each account has this much room for the locks on its own records, and each organism separately for the locks on its own keys and its workspaces. When you lower the value, the stored locks keep working, and only one that adds to a full quota is refused.",
+          "range": "1 to 1,000 megabytes, in whole numbers. The default is 50.",
+          "low": "Lower: one account or organism takes less of the database, and its new locks are refused sooner.",
+          "high": "Higher: more and larger locks fit, and the database grows.",
+          "tip": "An ordinary lock takes a few kilobytes, so 50 MB holds thousands. Raise it when somebody who needs them all reaches the limit."
         }
       },
       "registration": {

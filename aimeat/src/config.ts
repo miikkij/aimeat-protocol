@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-26 — structureLockDefaults(): AIMEAT_STRUCTURE_LOCK_MAX_KB, _LOCKS_MAX_PER_ORGANISM and _LOCKS_QUOTA_MB (config/structure-locks.ts).
  *   2026-12-26 — memoryArchivedQuotaMb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB, default 0: no limit; Jouni, 2026-12-26).
  *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
  *   2026-12-25 — cortexMaxInstalled and extensionMaxInstalled default to -1: the node-wide limits grow with the accounts; 0 still refuses every new install (Jouni, 2026-12-25).
@@ -170,6 +171,7 @@ import { updateCheckDefaults } from './config/update-check.js';
 import { themesDefaults } from './config/themes.js';
 import { federationDefaults } from './config/federation.js';
 import { supportUpstreamDefaults } from './config/support-upstream.js';
+import { structureLockDefaults } from './config/structure-locks.js';
 import { accountSecurityDefaults } from './config/types-account-security.js';
 import { mcpCapabilityUseApprovalFrom } from './config/types-agent-access.js';
 import { seoDefaults } from './config/site-presence.js';
@@ -427,6 +429,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     memoryMaxArchivedKeysPerAgent: parseInt(process.env.AIMEAT_MEMORY_MAX_ARCHIVED_KEYS ?? '10000', 10),
     // Archived bytes are outside memoryQuotaMb; no limit of their own until an operator sets one (Jouni, 2026-12-26).
     memoryArchivedQuotaMb: parseInt(process.env.AIMEAT_MEMORY_ARCHIVED_QUOTA_MB ?? '0', 10),
+    ...structureLockDefaults(),
     memoryDeleteGraceDays: parseInt(process.env.AIMEAT_MEMORY_DELETE_GRACE_DAYS ?? '7', 10),
     organismDecisionLogCap: parseInt(process.env.AIMEAT_ORGANISM_DECISION_LOG_CAP ?? '500', 10),
     organismDecisionArchiveMonths: Math.max(0, parseInt(process.env.AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS ?? '72', 10) || 0),

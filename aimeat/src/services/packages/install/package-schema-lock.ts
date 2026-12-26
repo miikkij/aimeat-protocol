@@ -27,6 +27,8 @@
  *   const refusal = await cortexLockRuleRefusal({ storage, config }, lockCaller, comp.content, comp.id);
  *   if (refusal) return { ok: false, status: refusal.status, code: refusal.code, message: refusal.message };
  * @version-history
+ *   2026-12-26 — packageLockLimitRefusal asks the size of the locks with their number (security review
+ *     portion 72, F-8b85baf2ef).
  *   2026-12-25 — The limit question names the node, for an account that keeps a larger number (accountLockMax).
  *   2026-12-25 — The account's limit is asked for all the locks together (services/schema-lock/limit.ts).
  *   2026-11-08 — Initial (secaudit2026nov08 round 14).
@@ -34,9 +36,9 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { schemaLockRefusal, type SchemaLockCaller } from '../../schema-lock-rule.js';
-import { accountLockLimitRefusal, type LockRow } from '../../schema-lock/limit.js';
-import { lockPlace } from '../../schema-lock/place.js';
-import { cortexComponentsOf, isOwnersLock } from '../compose/package-component-collisions.js';
+import type { LockRow } from '../../schema-lock/limit.js';
+import { libraryLockRefusal } from '../../schema-lock/place.js';
+import { cortexComponentsOf, isOwnersLock, schemaOfPart } from '../compose/package-component-collisions.js';
 import { isOperatorCaller } from '../../operator/override.js';
 import { isOperatorAccount } from '../../../utils/operator-account.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
@@ -87,7 +89,7 @@ export async function cortexLockRuleRefusal(
 }
 
 /**
- * Rule 6 for every cortex part in `contents` together. `leaves`: the locks of the version they replace;
+ * Rule 6, and the size of the locks, for every cortex part in `contents` together. `leaves`: the locks of the version they replace;
  * `stays`: the locks that stay node-wide (services/schema-lock/place.ts). Reads only.
  */
 export async function packageLockLimitRefusal(
@@ -99,14 +101,14 @@ export async function packageLockLimitRefusal(
 ): Promise<{ status: number; code: string; message: string } | null> {
     if (caller.isOperator) return null;
     const { storage, config } = deps;
-    const adds: LockRow[] = [];
+    const adds: Parameters<typeof libraryLockRefusal>[3][number][] = [];
     for (const c of contents.flatMap(content => cortexComponentsOf(content).components)) {
         if (c.type !== 'schema' || typeof c.key_pattern !== 'string' || !c.key_pattern) continue;
         const row: LockRow = { keyPattern: c.key_pattern, applyTo: c.apply_to === 'exact' ? 'exact' : 'prefix' };
         // Another holder's node-wide lock of the same structure is shared, not set (registrar.ts).
         const held = await storage.getSchema(row.keyPattern, row.applyTo);
         if (held && !isOwnersLock(held.lockedBy, caller.owner, `${caller.owner}@${config.nodeId}`)) continue;
-        if ((await lockPlace(storage, config.nodeId, { ...row, owner: caller.owner, isOperator: false, stays })).account) adds.push(row);
+        adds.push({ ...row, schemaJson: schemaOfPart(c) as Record<string, unknown> });
     }
-    return accountLockLimitRefusal(storage, config.nodeId, caller.owner, adds, leaves);
+    return libraryLockRefusal(storage, config, caller.owner, adds, { leaves, stays });
 }

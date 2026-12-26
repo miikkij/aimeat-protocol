@@ -24,7 +24,7 @@
  *     The same people hold a lock on the organism's or a workspace's keys whose setter, an account of
  *     this node or its agent, manages the place no more; the setter then holds it no more
  *     (services/schema-lock-rule.ts keepsPlaceLock).
- *   An app, an outside app, a visitor and another account's agent hold nothing they did not set.
+ *   An app holds no lock. An outside app, a visitor and another account's agent hold nothing they did not set.
  *   A lock changed by an agent in its owner's or a sibling's place keeps its holder, as a place's does.
  *
  *   The organism's or workspace's agent policy is asked after that, for every agent, and may hold the
@@ -39,6 +39,11 @@
  *     from the organism, so it still frees its own area there.
  *   2026-12-26 — The lock on a key of a private organism is read and removed as one that is not there by a
  *     caller with no relation to the organism (lockKnownTo; consumer accounts phase 3).
+ *   v1.3.1 — 2026-12-26 — An app holds no lock, also not one stored under its owner's identity (security
+ *     review portion 72, F-6e342fdbc0).
+ *   v1.3.0 — 2026-12-26 — A lock has a largest size, and an account's and an organism's locks together
+ *     (services/place/lock-room.ts); listSchemaLocks reads no schema (security review portion 72,
+ *     F-7e4aeccbbb and F-8b85baf2ef).
  *   v1.2.1 — 2026-12-26 — A lock on an organism's keys whose setter left, was removed or lost the admin
  *     role is held by the place's managers and not by the setter (security review portion 65, F-d321cad7d1).
  *   v1.1.2 — 2026-12-25 — The limit is the account's own number where it held more before (accountLockMax).
@@ -54,7 +59,8 @@
  *     owner and its siblings set (security review, item E1.7).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { SchemaRecord, Storage } from '../../storage/interface.js';
+import type { SchemaLockHead, SchemaRecord, Storage } from '../../storage/interface.js';
+import { lockBytes } from '../../storage/schema-lock-size.js';
 import { SchemaSetSchema } from '../../models/schemas.js';
 import { logger } from '../../utils/logger.js';
 import { semanticContextErrors } from '../../utils/onto-context.js';
@@ -67,6 +73,7 @@ import { csmLockShownTo } from '../csm-service.js';
 import { emitChange } from '../event-bus.js';
 import { operatorOverride } from '../operator/override.js';
 import { agentSchemaLockHold } from '../place/agent-policy-set.js';
+import { lockRoom, lockRoomRefusal } from '../place/lock-room.js';
 import { valueDigest } from '../place/manifest-change.js';
 import { knownOrganism } from '../place/known-to.js';
 import { isOrganismNamespace } from '../place/own-namespace.js';
@@ -75,7 +82,7 @@ import { csmLockRemovalRefusal, keepsPlaceLock, schemaLockRefusal } from '../sch
 import { removeFromCache, validateSchemaItself } from '../schema-validator.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
 import { accountOfNamespace, lockAccountFor } from './account.js';
-import { accountLockLimit, accountLockMax } from './limit.js';
+import { accountLockLimit, accountLockMax, SchemaLockLimitError } from './limit.js';
 import { lockPlace, storeLocks } from './place.js';
 import { locksShownTo } from './internal/shown.js';
 
@@ -119,6 +126,9 @@ type LockHold = { holds: true; keep: boolean } | { holds: false; refused?: Schem
  * spellings are the same person.
  */
 async function lockHold(deps: Deps, caller: CallerContext, lockedBy: string, key: string, code: string): Promise<LockHold> {
+  // An app acts in its owner's identity, so the comparisons below would take a lock stored under that
+  // identity (a workspace's, an installed package's) for the app's own. It never set one.
+  if (caller.kind === 'app') return { holds: false };
   const place = ORGANISM_KEY.exec(key);
   const setter = place ? lockHolderAccount(lockedBy, deps.config.nodeId) : null;
   if (setter && !(await keepsPlaceLock(deps.storage, key, setter))) return lapsedHold(deps, caller, setter, place!, code);
@@ -199,7 +209,21 @@ export async function writeSchemaLock(
     });
   }
   const { schema, apply_to, schema_mode: mode } = parsed.data;
-  const semanticContext = (body as Record<string, unknown>)?.semantic_context;
+  const semanticContext = (body as Record<string, unknown>)?.semantic_context as SchemaRecord['semanticContext'];
+  const isOperator = await caller.operator();
+  const account = lockAccountFor(key, caller.owner, isOperator);
+
+  // The size is asked before the schema is compiled: compiling a schema of half a megabyte takes seconds.
+  // A lock that is there over the limit can be set again, or made smaller. The operator has no limit.
+  const room = isOperator ? undefined : lockRoom(config);
+  const bytes = lockBytes({ schemaJson: schema, semanticContext });
+  if (room && bytes > room.lockBytes) {
+    const there = (account ? await storage.getSchema(key, apply_to, account) : null) ?? await storage.getSchema(key, apply_to);
+    if (!there || lockBytes(there) < bytes) {
+      const large = lockRoomRefusal('lockBytes', room, account ? 'account' : 'organism');
+      return refuse(large.status, large.code, large.message, { ...large.details });
+    }
+  }
 
   const schemaError = validateSchemaItself(schema);
   if (schemaError) return refuse(400, 'INVALID_SCHEMA', schemaError);
@@ -217,16 +241,14 @@ export async function writeSchemaLock(
   }
 
   // The caller meets their own account's lock on the pattern, else the node-wide one.
-  const isOperator = await caller.operator();
-  const account = lockAccountFor(key, caller.owner, isOperator);
   const existing = (account ? await storage.getSchema(key, apply_to, account) : null) ?? await storage.getSchema(key, apply_to);
   const hold: LockHold = existing
     ? await lockHold(deps, caller, existing.lockedBy, key, 'SCHEMA_LOCKED_BY_OTHER') : { holds: false };
-  // An app grant or an ecosystem app changes only a lock it holds and sets no new one: a lock governs
-  // everything the account's other apps and agents write too (auth/schema-lock-caller.ts, decision 13a
-  // of 2026-11-05).
+  // An app sets and changes no lock, and an ecosystem app changes only one it holds and sets no new one: a
+  // lock governs everything the account's other apps and agents write too (auth/schema-lock-caller.ts,
+  // decision 13a of 2026-11-05).
   if ((caller.kind === 'app' || caller.kind === 'ecosystem') && !hold.holds) {
-    return refuse(403, 'ACCESS_DENIED', `${NEEDS} An app changes or removes only a lock it set itself.`);
+    return refuse(403, 'ACCESS_DENIED', `${NEEDS} ${caller.kind === 'app' ? 'An app sets, changes and removes no lock.' : 'An app changes or removes only a lock it set itself.'}`);
   }
 
   // Who may lock this pattern at all, and whether another account's lock is beside it or already
@@ -264,15 +286,18 @@ export async function writeSchemaLock(
     lockedBy: keeps ? existing!.lockedBy : caller.auth.sub,
     setAt: existing?.setAt ?? now,
     updatedAt: now,
-    semanticContext: semanticContext && typeof semanticContext === 'object'
-      ? semanticContext as Record<string, unknown>
-      : undefined,
+    semanticContext: semanticContext && typeof semanticContext === 'object' ? semanticContext : undefined,
   };
-  // The rule above counted; another request may have taken the last place since.
+  // The rule above counted the account's locks; another request may have taken the last place since. The
+  // size of this one lock is asked above, beside the row it takes the place of, wherever that row is.
   const max = await accountLockMax(storage, config.nodeId, place.account ?? caller.owner);
-  if (!(await storeLocks(storage, [{ record, place }], max, accounts))) {
-    const full = accountLockLimit(max);
-    return refuse(full.status, full.code, full.message, full.details);
+  try {
+    if (!(await storeLocks(storage, [{ record, place }], max, accounts, room && { ...room, lockBytes: Infinity }))) {
+      throw new SchemaLockLimitError(accountLockLimit(max));
+    }
+  } catch (err) {
+    if (!(err instanceof SchemaLockLimitError)) throw err;
+    return refuse(err.refusal.status, err.refusal.code, err.refusal.message, { ...err.refusal.details });
   }
   // The operator's node-wide lock takes the place of one on the operator's own records.
   if (isOperator) await storage.deleteSchema(key, apply_to, caller.owner);
@@ -365,10 +390,10 @@ export async function readSchemaLock(
  */
 export async function listSchemaLocks(
   deps: Deps, viewer: CallerContext | null, prefix: string | undefined, of?: unknown,
-): Promise<SchemaLockAnswer<SchemaRecord[]>> {
+): Promise<SchemaLockAnswer<SchemaLockHead[]>> {
   const who = await namedAccount(viewer, of);
   if ('ok' in who) return who;
-  const locks = await locksShownTo(deps, viewer, await deps.storage.listSchemas(prefix));
-  if (who.account) locks.push(...await deps.storage.listAccountSchemas(who.account, prefix));
+  const locks = await locksShownTo(deps, viewer, await deps.storage.listSchemas(prefix, { heads: true }));
+  if (who.account) locks.push(...await deps.storage.listAccountSchemas(who.account, prefix, { heads: true }));
   return { ok: true, data: locks };
 }

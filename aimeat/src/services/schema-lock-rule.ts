@@ -51,7 +51,8 @@
  *        when its locks moved to it (services/schema-lock/limit.ts accountLockMax). Changing one it has is
  *        always possible, and the operator's locks and every node-wide one are outside the count. A
  *        cortex and a package bring several locks, so they ask rules 1 to 5 per lock (`limitAsked`) and
- *        rule 6 once for all of them (services/schema-lock/limit.ts).
+ *        rule 6 once for all of them (services/schema-lock/limit.ts). The size of locks, and how many the
+ *        keys of one organism hold, are asked where they are stored (services/place/lock-room.ts).
  *
  *   A plain key family (`notes`, `recipes`) is lockable by every account holder, each for their own
  *   records. Rule 1 holds for them too: such a pattern would also reach the key families the node
@@ -62,6 +63,7 @@
  *   const refusal = await schemaLockRefusal({ storage, config }, caller, key, applyTo, ownerOf => operatorPass(ownerOf));
  *   if (refusal) return res.status(refusal.status).json(error(nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
  * @version-history
+ *   2026-12-26 — Rule 4 for a wildcard reads the locks without their schemas (security review portion 72).
  *   2026-12-26 — keepsPlaceLock(): rule 2 for a lock that is there, asked when it is removed or changed
  *     (services/schema-lock/write.ts) and when a cortex is taken down (security review portion 65,
  *     F-d321cad7d1).
@@ -316,7 +318,7 @@ export async function schemaLockRefusal(
     // Rule 4 for the keys a wildcard reaches: the lock that governs the pattern's literal text above
     // misses a deeper plain lock (`family.italian` under `family.*.*`), which the new lock outranks.
     if (applyTo === 'prefix' && WILDCARD.test(keyPattern)) {
-        for (const other of await storage.listSchemas()) {
+        for (const other of await storage.listSchemas(undefined, { heads: true })) {
             if (mine(other.lockedBy) || !wildcardTakesOver(keyPattern, other)) continue;
             if (!(await operatorPass(other.lockedBy))) return lockedByOther(other.lockedBy);
         }

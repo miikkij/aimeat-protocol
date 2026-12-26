@@ -18,23 +18,30 @@
  *   principal writes and the account's erasure removes. That number is the account's own limit from then on,
  *   so a redeploy that removes all its locks and sets as many again fits (accountLockMax). It never grows
  *   by a lock the account sets (Jouni, 2026-12-25). A node whose id is one word keeps no such record.
+ *
+ *   THE SIZE of the account's locks has limits too, which are the node's settings (services/place/lock-room.ts).
+ *   accountLockLimitRefusal() asks them when it is given the room and the size of each lock.
  * @structure MAX_ACCOUNT_LOCKS · LockRow · SchemaLockLimitError · accountLockLimit() · accountLockMax() ·
  *   keepAccountLockCount() · accountLockLimitRefusal()
  * @usage
  *   const full = await accountLockLimitRefusal(storage, config.nodeId, account, [{ keyPattern, applyTo }]);
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The size of the locks beside their number. The account's locks are read without
+ *     their schemas; lockRowKey moved to storage/schema-lock-size.ts, LockLimitRefusal to
+ *     services/place/lock-room.ts (security review portion 72, F-8b85baf2ef).
  *   v1.2.0 — 2026-12-25 — The limit is 5000, not 500 (Jouni, 2026-12-25).
  *   v1.1.0 — 2026-12-25 — accountLockMax(): an account over the limit from before it keeps its number.
  *   v1.0.0 — 2026-12-25 — Initial; the limit and its message moved from services/schema-lock-rule.ts.
  */
 import type { SchemaRecord, Storage } from '../../storage/interface.js';
+import { lockLimitHit, lockRowKey } from '../../storage/schema-lock-size.js';
 import { isValidGHII } from '../../utils/gaii.js';
+import { lockRoomRefusal, type LockLimitRefusal, type LockRoom } from '../place/lock-room.js';
 import { serviceRecords } from '../service-records.js';
 
 /**
  * How many locks one account holds on its own records at most, unless it held more when its locks moved to
- * it (accountLockMax). Every write of the account compares its key with them all: 0.4 ms for 5000 locks,
- * 1.3 ms when a fifth of them are wildcards.
+ * it (accountLockMax). Every write of the account chooses its lock out of them all.
  */
 export const MAX_ACCOUNT_LOCKS = 5000;
 
@@ -59,11 +66,6 @@ export async function keepAccountLockCount(storage: Storage, nodeId: string, acc
 
 export type LockRow = Pick<SchemaRecord, 'keyPattern' | 'applyTo'>;
 
-/** One lock row's name inside a set. */
-export const lockRowKey = (r: LockRow): string => `${r.applyTo} ${r.keyPattern}`;
-
-export interface LockLimitRefusal { status: 413; code: 'QUOTA_EXCEEDED'; message: string; details: { limit: number } }
-
 /** The refusal every code path gives at the limit, which is `max` for this account (accountLockMax). */
 export function accountLockLimit(max: number): LockLimitRefusal {
   return {
@@ -73,27 +75,40 @@ export function accountLockLimit(max: number): LockLimitRefusal {
   };
 }
 
-/** Thrown by a cortex activation when the store had no room left for its locks; nothing was written. */
+/**
+ * Thrown when the store had no room left for the locks; nothing was written. A code path that does not catch
+ * it answers with the refusal: the global error handler and the MCP tools read `status` and `answerCode`.
+ */
 export class SchemaLockLimitError extends Error {
-  readonly refusal: LockLimitRefusal;
-  constructor(max: number) {
-    const refusal = accountLockLimit(max);
+  readonly status: number;
+  readonly code: string;
+  readonly answerCode: string;
+  constructor(readonly refusal: LockLimitRefusal) {
     super(refusal.message);
-    this.refusal = refusal;
     this.name = 'SchemaLockLimitError';
+    this.status = refusal.status;
+    this.code = this.answerCode = refusal.code;
   }
 }
 
-/** Whether `account` has room for `adds` once `leaves` are gone, or the refusal. Reads only. */
+/**
+ * Whether `account` has room for `adds` once `leaves` are gone, or the refusal. Reads only. Without `room`
+ * only their number is asked.
+ */
 export async function accountLockLimitRefusal(
-  storage: Storage, nodeId: string, account: string, adds: readonly LockRow[], leaves: readonly LockRow[] = [],
+  storage: Storage, nodeId: string, account: string, adds: ReadonlyArray<LockRow & { bytes?: number }>, leaves: readonly LockRow[] = [],
+  room?: LockRoom,
 ): Promise<LockLimitRefusal | null> {
   if (adds.length === 0) return null;
-  const rows = new Set((await storage.listAccountSchemas(account)).map(lockRowKey));
-  const before = rows.size;
-  for (const r of leaves) rows.delete(lockRowKey(r));
-  for (const r of adds) rows.add(lockRowKey(r));
-  if (rows.size <= MAX_ACCOUNT_LOCKS || rows.size <= before) return null;
-  const max = await accountLockMax(storage, nodeId, account);
-  return rows.size > max ? accountLockLimit(max) : null;
+  const held = (await storage.listAccountSchemas(account, undefined, { heads: true })).map(l => ({ row: lockRowKey(l), bytes: l.bytes ?? 0 }));
+  const gone = new Set(leaves.map(lockRowKey));
+  const stay = held.filter(h => !gone.has(h.row));
+  const after = new Set([...stay.map(h => h.row), ...adds.map(lockRowKey)]).size;
+  if (after > MAX_ACCOUNT_LOCKS && after > held.length) {
+    const max = await accountLockMax(storage, nodeId, account);
+    if (after > max) return accountLockLimit(max);
+  }
+  if (!room) return null;
+  const hit = lockLimitHit(stay, adds.map(a => ({ row: lockRowKey(a), bytes: a.bytes ?? 0 })), { totalBytes: room.totalBytes, lockBytes: room.lockBytes });
+  return hit && lockRoomRefusal(hit, room, 'account');
 }

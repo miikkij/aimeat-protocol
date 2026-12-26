@@ -20,14 +20,15 @@
  *   no relation to it is told nothing of. Any other is read by its key: a program that writes a record
  *   needs its shape, also without a sign-in, and it names the key already (readSchemaLock).
  * @structure locksShownTo(deps, viewer, locks)
- * @usage const rows = await locksShownTo({ storage, config }, caller, await storage.listSchemas(prefix));
+ * @usage const rows = await locksShownTo({ storage, config }, caller, await storage.listSchemas(prefix, { heads: true }));
  * @version-history
  *   2026-12-26 — The header says what reading one lock by its key tells (write.ts lockKnownTo).
+ *   v1.2.0 — 2026-12-26 — Takes locks without their schemas (security review portion 72).
  *   v1.1.0 — 2026-12-26 — `viewer` may be null: the list answers a caller with no sign-in too.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AimeatConfig } from '../../../config.js';
-import type { SchemaRecord, Storage } from '../../../storage/interface.js';
+import type { SchemaLockHead, Storage } from '../../../storage/interface.js';
 import { RESERVED_NAMES, localAccountOf } from '../../../utils/gaii.js';
 import { isNodeSeedLock } from '../../../utils/node-seed-lock.js';
 import { isOperatorAccount } from '../../../utils/operator-account.js';
@@ -50,19 +51,19 @@ function once(ask: (name: string) => Promise<boolean>): (name: string) => Promis
 }
 
 /** The rows of `locks` (node-wide ones) that `viewer`, null for nobody signed in, may see in the list. */
-export async function locksShownTo(
-  deps: { storage: Storage; config: AimeatConfig }, viewer: CallerContext | null, locks: readonly SchemaRecord[],
-): Promise<SchemaRecord[]> {
+export async function locksShownTo<Lock extends SchemaLockHead>(
+  deps: { storage: Storage; config: AimeatConfig }, viewer: CallerContext | null, locks: readonly Lock[],
+): Promise<Lock[]> {
   const { storage, config } = deps;
   const sees = { all: viewer ? await viewer.operator() : false, account: viewer ? accountOfNamespace(viewer.owner) : null };
   const operatorHolds = once(async name => isOperatorAccount(await storage.getOwner(name)));
   const memberOf = once(async id => !!viewer && isOrganismMember(storage, id, viewer.auth));
   /** The node's own, or held by an operator's account. */
-  const ofTheNode = async (lock: SchemaRecord, holder: string | null): Promise<boolean> =>
+  const ofTheNode = async (lock: Lock, holder: string | null): Promise<boolean> =>
     isNodeSeedLock(lock.lockedBy) || RESERVED_NAMES.has(localAccountOf(lock.lockedBy) ?? '')
     || (holder !== null && await operatorHolds(holder));
 
-  const shown: SchemaRecord[] = [];
+  const shown: Lock[] = [];
   for (const lock of locks) {
     const holder = lockHolderAccount(lock.lockedBy, config.nodeId);
     if (lock.keyPattern.startsWith('csm.')) {

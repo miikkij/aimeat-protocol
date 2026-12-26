@@ -17,6 +17,8 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-26 -- The restored schema locks answer to the room of the organism (services/place/lock-room.ts;
+ *     security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 -- The rows, the locks and the registry entry are written only while the importer's account
  *     stands (accountsNow): a lock written after its erasure named the next account of the released name.
  *     An erasure meanwhile answers ACCOUNT_GONE and leaves nothing (security review portion 59).
@@ -80,6 +82,7 @@ import { memoryCeilings } from '../../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../../quota/room.js';
 import { storedSectionsBoundError } from './sections.js';
 import { MAX_SCHEMA_CHARS } from './change-core.js';
+import { storeOrganismLocks } from '../../place/lock-room.js';
 
 export type { ImportCaller } from './import-gates.js';
 export { RestoreRefused } from './import-gates.js';
@@ -308,12 +311,12 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   // lock and a row outlive the account they name, and an erased name is released to the next account.
   const rows = await accounts.write(async () => {
     const written = await writeRestoredRows({ storage, config }, rowPlan.records);
-    for (const { ns, schema, mode } of schemaPlan) {
-      await storage.setSchema({
-        keyPattern: `${newRoot}.${ns}`, applyTo: 'prefix', schemaJson: schema,
-        schemaMode: mode, lockedBy: holder, setAt: now, updatedAt: now,
-      });
-    }
+    const full = await storeOrganismLocks(storage, config, orgId, schemaPlan.map(({ ns, schema, mode }) => ({
+      keyPattern: `${newRoot}.${ns}`, applyTo: 'prefix' as const, schemaJson: schema,
+      schemaMode: mode, lockedBy: holder, setAt: now, updatedAt: now,
+    })));
+    // Thrown inside the step, so the rows above go too.
+    if (full) throw new RestoreRefused(full.status, full.code, `${full.message} Nothing was restored.`);
     return written;
   });
   invalidateSchemaLockCache(); // a memory write before the commit cached the locks without these

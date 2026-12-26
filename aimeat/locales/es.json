@@ -14572,6 +14572,7 @@
   "privacyProof.doc.conf.title": "Contenido confidencial",
   "privacyProof.doc.conf.count": "Llamadas en las que el servidor dio contenido guardado con clasificación {label} o superior a un modelo fuera de su propia máquina: {n}.",
   "privacyProof.doc.conf.off": "El {date} la clasificación de contenido estaba desactivada en esta cuenta. Mientras está desactivada, el servidor no registra la clasificación de una llamada, así que esta cifra no cuenta esas llamadas.",
+  "privacyProof.doc.conf.since": "El servidor solo puede demostrar que la clasificación de contenido ha estado activada sin interrupción en esta cuenta desde el {date}. Mientras está desactivada, el servidor no registra la clasificación de una llamada, así que esta cifra no incluye esas llamadas.",
   "privacyProof.doc.conf.scope": "El servidor clasifica el contenido guardado, es decir, los registros y los archivos. El texto que una persona o un programa escribe directamente en una llamada no tiene clasificación, y esta cifra no lo cuenta.",
   "privacyProof.doc.cover.title": "Alcance",
   "privacyProof.doc.cover.since": "El servidor registra la región de las llamadas desde el {date}. Una llamada anterior a esa fecha se cuenta como región no registrada.",
@@ -21041,6 +21042,9 @@
     "cfg_quota_memory_max_keys_per_agent": "Máximo de claves de memoria",
     "cfg_quota_memory_max_archived_keys_per_agent": "Máximo de claves de memoria archivadas",
     "cfg_quota_memory_archived_mb": "Cuota de memoria archivada (MB)",
+    "cfg_quota_structure_lock_max_kb": "Tamaño máximo de un bloqueo de estructura",
+    "cfg_quota_structure_locks_max_per_organism": "Máximo de bloqueos de estructura por organismo",
+    "cfg_quota_structure_locks_quota_mb": "Cuota de bloqueos de estructura",
     "cfg_connections_enabled": "Conexiones salientes",
     "cfg_connections_google_client_id": "Id de la aplicación de Google",
     "cfg_connections_google_services": "Servicios de la aplicación de Google",
@@ -21460,6 +21464,9 @@
     "cfgDesc_quota_memory_max_keys_per_agent": "El máximo de claves de memoria para cada propietario y para cada agente por separado.",
     "cfgDesc_quota_memory_max_archived_keys_per_agent": "El máximo de claves de memoria archivadas para cada propietario y para cada agente por separado. Las claves archivadas no cuentan en el máximo de claves de memoria; cuentan aquí. 0: sin límite.",
     "cfgDesc_quota_memory_archived_mb": "Cuota de memoria archivada en MB, para cada propietario y para cada agente por separado. El contenido archivado no cuenta en la cuota de memoria; cuenta aquí. 0: sin límite.",
+    "cfgDesc_quota_structure_lock_max_kb": "Tamaño máximo de un bloqueo de estructura, en KB. Uno guardado que lo supera sigue funcionando.",
+    "cfgDesc_quota_structure_locks_max_per_organism": "Máximo de bloqueos de estructura de un organismo, contando los de sus espacios de trabajo. Los guardados siguen funcionando.",
+    "cfgDesc_quota_structure_locks_quota_mb": "Cuota de bloqueos de estructura en MB, para cada cuenta y para cada organismo por separado. Los guardados siguen funcionando.",
     "cfgDesc_connections_enabled": "Interruptor general de las conexiones salientes. Desactivado: no se ofrece ninguna conexión, sin importar qué aplicación o credenciales haya traído la persona.",
     "cfgDesc_connections_google_client_id": "Aplicación de Google para YouTube, Gmail y Google Calendar (NO la de inicio de sesión).",
     "cfgDesc_connections_google_services": "Los servicios que ofrece la aplicación de Google propia de este servidor: youtube, google-mail, google-mail-send, google-calendar, google-calendar-write. Vacío no ofrece ninguno. google-calendar-write agrega eventos al calendario propio de la persona y necesita declarados los permisos calendar.events.owned y userinfo.email. Indica solo los servicios que la aplicación declara en su pantalla de consentimiento de Google. Si no, la persona ve un aviso de aplicación no verificada. Un servicio que dejas fuera sigue funcionando con la aplicación de Google propia de la persona, y una conexión hecha antes sigue funcionando. Entra en vigor en el próximo inicio.",
@@ -41538,6 +41545,33 @@
           "ex1": "10 000 (el predeterminado): un agente con 1000 claves en uso puede archivarlas todas diez veces antes de tener que eliminar contenido archivado antiguo.",
           "ex2": "0: sin límite, como antes de que existiera este ajuste.",
           "tip": "Mantén el valor muy por encima del máximo de claves de memoria. Cuando alguien llega al límite, elimina el contenido archivado que ya no necesita. Sube el valor solo si ese contenido todavía hace falta."
+        },
+        "structure_lock_max_kb": {
+          "title": "Tamaño máximo de un bloqueo de estructura",
+          "short": "Define cuánto puede ocupar un bloqueo de estructura, en kilobytes. El valor predeterminado es 256.",
+          "what": "Un bloqueo de estructura es una regla que dice qué campos deben tener los registros guardados bajo una clave; el registro que no la cumple se rechaza. Si bajas el valor, un bloqueo guardado que lo supera sigue funcionando, y solo se rechaza uno nuevo o uno que crezca.",
+          "range": "De 16 a 4096 kilobytes, en números enteros. El valor predeterminado es 256.",
+          "low": "Más bajo: un bloqueo ocupa menos memoria y tarda menos, pero puede que no quepa un esquema con muchos campos o textos largos.",
+          "high": "Más alto: caben esquemas más grandes, pero la primera comprobación con uno grande tarda más.",
+          "tip": "Sube el valor cuando se rechace un esquema por su tamaño y todos sus campos hagan falta."
+        },
+        "structure_locks_max_per_organism": {
+          "title": "Máximo de bloqueos de estructura por organismo",
+          "short": "Define cuántos bloqueos de estructura puede tener un organismo, contando los de sus espacios de trabajo. El valor predeterminado es 20 000.",
+          "what": "Un bloqueo de estructura dice qué campos deben tener los registros guardados bajo una clave, y cada espacio con esquema de un espacio de trabajo usa uno. Si bajas el valor, los bloqueos guardados siguen funcionando, y solo se rechaza uno nuevo que supere el límite.",
+          "range": "De 100 a 1 000 000. El valor predeterminado es 20 000.",
+          "low": "Más bajo: un organismo ocupa menos, pero uno grande llega antes al límite y ya no puede añadir espacios con esquema.",
+          "high": "Más alto: un organismo puede tener más espacios de trabajo y más espacios, y el servidor mantiene más bloqueos en memoria.",
+          "tip": "Sube el valor cuando llegue al límite un organismo que se usa de verdad."
+        },
+        "structure_locks_quota_mb": {
+          "title": "Cuota de bloqueos de estructura",
+          "short": "Define cuántos megabytes de bloqueos de estructura puede tener una cuenta, y cuántos un organismo. El valor predeterminado es 50.",
+          "what": "Cada cuenta dispone de este espacio para los bloqueos de sus propios registros, y cada organismo, por separado, para los de sus claves y sus espacios de trabajo. Si bajas el valor, los bloqueos guardados siguen funcionando, y solo se rechaza el que aumente una cuota ya llena.",
+          "range": "De 1 a 1000 megabytes, en números enteros. El valor predeterminado es 50.",
+          "low": "Más bajo: una cuenta o un organismo ocupa menos en la base de datos, pero sus bloqueos nuevos se rechazan antes.",
+          "high": "Más alto: caben más bloqueos y más grandes, y la base de datos crece.",
+          "tip": "Un bloqueo normal ocupa unos pocos kilobytes, así que en 50 MB caben miles. Sube el valor cuando llegue al límite alguien que los necesita todos."
         }
       },
       "registration": {

@@ -12,6 +12,7 @@
  *   - PUT /v1/memory/:key/schema: validate the schema, enforce lock ownership, persist + cache-bust
  *
  * @version-history
+ *   2026-12-26 — GET /v1/schemas reads the locks without their schemas (security review portion 72).
  *   2026-12-26 — GET /v1/schemas answers without a sign-in, as it did, with the node's and its operator's
  *     locks (Jouni, 2026-12-25).
  *   2026-12-25 — GET /v1/schemas leaves out the locks of other accounts and of organisms the caller is not
@@ -130,7 +131,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
         schema_mode: s.schemaMode,
         locked_by: s.lockedBy,
         set_at: s.setAt,
-        has_semantic: !!s.semanticContext,
+        has_semantic: !!s.hasSemantic,
         account: s.account ?? null,
       })),
       total: schemas.length,

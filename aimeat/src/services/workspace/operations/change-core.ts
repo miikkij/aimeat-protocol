@@ -30,6 +30,8 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-26 — applySpaces asks whether the organism has room for the locks before it writes (413
+ *     QUOTA_EXCEEDED; services/place/lock-room.ts; security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 — applySpaces locks a schema through storeSpaceLocks: the holder is the one the workspace
  *     has when the lock is written (security review portion 59).
  *   2026-12-24 — applySpaces asks the agent policy: where the rule on structure changes is on, an agent's
@@ -77,6 +79,8 @@ import { validateMemoryWrite } from '../../schema-validator.js';
 import { readStoredSections, readFormerPlaces, keepFormerPlaces, type Section, type FormerPlaces } from './sections.js';
 import { recordRowAt } from '../../place/record-key.js';
 import { storeSpaceLocks } from '../space-locks.js';
+import { lockRoom, organismLockRefusal } from '../../place/lock-room.js';
+import { lockBytes, lockRowKey } from '../../../storage/schema-lock-size.js';
 import { attachedAsParticipant } from '../../place/agent-access.js';
 import { fenceChangeRefusal } from '../../fenced-space.js';
 import { workspaceHolder } from '../../place/own-namespace.js';
@@ -332,6 +336,13 @@ export async function applySpaces(
         if (changed) return refusal(changed.status, changed.code, changed.message, changed.details);
         const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
         if (!valid.valid) return refusal(422, 'INVALID_SPACE', 'The workspace structure would not be valid with this space: ' + JSON.stringify(valid.errors), { violations: valid.errors });
+        // The namespaces this change adds and sent a schema for, and whether the organism has room for the
+        // locks: before the approval below, which the first ask uses up.
+        const schemas = Object.fromEntries(addedSpacesOf(value.objectTypes as unknown[], union)
+            .map(o => String(o.namespace)).filter(ns => request.schemas[ns]).map(ns => [ns, request.schemas[ns]!]));
+        const full = await organismLockRefusal(storage, lockRoom(config), orgId, Object.entries(schemas)
+            .map(([ns, schemaJson]) => ({ row: lockRowKey({ keyPattern: `${root}.${ns}`, applyTo: 'prefix' }), bytes: lockBytes({ schemaJson }) })));
+        if (full) return refusal(full.status, full.code, `${full.message} Nothing was changed.`, { ...full.details });
         // Where the rule on structure changes is on, an agent's space waits here as it does on
         // updateWorkspaceMeta. Compared without the stamp, whose time differs in every call, and asked
         // once: the approval is used up by the first ask, and a later attempt adds the same spaces.
@@ -351,11 +362,14 @@ export async function applySpaces(
         // The holder is the one the workspace has at the write, not the one the caller read: the creator's
         // account can be erased meanwhile, and the organism holds the workspace then. A workspace removed
         // meanwhile gets no lock.
-        const schemas = Object.fromEntries(addedSpacesOf(value.objectTypes as unknown[], union)
-            .map(o => String(o.namespace)).filter(ns => request.schemas[ns]).map(ns => [ns, request.schemas[ns]!]));
         if (Object.keys(schemas).length) {
-            await storeSpaceLocks(storage, { orgId, ws }, schemas,
+            const out = await storeSpaceLocks({ storage, config }, { orgId, ws }, schemas,
                 reg => workspaceHolder(reg.record.ownerGaii, reg.creator, config.nodeId), { onlyNew: true });
+            // Another change took the last room since the question above: the spaces are there, without a lock.
+            if (!out.stored && out.full) {
+                return refusal(out.full.status, out.full.code,
+                    `${out.full.message} The spaces were added without their structure locks: ${union.added.join(', ')}.`, { ...out.full.details });
+            }
         }
         return { added: union.added, skipped: union.skipped };
     }

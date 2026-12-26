@@ -15,12 +15,15 @@
  *   A REDEPLOY of a cortex and an update of a package remove the old locks before they set the new ones,
  *   so the row is no longer there to be asked. They read operatorNodeWideLocks() before the removal and
  *   hand it on as `stays`.
- * @structure LockPlace · operatorNodeWideLocks() · lockPlace() · storeLocks()
+ * @structure LockPlace · operatorNodeWideLocks() · lockPlace() · libraryLockRefusal() · storeLocks()
  * @usage
  *   const place = await lockPlace(storage, config.nodeId, { keyPattern, applyTo, owner, isOperator });
  *   const max = await accountLockMax(storage, config.nodeId, owner);
- *   if (!(await storeLocks(storage, [{ record, place }], max, accounts))) return refuse(accountLockLimit(max));
+ *   if (!(await storeLocks(storage, [{ record, place }], max, accounts, lockRoom(config)))) return refuse(accountLockLimit(max));
  * @version-history
+ *   v1.3.0 — 2026-12-26 — storeLocks() holds the locks of an account and of an organism to the node's room
+ *     (services/place/lock-room.ts) in the step that writes them; libraryLockRefusal() asks it before a
+ *     cortex or a package writes anything (security review portion 72, F-7e4aeccbbb and F-8b85baf2ef).
  *   v1.2.0 — 2026-12-25 — storeLocks() takes the accounts of the request and stores nothing when one was erased
  *     meanwhile (security review portion 59).
  *   v1.1.0 — 2026-12-25 — operatorNodeWideLocks(): a redeploy by the operator's agent keeps the operator's
@@ -28,13 +31,16 @@
  *     account's limit in one step.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
+import type { AimeatConfig } from '../../config.js';
 import type { SchemaRecord, Storage } from '../../storage/interface.js';
 import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
+import { lockBytes, lockRowKey } from '../../storage/schema-lock-size.js';
 import type { AccountsNow } from '../account/late-write.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
+import { lockRoom, lockRoomRefusal, organismLockRefusal, organismOfKey, type LockLimitRefusal, type LockRoom } from '../place/lock-room.js';
 import { lockAccountFor } from './account.js';
-import { lockRowKey, type LockRow } from './limit.js';
+import { accountLockLimitRefusal, SchemaLockLimitError, type LockRow } from './limit.js';
 
 export interface LockPlace {
   /** The account whose records the lock governs; undefined: node-wide. */
@@ -69,6 +75,45 @@ export async function lockPlace(
     : { account, replacesNodeWide: true };
 }
 
+/** `items` by the organism their key is in, in the order of the ids; null: the keys of no organism. */
+function byOrganism<T>(items: readonly T[], keyOf: (item: T) => string): Array<[string | null, T[]]> {
+  const groups = new Map<string | null, T[]>();
+  for (const item of items) {
+    const id = organismOfKey(keyOf(item));
+    const group = groups.get(id);
+    if (group) group.push(item); else groups.set(id, [item]);
+  }
+  // Two calls that store in the same organisms take their holds in the same order.
+  return [...groups].sort(([a], [b]) => (a ?? '').localeCompare(b ?? ''));
+}
+
+/**
+ * The limit that all the locks of a cortex or a package would go over together once `leaves` are gone, or
+ * null. Asked before the first write; storeLocks() asks again as it writes. Reads only, and not asked for
+ * what an operator sets.
+ */
+export async function libraryLockRefusal(
+  storage: Storage, config: AimeatConfig, owner: string,
+  locks: ReadonlyArray<LockRow & Pick<SchemaRecord, 'schemaJson'>>, opts: { leaves?: readonly LockRow[]; stays?: ReadonlySet<string> } = {},
+): Promise<LockLimitRefusal | null> {
+  const room = lockRoom(config, 'library');
+  const adds = locks.map(l => ({ keyPattern: l.keyPattern, applyTo: l.applyTo, row: lockRowKey(l), bytes: lockBytes(l) }));
+  const own: typeof adds = [];
+  const nodeWide: typeof adds = [];
+  for (const add of adds) {
+    const place = await lockPlace(storage, config.nodeId, { keyPattern: add.keyPattern, applyTo: add.applyTo, owner, isOperator: false, stays: opts.stays });
+    (place.account ? own : nodeWide).push(add);
+  }
+  const full = await accountLockLimitRefusal(storage, config.nodeId, owner, own, opts.leaves, room);
+  if (full) return full;
+  const gone = new Set((opts.leaves ?? []).map(lockRowKey));
+  for (const [organism, group] of byOrganism(nodeWide, a => a.keyPattern)) {
+    const refused = organism ? await organismLockRefusal(storage, room, organism, group, gone) : null;
+    if (refused) return refused;
+  }
+  return null;
+}
+
 /**
  * Store each lock in its place. With a `limit`, the locks on an account's own records are written only when
  * the account has room for all of them; false: it has not, and nothing was written. Without one (an operator
@@ -77,17 +122,29 @@ export async function lockPlace(
  *
  * `accounts` are the accounts the locks are set for and by, read when the request started. One erased
  * since then stores nothing and throws AccountGoneError: the lock would hold the next account of the name.
+ *
+ * With `room`, the size of the account's locks and the number and size of an organism's are asked in the
+ * step that writes them. One that is full throws SchemaLockLimitError, which takes the whole step back.
  */
 export async function storeLocks(
   storage: Storage, locks: ReadonlyArray<{ record: Omit<SchemaRecord, 'account'>; place: LockPlace }>, limit: number | null,
-  accounts?: AccountsNow,
+  accounts?: AccountsNow, room?: LockRoom,
 ): Promise<boolean> {
   if (locks.length === 0) return true;
   const own = locks.filter(l => l.place.account).map(l => ({ ...l.record, account: l.place.account! }));
+  const nodeWide = locks.filter(l => !l.place.account).map(l => ({ ...l.record }));
   const store = async (): Promise<boolean> => {
     if (limit === null) for (const record of own) await storage.setSchema(record);
-    else if (own.length > 0 && !(await storage.setAccountSchemas(own, limit))) return false;
-    for (const { record, place } of locks) if (!place.account) await storage.setSchema({ ...record });
+    else if (own.length > 0) {
+      const hit = await storage.setAccountSchemas(own, { locks: limit, totalBytes: room?.totalBytes, lockBytes: room?.lockBytes });
+      if (hit === 'locks') return false;
+      if (hit) throw new SchemaLockLimitError(lockRoomRefusal(hit, room!, 'account'));
+    }
+    for (const [organism, records] of byOrganism(nodeWide, r => r.keyPattern)) {
+      if (!room || !organism) { for (const record of records) await storage.setSchema(record); continue; }
+      const hit = await storage.setOrganismSchemas(organism, records, room);
+      if (hit) throw new SchemaLockLimitError(lockRoomRefusal(hit, room, 'organism'));
+    }
     for (const { record, place } of locks) if (place.replacesNodeWide) await storage.deleteSchema(record.keyPattern, record.applyTo);
     return true;
   };

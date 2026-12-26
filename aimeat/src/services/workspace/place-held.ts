@@ -42,6 +42,7 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-26 — The schema locks are handed over without reading their schemas (security review portion 72).
  *   2026-12-26 — A registry record, a manifest or a value of any other shape stops no erasure and no departure:
  *     a part the node did not build stays as it is (security review portion 59, change-prover).
  *   2026-12-25 — scrubPlaceWriter: who archived a workspace, in every registry record, takes the pseudonym too
@@ -326,8 +327,8 @@ async function moveInOrganism(
       grants++;
     }
     // The schema locks of its record spaces.
-    for (const s of await storage.listSchemas(`organism.${orgId}.w.${wsId}.`)) {
-      if (identities.has(s.lockedBy)) await storage.setSchema({ ...s, lockedBy: ns });
+    for (const s of await storage.listSchemas(`organism.${orgId}.w.${wsId}.`, { heads: true })) {
+      if (identities.has(s.lockedBy)) await storage.setSchemaHolder(s, s.lockedBy, ns);
     }
   }
   // A role grant says who gave it (`grantedBy`, the bare account name, which the members list

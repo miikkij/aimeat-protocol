@@ -10,6 +10,8 @@
  * @structure registerWorkspaceCreateTool(mcp, storage, config, deps)
  * @usage import { registerWorkspaceCreateTool } from './workspace-create.js';
  * @version-history
+ *   2026-12-26 — Names QUOTA_EXCEEDED where the organism has no room for a schema lock (security review
+ *     portion 72, F-7e4aeccbbb).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-16 — A catch-all failure carries the caught error (withCaughtError, mcp/tool-fault.ts): an internal exception is logged, reported and answered with a sentence instead of its text (QA audit E5-01, D2-01).
@@ -24,6 +26,7 @@
  */
 import { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
+import { toolError } from './tool-error.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
@@ -84,6 +87,7 @@ export function registerWorkspaceCreateTool(
                 void updateOrganismStructure(storage, config, organism_id, { event: 'workspace created', actor: writerGaii }).catch((err: unknown) => { logger.warn('workspaces: timeline best-effort', { error: String(err) }); });
                 return ok({ created: true, ...result });
             } catch (e) {
+                if (e instanceof WorkspaceMetaError && e.code === 'QUOTA_EXCEEDED') return toolError(e.code, e.message);
                 if (e instanceof WorkspaceProvisionError || e instanceof WorkspaceMetaError) return fail(e.message);
                 return withCaughtError(fail((e as Error).message || 'Could not create the workspace'), e);
             }

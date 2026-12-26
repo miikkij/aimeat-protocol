@@ -3,10 +3,11 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Memory JSON-schema locks for the Postgres+Kysely backend (SchemaLock table). Backs
- *   validateMemoryWrite (findApplicableSchema runs on EVERY write). Reuses the shared process cache
- *   (schema-lock-cache) + matcher (schema-lock-match) so the resolution logic + 0-DB-after-warmup
- *   behaviour match the other backends exactly.
+ *   validateMemoryWrite (findApplicableSchema runs on EVERY write). Which lock governs a key is decided by
+ *   the shared schema-lock-find.ts, so both backends answer alike and read nothing once the locks are cached.
  * @version-history
+ *   2026-12-26 — setOrganismSchemas, the size of each lock (`bytes`), and lists without the schemas
+ *     (`heads`); findApplicableSchema is storage/schema-lock-find.ts (security review portion 72).
  *   2026-12-25 — setAccountSchemas writes 500 rows to a statement: with one statement a lock, an account
  *     that sets thousands held its advisory lock for as many round trips.
  *   2026-12-26 — setSchemaHolder (security review portion 77). Parity with SQLite.
@@ -16,12 +17,11 @@
  *   v1.0.0 — 2026-07-15 — Phase 5: schema locks on Postgres+Kysely.
  */
 import { sql, type Selectable } from 'kysely';
-import type { SchemaRecord } from '../../../interface.js';
-import { governingLock } from '../../../schema-lock-match.js';
-import {
-  getCachedAccountLocks, getCachedSchemaLocks, invalidateSchemaLockCache, setCachedAccountLocks, setCachedSchemaLocks,
-} from '../../../schema-lock-cache.js';
-import type { AccountSchemaLock, SchemaLock } from '../db-types.js';
+import type { SchemaLockHead, SchemaRecord } from '../../../interface.js';
+import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
+import { findGoverningLock } from '../../../schema-lock-find.js';
+import { lockBytes, lockLimitHit, lockRowKey, type HeldLock, type LockLimitHit, type LockLimits } from '../../../schema-lock-size.js';
+import type { AccountSchemaLock, Json, SchemaLock } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
 
@@ -39,62 +39,97 @@ function toSchema(r: Omit<Selectable<SchemaLock>, 'id'>): SchemaRecord {
   };
 }
 
-/** Rows of one INSERT: 9 parameters each, far below the 65535 one statement can bind. */
+/** The columns of a lock without its schema. An absent semantic context is stored as the JSON null. */
+const HEAD = ['keyPattern', 'applyTo', 'schemaMode', 'lockedBy', 'setAt', 'updatedAt'] as const;
+const CONTEXT = sql`NULLIF("semanticContext", 'null'::jsonb)`;
+const hasSemantic = sql<boolean>`${CONTEXT} IS NOT NULL`.as('hasSemantic');
+/** The size of a stored lock. A row from before the column has none, and its text is measured. */
+const bytes = sql<number>`COALESCE("bytes", octet_length("schemaJson"::text) + COALESCE(octet_length(${CONTEXT}::text), 0))`.as('bytes');
+
+type HeadRow = Pick<Selectable<SchemaLock>, typeof HEAD[number]> & { account?: string; hasSemantic: boolean; bytes: number };
+const headOf = (r: HeadRow): SchemaLockHead => ({
+  keyPattern: r.keyPattern, applyTo: r.applyTo as SchemaRecord['applyTo'], schemaMode: r.schemaMode as SchemaRecord['schemaMode'],
+  lockedBy: r.lockedBy, setAt: new Date(r.setAt).toISOString(), updatedAt: new Date(r.updatedAt).toISOString(),
+  hasSemantic: r.hasSemantic, bytes: r.bytes, ...(r.account ? { account: r.account } : {}),
+});
+
+const heldOf = (rows: ReadonlyArray<{ keyPattern: string; applyTo: string; bytes: number }>): HeldLock[] =>
+  rows.map(r => ({ row: lockRowKey({ keyPattern: r.keyPattern, applyTo: r.applyTo as SchemaRecord['applyTo'] }), bytes: r.bytes }));
+const addsOf = (records: readonly SchemaRecord[]): HeldLock[] => records.map(r => ({ row: lockRowKey(r), bytes: lockBytes(r) }));
+
+/** Rows of one INSERT: 10 parameters each at most, far below the 65535 one statement can bind. */
 const LOCKS_PER_INSERT = 500;
 
-/** Write account locks, many rows to a statement. One statement cannot change a row twice, so of two records on one row the later is written. */
+/** What a lock set again changes. `setAt` stays the first one's. */
+const REPLACED = {
+  schemaJson: sql<Json>`excluded."schemaJson"`, schemaMode: sql<string>`excluded."schemaMode"`, lockedBy: sql<string>`excluded."lockedBy"`,
+  updatedAt: sql<Date>`excluded."updatedAt"`, semanticContext: sql<Json | null>`excluded."semanticContext"`, bytes: sql<number | null>`excluded."bytes"`,
+};
+
+const rowOf = (r: SchemaRecord) => ({
+  keyPattern: r.keyPattern, applyTo: r.applyTo, setAt: new Date(r.setAt),
+  schemaJson: jsonb(r.schemaJson), schemaMode: r.schemaMode, lockedBy: r.lockedBy,
+  updatedAt: new Date(r.updatedAt), semanticContext: jsonb(r.semanticContext ?? null), bytes: lockBytes(r),
+});
+
+/** The records in groups for one statement each. One statement cannot change a row twice, so of two records on one row the later is written. */
+function* insertGroups(records: readonly SchemaRecord[]): Generator<SchemaRecord[]> {
+  const last = [...new Map(records.map(r => [lockRowKey(r), r])).values()];
+  for (let i = 0; i < last.length; i += LOCKS_PER_INSERT) yield last.slice(i, i + LOCKS_PER_INSERT);
+}
+
 async function writeAccountLocks(db: PostgresKyselyStorage['db'], records: readonly SchemaRecord[]): Promise<void> {
-  const rows = [...new Map(records.map(r => [`${r.applyTo} ${r.keyPattern}`, {
-    account: r.account, keyPattern: r.keyPattern, applyTo: r.applyTo, setAt: new Date(r.setAt),
-    schemaJson: jsonb(r.schemaJson), schemaMode: r.schemaMode, lockedBy: r.lockedBy,
-    updatedAt: new Date(r.updatedAt), semanticContext: jsonb(r.semanticContext ?? null),
-  }])).values()];
-  for (let i = 0; i < rows.length; i += LOCKS_PER_INSERT) {
+  for (const group of insertGroups(records)) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await db.insertInto('AccountSchemaLock').values(rows.slice(i, i + LOCKS_PER_INSERT) as any)
-      .onConflict(oc => oc.columns(['account', 'keyPattern', 'applyTo']).doUpdateSet({
-        schemaJson: sql`excluded."schemaJson"`, schemaMode: sql`excluded."schemaMode"`, lockedBy: sql`excluded."lockedBy"`,
-        updatedAt: sql`excluded."updatedAt"`, semanticContext: sql`excluded."semanticContext"`,
-      })).execute();
+    await db.insertInto('AccountSchemaLock').values(group.map(r => ({ account: r.account, ...rowOf(r) })) as any)
+      .onConflict(oc => oc.columns(['account', 'keyPattern', 'applyTo']).doUpdateSet(REPLACED)).execute();
   }
+}
+
+async function writeNodeWideLock(db: PostgresKyselyStorage['db'], record: SchemaRecord): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await db.insertInto('SchemaLock').values(rowOf(record) as any)
+    .onConflict(oc => oc.columns(['applyTo', 'keyPattern']).doUpdateSet(REPLACED)).execute();
 }
 
 export const schemaMethods = {
   /** The advisory lock holds the account's other calls until this one commits, so each counts the rows before it. */
-  async setAccountSchemas(this: PostgresKyselyStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limit: number): Promise<boolean> {
+  async setAccountSchemas(this: PostgresKyselyStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits): Promise<LockLimitHit | null> {
     const account = records[0]?.account;
-    if (!account) return true;
-    const stored = await this.transaction(async () => {
+    if (!account) return null;
+    const hit = await this.transaction(async () => {
       const db = this.db;
       await sql`SELECT pg_advisory_xact_lock(hashtext(${`account-schema-locks:${account}`}))`.execute(db);
-      const held = new Set((await db.selectFrom('AccountSchemaLock').select(['keyPattern', 'applyTo']).where('account', '=', account).execute())
-        .map(r => `${r.applyTo} ${r.keyPattern}`));
-      const added = new Set(records.map(r => `${r.applyTo} ${r.keyPattern}`).filter(k => !held.has(k)));
-      if (added.size > 0 && held.size + added.size > limit) return false;
-      await writeAccountLocks(db, records);
-      return true;
+      const held = await db.selectFrom('AccountSchemaLock').select(['keyPattern', 'applyTo', bytes]).where('account', '=', account).execute();
+      const over = lockLimitHit(heldOf(held), addsOf(records), limits);
+      if (!over) await writeAccountLocks(db, records);
+      return over;
     });
-    if (stored) invalidateSchemaLockCache(account);
-    return stored;
+    if (!hit) invalidateSchemaLockCache(account);
+    return hit;
+  },
+
+  /** As setAccountSchemas, with one advisory lock per organism, and each lock by setSchema: every node-wide lock is stored there. */
+  async setOrganismSchemas(this: PostgresKyselyStorage, organismId: string, records: readonly SchemaRecord[], limits: LockLimits): Promise<LockLimitHit | null> {
+    if (records.length === 0) return null;
+    const root = `organism.${organismId}`;
+    const hit = await this.transaction(async () => {
+      const db = this.db;
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`organism-schema-locks:${organismId}`}))`.execute(db);
+      const held = await db.selectFrom('SchemaLock').select(['keyPattern', 'applyTo', bytes])
+        .where(eb => eb.or([eb('keyPattern', '=', root), sql<boolean>`starts_with("keyPattern", ${`${root}.`})`])).execute();
+      const over = lockLimitHit(heldOf(held), addsOf(records), limits);
+      if (!over) for (const r of records) await this.setSchema(r);
+      return over;
+    });
+    if (!hit) invalidateSchemaLockCache();
+    return hit;
   },
 
   async setSchema(this: PostgresKyselyStorage, record: SchemaRecord): Promise<SchemaRecord> {
-    if (record.account) {
-      await writeAccountLocks(this.db, [record]);
-      invalidateSchemaLockCache(record.account);
-      return record;
-    }
-    await this.db.insertInto('SchemaLock').values({
-      keyPattern: record.keyPattern, applyTo: record.applyTo, schemaJson: jsonb(record.schemaJson),
-      schemaMode: record.schemaMode, lockedBy: record.lockedBy, setAt: new Date(record.setAt),
-      updatedAt: new Date(record.updatedAt), semanticContext: jsonb(record.semanticContext ?? null),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any).onConflict(oc => oc.columns(['applyTo', 'keyPattern']).doUpdateSet({
-      schemaJson: jsonb(record.schemaJson), schemaMode: record.schemaMode, lockedBy: record.lockedBy,
-      updatedAt: new Date(record.updatedAt), semanticContext: jsonb(record.semanticContext ?? null),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any)).execute();
-    invalidateSchemaLockCache();
+    if (record.account) await writeAccountLocks(this.db, [record]);
+    else await writeNodeWideLock(this.db, record);
+    invalidateSchemaLockCache(record.account);
     return record;
   },
 
@@ -141,26 +176,31 @@ export const schemaMethods = {
     return deleted;
   },
 
-  async listSchemas(this: PostgresKyselyStorage, prefix?: string): Promise<SchemaRecord[]> {
+  async listSchemas(this: PostgresKyselyStorage, prefix?: string, opts?: { heads: true }): Promise<SchemaRecord[]> {
+    if (opts?.heads) {
+      const rows = await this.db.selectFrom('SchemaLock').select([...HEAD, hasSemantic, bytes])
+        .$if(!!prefix, q => q.where('keyPattern', 'like', `${prefix}%`)).execute();
+      // A caller that asks for heads gets the type without the schema (SchemaRepository).
+      return rows.map(headOf) as SchemaRecord[];
+    }
     let q = this.db.selectFrom('SchemaLock').selectAll();
     if (prefix) q = q.where('keyPattern', 'like', prefix + '%');
     return (await q.execute()).map(toSchema);
   },
 
-  async listAccountSchemas(this: PostgresKyselyStorage, account: string, prefix?: string): Promise<SchemaRecord[]> {
+  async listAccountSchemas(this: PostgresKyselyStorage, account: string, prefix?: string, opts?: { heads: true }): Promise<SchemaRecord[]> {
+    if (opts?.heads) {
+      const rows = await this.db.selectFrom('AccountSchemaLock').select(['account', ...HEAD, hasSemantic, bytes]).where('account', '=', account)
+        .$if(!!prefix, q => q.where('keyPattern', 'like', `${prefix}%`)).execute();
+      return rows.map(headOf) as SchemaRecord[];
+    }
     let q = this.db.selectFrom('AccountSchemaLock').selectAll().where('account', '=', account);
     if (prefix) q = q.where('keyPattern', 'like', prefix + '%');
     return (await q.execute()).map(toAccountSchema);
   },
 
-  // Runs on EVERY write — resolve against the process-cached locks (loaded once, dropped on
-  // set/delete), node-wide first. 0 DB round-trips after warm-up.
+  // Runs on EVERY write, and reads nothing once the locks are cached.
   async findApplicableSchema(this: PostgresKyselyStorage, memoryKey: string, account?: string): Promise<SchemaRecord | null> {
-    let locks = getCachedSchemaLocks();
-    if (!locks) { locks = await this.listSchemas(); setCachedSchemaLocks(locks); }
-    if (!account) return governingLock(locks, memoryKey);
-    let own = getCachedAccountLocks(account);
-    if (!own) { own = await this.listAccountSchemas(account); setCachedAccountLocks(account, own); }
-    return governingLock(own.length ? [...locks, ...own] : locks, memoryKey);
+    return findGoverningLock(this, memoryKey, account);
   },
 };

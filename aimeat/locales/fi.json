@@ -14572,6 +14572,7 @@
   "privacyProof.doc.conf.title": "Luottamuksellinen sisältö",
   "privacyProof.doc.conf.count": "Kutsuja, joissa palvelin antoi tallennettua sisältöä, jonka luokitus on {label} tai korkeampi, mallille oman koneensa ulkopuolelle: {n}.",
   "privacyProof.doc.conf.off": "Sisällön luokittelu oli {date} pois päältä tällä tilillä. Kun se on pois päältä, palvelin ei kirjaa kutsulle luokitusta, joten tämä luku ei laske sellaisia kutsuja.",
+  "privacyProof.doc.conf.since": "Palvelin voi osoittaa, että sisällön luokittelu on ollut tällä tilillä yhtäjaksoisesti päällä vasta {date} alkaen. Kun luokittelu on pois päältä, palvelin ei kirjaa kutsun luokitusta. Siksi nämä kutsut eivät ole mukana tässä luvussa.",
   "privacyProof.doc.conf.scope": "Palvelin luokittelee tallennetun sisällön eli tietueet ja tiedostot. Tekstillä, jonka ihminen tai ohjelma kirjoittaa suoraan kutsuun, ei ole luokitusta, eikä tämä luku laske sitä.",
   "privacyProof.doc.cover.title": "Laajuus",
   "privacyProof.doc.cover.since": "Palvelin on kirjannut kutsujen alueen {date} alkaen. Sitä aiempi kutsu on laskettu kohtaan Aluetta ei kirjattu.",
@@ -21041,6 +21042,9 @@
     "cfg_quota_memory_max_keys_per_agent": "Muistiavainten enimmäismäärä",
     "cfg_quota_memory_max_archived_keys_per_agent": "Arkistoitujen muistiavainten enimmäismäärä",
     "cfg_quota_memory_archived_mb": "Arkistoidun muistin kiintiö (Mt)",
+    "cfg_quota_structure_lock_max_kb": "Rakennelukituksen kokoraja",
+    "cfg_quota_structure_locks_max_per_organism": "Rakennelukituksia organismissa enintään",
+    "cfg_quota_structure_locks_quota_mb": "Rakennelukitusten kiintiö",
     "cfg_connections_enabled": "Lähtevät yhteydet",
     "cfg_connections_google_client_id": "Google-sovelluksen tunnus",
     "cfg_connections_google_services": "Google-sovelluksen palvelut",
@@ -21460,6 +21464,9 @@
     "cfgDesc_quota_memory_max_keys_per_agent": "Muistiavainten enimmäismäärä jokaiselle omistajalle ja jokaiselle agentille erikseen.",
     "cfgDesc_quota_memory_max_archived_keys_per_agent": "Arkistoitujen muistiavainten enimmäismäärä jokaiselle omistajalle ja jokaiselle agentille erikseen. Arkistoidut avaimet eivät kuulu muistiavainten enimmäismäärään, vaan ne lasketaan tähän. 0: ei rajaa.",
     "cfgDesc_quota_memory_archived_mb": "Arkistoidun muistin kiintiö megatavuina jokaiselle omistajalle ja jokaiselle agentille erikseen. Arkistoitu sisältö ei kuluta muistikiintiötä, vaan se lasketaan tähän. 0: ei rajaa.",
+    "cfgDesc_quota_structure_lock_max_kb": "Yhden rakennelukituksen enimmäiskoko kilotavuina. Tallennettu suurempi lukitus toimii edelleen.",
+    "cfgDesc_quota_structure_locks_max_per_organism": "Rakennelukitusten enimmäismäärä yhdessä organismissa ja sen työtiloissa yhteensä. Tallennetut lukitukset toimivat edelleen.",
+    "cfgDesc_quota_structure_locks_quota_mb": "Rakennelukitusten kiintiö megatavuina jokaiselle tilille ja jokaiselle organismille erikseen. Tallennetut lukitukset toimivat edelleen.",
     "cfgDesc_connections_enabled": "Lähtevien yhteyksien pääkytkin. Pois: yhteyksiä ei tarjota lainkaan, riippumatta siitä, minkä sovelluksen tai tunnukset henkilö on tuonut.",
     "cfgDesc_connections_google_client_id": "Google-sovellus YouTubea, Gmailia ja Google-kalenteria varten (EI kirjautumissovellus).",
     "cfgDesc_connections_google_services": "Palvelut, joita tämän palvelimen oma Google-sovellus tarjoaa: youtube, google-mail, google-mail-send, google-calendar, google-calendar-write. Tyhjänä se ei tarjoa mitään niistä. google-calendar-write lisää tapahtumia käyttäjän omaan kalenteriin, ja sovelluksen pitää ilmoittaa sille luvat calendar.events.owned ja userinfo.email. Luettele vain ne palvelut, jotka sovellus ilmoittaa Googlen lupanäytöllä. Muuten käyttäjä näkee varoituksen varmentamattomasta sovelluksesta. Pois jätetty palvelu toimii yhä käyttäjän omalla Google-sovelluksella, ja aiemmin tehty yhteys toimii edelleen. Tulee voimaan seuraavassa käynnistyksessä.",
@@ -41538,6 +41545,33 @@
           "ex1": "10 000 (oletus): agentti, jolla on käytössä 1 000 avainta, voi arkistoida ne kaikki kymmenen kertaa, ennen kuin sen pitää poistaa vanhaa arkistoitua sisältöä.",
           "ex2": "0: ei rajaa, kuten ennen tätä asetusta.",
           "tip": "Pidä arvo selvästi suurempana kuin muistiavainten enimmäismäärä. Kun joku tulee rajaan, hän poistaa arkistoidun sisällön, jota ei enää tarvita. Nosta arvoa vain, jos tuota sisältöä yhä tarvitaan."
+        },
+        "structure_lock_max_kb": {
+          "title": "Rakennelukituksen kokoraja",
+          "short": "Määrittää, kuinka suuri yksi rakennelukitus saa olla kilotavuina. Oletus on 256.",
+          "what": "Rakennelukitus on sääntö siitä, mitä kenttiä avaimen alle tallennetuissa tietueissa on oltava. Palvelin hylkää tietueen, joka ei noudata sitä. Kun pienennät arvoa, tallennettu suurempi lukitus toimii edelleen, ja palvelin hylkää vain uuden tai entisestään kasvavan lukituksen.",
+          "range": "16–4 096 kilotavua kokonaislukuina. Oletus on 256.",
+          "low": "Pienempi: yksi lukitus vie vähemmän muistia ja aikaa, mutta monikenttäinen tai pitkiä tekstejä sisältävä skeema ei välttämättä mahdu.",
+          "high": "Suurempi: laajemmat skeemat mahtuvat, mutta ensimmäinen tarkistus suurta skeemaa vasten kestää pidempään.",
+          "tip": "Nosta arvoa, kun palvelin hylkää jonkun skeeman koon takia ja sen kaikkia kenttiä tarvitaan."
+        },
+        "structure_locks_max_per_organism": {
+          "title": "Rakennelukituksia organismissa enintään",
+          "short": "Määrittää, kuinka monta rakennelukitusta yhdessä organismissa ja sen työtiloissa saa olla yhteensä. Oletus on 20 000.",
+          "what": "Rakennelukitus määrää, mitä kenttiä avaimen alle tallennetuissa tietueissa on oltava. Jokainen työtilan tila, jolla on skeema, vie yhden lukituksen. Kun pienennät arvoa, tallennetut lukitukset toimivat edelleen, ja palvelin hylkää vain uudet, jotka ylittäisivät rajan.",
+          "range": "100–1 000 000. Oletus on 20 000.",
+          "low": "Pienempi: yksi organismi vie vähemmän tilaa, mutta suuri organismi tulee rajaan aiemmin eikä voi enää lisätä tiloja, joilla on skeema.",
+          "high": "Suurempi: organismiin mahtuu enemmän työtiloja ja tiloja, ja palvelin pitää muistissa useampia lukituksia.",
+          "tip": "Nosta arvoa, kun oikeassa käytössä oleva organismi tulee rajaan."
+        },
+        "structure_locks_quota_mb": {
+          "title": "Rakennelukitusten kiintiö",
+          "short": "Määrittää, kuinka monta megatavua rakennelukituksia yhdellä tilillä ja yhdellä organismilla saa olla. Oletus on 50.",
+          "what": "Jokaisella tilillä on tämän verran tilaa omien tietueidensa lukituksille, ja jokaisella organismilla erikseen saman verran omien avaintensa ja työtilojensa lukituksille. Kun pienennät arvoa, tallennetut lukitukset toimivat edelleen, ja palvelin hylkää vain lukituksen, joka kasvattaisi jo täyttä kiintiötä.",
+          "range": "1–1 000 megatavua kokonaislukuina. Oletus on 50.",
+          "low": "Pienempi: yksi tili tai organismi vie vähemmän tilaa tietokannasta, mutta palvelin hylkää sen uudet lukitukset aiemmin.",
+          "high": "Suurempi: lukituksia mahtuu enemmän ja ne voivat olla laajempia, mutta tietokanta kasvaa.",
+          "tip": "Tavallinen lukitus vie muutaman kilotavun, joten 50 megatavuun mahtuu tuhansia lukituksia. Nosta arvoa, kun joku tulee rajaan ja tarvitsee kaikki lukituksensa."
         }
       },
       "registration": {

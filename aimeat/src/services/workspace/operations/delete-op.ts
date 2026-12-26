@@ -18,6 +18,7 @@
  *   const out = await deleteWorkspaceOp({ storage, config }, callerOf(req, nodeId, storage), id, ws);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-26 — The schema locks to delete are listed without their schemas (security review portion 72).
  *   2026-12-26 — Moved unchanged out of services/organism/operations/delete-op.ts, whose history has
  *     what happened before.
  */
@@ -87,7 +88,7 @@ export async function wipeWorkspaceStores(deps: Deps, id: string, ws: string | u
   // active AND archived) instead of a per-key deleteMemory loop over thousands of rows.
   const memoryKeys = await storage.deleteMemoryByPrefix(prefix);
   let schemas = 0;
-  for (const s of await storage.listSchemas(prefix)) { if (await storage.deleteSchema(s.keyPattern)) schemas++; }
+  for (const s of await storage.listSchemas(prefix, { heads: true })) { if (await storage.deleteSchema(s.keyPattern)) schemas++; }
   // The rows of its row spaces and their kept revisions go too: they live outside memory, and
   // every row route needs the manifest deleted above, so a row left here could never be read or
   // deleted again and would show up in a later workspace with the same id (incident 2026-10-23).

@@ -218,6 +218,7 @@ after the backup was taken. A restore brings that back.
 |---|---|
 | `AIMEAT_MEMORY_DELETE_GRACE_DAYS` | how long a deleted record can be taken back |
 | `AIMEAT_MEMORY_MAX_KEYS`, `AIMEAT_MEMORY_MAX_VALUE_SIZE_KB`, `AIMEAT_MEMORY_QUOTA_MB` | how much one identity may store |
+| `AIMEAT_STRUCTURE_LOCK_MAX_KB`, `AIMEAT_STRUCTURE_LOCKS_MAX_PER_ORGANISM`, `AIMEAT_STRUCTURE_LOCKS_QUOTA_MB` | how much room the structure locks of one account and of one organism take |
 | `AIMEAT_WS_MAX_VERSIONS` | how many earlier versions a workspace record keeps |
 | `AIMEAT_WS_ROWS_MAX_PER_WORKSPACE`, `AIMEAT_WS_ROWS_QUOTA_MB`, `AIMEAT_WS_ROWS_MAX_ROW_KB` | workspace row limits |
 | `AIMEAT_CONSENT_ENABLED`, `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS` | consent enforcement, and how long its audit is kept |
