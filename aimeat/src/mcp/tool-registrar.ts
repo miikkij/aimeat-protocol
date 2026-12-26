@@ -63,7 +63,7 @@ import { withDeclaredAnswerSize } from './declared-answer-size.js';
 import { withAreaRateLimit } from './area-rate-limit.js';
 import { withPermissionNotice } from './ai-permission-notice.js';
 import { withOthersTextNotice } from './others-text-notice.js';
-import { aloneInOrganism } from '../services/organism/alone.js';
+import { aloneInOrganism } from '../services/organism/operations/alone.js';
 import { declaredResultChars } from '../models/answer-budget.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 

@@ -55,7 +55,7 @@ import { closeHandoverQuestion } from './handover-ask.js';
 import { getHubNetwork } from './store.js';
 import { newcomerKeyRefusal } from './node-keys.js';
 import type { CallerContext } from '../../caller-context.js';
-import { isOrganismOwner } from '../../organism/ownership.js';
+import { isOrganismOwner } from '../../place/owners.js';
 import {
   AGREEMENT_END_KIND, AGREEMENT_KIND, agreementHolds, dropAgreement, getAgreement, listAgreements, mapProblem, moveAgreement, proposalLapsesAt, proposalWaits,
   PROPOSAL_WAITS_DAYS, putAgreement, readAgreement, readAgreementEnd, signAgreement,

@@ -38,7 +38,7 @@ import type { CallerContext } from '../caller-context.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { checkRiskLayer, lenientRiskLayer, resolveRisk, RiskSettingsError } from './risk-settings.js';
 import type { RiskLayer, ResolvedRisk } from './risk-types.js';
-import { decideWorkspaceRead, isOrgManager } from '../workspace/access.js';
+import { decideWorkspaceRead, isOrgManager } from '../place/access.js';
 import { ContentError } from './pipeline.js';
 import { isApprover, payerNow } from './risk-core.js';
 import { systemOwnerOf } from './shared-profile-key.js';

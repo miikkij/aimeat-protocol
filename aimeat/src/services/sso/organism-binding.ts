@@ -20,7 +20,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
 import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
-import { organismOwners, isOrganismOwner } from '../organism/ownership.js';
+import { organismOwners, isOrganismOwner } from '../place/owners.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 

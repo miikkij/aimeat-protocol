@@ -40,7 +40,7 @@ import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
 import { readerForCaller } from '../classification/reader.js';
 import type { FileRefAccessor } from '../file-refs.js';
-import { organismVisibilityRefusal } from '../organism/visibility.js';
+import { organismVisibilityRefusal } from '../place/visibility.js';
 import { startFunctionJob } from '../ai-functions/job.js';
 import { FunctionRunError } from '../ai-functions/run-error.js';
 import { checkRefineryScheduleInput, refineryRunAs } from '../refinery/schedule-input.js';

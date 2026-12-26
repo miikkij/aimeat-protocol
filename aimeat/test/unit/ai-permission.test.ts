@@ -26,7 +26,7 @@ import { acceptProposals, proposeToTeam, readProposals } from '../../src/service
 import { forgetPersonInTeams } from '../../src/services/team/erasure.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { deleteOrganismRecords } from '../../src/services/organism/lifecycle.js';
-import { wipeWorkspaceStores } from '../../src/services/organism/delete-op.js';
+import { wipeWorkspaceStores } from '../../src/services/workspace/operations/delete-op.js';
 import { changeAiPermission, hasEnded, readAiPermission } from '../../src/services/ai-permission/record.js';
 import { clearPermission, readPermission, setPermission, type PermissionInput } from '../../src/services/ai-permission/service.js';
 import { sweepPermissionEnds } from '../../src/services/ai-permission/ending.js';

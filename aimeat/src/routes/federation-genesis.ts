@@ -79,7 +79,7 @@ import { PeerStoreBusy } from '../services/federation/peer-store-turn.js';
 import { crossCatalogueEntries } from '../services/genesis/cross-catalogue.js';
 import { askGenesisPeer } from '../services/genesis/memory-read.js';
 import { selfNodeIdMessage } from '../services/federation/peer-gate.js';
-import { createOrganismReputationService } from '../services/organism/reputation.js';
+import { createOrganismReputationService } from '../services/organism/operations/reputation.js';
 import { organismShownTo } from '../services/organism-read/member.js';
 import { cacheGenesisResults, findCachedGenesis, GENESIS_SUBSCRIPTION_TAG } from '../services/genesis/memory-cache.js';
 import { logger } from '../utils/logger.js';

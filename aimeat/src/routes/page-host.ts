@@ -147,7 +147,7 @@ async function mappedByFamily(storage: Storage, c: PageFrameClaims, name: string
 /**
  * The classification reader on a page's file (TARGET-082): the page host holds no session, so the
  * reader is the anonymous one, and a shared page's file must also be allowed to leave the organism,
- * as the share's own content is (services/workspace/public-collectors.ts). A file it keeps back answers as
+ * as the share's own content is (services/workspace/operations/public-collectors.ts). A file it keeps back answers as
  * absent.
  */
 async function passesClassification(

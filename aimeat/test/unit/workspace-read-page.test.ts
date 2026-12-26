@@ -1,6 +1,6 @@
 /**
  * @file workspace-read-page.test.ts
- * @description One page of a workspace index (src/services/workspace/read-page.ts): the two limits
+ * @description One page of a workspace index (src/services/workspace/internal/read-page.ts): the two limits
  *   a page has, the cursor that continues it, and the filter that replaces paging when a reader
  *   looks for one record. The E2E suite e2e-workspace-read-bounded.ts reads the same code through
  *   the MCP tool at production size; this file holds the rules one at a time.
@@ -9,7 +9,7 @@
  *   2026-11-24 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { pageIndex, pageLimitOf, encodeCursor, decodeCursor, type PageEntry } from '../../src/services/workspace/read-page.js';
+import { pageIndex, pageLimitOf, encodeCursor, decodeCursor, type PageEntry } from '../../src/services/workspace/internal/read-page.js';
 import { ANSWER_PAGE_DEFAULT, ANSWER_PAGE_MAX } from '../../src/models/answer-budget.js';
 
 /** `count` entries in index order: newest change first. */

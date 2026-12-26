@@ -33,7 +33,7 @@ import { placeKnowledgeLinkOwnersOnce, KNOWLEDGE_LINK_OWNER_STEP_KEY } from '../
 import { bindPackageGrantKeysOnce, PACKAGE_GRANT_KEYS_KEY } from '../../src/services/packages/sale/package-grant-key-migration.js';
 import { writeGrant } from '../../src/services/packages/sale/package-grant-shards.js';
 import { classifySubdomainSiteOriginsOnce, SUBDOMAIN_SITE_ORIGIN_STEP_KEY } from '../../src/services/subdomain/site-origin-keep.js';
-import { reportLostWorkspacesOnce, LOST_WORKSPACES_STEP_KEY } from '../../src/services/workspace/lost-workspaces.js';
+import { reportLostWorkspacesOnce, LOST_WORKSPACES_STEP_KEY } from '../../src/services/workspace/operations/lost-workspaces.js';
 import { moveAppPartiesToTablesOnce, APP_PARTIES_MOVED_KEY } from '../../src/services/app-parties/move-to-tables.js';
 import { partyDataKey } from '../../src/services/app-parties/contract.js';
 import { moveRowLabelsOnce, ROW_ADDRESS_STEP_KEY } from '../../src/services/classification/row-address-move.js';

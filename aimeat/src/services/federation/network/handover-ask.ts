@@ -37,7 +37,7 @@ import { emitChange } from '../../event-bus.js';
 import { notify } from '../../notify.js';
 import { approverGhiis, closeQuestion } from '../../approval-standard.js';
 import type { AnswerOutcome } from '../../notifications/answers.js';
-import { organismOwners } from '../../organism/ownership.js';
+import { organismOwners } from '../../place/owners.js';
 import { getHubNetwork } from './store.js';
 import { nextTry, sendToHub, type AgreementDeps } from './agreement-send.js';
 import {

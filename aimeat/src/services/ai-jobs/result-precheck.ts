@@ -9,7 +9,7 @@
  *   the answer itself is asked here first, at the start, and refused with the same code:
  *
  *   - a result key that holds a record no AI job wrote, for a starter without the permission to write it;
- *   - an `organism.*` result key the starter may not write (services/organism/namespace-access.ts);
+ *   - an `organism.*` result key the starter may not write (services/place/namespace-access.ts);
  *   - a result key whose record, workspace or organism is archived (services/archive.ts);
  *   - a schema lock on the key whose JSON type cannot take the answer the op produces (a text
  *     answer is a string, an image record and a JSON transcription are objects); a lock that could
@@ -38,7 +38,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isKeyArchived } from '../archive.js';
 import { checkMemoryQuota } from '../quota.js';
 import { aiRecordReplaceRefusal } from '../ai/use-reach.js';

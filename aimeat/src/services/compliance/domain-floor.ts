@@ -55,7 +55,7 @@ import { appTarget, organismTarget, workspaceTarget } from '../classification/co
 import { readContentLabel, setLabel, type LabelActor, type ClassificationDeps } from '../classification/labels.js';
 import type { ComplianceScope } from './docs.js';
 import type { ComplianceRegister } from './docs-schemas.js';
-import { managesByMembership } from '../workspace/access.js';
+import { managesByMembership } from '../place/access.js';
 import { targetId } from '../classification/label-rows.js';
 
 export interface FloorOutcome {

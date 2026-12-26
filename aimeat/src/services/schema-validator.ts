@@ -325,7 +325,7 @@ export function effectiveSchemaOf(lock: { schemaJson: Record<string, unknown>; s
  * A strict lock over an object schema that itself says `additionalProperties: true`. The lock wins
  * (effectiveSchemaOf), so a field the schema does not list is refused although the schema reads as
  * open. The refusal names that, rather than leaving the writer to compare the schema they wrote with
- * an answer that contradicts it (services/organism/gate.ts, the batch publish, and the write path).
+ * an answer that contradicts it (services/workspace/operations/gate.ts, the batch publish, and the write path).
  */
 function strictClosesOpenSchema(lock: { schemaJson: Record<string, unknown>; schemaMode?: string }): boolean {
   return lock.schemaMode === 'strict' && lock.schemaJson.type === 'object' && lock.schemaJson.additionalProperties === true;
@@ -335,7 +335,7 @@ function strictClosesOpenSchema(lock: { schemaJson: Record<string, unknown>; sch
  * What the writer can do about fields a strict lock closed, said once. A workspace's lock comes from
  * the space's schema in the workspace (services/workspace/provision.ts, always strict), and a manager
  * of the workspace changes that schema with aimeat_workspace_update `schemas`; isWorkspaceLock in
- * services/workspace/schema-relock.ts reads the key pattern the same way. Any other lock is its
+ * services/workspace/operations/schema-relock.ts reads the key pattern the same way. Any other lock is its
  * holder's. No tool takes a lock mode, so the sentence names none.
  */
 function strictClosesWords(keyPattern: string | undefined): string {

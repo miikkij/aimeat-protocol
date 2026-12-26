@@ -20,7 +20,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { erasurePlanOf } from '../app/transfer/erasure-plan.js';
-import { organismOwners } from '../organism/ownership.js';
+import { organismOwners } from '../place/owners.js';
 import { listOperatorGhiis } from '../operators.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { readExportJob } from '../owner-export/job-store.js';

@@ -313,7 +313,7 @@ export function messageRiskItems(messages: ReadonlyArray<{ id: string; ownerGhii
   }));
 }
 
-/** The read items of a workspace comment thread: `prefix` is the thread's key prefix (organism/comment-thread.ts commentPrefix). */
+/** The read items of a workspace comment thread: `prefix` is the thread's key prefix (place/comment-thread.ts commentPrefix). */
 export function commentRiskItems(org: string, ws: string, prefix: string, comments: ReadonlyArray<{ id: string; author: string; body?: string | null }>): ReadItem[] {
   return comments.map((c) => ({ subject: { kind: 'comment' as const, org, ws, key: `${prefix}${c.id}` }, text: c.body ?? '', ...(c.author ? { from: c.author } : {}) }));
 }

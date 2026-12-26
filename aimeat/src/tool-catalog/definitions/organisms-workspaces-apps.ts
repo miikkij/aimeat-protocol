@@ -29,7 +29,7 @@
  *   2026-12-07 — aimeat_workspace_publish takes `note`, the agent's note to the person who approves a
  *     publish that waits (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   2026-12-03 — aimeat_organism_update and aimeat_workspace_update take agent_policy, the AI rules of
- *     the organism or the workspace (services/organism/agent-policy-set.ts).
+ *     the organism or the workspace (services/place/agent-policy-set.ts).
  *   2026-11-25 — aimeat_workspace_read says what its `mode` means and that a row space's rows are read
  *     with aimeat_workspace_rows_read.
  *   2026-11-24 — aimeat_workspace_read takes limit, cursor and q: the index is one page per space,
@@ -87,7 +87,7 @@
  *     update fields keep z.any(), because both surfaces accept them as a JSON string too
  *     (secaudit 2026-10 follow-up, Part B).
  *   2026-11-29 — aimeat_organism_update takes `join_apps`: the apps that may add their person to the
- *     organism with organism:join (services/organism/app-join.ts).
+ *     organism with organism:join (services/organism/operations/app-join.ts).
  *   2026-11-12 — aimeat_organism_update takes `access_requests` (on | off).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
  *     definition carries its annotations, scope and surfaces (secaudit 2026-10, M3).

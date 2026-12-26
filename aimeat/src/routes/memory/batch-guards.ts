@@ -9,7 +9,7 @@
  *   2026-12-24 — batchKeyRefusal moved to services/memory/key-refusal.ts, unchanged, and is exported from
  *     here still: the records of a home move ask it too (security review portion 53).
  *   2026-12-03 — organismWriteRefusalFor asks the organism's and the workspace's agent policy
- *     (services/organism/agent-policy.ts).
+ *     (services/place/agent-policy.ts).
  *   2026-10-27 — batchWriteAsks and fileBatchWriteAsks: an entry of the welcome page's switch asks the
  *     publish gate as PUT /v1/portfolio/config does, and an entry that changes where a mail refinery
  *     reads and files mail, by a writer that may not run it, asks the owner (services/memory-write-asks.ts;
@@ -31,7 +31,7 @@ import type { Request } from 'express';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
-import { checkOrganismNamespaceAccess } from '../../services/organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
 import type { ManifestWrite } from '../../services/fenced-space.js';
 import type { BatchPublishRequest } from '../../services/memory/batch-write.js';
 import { publishAskOf, type PublishAsk } from '../../services/publish-requests/ask.js';
@@ -78,7 +78,7 @@ export function visibilityRefusal(visibility: unknown): string | null {
 }
 
 /**
- * The organism rule (services/organism/namespace-access.ts) for a key a batch route or the copy writes
+ * The organism rule (services/place/namespace-access.ts) for a key a batch route or the copy writes
  * under `principal`, the identity the record lands under, as services/memory/write.ts asks it for
  * POST /v1/memory and the MCP write. Null for a key outside `organism.`.
  *

@@ -13,7 +13,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { createOrganismGate } from '../../src/services/organism/gate.js';
+import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
 import { writeWorkspaceRecord } from '../../src/services/workspace/write.js';
 import { markText } from '../../src/services/content/risk-core.js';
 import { acceptRiskFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';

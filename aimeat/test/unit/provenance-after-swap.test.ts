@@ -25,7 +25,7 @@ import http from 'node:http';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { appendToDocument, WorkspaceDocError } from '../../src/services/workspace/doc-edit.js';
+import { appendToDocument, WorkspaceDocError } from '../../src/services/workspace/operations/doc-edit.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { MAX_MERGE_ATTEMPTS } from '../../src/services/memory-patch/patch.js';
 

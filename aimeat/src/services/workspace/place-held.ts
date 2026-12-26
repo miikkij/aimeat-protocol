@@ -13,18 +13,18 @@
  *   2026-12-05):
  *     (a) a record whose key lies in an organism's key space, `organism.<id>.…`: the organism's.
  *         It moves to the organism's own namespace (`organism:<id>`,
- *         services/organism/own-namespace.ts) and stays.
+ *         services/place/own-namespace.ts) and stays.
  *     (b) a record under any other key that its holder made visible to an organism (visibility
  *         `organism:<id>`): the person's. Nothing here touches it; it stops showing when its author
- *         leaves (services/organism/visibility.ts authorStillMember) and goes with the account.
+ *         leaves (services/place/visibility.ts authorStillMember) and goes with the account.
  *   Inside the organism's key space two families stay the person's, because the key itself names
  *   the account: `organism.<id>.member.<account>.…` (the member's own area) and
  *   `organism.<id>.w.<ws>.access.request.<account>` (their request for access). placeKeyOf()
  *   answers null for both, and they go with the account.
  *
  *   A META RECORD MOVES ONLY WHEN THE DEPARTING COPY IS THE ONE THAT COUNTS. A meta key can be
- *   stored under several identities, and the readers pick one (services/workspace/meta-read.ts
- *   pickWorkspaceMetaCopy; services/organism/record-helpers.ts readOrganismMetaValue). A copy that
+ *   stored under several identities, and the readers pick one (services/place/meta-read.ts
+ *   pickWorkspaceMetaCopy; services/place/record-helpers.ts readOrganismMetaValue). A copy that
  *   counted for nothing must not start to count by being moved, so it is left where it is.
  *
  *   THE NAME DOES NOT STAY. An account name is released for reuse after an erasure. At an erasure
@@ -81,22 +81,22 @@ import type { MemoryMetaRow } from '../../storage/repositories/memory.repository
 import { erasedPartyPseudonym, isPartyIdentity } from '../../storage/erased-party.js';
 import { ACCOUNT_NAME_FIELDS, mapJsonStrings } from '../../storage/erased-names.js';
 import { logger } from '../../utils/logger.js';
-import { readOrganismMetaCopy } from '../organism/record-helpers.js';
+import { readOrganismMetaCopy } from '../place/record-helpers.js';
 import { readTeamRecordWithVersion } from '../team/record.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { carryRiskEntries } from '../content/risk-holder.js';
 import {
   organismNamespace, isOrganismNamespace, isAnOrganismNamespace, writtenByTag, withoutWriterTag, workspaceHolder,
-} from '../organism/own-namespace.js';
+} from '../place/own-namespace.js';
 import {
   workspaceRegistrations, workspaceMetaReader, findWorkspaceRegistration, readWorkspaceMetaRecord,
   type WorkspaceRegistration, type WorkspaceRegistryEntry,
-} from './meta-read.js';
-import { isNodeReservedPart } from './record-key.js';
-import { wsPattern, wsRoleOf } from './roles.js';
+} from '../place/meta-read.js';
+import { isNodeReservedPart } from '../place/record-key.js';
+import { wsPattern, wsRoleOf } from '../place/roles.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
-import { keepDecisions, keepPlaceFiles, rewriteRowOnVersion } from './place-files.js';
+import { keepDecisions, keepPlaceFiles, rewriteRowOnVersion } from './operations/place-files.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -314,7 +314,7 @@ async function moveInOrganism(
       const list = cur.workspaces.filter(w => w?.id !== wsId);
       return list.length === cur.workspaces.length ? UNCHANGED : { ...cur, workspaces: list };
     }, registryWrite);
-    // The role grants were filed under the creator's GHII (services/workspace/roles.ts). A consent's
+    // The role grants were filed under the creator's GHII (services/place/roles.ts). A consent's
     // holder cannot be changed in place on both backends, so each is filed anew under the organism.
     const oldHolder = `${reg.creator}@${config.nodeId}`;
     for (const c of await storage.listConsents(oldHolder, { status: 'active' })) {

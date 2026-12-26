@@ -25,7 +25,7 @@
  *   v1.11.1 -- 2026-12-06 -- The quarantine download is named through attachmentDisposition.
  *   v1.11.0 -- 2026-12-05 -- GET /v1/admin/workspaces/lost and POST /v1/admin/workspaces/lost/report:
  *     the workspaces whose manifest went with their creator's account, and the incident that offers
- *     each one's rebuild; an entry's action can be "rebuild" (services/workspace/lost-workspaces.ts).
+ *     each one's rebuild; an entry's action can be "rebuild" (services/workspace/operations/lost-workspaces.ts).
  *   v1.10.0 -- 2026-11-21 -- An entry's action can be "enforce" (a workspace space's writeRole holds for the
  *     members who wrote it); the refusal of a malformed body names it.
  *   v1.9.0 -- 2026-11-08 -- An entry's action can be "pseudonymise" (a schema lock older than the account
@@ -68,7 +68,7 @@ import { readRecentAuthFailures } from '../../services/auth-audit.js';
 import { decideIncidentCase } from '../../services/incident-decisions.js';
 import { callerOf } from '../../middleware/caller.js';
 import { capByOf } from '../../services/classification/audience-cap.js';
-import { findLostWorkspaces, reportLostWorkspaces } from '../../services/workspace/lost-workspaces.js';
+import { findLostWorkspaces, reportLostWorkspaces } from '../../services/workspace/operations/lost-workspaces.js';
 import { watchSignal } from '../../services/usage-watch/watch.js';
 
 /** The HTTP status of each refusal a decision on one case can give. */
@@ -152,7 +152,7 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
   /* ── GET /v1/admin/workspaces/lost — operator. The workspaces whose records exist and whose
    * manifest is gone (an account erasure before 2026-12-05 deleted it with its creator's account),
    * each with what its records show and whether its shape can be rebuilt. Reads only.
-   * services/workspace/lost-workspaces.ts. ── */
+   * services/workspace/operations/lost-workspaces.ts. ── */
   router.get('/v1/admin/workspaces/lost', requireAuth(), requireOperator(storage), async (_req, res) => {
     const workspaces = await findLostWorkspaces({ storage, config });
     res.json(success(config.nodeId, { workspaces, total: workspaces.length, rebuildable: workspaces.filter(w => w.rebuildable).length }));

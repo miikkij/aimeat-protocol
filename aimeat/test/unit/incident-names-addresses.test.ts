@@ -18,8 +18,8 @@ import { loadConfig } from '../../src/config.js';
 import { securityIncidentsOfType } from '../../src/services/security-incident.js';
 import { OFFERING_SOURCE_INCIDENT_TYPE, reportForgedOfferingsAtStart } from '../../src/services/exchange/offering-source-check.js';
 import { createEntitlement } from '../../src/services/metered/entitlements.js';
-import { holdMemberWrittenSpacesOnce, WRITE_ROLE_INCIDENT_TYPE, WRITE_ROLE_STEP_KEY } from '../../src/services/workspace/write-role-hold.js';
-import { WRITE_ROLE_HELD_KEY, isHeldSpace } from '../../src/services/organism/write-role.js';
+import { holdMemberWrittenSpacesOnce, WRITE_ROLE_INCIDENT_TYPE, WRITE_ROLE_STEP_KEY } from '../../src/services/workspace/operations/write-role-hold.js';
+import { WRITE_ROLE_HELD_KEY, isHeldSpace } from '../../src/services/place/write-role.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 requirePostgresWhenAsked('incident-names-addresses');
@@ -71,7 +71,7 @@ describe.each(names)('%s: the erased person\'s bare name', (backend) => {
     expect(await around(s, OFFERING_SOURCE_INCIDENT_TYPE, p.alice)).toEqual([]);
   });
 
-  it('workspace/write-role-hold.ts: the members who wrote in a space', async () => {
+  it('workspace/operations/write-role-hold.ts: the members who wrote in a space', async () => {
     const s = storageOf(backend);
     const p = await people(s);
     const org = `wr-${randomUUID()}`, root = `organism.${org}.w.ws1`, at = '2026-11-01T00:00:00.000Z';

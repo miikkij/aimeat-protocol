@@ -24,7 +24,7 @@ import { activeOperators } from '../../operators.js';
 import { logger } from '../../../utils/logger.js';
 import type { Locale } from '../../../i18n.js';
 import { sendLocalizedNotice, type NoticeText } from '../../notifications/localized-notice.js';
-import { organismOwners } from '../../organism/ownership.js';
+import { organismOwners } from '../../place/owners.js';
 
 const HOLD_PREFIX = 'legalhold.';
 const DAY_MS = 86_400_000;

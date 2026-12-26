@@ -37,7 +37,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
-import { isOrganismOwner } from './ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
 import { membershipOwner } from '../invitation-lookup.js';
 import { notify } from '../notify.js';

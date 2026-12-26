@@ -45,7 +45,7 @@ import type { CallerContext } from '../caller-context.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { siemEmit } from '../node-admin/siem-export.js';
-import { agentBarred } from '../organism/agent-access.js';
+import { agentBarred } from '../place/agent-access.js';
 import { resolveSkillRef } from '../skills.js';
 import { logger } from '../../utils/logger.js';
 import { readTeamRecordWithVersion, teamDisplayName } from './record.js';

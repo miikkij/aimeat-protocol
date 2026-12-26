@@ -16,7 +16,7 @@
  *     POST /:id/invitations/accept answers INVITE_WAITS or INVITE_NOT_VALID when the sender may not give
  *     it now; GET /:id/invitations says so beside each row (security review portion 37, F-7e7ef5d457).
  *   2026-12-15 — GET /:id/members takes the rows a hidden roster shows from accountabilityRows
- *     (services/organism/privacy.ts), the rule the MCP organism tools ask too; the answer is the same
+ *     (services/organism/operations/privacy.ts), the rule the MCP organism tools ask too; the answer is the same
  *     (coherence remark 12, security review M16).
  *   2026-12-13 — GET /invitations/mine leaves out an organism that does not admit the calling agent
  *     (name-invitations.ts, F-a5f3e4fbf8).
@@ -92,8 +92,9 @@ import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/
 import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { presence, presenceViewer } from '../../services/presence.js';
-import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules, accountabilityRows } from '../../services/organism/privacy.js';
-import { handOverOwnership, addOrganismOwner, removeOrganismOwner, isOrganismOwner } from '../../services/organism/ownership.js';
+import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules, accountabilityRows } from '../../services/organism/operations/privacy.js';
+import { handOverOwnership, addOrganismOwner, removeOrganismOwner } from '../../services/organism/ownership.js';
+import { isOrganismOwner } from '../../services/place/owners.js';
 import { organismForManager, organismForOwner, pendingNameInvitationsFor } from '../../services/organism-read/manager.js';
 import { nameInvitationsOf, nameInvitationTo } from '../../services/organism-read/name-invitations.js';
 import { organismRosterFor } from '../../services/organism-read/member.js';
@@ -102,7 +103,7 @@ import {
   InvitationError, createNameInvitation, updateNameInvitation, cancelNameInvitation,
   acceptNameInvitationAs, declineNameInvitation, addOrganismMember,
 } from '../../services/invitations.js';
-import { agentAccessOf } from '../../services/organism/agent-access.js';
+import { agentAccessOf } from '../../services/place/agent-access.js';
 import { attachOrganismAgent, detachOrganismAgent, AgentListError } from '../../services/organism-agents/attach.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
@@ -150,7 +151,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     // audit gap. Each member row carries its owner's agents for ACTIVE members (or an operator)
     // only; outsiders/public callers get the legacy shape (agent rosters are not public data).
     // Who is shown them and which ones (the organism's admitted agents) is rosterAgentsFor
-    // (services/organism/privacy.ts), which aimeat_organism_members asks too. rosterCaller.isOperator
+    // (services/organism/operations/privacy.ts), which aimeat_organism_members asks too. rosterCaller.isOperator
     // is isOperatorCaller's answer (the operator, or the operator's agent holding operator:admin).
     // ONE `owner IN (…)` query for every member's agents, not one getAgentsByOwner per member.
     const ownerNames = members.map(m => localAccountName(m.ghii));
@@ -165,7 +166,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
         // is connected" (services/agent/mcp-touch.ts). mcp_last_seen: when it last did; null for one that
         // never did, and for one whose owner hides their presence from the caller (services/presence.ts).
         // writes_past_app_rules: the agent's grant covers organism:direct, so it may write an app's
-        // fenced spaces past the app's own tools (services/organism/privacy.ts writesPastAppRules).
+        // fenced spaces past the app's own tools (services/organism/operations/privacy.ts writesPastAppRules).
         agents: admitted[i].map(a => ({ gaii: a.gaii, name: a.name, avatar: avatars.get(a.gaii) ?? null, mcp_connected: !!a.mcpLastSeen, mcp_last_seen: hidden.has(a.gaii) ? null : a.mcpLastSeen ?? null,writes_past_app_rules: writesPastAppRules(a) })),
       }));
       res.json(success(config.nodeId, { members: enriched, total: enriched.length, agents_included: true, agent_access: agentAccessOf(organism) }));

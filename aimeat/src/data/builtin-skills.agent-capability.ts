@@ -40,7 +40,7 @@
  *   v1.7.7 — 2026-12-06 — What wakes an agent: in a place whose agents' work a lead stopped, a record wakes
  *     no agent and rows start no workflow (services/connect-tunnel/push.ts placeStopOf).
  *   v1.7.6 — 2026-12-05 — The calendar example: a row space the share names is served as a feed too
- *     (services/workspace/rows-calendar.ts), as a company's bookings are.
+ *     (services/workspace/operations/rows-calendar.ts), as a company's bookings are.
  *   v1.7.5 — 2026-12-05 — A workspace workflow starts one run per new row (event_row_id), a row sent again
  *     starts none (row-service.ts replacedRowIds), and the workflow-run rows start nothing.
  *   v1.7.4 — 2026-11-09 — The ctx.changed row.

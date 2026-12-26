@@ -35,7 +35,7 @@
  *     (refuseIfPlaceStopped), and a row refusal carries the row service's details (the stop's organism_id,
  *     stopped_at and until; a schema's violations) as the record path does (round 2 of F-2bbf6fb531).
  *   2026-12-13 — A write into a record space or a row space is refused with 409 PLACE_AGENTS_STOPPED while a
- *     lead has stopped the agents' work in the organism (placeStopRefusal, services/organism/namespace-access.ts;
+ *     lead has stopped the agents' work in the organism (placeStopRefusal, services/place/namespace-access.ts;
  *     the row space asks it in row-service.ts authorizeReceiver). Both decided as the owner in person and
  *     passed the stop (F-2bbf6fb531, decided 2026-12-13).
  *   v1.2.2 — 2026-12-12 — A record space that names extensions refuses the webhook (403, the fence's own refusal),
@@ -52,7 +52,7 @@
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { publishRecordsBatchOp } from '../workspace/records-publish-op.js';
+import { publishRecordsBatchOp } from '../workspace/operations/records-publish-op.js';
 import type { WorkspaceOpsCaller } from '../workspace/ops-caller.js';
 import type { MemoryWriteFanout } from '../memory/write-types.js';
 import { writeMemoryRecord } from '../memory/write.js';
@@ -61,7 +61,7 @@ import { validateValueAgainstSchema } from '../schema-validator.js';
 import { appendRows, readRows, deleteRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import { readerForCaller } from '../classification/reader.js';
 import { fencedSpaceRefusal } from '../fenced-space.js';
-import { placeStopRefusal } from '../organism/namespace-access.js';
+import { placeStopRefusal } from '../place/namespace-access.js';
 import { RECEIVER_SUB_RE, verbOfMethod, receiverAddress, type ReceiverVerb } from './contract.js';
 import { ReceiverError, oneAtATime } from './store.js';
 import { readWorkspaceManifest } from '../workspace/meta.js';
@@ -324,7 +324,7 @@ async function writeMemory(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Re
 /**
  * Refuse a record id that names a record of another space: `private.x` in the space `tasks` is stored at
  * tasks.private.x, which is the record `x` of the space `tasks.private` when the workspace has one
- * (services/workspace/record-key.ts spaceRowAt reads it so). Any other id with a dot is one name.
+ * (services/place/record-key.ts spaceRowAt reads it so). Any other id with a dot is one name.
  */
 async function refuseAnotherSpacesRecord(deps: MemoryWriteFanout, t: { organismId: string; ws: string; space: string }, id: string): Promise<void> {
     const manifest = await readWorkspaceManifest(deps.storage, t.organismId, t.ws, deps.config.nodeId);

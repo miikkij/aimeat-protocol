@@ -22,7 +22,7 @@
  *   collapsed away, because the workspace read path resolves a key across owners and a forked key
  *   makes it pick between two answers. writeMemoryRecord deliberately leaves both copies standing and
  *   reports the second as `shadowedBy`, so routing this path through it would undo the rule.
- *   services/memory/ceilings.ts and services/workspace/write-guards.ts both say so already; this file
+ *   services/memory/ceilings.ts and services/workspace/operations/write-guards.ts both say so already; this file
  *   is where the write those two guard actually lives, so the fan-out can be shared even though the
  *   record shape cannot.
  *
@@ -59,7 +59,7 @@
  *     the published copy when it went: aimeat_workspace_object_delete told no open page of the workspace.
  *   2026-12-06 — deleteWorkspaceInstance and workspaceInstanceHasRows take `manager`: an organism owner
  *     or admin, or the workspace's creator, also removes the copies the organism holds, which belong to
- *     no account (services/organism/own-namespace.ts); isInstanceRowOf answers for both.
+ *     no account (services/place/own-namespace.ts); isInstanceRowOf answers for both.
  *   2026-12-06 — workspaceInstanceHasRows: whether deleteWorkspaceInstance has a row to remove, asked before
  *     the team approval gate (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *   2026-12-05 — A write over a copy the organism holds drops that copy's writer tag.
@@ -83,7 +83,7 @@
 import { valueBytes } from '../value/signal-buffer.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { fresherRec, collapseKeyTo } from '../organism/record-helpers.js';
+import { fresherRec, collapseKeyTo } from '../place/record-helpers.js';
 import { afterMemoryWrite } from '../memory/write.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { isSameOwner } from '../../utils/gaii.js';
@@ -91,7 +91,7 @@ import { classifyAfterWrite } from '../classify-on-write.js';
 import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../content/shared-profile-key.js';
 import { binGoneRiskEntries, carryRiskEntries } from '../content/risk-holder.js';
 import { logger } from '../../utils/logger.js';
-import { withoutWriterTag, isAnOrganismNamespace } from '../organism/own-namespace.js';
+import { withoutWriterTag, isAnOrganismNamespace } from '../place/own-namespace.js';
 
 export interface WorkspaceWriteDeps {
     storage: Storage;
@@ -186,7 +186,7 @@ export async function writeWorkspaceRecord(
         value: input.value,
         visibility: prev?.visibility ?? 'private',
         // Without the writer tag of a copy the organism held: this write has its own writer, the
-        // holder it lands under (services/organism/own-namespace.ts).
+        // holder it lands under (services/place/own-namespace.ts).
         tags: withoutWriterTag(prev?.tags),
         ttlHours: null,
         ...(input.aiProvenanceId ? { aiProvenanceId: input.aiProvenanceId } : {}),

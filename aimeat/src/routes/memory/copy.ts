@@ -92,7 +92,7 @@ import { crewModelWriteRefusal } from '../../services/crews/llm-guard.js';
 import { classifyAfterWrite } from '../../services/classify-on-write.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import { isForeignPrincipal, ownerGhiiOf } from '../../utils/gaii.js';
-import { organismVisibilityRefusal } from '../../services/organism/visibility.js';
+import { organismVisibilityRefusal } from '../../services/place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../../services/publish-gate.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../../services/memory/publish-gate.js';

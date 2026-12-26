@@ -25,7 +25,8 @@ import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { addOrganismOwner, isOrganismOwner } from '../organism/ownership.js';
+import { addOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { readTeamRecordWithVersion, writeTeamRecord } from './record.js';
 
 /** One invitation: its key in the team record, who stands behind it now, and the role it gives. */

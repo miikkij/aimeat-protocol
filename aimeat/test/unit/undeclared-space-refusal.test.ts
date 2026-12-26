@@ -27,7 +27,7 @@ import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { workspaceCallerOf, writeWorkspaceDraftsOp } from '../../src/services/workspace/tool-ops.js';
-import { appendToDocument, WorkspaceDocError } from '../../src/services/workspace/doc-edit.js';
+import { appendToDocument, WorkspaceDocError } from '../../src/services/workspace/operations/doc-edit.js';
 import { createOrganismHelpers } from '../../src/routes/organisms/shared.js';
 import { undeclaredSpaceRefusal, undeclaredSpaceForKey, isPlatformWorkspaceNamespace } from '../../src/services/workspace/write-items.js';
 

@@ -52,16 +52,16 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import { AccountGoneError } from '../../services/account/late-write.js';
-import { exportWorkspace } from '../../services/workspace/export.js';
+import { exportWorkspace } from '../../services/workspace/operations/export.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { importWorkspace, RestoreRefused } from '../../services/workspace/import.js';
+import { importWorkspace, RestoreRefused } from '../../services/workspace/operations/import.js';
 import { WorkspaceRowError } from '../../services/workspace-rows/row-space.js';
-import { exportOrganism } from '../../services/organism/export.js';
-import { importOrganism, previewOrganismImport } from '../../services/organism/import.js';
+import { exportOrganism } from '../../services/organism/operations/export.js';
+import { importOrganism, previewOrganismImport } from '../../services/organism/operations/import.js';
 import { parseTransferOptions } from '../../services/team/transfer.js';
 import { ZipSecurityError } from '../../services/safe-zip.js';
 import { recordSecurityIncident } from '../../services/security-incident.js';
-import type { ImportCaller } from '../../services/workspace/import-gates.js';
+import type { ImportCaller } from '../../services/workspace/operations/import-gates.js';
 import type { OrganismHelpers } from './shared.js';
 import { organismForActiveMember } from '../../services/organism-read/member.js';
 
@@ -73,7 +73,7 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
    *  An agent's restore is its owner's; the trail keeps the agent as the one who did it. */
   const holderOf = (req: Request): string => callerOf(req, config.nodeId, storage).ownerGhii;
 
-  /** The session's own facts, which the restore's write rules read (services/workspace/import-gates.ts). */
+  /** The session's own facts, which the restore's write rules read (services/workspace/operations/import-gates.ts). */
   const importCaller = (req: Request): ImportCaller => {
     const auth = req.auth! as VerifiedToken;
     const principal = resolveIdentity(auth, config.nodeId);

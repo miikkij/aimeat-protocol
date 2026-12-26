@@ -74,7 +74,7 @@ import { flushReceiverLogs, flushAllReceiverLogs, readReceiverLog, deleteReceive
 import { receiversModeOf } from './policy.js';
 import { applyPending, isApproved, pendingView, splitChange } from './pending-change.js';
 import { readWorkspaceManifest } from '../workspace/meta.js';
-import { isRowBackedSpace, type WorkspaceManifest } from '../workspace/meta-read.js';
+import { isRowBackedSpace, type WorkspaceManifest } from '../place/meta-read.js';
 import { fencesOf } from '../fenced-space.js';
 
 export interface ReceiverDeps { storage: Storage; config: AimeatConfig }

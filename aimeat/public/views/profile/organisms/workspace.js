@@ -14,7 +14,7 @@
  *   2026-12-03 — The level may be left not set (the organism's holds), and saving the settings no longer
  *     writes L3 into a workspace that had no level.
  *   2026-12-03 — The settings take the workspace's written rules for its agents, one per line
- *     (manifest policy.agentRules, services/organism/agent-policy.ts).
+ *     (manifest policy.agentRules, services/place/agent-policy.ts).
  *   2026-11-27 — The cover's README, map and AI folds become one map of open rows (wsRows, for the
  *     "Workspace" rows of workspace/cover-sections.js); the suggestions that wait here are read
  *     (workspace-suggestions.js) and loadShare is passed so the Share row loads what it shows.

@@ -2,7 +2,7 @@
  * @file test/unit/approval-context.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The comparisons an approval's description is made of (services/organism/approval-context.ts):
+ * @description The comparisons an approval's description is made of (services/organism/operations/approval-context.ts):
  *   lines added and removed, the headings whose text changed or went (fenced code is not a heading),
  *   the record fields that changed whatever order their keys are in, the requester's note, and the
  *   target read from the arguments each kind of approval stores, and the target a delete stores
@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  */
 import { describe, it, expect } from 'vitest';
-import { lineChange, sectionChange, fieldChange, cleanApprovalNote, approvalTargetOf, APPROVAL_NOTE_MAX } from '../../src/services/organism/approval-context.js';
+import { lineChange, sectionChange, fieldChange, cleanApprovalNote, approvalTargetOf, APPROVAL_NOTE_MAX } from '../../src/services/organism/operations/approval-context.js';
 import { deleteTargetOf } from '../../src/services/team/action-gate.js';
 import type { PendingApprovalRecord } from '../../src/storage/interface.js';
 

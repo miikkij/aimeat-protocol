@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description One 404 for every route under /v1/organisms/:id when the caller may not know the
  *   organism: the id names a private organism the caller has no relation to, or it names nothing
- *   (services/organism/known-to.ts, Jouni, 2026-12-25). The routes behind it ask the membership, the role
+ *   (services/place/known-to.ts, Jouni, 2026-12-25). The routes behind it ask the membership, the role
  *   and the permission in some hundred and fifty places, each with its own refusal, and any of those
  *   told a stranger that the id was real.
  *
@@ -31,7 +31,7 @@ import type { Storage } from '../storage/interface.js';
 import { error } from './envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/organism/known-to.js';
+import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/place/known-to.js';
 
 /** The fixed words that stand in the id's place in a route of the organisms API. */
 export const ORGANISM_ROUTE_WORDS: ReadonlySet<string> = new Set(['tab', 'waiting', 'shapes', 'import', 'invitations']);

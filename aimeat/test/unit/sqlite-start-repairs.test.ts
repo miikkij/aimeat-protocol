@@ -21,7 +21,7 @@ import type { Storage, OrganismMembershipRecord, OrganismRecord } from '../../sr
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { subscribeToBoard, CALLBACK_FAILURES_MAX } from '../../src/services/boards/subscriptions.js';
 import { removeOrganismOwner } from '../../src/services/organism/ownership.js';
-import { checkOrganismNamespaceAccess } from '../../src/services/organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../../src/services/place/namespace-access.js';
 import { people, NODE as KIT_NODE, type TestStorage } from './erasure-test-kit.js';
 
 const T1 = '2026-01-01T10:00:00.000Z';

@@ -22,7 +22,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { setRegistryWorkspaceArchived } from '../../src/services/archive.js';
 import { placeKeepsDepartedContent } from '../../src/services/workspace/place-held.js';
-import { organismNamespace } from '../../src/services/organism/own-namespace.js';
+import { organismNamespace } from '../../src/services/place/own-namespace.js';
 
 requirePostgresWhenAsked('workspace-registry-archiver-erasure');
 

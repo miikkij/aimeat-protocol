@@ -47,7 +47,7 @@ import { parseWorkspaceRecordKey, spaceKeyOf } from './wire.js';
 import { isStopped, placeStopOf } from '../agent/stop-rules.js';
 import { retiredFromWorkspace, type WorkspaceEngagement } from '../workspace/engagements.js';
 import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
-import { recordAt } from '../workspace/record-key.js';
+import { recordAt } from '../place/record-key.js';
 import type { AgentV2TaskRecord } from '../../storage/interface.js';
 import { TASK_ASSIGNED_KIND } from '../../models/agent-v2-task.js';
 

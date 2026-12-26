@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A contributor who adds a space may lock a schema only on the space that change adds
- *   (services/workspace/change-core.ts applySpaces), driven on SQLite (security audit 2026-12-13).
+ *   (services/workspace/operations/change-core.ts applySpaces), driven on SQLite (security audit 2026-12-13).
  *     - F-507363d759: a request that repeats a space's name, once with an existing namespace and once
  *       with a new one, locked the existing space, because the namespaces to lock were matched by name
  *     - F-9282ec28e8: a new space whose namespace lies inside a declared space (`shared.notes.doc-1`
@@ -21,7 +21,7 @@
 import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { addWorkspaceSpaces, isRefusal } from '../../src/services/workspace/member-changes.js';
-import { grantWorkspaceRole } from '../../src/services/workspace/roles.js';
+import { grantWorkspaceRole } from '../../src/services/place/roles.js';
 import type { OrganismRecord, OrganismMembershipRecord, GHIIRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

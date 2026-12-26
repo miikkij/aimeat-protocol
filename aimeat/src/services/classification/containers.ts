@@ -55,9 +55,9 @@
 import type { Storage, ContentLabelTarget, ContentLabelKind, BoardRecord } from '../../storage/interface.js';
 import { appSlug, isGEAI, isSameOwner, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import type { AimeatConfig } from '../../config.js';
-import { agentBarred } from '../organism/agent-access.js';
-import { decideWorkspaceRead, isOrgManager } from '../workspace/access.js';
-import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { agentBarred } from '../place/agent-access.js';
+import { decideWorkspaceRead, isOrgManager } from '../place/access.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { ClassificationError, rolesOf, type ClassificationDeps, type LabelActor } from './label-core.js';
 import { ownerOfScope, scopeOrganism } from './policy.js';
 import { parseRowKey } from './row-address.js';

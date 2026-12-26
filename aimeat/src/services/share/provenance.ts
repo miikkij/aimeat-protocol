@@ -68,12 +68,12 @@ import { HASH_RECORDS_PER_ACCOUNT, type AiProvenanceHashRow } from '../../storag
 import type { WorkspaceProvenanceLink } from '../../storage/repositories/ai-provenance.repository.js';
 import { publiclyResolvable } from '../ai/provenance.js';
 import { loadServedProvenanceMany, provenanceItemBlock, type AiProvenanceItemBlock, type ServeOptions } from '../ai/provenance-marks.js';
-import { createPublicCollectors } from '../workspace/public-collectors.js';
+import { createPublicCollectors } from '../workspace/operations/public-collectors.js';
 import { readerFor } from '../classification/reader.js';
 import { shareIsOpen, shareOpensSomething, isDocPublicAt, readShareMetaOf, resolveShare } from '../workspace/share.js';
-import { workspaceMetaReader } from '../workspace/meta-read.js';
+import { workspaceMetaReader } from '../place/meta-read.js';
 import { servedPageProvenanceIds, servedPageProvenanceIn } from '../served-page-provenance.js';
-import { spacePrefixesOf, spaceRowAt } from '../workspace/record-key.js';
+import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
 import type { ResolvedShare, ShareMeta } from '../../routes/organisms/share-types.js';
 
 /** `organism.{org}.w.{ws}.` — the workspace a published record key belongs to. */

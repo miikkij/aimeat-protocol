@@ -29,7 +29,7 @@ import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import { logger } from '../../../utils/logger.js';
 import { recordAppAudit } from '../audit.js';
-import { organismOwners } from '../../organism/ownership.js';
+import { organismOwners } from '../../place/owners.js';
 import { moveApp, moveOvertaken } from '../transfer/service.js';
 import { BINDING_NOTICES, type ReleaseReason } from './notices.js';
 import { releaseApp, tellManagers } from './service.js';

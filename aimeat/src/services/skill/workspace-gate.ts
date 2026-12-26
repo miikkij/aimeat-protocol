@@ -10,7 +10,7 @@
  *   means one member's copy can replace another's. publishSkill and deleteSkill authorized that with
  *   the READ decision until 2026-10-20, so a `viewer` grant passed both (secaudit 2026-10, defect
  *   2). They ask this module now, which asks the one organism namespace rule
- *   (services/organism/namespace-access.ts) rather than keeping a second copy of it.
+ *   (services/place/namespace-access.ts) rather than keeping a second copy of it.
  * @structure
  *   - wsWriteCaller() — the session the rule decides on, from a SkillAccessor
  *   - assertWsSkillWrite() — publish and delete: the workspace write rule on the skill's manifest key
@@ -23,7 +23,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from '../organism/namespace-access.js';
+import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from '../place/namespace-access.js';
 import { wsManifestKey } from './refs.js';
 import { SkillAccessError, type SkillAccessor } from './types.js';
 
@@ -57,7 +57,7 @@ export async function assertWsSkillWrite(
   const refusal = await checkOrganismNamespaceAccess(
     { storage, config }, wsWriteCaller(config, accessor), wsManifestKey(org, ws, name), 'write',
     // A workspace skill is what its agents read as current, so writing one is a publish for the
-    // workspace's agent policy (services/organism/agent-policy.ts).
+    // workspace's agent policy (services/place/agent-policy.ts).
     undefined, { act: 'publish' },
   );
   if (refusal) throw new SkillAccessError('FORBIDDEN', refusal.message);

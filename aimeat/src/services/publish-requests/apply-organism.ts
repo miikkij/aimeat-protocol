@@ -19,9 +19,9 @@
  */
 import type { PublishApplyResult, PublishRequest, PublishStoreCtx } from './store.js';
 import { updateOrganismRecord } from '../organism/lifecycle.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { memberVisibilityOf } from '../organism/privacy.js';
+import { memberVisibilityOf } from '../organism/operations/privacy.js';
 import type { OrganismRecord } from '../../storage/interface.js';
 
 export async function applyOrganismPublish(ctx: PublishStoreCtx, ownerGhii: string, request: PublishRequest): Promise<PublishApplyResult> {

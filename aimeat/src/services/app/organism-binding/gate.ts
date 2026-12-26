@@ -21,7 +21,7 @@
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
-import { organismOwners } from '../../organism/ownership.js';
+import { organismOwners } from '../../place/owners.js';
 import { localAccountOf } from '../../../utils/gaii.js';
 
 /**

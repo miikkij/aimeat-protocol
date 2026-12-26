@@ -34,7 +34,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
-import { dropThreadsOfPurgedDocuments, type PurgedDocument } from '../workspace/document-purge.js';
+import { dropThreadsOfPurgedDocuments, type PurgedDocument } from '../workspace/operations/document-purge.js';
 import { logger } from '../../utils/logger.js';
 
 /** Live records and the bin together hold at most this many quotas: one is the quota, the rest is the bin's. */

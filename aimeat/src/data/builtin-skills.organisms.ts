@@ -25,7 +25,7 @@
  *   2026-12-08 — "The organism's apps": a bound app stays the organism's when its responsible person
  *     leaves, and a delete or archive unbinds it (services/app/organism-binding/hooks.ts).
  *   2026-12-07 — A publish that waits takes a `note` for the person who decides, and the approval says
- *     what it is about (`context`, services/organism/approval-context.ts).
+ *     what it is about (`context`, services/organism/operations/approval-context.ts).
  *   2026-12-06 — "When a member leaves": what a member wrote into the workspaces stays with the organism
  *     at a departure, a removal or an erasure, and goes with the organism (services/workspace/place-held.ts).
  *   2026-12-05 — The organism's groups (aimeat_organism_group*, a directory group of the identity provider),
@@ -33,9 +33,9 @@
  *     (services/workflow/team-teardown.ts).
  *   2026-12-03 — The AI rules say what the default always_ask list holds and how an organism frees every act.
  *   2026-12-03 — "Who can see and change what" has the AI rules of an organism and a workspace:
- *     agent_policy, agent_policy in the reads, AGENT_APPROVAL_REQUIRED (services/organism/agent-policy.ts).
+ *     agent_policy, agent_policy in the reads, AGENT_APPROVAL_REQUIRED (services/place/agent-policy.ts).
  *   2026-11-29 — "Who can see and change what" has an app's own join button: join_apps and
- *     organism:join (services/organism/app-join.ts).
+ *     organism:join (services/organism/operations/app-join.ts).
  *   2026-11-14 — A team with people, or several teams at once, is set up with aimeat_team_setup
  *     (services/team/setup.ts).
  *   2026-11-12 — "Who can see and change what" has asking for access: aimeat_access_request,

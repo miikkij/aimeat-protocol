@@ -8,7 +8,7 @@
  *   deleted. It hears it when the workspace's share is open to anyone with the link (no password, no
  *   sign-in) and opens that record or page now: the rule GET …/workspace/public/records and the public
  *   documents read apply (services/workspace/share.ts isDocPublicAt, the space's row read from the end
- *   of the key as services/workspace/record-key.ts spaceRowAt reads it).
+ *   of the key as services/place/record-key.ts spaceRowAt reads it).
  *
  *   WHY. A visitor's stream carried the public counters only, so a page open without an account (the
  *   Experience Center, any public catalogue built on workspace records) could not hear that its records
@@ -37,8 +37,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ResolvedShare } from '../../routes/organisms/share-types.js';
 import { readShareMetaOf, shareIsOpen, isDocPublicAt } from '../workspace/share.js';
-import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
-import { spacePrefixesOf, spaceRowAt } from '../workspace/record-key.js';
+import { readWorkspaceMetaRecord } from '../place/meta-read.js';
+import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
 import { cached } from '../cache.js';
 
 /** How long one workspace's share and manifest are trusted: a share closed is heard within this. */

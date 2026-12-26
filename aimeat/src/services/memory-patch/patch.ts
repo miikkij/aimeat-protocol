@@ -53,7 +53,7 @@
  *     merged value, so an approval passes that value and no other
  *     (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   2026-12-03 — An organism key's patch meets the organism's and the workspace's agent policy
- *     (services/organism/agent-policy.ts).
+ *     (services/place/agent-policy.ts).
  *   2026-12-01 — The key-limit refusal says that published workspace records hold keys too.
  *   2026-11-28 — A merge into a knowledge package manifest that newly names an organism the writer is
  *     not in is refused 400 NOT_ORGANISM_MEMBER, and the schema exemption asks the stored record's tags
@@ -76,7 +76,7 @@ import type { ContentReader } from '../classification/reader.js';
 import type { StatsCollector } from '../stats.js';
 import type { PeerInfo } from '../federation.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
-import { organismVisibilityRefusal } from '../organism/visibility.js';
+import { organismVisibilityRefusal } from '../place/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { memoryVisibilityDefault } from '../content-defaults.js';
@@ -126,8 +126,8 @@ import { provenanceWriteEcho } from '../ai/provenance-echo.js';
 import { applyMergePatch } from '../../utils/json-merge-patch.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
-import { actOfKey } from '../organism/agent-policy.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
+import { actOfKey } from '../place/agent-policy.js';
 import { visibilityToZone, isAnonymousGaii } from '../../utils/visibility-words.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 

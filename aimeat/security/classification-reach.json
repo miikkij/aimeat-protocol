@@ -604,7 +604,7 @@
       "reads": {
         "listAllMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The list enrichment's lastEvent records pass reader.show; the registry and access-request reads are the node's own. 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9); only its status is read and nothing of it is answered. 2026-12-15 (security review M16): that read moved with the request to src/services/workspace/access-request.ts; the two reads left here are the list enrichment's scans of the workspaces' records, whose lastEvent passes reader.show."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The list enrichment's lastEvent records pass reader.show; the registry and access-request reads are the node's own. 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9); only its status is read and nothing of it is answered. 2026-12-15 (security review M16): that read moved with the request to src/services/workspace/operations/access-request.ts; the two reads left here are the list enrichment's scans of the workspaces' records, whose lastEvent passes reader.show."
     },
     "src/routes/organisms/workspace-ops.ts": {
       "reads": {
@@ -3794,45 +3794,45 @@
       },
       "why": "Moved 2026-11-13 from src/mcp/workspace-members.ts and two reads of src/routes/organisms/workspace-access.ts with listWorkspaceAccessRequests (structure programme unit 2). Reviewed 2026-09-29 (TARGET-082 V4) there, the node's own read: workspace access-request state records."
     },
-    "src/services/organism/agent-policy-set.ts": {
+    "src/services/place/agent-policy-set.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Written 2026-12-03, the node's own read: the updating manager's own copy of the organism manifest, read for its version, visibility and tags so the AI rules are written on that version. Nothing of it is handed to a caller."
     },
-    "src/services/organism/comment-thread.ts": {
+    "src/services/place/comment-thread.ts": {
       "reads": {
         "listAllMemory": 1
       },
-      "why": "Moved unchanged from src/services/organism/comments.ts on 2026-12-25 (removeDocumentThread). 2026-12-16: the bin sweep lists a purged document's comment rows to remove them (removeCommentRow); the node's own read, no content goes to a caller."
+      "why": "Moved unchanged from src/services/organism/operations/comments.ts on 2026-12-25 (removeDocumentThread). 2026-12-16: the bin sweep lists a purged document's comment rows to remove them (removeCommentRow); the node's own read, no content goes to a caller."
     },
-    "src/services/organism/comments.ts": {
+    "src/services/organism/operations/comments.ts": {
       "reads": {
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Comments pass reader.show. 2026-09-30: deleteComment() reads one comment row to check its author before a soft delete; it hands no content to the caller (moved here unchanged from the DELETE route in routes/organisms/workspace-read.ts)."
     },
-    "src/services/organism/decision-archive.ts": {
+    "src/services/workspace/operations/decision-archive.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 2,
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-12-05 (approvals export), the node's own read: the archive of an organism's decision log (organism.<id>.meta.decisions-archive.<month>), the rows the log's cap trimmed. Read only for the approvals export and to drop months past their keep time; a row is who, when, a sentence and the ids it names, and no workspace content."
     },
-    "src/services/organism/directives.ts": {
+    "src/services/place/directives.ts": {
       "reads": {
         "listAllMemory": 2,
         "getMemory": 1
       },
       "why": "Reviewed 2026-11-20 (organism directives), the node's own read: the organism's directive (a meta record only a creator or admin writes, served only from their copy) handed to the organism's active members, whom it is written for, and each member's own answer record, of which the creators get counts only. No other content."
     },
-    "src/services/organism/draft-binding.ts": {
+    "src/services/place/draft-binding.ts": {
       "reads": {
         "listAllMemory": 1
       },
       "why": "Written 2026-12-12 (unit review 2026-12-10, F-9d2fa4f7f9), the node's own read: one record's .draft copies by exact key, to store the holder, version and digest of the draft a publish approval is asked about and to compare them when it is approved. The value is hashed and never shown or sent."
     },
-    "src/services/organism/gate.ts": {
+    "src/services/workspace/operations/gate.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 2,
         "listAllMemory": 3,
@@ -3840,7 +3840,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The manifest for gate policy, decision-log pruning, the publish state machine, and registry and manifest indexes. 2026-12-06: draftedInstances reads keys only (no value) to decide whether a publish can happen before an approval is filed; it shows and sends nothing. reopenRefusal reads through record-helpers.ts reopenRefusalOf."
     },
-    "src/services/organism/groups-erasure.ts": {
+    "src/services/organism/operations/groups-erasure.ts": {
       "reads": {
         "getMemory": 1,
         "listAllMemory": 1
@@ -3853,26 +3853,26 @@
       },
       "why": "Written 2026-12-06 (organism-held workspaces), the node's own read: the files an organism holds itself, listed to delete them when the organism is deleted. No content is read."
     },
-    "src/services/organism/readme.ts": {
+    "src/services/organism/operations/readme.ts": {
       "reads": {
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The README reaches callers through showOrganismReadme; getOrganismReadme feeds the update echo and read-to-update. 2026-12-11: the second read lists the README's copies when none counts, to show the newest through the same showOrganismReadme reader and, on an update, to remove the copies that do not count."
     },
-    "src/services/organism/record-helpers.ts": {
+    "src/services/place/record-helpers.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 1,
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Draft reopen copies internally, collapse deletes, and the organism meta.config. 2026-12-06: reopenSource reads one record's .draft, .latest and bare key by exact key; the reopen copies the value into the record's own .draft and the refusal check returns only a code. Neither shows or sends the value."
     },
-    "src/services/organism/search.ts": {
+    "src/services/organism/operations/search.ts": {
       "reads": {
         "searchText": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
     },
-    "src/services/organism/write-role.ts": {
+    "src/services/place/write-role.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -4938,19 +4938,19 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-12-06: deleteRow reads the row only to know it exists before the team approval gate; nothing of it is shown or sent."
     },
-    "src/services/workspace/access-decision.ts": {
+    "src/services/workspace/operations/access-decision.ts": {
       "reads": {
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: An access-request record, read to update."
     },
-    "src/services/workspace/access-request.ts": {
+    "src/services/workspace/operations/access-request.ts": {
       "reads": {
         "listAllMemory": 1
       },
       "why": "Moved 2026-12-15 from src/routes/organisms/workspace-access.ts (security review M16), where it was reviewed 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9) and its version for the compare-and-swap; only its status and version are read and nothing of it is answered but already_pending to the same requester."
     },
-    "src/services/workspace/change-core.ts": {
+    "src/services/workspace/operations/change-core.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1
       },
@@ -4964,7 +4964,7 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-11-04 (codebase analysis C7): with valuesOnDemand it loads the rows without values (listAllMemoryMeta), passes those rows through the reader, and reads the values (getMemoryByKeys, getMemory where a provider has no bulk read) only of rows the reader showed."
     },
-    "src/services/workspace/document-purge.ts": {
+    "src/services/workspace/operations/document-purge.ts": {
       "reads": {
         "deletedMemoryPages": 2,
         "getMemoryByKeysAnyOwner": 1
@@ -4978,7 +4978,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Agent engagement records. 2026-12-22 (portion 31): the list read finds a removed agent's engagements, to delete them."
     },
-    "src/services/workspace/export.ts": {
+    "src/services/workspace/operations/export.ts": {
       "reads": {
         "listAllMemoryPages": 1,
         "listStorageFiles": 1,
@@ -4986,21 +4986,21 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-10-16 (QA audit F06c-01): the records are read to the end with listAllMemoryPages and pass the same reader. 2026-12-13 (security audit F-5491f50984): the second getStorageFile reads the metadata of a file a document names, to ask authorizeRead whether the caller may read it; a file that passes still goes through the same reader before it is exported."
     },
-    "src/services/workspace/import.ts": {
+    "src/services/workspace/operations/import.ts": {
       "reads": {
         "getMemory": 1,
         "getStorageFile": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update, file dedupe existence and registry append."
     },
-    "src/services/workspace/lost-workspaces.ts": {
+    "src/services/workspace/operations/lost-workspaces.ts": {
       "reads": {
         "listAllMemoryMeta": 1,
         "getMemory": 1
       },
       "why": "Written 2026-12-06 (lost workspaces), the node's own read for the operator: organism keys and one sample record per space, read to tell whether a space holds documents or records. Only the shape (counts and mode) reaches the operator's answer, never the sample's content."
     },
-    "src/services/workspace/meta-read.ts": {
+    "src/services/place/meta-read.ts": {
       "reads": {
         "listAllMemory": 2
       },
@@ -5012,7 +5012,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Registry and meta-copy helpers; readme and manifest content reaches callers through workspace-content.ts with a reader."
     },
-    "src/services/workspace/place-files.ts": {
+    "src/services/workspace/operations/place-files.ts": {
       "reads": {
         "getMemory": 1,
         "listStorageFiles": 1,
@@ -5039,7 +5039,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of meta records and the registry. 2026-12-06: the listing finds every copy of one organism's workspace registry to take a removed workspace out of each; registry entries, no content."
     },
-    "src/services/workspace/public-collectors.ts": {
+    "src/services/workspace/operations/public-collectors.ts": {
       "reads": {
         "listAllMemoryByKeyShape": 1,
         "listAllMemory": 1
@@ -5052,25 +5052,25 @@
       },
       "why": "The batch delete's key-only scan and its value-scan fallback, moved unchanged from services/workspace/tool-ops.ts on 2026-10-16 (max-file-lines): they find the addresses a delete removes, and no value reaches the caller."
     },
-    "src/services/workspace/records-publish-op.ts": {
+    "src/services/workspace/operations/records-publish-op.ts": {
       "reads": {
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-12-13 (coherence review 2026-12-13, C2), the node's own read: the namespace's published records, to measure a batch of direct values against the memory ceilings of whoever holds each key (holder, size, an unchanged value). No value reaches the caller."
     },
-    "src/services/workspace/rows-calendar.ts": {
+    "src/services/workspace/operations/rows-calendar.ts": {
       "reads": {
         "listWorkspaceRows": 1
       },
       "why": "Written 2026-12-05 (NextGen 2026-12 #7). rowSpaceIcs lists the rows of one row space the workspace share names and hands every one of them to the caller's classification reader (reader.show with rowTarget) before any is written into the calendar feed, so a row the reader may not see is not in the feed."
     },
-    "src/services/workspace/share-gate.ts": {
+    "src/services/workspace/operations/share-gate.ts": {
       "reads": {
         "listAllMemoryMeta": 1
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvdipuyqraas, L3 gap closed in L5), the node's own read: the keys of the published pages of a space a share is about to show wider, no value, so that each page is held to its own label's audience cap before the share is stored. Nothing is returned to the caller but the refusal naming the page."
     },
-    "src/services/workspace/share-held.ts": {
+    "src/services/workspace/internal/share-held.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -5082,7 +5082,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. The batch delete's scans, here from 2026-10-06, moved to services/workspace/records-delete-op.ts on 2026-10-16."
     },
-    "src/services/workspace/transfer-rows.ts": {
+    "src/services/workspace/internal/transfer-rows.ts": {
       "reads": {
         "listWorkspaceRows": 1
       },
@@ -5101,7 +5101,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest object types for a write. 2026-10-18: resolveSpaceNamespace reads the same manifest copies to turn a space's name into its namespace; nothing from it reaches a reader."
     },
-    "src/services/workspace/write-role-hold.ts": {
+    "src/services/workspace/operations/write-role-hold.ts": {
       "reads": {
         "listAllMemoryPages": 1
       },
@@ -5173,7 +5173,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest namespace policy and the latest version for write guards. 2026-12-13 (security review portion 6): the history-number guard reads the record's version keys and its newest copy to decide the highest .version.N a direct write may take; no content is returned."
     },
-    "src/services/workspace/template-policy-drop.ts": {
+    "src/services/workspace/operations/template-policy-drop.ts": {
       "reads": {
         "listAllMemory": 1,
         "getMemory": 1

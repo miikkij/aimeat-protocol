@@ -14,8 +14,8 @@
  */
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createOrganismGate } from '../../src/services/organism/gate.js';
-import { organismNamespace } from '../../src/services/organism/own-namespace.js';
+import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
+import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { deleteWorkspaceInstance, dropDeletedDocumentMarks, writeWorkspaceRecord } from '../../src/services/workspace/write.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';

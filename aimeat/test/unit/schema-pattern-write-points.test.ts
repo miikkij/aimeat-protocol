@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 25, F-266b9b6454).
  */
 import { describe, expect, it } from 'vitest';
-import { validateSpaceRequest } from '../../src/services/workspace/change-core.js';
+import { validateSpaceRequest } from '../../src/services/workspace/operations/change-core.js';
 import { provisionWorkspace, WorkspaceProvisionError } from '../../src/services/workspace/provision.js';
 import { parseCortexManifest } from '../../src/services/cortex/manifest.js';
 import { legacyPacingWriteRefusal } from '../../src/services/legacy-pacing-write.js';

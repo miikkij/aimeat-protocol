@@ -47,7 +47,7 @@
  *     (security review M3, decision 3).
  *   2026-12-13 — consentGranted: the trail row, the directory and live refresh and the feed event after
  *     a stored consent, which grantConsent and every path with its own gate now run; ensureConsentGranted
- *     (from services/organism/gate.ts) grants once and runs it for a knowledge package shared with an
+ *     (from services/workspace/operations/gate.ts) grants once and runs it for a knowledge package shared with an
  *     organism and a workspace contribution share, which left no trace and wrote a second row on a
  *     second contribute (coherence review C1, C2).
  *   2026-12-13 — accountConsentHolders also names the account's scoped access tokens and ecosystem apps:
@@ -118,10 +118,10 @@ import { notifyDirectoryChange } from '../directory.js';
 import { callerFromAuth } from '../caller-context.js';
 import { fileAsk, publishAskOf, publishRequestedBody } from '../publish-requests/ask.js';
 import { isNamedShare, normalizePartyShare, normalizeVisitorShare, packageOfPattern, sharesEnded } from '../parties/shares.js';
-import { consentWsRole, WS_ROLE_KEY } from '../workspace/roles.js';
+import { consentWsRole, WS_ROLE_KEY } from '../place/roles.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
-import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../organism/own-namespace.js';
-import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../place/own-namespace.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { givenAsMemberStamp } from './organism-member.js';
 import { everyoneConsentCapRefusal } from './everyone-cap.js';
 
@@ -222,7 +222,7 @@ export async function managesPlaceConsent(
 /**
  * The role grants filed under the own namespace of each organism the account is an active member of,
  * on a workspace the account manages (managesPlaceConsent). A workspace the organism holds keeps its
- * grants under the organism (services/workspace/roles.ts grantHolder); without this its creator and
+ * grants under the organism (services/place/roles.ts grantHolder); without this its creator and
  * the organism's managers no longer saw the grants they gave, nor could withdraw them.
  */
 async function managedPlaceConsents(
@@ -267,7 +267,7 @@ export interface ConsentGrantInput {
     /**
      * What the recipient may do: `read` (absent) or `write`. Write is the contributor role on one
      * workspace, for one person on this node, filed under the workspace's creator; any other `write`
-     * is refused (consentWsRole in services/workspace/roles.ts). The purpose never decides it.
+     * is refused (consentWsRole in services/place/roles.ts). The purpose never decides it.
      */
     role?: unknown;
 }

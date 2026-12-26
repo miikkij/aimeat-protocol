@@ -55,7 +55,7 @@ import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
-import { organismOwners } from '../organism/ownership.js';
+import { organismOwners } from '../place/owners.js';
 import { canReadWorkspace } from '../access-guard.js';
 import { readValueReport } from '../value/report.js';
 import { readDataReport } from '../value/data-report.js';

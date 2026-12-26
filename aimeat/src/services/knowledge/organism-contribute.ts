@@ -17,12 +17,12 @@
  *   if (refused) return res.status(refused.status).json(error(nodeId, refused.code, refused.message));
  * @version-history
  *   2026-12-25 — A private organism the caller has no relation to answers as a missing one
- *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.0.0 — 2026-11-28 — Initial: moved out of routes/knowledge/organism.ts (secaudit2026nov26 F2).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
-import { agentBarred, agentBarredMessage } from '../organism/agent-access.js';
-import { knownOrganism } from '../organism/known-to.js';
+import { agentBarred, agentBarredMessage } from '../place/agent-access.js';
+import { knownOrganism } from '../place/known-to.js';
 
 export interface OrganismContributeRefusal {
     status: 400 | 403 | 404;

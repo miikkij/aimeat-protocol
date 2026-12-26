@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description An organism's approval requests from the chat: aimeat_organism_approval_request and
  *   aimeat_organism_approvals, over the service POST and GET /v1/organisms/:id/approvals run
- *   (services/organism/approvals.ts). Holds:
+ *   (services/organism/operations/approvals.ts). Holds:
  *     1. the creator's agent files a request for an action the policy always gates: it waits, and
  *        the actor is the agent;
  *     2. the agent and a member's agent read it in the inbox; after the creator resolves it in

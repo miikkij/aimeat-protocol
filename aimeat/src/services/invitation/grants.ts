@@ -15,12 +15,12 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvitationWorkspaceGrant } from '../../storage/repositories/invitation.repository.js';
-import { grantWorkspaceRole } from '../workspace/roles.js';
-import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { grantWorkspaceRole } from '../place/roles.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 /** Find a workspace's registry entry across every member's registry copy (one key per creator).
- *  Standalone twin of services/organism/gate.ts findWsEntry, kept as it was written when that
+ *  Standalone twin of services/workspace/operations/gate.ts findWsEntry, kept as it was written when that
  *  helper lived in a route file. */
 export async function findWorkspaceEntry(
   storage: Storage, orgId: string, ws: string,

@@ -25,7 +25,7 @@
  *   2026-12-23 -- A record held from an AI reader for its content risk marks gives no finding: the
  *     title and the references of a finding are words of it (security review portion 41).
  *   2026-12-05 -- The read gate asks readsAsWorkspaceCreator, so the creator of a workspace the
- *     organism holds itself reads it (services/workspace/meta-read.ts).
+ *     organism holds itself reads it (services/place/meta-read.ts).
  *   2026-11-01 -- resolveRecord reads a record's id from the end of its key (recordRowAt), so a record
  *     whose id holds a dot exists under its whole id and a reference to it is not reported as
  *     dangling (secaudit2026oct31w2 round 10b, dotted record ids).
@@ -44,11 +44,11 @@
 import type { Storage, MemoryRecord, OrganismRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import { authorizeRead } from './access-guard.js';
-import { workspaceMetaReader } from './workspace/meta.js';
-import { readsAsWorkspaceCreator } from './workspace/meta-read.js';
+import { workspaceMetaReader } from './place/meta-read.js';
+import { readsAsWorkspaceCreator } from './place/meta-read.js';
 import { memoryTarget } from './classification/labels.js';
 import type { ContentReader } from './classification/reader.js';
-import { recordRowAt } from './workspace/record-key.js';
+import { recordRowAt } from './place/record-key.js';
 import { riskReaderOfContent } from './content/risk-read.js';
 import { heldRecords } from './content/risk-titles.js';
 

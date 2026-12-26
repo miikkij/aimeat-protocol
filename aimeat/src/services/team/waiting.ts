@@ -27,7 +27,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 import { teamDisplayName } from './record.js';
 import { heldRecords } from '../content/risk-titles.js';

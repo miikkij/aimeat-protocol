@@ -390,7 +390,7 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   /** Max retained gate-audit (`meta.decisions.*`) entries per organism; oldest pruned on write. 0 = unlimited. */
   organismDecisionLogCap: number;
   /**
-   * Months a trimmed decision-log row stays in the organism's archive (services/organism/decision-archive.ts);
+   * Months a trimmed decision-log row stays in the organism's archive (services/workspace/operations/decision-archive.ts);
    * an older month is deleted at the next trim. 0 keeps every month. AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS, default 72.
    */
   organismDecisionArchiveMonths: number;

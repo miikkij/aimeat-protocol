@@ -60,8 +60,8 @@
  *     settings, it also outdates the members' requests to allow a step that still wait.
  *   2026-12-03 — updateOrganismRecord takes agentPolicy, the organism's AI rules, set before the first
  *     write; an agent's change that waits for a person refuses the whole update with its details
- *     (services/organism/agent-policy-set.ts).
- *   2026-11-29 — updateOrganismRecord takes joinApps (services/organism/app-join.ts joinAppsUpdate).
+ *     (services/place/agent-policy-set.ts).
+ *   2026-11-29 — updateOrganismRecord takes joinApps (services/organism/operations/app-join.ts joinAppsUpdate).
  *     joinOrganism takes the app a join came through: a request names it, and the joiner's and the
  *     creator's feeds say it.
  *   2026-11-13 — deleteOrganismRecords: the delete sequence of DELETE /v1/organisms/:id, moved from
@@ -115,27 +115,27 @@ import { recordPublicActivity } from '../public-activity.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
-import { resolveShape, applyOrganismShape, type ShapedWorkspace, type ShapedWorkspaceFailure } from './shape-apply.js';
-import { getOrganismReadme, setOrganismReadme } from './readme.js';
-import { MEMBER_VISIBILITY_VALUES, memberVisibilityOf } from './privacy.js';
+import { resolveShape, applyOrganismShape, type ShapedWorkspace, type ShapedWorkspaceFailure } from './operations/shape-apply.js';
+import { getOrganismReadme, setOrganismReadme } from './operations/readme.js';
+import { MEMBER_VISIBILITY_VALUES, memberVisibilityOf } from './operations/privacy.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { isOrganismOwner } from './ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { inMemberListOrder } from './member-list-lock.js';
 import { seatMember } from './seat-member.js';
-import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from './agent-access.js';
+import { AGENT_ACCESS_VALUES, agentAccessOf, type AgentAccess } from '../place/agent-access.js';
 import { ACCESS_REQUESTS_VALUES, membershipRefusal, fileJoinRequest, type AccessRequests } from '../organism-join-requests/requests.js';
 import { revokeDepartedMemberAccess } from '../invitations.js';
 import { placeKeepsDepartedContent } from '../workspace/place-held.js';
-import { organismNamespace } from './own-namespace.js';
-import { joinAppsUpdate } from './app-join.js';
-import { parseAgentPolicyInput, setOrganismAgentPolicy } from './agent-policy-set.js';
+import { organismNamespace } from '../place/own-namespace.js';
+import { joinAppsUpdate } from './operations/app-join.js';
+import { parseAgentPolicyInput, setOrganismAgentPolicy } from '../place/agent-policy-set.js';
 import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
 import { organismVisibilityDefault } from '../content-defaults.js';
-import { organismBoardVisibility, followOrganismVisibility } from './board.js';
+import { organismBoardVisibility, followOrganismVisibility } from './internal/board.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
 import { organismTarget } from '../classification/containers.js';
 import { audienceCapOf, audienceOfOrganism, capByOf, capRefusalOf } from '../classification/audience-cap.js';
@@ -339,7 +339,7 @@ export async function createOrganismRecord(
   const ask = organismPublishAsk(deps, input.publishGate, undefined, visibility);
   if (ask?.kind === 'refused') return refuse(ask.status, ask.code, ask.message);
   if (ask) visibility = 'private';
-  // Roster privacy tier; unset = 'authenticated' (see services/organism/privacy.ts).
+  // Roster privacy tier; unset = 'authenticated' (see services/organism/operations/privacy.ts).
   let memberVisibility = MEMBER_VISIBILITY_VALUES.includes(input.memberVisibility as OrganismRecord['memberVisibility'] & string)
     ? (input.memberVisibility as OrganismRecord['memberVisibility'])
     : undefined;
@@ -362,7 +362,7 @@ export async function createOrganismRecord(
       id: boardId,
       name: `${name} — Discussion`,
       description: `Discussion board for ${name}`,
-      // A listed or private organism's board is read by its active members (services/organism/board.ts).
+      // A listed or private organism's board is read by its active members (services/organism/internal/board.ts).
       visibility: organismBoardVisibility(id, visibility),
       ownerGaii: `${creatorOwner}@${config.nodeId}`,
       allowedGaiis: [],
@@ -451,10 +451,10 @@ export interface UpdateOrganismInput {
   agentAccess?: unknown;
   /** 'on' | 'off': whether a person an app or page of this organism refused may ask for access. */
   accessRequests?: unknown;
-  /** The apps that may bring their signed-in person in, each "owner/filename" (services/organism/app-join.ts). */
+  /** The apps that may bring their signed-in person in, each "owner/filename" (services/organism/operations/app-join.ts). */
   joinApps?: unknown;
   readme?: unknown;
-  /** The organism's AI rules, `{ level, always_ask, rules }` (services/organism/agent-policy-set.ts). */
+  /** The organism's AI rules, `{ level, always_ask, rules }` (services/place/agent-policy-set.ts). */
   agentPolicy?: unknown;
   /** The caller is the person in person (isOwnerPrincipal), not an agent: needed to widen agentAccess. */
   callerIsPerson?: boolean;
@@ -558,7 +558,7 @@ export async function updateOrganismRecord(
     return refuse(400, 'INVALID_INPUT', 'readme must be a string');
   }
   // The organism's AI rules, before the first write: an agent's change that waits for a person
-  // (services/organism/agent-policy-set.ts) refuses the whole update, so nothing half-applies.
+  // (services/place/agent-policy-set.ts) refuses the whole update, so nothing half-applies.
   let agentPolicy: Record<string, unknown> | undefined;
   if (input.agentPolicy !== undefined) {
     const parsed = parseAgentPolicyInput(input.agentPolicy);
@@ -611,7 +611,7 @@ export type JoinOrganismResult =
  * approve/reject actions on the notification itself; an `invite_only` one refuses.
  *
  * `joinerOwner` is the bare owner name (the key membership rows use). `via` is the app the join came
- * through (services/organism/app-join.ts): a request names it, and both feeds say it.
+ * through (services/organism/operations/app-join.ts): a request names it, and both feeds say it.
  */
 export async function joinOrganism(
   deps: OrganismDeps,
@@ -772,7 +772,7 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // is ordered against the audit's writes (services/classification/audit.ts).
   await removeWithClassificationAudit({ scope: `organism:${organismId}` }, () => storage.deleteOrganism(organismId));
   // What the organism holds under its own namespace outside the memory keys the cascade removes
-  // (services/organism/own-namespace.ts): the workspace role grants filed under it, and the files
+  // (services/place/own-namespace.ts): the workspace role grants filed under it, and the files
   // its records referenced, which it took over when their uploader left or was erased. Neither has
   // an account whose erasure would ever remove it.
   const own = organismNamespace(organismId);

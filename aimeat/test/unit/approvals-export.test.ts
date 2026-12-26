@@ -11,7 +11,7 @@
  *   - the CSV cell (files.ts): quoting, and a cell a spreadsheet program would run as a formula;
  *   - the files and their checksums: checksums.txt lists every other file, and one changed byte
  *     changes the signed value;
- *   - the decision-log archive (services/organism/decision-archive.ts) on real in-memory SQLite: a
+ *   - the decision-log archive (services/workspace/operations/decision-archive.ts) on real in-memory SQLite: a
  *     row is stored once, a full record continues in the next part, and an old month is dropped;
  *   - the two sources the E2E suite does not write (reviews of AI decisions, answers to workflow
  *     questions): their rows for one account and for the whole node, which reads no list of accounts;
@@ -33,7 +33,7 @@ import { buildExportFiles, csvCell, csvOf, sha256Hex, type ExportMeta } from '..
 import { collectApprovalRows } from '../../src/services/approvals-export/sources.js';
 import {
   BYTES_PER_RECORD, ROWS_PER_RECORD, archivePrefix, archiveTrimmedDecisions, dropExpiredArchive, readDecisionArchive,
-} from '../../src/services/organism/decision-archive.js';
+} from '../../src/services/workspace/operations/decision-archive.js';
 import { createNodeAttestation, verifyAttestation, type AttestationRecord } from '../../src/services/attestation.js';
 
 const row = (at: string, ref: string, over: Partial<ApprovalRow> = {}): ApprovalRow => ({

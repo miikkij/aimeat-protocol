@@ -6,7 +6,7 @@
  *   an SSO connection's SCIM endpoint (/v1/scim/v2/:id/Groups). SCIMMY carries the protocol (schema,
  *   filter grammar, PATCH semantics, response and error shapes); this file keeps the groups
  *   (services/sso/directory-groups.ts) and tells the bound organism that they changed
- *   (services/organism/groups-directory.ts onDirectoryChanged), which applies the organism's mode.
+ *   (services/organism/operations/groups-directory.ts onDirectoryChanged), which applies the organism's mode.
  *
  *   THE RULES:
  *   - The fence: a connection reads and writes ONLY its own directory groups; another connection's
@@ -34,7 +34,7 @@ import SCIMMY from 'scimmy';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
 import { readDirectoryGroups, updateDirectoryGroups, DirectoryLimitError, DIRECTORY_GROUP_MEMBERS_MAX, type DirectoryGroup } from './directory-groups.js';
-import { onDirectoryChanged } from '../organism/groups-directory.js';
+import { onDirectoryChanged } from '../organism/operations/groups-directory.js';
 import { UNCHANGED } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
 

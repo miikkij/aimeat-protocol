@@ -22,7 +22,7 @@
  *   v1.4.0 -- 2026-12-24 -- DEFAULT_ALWAYS_GATE no longer holds data-model-change: an agent's change of
  *     structure waits only where a person turned that rule on.
  *   v1.3.0 -- 2026-12-03 -- stricterAutonomy, loosensPolicy and agentRulesFromManifest for the agent
- *     policy of an organism and a workspace (services/organism/agent-policy.ts): a workspace and the
+ *     policy of an organism and a workspace (services/place/agent-policy.ts): a workspace and the
  *     node only tighten, and an agent's change that loosens a policy waits for a person.
  *   v1.2.0 -- 2026-11-13 -- approverRoleFor: an approval's approverRole from a caller that is not the
  *     person in person is held to the default, as its risk is, unless a manifest flow gate it names
@@ -97,7 +97,7 @@ export function stricterAutonomy(a?: Autonomy, b?: Autonomy): Autonomy | undefin
  * the always-gate list. An absent level reads as the default L3 and an absent list as the default
  * floor, the values shouldGate takes for them. Changing this is the autonomy escalation the floor
  * names, so an agent's change of a policy in this direction always waits for a person
- * (services/organism/agent-policy.ts).
+ * (services/place/agent-policy.ts).
  */
 export function loosensPolicy(before: GatePolicy, after: GatePolicy): boolean {
   if (AUTONOMY_RANK[after.autonomy ?? 'L3'] > AUTONOMY_RANK[before.autonomy ?? 'L3']) return true;

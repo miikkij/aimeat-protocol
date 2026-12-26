@@ -18,7 +18,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { writeWorkspaceRecord } from '../../src/services/workspace/write.js';
-import { appendToDocument, WorkspaceDocError } from '../../src/services/workspace/doc-edit.js';
+import { appendToDocument, WorkspaceDocError } from '../../src/services/workspace/operations/doc-edit.js';
 import type { OrganismRecord, OrganismMembershipRecord, GHIIRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

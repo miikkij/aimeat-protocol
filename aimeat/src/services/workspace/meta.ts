@@ -77,9 +77,8 @@
  *     person or from a session that covers `organism:direct`, and answers ACCESS_DENIED (403) to
  *     anyone else (ruled by the developer on 2026-10-13). The workspace creator's own agent could
  *     replace the manifest and so remove the list that kept the agent out. The read half (the
- *     registry lookup, the choice between copies, the one reader) moved to ./workspace-meta-read.ts,
- *     a pure move, so that this module can import the rule without an import cycle; every name is
- *     re-exported here.
+ *     registry lookup, the choice between copies, the one reader) moved to a file of its own (now ../place/meta-read.ts), a pure move, so that this module can
+ *     import the rule without an import cycle.
  *   2026-11-08 — normalizeObjectTypes refuses a new space over a part the node keeps for itself (meta
  *     itself, meta.share, meta.intake, meta.fingerprint and the other node meta records, access.*,
  *     skills.*), naming the part and a namespace to use; meta.goals, meta.plans and meta.decisions stay
@@ -95,7 +94,7 @@
  *   v1.16.0 — 2026-12-03 — updateWorkspaceMeta takes agentPolicy ({ level, always_ask, rules }) into the
  *     manifest's policy, and an agent's change of structure or of the AI rules meets the agent policy
  *     before any write: one that loosens the rules always waits for a person
- *     (services/organism/agent-policy-set.ts).
+ *     (services/place/agent-policy-set.ts).
  *   v1.17.0 — 2026-12-08 — The workspace's rule for its workflows' agents, `workflow_agent_model` ('required' |
  *     'optional', default 'optional'), a field of `…meta.rules`: updateWorkspaceMeta sets it (creator or admin
  *     only, as member_changes), readWorkflowAgentModelRule reads it (workflow pipelines plan, landing L2).
@@ -127,23 +126,17 @@ import { validateMemoryWrite } from '../schema-validator.js';
 import {
   isRowBackedSpace, findWorkspaceRegistration, pickWorkspaceMetaCopy, readWorkspaceMetaRecord, workspaceRegistrations,
   type WorkspaceManifest, type WorkspaceRegistryEntry,
-} from './meta-read.js';
+} from '../place/meta-read.js';
 import { fenceChangeRefusal, type FenceCaller } from '../fenced-space.js';
-import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../organism/agent-policy-set.js';
-import { valueDigest } from '../organism/manifest-change.js';
-import { isNodeReservedPart } from './record-key.js';
+import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../place/agent-policy-set.js';
+import { valueDigest } from '../place/manifest-change.js';
+import { isNodeReservedPart } from '../place/record-key.js';
 import { writeAsHolder } from './holder-write.js';
 import { storeSpaceLocks } from './space-locks.js';
 import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
 
 // The read half (who registered a workspace, which copy of a meta record counts, the one reader)
-// is ./workspace-meta-read.ts since 2026-10-13. Every name is re-exported, so importers of this
-// module are unchanged.
-export {
-  isMemoryBackedSpace, isRowBackedSpace, workspaceRegistrations, findWorkspaceRegistration,
-  pickWorkspaceMetaCopy, workspaceMetaReader, readWorkspaceMetaRecord,
-  type WorkspaceManifest, type WorkspaceRegistryEntry, type WorkspaceRegistration, type WorkspaceMetaReader,
-} from './meta-read.js';
+// is ../place/meta-read.ts; its users import it from there.
 
 export class WorkspaceMetaError extends Error {
   constructor(
@@ -154,7 +147,7 @@ export class WorkspaceMetaError extends Error {
       // The manifest is at another version than the caller's expected_version. The HTTP status is 409.
       | 'VERSION_CONFLICT'
       // An agent's change of structure or of the AI rules that waits for a person
-      // (services/organism/agent-policy.ts). The HTTP status is 403, and `details` names the approval.
+      // (services/place/agent-policy.ts). The HTTP status is 403, and `details` names the approval.
       | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED',
     message: string,
     /** Set with ACCESS_DENIED: the spaces the refused change touches. */
@@ -219,8 +212,8 @@ export const SUPPORTED_BACKINGS = new Set(['memory', 'tasks', 'rows']);
 /** How many fields a row space may promote to indexed columns. Three is the whole budget. */
 export const MAX_INDEX_ON = 3;
 
-// isMemoryBackedSpace, isRowBackedSpace and WorkspaceManifest live in ./workspace-meta-read.ts
-// (re-exported above), with the readers that share them.
+// isMemoryBackedSpace, isRowBackedSpace and WorkspaceManifest live in ../place/meta-read.ts, with
+// the readers that share them.
 
 /**
  * Read a workspace's manifest from the member who created it.
@@ -387,7 +380,7 @@ export async function listOrganismWorkspaceEntries(storage: Storage, orgId: stri
 
 // The registry lookup, the choice between copies and the one reader (workspaceRegistrations,
 // findWorkspaceRegistration, pickWorkspaceMetaCopy, workspaceMetaReader, readWorkspaceMetaRecord)
-// live in ./workspace-meta-read.ts, re-exported above.
+// live in ../place/meta-read.ts.
 
 /**
  * Write one workspace meta record over `prev`, the copy the readers take, keeping its owner, its
@@ -492,7 +485,7 @@ export interface UpdateWorkspaceOpts {
   /** Whether an agent completing a workspace workflow's step must report its model ('required' | 'optional'), stored in `…meta.rules`. */
   workflowAgentModel?: unknown;
   /**
-   * The workspace's agent policy, `{ level, always_ask, rules }` (services/organism/agent-policy-set.ts):
+   * The workspace's agent policy, `{ level, always_ask, rules }` (services/place/agent-policy-set.ts):
    * written into the manifest's `policy`, on top of a full `manifest` when one is sent too.
    */
   agentPolicy?: unknown;
@@ -572,7 +565,7 @@ export async function updateWorkspaceMeta(
     if (changed) throw new WorkspaceMetaError('ACCESS_DENIED', changed.message, changed.details);
   }
 
-  // THE AGENT POLICY (services/organism/agent-policy.ts), before any write: an agent's change of the
+  // THE AGENT POLICY (services/place/agent-policy.ts), before any write: an agent's change of the
   // structure or of the AI rules waits where the policy says so, and one that loosens the rules
   // always waits for a person. A person in person, an app's extension and a name or readme change
   // alone are not held.

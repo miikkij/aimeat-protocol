@@ -729,7 +729,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     standingMoney: process.env.AIMEAT_STANDING_MONEY === 'true',
     standingDelete: process.env.AIMEAT_STANDING_DELETE === 'true',
     operatorStopAll: process.env.AIMEAT_OPERATOR_STOP_ALL === 'true',
-    // The node's floor for every organism's and workspace's agent policy (services/organism/agent-policy.ts).
+    // The node's floor for every organism's and workspace's agent policy (services/place/agent-policy.ts).
     agentPolicyLevel: /^L[1-5]$/.test((process.env.AIMEAT_AGENT_POLICY_LEVEL ?? '').trim()) ? (process.env.AIMEAT_AGENT_POLICY_LEVEL ?? '').trim() : '',
     agentPolicyAlwaysAsk: textList(process.env.AIMEAT_AGENT_POLICY_ALWAYS_ASK),
     // Same-owner device-auth auto-approval (Agent-Bundled Apps): a device-authorize call

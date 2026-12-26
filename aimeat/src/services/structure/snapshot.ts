@@ -26,7 +26,7 @@
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { readOrganismMetaCopy } from '../organism/record-helpers.js';
+import { readOrganismMetaCopy } from '../place/record-helpers.js';
 import { collectOrganismGraph, type OrganismGraph } from './graph.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { logger } from '../../utils/logger.js';

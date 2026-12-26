@@ -57,7 +57,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { UNCHANGED } from '../record-cas.js';
-import { workspaceRegistrations } from '../workspace/meta-read.js';
+import { workspaceRegistrations } from '../place/meta-read.js';
 import { updateOwnRecord } from './classes.js';
 import { allFacts, shardKeyOf } from './facts-store.js';
 import { systemOwnerOf } from './shared-profile-key.js';

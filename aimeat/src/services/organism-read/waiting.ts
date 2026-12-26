@@ -13,7 +13,7 @@
  *
  *   WHO MAY DECIDE AN APPROVAL. The rule of the route that decides it (POST
  *   /v1/organisms/:id/approvals/:aid): the member's role satisfies the approval's approverRole. A
- *   member's suggested workspace change has its own rule (services/workspace/suggestions.ts): the
+ *   member's suggested workspace change has its own rule (services/workspace/operations/suggestions.ts): the
  *   workspace's creator or an organism admin, never the member who made it. An overdue approval is
  *   left out here and never written: expiring it is the deciding route's and the list route's work.
  *
@@ -36,22 +36,22 @@
  *   v1.1.1 — 2026-12-11 — A member's suggested change to a workspace the person may not read is not
  *     counted, as the approval inbox does not show it (visibleApprovals, F-354ee6fded).
  *   v1.1.0 — 2026-12-03 — An act the agent policy held is listed for the agent's own person as well
- *     as for an organism creator or admin (services/organism/agent-policy.ts).
+ *     as for an organism creator or admin (services/place/agent-policy.ts).
  *   v1.0.0 — 2026-11-26 — Initial: the read of GET /v1/organisms/waiting moved out of
  *     routes/organisms/crud.ts unchanged, and the two reads the home's waiting list asks.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord, PendingApprovalRecord, JoinRequestRecord } from '../../storage/interface.js';
 import { expireOverdueApprovals, isOverdue } from '../gate-expiry.js';
-import { createOrganismGate } from '../organism/gate.js';
-import { agentBarred, organismsAdmitting } from '../organism/agent-access.js';
-import { roleSatisfies } from '../organism/record-helpers.js';
+import { createOrganismGate } from '../workspace/operations/gate.js';
+import { agentBarred, organismsAdmitting } from '../place/agent-access.js';
+import { roleSatisfies } from '../place/record-helpers.js';
 import { mayReviewJoinRequests, openJoinRequests } from '../organism-join-requests/requests.js';
-import { isMemberChangeAction, ownerNameOf } from '../workspace/suggestion-notices.js';
-import { findWorkspaceRegistration } from '../workspace/meta.js';
-import { visibleApprovals } from '../workspace/suggestions.js';
+import { isMemberChangeAction, ownerNameOf } from '../workspace/operations/suggestion-notices.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
+import { visibleApprovals } from '../workspace/operations/suggestions.js';
 import { readTeamRecord } from '../team/record.js';
-import { isAgentPolicyAction, mayDecideAgentAct } from '../organism/agent-policy.js';
+import { isAgentPolicyAction, mayDecideAgentAct } from '../place/agent-policy.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -150,7 +150,7 @@ export async function approvalsToDecideFor(deps: Deps, who: WaitingWho): Promise
         for (const a of pending[org.id]!) {
             if (isOverdue(a, nowIso)) continue;
             // An act the agent policy held waits for the agent's own person as well as for a manager
-            // (services/organism/agent-policy.ts mayDecideAgentAct).
+            // (services/place/agent-policy.ts mayDecideAgentAct).
             if (isAgentPolicyAction(a.action)) {
                 if (mayDecideAgentAct(a, who.owner, role)) kept.push(a);
                 continue;

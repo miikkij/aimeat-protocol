@@ -2,7 +2,7 @@
  * @file test/e2e-approval-context.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What an approval says to the person who decides it (services/organism/approval-context.ts):
+ * @description What an approval says to the person who decides it (services/organism/operations/approval-context.ts):
  *   an agent's publish that the workspace's AI rules hold is listed with the workspace's name, the
  *   space, the document's title, new or changed, the lines and the headings that changed, and the
  *   agent's own note; asking again with another note replaces the note; a note over 500 characters
@@ -228,7 +228,7 @@ await test('t12 a member who may not read the workspace sees the delete approval
     assert(held.length >= 3 && held.every(x => x.context === undefined), `no description for bob: ${JSON.stringify(held.map(x => x.context))}`);
 });
 
-// An agent's change of the workspace's structure (services/organism/manifest-change.ts): held at L2,
+// An agent's change of the workspace's structure (services/place/manifest-change.ts): held at L2,
 // described by name to a reader of the workspace, and bound to the whole manifest it would write.
 const STATEMENT = `Every plan is published within a week ${stamp}`;
 const structuresAs = async (token: string) => (await pendingAs(token)).list.filter(x => x.action === 'agent-policy:structure');

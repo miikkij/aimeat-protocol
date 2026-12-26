@@ -39,7 +39,7 @@ import { manifestHasTag } from '../../storage/types/apps.js';
 import { listAppsBuiltFor } from './dev-grant.js';
 import { appToll } from './pacing.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
-import { barredAgentFor } from '../organism/agent-access.js';
+import { barredAgentFor } from '../place/agent-access.js';
 
 /** Who reads the catalogue. `ownerGhii` is absent for a request with no credential. */
 export interface CatalogueViewer {

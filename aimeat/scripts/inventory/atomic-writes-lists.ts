@@ -17,7 +17,7 @@
  *             ·  a key wrapper (atomic-writes.ts buildWrappers) called with `rec.key`, or with `rec`
  *                itself as an argument (the `prev` of writeWorkspaceMetaRecord)
  *             ·  a RECORD WRAPPER: a function whose record parameter reaches an unconditional
- *                `setMemory({ ...param, … })` (rewriteRow in services/workspace/place-files.ts)
+ *                `setMemory({ ...param, … })` (rewriteRow in services/workspace/operations/place-files.ts)
  *
  *   A record variable is bound, through any chain of the following, from a LIST SOURCE:
  *

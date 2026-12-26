@@ -27,7 +27,7 @@
  *   requireOfficer · requireInPerson
  * @version-history
  *   2026-12-25 — A private organism the caller has no relation to answers as a missing one
- *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.2.0 — 2026-12-24 — After the server stopped customer due diligence, the officer reads and ends the old
  *     cards, extends a hold, and decides the suspicions that remain (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The role comes from people.ts (security review portion 44, F-fe820234d8).
@@ -38,11 +38,11 @@ import type { Storage } from '../../storage/interface.js';
 import type { OrganismRecord } from '../../storage/types/organisms-federation.js';
 import type { CallerContext } from '../caller-context.js';
 import { amlMode, readAmlDeclarations } from '../aml/gate.js';
-import { agentBarred } from '../organism/agent-access.js';
+import { agentBarred } from '../place/agent-access.js';
 import { holdsRecords, readSettings, safeKeyPart } from './store.js';
 import type { KycSettings } from './contract.js';
 import { kycRoleOf, type KycRole } from './people.js';
-import { knownOrganism } from '../organism/known-to.js';
+import { knownOrganism } from '../place/known-to.js';
 
 export type { KycRole } from './people.js';
 

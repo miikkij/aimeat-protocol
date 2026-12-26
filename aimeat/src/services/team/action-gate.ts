@@ -38,9 +38,9 @@
  *     removes as `arguments.target` (deleteTargetOf: the whole workspace, one item or the items), and
  *     the team's approval names the workspace in `arguments.ws`, so the approval inbox describes the
  *     delete (wish-poistopyynt-kertoo-mit-poistetaan). The fingerprint is unchanged.
- *   v1.1.0 — 2026-12-03 — The hold itself moved to services/organism/held-approval.ts, unchanged. After
+ *   v1.1.0 — 2026-12-03 — The hold itself moved to services/place/held-approval.ts, unchanged. After
  *     the team's gate, a delete, a send and a payment meet the organism's and the workspace's agent
- *     policy (services/organism/agent-policy.ts), except in a team whose gate is on, which decides
+ *     policy (services/place/agent-policy.ts), except in a team whose gate is on, which decides
  *     them through its leads: one approval for one act.
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T7).
  */
@@ -49,8 +49,8 @@ import type { AimeatConfig } from '../../config.js';
 import { isOwnerInPerson, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { readWorkplace } from '../agent/ties.js';
 import { siemEmit } from '../node-admin/siem-export.js';
-import { holdForApproval } from '../organism/held-approval.js';
-import { agentActHold, type HeldTarget } from '../organism/agent-policy.js';
+import { holdForApproval } from '../place/held-approval.js';
+import { agentActHold, type HeldTarget } from '../place/agent-policy.js';
 import { readTeamRecord, teamGateOn, teamDisplayName } from './record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -68,7 +68,7 @@ const recordOf = (key: string) => key.replace(/\.(draft|latest|version\.\d+)$/, 
 /**
  * The caller of a held action. `extension` is set only when an app's extension action makes the call
  * (services/extension/workspace.ts): an organism's agent policy leaves such a call to the app's own
- * rules (services/organism/agent-policy.ts). The team gate holds it as before.
+ * rules (services/place/agent-policy.ts). The team gate holds it as before.
  */
 export interface TeamGateCaller { principal: string; roles: readonly string[]; extension?: string }
 /**
@@ -99,7 +99,7 @@ const TARGET_KEYS_MAX = 50;
 
 /**
  * What a delete in one workspace is about, stored on its approval as `arguments.target` so the approval
- * inbox describes it (services/organism/approval-context.ts): the whole workspace, one item's key, or
+ * inbox describes it (services/organism/operations/approval-context.ts): the whole workspace, one item's key, or
  * the items' keys. Undefined for a delete outside a workspace, of its meta namespace, or of a pattern
  * that is not the whole workspace. A row's address in a row space is stored like an item key; the
  * inbox does not describe a row space, so such an approval keeps its one line.
@@ -170,7 +170,7 @@ export async function teamDeleteGate(deps: Deps, caller: TeamGateCaller, keys: r
         // for one act: the agent policy is not asked a second time.
         if (await teamGateIsOn(deps.storage, orgId)) continue;
         // The organism's and the workspace's agent policy, after the team's: a delete is a high-risk
-        // act and on the default always-ask list (services/organism/agent-policy.ts). One approval
+        // act and on the default always-ask list (services/place/agent-policy.ts). One approval
         // per workspace the keys lie in; keys outside a workspace take the organism's policy.
         const byWs = new Map<string | null, string[]>();
         for (const r of sorted) {
@@ -206,7 +206,7 @@ export async function teamAgentGate(deps: Deps, principal: string, kind: 'send' 
     // A team whose gate is on decided this through its leads: one approval for one act.
     if (await teamGateIsOn(deps.storage, workplace.organismId)) return null;
     // The agent policy of the agent's workplace: a send or a payment is a high-risk act on the
-    // default always-ask list (services/organism/agent-policy.ts).
+    // default always-ask list (services/place/agent-policy.ts).
     return agentActHold(deps, { principal }, {
         orgId: workplace.organismId, wsId: workplace.workspaceId || null, act: kind, parts, summary,
     });

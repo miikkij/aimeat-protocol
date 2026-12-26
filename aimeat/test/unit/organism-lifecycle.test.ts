@@ -93,7 +93,7 @@ describe('organism lifecycle (shared by /v1/organisms and the aimeat_organism_* 
         const board = await storage.getBoard(out.organism.boardId);
         expect(board?.ownerGaii).toBe(`${CREATOR}@${NODE}`);
         // A listed organism's board is read by its members: the organism level, not a shared board
-        // with an empty roster (services/organism/board.ts).
+        // with an empty roster (services/organism/internal/board.ts).
         expect(board?.visibility).toBe(`organism:${out.organism.id}`);
     });
 

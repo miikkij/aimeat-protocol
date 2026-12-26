@@ -47,12 +47,12 @@
  *   v1.2.0 — 2026-12-08 — Section 11: the workspace's rule `workflow_agent_model` (workflow pipelines plan, L2).
  *   v1.1.9 — 2026-12-06 — Section 5: a lead's stop of the agents' work in one place wakes no agent there and
  *     refuses an agent's write with 409 PLACE_AGENTS_STOPPED (services/connect-tunnel/push.ts placeStopOf,
- *     services/organism/namespace-access.ts).
+ *     services/place/namespace-access.ts).
  *   v1.1.8 — 2026-12-05 — Section 4: the workspace's two workflow spaces (`workflow`, whose generic publish,
  *     delete and reopen answer 409 WORKFLOW_SPACE, and `workflow-run`), and a deleted workspace removes its
- *     workflows (services/workspace/workflow-space.ts, services/workflow/team-teardown.ts).
+ *     workflows (services/workspace/operations/workflow-space.ts, services/workflow/team-teardown.ts).
  *   v1.1.7 — 2026-12-03 — Section 11: the workspace's AI rules (agent_policy) and the held structure
- *     change (AGENT_APPROVAL_REQUIRED, services/organism/agent-policy.ts).
+ *     change (AGENT_APPROVAL_REQUIRED, services/place/agent-policy.ts).
  *   v1.1.6 — 2026-11-21 — Section 11: the organism's own objectives (organism.<id>.meta.manifest, a KPI
  *     source names its workspace with `ws`), level/serves/until, where members read them, and
  *     expected_version on aimeat_workspace_update.

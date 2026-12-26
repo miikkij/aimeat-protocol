@@ -21,7 +21,7 @@
  *     (migration 0164; security review 2026-12-13, F-cb6e888508).
  *   2026-12-12 — ScheduledJobRecord.type and ExecutionLogEntry.type take `function` (AI functions phase 2).
  *   2026-11-29 — OrganismRecord.joinApps: the apps that may bring their signed-in person into the
- *     organism (migration 0139; services/organism/app-join.ts).
+ *     organism (migration 0139; services/organism/operations/app-join.ts).
  *   2026-11-21 — An extension action's `decision: 'person'` (services/extension/person-decision.ts).
  *   2026-11-13 — A comment names services/cortex/activation.ts, where the cortex activation moved
  *     (structure programme 2026-11, unit 4).
@@ -148,7 +148,7 @@ export interface OrganismRecord {
   memberVisibility?: 'public' | 'authenticated' | 'members' | 'admins';
   /** Which of its members' agents this organism admits. 'all' (the default when unset): every
    *  member's agents act with their owner's rights. 'listed': only the agents on `agentGaiis` do, and
-   *  any other agent is treated as a non-member (services/organism/agent-access.ts). */
+   *  any other agent is treated as a non-member (services/place/agent-access.ts). */
   agentAccess?: 'all' | 'listed';
   /** Whether a person refused by an app or a page opened to this organism's members may ask for
    *  access from the refusal page. 'on' (the default when unset): the request is filed as a join
@@ -159,7 +159,7 @@ export interface OrganismRecord {
   /** The apps that may bring their signed-in person into this organism, each "owner/filename" as the
    *  node knows the app. The organism's half of a two-hand rule: the person's half is the app's grant
    *  holding organism:join, and only both together let an app join or remove its person (POST
-   *  /v1/organisms/:id/join and /leave, services/organism/app-join.ts). Unset or empty: no app may.
+   *  /v1/organisms/:id/join and /leave, services/organism/operations/app-join.ts). Unset or empty: no app may.
    *  The organism's joinPolicy still decides what a join does. Set by the owners and admins. */
   joinApps?: string[];
   moderationConfig: {

@@ -21,7 +21,7 @@
  *     (patchAgentDirectives): it read the record, merged and wrote it all back, so two saves of
  *     different sections at once lost one (security review portion 20, F-19ece15f24).
  *   2026-12-03 — GET carries the written rules of the agent's workplace, its organism's and its
- *     workspace's, after the node's (services/organism/agent-policy.ts).
+ *     workspace's, after the node's (services/place/agent-policy.ts).
  *   2026-11-26 — PUT refuses budget_limits on a required operator service's agent with 403
  *     OPERATOR_SERVICE_REQUIRED; purpose, rules, memory areas and resources stay the person's
  *     (services/operator-services/required.ts).
@@ -66,7 +66,7 @@ import { mayActOnAgent, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf,
 import { learnedRuleDirectives } from '../services/learned-rules/index-line.js';
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { readWorkplace } from '../services/agent/ties.js';
-import { readAgentPolicy } from '../services/organism/agent-policy.js';
+import { readAgentPolicy } from '../services/place/agent-policy.js';
 import { accountsNow } from '../services/account/late-write.js';
 import { emitChange } from '../services/event-bus.js';
 import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../services/agent/directives-write.js';
@@ -186,7 +186,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
     }));
 
     // Layer 1b: the written rules of the agent's workplace, its organism's and then its workspace's
-    // (services/organism/agent-policy.ts). They come after the node's and before the person's own, as
+    // (services/place/agent-policy.ts). They come after the node's and before the person's own, as
     // the place's rules bind whoever works there.
     const shortName = parseGAII(agentGaii)?.agent;
     const workplace = shortName ? await readWorkplace(storage, ownerGhiiOf(agentGaii), shortName) : null;

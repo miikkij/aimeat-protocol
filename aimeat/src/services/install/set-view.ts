@@ -45,9 +45,10 @@ import type { Storage } from '../../storage/interface.js';
 import { ownerAppliedRecords, appliedSetsOfPlaces, isSetPackageInstance, type AppliedRecord } from './set-apply.js';
 import { ownerRecordPrefix } from './set-record-key.js';
 import { rowHash, spaceLabelsOf, type ExampleRows, type SpaceKind } from './set-examples.js';
-import { readWorkspaceManifest, readWorkspaceMetaRecord, listOrganismWorkspaceEntries } from '../workspace/meta.js';
+import { readWorkspaceManifest, listOrganismWorkspaceEntries } from '../workspace/meta.js';
+import { readWorkspaceMetaRecord } from '../place/meta-read.js';
 import { memberRoleOf } from '../workspace/share.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 
 /** The skill a person's AI loads to replace the examples with the person's own details. */
 export const FILL_SKILL = 'aimeat-package-fill';
@@ -230,7 +231,7 @@ async function workspaceState(
  * The keys under a workspace that are nobody's content: what the install writes (the manifest and the
  * readme, services/workspace/provision.ts; a changed readme is `readme_changed`), and the marks the node
  * keeps for itself on any write (its content class, content risk marks, shared fingerprints and opened
- * marks; NODE_META_PARTS in services/workspace/record-key.ts). Every other key is someone's.
+ * marks; NODE_META_PARTS in services/place/record-key.ts). Every other key is someone's.
  */
 const INSTALL_WRITES = ['meta.manifest', 'meta.readme', 'meta.contentclass', 'meta.contentrisk', 'meta.fingerprint', 'meta.opened'];
 

@@ -24,7 +24,7 @@
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
  *   2026-12-25 — A binding asked for a private organism the caller has no relation to answers as for a
- *     missing one; it named the organism (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     missing one; it named the organism (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-23 — The request, its answer, the unbinding and the new responsible person are told in the
  *     recipient's language (notices.ts); tellManagers replaces notifyManagers.
  *   2026-12-22 — The app's push devices go with its revoked grants (security review portion 32).
@@ -48,10 +48,10 @@ import { isAppId } from '../../../utils/app-id.js';
 import { sendLocalizedNotice, type NoticeText, type NoticeVars } from '../../notifications/localized-notice.js';
 import { accessEndedNotice, BINDING_NOTICES, ownAgainNotice, type BindingNoticeKind, type ReleaseReason } from './notices.js';
 import { recordAppAudit } from '../audit.js';
-import { organismOwners } from '../../organism/ownership.js';
+import { organismOwners } from '../../place/owners.js';
 import { storedGroupIds } from '../../organism/groups.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from './gate.js';
-import { knownOrganism } from '../../organism/known-to.js';
+import { knownOrganism } from '../../place/known-to.js';
 import {
   readRequest, writeRequest, removeRequest, listRequestsOf, listRequestsFor,
   readSettings, writeSettings, setBuildersOn, removeSettings,

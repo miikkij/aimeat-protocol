@@ -28,7 +28,7 @@ import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AiProvenance } from '../../src/models/ai-provenance-schemas.js';
 import { sharePublicInScope, shareOpenedProvenanceIds, findShareOpenedProvenanceByHash, SHARE_SCAN_LIMIT } from '../../src/services/share/provenance.js';
-import { createPublicCollectors } from '../../src/services/workspace/public-collectors.js';
+import { createPublicCollectors } from '../../src/services/workspace/operations/public-collectors.js';
 import { readShareMetaOf } from '../../src/services/workspace/share.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 

@@ -32,7 +32,7 @@
  *     mcp/organisms-name-invites.ts the same day.
  */
 import type { Storage, OrganismMembershipRecord, OrganismRecord } from '../../storage/interface.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { invitePublic } from '../invitations.js';
 import { inviterStanding, sentByEmail, sentByName, type InviterStanding } from '../invitation/standing.js';
 

@@ -53,7 +53,7 @@
  *   2026-12-22 — A draft write takes its room before it lands (services/quota/room.ts).
  *   2026-12-14 — publishWorkspaceOp takes `onGate: 'ask'` (the node MCP tool only): with the publish
  *     review gate on it files the approval POST /v1/organisms/:id/publish files
- *     (services/organism/publish-approval.ts), or answers the same actor's pending one for the same
+ *     (services/workspace/operations/publish-approval.ts), or answers the same actor's pending one for the same
  *     draft, and refuses with 409 PUBLISH_APPROVAL_REQUIRED naming it. Without it the answer is still
  *     409 GATE_ENABLED.
  *   2026-12-08 — The read's `rules` carries workflow_agent_model beside member_changes (meta.ts).
@@ -66,7 +66,7 @@
  *     re-exported here; no behaviour change.
  *   2026-12-05 — A publish and a batch publish refuse a workspace workflow's record and name the workflow route (workflow-space.ts): published here, the record changed and nothing started.
  *   2026-12-03 — A draft write, a publish and a batch publish meet the organism's and the workspace's
- *     agent policy (services/organism/agent-policy.ts): an agent's act the policy holds waits for a
+ *     agent policy (services/place/agent-policy.ts): an agent's act the policy holds waits for a
  *     person; the read answers the policy the agent works under (`agent_policy`).
  *   2026-11-25 — The bounded read stops at the setting mcp.tool_answer_chars (models/answer-budget.ts).
  *   2026-11-21 — The content risk read is given each record's writer from its provenance, so a
@@ -83,7 +83,7 @@
  *   2026-11-21 — readWorkspaceOp's opened items carry content_risk to an AI reader, and a held item's
  *     value and draft are left out (services/content/risk-read.ts).
  *   2026-11-20 — readWorkspaceOp's index carries the organism's and the workspace's directive for a
- *     member (services/organism/directives.ts); a batch open does not, so it reads only what it opens.
+ *     member (services/place/directives.ts); a batch open does not, so it reads only what it opens.
  *   2026-11-20 — readWorkspaceOp records each record it opens by id for the value signals (services/value/signal-buffer.ts).
  *   2026-11-13 — readWorkspaceOp takes `archived` ('only' reads the archived content alone), as
  *     GET /v1/organisms/:id/workspace does (structure programme 2026-11, unit 3b).
@@ -192,33 +192,33 @@
  */
 import { recordValueRead } from '../value/signal-buffer.js';
 import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
-import { canWriteNamespaceRule, readOrganismConfig, fresherRec } from '../organism/record-helpers.js';
-import { createOrganismGate } from '../organism/gate.js';
-import type { DraftBinding } from '../organism/draft-binding.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
-import { agentPolicyFields } from '../organism/agent-policy.js';
-import { filePublishApproval, publishGateOf } from '../organism/publish-approval.js';
+import { canWriteNamespaceRule, readOrganismConfig, fresherRec } from '../place/record-helpers.js';
+import { createOrganismGate } from './operations/gate.js';
+import type { DraftBinding } from '../place/draft-binding.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
+import { agentPolicyFields } from '../place/agent-policy.js';
+import { filePublishApproval, publishGateOf } from './operations/publish-approval.js';
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
 import type { RowObjectType } from '../workspace-rows/row-space.js';
-import { archivedRefusal, checkWorkspaceWriteLimits } from './write-guards.js';
+import { archivedRefusal, checkWorkspaceWriteLimits } from './operations/write-guards.js';
 import { archivedRecords, isRecordArchived, recordBaseOf, RECORD_ARCHIVED } from '../archive.js';
 import { memoryRoom, reserveRoom, valueBytesOf } from '../quota/room.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { entryTitle } from '../structure/overview.js';
 import {
-    isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE,
-    normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE, type WorkspaceMetaReader,
+  readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE, normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
 } from './meta.js';
+import { isMemoryBackedSpace, type WorkspaceMetaReader } from '../place/meta-read.js';
 import { loadWorkspaceContent } from './content.js';
 import type { ContentReader } from '../classification/reader.js';
 import { warningFieldSnake } from '../classification-exits.js';
-import { readStoredSections } from './sections.js';
+import { readStoredSections } from './operations/sections.js';
 import { emitChange, emitWorkspaceChange } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../doc-images.js';
 import { scopeRecordFilesToWorkspace } from '../record-files.js';
 import { normalizeWriteItems, resolveWriteItem, resolveSpaceNamespace, type ResolvedWriteItem } from './write-items.js';
-import { workflowSpaceRefusal } from './workflow-space.js';
+import { workflowSpaceRefusal } from './operations/workflow-space.js';
 import { findWorkspaceRecord, writeWorkspaceRecord } from './write.js';
 import { fileDocumentInSection, isRefusal } from './member-changes.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../ai/provenance-result.js';
@@ -226,16 +226,16 @@ import { sharedPublishedProvenanceIds } from '../share/provenance.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes, documentContentBytes } from '../../utils/memory-content.js';
-import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from './record-key.js';
+import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';
 import { barredByPermission } from '../../utils/request-context.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
 import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
 import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
 import { heldRecords } from '../content/risk-titles.js';
-import { isPageStale } from './opened.js';
-import { directiveFields } from '../organism/directives.js';
-import { pageIndex, pageLimitOf, decodeCursor, type BoundedRead } from './read-page.js';
+import { isPageStale } from './operations/opened.js';
+import { directiveFields } from '../place/directives.js';
+import { pageIndex, pageLimitOf, decodeCursor, type BoundedRead } from './internal/read-page.js';
 import { toolAnswerBudgetChars } from '../../models/answer-budget.js';
 
 /** What the index says of a page's life: an HTML page's kind, the day it was last opened, and whether it went stale. */
@@ -302,7 +302,7 @@ export interface ReadWorkspaceArgs {
 }
 
 // instanceFromKey moved to ./workspace-record-key.ts (max-file-lines), re-exported for its importers.
-export { instanceFromKey } from './record-key.js';
+export { instanceFromKey } from '../place/record-key.js';
 
 /**
  * Two modes, one function. DEFAULT (no `ids`) → the INDEX: per space, every instance's id + title +
@@ -538,12 +538,12 @@ export async function readWorkspaceOp(
         manifest_version: manRec.version,
         apps, rules, counts };
     const tail = {
-        // What the organism's creators ask a member's AI to do here (services/organism/directives.ts).
+        // What the organism's creators ask a member's AI to do here (services/place/directives.ts).
         // On the index only: a batch open reads nothing but the records it opens (C7), and the AI
         // reads the index before it opens records.
         ...await directiveFields(deps, caller.ownerName, organismId, ws),
         // The AI rules of this workspace and its organism, and which acts wait for a person here
-        // (services/organism/agent-policy.ts). On the index only, as the directive is.
+        // (services/place/agent-policy.ts). On the index only, as the directive is.
         ...await agentPolicyFields(deps, organismId, ws),
         // More rows than one read loads: the index is not the whole workspace (services/workspace/content.ts).
         ...(got.truncated ? { truncated: true } : {}),
@@ -616,7 +616,7 @@ export async function writeWorkspaceDraftsOp(
     const { storage, config } = deps;
     const { organismId, ws } = args;
     const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
-    // The rule is services/organism/namespace-access.ts, the one the HTTP door answers to.
+    // The rule is services/place/namespace-access.ts, the one the HTTP door answers to.
     const writeRefusal = await checkOrganismNamespaceAccess({ storage, config },
         { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes }, `${wsRoot(organismId, ws)}.probe`, 'write');
     // The rule's own status, code and reason reach the caller. Only a missing contributor role is told
@@ -839,7 +839,7 @@ export async function publishWorkspaceOp(
     if (await isRecordArchived(storage, base)) return refuse(409, 'ARCHIVED', RECORD_ARCHIVED);
     const gate = publishGateOf(await readOrganismConfig(storage, organismId));
     if (gate && args.onGate === 'ask') {
-        // The approval POST /v1/organisms/:id/publish files (services/organism/publish-approval.ts),
+        // The approval POST /v1/organisms/:id/publish files (services/workspace/operations/publish-approval.ts),
         // answered as a refusal because nothing was published. A repeated call answers the pending
         // approval of the same record and draft instead of filing a second one.
         const filed = await filePublishApproval(storage, { organismId, ws, namespace, instance: id, actor: caller.writerGaii, expectedVersion: args.expectedVersion ?? null, ...(args.note ? { note: args.note } : {}), reusePending: true }, gate);
@@ -876,7 +876,7 @@ export async function publishWorkspaceOp(
 }
 
 // The batch publish moved to ./records-publish-op.ts (max-file-lines) and is re-exported for its importers.
-export { publishRecordsBatchOp, BATCH_PUBLISH_MAX, type PublishRecordsBatchArgs, type PublishRecordsBatchData } from './records-publish-op.js';
+export { publishRecordsBatchOp, BATCH_PUBLISH_MAX, type PublishRecordsBatchArgs, type PublishRecordsBatchData } from './operations/records-publish-op.js';
 
 // The batch delete moved to ./workspace-records-delete-op.ts (max-file-lines) and is re-exported for its importers.
 export { deleteRecordsBatchOp, BATCH_DELETE_MAX, type DeleteRecordsBatchArgs, type DeleteRecordsBatchData } from './records-delete-op.js';

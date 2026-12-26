@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The log row of a person's yes to what an AI wrote, where a permission is written down: which
  *   program's work was taken into the material, who took it, and when. Written by the publish of a draft
- *   (organism/gate.ts) and by the acceptance of a proposal (team/proposals.ts).
+ *   (workspace/operations/gate.ts) and by the acceptance of a proposal (team/proposals.ts).
  *
  *   An AI that publishes its own work writes no row: nobody approved it.
  * @structure RESULT_LABEL · ApprovedByPerson · noteResultApproved

@@ -15,7 +15,7 @@
  *   organism's creator and admins. Its members pick it up only when the maker chose
  *   `recipients.organism`.
  *
- *   AN ORGANISM THAT ADMITS ONLY LISTED AGENTS (agentAccess 'listed', services/organism/agent-access.ts)
+ *   AN ORGANISM THAT ADMITS ONLY LISTED AGENTS (agentAccess 'listed', services/place/agent-access.ts)
  *   treats every other agent as a non-member here too: it makes no share in the vault, gets no role
  *   from its owner's membership and does not see the organism's shares in its list. The REST routes
  *   are at /v1/secret-shares, outside the /v1/organisms/:id guard, and the MCP tools name the organism
@@ -24,7 +24,7 @@
  * @structure SECRETS_SHARE_SCOPE · ShareRole · shareRolesOf · scopeRefusal · organismRefusal · admittedMemberships
  * @version-history
  *   2026-12-25 — organismRefusal names an organism only to an account that has a relation to it
- *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-12-15 — An agent the organism does not admit has no organism role: organismRefusal()
  *     for a share made in the vault, shareRolesOf and admittedMemberships for reading, managing and
  *     picking up (security review M15, F-eb86ccc3b2).
@@ -35,8 +35,8 @@ import type { SecretShareMember, SecretShareRecord } from '../../storage/types/s
 import type { CallerContext } from '../caller-context.js';
 import { principalKindOf } from '../caller-facts.js';
 import { SECRETS_SHARE_SCOPE } from '../../utils/scope-coverage.js';
-import { agentBarredMessage, barredAgentFor } from '../organism/agent-access.js';
-import { barredKnownAgent } from '../organism/known-to.js';
+import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
+import { barredKnownAgent } from '../place/known-to.js';
 import { refuse, type ShareRefusal } from './rules.js';
 
 export { SECRETS_SHARE_SCOPE };

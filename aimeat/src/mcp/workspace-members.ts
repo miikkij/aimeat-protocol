@@ -11,7 +11,7 @@
  *   Access and grant live together because they are the two halves of ONE membership decision —
  *   someone asks, someone decides — and both were already reaching for the same role helpers.
  * @version-history
- *   2026-12-15 — aimeat_workspace_access request runs services/workspace/access-request.ts, the request
+ *   2026-12-15 — aimeat_workspace_access request runs services/workspace/operations/access-request.ts, the request
  *     POST /v1/organisms/:id/workspace-access makes: the message is kept to 1000 characters, the
  *     workspace's creator (or the organism's owners and admins) is told, once while the request waits
  *     (answer `already_pending: true` on a repeat), and the call counts in the route's limit
@@ -40,9 +40,9 @@ import type { AimeatConfig } from '../config.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
-import { granteeOwner, listWorkspaceMemberRoles, type WsRole } from '../services/workspace/roles.js';
-import { decideAccessRequest, requestStatus } from '../services/workspace/access-decision.js';
-import { requestWorkspaceAccess } from '../services/workspace/access-request.js';
+import { granteeOwner, listWorkspaceMemberRoles, type WsRole } from '../services/place/roles.js';
+import { decideAccessRequest, requestStatus } from '../services/workspace/operations/access-decision.js';
+import { requestWorkspaceAccess } from '../services/workspace/operations/access-request.js';
 import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../services/organism-read/workspace-access-requests.js';
 import { membershipAfterGrant } from '../services/invitations.js';
 import type { Storage } from '../storage/interface.js';
@@ -96,7 +96,7 @@ export function registerWorkspaceMemberTools(
             if (action === 'request') {
                 // The request POST /v1/organisms/:id/workspace-access makes: the 1000-character cut,
                 // the record, the consent and the notice to the deciders, once while it waits
-                // (services/workspace/access-request.ts). The limit is counted at the registration
+                // (services/workspace/operations/access-request.ts). The limit is counted at the registration
                 // (mcp/area-rate-limit.ts). The record stays under the person's GHII, as it was here.
                 const r = await requestWorkspaceAccess({ storage, config }, {
                     orgId: organism_id, ws, entry, requester: ownerName, holderGaii: ownerGhii, principal: agentGaii, message,

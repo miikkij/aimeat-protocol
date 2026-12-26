@@ -61,7 +61,7 @@ import { resumeCopies } from './move-copy.js';
 import { leftAtHome, type LeftAtHome } from './move-left.js';
 import { recordStays } from './moved-record.js';
 import { isMadeByPerson, removeMade } from './moved-made.js';
-import { filesSharedPlacesUse } from '../workspace/place-files.js';
+import { filesSharedPlacesUse } from '../workspace/operations/place-files.js';
 import { UNCHANGED } from '../record-cas.js';
 
 export type { MoveDeps } from './move-store.js';

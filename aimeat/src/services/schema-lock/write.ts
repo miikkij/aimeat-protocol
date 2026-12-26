@@ -25,7 +25,7 @@
  *   A lock changed by an agent in its owner's or a sibling's place keeps its holder, as a place's does.
  *
  *   The organism's or workspace's agent policy is asked after that, for every agent, and may hold the
- *   change for a person (services/organism/agent-policy-set.ts agentSchemaLockHold).
+ *   change for a person (services/place/agent-policy-set.ts agentSchemaLockHold).
  * @structure SchemaLockAnswer · lockHold · namedAccount · writeSchemaLock · removeSchemaLock ·
  *   readSchemaLock · listSchemaLocks
  * @usage
@@ -57,9 +57,9 @@ import type { CallerContext } from '../caller-context.js';
 import { csmLockShownTo } from '../csm-service.js';
 import { emitChange } from '../event-bus.js';
 import { operatorOverride } from '../operator/override.js';
-import { agentSchemaLockHold } from '../organism/agent-policy-set.js';
-import { valueDigest } from '../organism/manifest-change.js';
-import { isOrganismNamespace } from '../organism/own-namespace.js';
+import { agentSchemaLockHold } from '../place/agent-policy-set.js';
+import { valueDigest } from '../place/manifest-change.js';
+import { isOrganismNamespace } from '../place/own-namespace.js';
 import { csmLockRemovalRefusal, schemaLockRefusal } from '../schema-lock-rule.js';
 import { removeFromCache, validateSchemaItself } from '../schema-validator.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
@@ -197,7 +197,7 @@ export async function writeSchemaLock(
   }
 
   // Where an organism's or a workspace's rule on structure changes is on, an agent's lock on its
-  // keys waits for a person (services/organism/agent-policy-set.ts). The same lock again changes nothing.
+  // keys waits for a person (services/place/agent-policy-set.ts). The same lock again changes nothing.
   if (!existing || existing.schemaMode !== mode || valueDigest(existing.schemaJson) !== valueDigest(schema)) {
     const held = await agentSchemaLockHold(deps, caller.principalView, key, apply_to, { schema, mode });
     if (held) return refuse(held.status, held.code, held.message, held.details);

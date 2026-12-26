@@ -51,7 +51,7 @@ import { fileTarget, memoryTarget } from '../classification/labels.js';
 import { knowledgeEntryKey } from '../knowledge/sharing.js';
 import { appAudienceOf } from '../app/publish-gate.js';
 import { readShareMetaOf } from '../workspace/share.js';
-import { shareCapRefusal } from '../workspace/share-gate.js';
+import { shareCapRefusal } from '../workspace/operations/share-gate.js';
 import { everyoneConsentCapRefusal } from '../consent/everyone-cap.js';
 import type { PublishRequest, PublishStoreCtx } from './store.js';
 import { logger } from '../../utils/logger.js';

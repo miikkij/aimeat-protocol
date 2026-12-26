@@ -42,7 +42,7 @@
  *   reads, and it is not read at all for a caller the rule allows directly: a person's write costs
  *   nothing more than before.
  *
- *   WHERE IT RUNS. checkOrganismNamespaceAccess (services/organism/namespace-access.ts) asks it for
+ *   WHERE IT RUNS. checkOrganismNamespaceAccess (services/place/namespace-access.ts) asks it for
  *   every write-mode check made with a record's real key. The code paths that do not pass a real key
  *   there ask fencedSpaceRefusal themselves, before their first storage write: the draft write, the
  *   publish of a draft, the batch publish and delete, reopening a record, the MCP record delete, the
@@ -65,7 +65,7 @@
  *        and an identity with no session is decided by its shape as before, whatever list is
  *        beside it.
  *     2. A hosted app names its own extension on a space of an existing workspace through its own
- *        add-only route (services/workspace/space-extensions.ts), which asks callerIsFenced() for
+ *        add-only route (services/workspace/operations/space-extensions.ts), which asks callerIsFenced() for
  *        who may call it.
  *     3. THE LIST IS PROTECTED. A change to the manifest is protected when it touches the fence of
  *        a memory-backed object type that has one BEFORE the change: its `extensions` value differs
@@ -105,7 +105,7 @@
  * @version-history
  *   v1.2.1 — 2026-11-23 — The header names the kind of app it was measured on, not the app.
  *   v1.2.0 — 2026-11-21 — fencedSpaceRefusal asks the space's writeRole after the fence
- *     (services/organism/write-role.ts spaceWriteRoleRefusal), so every code path that asks the fence
+ *     (services/place/write-role.ts spaceWriteRoleRefusal), so every code path that asks the fence
  *     enforces writeRole on memory-backed spaces too; the manifest is read once for both. The caller
  *     may carry `owner`. fencedKeysRefusal no longer returns early for the account holder in person,
  *     for whom writeRole holds as well (ruling 2026-11-21, incident mv6pffzu).
@@ -124,8 +124,8 @@
 import type { Storage } from '../storage/interface.js';
 import { isOwnerInPerson, isGEAI } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { isMemoryBackedSpace, readWorkspaceMetaRecord, type WorkspaceManifest } from './workspace/meta-read.js';
-import { spaceWriteRoleRefusal, type WriteRoleRefusal } from './organism/write-role.js';
+import { isMemoryBackedSpace, readWorkspaceMetaRecord, type WorkspaceManifest } from './place/meta-read.js';
+import { spaceWriteRoleRefusal, type WriteRoleRefusal } from './place/write-role.js';
 
 export interface FenceDeps { storage: Storage; config: { nodeId: string } }
 
@@ -157,7 +157,7 @@ export interface FenceCaller {
     extension?: string;
     /**
      * The bare account name behind `principal`, when the code path holds it. The writeRole rule
-     * (services/organism/write-role.ts) decides on that account's standing; without it the name is
+     * (services/place/write-role.ts) decides on that account's standing; without it the name is
      * read from the identity (localAccountOf), which is the same account for a person, their agent and
      * their ecosystem app.
      */
@@ -193,7 +193,7 @@ export interface FenceChangeRefusal {
 
 /**
  * What the rule answers: the write into a fenced space, the change to a fenced space's list, or the
- * write into a space whose writeRole the caller's person does not meet (services/organism/write-role.ts).
+ * write into a space whose writeRole the caller's person does not meet (services/place/write-role.ts).
  */
 export type FenceRefusal = FencedSpaceRefusal | FenceChangeRefusal | WriteRoleRefusal;
 
@@ -278,7 +278,7 @@ function isHostedAppGrant(roles: readonly string[]): boolean {
  * May this caller change the list of a fenced space? The account holder in person, or a session
  * whose scopes cover `organism:direct`. A hosted app's grant may not, whatever words it holds: it
  * writes records directly because it acts as its person, and its way to a list is the add-only
- * route (services/workspace/space-extensions.ts). A caller with no session may not either: no code
+ * route (services/workspace/operations/space-extensions.ts). A caller with no session may not either: no code
  * path changes a manifest without one.
  */
 export function mayChangeFence(caller: FenceCaller): boolean {
@@ -488,7 +488,7 @@ export async function fencedSpaceRefusal(
         }
     }
     // The space's writeRole, after the fence, so a fenced space's refusal is still the one an agent
-    // hears first (services/organism/write-role.ts; ruling 2026-11-21).
+    // hears first (services/place/write-role.ts; ruling 2026-11-21).
     return spaceWriteRoleRefusal(deps, { principal: caller.principal, ...(caller.owner ? { owner: caller.owner } : {}) },
         organismId, wsId, target, manifest);
 }

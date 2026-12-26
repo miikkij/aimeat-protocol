@@ -66,7 +66,7 @@ deleted it, and answers with `restorable_until`. `POST /v1/memory/{key}/restore`
 once shortly after start. `AIMEAT_MEMORY_DELETE_GRACE_DAYS` sets the window; zero makes a delete final
 at once. A workspace document's comments stay while any copy of it is live or can be restored, so a
 restore brings them back; the sweep that removes its last copy removes them too
-(`aimeat/src/services/workspace/document-purge.ts`). The delete of a document's last copy takes it
+(`aimeat/src/services/workspace/operations/document-purge.ts`). The delete of a document's last copy takes it
 out of its space's section index and keeps where it stood for the same window, so a restore files it
 back in that section at the same place (`aimeat/src/services/workspace/member-changes.ts`).
 

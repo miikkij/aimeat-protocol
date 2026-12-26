@@ -17,7 +17,7 @@
  * @version-history
  *   2026-12-25 — organismToJoin: a private invite-only organism answers a person with no row in it as a
  *     missing one; nobody could join it that way (consumer accounts phase 1, row 7). organismMemberGate
- *     says NOT_FOUND for a private organism the caller has no relation to (organism/known-to.ts).
+ *     says NOT_FOUND for a private organism the caller has no relation to (place/known-to.ts).
  *   2026-12-13 — organismRosterFor: a status other than active (invited, left, removed, banned) lists every
  *     row only for the organism's owners and admins and the operator in person; anyone else gets their own
  *     row of it, and the active roster is unchanged (F-552e80ee89).
@@ -35,8 +35,8 @@
  */
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../storage/interface.js';
 import { memberRoleOf } from '../workspace/share.js';
-import { isOrganismOwner } from '../organism/ownership.js';
-import { knownOrganism } from '../organism/known-to.js';
+import { isOrganismOwner } from '../place/owners.js';
+import { knownOrganism } from '../place/known-to.js';
 
 export type MemberGate =
     | { ok: true; organism: OrganismRecord; role: string }

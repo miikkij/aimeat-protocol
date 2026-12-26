@@ -138,7 +138,7 @@ await test('The record inside the window is restored whole', async () => {
 // ── A workspace document's comment thread ────────────────────────────────────
 // The thread stays while any copy of the document is live or in the bin, so a restore brings it back
 // with its comments; when the sweep purges the last copy, the thread goes
-// (services/workspace/document-purge.ts, wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
+// (services/workspace/operations/document-purge.ts, wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
 
 console.log('\nA workspace document\'s comment thread');
 let orgId = '';

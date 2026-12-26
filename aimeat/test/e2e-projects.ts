@@ -10,7 +10,7 @@
  * @version-history
  *   2026-12-15 -- Rule 2b: a publish the gate holds (202) leaves no .latest on read.
  *   2026-12-03 -- A workspace at L5 no longer loosens the organism's L3: both L5 cases now assert the
- *     high-risk action is gated (ruled by the developer on 2026-12-03, services/organism/agent-policy.ts).
+ *     high-risk action is gated (ruled by the developer on 2026-12-03, services/place/agent-policy.ts).
  *     The source changed by that ruling; the old cases asserted the loosening it forbids.
  *   2026-11-15 -- Audit M086, L110: a member cannot publish into meta.*; the always-gate approval is
  *     read back as pending from the approval inbox.
@@ -516,7 +516,7 @@ await test('Control: a high-risk action with no workspace is gated (organism L3)
   assert(r.body.data.gated === true, `organism L3 gates high: ${r.body.data.reason}`);
 });
 
-// A workspace tightens its organism and never loosens it (services/organism/agent-policy.ts, ruled by
+// A workspace tightens its organism and never loosens it (services/place/agent-policy.ts, ruled by
 // the developer on 2026-12-03): until then this case asserted that a workspace at L5 auto-ran what the
 // organism's L3 gates, which was the loosening the ruling forbids.
 await test('Workspace at L5 does not loosen the organism: a high-risk action is still gated at L3', async () => {

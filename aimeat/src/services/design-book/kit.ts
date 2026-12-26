@@ -29,7 +29,7 @@
  *   if (!(await kitReadable(storage, nodeId, part, readerOwnerGhii))) throw notFound;
  * @version-history
  *   2026-12-25 — assertAgentAdmitted names an organism only to an account that has a relation to it
- *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') reads no kit for that
  *     organism: kitReadable and isActiveMember take the principal, and assertAgentAdmitted refuses it
  *     with AGENT_NOT_ADMITTED (security review M15, F-eb86ccc3b2).
@@ -52,8 +52,8 @@ import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { validateSignatureTokens, AppUiError } from '../app-ui/validate.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { systemGhiiFor } from '../compliance/register.js';
-import { agentBarredMessage, barredAgentFor } from '../organism/agent-access.js';
-import { barredKnownAgent } from '../organism/known-to.js';
+import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
+import { barredKnownAgent } from '../place/known-to.js';
 import { DesignBookError } from './errors.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 import { SET_STAGE, STAGE_CSS } from './ornament.js';
@@ -205,7 +205,7 @@ export async function kitReadable(
 
 /**
  * Whether this owner is an active member of this organism. With `principal`, an agent acting for the
- * owner counts only when the organism admits it (agentAccess 'listed', services/organism/agent-access.ts).
+ * owner counts only when the organism admits it (agentAccess 'listed', services/place/agent-access.ts).
  */
 export async function isActiveMember(storage: Storage, organismId: string, ownerGhii: string, principal?: string | null): Promise<boolean> {
   if (principal && await barredAgentFor(storage, organismId, principal)) return false;

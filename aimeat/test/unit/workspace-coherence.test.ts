@@ -20,12 +20,12 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { canReadWorkspace } from '../../src/services/workspace/access.js';
+import { canReadWorkspace } from '../../src/services/place/access.js';
 import { listOrganismWorkspaceEntries, updateWorkspaceMeta } from '../../src/services/workspace/meta.js';
-import { listWorkspaceMemberRoles, grantWorkspaceRole } from '../../src/services/workspace/roles.js';
+import { listWorkspaceMemberRoles, grantWorkspaceRole } from '../../src/services/place/roles.js';
 import { setWorkspaceShareOp } from '../../src/services/workspace/share.js';
 import { addWorkspaceSpaces, fileDocumentInSection, isRefusal } from '../../src/services/workspace/member-changes.js';
-import { markPagesOpened, readOpened } from '../../src/services/workspace/opened.js';
+import { markPagesOpened, readOpened } from '../../src/services/workspace/operations/opened.js';
 import type { OrganismRecord, OrganismMembershipRecord, GHIIRecord, ConsentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

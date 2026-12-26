@@ -15,7 +15,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { loadConfig } from '../../src/config.js';
 import { securityIncidentsOfType, type SecurityIncidentValue } from '../../src/services/security-incident.js';
-import { holdMemberWrittenSpacesOnce, WRITE_ROLE_INCIDENT_TYPE, WRITE_ROLE_STEP_KEY } from '../../src/services/workspace/write-role-hold.js';
+import { holdMemberWrittenSpacesOnce, WRITE_ROLE_INCIDENT_TYPE, WRITE_ROLE_STEP_KEY } from '../../src/services/workspace/operations/write-role-hold.js';
 
 requirePostgresWhenAsked('incident-names-workspace');
 

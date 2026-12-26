@@ -21,7 +21,7 @@
  *     it is then (services/incident/cases.ts), so one decision runs once and no other decision on the
  *     incident is lost (security review portion 45, F-e19c5d2fbd).
  *   v1.1.0 -- 2026-11-21 -- decideIncidentEntry takes a `keeper` for a kind whose 'keep' changes
- *     something (services/workspace/write-role-hold.ts).
+ *     something (services/workspace/operations/write-role-hold.ts).
  *   v1.0.0 -- 2026-10-25 -- Initial (secaudit2026oct22: the shared anonymous agent's records, and the
  *     schedules older erasures left behind).
  */

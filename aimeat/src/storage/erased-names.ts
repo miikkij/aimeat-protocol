@@ -155,9 +155,9 @@ export interface ApprovalNames {
 type AddressFields = true | { readonly [field: string]: AddressFields };
 /**
  * The arguments the node finds a record by when the approval is decided or shown: the workspace of every
- * approval; the record of a publish (routes/organisms/gates.ts, organism/publish-approval.ts); what a held
- * act is about (organism/agent-policy.ts HeldTarget, read by organism/approval-context.ts); and the document
- * space and the documents of a suggested change of sections (workspace/suggestions.ts). Every other argument
+ * approval; the record of a publish (routes/organisms/gates.ts, workspace/operations/publish-approval.ts); what a held
+ * act is about (place/agent-policy.ts HeldTarget, read by organism/operations/approval-context.ts); and the document
+ * space and the documents of a suggested change of sections (workspace/operations/suggestions.ts). Every other argument
  * is a text, a name or a digest. The holder in a publish's `draft` is none of them: a draft the erased
  * account held is no longer under its name.
  */
@@ -185,7 +185,7 @@ function argumentsWithoutParty(value: unknown, who: ErasedNames, open: boolean):
  * What an approval becomes: 'delete' for a question of the party that waits, the row with the name
  * replaced, or null when nothing in it names the party. The status, the time and the action stay, so a
  * decision that was made still stands, and a question of somebody else keeps its address and can be decided.
- * The actor is part of what an approval is matched by (services/organism/held-approval.ts), so an approved
+ * The actor is part of what an approval is matched by (services/place/held-approval.ts), so an approved
  * ask passes for nobody after this.
  */
 export function approvalWithoutParty(
@@ -194,7 +194,7 @@ export function approvalWithoutParty(
   const asked = who.is(row.actor) && who.within(row.createdAt);
   if (asked && row.status === 'pending') return 'delete';
   const texts = who.within(row.updatedAt);
-  // The node writes a suggestion's question as "<account> suggests …" (services/workspace/suggestions.ts).
+  // The node writes a suggestion's question as "<account> suggests …" (services/workspace/operations/suggestions.ts).
   const opened = (s: string): string => (asked && s.startsWith(`${who.name} suggests `) ? who.pseudonym + s.slice(who.name.length) : s);
   const next: ApprovalNames = {
     actor: asked ? who.pseudonym : row.actor,

@@ -6,10 +6,10 @@
  *   detail, update, delete, join and leave. Extracted from src/routes/organisms.ts to satisfy
  *   max-file-lines.
  * @version-history
- *   2026-12-15 — DELETE /v1/organisms/:id runs deleteOrganismOp (services/organism/delete-op.ts), the
+ *   2026-12-15 — DELETE /v1/organisms/:id runs deleteOrganismOp (services/organism/operations/delete-op.ts), the
  *     code aimeat_organism_delete runs; the answers are unchanged.
  *   2026-11-29 — POST /:id/join and /:id/leave take an app session holding organism:join, for its own
- *     person and only on an organism that named the app (services/organism/app-join.ts). PUT takes
+ *     person and only on an organism that named the app (services/organism/operations/app-join.ts). PUT takes
  *     join_apps, the apps the organism names.
  *   2026-11-26 — GET /v1/organisms/waiting calls services/organism-read/waiting.ts organismWaitingFor,
  *     where its read moved unchanged; the list of everything that waits for a person reads the same
@@ -19,7 +19,7 @@
  *   2026-11-20 — GET /v1/organisms/:id carries `value_per_member` for a member while the creators see
  *     the value report per member (services/value/per-member.ts).
  *   2026-11-20 — GET /v1/organisms/:id carries the organism's directive for a member and its answer
- *     counts for a creator or admin (services/organism/directives.ts).
+ *     counts for a creator or admin (services/place/directives.ts).
  *   2026-11-19 — DELETE /v1/organisms/:id answers 409 KYC_RECORDS_RETAINED while the organism keeps customer due diligence records (AMLR art. 77).
  *   2026-11-15 — DELETE /v1/organisms/:id asks the team approval gate (services/team/action-gate.ts, T7).
  *   2026-11-14 — GET /v1/organisms and GET /v1/organisms/:id carry `team_names` ({ names, language })
@@ -43,7 +43,7 @@
  *     delete sequence that stood here.
  *   2026-11-11 — DELETE detaches the organism's own remote MCP servers (with their personal sign-ins)
  *     and unlinks every SSO connection that joined people to it; both outlived the organism.
- *   2026-12-03 — PUT takes agent_policy, the organism's AI rules (services/organism/agent-policy-set.ts);
+ *   2026-12-03 — PUT takes agent_policy, the organism's AI rules (services/place/agent-policy-set.ts);
  *     an agent's change that waits for a person answers 403 AGENT_APPROVAL_REQUIRED with its details.
  *   2026-11-12 — PUT takes access_requests ('on' | 'off'): whether a person an app or page of the
  *     organism refused may ask for access (services/organism-join-requests/requests.ts).
@@ -116,27 +116,27 @@ import { OrganismCreateBody, OrganismUpdateBody } from '../../models/write-body-
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, optionalAuth } from '../../auth/middleware.js';
-import { canSeeMembers, redactOrganism, rosterCallerFromAuth } from '../../services/organism/privacy.js';
-import { showOrganismReadme } from '../../services/organism/readme.js';
+import { canSeeMembers, redactOrganism, rosterCallerFromAuth } from '../../services/organism/operations/privacy.js';
+import { showOrganismReadme } from '../../services/organism/operations/readme.js';
 import { teamNamesFor } from '../../services/team/record.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../../services/organism/lifecycle.js';
-import { deleteOrganismOp } from '../../services/organism/delete-op.js';
+import { deleteOrganismOp } from '../../services/organism/operations/delete-op.js';
 import { publicShapes } from '../../data/organism-shapes.js';
 import type { OrganismHelpers } from './shared.js';
 import { organismForManager } from '../../services/organism-read/manager.js';
 import { listedOrganisms } from '../../services/organism-read/list.js';
 import { leaveOrganismAs } from '../../services/organism-read/leave.js';
 import { organismShownTo, organismToJoin } from '../../services/organism-read/member.js';
-import { APP_JOIN_SCOPE, appSessionRef, appJoinTarget } from '../../services/organism/app-join.js';
+import { APP_JOIN_SCOPE, appSessionRef, appJoinTarget } from '../../services/organism/operations/app-join.js';
 import { appOrAgent } from '../../auth/app-or-agent.js';
 import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
 import { organismWaitingFor } from '../../services/organism-read/waiting.js';
 import { isOwnerInPerson, resolveIdentity } from '../../utils/gaii.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { callerOf } from '../../middleware/caller.js';
-import { directiveFields } from '../../services/organism/directives.js';
-import { agentPolicyFields, organismPolicySettings } from '../../services/organism/agent-policy.js';
+import { directiveFields } from '../../services/place/directives.js';
+import { agentPolicyFields, organismPolicySettings } from '../../services/place/agent-policy.js';
 import { perMemberFields } from '../../services/value/per-member.js';
 import { objectiveFields } from '../../services/structure/organism-objectives.js';
 
@@ -317,12 +317,12 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
       readme,
       members_hidden: !canSeeRoster,
       your_membership: yourMembership ? { role: yourMembership.role, status: yourMembership.status } : null,
-      // What the organism's creators ask a member's AI to do (services/organism/directives.ts).
+      // What the organism's creators ask a member's AI to do (services/place/directives.ts).
       ...await directiveFields({ storage, config }, detailCaller.ownerName ?? undefined, id),
       // The organism's AI rules and which acts wait for a person, for an active member only
-      // (services/organism/agent-policy.ts).
+      // (services/place/agent-policy.ts).
       ...(yourMembership?.status === 'active' ? await agentPolicyFields({ storage, config }, id) : {}),
-      // The organism's own AI rules as its settings page edits them (services/organism/agent-policy.ts).
+      // The organism's own AI rules as its settings page edits them (services/place/agent-policy.ts).
       ...(yourMembership?.status === 'active' ? await organismPolicySettings({ storage, config }, id) : {}),
       // Whether the creators see the value report per member, and this member's own numbers (services/value/per-member.ts).
       ...await perMemberFields({ storage, config }, detailCaller.ownerName ?? undefined, id),
@@ -384,7 +384,7 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
   // deleted-memory bin. organism:write alone also renames, archives and leaves, so it is not a
   // separate consent to destroy (security-development-dna.md, invariant 8; Jouni, 2026-10-16).
   // The owner check, the team gate, the retained KYC records and the delete itself are
-  // services/organism/delete-op.ts, which aimeat_organism_delete runs too.
+  // services/organism/operations/delete-op.ts, which aimeat_organism_delete runs too.
   router.delete('/v1/organisms/:id', requireAuth(), requireRole('agent'), requireScope('organism:write', 'memory:purge'), async (req, res) => {
     const out = await deleteOrganismOp({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string);
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
@@ -395,7 +395,7 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
   // `social:write` rather than organism:write, because that is the word aimeat_organism_join
   // publishes; the two doors reach the same service and must ask the same question.
   // An app session joins its own person with organism:join, into an organism that named the app
-  // (services/organism/app-join.ts); every other caller meets the agent role and social:write as before.
+  // (services/organism/operations/app-join.ts); every other caller meets the agent role and social:write as before.
   router.post('/v1/organisms/:id/join', requireAuth(), appOrAgent(APP_JOIN_SCOPE, requireRole('agent'), requireScope('social:write')), async (req, res) => {
     const ghii = req.auth!.owner as string;
     const id = req.params.id as string;

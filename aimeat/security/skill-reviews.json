@@ -230,7 +230,7 @@
         "aimeat/src/services/journey-state.ts",
         "aimeat/public/views/home/journey-roads.js",
         "aimeat/public/views/home/journey-prompts.js",
-        "aimeat/src/services/organism/shape-apply.ts"
+        "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
       "digest": "sha256:cdb1d48f9a8c131edd917228",
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files; the workspaces a shaped organism create names (ws, kind, name, spaces) in shape-apply.ts."
@@ -240,7 +240,7 @@
       "watches": [
         "aimeat/src/data/organism-shapes.ts",
         "aimeat/src/services/organism/lifecycle.ts",
-        "aimeat/src/services/organism/shape-apply.ts"
+        "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
       "digest": "sha256:f12adf8ff85d3ffeeb3d274b",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
@@ -569,7 +569,7 @@
         "aimeat/src/services/html-page.ts",
         "aimeat/src/services/page/frame.ts",
         "aimeat/src/services/workspace/share.ts",
-        "aimeat/src/services/workspace/opened.ts",
+        "aimeat/src/services/workspace/operations/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
       "digest": "sha256:f06648a7d334e7291e46fa7f",
@@ -1127,12 +1127,12 @@
       "aimeat/src/services/journey-state.ts": "c28751945d885f84",
       "aimeat/public/views/home/journey-roads.js": "7a103bc41214e163",
       "aimeat/public/views/home/journey-prompts.js": "008d7d02cf47f835",
-      "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
+      "aimeat/src/services/organism/operations/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "a5ff33120b8890aa",
       "aimeat/src/services/organism/lifecycle.ts": "093871eeba840c5a",
-      "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
+      "aimeat/src/services/organism/operations/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
@@ -1199,7 +1199,7 @@
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/page/frame.ts": "51e6ff81e7d9ce73",
       "aimeat/src/services/workspace/share.ts": "eb52a534bc8632d9",
-      "aimeat/src/services/workspace/opened.ts": "589f61bfaeecb8f6",
+      "aimeat/src/services/workspace/operations/opened.ts": "589f61bfaeecb8f6",
       "aimeat/src/routes/page-host.ts": "57bf87ea06724c1d"
     },
     "node:agent-avatar": {

@@ -36,7 +36,7 @@ import { readerFor } from '../classification/reader.js';
 import { programOfAgent } from '../classification/permission-gate.js';
 import { noteResultApproved } from '../ai-permission/results.js';
 import { emitChange } from '../event-bus.js';
-import { agentBarred } from '../organism/agent-access.js';
+import { agentBarred } from '../place/agent-access.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { identityOf, matterById, teamMatters } from './matters-read.js';

@@ -2,7 +2,7 @@
  * @file workspace-batch-publish-level.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The batch publish of direct values (publishRecordsBatchOp, services/workspace/records-publish-op.ts)
+ * @description The batch publish of direct values (publishRecordsBatchOp, services/workspace/operations/records-publish-op.ts)
  *   on a real SQLite store, against the rules every other memory write applies:
  *   - the node's publish gate: an agent without publish:public stores the record at the level it had
  *     and the owner gets a request; the owner in person, an agent with the permission, and any caller

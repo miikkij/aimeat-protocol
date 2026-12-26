@@ -26,8 +26,8 @@ import { readerFor, type ReaderAuth } from '../../src/services/classification/re
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { createThread, showThread, showThreads, readThread } from '../../src/services/chat/threads.js';
 import { addItem, showItems, listItems } from '../../src/services/open-items.js';
-import { addComment, listComments } from '../../src/services/organism/comments.js';
-import { setOrganismReadme, showOrganismReadme, getOrganismReadme } from '../../src/services/organism/readme.js';
+import { addComment, listComments } from '../../src/services/organism/operations/comments.js';
+import { setOrganismReadme, showOrganismReadme, getOrganismReadme } from '../../src/services/organism/operations/readme.js';
 import { publishSkill, resolveSkillRef, listSkills } from '../../src/services/skills.js';
 import { manifestKey, fileKey } from '../../src/services/skill/refs.js';
 import { fetchComponentContent, fetchComponentContentForAi } from '../../src/services/component/content.js';
@@ -89,7 +89,7 @@ describe('owner-content loaders pass the classification check', () => {
 
   it('comments: a hidden comment is left out and a warning comment carries its warning', async () => {
     const input = { ws: 'ws1', space: 'docs', instanceId: 'd1' };
-    // addComment takes the config for the content risk marks' shared-write point (services/organism/comments.ts).
+    // addComment takes the config for the content risk marks' shared-write point (services/organism/operations/comments.ts).
     const secret = await addComment(storage, 'o1', ALICE, { ...input, body: 'salary numbers' }, config);
     const conf = await addComment(storage, 'o1', ALICE, { ...input, body: 'draft wording' }, config);
     const prefix = 'organism.o1.w.ws1.meta.comments.docs~d1.';

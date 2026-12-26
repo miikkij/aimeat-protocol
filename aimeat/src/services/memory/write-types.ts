@@ -226,10 +226,10 @@ export type MemoryWriteResult =
             // or restrict of the package allows (services/knowledge/review-reach.ts).
             | 'OPERATOR_REVIEW_LIMIT'
             // An agent's write the organism's or the workspace's agent policy holds for a person
-            // (services/organism/agent-policy.ts), or one a person declined today.
+            // (services/place/agent-policy.ts), or one a person declined today.
             | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' | 'PLACE_AGENTS_STOPPED'
             // visibility 'organism:<id>' naming an organism the writer's account is not an active
-            // member of (services/organism/visibility.ts).
+            // member of (services/place/visibility.ts).
             | 'NOT_ORGANISM_MEMBER'
             // Making it public, by a caller with nobody on this node to ask (services/publish-gate.ts).
             | 'PUBLISH_NOT_ALLOWED'

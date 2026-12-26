@@ -184,7 +184,7 @@ const APP_IN_DESCRIPTION = /\.html\b|owner\/filename|app's (file )?name|the app'
 const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'aimeat_admin_app_errors_review.app': { file: 'src/services/app/error-review.ts', why: 'reviewAppErrors resolves the app with resolveAppFilename.' },
   'aimeat_skill_list.binding': { file: 'src/services/skills.ts', why: 'Both surfaces list by the binding through listSkills.' },
-  'aimeat_organism_update.join_apps': { file: 'src/services/organism/app-join.ts', why: 'joinAppsUpdate stores each entry as the app\'s owner/filename.' },
+  'aimeat_organism_update.join_apps': { file: 'src/services/organism/operations/app-join.ts', why: 'joinAppsUpdate stores each entry as the app\'s owner/filename.' },
   'aimeat_app_publish.filename': { file: 'src/mcp/apps.ts', why: 'publishFilename: an existing app by its name, a new HTML app as name.html.' },
   'aimeat_app_manage.target': { file: 'src/services/subdomain/sites.ts', why: 'A subdomain\'s target is resolved where both surfaces store it.' },
   'aimeat_app_tools_publish.app_id': { file: 'src/services/app-tools/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
@@ -425,7 +425,7 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'POST /v1/apps/{owner}/{filename}/draft/seed from_filename': at('src/routes/apps/drafts.ts', 'resolveAppFilename on from_filename.'),
   'POST /v1/apps/{owner}/{filename}/fork new_filename': at('src/services/app/lifecycle.ts', 'forkApp names the fork as a publish would (fixed 2026-12-07).'),
   'POST /v1/apps/backup/restore selections[].filename': at('src/services/apps-backup-import.ts', 'The rule\'s candidates against the archive\'s apps (fixed 2026-12-07).'),
-  'PUT /v1/organisms/{id} join_apps': at('src/services/organism/app-join.ts', 'joinAppsUpdate.'),
+  'PUT /v1/organisms/{id} join_apps': at('src/services/organism/operations/app-join.ts', 'joinAppsUpdate.'),
   'PUT /v1/organisms/{id}/workspace apps': at('src/routes/organisms/workspace-ops.ts', 'The aimeat_workspace_update row of the shared table.'),
   'PUT /v1/organisms/{id}/workspace apps[].filename': at('src/routes/organisms/workspace-ops.ts', 'The aimeat_workspace_update row of the shared table.'),
   'POST /v1/app-store/purchase app_filename': at('src/routes/app-store.ts', 'resolveAppFilename for the named owner.'),

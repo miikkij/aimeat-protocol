@@ -37,7 +37,7 @@ import { programApproved } from '../ai-tools-inventory/approved-clients.js';
 import { programIdOf } from '../ai-tools-inventory/program-id.js';
 import { namesProgram, readAiPermission, ruleAt, type AiPermissionRecord, type LiveRule } from '../ai-permission/record.js';
 import { barredText, whyBarred, type Barred } from '../ai-permission/words.js';
-import { organismOwners } from '../organism/owners.js';
+import { organismOwners } from '../place/owners.js';
 import { recordClassificationAudit } from './audit.js';
 import { containersOf } from './containers.js';
 import { isLocalModelRef, type ExternalAiCheck } from './external-ai.js';

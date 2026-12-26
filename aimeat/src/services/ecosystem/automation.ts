@@ -47,7 +47,7 @@ import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { notify } from '../notify.js';
-import { agentAccessOf } from '../organism/agent-access.js';
+import { agentAccessOf } from '../place/agent-access.js';
 import { putAgentOnList } from '../organism-agents/attach.js';
 
 /** A recipe's keyGlob matches a written key using the same glob grammar the event plane uses. */

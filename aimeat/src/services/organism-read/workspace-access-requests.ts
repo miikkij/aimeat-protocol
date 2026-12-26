@@ -6,7 +6,7 @@
  *   /v1/organisms/:id/workspace-access (both branches) and aimeat_workspace_access (action 'list') read
  *   them here (CLAUDE.md, Backend: one capability, one implementation). Who may see and decide the
  *   requests is mayManageAccessRequests, which the REST list, the REST decision and the MCP tool's
- *   list and decide ask; how a status reads (services/workspace/access-decision.ts requestStatus)
+ *   list and decide ask; how a status reads (services/workspace/operations/access-decision.ts requestStatus)
  *   stays with each surface, and so does each surface's refusal sentence.
  * @structure listWorkspaceAccessRequests · mayManageAccessRequests
  * @usage const items = await listWorkspaceAccessRequests(storage, orgId, ws);

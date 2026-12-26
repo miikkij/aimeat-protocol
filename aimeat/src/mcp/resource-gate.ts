@@ -30,8 +30,8 @@
  */
 import { ResourceTemplate } from '@modelcontextprotocol/server';
 import type { Storage } from '../storage/interface.js';
-import { barredAgentFor, agentBarredMessage } from '../services/organism/agent-access.js';
-import { knownOrganism } from '../services/organism/known-to.js';
+import { barredAgentFor, agentBarredMessage } from '../services/place/agent-access.js';
+import { knownOrganism } from '../services/place/known-to.js';
 import { localAccountName } from '../utils/gaii.js';
 import { areaLimitRefusal } from './area-rate-limit.js';
 
@@ -95,7 +95,7 @@ export function withResourceGate(register: AnyFn, opts: {
         const gaii = opts.agentGaii();
         const organism = id ? await barredAgentFor(opts.storage, id, gaii) : null;
         // Only a caller who may know the organism reads why; for anyone else the read itself answers
-        // it as a missing one (services/organism/known-to.ts).
+        // it as a missing one (services/place/known-to.ts).
         const owner = localAccountName(gaii);
         const auth = { sub: gaii, owner, roles: opts.roles?.() ?? ['agent'], scopes: opts.scopes?.() ?? [] };
         if (organism && await knownOrganism(opts.storage, id, { principal: gaii, owner, auth })) {

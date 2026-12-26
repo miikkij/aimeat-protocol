@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Two requests for the same workspace access at the same moment: the deciders are told
- *   once while the request waits (services/workspace/access-request.ts description; commit f702c5afe).
+ *   once while the request waits (services/workspace/operations/access-request.ts description; commit f702c5afe).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-access-request-concurrent.test.ts
  * @version-history
  *   2026-12-25 — The person who asks has an account, as on a node. No assertion changed.
@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { requestWorkspaceAccess } from '../../src/services/workspace/access-request.js';
+import { requestWorkspaceAccess } from '../../src/services/workspace/operations/access-request.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
 const N = 'test-node';

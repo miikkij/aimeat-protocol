@@ -12,7 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setWorkspaceShareOp, readShareMetaOf } from '../../src/services/workspace/share.js';
-import { searchOrganismContent } from '../../src/services/organism/search.js';
+import { searchOrganismContent } from '../../src/services/organism/operations/search.js';
 import { readerForAgent } from '../../src/services/classification/reader.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';

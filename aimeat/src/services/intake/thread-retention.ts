@@ -39,7 +39,7 @@
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { readWorkspaceMetaRecord, workspaceRegistrations } from '../workspace/meta-read.js';
+import { readWorkspaceMetaRecord, workspaceRegistrations } from '../place/meta-read.js';
 import { afterRecordsGone } from '../workspace/records-delete-op.js';
 import { dropDeletedDocumentMarks } from '../workspace/write.js';
 import { threadIsExpired, type IntakeThreadConfig } from './thread.js';

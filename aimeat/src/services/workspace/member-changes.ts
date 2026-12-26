@@ -9,7 +9,7 @@
  *   (services/workspace/tool-ops.ts).
  *
  *   WHY IT EXISTS. Since the workspace's meta namespace became the creator's and the admins' alone
- *   (services/organism/namespace-access.ts, 2026-09-24), a contributor who filed a document under a
+ *   (services/place/namespace-access.ts, 2026-09-24), a contributor who filed a document under a
  *   section, or whose notebook added a document space to someone else's workspace, was refused, and
  *   the page swallowed the refusal. The owner's ruling, 2026-09-25: a proper server path, and one rule
  *   per workspace that its creator or an admin sets. "It needs to enable instead of make everyone's
@@ -18,7 +18,7 @@
  *   WHAT HAPPENS TO A CHANGE. A manager's (the workspace creator, an organism creator or admin) is
  *   written at once. A contributor's follows the workspace's rule (`member_changes`, default
  *   'suggest'): 'direct' writes it at once, 'suggest' files it as a suggestion that a manager approves
- *   with one tap (services/workspace/suggestions.ts). Either way the change goes into the workspace's
+ *   with one tap (services/workspace/operations/suggestions.ts). Either way the change goes into the workspace's
  *   own record, the copy that counts, with the member's full identity and the time on it, never into a
  *   copy of their own. The answer says which of the three happened: applied, pending_approval, or a
  *   refusal with its reason.
@@ -55,13 +55,14 @@ import {
     refusal, isRefusal, nowOf, workspaceStanding, refuseUnlessMayChange, validateSpaceRequest, newSpacesOf,
     applySpaces, resolveDocumentSpace, readSections, writeSections, existingDocIds,
     type ChangeCaller, type ChangeDeps, type ChangeRefusal, type WorkspaceStanding,
-} from './change-core.js';
-import { suggestSpaces, suggestSectionOps, type SuggestionView } from './suggestions.js';
-import { findWorkspaceRegistration, type MemberChangeRule } from './meta.js';
+} from './operations/change-core.js';
+import { suggestSpaces, suggestSectionOps, type SuggestionView } from './operations/suggestions.js';
+import { type MemberChangeRule } from './meta.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
 import {
     validateSections, diffSections, applySectionOps, readFormerPlaces, placeDocument,
     type Section, type SectionOp, type FormerPlaces,
-} from './sections.js';
+} from './operations/sections.js';
 import { emitChange } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { logger } from '../../utils/logger.js';

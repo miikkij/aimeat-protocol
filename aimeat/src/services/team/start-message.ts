@@ -36,7 +36,7 @@ import { sendMail } from '../mail-gate.js';
 import { nodeContext } from '../node/context.js';
 import { appendMailLog, readNotificationSettings } from '../notifications/settings.js';
 import { chatLimit, chatRefusal, chatRule } from '../ai-permission/in-short.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { teamAgentGate } from './action-gate.js';
 import { identityOf, isOpenMatter, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';

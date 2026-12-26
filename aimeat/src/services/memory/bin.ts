@@ -132,7 +132,7 @@ import { emitRecordChange } from '../event-bus.js';
 import { emitResourceListChanged } from '../resource-events.js';
 import { logger } from '../../utils/logger.js';
 import { checkDeleteGuard, getNamespacePolicy, parseWorkspaceRecordKey } from '../write-guards.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isMarketKey, isServiceOwnedKey, isOwnerRemovableServiceKey, isReservedServerKey, serverWrittenKeyRefusal, appMayWriteKey } from '../../utils/reserved-keys.js';
 import { isGEAI, isOwnerInPerson, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { settleRequestsForBinnedRecord } from '../publish-requests/store.js';
@@ -154,7 +154,7 @@ import { teamDeleteGate, type TeamGateRefusal } from '../team/action-gate.js';
 import { operatorServiceWriteRefusal, type OPERATOR_SERVICE_PREFIX_CODE } from '../operator-services/write-fence.js';
 import { SESSION_KEY_PREFIX, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { moveManifestEntryValues } from '../knowledge/manifest-entry-values.js';
-import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../workspace/workflow-space.js';
+import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../workspace/operations/workflow-space.js';
 import { crewSitesWriteRefusal } from '../crews/def-envelope.js';
 import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { memoryWriteAsks } from './write-asks.js';
@@ -401,7 +401,7 @@ async function binRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, act: 'dele
       principal: req.caller, owner: req.ownerName, roles: req.roles ?? [], scopes: req.scopes,
     }, req.key, 'write');
     if (denied) return { ok: false, code: denied.code, message: denied.message, status: denied.status };
-    // A workspace workflow's record (services/workspace/workflow-space.ts) is removed only by the
+    // A workspace workflow's record (services/workspace/operations/workflow-space.ts) is removed only by the
     // workflow route, which removes what runs with it. The workspace's own record delete already
     // refused it; the bin removed the record and left the installed workflow running and its members'
     // consents standing (M1 coherence review 2026-12-12). A restore is not refused: after

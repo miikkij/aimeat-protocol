@@ -23,7 +23,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { holdOn } from '../account/late-write.js';
-import { findWorkspaceRegistration, type WorkspaceRegistration } from './meta-read.js';
+import { findWorkspaceRegistration, type WorkspaceRegistration } from '../place/meta-read.js';
 
 /** How often the holder may change under one call. An erasure or a departure changes it once, to the organism. */
 const HOLDER_ATTEMPTS = 4;

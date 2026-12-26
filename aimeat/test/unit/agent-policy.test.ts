@@ -2,7 +2,7 @@
  * @file test/unit/agent-policy.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The agent policy's pure rules (services/organism/agent-policy.ts, services/gate-policy.ts):
+ * @description The agent policy's pure rules (services/place/agent-policy.ts, services/gate-policy.ts):
  *   the strictest layer wins, a workspace only tightens its organism, the node's floor holds under
  *   both, each act waits at the level its risk names, and a change that lets AIs do more is a loosening.
  * @version-history
@@ -10,10 +10,10 @@
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
 import { describe, it, expect } from 'vitest';
-import { mergeOrganismWorkspacePolicy, decideAgentAct, actOfKey, type AgentPolicyView, type AgentAct } from '../../src/services/organism/agent-policy.js';
-import { mergeWorkspaceGatePolicy } from '../../src/services/organism/approvals.js';
+import { mergeOrganismWorkspacePolicy, decideAgentAct, actOfKey, type AgentPolicyView, type AgentAct } from '../../src/services/place/agent-policy.js';
+import { mergeWorkspaceGatePolicy } from '../../src/services/organism/operations/approvals.js';
 import { loosensPolicy, stricterAutonomy, agentRulesFromManifest, DEFAULT_ALWAYS_GATE } from '../../src/services/gate-policy.js';
-import { parseAgentPolicyInput, applyAgentPolicyInput } from '../../src/services/organism/agent-policy-set.js';
+import { parseAgentPolicyInput, applyAgentPolicyInput } from '../../src/services/place/agent-policy-set.js';
 
 const view = (over: Partial<AgentPolicyView>): AgentPolicyView => ({
     declared: true, place: {}, node: {}, alwaysAsk: [], rules: [], placeDeclared: true, ...over,

@@ -36,9 +36,9 @@
  *     grant to an outsider in force.
  *   v1.9.0 -- 2026-12-05 -- The workspace read gates admit the account the registry names as the
  *     creator of a workspace the organism holds itself (readsAsWorkspaceCreator), and such a
- *     workspace's grants need no issuing member (services/organism/own-namespace.ts).
+ *     workspace's grants need no issuing member (services/place/own-namespace.ts).
  *   v1.8.1 -- 2026-11-28 -- An `organism:<id>` record is read by the organism only while its author is an
- *     active member (services/organism/visibility.ts v1.1.0).
+ *     active member (services/place/visibility.ts v1.1.0).
  *   v1.8.0 -- 2026-11-13 -- The workspace read gate (isOrgManager, canReadWorkspace, decideWorkspaceRead,
  *     canReadWorkspaceRecords, WorkspaceReadDecision) moved here unchanged from workspace-access.ts,
  *     which re-exports it. The 'workspace' tier calls canReadWorkspace in this file in place of a
@@ -81,12 +81,12 @@ import { checkConsentForRead, auditDataAccess } from './consent.js';
 import { isKeyShared } from './group-shares.js';
 import { personOwnsPrincipal, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
 import { ecoMayReadKey } from './ecosystem/access.js';
-import { readWorkspaceMetaRecord } from './workspace/meta.js';
-import { readsAsWorkspaceCreator, findWorkspaceRegistration } from './workspace/meta-read.js';
-import { isOrganismNamespace, workspaceHolder } from './organism/own-namespace.js';
-import { agentBarred } from './organism/agent-access.js';
+import { readWorkspaceMetaRecord } from './place/meta-read.js';
+import { readsAsWorkspaceCreator, findWorkspaceRegistration } from './place/meta-read.js';
+import { isOrganismNamespace, workspaceHolder } from './place/own-namespace.js';
+import { agentBarred } from './place/agent-access.js';
 import { isOrganismVisibilityWord } from '../utils/visibility-words.js';
-import { organismVisibilityAdmits } from './organism/visibility.js';
+import { organismVisibilityAdmits } from './place/visibility.js';
 
 /**
  * Does this reader identity name a principal of ANOTHER node? A visitor is named by its home GHII
@@ -366,7 +366,7 @@ export async function decideWorkspaceRead(
 
 /**
  * Whose consents decide a grant on this workspace: where the grants are filed, the one rule the write
- * gate and the grant routes use (own-namespace.ts workspaceHolder, workspace/roles.ts grantHolder):
+ * gate and the grant routes use (own-namespace.ts workspaceHolder, place/roles.ts grantHolder):
  * the organism when it holds the workspace, else the registered creator's GHII. It was the owner of
  * the manifest copy that counts, which is not the creator's GHII when the copy that counts is the
  * creator's agent's: then every viewer and contributor lost the read while a contributor still wrote

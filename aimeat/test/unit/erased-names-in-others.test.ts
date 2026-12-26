@@ -25,7 +25,7 @@ import type { PendingApprovalRecord } from '../../src/storage/types/approvals.js
 import { inviteEmailHash } from '../../src/services/invitations.js';
 import { promoteContactsForVerifiedEmail } from '../../src/services/contacts.js';
 import { ensureContact } from '../../src/services/outbound/outbound-service.js';
-import { holdForApproval, type HoldSpec } from '../../src/services/organism/held-approval.js';
+import { holdForApproval, type HoldSpec } from '../../src/services/place/held-approval.js';
 
 requirePostgresWhenAsked('erased-names-in-others');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

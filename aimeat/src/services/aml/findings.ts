@@ -48,7 +48,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { listDocs, type ComplianceScope } from '../compliance/docs.js';
 import type { IntermediationReview } from '../compliance/docs-schemas.js';
-import { isOrgManager } from '../workspace/access.js';
+import { isOrgManager } from '../place/access.js';
 import { listOfferings } from '../exchange/market.js';
 import { NS_BENEFICIARY_SPLIT, type BeneficiarySplit } from '../../commerce/beneficiary-split.js';
 import { LIMITS_KEY, readPurchaseLimit, storedPurchaseLimits } from '../../commerce/agent-purchase-limit.js';

@@ -67,7 +67,7 @@
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { inputError, query, requiredString, optionalString, optionalNumber, optionalArray, optionalBoolean, optionalRecord, requiredArray, coerceObject, wsRoot } from './tool-call-helpers.js';
-import { shareBodyFromToolInput } from '../services/workspace/share-input.js';
+import { shareBodyFromToolInput } from '../services/workspace/operations/share-input.js';
 
 /** location, max_members and member_visibility, under the names POST and PUT /v1/organisms read. */
 function copyOrganismPlaceAndRoster(input: JsonObject, body: JsonObject): void {

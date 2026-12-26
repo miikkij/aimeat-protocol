@@ -25,7 +25,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
-import { organismOwners } from '../../organism/ownership.js';
+import { organismOwners } from '../../place/owners.js';
 import { groupMembersNow, storedGroupIds } from '../../organism/groups.js';
 import { localAccountOf, parseGAII } from '../../../utils/gaii.js';
 import type { MscRoleGrant } from './records.js';

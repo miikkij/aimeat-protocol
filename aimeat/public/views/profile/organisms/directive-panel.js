@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The organism's directive on its home page: what the organism's creators ask every
- *   member's AI to do about reporting (services/organism/directives.ts), as written, how often the AI
+ *   member's AI to do about reporting (services/place/directives.ts), as written, how often the AI
  *   asks, and for a creator or admin how the members answered, as counts and never by name, with a
  *   line when nobody has answered in 60 days. The directive is made and changed in chat, so the panel
  *   says so first: who changes it and how, the sentence to say to one's own AI, and the question mark

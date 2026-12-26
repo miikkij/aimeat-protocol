@@ -39,7 +39,7 @@ import type { CallerContext } from '../caller-context.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
-import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
+import { isOrganismOwner, organismOwners } from '../place/owners.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { keepLabel } from './copy-label.js';

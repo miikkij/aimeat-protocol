@@ -29,7 +29,7 @@ import type { CallerContext } from '../caller-context.js';
 import { chatLimit, chatRefusal, chatRule, permissionLine, type PermissionLine } from '../ai-permission/in-short.js';
 import { teamLang } from '../../data/team-kit.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { readItem, receiversOf, sentItem, takenItemId, teamHandoverPath, workOf } from './handovers.js';
 import { identityOf, isOpenMatter, mayReadPlace } from './matters-read.js';
 import { ProposalRefusal, teamOfCaller } from './proposals.js';

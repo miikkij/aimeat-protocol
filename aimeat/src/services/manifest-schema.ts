@@ -237,7 +237,7 @@ export const MANIFEST_FORMAT_SCHEMA: Record<string, unknown> = {
 /**
  * The organism's OWN manifest (`organism.{id}.meta.manifest`): the record a creator or admin writes
  * for the direction of the whole organism (`objectives`) and its AI rules (`policy`, which
- * services/organism/agent-policy-set.ts writes there). It is not a workspace's manifest, so the
+ * services/place/agent-policy-set.ts writes there). It is not a workspace's manifest, so the
  * envelope a workspace needs (id, name, kind, status and at least one objectType) is not required
  * here: a manifest of objectives alone is valid. Every field it does carry is held to the same
  * subschema as a workspace manifest's, objectTypes included (the legacy organism-level workspace

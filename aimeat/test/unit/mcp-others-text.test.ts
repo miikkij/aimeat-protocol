@@ -15,7 +15,7 @@ import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
 import { marksAnswer, whoseName, OTHERS_TEXT_NOTICE, type OthersTextClass } from '../../src/tool-catalog/others-text.js';
 import { withOthersTextNotice, OTHERS_TEXT_FIELD, OTHERS_TEXT_URI } from '../../src/mcp/others-text-notice.js';
 import { taskWriter, withWriters } from '../../src/mcp/others-text-writers.js';
-import { aloneInOrganism } from '../../src/services/organism/alone.js';
+import { aloneInOrganism } from '../../src/services/organism/operations/alone.js';
 import { othersTextProblems } from '../../scripts/check-mcp-others-text.js';
 
 const ALICE = 'alice@node-1';

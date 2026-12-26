@@ -27,7 +27,7 @@
  *   2026-12-17 — familyMatches walks the family over the key once (utils/glob-match.ts) instead of a
  *     backtracking RegExp, with the same answers (secaudit 2026-12, portion 25, coherence review C2).
  *   v1.4.2 — 2026-12-05 — The audience cap asks readsAsWorkspaceCreator, so the creator of a
- *     workspace the organism holds itself is read as its creator (services/workspace/meta-read.ts).
+ *     workspace the organism holds itself is read as its creator (services/place/meta-read.ts).
  *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-08 — A memory source and an app source name the label address of every record they
@@ -47,8 +47,8 @@ import type { MemoryRecord, ContentLabelTarget } from '../../storage/interface.j
 import type { FieldType } from '../datapackage/contract.js';
 import { readWorkspaceOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf, type WorkspaceOpsCaller } from '../workspace/ops-caller.js';
-import { readWorkspaceMetaRecord } from '../workspace/meta.js';
-import { readsAsWorkspaceCreator } from '../workspace/meta-read.js';
+import { readWorkspaceMetaRecord } from '../place/meta-read.js';
+import { readsAsWorkspaceCreator } from '../place/meta-read.js';
 import { readerFor } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { listOwnerScopeMemory, getOwnerScopeMemory } from '../owner/memory.js';

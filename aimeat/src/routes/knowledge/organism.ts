@@ -44,7 +44,7 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
-import { agentBarredMessage, barredAgentFor } from '../../services/organism/agent-access.js';
+import { agentBarredMessage, barredAgentFor } from '../../services/place/agent-access.js';
 import { organismContributeRefusal } from '../../services/knowledge/organism-contribute.js';
 import { resolveIdentity, localAccountName } from '../../utils/gaii.js';
 import { authorIsActiveMember } from '../../services/knowledge/audience.js';

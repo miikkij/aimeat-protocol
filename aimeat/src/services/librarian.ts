@@ -60,7 +60,7 @@ import { ownDoorRefusal } from '../utils/own-door-keys.js';
 import { organismKeysCarried } from './group-shares-classification.js';
 import { ownerScopeView } from './owner/scope-read.js';
 import { noteServiceRead } from './operator-services/read-log.js';
-import { organismReadableRecords, type OrganismListCaller } from './organism/namespace-access.js';
+import { organismReadableRecords, type OrganismListCaller } from './place/namespace-access.js';
 import { withoutFlagHiddenMemory } from './moderation-flags.js';
 import { riskReaderOfContent, type RiskReader } from './content/risk-read.js';
 import { heldRecords, keyHasQuery } from './content/risk-titles.js';

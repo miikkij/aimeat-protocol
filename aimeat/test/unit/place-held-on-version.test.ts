@@ -18,7 +18,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, GHIIRecord, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { movePlaceContent, scrubPlaceWriter } from '../../src/services/workspace/place-held.js';
-import { organismNamespace, writtenByTag } from '../../src/services/organism/own-namespace.js';
+import { organismNamespace, writtenByTag } from '../../src/services/place/own-namespace.js';
 
 const NODE = 'test-node';
 const ORG = 'c58d1f3b-2222-4333-8444-a555b666c7dd';

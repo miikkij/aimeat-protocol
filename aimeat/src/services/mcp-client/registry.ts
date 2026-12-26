@@ -84,9 +84,9 @@ import { withPersonalSignIn } from './personal-sign-in.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
 import { operatorActor, recordOperatorNodeAct } from '../operator/access-audit.js';
-import { organismOwners } from '../organism/ownership.js';
-import { listWorkspaceMemberRoles } from '../workspace/roles.js';
-import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { organismOwners } from '../place/owners.js';
+import { listWorkspaceMemberRoles } from '../place/roles.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 
@@ -570,7 +570,7 @@ export async function organismAdmits(
   if (!server.ws) return true;
 
   // Bound to one workspace inside it. The same people may call it as may write the workspace
-  // (services/organism/namespace-access.ts): the workspace's creator and the organism's owners and
+  // (services/place/namespace-access.ts): the workspace's creator and the organism's owners and
   // admins without a grant, everyone else on the contributor role the creator granted.
   const registration = await findWorkspaceRegistration(storage, server.organismId, server.ws);
   if (!registration) return false;

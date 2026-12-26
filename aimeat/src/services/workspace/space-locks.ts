@@ -16,7 +16,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { writeAsHolder } from './holder-write.js';
-import type { WorkspaceRegistration } from './meta-read.js';
+import type { WorkspaceRegistration } from '../place/meta-read.js';
 
 /**
  * Lock each namespace of `schemas` strict, all in one step. `holderOf` names the lock's holder from the

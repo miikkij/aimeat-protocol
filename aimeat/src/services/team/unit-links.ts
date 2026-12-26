@@ -24,7 +24,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
-import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
+import { isOrganismOwner, organismOwners } from '../place/owners.js';
 import { ProposalRefusal, teamOfCaller, type CallerTeam } from './proposals.js';
 import { readTeamRecord, updateTeamRecord, type TeamRecord, type TeamShares } from './record.js';
 

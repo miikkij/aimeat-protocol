@@ -15,7 +15,7 @@
  *     holding its address (services/app/visibility.ts: "a link opens the app in all three").
  *     The node's own signed-in setting is applied to every kind by the report.
  *   - A workspace share: what the share routes hand an anonymous visitor, asked of their own
- *     collectors (services/workspace/public-collectors.ts) with the anonymous classification reader,
+ *     collectors (services/workspace/operations/public-collectors.ts) with the anonymous classification reader,
  *     as services/share/provenance.ts does. An open share is 'link', an account share 'signed-in'.
  *     A password share is not counted: a stranger needs the password too.
  *   - An organism: its visibility, and its member roster when the roster is set public.
@@ -47,10 +47,10 @@ import { appListingOf, type AppRecord } from '../../storage/types/apps.js';
 import { appAccessOf } from '../app/access.js';
 import { resolveAppUrls } from '../app/urls.js';
 import { readShareMetaOf, publicViewerPath } from '../workspace/share.js';
-import { createPublicCollectors } from '../workspace/public-collectors.js';
+import { createPublicCollectors } from '../workspace/operations/public-collectors.js';
 import { readerFor } from '../classification/reader.js';
-import { workspaceRegistrations } from '../workspace/meta-read.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { workspaceRegistrations } from '../place/meta-read.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { companyAddress } from '../company/company-service.js';
 import { listPublishedMembers } from '../portfolio/members.js';
 import { portfolioSwitchState } from '../portfolio/config.js';

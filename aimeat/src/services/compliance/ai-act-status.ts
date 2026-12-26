@@ -9,7 +9,7 @@
  *
  *   WHAT IT READS. The recorded AI onboardings (the teams' records, services/team/onboarding.ts, and
  *   each person's own, services/ai-literacy/personal.ts), the AI rules and approvals of the shared
- *   places (services/organism/agent-policy.ts, the team approval gate), the retention settings of the
+ *   places (services/place/agent-policy.ts, the team approval gate), the retention settings of the
  *   node's logs, the AI provenance roll-up (services/ai/transparency-report.ts), the use-case register
  *   and its gaps, and each app's data map with its AI Act answers.
  *
@@ -50,8 +50,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import { readTeamRecord, teamDisplayName, teamGateOn, TEAM_ORGANISM_TYPES } from '../team/record.js';
 import { readTeamLiteracy, teamSkillVersion, type LiteracyEntry } from '../team/onboarding.js';
 import { nodeLiteracyByAccount, readOwnLiteracy, latestOf, nodeGuideVersion } from '../ai-literacy/personal.js';
-import { readAgentPolicy, decideAgentAct, type AgentAct } from '../organism/agent-policy.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { readAgentPolicy, decideAgentAct, type AgentAct } from '../place/agent-policy.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { aiAnswersOf } from '../data-map/map-read.js';
 import { appDataMapId } from '../app/app-ref.js';

@@ -31,7 +31,7 @@ import { callerFromAuth } from '../../src/services/caller-context.js';
 import { getRiskMarks, putRiskMarks, type RiskSubject } from '../../src/services/content/risk-store.js';
 import { heldFromReader, recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { addComment, deleteComment } from '../../src/services/organism/comments.js';
+import { addComment, deleteComment } from '../../src/services/organism/operations/comments.js';
 import type { ContentRisk } from '../../src/services/content/risk-types.js';
 import { INJECTION, NODE, ORG, PHRASE, ROOT, WS, aiOf, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 

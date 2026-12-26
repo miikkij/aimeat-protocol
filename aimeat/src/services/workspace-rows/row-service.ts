@@ -35,7 +35,7 @@
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
  *   2026-12-25 — A row read in a private organism the caller has no relation to answers as in a missing one
- *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-25 — appendRows takes `expectedUpdatedAt` on a row: the write goes in only when the row still holds
  *     that version (null: is not there), compared in the storage step. It answers the updatedAt each row got.
  *     The retention sweep moved to row-retention.ts (max-file-lines).
@@ -73,8 +73,8 @@
  *   2026-12-05 — A comment only: a company's booking is the second caller that sets RowCaller.receiver
  *     (services/company-public/booking.ts); the receiver path's rule is unchanged.
  *   2026-12-03 — Appending rows and restoring a revision meet the workspace's agent policy
- *     (services/organism/agent-policy.ts): an agent's write the policy holds waits for a person.
- *   2026-11-21 — The space's writeRole is the shared rule (services/organism/write-role.ts): `owner` is
+ *     (services/place/agent-policy.ts): an agent's write the policy holds waits for a person.
+ *   2026-11-21 — The space's writeRole is the shared rule (services/place/write-role.ts): `owner` is
  *     the workspace's creator or an organism admin, no longer the organism's creator alone, as on a
  *     memory space (ruling 2026-11-21). The refusal names the space and its writeRole.
  *   2026-11-21 — readRows gives the content risk read each row's last writer, so a row the reader's own
@@ -143,13 +143,14 @@ import type { AimeatConfig } from '../../config.js';
 import type {
   Storage, WorkspaceRowRecord, WorkspaceRowStats,
 } from '../../storage/interface.js';
-import { checkOrganismNamespaceAccess, placeStopRefusal } from '../organism/namespace-access.js';
-import { decideWorkspaceRead } from '../workspace/access.js';
-import { readWorkspaceManifest, isRowBackedSpace } from '../workspace/meta.js';
+import { checkOrganismNamespaceAccess, placeStopRefusal } from '../place/namespace-access.js';
+import { decideWorkspaceRead } from '../place/access.js';
+import { readWorkspaceManifest } from '../workspace/meta.js';
+import { isRowBackedSpace } from '../place/meta-read.js';
 import { emitChange, emitRowsAppended } from '../event-bus.js';
 import { rowTarget } from '../classification/labels.js';
 import { extensionMarker, fencedSpaceRefusal } from '../fenced-space.js';
-import { standingMeets, writeRoleMessage, writeStandingOf, type SpaceWriteRole } from '../organism/write-role.js';
+import { standingMeets, writeRoleMessage, writeStandingOf, type SpaceWriteRole } from '../place/write-role.js';
 import type { ContentReader } from '../classification/reader.js';
 import {
   WorkspaceRowError, resolveRowSpace, columnsForBody, columnsForWhere,
@@ -163,11 +164,11 @@ import { sweepRows, sweepRevisions, dropGoneRowRisk } from './row-retention.js';
 export type { RowRevisionView } from './row-revisions.js';
 import { lockedRowSchema, checkRowBodies } from './row-schema.js';
 import { teamDeleteGate } from '../team/action-gate.js';
-import { agentActHold } from '../organism/agent-policy.js';
+import { agentActHold } from '../place/agent-policy.js';
 import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
 import { withRisk } from '../content/risk-read.js';
 import { markWrittenRows, riskOfRows } from './row-risk.js';
-import { knownOrganism } from '../organism/known-to.js';
+import { knownOrganism } from '../place/known-to.js';
 import type { ContentRisk } from '../content/risk-types.js';
 
 export { WorkspaceRowError } from './row-space.js';
@@ -396,7 +397,7 @@ async function authorizeReceiver(
 /**
  * A READ meets the workspace read decision, the same one the records loader makes.
  *
- * Membership opens the organism, not the workspace: the records path (services/workspace/access.ts
+ * Membership opens the organism, not the workspace: the records path (services/place/access.ts
  * decideWorkspaceRead) asks on top of it whether the caller may read THIS workspace's manifest, as
  * its creator, as the same owner, as an organism manager, or on a viewer or contributor grant. Rows
  * asked only the namespace rule, which for a person signed in as themselves is active membership
@@ -461,7 +462,7 @@ async function gate(
 
 /**
  * The space's own writeRole, on top of membership. Read is every member's. The one rule the memory
- * spaces use too (services/organism/write-role.ts): `owner` is the workspace's creator or an organism
+ * spaces use too (services/place/write-role.ts): `owner` is the workspace's creator or an organism
  * admin, `admin` is an organism admin, for the person the caller is or acts for. Until 2026-11-21
  * `owner` here was the organism's creator alone.
  */
@@ -730,7 +731,7 @@ async function teamRowGate(deps: RowServiceDeps, caller: RowCaller, organismId: 
 }
 
 /**
- * The workspace's agent policy for a row write (services/organism/agent-policy.ts): appending rows and
+ * The workspace's agent policy for a row write (services/place/agent-policy.ts): appending rows and
  * restoring a revision are writes, low risk, and wait for a person where the level says so. `parts` is
  * what exactly is asked, so only the same ask passes on the approval.
  */

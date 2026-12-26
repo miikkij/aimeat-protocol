@@ -19,9 +19,9 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { createOrganismGate } from '../../src/services/organism/gate.js';
-import { draftBindingOf } from '../../src/services/organism/draft-binding.js';
-import { filePublishApproval } from '../../src/services/organism/publish-approval.js';
+import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
+import { draftBindingOf } from '../../src/services/place/draft-binding.js';
+import { filePublishApproval } from '../../src/services/workspace/operations/publish-approval.js';
 import { countPlaceContent, departingIdentities } from '../../src/services/workspace/place-held.js';
 import type { PendingApprovalRecord } from '../../src/storage/types/approvals.js';
 

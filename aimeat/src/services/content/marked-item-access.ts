@@ -37,7 +37,7 @@ import { allowAddressFor } from '../permission-ask.js';
 import { mailboxReaderOf, MESSAGES_READ_AS_OWNER_SCOPE } from '../owner/mailbox-reader.js';
 import { READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
 import { boardPostForReader } from '../boards/posts-page.js';
-import { canReadWorkspace } from '../workspace/access.js';
+import { canReadWorkspace } from '../place/access.js';
 import { itemsSeen, readWord } from './item-access.js';
 import type { RiskItem } from './risk-hold.js';
 import type { ContentSource } from './types.js';

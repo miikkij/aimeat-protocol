@@ -58,9 +58,9 @@
  */
 
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { isMemoryBackedSpace, workspaceMetaReader } from './meta.js';
+import { isMemoryBackedSpace, workspaceMetaReader } from '../place/meta-read.js';
 import { parseWorkspaceRecordKey } from '../write-guards.js';
-import { declaredNamespaceOf } from './record-key.js';
+import { declaredNamespaceOf } from '../place/record-key.js';
 
 /** One tool call may carry this many items. Past this the caller should split the migration. */
 export const MAX_BATCH_ITEMS = 50;
@@ -176,7 +176,7 @@ export interface WorkspaceCoordinate {
  * not declare, or declares with a backing whose data does not live in workspace records, is refused
  * with undeclaredSpaceRefusal(), the one decision every door that writes a workspace record answers to.
  *
- * Shared by the write path below and by the in-place document edits (services/workspace/doc-edit.ts).
+ * Shared by the write path below and by the in-place document edits (services/workspace/operations/doc-edit.ts).
  * `at` names the item in a batch, so the caller learns WHICH of twenty documents was wrong instead of
  * that "the batch" failed. `where` names the workspace for the repair; the connector and CLI doors
  * that do not pass it get the route with its placeholders left in.

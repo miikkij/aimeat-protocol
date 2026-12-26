@@ -6,7 +6,8 @@
  *   workspace of it, for an AI. On all three surfaces: the node's MCP endpoint
  *   (src/mcp/organism-delete.ts), the connector MCP and the CLI dispatch
  *   (src/tool-dispatch/tool-call-defs-organism-delete.ts), the last two over DELETE /v1/organisms/:id
- *   and DELETE /v1/organisms/:id/workspace?ws=. One implementation: services/organism/delete-op.ts.
+ *   and DELETE /v1/organisms/:id/workspace?ws=. One implementation each: operations/delete-op.ts of
+ *   services/organism and services/workspace.
  *   Both ask the two words the routes ask: organism:write and memory:purge, because nothing of it can
  *   come back.
  * @structure organismDeleteTools

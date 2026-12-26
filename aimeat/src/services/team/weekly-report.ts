@@ -24,7 +24,7 @@ import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interf
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
-import { organismOwners } from '../organism/ownership.js';
+import { organismOwners } from '../place/owners.js';
 import { readTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
 import { FROM_WORK_PREFIX } from './proposals-store.js';
 import { readerFor } from '../classification/reader.js';

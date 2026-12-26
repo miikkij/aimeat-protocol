@@ -77,7 +77,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { ShareAccess, ShareMeta, ResolvedShare } from '../../routes/organisms/share-types.js';
-import { readWorkspaceMetaRecord, findWorkspaceRegistration } from './meta-read.js';
+import { readWorkspaceMetaRecord, findWorkspaceRegistration } from '../place/meta-read.js';
 import { hashPassword } from '../password.js';
 import { shareAccessDefault } from '../content-defaults.js';
 import { newIcsKey } from '../calendar-feed.js';
@@ -88,9 +88,9 @@ import { isHtmlPageValue, HTML_PAGE_SHARE_DAYS } from '../html-page.js';
 import { logger } from '../../utils/logger.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import type { PublishGateInput } from '../publish-requests/door.js';
-import { newlyOpened, withholdOpening, fileShareAsk, shareCapRefusal, shareEndPassed } from './share-gate.js';
-import { isShareTarget, pageRecordAt, pagesSharedBy } from './share-target.js';
-import { heldPagesOf, HELD_SHARE_LISTED, HELD_SHARE_NOTE } from './share-held.js';
+import { newlyOpened, withholdOpening, fileShareAsk, shareCapRefusal, shareEndPassed } from './operations/share-gate.js';
+import { isShareTarget, pageRecordAt, pagesSharedBy } from './internal/share-target.js';
+import { heldPagesOf, HELD_SHARE_LISTED, HELD_SHARE_NOTE } from './internal/share-held.js';
 import { capByOf } from '../classification/audience-cap.js';
 import { closedNodeLevel, closedNodeWarnings } from '../closed-node-level.js';
 
@@ -171,7 +171,7 @@ export function shareServedVisibility(share: Pick<ResolvedShare, 'access'>): 'pu
  *
  * The account's membership decides first: a person by their own membership, and an agent by its
  * owner's, whether or not it is on the organism's agent list. Attaching an agent never narrows it
- * (services/organism/agent-access.ts v1.1.0, 2026-11-10; developer ruling 2026-11-13). An agent on
+ * (services/place/agent-access.ts v1.1.0, 2026-11-10; developer ruling 2026-11-13). An agent on
  * the list whose owner is not an active member is a member in its own right, and nothing more.
  * Until 2026-11-13 the list was read first here, so the creator's attached agent was a plain member
  * on REST while the MCP tools gave it its owner's role (structure programme 2026-11, unit 7).
@@ -373,7 +373,7 @@ async function setWorkspaceShareOnce(
 
     // The publish gate (plan doc-mvcn6c7e4e5q, V4), before anything is stored: a change that lets
     // anyone with the link read what they could not, by a caller the node asks the owner about, is
-    // stored with that part held back (services/workspace/share-gate.ts). A target whose end date has
+    // stored with that part held back (services/workspace/operations/share-gate.ts). A target whose end date has
     // passed is not open, so a new end or a removed end opens it (secaudit2026oct31w2 round 12).
     const opened = publishGate ? newlyOpened(prev, next, nowMs) : [];
     let ask: Extract<PublishAsk, { kind: 'ask' }> | null = null;

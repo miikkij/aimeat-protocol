@@ -191,7 +191,7 @@ export const APP_GRANTABLE_SCOPES: Record<string, string> = {
   'organism:invite': 'Invite people into organisms you belong to (send email invitations / access keys on your behalf)',
   // The person's half of a two-hand rule (2026-11-29): an organism names the apps that may bring
   // their signed-in person in (OrganismRecord.joinApps), and this word lets the app do it for this
-  // person, in that organism only, by its own join policy (services/organism/app-join.ts).
+  // person, in that organism only, by its own join policy (services/organism/operations/app-join.ts).
   'organism:join': 'Add you to a group that has named this app, and take you out of it again, when you ask in the app',
   'organism:write': 'Create organisms and workspaces on your behalf (an app that provisions its own structured data space)',
   // Company-in-a-box. Reading the books and writing them are different favours: TILIT (the

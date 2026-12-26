@@ -30,7 +30,7 @@
  *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.1.0 — 2026-12-03 — An act an organism's or a workspace's AI rules held (`agent-policy:*`) is
  *     decided by the AI's own person or an owner or admin, and a row an AI asked for names the AI
- *     and its person (services/organism/agent-policy.ts).
+ *     and its person (services/place/agent-policy.ts).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { h } from 'preact';
@@ -50,12 +50,12 @@ import { approvalDetail, openApprovalItem, requesterLine, accountOf } from './ap
 const html = htm.bind(h);
 const x = (key, vars) => Object.entries(vars || {}).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v ?? '')), t(`organisms.approvals.${key}`));
 
-/** The two actions a member's suggested workspace change is filed under (services/workspace/suggestion-notices.ts). */
+/** The two actions a member's suggested workspace change is filed under (services/workspace/operations/suggestion-notices.ts). */
 const SUGGESTION_ACTIONS = ['workspace.space.add', 'workspace.sections.change'];
 
 /**
  * Whether this reader decides the approval, and when not, which sentence says who does. The rule is
- * the server's (routes/organisms/gates.ts, services/workspace/suggestions.ts); this only keeps a
+ * the server's (routes/organisms/gates.ts, services/workspace/operations/suggestions.ts); this only keeps a
  * reader from pressing a button the server would refuse.
  * @param {{ action: string, actor?: string, approverRole?: string }} approval
  * @param {{ ghii: string, isCreator?: boolean, isAdmin?: boolean }} reader
@@ -63,7 +63,7 @@ const SUGGESTION_ACTIONS = ['workspace.space.add', 'workspace.sections.change'];
  */
 export function decides(approval, { ghii, isCreator, isAdmin }) {
   // An act an organism's or a workspace's AI rule held: the AI's own person or an owner or admin
-  // decides it (services/organism/agent-policy.ts mayDecideAgentAct).
+  // decides it (services/place/agent-policy.ts mayDecideAgentAct).
   if (String(approval.action || '').startsWith('agent-policy:')) {
     if (isCreator || isAdmin || accountOf(approval.actor) === ghii) return { may: true };
     return { may: false, why: x('needsAgentPerson') };

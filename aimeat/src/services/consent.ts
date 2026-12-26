@@ -55,7 +55,7 @@ export { matchesRecipient } from '../storage/consent-recipient.js';
 import { parseGaiiLoose, localAccountName, localAccountOf } from '../utils/gaii.js';
 import { bufferConsentAudit } from './consent/audit-buffer.js';
 import { logger } from '../utils/logger.js';
-import { barredAgentFor } from './organism/agent-access.js';
+import { barredAgentFor } from './place/agent-access.js';
 import { organismConsentInForce } from './consent/organism-member.js';
 import { notifyDirectoryChange } from './directory.js';
 

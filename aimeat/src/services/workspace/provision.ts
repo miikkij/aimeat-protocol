@@ -27,7 +27,7 @@
  *     route under the organism, as a provisioned one. removeWorkspaceRegistration(): a deleted workspace
  *     leaves every registry copy, the organism's included; the browser could remove only its own.
  *   v1.7.0 -- 2026-12-05 -- A new workspace is held by the organism's own namespace (`organism:<id>`,
- *     services/organism/own-namespace.ts): schema locks, manifest, readme and registry entry. The
+ *     services/place/own-namespace.ts): schema locks, manifest, readme and registry entry. The
  *     maker is named in the entry's `createdBy` and keeps a creator's rights; no account's erasure
  *     removes the workspace.
  *   v1.6.0 -- 2026-11-21 -- The answer names `ignored_fields`: a records space's schemaRef with no

@@ -65,8 +65,8 @@ import type { Storage, ClassificationAuditRow, MemoryRecord } from '../../storag
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { listClassificationAuditMerged } from './audit.js';
-import { agentBarred } from '../organism/agent-access.js';
-import { isOrgManager } from '../workspace/access.js';
+import { agentBarred } from '../place/agent-access.js';
+import { isOrgManager } from '../place/access.js';
 import { askOperator } from '../operator/principal.js';
 import type { ClassificationPolicy } from './defaults.js';
 import { appNameOf, ClassificationError, isAppActor, type ClassificationDeps, type LabelActor } from './labels.js';

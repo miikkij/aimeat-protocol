@@ -30,7 +30,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { memoryTarget } from '../classification/labels.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { identityOf, latestRecords, matterById, mayReadPlace, withoutHeld, type TeamMatter } from './matters-read.js';
 import { teamOfCaller } from './proposals.js';
 import { readTeamRecord, teamDisplayName, type TeamRecord, type TeamShares } from './record.js';

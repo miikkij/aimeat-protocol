@@ -40,7 +40,7 @@ import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { hostRequest } from './helpers/host-request.js';
 import { sameJson } from './helpers/same-json.js';
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
-import { unzipBuffer } from '../src/services/workspace/import.js';
+import { unzipBuffer } from '../src/services/workspace/operations/import.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 

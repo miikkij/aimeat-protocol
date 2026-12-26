@@ -23,7 +23,7 @@ import { appAccessOf } from '../app/access.js';
 import { resolveAppUrls } from '../app/urls.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { ProposalRefusal, teamOfCaller } from './proposals.js';
 import { teamDisplayName, type TeamRecord } from './record.js';
 import { activeLink, leadsOf, requireLead } from './unit-links.js';

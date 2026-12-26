@@ -77,7 +77,7 @@ import { applyOwnerSettingsUpdate, type AppSettingsInput } from '../app/settings
 import { generateAccessCode } from '../app/publish-exposure.js';
 import { appAudienceOf } from '../app/publish-gate.js';
 import { readShareMetaOf, setWorkspaceShareOp, type SetShareBody } from '../workspace/share.js';
-import { findWorkspaceRegistration, workspaceRegistrations } from '../workspace/meta-read.js';
+import { findWorkspaceRegistration, workspaceRegistrations } from '../place/meta-read.js';
 import {
   activeExceptionsFor, appTarget, AUDIENCE_LEVEL_WORDS, audienceExceptionCovers, audienceOfOrganism, audienceOfShareAccess, audienceOfVisibility,
   boardTarget, capAllows, classificationActiveFor, documentContentKeys, effectiveLabels, fileTarget, labelById,

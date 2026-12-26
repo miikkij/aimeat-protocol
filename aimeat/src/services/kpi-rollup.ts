@@ -27,7 +27,7 @@
  *     counts, for example, the open findings of one severity. The one-condition form is unchanged.
  */
 import type { MemoryRecord } from '../storage/interface.js';
-import { spacePrefixesOf, spaceRowAt } from './workspace/record-key.js';
+import { spacePrefixesOf, spaceRowAt } from './place/record-key.js';
 
 export type KpiAgg = 'sum' | 'count' | 'avg' | 'min' | 'max';
 

@@ -52,7 +52,7 @@ const NAMED_IN = [
   ['linked by ', '; held by '], // knowledge/link-owner-keep.ts
   ['under its current key by ', ' \\('], // packages/sale/package-grant-key-migration.ts
   ['Asked by ', '\\. A copied key'], // peer/incidents.ts
-  ['write it, and (?:[^\\s,]+, )*', '(?:, [^\\s,]+)*(?: and \\d+ more)? wrote there as members'], // workspace/write-role-hold.ts
+  ['write it, and (?:[^\\s,]+, )*', '(?:, [^\\s,]+)*(?: and \\d+ more)? wrote there as members'], // workspace/operations/write-role-hold.ts
 ];
 /** What stands after the account at the start of a line of one start step's record (app/tools-key.ts). In an
  *  incident and in the other steps' records such a line can start with the name somebody gave a thing. */

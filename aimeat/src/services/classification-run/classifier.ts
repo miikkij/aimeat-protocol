@@ -81,7 +81,7 @@ import { decideForOwner } from '../decide/service.js';
 import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { completeForOwner } from '../ai/completion.js';
 import { createScrubber } from '../decide/scrub.js';
-import { organismOwners } from '../organism/ownership.js';
+import { organismOwners } from '../place/owners.js';
 import {
   ClassificationError, activePolicies, ownerOfScope, readSystem, runRulesByAuthor, scopeOrganism, setLabel, systemReader,
   UNCHANGED, updateSystem,

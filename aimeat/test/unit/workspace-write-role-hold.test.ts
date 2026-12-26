@@ -2,8 +2,8 @@
  * @file test/unit/workspace-write-role-hold.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A memory space's writeRole (services/organism/write-role.ts) and the once-only boot step
- *   that holds the spaces members already wrote into (services/workspace/write-role-hold.ts), with the
+ * @description A memory space's writeRole (services/place/write-role.ts) and the once-only boot step
+ *   that holds the spaces members already wrote into (services/workspace/operations/write-role-hold.ts), with the
  *   real store (PostgreSQL too when DATABASE_URL is set).
  *
  *   Ruled by the developer on 2026-11-21: "a space that declares owner or admin today and that members
@@ -37,11 +37,11 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, MemoryRecord } from '../../src/storage/interface.js';
 import {
     spaceWriteRoleRefusal, standingMeets, WRITE_ROLE_HELD_KEY, type SpaceWriteRole,
-} from '../../src/services/organism/write-role.js';
+} from '../../src/services/place/write-role.js';
 import { fencedSpaceRefusal } from '../../src/services/fenced-space.js';
 import {
     holdMemberWrittenSpacesOnce, WRITE_ROLE_INCIDENT_TYPE, WRITE_ROLE_STEP_KEY,
-} from '../../src/services/workspace/write-role-hold.js';
+} from '../../src/services/workspace/operations/write-role-hold.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import { readWorkspaceManifest } from '../../src/services/workspace/meta.js';

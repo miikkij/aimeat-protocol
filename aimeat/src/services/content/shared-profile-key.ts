@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Where a workspace document's shared fingerprint is stored, as keys only. It imports
- *   only the key reader services/workspace/record-key.ts, which imports nothing, so the workspace
+ *   only the key reader services/place/record-key.ts, which imports nothing, so the workspace
  *   delete path (services/workspace/write.ts) and the content pipeline can both read it without an
  *   import cycle through the content service.
  *
@@ -16,7 +16,7 @@
  *   One record per document, `organism.<org>.w.<ws>.meta.fingerprint.<namespace>~<id>`, held by the
  *   node's own identity (`system@<node>`) and private. The `meta.` prefix keeps it out of the
  *   workspace read, the index and the content search, as the comments are kept out
- *   (services/organism/comments.ts); being under the workspace's prefix makes it go wherever the
+ *   (services/organism/operations/comments.ts); being under the workspace's prefix makes it go wherever the
  *   workspace's own keys go. Readers reach it only through the content service, which asks the
  *   workspace read gate first (shared-profile.ts). Decision
  *   decision-sormenj-lki-yksi-yhteinen-per-ty-tilan-asiakirja-sama-lukulu (Jouni, 2026-11-03).
@@ -32,7 +32,7 @@
  *     as its `.latest` key (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   v1.0.0 — 2026-11-03 — Initial (wish-sormenj-lki-jaetuksi-yksi-per-ty-tilan-asiakirja-ja-ty-tilan).
  */
-import { isNodeReservedPart } from '../workspace/record-key.js';
+import { isNodeReservedPart } from '../place/record-key.js';
 
 /** The part of a workspace's meta namespace that holds the shared fingerprints. */
 export const SHARED_PROFILE_PART = 'meta.fingerprint.';
@@ -57,7 +57,7 @@ export type WorkspaceDocCopy = 'latest' | 'draft' | 'bare';
  * `<namespace>.<id>.latest` (read exactly as workspaceDocOfKey reads it), `<namespace>.<id>.draft`,
  * or the bare `<namespace>.<id>` written before roles. Null for every other key: a `.version.N`
  * history row, a part the node keeps for itself (`meta.*`, `access.*`, `skills.*`,
- * services/workspace/record-key.ts isNodeReservedPart), a bare rest of one part (no namespace and id
+ * services/place/record-key.ts isNodeReservedPart), a bare rest of one part (no namespace and id
  * in it), a key outside a workspace, and a person's own key.
  */
 export function workspaceDocCopyOfKey(key: string): { organismId: string; ws: string; rest: string; copy: WorkspaceDocCopy } | null {

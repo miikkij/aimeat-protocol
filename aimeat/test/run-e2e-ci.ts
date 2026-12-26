@@ -2553,7 +2553,7 @@ const ALL_SUITES = [
     // A published record is what every reader answers over one written before versions.
     'test/e2e-workspace-published-over-bare.ts',
     // aimeat_workspace_read at production size answers inside one tool answer: the index in pages,
-    // a batch-open up to the budget with the rest in `not_opened` (services/workspace/read-page.ts).
+    // a batch-open up to the budget with the rest in `not_opened` (services/workspace/internal/read-page.ts).
     'test/e2e-workspace-read-bounded.ts',
     // The new-version check behind the operator's header notice: against a stub registry, the
     // diff of the change logs, the registry failing, and the switch that stops the requests.
@@ -3187,10 +3187,10 @@ const ALL_SUITES = [
     // onboarding answers as sums, the CSV import and the invitation (services/ai-tools-inventory/).
     'test/e2e-ai-tools-inventory.ts',
     // The AI rules of an organism and a workspace: an agent's act waits for a person by the level, a
-    // workspace only tightens, the node's floor holds (services/organism/agent-policy.ts).
+    // workspace only tightens, the node's floor holds (services/place/agent-policy.ts).
     'test/e2e-agent-policy.ts',
     // What an approval says to its approver: the title, the place, what changed and the requester's
-    // note (services/organism/approval-context.ts).
+    // note (services/organism/operations/approval-context.ts).
     'test/e2e-approval-context.ts',
     'test/e2e-value-signals.ts',
     // The time the person's value report counts as saved: goal baselines and default minutes per kind.

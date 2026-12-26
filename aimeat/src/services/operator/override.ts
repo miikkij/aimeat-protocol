@@ -21,7 +21,7 @@
  *   a check that is not about another person's thing (a node-wide list, a role that may create).
  *   operatorOverride() is the check for another person's thing, and writes the trail when it admits.
  *   actsForOperatorAccount() asks the account without the word, and gives no right: it decides only who
- *   may know that a thing exists (services/organism/known-to.ts, services/boards/known-to.ts).
+ *   may know that a thing exists (services/place/known-to.ts, services/boards/known-to.ts).
  * @structure OperatorAuth · OperatorAct · isOperatorCaller() · actsForOperatorAccount() · rolesWithOperator() ·
  *   operatorOverride()
  * @usage

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description aimeat_organism_delete and aimeat_workspace_delete for the shell / local-call dispatch
  *   and the connector MCP, over DELETE /v1/organisms/:id and DELETE /v1/organisms/:id/workspace?ws=
- *   (services/organism/delete-op.ts behind both). The route decides who may delete; this file only
+ *   (operations/delete-op.ts of services/organism and services/workspace behind them). The route decides who may delete; this file only
  *   forwards.
  * @structure organismDeleteCliTools[]
  * @usage import { organismDeleteCliTools } from './tool-call-defs-organism-delete.js';

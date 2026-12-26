@@ -27,8 +27,8 @@ import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../sr
 import type { AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { placeKeyOf, scrubIdentities } from '../../src/services/workspace/place-held.js';
-import { readWorkspaceMetaRecord, findWorkspaceRegistration } from '../../src/services/workspace/meta-read.js';
-import { organismNamespace } from '../../src/services/organism/own-namespace.js';
+import { readWorkspaceMetaRecord, findWorkspaceRegistration } from '../../src/services/place/meta-read.js';
+import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { deleteOrganismRecords } from '../../src/services/organism/lifecycle.js';
 
 requirePostgresWhenAsked('place-held-erasure');

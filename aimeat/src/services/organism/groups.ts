@@ -46,14 +46,14 @@ import { GROUP_ID_RE } from '../../models/workflow-doer.js';
 import {
   GROUPS_MAX, GROUP_MEMBERS_MAX, DIRECTORY_MODES, groupsKey, readStoredState, stateValue,
   type GroupsState, type OrganismGroup, type DirectoryMode,
-} from './groups-state.js';
-import { activeMembers, resolveGroups, directoryView, directoryCatalog, autoLink, type ResolvedGroup, type DirectoryView } from './groups-directory.js';
-import { isOrganismOwner } from './ownership.js';
+} from './internal/groups-state.js';
+import { activeMembers, resolveGroups, directoryView, directoryCatalog, autoLink, type ResolvedGroup, type DirectoryView } from './operations/groups-directory.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { SSO_CONNECTION_ID_PATTERN } from '../../storage/interface.js';
 import { detachConnectionFromOrganism } from '../sso/connections.js';
 
-export { GROUPS_MAX, GROUP_MEMBERS_MAX, type OrganismGroup } from './groups-state.js';
-export type { ResolvedGroup } from './groups-directory.js';
+export { GROUPS_MAX, GROUP_MEMBERS_MAX, type OrganismGroup } from './internal/groups-state.js';
+export type { ResolvedGroup } from './operations/groups-directory.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

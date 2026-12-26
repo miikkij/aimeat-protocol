@@ -47,12 +47,12 @@
  *   v1.15.0 -- 2026-12-08 -- securityIncidentsOfType: the records of one type, for the erasure step that takes
  *     a person's identity out of the run move's incident (services/workflow/run-table-move.ts).
  *   v1.14.0 -- 2026-12-05 -- An entry's action can be 'rebuild': a workspace whose manifest was lost
- *     with its creator's account gets a manifest from its records (services/workspace/lost-workspaces.ts).
+ *     with its creator's account gets a manifest from its records (services/workspace/operations/lost-workspaces.ts).
  *   v1.13.0 -- 2026-12-05 -- `report` and `status`: a stop of agents and a drill are incident records whose
  *     report says what stopped, how fast and what the log holds (services/agent/stop-report.ts); a dry
  *     run is recorded resolved, because it leaves nothing to decide.
  *   v1.12.0 -- 2026-11-21 -- An entry's action can be 'enforce': a workspace space's writeRole holds for the
- *     members who wrote it before the rule (services/workspace/write-role-hold.ts; ruling 2026-11-21).
+ *     members who wrote it before the rule (services/workspace/operations/write-role-hold.ts; ruling 2026-11-21).
  *   v1.11.0 -- 2026-11-15 -- recordSecurityIncident sends an `incident` event to the organisation's
  *     monitoring (services/node-admin/siem-export.ts, team setup T10).
  *   v1.10.0 -- 2026-11-08 -- An entry's action can be 'pseudonymise': a schema lock older than the account
@@ -212,7 +212,7 @@ export interface IncidentEntry {
    *  'uncount' leaves a platform-fee record out of the dashboard's money fees (commerce/platform-fee-writers.ts);
    *  'pseudonymise' gives a schema lock the erasure pseudonym, so no account holds it (services/csm/erased-lock-holders.ts),
    *  and takes an earlier account's name out of other people's records (services/owner/names-left-once.ts);
-   *  'enforce' applies a workspace space's writeRole to the members who wrote it (services/workspace/write-role-hold.ts);
+   *  'enforce' applies a workspace space's writeRole to the members who wrote it (services/workspace/operations/write-role-hold.ts);
    *  'retry' runs the erasure of a name an erasure keeps reserved again (services/owner/erasure-retry.ts). */
   action: 'clear' | 'delete' | 'app_only' | 'uncount' | 'pseudonymise' | 'enforce' | 'rebuild' | 'retry';
   status: 'open' | 'done' | 'kept';

@@ -3,14 +3,14 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Refuses a node MCP tool call that names an organism the agent may not know, or one that
- *   does not admit this agent (agentAccess 'listed', services/organism/agent-access.ts). Every MCP
+ *   does not admit this agent (agentAccess 'listed', services/place/agent-access.ts). Every MCP
  *   session is an agent, and the organism tools resolve the agent's owner and check the owner's
  *   membership, so without this an agent passes wherever its owner does. Applied at registration, like
  *   the usage measurement in tool-usage-wrap.ts, so a tool added later is covered without its author
  *   knowing the rule exists. The connector MCP calls the REST routes, which carry the same guards
  *   (middleware/organism-known.ts, routes/organisms.ts) or ask the same rule in their service.
  *
- *   AN ORGANISM THE CALLER MAY NOT KNOW (services/organism/known-to.ts) answers NOT_FOUND, and so does an
+ *   AN ORGANISM THE CALLER MAY NOT KNOW (services/place/known-to.ts) answers NOT_FOUND, and so does an
  *   id that names nothing, with one sentence and before the tool runs (Jouni, 2026-12-25). An id this node does
  *   not hold passes on when the call names another node or the person is a member of that organism on
  *   another one: mcp/member-node-forward.ts sends it there.
@@ -35,8 +35,8 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { ORGANISM_ARGUMENTS } from '../tool-catalog/organism-arguments.js';
-import { agentBarred, agentBarredMessage } from '../services/organism/agent-access.js';
-import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/organism/known-to.js';
+import { agentBarred, agentBarredMessage } from '../services/place/agent-access.js';
+import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/place/known-to.js';
 import { forwardingDeps } from '../services/federation/member-act/forward.js';
 import { organismOnlyElsewhere } from '../services/federation/member-act/memberships.js';
 import { isForwardedTool } from '../tool-catalog/member-node.js';

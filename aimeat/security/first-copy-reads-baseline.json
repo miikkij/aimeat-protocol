@@ -4,7 +4,7 @@
     "src/services/appdev/kb.ts": { "count": 1, "why": "Safe: the rows come from the caller's own identity set (listOwnerScopeMemory), never another account's." },
     "src/services/exchange/market.ts": { "count": 3, "why": "Safe: the [0] takes the one row firstWritten keeps for the id, the first created among the rows written for their own holder (fixed 2026-12-11, finding f-secaudit2026dec11-exchange-first-copy)." },
     "src/services/invitations.ts": { "count": 1, "why": "Safe: the match also requires the row's holder to be the departing account the key names (withdrawAccessRequest)." },
-    "src/services/organism/comments.ts": { "count": 1, "why": "Safe: a comment key carries its own random id under meta.comments, which only the comment route and an organism creator or admin write; the delete then checks the row's writer." },
+    "src/services/organism/operations/comments.ts": { "count": 1, "why": "Safe: a comment key carries its own random id under meta.comments, which only the comment route and an organism creator or admin write; the delete then checks the row's writer." },
     "src/services/tracked-response.ts": { "count": 1, "why": "Safe: the match also requires the holder to be the contract's own account (isSameOwner)." },
     "src/services/value/per-member.ts": { "count": 1, "why": "Safe: only copies held by a current owner of the organism are kept, newest first; the [0] takes the newest of those." },
     "src/services/workspace/content.ts": { "count": 1, "why": "Safe: the legacy organism root's readme only, which decides no access; the root's manifest is the copy that counts (readOrganismMetaCopy) since 2026-12-13, and a workspace's manifest and readme are picked by workspaceMetaReader on the line itself." },

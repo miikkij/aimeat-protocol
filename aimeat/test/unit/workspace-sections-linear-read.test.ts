@@ -16,7 +16,7 @@
  *   v1.0.0 — 2026-12-13 — Initial (security audit 2026-12-13, F-8f628ee7ce).
  */
 import { describe, it, expect } from 'vitest';
-import { readStoredSections, storedSectionsBoundError, MAX_SECTIONS } from '../../src/services/workspace/sections.js';
+import { readStoredSections, storedSectionsBoundError, MAX_SECTIONS } from '../../src/services/workspace/operations/sections.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 
 /** The shape from the finding: a parent chain of n/3 sections listed first, then n/3 two-section cycles. */

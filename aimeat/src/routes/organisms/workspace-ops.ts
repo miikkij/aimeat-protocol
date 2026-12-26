@@ -16,11 +16,11 @@
  *   2026-12-16 — The share password is checked by utils/guess-delay.ts checkGuessedSecret, the one check
  *     every guessed secret asks; the count, its limit and the answers are the same (security review
  *     portion 22, Q2).
- *   2026-12-15 — DELETE /v1/organisms/:id/workspace runs deleteWorkspaceOp (services/organism/delete-op.ts),
+ *   2026-12-15 — DELETE /v1/organisms/:id/workspace runs deleteWorkspaceOp (services/workspace/operations/delete-op.ts),
  *     the code aimeat_workspace_delete runs; the answers are unchanged.
  *   2026-12-13 — GET /agents/activity asks an ecosystem app the read decision for every workspace: the
  *     manager and own-workspace shortcuts are about the owner, and skipped the app's data-area check
- *     (coherence review C3, as services/workspace/export.ts).
+ *     (coherence review C3, as services/workspace/operations/export.ts).
  *   2026-12-12 — POST /workspace/share/unlock counts wrong passwords per share as well as per address:
  *     past 50 in an hour each check on the share waits before the comparison and the right password
  *     still opens it (unit review 2026-12-10, F-02eef408e1).
@@ -37,11 +37,11 @@
  *     registry copy, the organism's included.
  *   2026-12-03 — PUT /v1/organisms/:id/workspace takes agent_policy, the workspace's AI rules, and
  *     answers 403 AGENT_APPROVAL_REQUIRED when an agent's change waits for a person
- *     (services/organism/agent-policy-set.ts).
+ *     (services/place/agent-policy-set.ts).
  *   2026-11-21 — PUT /v1/organisms/:id/workspace takes expected_version, the manifest version the
  *     caller read: another version answers 409 VERSION_CONFLICT and nothing is written.
  *   2026-12-05 — GET …/workspace/public/records?format=ics also serves a ROW space the share names in
- *     `spaces` (services/workspace/rows-calendar.ts): a company's bookings as a calendar feed. No other
+ *     `spaces` (services/workspace/operations/rows-calendar.ts): a company's bookings as a calendar feed. No other
  *     format reads a row, and a share of the whole workspace opens no row space.
  *   2026-11-20 — PUT /v1/organisms/:id/workspace takes a pinned app named without `.html` (services/app/app-ref-inputs.ts).
  *   2026-11-15 — DELETE /v1/organisms/:id/workspace asks the team approval gate (services/team/action-gate.ts, T7).
@@ -143,20 +143,21 @@ import { emitChange } from '../../services/event-bus.js';
 import { verifyPassword } from '../../services/password.js';
 import { setWorkspaceShareOp, shareServedVisibility, type SetShareBody } from '../../services/workspace/share.js';
 import { servePublicDocs } from '../../services/page/frame.js';
-import { markPageOpened, markPagesOpened } from '../../services/workspace/opened.js';
+import { markPageOpened, markPagesOpened } from '../../services/workspace/operations/opened.js';
 import { generateShareToken, shareTokenVersionOf, SHARE_TOKEN_TTL_SECONDS } from '../../services/share/token.js';
 import { recordsToIcs, icsKeyMatches } from '../../services/calendar-feed.js';
-import { sharedRowSpace, rowSpaceIcs } from '../../services/workspace/rows-calendar.js';
-import { updateWorkspaceMeta, WorkspaceMetaError, workspaceMetaReader } from '../../services/workspace/meta.js';
+import { sharedRowSpace, rowSpaceIcs } from '../../services/workspace/operations/rows-calendar.js';
+import { updateWorkspaceMeta, WorkspaceMetaError } from '../../services/workspace/meta.js';
+import { workspaceMetaReader } from '../../services/place/meta-read.js';
 import { provisionWorkspace, WorkspaceProvisionError, registerEmptyWorkspace } from '../../services/workspace/provision.js';
-import { deriveWorkspaceEvents } from '../../services/workspace/enrichment.js';
+import { deriveWorkspaceEvents } from '../../services/workspace/operations/enrichment.js';
 import { activateEngagement, retireEngagement, listByWorkspace as listEngagementsByWorkspace } from '../../services/workspace/engagements.js';
 import { isKeyArchived } from '../../services/archive.js';
 import { callerOf } from '../../middleware/caller.js';
 import { workspaceCallerOf, deleteRecordsBatchOp } from '../../services/workspace/tool-ops.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
-import { isOrgManager, canReadWorkspaceRecords } from '../../services/workspace/access.js';
-import { workspaceRegistrations } from '../../services/workspace/meta-read.js';
+import { isOrgManager, canReadWorkspaceRecords } from '../../services/place/access.js';
+import { workspaceRegistrations } from '../../services/place/meta-read.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { workspaceTarget } from '../../services/classification/containers.js';
@@ -165,7 +166,7 @@ import { withItemProvenance, shareOpenedIdsOf } from '../../services/share/prove
 import { loadServedProvenance, loadServedProvenanceMany, setProvenanceHeaders, envelopeMeta, provenanceMarkdownNote } from '../../services/ai/provenance-marks.js';
 import type { OrganismHelpers } from './shared.js';
 import { logger } from '../../utils/logger.js';
-import { deleteWorkspaceOp } from '../../services/organism/delete-op.js';
+import { deleteWorkspaceOp } from '../../services/workspace/operations/delete-op.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../../services/app/app-ref-inputs.js';
 
 export function registerOrganismWorkspaceOpsRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
@@ -466,7 +467,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
         memberChanges: req.body?.member_changes,
         // Whether an agent completing a step of the workspace's workflows must report its model.
         workflowAgentModel: req.body?.workflow_agent_model,
-        // The workspace's AI rules (services/organism/agent-policy-set.ts).
+        // The workspace's AI rules (services/place/agent-policy-set.ts).
         agentPolicy: req.body?.agent_policy,
         // The manifest version the caller read: a stale one is refused 409 VERSION_CONFLICT.
         expectedVersion: req.body?.expected_version,
@@ -628,7 +629,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     if (!ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     if (asIcs && !space) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'format=ics takes one space: add space=<the records space that holds the events>')); return; }
     const share = await readShareMeta(id, ws);
-    // A row space the share names is a calendar too (services/workspace/rows-calendar.ts): the same
+    // A row space the share names is a calendar too (services/workspace/operations/rows-calendar.ts): the same
     // access mode and feed key, then its rows as events. Only this format reads a row.
     const rowSpace = asIcs && space ? await sharedRowSpace({ storage, config }, id, ws, space, share) : null;
     if (organism && rowSpace) {
@@ -767,7 +768,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
    * deliberate typed-confirmation lives in the UI. Memory under organism.{id}.* is removed entirely.
    * memory:purge beside organism:write, because nothing of it can come back (Jouni, 2026-10-02). */
   // The role check, the team gate and the wipe (memory, schema locks, rows, workflows, registry copies)
-  // are services/organism/delete-op.ts, which aimeat_workspace_delete runs too.
+  // are services/workspace/operations/delete-op.ts, which aimeat_workspace_delete runs too.
   router.delete('/v1/organisms/:id/workspace', requireAuth(), requireRole('agent'), requireScope('organism:write', 'memory:purge'), async (req, res) => {
     const ws = typeof req.query.ws === 'string' ? req.query.ws : undefined;
     const out = await deleteWorkspaceOp({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string, ws);

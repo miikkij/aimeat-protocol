@@ -2,7 +2,7 @@
  * @file test/e2e-agent-policy.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The AI rules of an organism and a workspace, end to end (services/organism/agent-policy.ts):
+ * @description The AI rules of an organism and a workspace, end to end (services/place/agent-policy.ts):
  *   with no rules nothing waits; a workspace at L1 holds an agent's draft write, files one approval,
  *   tells the agent its rules on the read, and the same call runs after the agent's own person
  *   approves; another member, the agent itself, a hand-filed approval and an edit are refused; a

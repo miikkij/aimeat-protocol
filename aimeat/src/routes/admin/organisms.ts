@@ -40,7 +40,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperatorPrincipal, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { repairOrganismOwnership, organismOwners } from '../../services/organism/ownership.js';
+import { repairOrganismOwnership } from '../../services/organism/ownership.js';
+import { organismOwners } from '../../services/place/owners.js';
 import { organismOwnershipView } from '../../services/node-admin/organism-ownership-view.js';
 import { nodeTeamsView } from '../../services/node-admin/teams-view.js';
 

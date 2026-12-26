@@ -20,7 +20,7 @@
 import type { Storage, ValueSignal } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { VALUE_SIGNALS } from '../../storage/types/value.js';
-import { organismOwners } from '../organism/ownership.js';
+import { organismOwners } from '../place/owners.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { dayNDaysAgo } from '../usage/usage-read.js';
 import { flushValueSignals } from './signal-buffer.js';

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The organism member list says which admitted agent may write an app's fenced spaces
  *   directly (`writes_past_app_rules`: the agent's grant covers organism:direct, organism:* or *),
- *   on GET /v1/organisms/:id/members and aimeat_organism_members alike (services/organism/privacy.ts
+ *   on GET /v1/organisms/:id/members and aimeat_organism_members alike (services/organism/operations/privacy.ts
  *   writesPastAppRules). What must not change: an agent without the word reads false, a caller who is
  *   not a member is told no agent at all, and an agent the organism does not admit is not named.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cross-owner-roster

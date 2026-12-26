@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The team's side of a handover: the three things an organism holds itself
- *   (services/organism/own-namespace.ts).
+ *   (services/place/own-namespace.ts).
  *
  *   1. THE WORKSPACE. One workspace per organism for handed-over knowledge, provisioned the first
  *      time somebody hands a topic over, registered and held under `organism:<id>`. A workspace's
@@ -32,7 +32,7 @@ import { randomInt } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord, MemoryRecord } from '../../storage/interface.js';
 import { createT, type Locale } from '../../i18n.js';
-import { organismNamespace } from '../organism/own-namespace.js';
+import { organismNamespace } from '../place/own-namespace.js';
 import { provisionWorkspace } from '../workspace/provision.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';

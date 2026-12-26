@@ -41,9 +41,9 @@
  */
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { agentBarred } from '../organism/agent-access.js';
+import { agentBarred } from '../place/agent-access.js';
 import { presence } from '../presence.js';
-import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
+import { isOrganismOwner, organismOwners } from '../place/owners.js';
 import { leadInvitationHolds } from './leads.js';
 import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from './record.js';
 import { memoryTarget } from '../classification/labels.js';

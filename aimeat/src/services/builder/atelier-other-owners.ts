@@ -19,7 +19,7 @@
  *
  *   EVERY CLAIM WAS READ FROM THE CODE THAT ENFORCES IT: the invitation accept (routes/organisms/
  *   membership.ts, in person only), the direct add (POST /v1/organisms/:id/members), agent admission
- *   (services/organism/agent-access.ts), the fence and `organism:direct` (services/fenced-space.ts),
+ *   (services/place/agent-access.ts), the fence and `organism:direct` (services/fenced-space.ts),
  *   the row space's app list (services/workspace-rows/row-service.ts authorizeApp), the workspace
  *   and extension live domains (services/event-bus.ts emitWorkspaceChange, services/extension-live/
  *   changed.ts), and the members-only refusal page (public/views/app-open.js).

@@ -192,7 +192,7 @@
  *     opening for every member. The step is not tolerant: when it fails, the erasure rolls back.
  *   2026-12-05 — Step organism_groups: the person's name leaves the hand-kept members of the groups of
  *     the organisms they were in and every directory group an SSO connection pushed
- *     (organism/groups-erasure.ts), so the next holder of the name is in none of them.
+ *     (organism/operations/groups-erasure.ts), so the next holder of the name is in none of them.
  *   2026-12-01 — The app_domains step: the addresses of the person's apps (storage AppDomain), their
  *     certificates handed to the server task's removal list.
  *   2026-12-01 — Step app_builder_records also erases the products the person's apps sold once and
@@ -383,7 +383,7 @@ import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
 import { forgetPerson } from '../operator-services/ledger.js';
 import { eraseSubscriptionsOf } from '../ecosystem/events.js';
 import { announceOperatorServices } from '../operator-services/events.js';
-import { forgetAccountInGroups } from '../organism/groups-erasure.js';
+import { forgetAccountInGroups } from '../organism/operations/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
@@ -625,7 +625,7 @@ export async function eraseOwner(
     }, deletionLog, storage, failed);
 
     // The person's name in the groups of the organisms they were in and in every directory group a
-    // connection pushed (services/organism/groups-erasure.ts), before the memberships that find the
+    // connection pushed (services/organism/operations/groups-erasure.ts), before the memberships that find the
     // organisms go: the next holder of the name is in none of those groups.
     await step('organism_groups', async () => {
       const ids = new Set([...await storage.listMembershipsByGhii(ghii), ...await storage.listMembershipsByGhii(name)].map(m => m.organismId));

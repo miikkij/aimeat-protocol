@@ -263,7 +263,7 @@ let declared = false;
  * Declare the SCIM User and Group resources on SCIMMY's process-wide singleton. Idempotent — SCIMMY
  * is global, so this runs once however many routers mount. /ResourceTypes advertises both. Groups
  * were left out in v1 (R8); since 2026-12-05 a directory pushes its groups too, and an organism the
- * connection is bound to may follow them (services/sso/scim-groups.ts, services/organism/groups-directory.ts).
+ * connection is bound to may follow them (services/sso/scim-groups.ts, services/organism/operations/groups-directory.ts).
  * Entra and Okta still provision users without a group mapping.
  */
 export function declareScimResources(): void {

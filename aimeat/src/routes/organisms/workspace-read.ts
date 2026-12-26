@@ -8,7 +8,7 @@
  * @version-history
  *   2026-12-25 — GET /:id/workspace?space=a,b answers the records of those spaces alone, with the manifest: a
  *     page that shows two kinds no longer reads every value of the workspace at each change.
- *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
+ *   2026-12-25 — commentPrefix is imported from services/place/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-23 — GET /:id/workspace gives the readme's content risk marks to an AI reader
  *     (`readme_content_risk`) and no readme that is held from it, and never a `_contentRisk` that a writer
  *     stored in a value (security review portion 41).
@@ -117,17 +117,17 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { isGEAI, resolveIdentity } from '../../utils/gaii.js';
 import {
-  isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE,
-  normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
+  readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE, normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
 } from '../../services/workspace/meta.js';
-import { readStoredSections } from '../../services/workspace/sections.js';
-import { spacePrefixesOf, spaceRowAt } from '../../services/workspace/record-key.js';
+import { isMemoryBackedSpace } from '../../services/place/meta-read.js';
+import { readStoredSections } from '../../services/workspace/operations/sections.js';
+import { spacePrefixesOf, spaceRowAt } from '../../services/place/record-key.js';
 import { workspaceRowIndex } from '../../services/workspace-rows/row-service.js';
 import { emitChange } from '../../services/event-bus.js';
-import { searchOrganismContent } from '../../services/organism/search.js';
+import { searchOrganismContent } from '../../services/organism/operations/search.js';
 import { scanOrganismDanglingRefs } from '../../services/dangling-refs.js';
-import { canAccessWorkspaceComments, addComment, listComments, type WorkspaceComment } from '../../services/organism/comments.js';
-import { commentPrefix } from '../../services/organism/comment-thread.js';
+import { canAccessWorkspaceComments, addComment, listComments, type WorkspaceComment } from '../../services/organism/operations/comments.js';
+import { commentPrefix } from '../../services/place/comment-thread.js';
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
 import { withoutRiskMark } from '../../services/content/risk-echo.js';
 import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/comments.js';
@@ -149,10 +149,10 @@ import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
 import { logger } from '../../utils/logger.js';
-import { readOpened } from '../../services/workspace/opened.js';
+import { readOpened } from '../../services/workspace/operations/opened.js';
 import { organismMemberGate } from '../../services/organism-read/member.js';
 import { callerOf } from '../../middleware/caller.js';
-import { recordWriter } from '../../services/organism/own-namespace.js';
+import { recordWriter } from '../../services/place/own-namespace.js';
 
 export function registerOrganismWorkspaceReadRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   /* ── GET /v1/organisms/:id/workspace — Manifest-driven workspace read ──
@@ -310,7 +310,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
           // `_writtenBy`: the account that holds this copy (an agent's page is held in its owner's
           // name; its record's generator names the agent), so a member reads who made a page. For a
           // copy the organism holds itself, the writer its tag names: the member who left, or the
-          // erasure pseudonym of an erased account (services/organism/own-namespace.ts recordWriter).
+          // erasure pseudonym of an erased account (services/place/own-namespace.ts recordWriter).
           _createdAt: rec.createdAt, _updatedAt: rec.updatedAt, _version: rec.version, _writtenBy: recordWriter(rec),
           ...(prov ? { _aiProvenance: prov.record, _aiProvenanceUrl: prov.recordUrl } : {}),
           // TARGET-082: an AI shown a warning-classified record is told so, on the record it reads.
@@ -360,7 +360,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // the schema store rather than in the manifest, so without this a caller could replace a schema
     // it had no way of reading first. Empty when the caller cannot read the workspace.
     const schemas = canReadWorkspace && !only ? await readWorkspaceSchemas(storage, id, ws) : {};
-    // The day each page was last opened (services/workspace/opened.ts): the page view marks one
+    // The day each page was last opened (services/workspace/operations/opened.ts): the page view marks one
     // nobody opened or changed for six months and offers to archive it.
     const opened = ws && canReadWorkspace && !only ? await readOpened(storage, config, id, ws) : {};
 
@@ -600,7 +600,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const callerGaii = resolveIdentity(req.auth!, config.nodeId);
     // The manager shortcut is about the OWNER: an ecosystem app riding a manager's membership is asked
     // the read decision, whose data-area check it would otherwise skip (as the export asks it,
-    // services/workspace/export.ts; coherence review C3).
+    // services/workspace/operations/export.ts; coherence review C3).
     const manager = !isGEAI(callerSub) && !!ownerName && await isOrgManager(storage, id, ownerName);
     const canRead = async (ws: string): Promise<boolean> => manager || canReadWorkspaceOf(storage, config, organism, callerSub, ownerName, callerGaii, ws);
     const [currentView, ...history] = await structureTimelineFor(

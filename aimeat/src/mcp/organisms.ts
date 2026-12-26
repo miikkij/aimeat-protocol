@@ -12,20 +12,20 @@
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
  *   2026-12-26 — The organism-details resource answers a missing or hidden organism with NOT_FOUND and the next step.
- *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
+ *   2026-12-25 — commentPrefix is imported from services/place/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-25 — aimeat_organism_members gives each agent `mcp_connected`, and its mcp_last_seen only as
  *     its owner shows their presence to the caller (services/presence.ts hiddenAgents).
  *   2026-12-25 — aimeat_organism_list states who runs each organism (others-text-writers.ts).
  *   2026-12-25 — The organism resource answers a private organism the caller has no relation to as a
- *     missing one (services/organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     missing one (services/place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-23 — aimeat_organism_search answers the content_risk_warning of its hits, as GET
  *     /v1/organisms/:id/search does (security review portion 41, C2).
  *   2026-12-15 — The organism resource, aimeat_organism_get and aimeat_organism_members take the rows a
- *     hidden roster shows from accountabilityRows (services/organism/privacy.ts), the rule GET
+ *     hidden roster shows from accountabilityRows (services/organism/operations/privacy.ts), the rule GET
  *     /v1/organisms/:id/members asks; each carried its own copy with fewer terms. The answers are the
  *     same today (coherence remark 12, security review M16).
  *   2026-12-03 — aimeat_organism_update takes agent_policy, the organism's AI rules, as PUT
- *     /v1/organisms/:id does (services/organism/agent-policy-set.ts).
+ *     /v1/organisms/:id does (services/place/agent-policy-set.ts).
  *   2026-11-21 — aimeat_organism_get carries the organism's own `objectives` for a member, with level,
  *     serves, until and their KPIs (services/structure/organism-objectives.ts).
  *   2026-11-21 — aimeat_workspace_comment hands the config to addComment (content risk marks);
@@ -33,7 +33,7 @@
  *   2026-11-20 — aimeat_organism_get carries `value_per_member` for a member while the creators see the
  *     value report per member (services/value/per-member.ts).
  *   2026-11-20 — aimeat_organism_get carries the organism's directive for a member and its answer
- *     counts for a creator or admin (services/organism/directives.ts).
+ *     counts for a creator or admin (services/place/directives.ts).
  *   2026-11-15 — aimeat_organism_import takes preview, people and team (services/team/transfer.ts, T12).
  *   2026-11-14 — aimeat_organism_members gives each member's agent `mcp_last_seen`, as the members
  *     route does, so an AI can say whose own AI is connected.
@@ -144,21 +144,21 @@ import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { exportOrganism } from '../services/organism/export.js';
-import { importOrganism, previewOrganismImport } from '../services/organism/import.js';
+import { exportOrganism } from '../services/organism/operations/export.js';
+import { importOrganism, previewOrganismImport } from '../services/organism/operations/import.js';
 import { parseTransferOptions } from '../services/team/transfer.js';
 import { registerOrganismNameInviteTools } from './organisms-name-invites.js';
 import { registerOrganismEmailInviteTools } from './organisms-email-invites.js';
-import { searchOrganismContent } from '../services/organism/search.js';
-import { organismArchiveOp } from '../services/organism/archive-op.js';
-import { addComment, listComments } from '../services/organism/comments.js';
-import { commentPrefix } from '../services/organism/comment-thread.js';
+import { searchOrganismContent } from '../services/organism/operations/search.js';
+import { organismArchiveOp } from '../services/organism/operations/archive-op.js';
+import { addComment, listComments } from '../services/organism/operations/comments.js';
+import { commentPrefix } from '../services/place/comment-thread.js';
 import { riskForRead, commentRiskItems, withRisk } from '../services/content/risk-read.js';
 import { commentWorkspace, deleteCommentIn } from '../services/organism-read/comments.js';
 import { organismMemberGate, organismForActiveMember, organismShownTo, organismRosterFor, organismToJoin } from '../services/organism-read/member.js';
 import { organismForManager } from '../services/organism-read/manager.js';
 import { listedOrganisms } from '../services/organism-read/list.js';
-import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/organism/known-to.js';
+import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/place/known-to.js';
 import { leaveOrganismAs } from '../services/organism-read/leave.js';
 import { toolError } from './tool-error.js';
 import { withWriters } from './others-text-writers.js';
@@ -166,20 +166,20 @@ import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { provenanceForWrite } from '../services/ai/provenance.js';
 import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../services/organism/lifecycle.js';
-import { canSeeMembers, rosterAgentsFor, writesPastAppRules, accountabilityRows, type RosterCaller } from '../services/organism/privacy.js';
+import { canSeeMembers, rosterAgentsFor, writesPastAppRules, accountabilityRows, type RosterCaller } from '../services/organism/operations/privacy.js';
 import { emitChange } from '../services/event-bus.js';
 import { presence } from '../services/presence.js';
 import { ZipSecurityError } from '../services/safe-zip.js';
 import { recordSecurityIncident } from '../services/security-incident.js';
-import { organismOwners } from '../services/organism/ownership.js';
+import { organismOwners } from '../services/place/owners.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { resourceRefusal } from './resource-refusal.js';
 import { registerOrganismJoinRequestTools } from './organism-join-requests.js';
 import { registerTeamTools } from './teams.js';
-import { directiveFields } from '../services/organism/directives.js';
-import { agentPolicyFields } from '../services/organism/agent-policy.js';
+import { directiveFields } from '../services/place/directives.js';
+import { agentPolicyFields } from '../services/place/agent-policy.js';
 import { objectiveFields } from '../services/structure/organism-objectives.js';
 import { perMemberFields } from '../services/value/per-member.js';
 
@@ -383,10 +383,10 @@ export function registerOrganismsTools(
                         })),
                         created_at: organism.createdAt,
                         updated_at: organism.updatedAt,
-                        // What the organism's creators ask a member's AI to do (services/organism/directives.ts).
+                        // What the organism's creators ask a member's AI to do (services/place/directives.ts).
                         ...await directiveFields({ storage, config }, getOwnerName(), organism.id),
                         // The organism's AI rules and which acts wait for a person, for an active
-                        // member only (services/organism/agent-policy.ts).
+                        // member only (services/place/agent-policy.ts).
                         ...(allMembers.some(m => m.ghii === getOwnerName() && m.status === 'active')
                             ? await agentPolicyFields({ storage, config }, organism.id) : {}),
                         // Whether the creators see the value report per member, and your own numbers.
@@ -478,7 +478,7 @@ export function registerOrganismsTools(
 
             // Same-owner agents inherit a member's access implicitly, so "who can touch this
             // organism" is enumerable: the agents per member, to whom and which ones, are the REST
-            // members route's rule (services/organism/privacy.ts rosterAgentsFor). A hidden roster
+            // members route's rule (services/organism/operations/privacy.ts rosterAgentsFor). A hidden roster
             // names none (structure programme 2026-11, unit 7).
             const admitted = await rosterAgentsFor(storage, organism, caller, canSeeRoster, members.map(m => localAccountName(m.ghii)));
             const canSeeAgents = admitted !== null;
@@ -544,7 +544,7 @@ export function registerOrganismsTools(
     );
 
     // ── Tool: aimeat_organism_archive ── (archive/unarchive content; read-only + hidden from AI)
-    // The operation is services/organism/archive-op.ts, the one POST /v1/organisms/:id/archive runs:
+    // The operation is services/organism/operations/archive-op.ts, the one POST /v1/organisms/:id/archive runs:
     // creator or admin by archiveRoleOf (an ATTACHED organism agent is a member there, and refused,
     // whoever its owner is), the target check, the fenced-space rule, the archive, the change event
     // and the organism timeline entry. This tool renders the answer as text.
@@ -714,7 +714,7 @@ export function registerOrganismsTools(
                 agentAccess: agent_access, callerIsPerson: false,
                 accessRequests: access_requests,
                 joinApps: join_apps,
-                // The organism's AI rules (services/organism/agent-policy-set.ts).
+                // The organism's AI rules (services/place/agent-policy-set.ts).
                 agentPolicy: agent_policy,
                 // Making it public asks the node's publish gate, as PUT /v1/organisms/:id does.
                 publishGate: { caller: caller() },

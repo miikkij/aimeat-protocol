@@ -75,15 +75,15 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountOf } from '../../utils/gaii.js';
-import { isMemoryBackedSpace } from '../workspace/meta.js';
+import { isMemoryBackedSpace } from '../place/meta-read.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
 import type { ContentReader } from '../classification/reader.js';
 import { riskReaderOfContent } from '../content/risk-read.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { listWorkspaces } from './workspace-list.js';
 import { isRecordsSource, evaluateRecordsKpi, type RecordsKpiSource } from '../kpi-rollup.js';
-import { readOrganismMetaValue } from '../organism/record-helpers.js';
-import { spacePrefixesOf, spaceRowAt } from '../workspace/record-key.js';
+import { readOrganismMetaValue } from '../place/record-helpers.js';
+import { spacePrefixesOf, spaceRowAt } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';
 import { ANSWER_PAGE_DEFAULT } from '../../models/answer-budget.js';
 
@@ -250,7 +250,7 @@ export async function collectOrganismObjectives(
   return summarizeObjectives(objectives, (_s, oi, ki) => computed.get(`${oi}.${ki}`) ?? null);
 }
 
-/** The organism manifest's objectives array, or [] (services/organism/record-helpers.ts reads the copy). */
+/** The organism manifest's objectives array, or [] (services/place/record-helpers.ts reads the copy). */
 async function readOrganismObjectives(storage: Storage, orgId: string): Promise<unknown[]> {
   const manifest = await readOrganismMetaValue(storage, orgId, 'meta.manifest');
   return Array.isArray(manifest?.objectives) ? manifest.objectives as unknown[] : [];

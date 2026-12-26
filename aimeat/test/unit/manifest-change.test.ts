@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What an agent's manifest change is described as and bound to
- *   (services/organism/manifest-change.ts): the digest ignores object key order and tells two values
+ *   (services/place/manifest-change.ts): the digest ignores object key order and tells two values
  *   apart; spaces, objectives with their measures, AI rules, the name and other fields are named when
  *   added, removed or changed; long lists are cut with a count; the one-line summary names no space or
  *   objective; an approval filed before the change field is not read as one.
@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-12-12 — Initial (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  */
 import { describe, it, expect } from 'vitest';
-import { valueDigest, describeManifestChange, manifestChangeSummary, isManifestChange } from '../../src/services/organism/manifest-change.js';
+import { valueDigest, describeManifestChange, manifestChangeSummary, isManifestChange } from '../../src/services/place/manifest-change.js';
 
 const base = {
     id: 'org-1', name: 'Handbook', status: 'active',

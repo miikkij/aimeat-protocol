@@ -49,7 +49,7 @@
  */
 import type { Storage } from '../storage/interface.js';
 import type { ValidationResult } from './schema-validator.js';
-import { declaredNamespaceOf } from './workspace/record-key.js';
+import { declaredNamespaceOf } from './place/record-key.js';
 
 export interface WriteGuardCtx {
   /** True when the write arrives through the draft → publish path (organisms/MCP publish). */
@@ -306,13 +306,13 @@ function declaredSpacesOf(value: unknown): string[] {
  * 2026-12-15), a goals-only write over such a record would replace it and the organism's spaces would
  * vanish from view; the schema had refused that write before. A record that never declared a space
  * (a goals-only or policy-only organism manifest) is written as before, and the patch form keeps the
- * stored objectTypes. The node's own policy write (organism/agent-policy-set.ts) spreads the stored
+ * stored objectTypes. The node's own policy write (place/agent-policy-set.ts) spreads the stored
  * value and does not pass this path. Null when the write may go ahead.
  */
 async function organismManifestSpacesRefusal(key: string, value: unknown, storage: Storage): Promise<ValidationResult | null> {
   const m = ORG_MANIFEST_RE.exec(key);
   if (!m) return null;
-  const { readOrganismMetaValue } = await import('./organism/record-helpers.js');
+  const { readOrganismMetaValue } = await import('./place/record-helpers.js');
   const stored = declaredSpacesOf(await readOrganismMetaValue(storage, m[1], 'meta.manifest'));
   if (stored.length === 0) return null;
   const kept = new Set(declaredSpacesOf(value));

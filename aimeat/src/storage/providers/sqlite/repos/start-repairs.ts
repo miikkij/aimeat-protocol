@@ -62,7 +62,7 @@ function removeRepeatedMemberships(db: Database.Database): Array<{ id: string }>
       ) WHERE n > 1
     ) RETURNING id`).all() as Array<{ id: string }>;
   // A demotion changed one of the rows only, so no row's role is proof. An organism from before `owners`
-  // names its owner in creatorGhii (services/organism/owners.ts).
+  // names its owner in creatorGhii (services/place/owners.ts).
   const roleFromLists = db.prepare(`
     UPDATE organism_memberships SET role = (
       SELECT CASE

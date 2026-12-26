@@ -2,7 +2,7 @@
  * @file place-files-on-version.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description When a member leaves or is erased, keepPlaceFiles (services/workspace/place-files.ts)
+ * @description When a member leaves or is erased, keepPlaceFiles (services/workspace/operations/place-files.ts)
  *   moves the files the organism's records reference to the organism and rewrites those records'
  *   addresses. It reads every record first, moves the files, then writes. It wrote the value it had
  *   read, so another member's edit to one of those records that landed during the move was lost
@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { keepPlaceFiles } from '../../src/services/workspace/place-files.js';
+import { keepPlaceFiles } from '../../src/services/workspace/operations/place-files.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 const NODE = 'test-node';

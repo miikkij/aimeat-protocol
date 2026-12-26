@@ -10,7 +10,7 @@
  * @usage if (lockReachesUnder(pattern, applyTo, `organism.${orgId}.w.${wsId}`)) { … }
  * @version-history
  *   v1.0.0 — 2026-12-24 — Moved here from schema-lock-rule.ts unchanged; lockReachesUnder is new, for
- *     the rule of each workspace a pattern reaches (services/organism/agent-policy-set.ts).
+ *     the rule of each workspace a pattern reaches (services/place/agent-policy-set.ts).
  */
 
 /** A key-pattern segment that matches more than one value (storage/pattern-utils.ts). */

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A publish beside something else that changes the same document (security review portion 41;
- *   services/content/risk-publish.ts, risk-node-write.ts, risk-intake.ts, services/organism/gate.ts). A
+ *   services/content/risk-publish.ts, risk-node-write.ts, risk-intake.ts, services/workspace/operations/gate.ts). A
  *   publish that fails stores nothing, its version copy included; of two publishes at once the one that
  *   succeeds is held although the other took its entry back; the node's own change of a document does not
  *   take the place of a person's newer words that wait for their check; and a workspace that switched the
@@ -15,7 +15,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryRecord } from '../../src/storage/interface.js';
-import { createOrganismGate } from '../../src/services/organism/gate.js';
+import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';
 import { markText } from '../../src/services/content/risk-core.js';
 import { acceptRiskFor } from '../../src/services/content/risk-hold.js';

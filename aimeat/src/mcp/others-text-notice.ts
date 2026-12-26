@@ -20,7 +20,7 @@
  *   (mcp/remote-tools.ts): `always`.
  *
  *   The connector imports this file, so it reads no node service: who is in an organism is asked through
- *   `alone` (services/organism/alone.ts on the node).
+ *   `alone` (services/organism/operations/alone.ts on the node).
  * @structure OTHERS_TEXT_URI · OTHERS_TEXT_FIELD · othersTextBlock · withOthersTextNotice(register, deps)
  * @usage const register = withOthersTextNotice(originalRegisterTool, { owner: () => ownerGhiiOf(gaii), alone });
  * @version-history

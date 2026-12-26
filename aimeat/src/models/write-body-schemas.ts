@@ -156,7 +156,7 @@ export const OrganismUpdateBody = z.looseObject({
     name: requiredText(INPUT_LIMITS.name).optional(),
     ...organismFields,
     readme: documentText().nullable().optional(),
-    // The apps that may bring their signed-in person in, each "owner/filename" (services/organism/app-join.ts).
+    // The apps that may bring their signed-in person in, each "owner/filename" (services/organism/operations/app-join.ts).
     join_apps: z.array(z.string().max(INPUT_LIMITS.name)).max(20).optional(),
 });
 

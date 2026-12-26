@@ -170,7 +170,7 @@ export { storageProvenanceMintRefusal };
 export type { StorageProvenanceInput, ProvenanceRefusalCode };
 import { isPipelineFileKey, PIPELINE_FILE_REFUSAL } from '../content/own-files.js';
 import { ownExtensionFileKey } from '../component/address.js';
-import { organismVisibilityRefusal, isStoredVisibility } from '../organism/visibility.js';
+import { organismVisibilityRefusal, isStoredVisibility } from '../place/visibility.js';
 import { unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { emitChange } from '../event-bus.js';
 import type { CallerContext } from '../caller-context.js';

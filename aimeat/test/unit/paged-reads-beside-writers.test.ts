@@ -25,10 +25,10 @@ import { appKeySegment, listAppRecords } from '../../src/services/app/record-key
 import { entitlementsOfAccount } from '../../src/services/entitlement/erasure.js';
 import { NS_ENTITLEMENT } from '../../src/services/metered/entitlements.js';
 import { liveOwnersUnder } from '../../src/services/archive.js';
-import { binnedDocumentsBefore, dropThreadsOfPurgedDocuments } from '../../src/services/workspace/document-purge.js';
+import { binnedDocumentsBefore, dropThreadsOfPurgedDocuments } from '../../src/services/workspace/operations/document-purge.js';
 import { binnedRowsBefore } from '../../src/services/content/risk-bin.js';
 import { isInMemoryBin } from '../../src/services/content/risk-keys.js';
-import { filesSharedPlacesUse, keepPlaceFiles } from '../../src/services/workspace/place-files.js';
+import { filesSharedPlacesUse, keepPlaceFiles } from '../../src/services/workspace/operations/place-files.js';
 import { bindOld } from '../../src/services/content/risk-holder.js';
 import { hashText } from '../../src/services/content/risk-entry.js';
 import { NS_PRODUCT_PURCHASE, endProductPurchasesByCharge, eraseProductPurchasesOf } from '../../src/commerce/product-sale.js';

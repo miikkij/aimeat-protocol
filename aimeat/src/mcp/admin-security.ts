@@ -17,7 +17,7 @@
  *   2026-12-15 -- The refusal of a malformed decision names "retry", the action of a username an erasure
  *     keeps reserved (F-2eeac82ed3).
  *   2026-11-21 -- The refusal of a malformed decision names "enforce", the action of a workspace space
- *     whose writeRole members wrote past (services/workspace/write-role-hold.ts).
+ *     whose writeRole members wrote past (services/workspace/operations/write-role-hold.ts).
  *   2026-11-08 -- The refusal of a malformed decision names "pseudonymise", the action of a lock of the
  *     erased lock holders incident (secaudit2026nov08 round 14b).
  *   2026-10-29 -- The refusal of a malformed decision names "uncount", the action of a record of the

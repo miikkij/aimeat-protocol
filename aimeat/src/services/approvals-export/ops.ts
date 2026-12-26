@@ -55,7 +55,7 @@ import { toLocale } from '../../i18n.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { complianceRefusal } from '../compliance/access.js';
 import { organismForManager } from '../organism-read/manager.js';
-import { archivePrefix } from '../organism/decision-archive.js';
+import { archivePrefix } from '../workspace/operations/decision-archive.js';
 import { generateDownloadToken } from '../download-token.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';

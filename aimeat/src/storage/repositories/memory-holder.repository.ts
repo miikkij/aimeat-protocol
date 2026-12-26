@@ -6,7 +6,7 @@
  *   keyed by (ownerGaii, key), and every delete of an account's data deletes by ownerGaii, so a row
  *   that must outlive its writer has to change holder before that delete runs. The one caller is
  *   services/workspace/place-held.ts: what a member wrote into an organism's workspace becomes the
- *   organism's own (`organism:<id>`, services/organism/own-namespace.ts) when the member's account is
+ *   organism's own (`organism:<id>`, services/place/own-namespace.ts) when the member's account is
  *   erased or the member leaves.
  *
  *   WHY NOT A WRITE AND A DELETE. A copy written under the new holder starts a new row: the archived
@@ -45,7 +45,7 @@ export interface MemoryHolderRepository {
    * Give one stored file to another holder, under `toKey`: the row changes holder and key, and
    * nothing else about it does (its bytes, wherever they are, its visibility, its workspace
    * binding, its provenance). False when `fromOwner` holds no such file or `toOwner` holds a file
-   * at `toKey` already. The caller is services/workspace/place-files.ts: a file a workspace record
+   * at `toKey` already. The caller is services/workspace/operations/place-files.ts: a file a workspace record
    * references stays with the organism when its uploader's account is erased or the uploader leaves.
    */
   reassignStorageFile(fromOwner: string, key: string, toOwner: string, toKey: string): Promise<boolean>;

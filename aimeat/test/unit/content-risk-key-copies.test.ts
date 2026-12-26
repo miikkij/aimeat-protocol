@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { organismNamespace } from '../../src/services/organism/own-namespace.js';
+import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '../../src/services/memory/bin.js';
 import { writeWorkspaceRecord } from '../../src/services/workspace/write.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';

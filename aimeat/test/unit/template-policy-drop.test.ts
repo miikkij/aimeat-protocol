@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The once-only boot step that clears the AI rules the project template wrote
- *   (services/workspace/template-policy-drop.ts), with the real store (PostgreSQL too when DATABASE_URL
+ *   (services/workspace/operations/template-policy-drop.ts), with the real store (PostgreSQL too when DATABASE_URL
  *   is set).
  *
  *   Attack: a place whose rules a person saved must keep them: another level, another list, a list in
@@ -22,7 +22,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, MemoryRecord } from '../../src/storage/interface.js';
-import { dropTemplatePolicyOnce, isTemplatePolicy } from '../../src/services/workspace/template-policy-drop.js';
+import { dropTemplatePolicyOnce, isTemplatePolicy } from '../../src/services/workspace/operations/template-policy-drop.js';
 
 requirePostgresWhenAsked('template-policy-drop');
 

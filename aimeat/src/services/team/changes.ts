@@ -24,7 +24,8 @@
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { organismOwners, removeOrganismOwner } from '../organism/ownership.js';
+import { removeOrganismOwner } from '../organism/ownership.js';
+import { organismOwners } from '../place/owners.js';
 import { removeOrganismMember, MemberRemoveError } from '../organism/member-remove.js';
 import { cancelEmailInvitation, cancelNameInvitation, InvitationError, inviteEmailHash } from '../invitations.js';
 import { readTeamRecordWithVersion, writeTeamRecord, teamGateOn } from './record.js';

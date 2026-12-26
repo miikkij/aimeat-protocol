@@ -64,12 +64,10 @@ import { organismLink } from '../notifications/links.js';
 import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
-import { isOrganismOwner, organismOwners } from './owners.js';
+import { organismOwners } from '../place/owners.js';
 import { inMemberListOrder } from './member-list-lock.js';
 import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
 import { logger } from '../../utils/logger.js';
-
-export { isOrganismOwner, organismOwners };
 
 export type OwnershipOutcome =
   | {

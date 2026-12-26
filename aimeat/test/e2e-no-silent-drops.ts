@@ -8,7 +8,7 @@
  *     `schemas`: 201, nothing is locked, and `ignored_fields` names the schemaRef;
  *   - POST /v1/organisms/:id/workspace/records/publish into a space whose strict lock closes a schema
  *     that says additionalProperties: true: the extra field is refused and the refusal says the
- *     strict lock closed it (services/organism/gate.ts, the batch publish).
+ *     strict lock closed it (services/workspace/operations/gate.ts, the batch publish).
  *   Each with the case where nothing was dropped, which must carry no `ignored_fields`.
  *   Seen red first: before the change neither answer had `ignored_fields` and the batch refusal had
  *   no word about the lock.

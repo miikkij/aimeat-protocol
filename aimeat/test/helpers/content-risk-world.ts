@@ -17,7 +17,7 @@ import type { Storage, MemoryRecord, OrganismRecord, OrganismMembershipRecord } 
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
-import { grantWorkspaceRole } from '../../src/services/workspace/roles.js';
+import { grantWorkspaceRole } from '../../src/services/place/roles.js';
 import type { RiskReader } from '../../src/services/content/risk-read.js';
 
 export const NODE = 'risk-node';

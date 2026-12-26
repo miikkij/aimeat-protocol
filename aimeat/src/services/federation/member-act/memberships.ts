@@ -81,7 +81,7 @@ export async function nodeOfOrganism(storage: Pick<Storage, 'getMemory'>, ownerG
 /**
  * Whether the person is in `organismId` on another node and this node holds no organism of that id.
  * Both reads run whatever the first one says, so a hidden organism of this node costs what a missing
- * one costs (services/organism/known-to.ts).
+ * one costs (services/place/known-to.ts).
  */
 export async function organismOnlyElsewhere(storage: Pick<Storage, 'getMemory' | 'getOrganism'>, ownerGhii: string, organismId: string): Promise<boolean> {
   const [here, other] = await Promise.all([storage.getOrganism(organismId), nodeOfOrganism(storage, ownerGhii, organismId)]);

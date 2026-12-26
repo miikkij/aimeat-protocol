@@ -1719,7 +1719,7 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        The AI rules of an organism or a workspace (services/organism/agent-policy.ts). Each field is
+        The AI rules of an organism or a workspace (services/place/agent-policy.ts). Each field is
         optional: a field left out keeps its value, null removes it. `level` decides which acts of an
         AI agent wait for a person: L1 every act, L2 publishing, structure changes, deleting, sending
         and paying, L3 (the default) deleting, sending and paying, L4 and L5 only the `always_ask`

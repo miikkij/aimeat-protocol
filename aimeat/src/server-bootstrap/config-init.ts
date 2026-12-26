@@ -85,7 +85,7 @@ import { initSessionAuth } from '../auth/middleware.js';
 import { settleStoredHookBindings, moveAccountNameHookBindings } from '../services/hooks-overview.js';
 import { applyStoredWhenMissing } from '../services/hooks/when-missing.js';
 import { openHeldNamesIncident, settleInstallsAtStart, settleCredentialsAtStart } from '../services/held-account-names.js';
-import { settleWorkspaceSchemasAtStart } from '../services/workspace/schema-relock.js';
+import { settleWorkspaceSchemasAtStart } from '../services/workspace/operations/schema-relock.js';
 import { addTeamKitFieldsAtStart } from '../services/team/kit-fields.js';
 import { settleRefreshCookieWindowAtStart } from '../services/owner/session.js';
 import { settleSettingIncidentsAtStart } from '../services/config/setting-incidents.js';

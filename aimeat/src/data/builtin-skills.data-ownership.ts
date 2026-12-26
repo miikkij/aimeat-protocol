@@ -105,7 +105,7 @@
  *   2026-12-16 — Section 4: a restored workspace document returns to its place in its section
  *     (services/workspace/member-changes.ts refileRestoredDocument).
  *   2026-12-16 — Section 4: a workspace document's comments stay while a copy can come back and go with its
- *     last copy (services/workspace/document-purge.ts).
+ *     last copy (services/workspace/operations/document-purge.ts).
  *   2026-12-16 — Section 6: the plan's `outside` also names what the app's data map says has already
  *     left this server (an application on a Microservices Central), and how it is taken off there.
  *   2026-12-15 — Section 6: erasure removes the person's mandate book; the signed mandates stay and answer
@@ -124,7 +124,7 @@
  *   v1.3.19 — 2026-12-14 — Section 1: an export that has run its time limit while another waits goes back
  *     to the queue and continues later from where it stopped (services/owner-export/runner.ts).
  *   v1.3.18 — 2026-12-13 — Section 1: an AI's organism or workspace export leaves out a record or row held
- *     from AI readers for its content risk marks and names it under left_out (services/workspace/export.ts,
+ *     from AI readers for its content risk marks and names it under left_out (services/workspace/operations/export.ts,
  *     transfer-rows.ts leaveHeld); one workspace's export reads up to 200 000 records, not 10 000.
  *     Section 4: removing rows needs organism:write beside memory:purge on MCP as on REST
  *     (mcp/workspace-rows.ts).

@@ -29,7 +29,7 @@
  *     20 characters or more does; the answer says which (`key_alone`), and the mail of a shorter code
  *     names the username its holder signs in with.
  *   2026-12-16 — POST /v1/organisms/:id/invitations/email takes sign_in, home and external_days (federation phase D.1).
- *   2026-12-15 — POST /:id/workspace-access runs services/workspace/access-request.ts, the request
+ *   2026-12-15 — POST /:id/workspace-access runs services/workspace/operations/access-request.ts, the request
  *     aimeat_workspace_access runs too (the cut, the record, the consent, the notice), and its limit is
  *     named (workspace.access-request) so the tool counts in it (security review M16, F-66e36c94a7,
  *     coherence C2 and C4). The answers are the same; the record now also announces the memory change.
@@ -161,17 +161,17 @@ import { organismLink } from '../../services/notifications/links.js';
 import { hashPassword } from '../../services/password.js';
 import { provisionOwner, RegistrationClosedError } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
-import { isOrganismOwner } from '../../services/organism/ownership.js';
+import { isOrganismOwner } from '../../services/place/owners.js';
 import { memberLimitReached, organismFullSentence } from '../../services/organism/member-limit.js';
 import { inMemberListOrder } from '../../services/organism/member-list-lock.js';
-import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/enrichment.js';
-import { isOrgManager } from '../../services/workspace/access.js';
-import { workspaceMetaReader } from '../../services/workspace/meta.js';
-import { workspaceRegistrations } from '../../services/workspace/meta-read.js';
+import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/operations/enrichment.js';
+import { isOrgManager } from '../../services/place/access.js';
+import { workspaceMetaReader } from '../../services/place/meta-read.js';
+import { workspaceRegistrations } from '../../services/place/meta-read.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
-import { decideAccessRequest, requestStatus } from '../../services/workspace/access-decision.js';
-import { requestWorkspaceAccess } from '../../services/workspace/access-request.js';
+import { decideAccessRequest, requestStatus } from '../../services/workspace/operations/access-decision.js';
+import { requestWorkspaceAccess } from '../../services/workspace/operations/access-request.js';
 import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../../services/organism-read/workspace-access-requests.js';
 import { pendingEmailInvitationsFor } from '../../services/organism-read/manager.js';
 import { servedDomain } from '../../services/app-domains/registry.js';
@@ -358,7 +358,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     const entry = await findWsEntry(id, ws);
     if (!entry) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Workspace not found')); return; }
     // The message cut, the record, the consent, the pending dedupe and the notice to the deciders:
-    // services/workspace/access-request.ts, which aimeat_workspace_access request runs too. The
+    // services/workspace/operations/access-request.ts, which aimeat_workspace_access request runs too. The
     // record holder is this session's identity, as it was here (an agent's own GAII).
     const callerGaii = resolveIdentity(req.auth!, config.nodeId);
     const r = await requestWorkspaceAccess({ storage, config }, {
@@ -373,7 +373,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
   });
 
   // requestStatus (what a request record says about itself) and the decision itself live in
-  // services/workspace/access-decision.ts, which the MCP aimeat_workspace_access decide path calls too.
+  // services/workspace/operations/access-decision.ts, which the MCP aimeat_workspace_access decide path calls too.
 
   /* ── GET /v1/organisms/:id/workspace-access?ws= — the workspace creator (or org admin) lists the
    * pending/decided access requests for a workspace they own. ── */
@@ -454,7 +454,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the workspace creator or an org admin can decide access')); return;
     }
     // Grant or revoke, write the decision on the request record, tell the requester: the same
-    // function the MCP aimeat_workspace_access decide path calls (services/workspace/access-decision.ts).
+    // function the MCP aimeat_workspace_access decide path calls (services/workspace/operations/access-decision.ts).
     const decided = await decideAccessRequest({ storage, config }, {
       orgId: id, ws, wsName: entry.name ?? ws, creator: createdBy, requester, decision,
       role: req.body?.role === 'viewer' ? 'viewer' : 'contributor', decidedBy: ownerName,

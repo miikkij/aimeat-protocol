@@ -15,10 +15,10 @@
  *   place-held.ts), which covers leaving and removal but not the other cases.
  *
  *   THE RULE (ruled by the developer on 2026-12-11, decision 1b). The form keeps working: when its owner
- *   no longer passes the checks a member's own publish passes (services/workspace/records-publish-op.ts:
+ *   no longer passes the checks a member's own publish passes (services/workspace/operations/records-publish-op.ts:
  *   an active member or an attached agent, a role that may write the space, the workspace's own access
  *   rule), the submission is stored in the organism's own namespace (`organism:<id>`,
- *   services/organism/own-namespace.ts), as the content of a member who left is. The owner's account
+ *   services/place/own-namespace.ts), as the content of a member who left is. The owner's account
  *   being deactivated counts as not passing, because nothing acts in a deactivated account's name
  *   (services/account/deactivated.ts). An archived workspace is read-only for everybody, so its form
  *   takes nothing and answers as a form that is not there.
@@ -32,11 +32,11 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { deactivatedSince } from '../account/deactivated.js';
-import { isAnOrganismNamespace, organismNamespace } from '../organism/own-namespace.js';
-import { canWriteNamespaceRule } from '../organism/record-helpers.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { isAnOrganismNamespace, organismNamespace } from '../place/own-namespace.js';
+import { canWriteNamespaceRule } from '../place/record-helpers.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { memberRoleOf as organismMemberRoleOf } from '../workspace/share.js';
-import { archivedRefusal } from '../workspace/write-guards.js';
+import { archivedRefusal } from '../workspace/operations/write-guards.js';
 
 /** The identity a submission is stored under, or why the form takes nothing. */
 export type FormWriter =

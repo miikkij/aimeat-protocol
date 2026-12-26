@@ -25,12 +25,12 @@
  *   v1.11.0 -- 2026-12-08 -- And of the incident of workflow run keys the move to the run table left in
  *     memory: 'delete' moves the key to its account's bin (services/workflow/run-table-move.ts).
  *   v1.10.0 -- 2026-12-05 -- And of the incident of workspaces whose manifest was lost with their
- *     creator's account: 'rebuild' (services/workspace/lost-workspaces.ts).
+ *     creator's account: 'rebuild' (services/workspace/operations/lost-workspaces.ts).
  *   v1.9.0 -- 2026-11-26 -- And of the incident of agent face copies in the memory of accounts that do
  *     not own the app: 'delete' moves the copies still stray to their accounts' bins
  *     (services/app/stray-agent-faces.ts; owner ruling 2026-11-26).
  *   v1.8.0 -- 2026-11-21 -- And of the incident of workspace spaces members wrote before their writeRole
- *     held: 'enforce' applies it, 'keep' sets the writeRole to "member" (services/workspace/write-role-hold.ts).
+ *     held: 'enforce' applies it, 'keep' sets the writeRole to "member" (services/workspace/operations/write-role-hold.ts).
  *   v1.7.0 -- 2026-11-08 -- And of the incident of schema locks older than the account that holds their
  *     name: 'pseudonymise' gives the lock the erasure pseudonym (services/csm/erased-lock-holders.ts;
  *     secaudit2026nov08 round 14b).
@@ -61,9 +61,9 @@ import { SUBDOMAIN_SITE_ORIGIN_INCIDENT_TYPE, serveAtAppAddressOnly } from './su
 import { PLATFORM_FEE_INCIDENT_TYPE, uncountPlatformFeeRecord } from '../commerce/platform-fee-writers.js';
 import { ERASED_LOCK_INCIDENT_TYPE, pseudonymiseLockEntry } from './csm/erased-lock-holders.js';
 import { ERASED_GROUP_MEMBERS_INCIDENT_TYPE, removeReusedMember } from './conversation/erased-members.js';
-import { WRITE_ROLE_INCIDENT_TYPE, enforceHeldSpace, letMembersWriteHeldSpace } from './workspace/write-role-hold.js';
+import { WRITE_ROLE_INCIDENT_TYPE, enforceHeldSpace, letMembersWriteHeldSpace } from './workspace/operations/write-role-hold.js';
 import { STRAY_AGENT_FACES_INCIDENT_TYPE, deleteStrayAgentFaceCopies } from './app/stray-agent-faces.js';
-import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace/lost-workspaces.js';
+import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace/operations/lost-workspaces.js';
 import { RUN_MOVE_INCIDENT_TYPE, deleteLeftRunRecord } from './workflow/run-table-move.js';
 import { ERASURE_NAME_INCIDENT_TYPE } from './owner/erasure-pending.js';
 import { retryReservedName } from './owner/erasure-retry.js';
@@ -109,7 +109,7 @@ async function decideByType(config: AimeatConfig, storage: Storage, input: CaseD
     : type === ERASURE_NAME_INCIDENT_TYPE ? retryReservedName : null;
   if (actor) return decideIncidentEntry(config, storage, input, actor);
   // A workspace space members wrote before its writeRole held: 'enforce' applies it, 'keep' sets the
-  // writeRole to "member" so the members keep writing (services/workspace/write-role-hold.ts).
+  // writeRole to "member" so the members keep writing (services/workspace/operations/write-role-hold.ts).
   if (type === WRITE_ROLE_INCIDENT_TYPE) return decideIncidentEntry(config, storage, input, enforceHeldSpace, letMembersWriteHeldSpace);
   if (type === DEFAULT_CAPS_INCIDENT_TYPE) {
     const r = await decideDefaultCap(config, storage, input);

@@ -14,7 +14,7 @@
  *   account with no relation to the private organism (D) gets the 404 of an organism that does not exist.
  * @version-history
  *   v1.4.1 — 2026-12-25 — D, an outsider, is answered ORGANISM_NOT_FOUND where it was told KYC_NOT_STAFF, KYC_NOT_OFFICER
- *     or KYC_NOT_ENABLED (services/organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     or KYC_NOT_ENABLED (services/place/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.4.0 — 2026-12-24 — An administrator who names themselves officer, a suspicion while no officer is in force
  *     (REST, MCP, CLI), and the old cards the officer still reads and ends in mode none, which the last test
  *     asserted as refused until this date. In mode none the officer also decides the open suspicions and

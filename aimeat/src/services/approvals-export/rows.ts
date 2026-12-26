@@ -91,7 +91,7 @@ export function ofAccount(identity: string | undefined, ownerGhii: string): bool
 
 /**
  * A decision-log sentence as a verdict and a kind. The sentences are written by
- * services/organism/gate.ts writeDecision's callers; one this does not know is `recorded`, and its
+ * services/workspace/operations/gate.ts writeDecision's callers; one this does not know is `recorded`, and its
  * text is not copied.
  */
 export function readDecisionSummary(summary: string): { verdict: string; kind: string } {

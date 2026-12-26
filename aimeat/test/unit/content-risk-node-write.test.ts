@@ -16,7 +16,7 @@ import type { CompanyRecord } from '../../src/models/company-schemas.js';
 import { decideBooking, type BookingDecision } from '../../src/services/company-public/booking.js';
 import { DEFAULT_SETTINGS, writeSettings } from '../../src/services/company-public/settings.js';
 import { pulseInstanceServer } from '../../src/services/living/pulse.js';
-import { organismNamespace } from '../../src/services/organism/own-namespace.js';
+import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { appendRows, type RowCaller } from '../../src/services/workspace-rows/row-service.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';
 import { markText } from '../../src/services/content/risk-core.js';

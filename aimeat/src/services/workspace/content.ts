@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The one loader of an organism workspace's content (TARGET-082, spec §13.2 group 2).
  *   It loads the records under the workspace, decides the read with decideWorkspaceRead (membership,
- *   the manifest, the ecosystem allowlist: services/workspace/access.ts) and passes what may be read
+ *   the manifest, the ecosystem allowlist: services/place/access.ts) and passes what may be read
  *   through the classification reader. The surfaces keep their own answer shapes: the REST read
  *   builds its object map, readWorkspaceOp its index and its batch-open, from the same records.
  *
@@ -22,7 +22,7 @@
  *   if (!got.ok) return refuse(got.status, got.code, got.message);
  * @version-history
  *   2026-12-25 — A read in a private organism the caller has no relation to answers as in a missing one
- *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-25 — `spaces`: only the records of the named spaces are loaded, each in a window of its own, with the
  *     workspace's meta records. A page that shows two kinds read every value of the workspace, and past 5000 rows
  *     a space whose keys sort later was cut from the answer.
@@ -61,15 +61,15 @@
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import type { AimeatConfig } from '../../config.js';
-import { decideWorkspaceRead } from './access.js';
-import { agentBarred, agentBarredMessage } from '../organism/agent-access.js';
-import { workspaceMetaReader, type WorkspaceMetaReader } from './meta.js';
+import { decideWorkspaceRead } from '../place/access.js';
+import { agentBarred, agentBarredMessage } from '../place/agent-access.js';
+import { workspaceMetaReader, type WorkspaceMetaReader } from '../place/meta-read.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { heldFromReaderMany, recordRiskItem, riskReaderOfContent } from '../content/risk-read.js';
 import { shownMemoryValue } from '../secret/records.js';
-import { readOrganismMetaCopy } from '../organism/record-helpers.js';
-import { knownOrganism } from '../organism/known-to.js';
+import { readOrganismMetaCopy } from '../place/record-helpers.js';
+import { knownOrganism } from '../place/known-to.js';
 import { watchSignal } from '../usage-watch/watch.js';
 
 export interface WorkspaceContentArgs {
@@ -201,7 +201,7 @@ export async function loadWorkspaceContent(
   const manifest = meta ? await whole(await meta.pick(ws!, 'meta.manifest', loaded)) : await readOrganismMetaCopy(storage, organism.id, 'meta.manifest');
   const decision = await decideWorkspaceRead(storage, config, organism, who.sub, who.ownerName, who.accessorGaii, ws, { manRec: manifest });
   if (!decision.member) {
-    // A private organism the caller has no relation to answers as a missing one (organism/known-to.ts).
+    // A private organism the caller has no relation to answers as a missing one (place/known-to.ts).
     if (!(await knownOrganism(storage, organism.id, { principal: who.sub, owner: who.ownerName }))) {
       return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
     }

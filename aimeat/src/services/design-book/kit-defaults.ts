@@ -25,7 +25,7 @@
  *   const out = await kits.inForce(callerGaii, organismId);
  * @version-history
  *   2026-12-25 — Choosing the default of a private organism the caller has no relation to answers as for a
- *     missing one (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *     missing one (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') is refused the organism's
  *     default and its kit in force with AGENT_NOT_ADMITTED, and defaults() leaves that organism out; a
  *     kit is read as the caller, not as its owner (security review M15, F-eb86ccc3b2).
@@ -39,12 +39,12 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { resolveAppOwnerScope } from '../app/owner-scope.js';
 import { systemGhiiFor } from '../compliance/register.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { updateMemoryRecord } from '../record-cas.js';
 import { DesignBookError } from './errors.js';
 import { DesignBookService, type DesignBookPart, type PartSummaryRow } from './service.js';
-import { agentBarred } from '../organism/agent-access.js';
-import { knownOrganism } from '../organism/known-to.js';
+import { agentBarred } from '../place/agent-access.js';
+import { knownOrganism } from '../place/known-to.js';
 import { assertAgentAdmitted, isActiveMember, kitReach, kitSnippet, type KitBody } from './kit.js';
 
 const DEFAULT_PREFIX = 'atelier.book.kitdefault.';

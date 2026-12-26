@@ -23,7 +23,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDefInput, WorkflowScope } from '../../models/workflow-schemas.js';
 import { decideWorkspaceRead } from '../access-guard.js';
 import { groupMembersNow, storedGroupIds } from '../organism/groups.js';
-import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
+import { readWorkspaceMetaRecord } from '../place/meta-read.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { TeamWhere } from './team-rules.js';
 

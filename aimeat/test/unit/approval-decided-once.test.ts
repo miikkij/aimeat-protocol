@@ -26,12 +26,12 @@ import { initNodeKeys, issueJWT } from '../../src/auth/jwt.js';
 import { optionalAuth } from '../../src/auth/middleware.js';
 import type { OrganismRecord, PendingApprovalRecord, Storage } from '../../src/storage/interface.js';
 import { organismsRouter } from '../../src/routes/organisms.js';
-import { grantWorkspaceRole } from '../../src/services/workspace/roles.js';
-import { decideSuggestion } from '../../src/services/workspace/suggestions.js';
+import { grantWorkspaceRole } from '../../src/services/place/roles.js';
+import { decideSuggestion } from '../../src/services/workspace/operations/suggestions.js';
 import { setWorkspaceSections, isRefusal } from '../../src/services/workspace/member-changes.js';
 import { expireOverdueApprovals } from '../../src/services/gate-expiry.js';
-import { holdForApproval, fingerprintOf, type HoldSpec } from '../../src/services/organism/held-approval.js';
-import { filePublishApproval } from '../../src/services/organism/publish-approval.js';
+import { holdForApproval, fingerprintOf, type HoldSpec } from '../../src/services/place/held-approval.js';
+import { filePublishApproval } from '../../src/services/workspace/operations/publish-approval.js';
 
 requirePostgresWhenAsked('approval-decided-once');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

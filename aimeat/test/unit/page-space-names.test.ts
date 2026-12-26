@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A space's name is free text in the manifest (services/manifest-schema.ts), so what names
  *   a page by its space takes any name: the page frame token (services/page/frame-token.ts) and a
- *   share's targets (services/workspace/share-target.ts). The token was minted for every name and
+ *   share's targets (services/workspace/internal/share-target.ts). The token was minted for every name and
  *   verified against letters, digits and `. _ : -`, so every HTML page of a space named with a space
  *   or an ä answered 404.
  * @usage cd aimeat && pnpm exec vitest run test/unit/page-space-names.test.ts
@@ -16,7 +16,7 @@ import { generateKeyPair } from 'jose';
 import {
     generatePageFrameToken, initPageFrameTokenKeys, verifyPageFrameToken, PageFrameTokenError, type PageFrameClaims,
 } from '../../src/services/page/frame-token.js';
-import { isShareTarget, pagesOfTarget } from '../../src/services/workspace/share-target.js';
+import { isShareTarget, pagesOfTarget } from '../../src/services/workspace/internal/share-target.js';
 
 const NAMES = ['pages', 'Training materials', 'Käyttöohjeet', 'Ohjeet / mallit', '資料', 'Q&A?#%', '/alku'];
 

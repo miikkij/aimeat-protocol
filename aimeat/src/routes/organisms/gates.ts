@@ -11,7 +11,7 @@
  *   2026-12-25 — The approval endpoint takes the decision before it publishes, and only on an approval
  *     that still waits: the second of two people who decide at the same moment gets 409
  *     ALREADY_RESOLVED (security review portion 59, F-cb62d9abe3).
- *   2026-12-14 — The publish review gate's approval is filed by services/organism/publish-approval.ts
+ *   2026-12-14 — The publish review gate's approval is filed by services/workspace/operations/publish-approval.ts
  *     (filePublishApproval), which aimeat_workspace_publish runs too; this route's answer is unchanged.
  *   2026-12-13 — A member's suggestion decided here takes the body's `revision` too, as its own route
  *     does (F-2d7eca441f).
@@ -20,16 +20,16 @@
  *     approval stays pending (unit review 2026-12-10, F-9d2fa4f7f9).
  *   v1.14.0 — 2026-12-07 — POST /v1/organisms/:id/publish takes `note`, the requester's note to the
  *     approver (at most 500 characters), stored on the approval the publish review gate or the agent
- *     policy files; GET /approvals describes each publish (services/organism/approval-context.ts;
+ *     policy files; GET /approvals describes each publish (services/organism/operations/approval-context.ts;
  *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.13.0 — 2026-12-06 — POST /v1/organisms/:id/publish refuses a publish with no draft (404) before the
  *     agent policy or the publish review gate files an approval, and POST /v1/organisms/:id/revert names
  *     its act to the agent policy only when the reopen can happen (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
- *   v1.12.0 — 2026-12-05 — Publish and revert refuse a workspace workflow's record and name the workflow route (services/workspace/workflow-space.ts).
- *   v1.11.0 — 2026-12-03 — An approval the agent policy filed (services/organism/agent-policy.ts) is
+ *   v1.12.0 — 2026-12-05 — Publish and revert refuse a workspace workflow's record and name the workflow route (services/workspace/operations/workflow-space.ts).
+ *   v1.11.0 — 2026-12-03 — An approval the agent policy filed (services/place/agent-policy.ts) is
  *     decided by the agent's own person or an organism creator or admin, in person, and never edited.
  *     Publish and reopen meet the agent policy as a publish and a write.
- *   v1.10.0 — 2026-11-19 — POST and GET /v1/organisms/:id/approvals run services/organism/approvals.ts
+ *   v1.10.0 — 2026-11-19 — POST and GET /v1/organisms/:id/approvals run services/organism/operations/approvals.ts
  *     (requestApprovalOp, listApprovalsOp, with mergeWorkspaceGatePolicy), which the MCP tools
  *     aimeat_organism_approval_request and aimeat_organism_approvals run too; moved there unchanged
  *     (feature audit 2026-11-19, 4.4 item 1).
@@ -92,27 +92,27 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
 import { expireOverdueApprovals } from '../../services/gate-expiry.js';
-import { requestApprovalOp, listApprovalsOp } from '../../services/organism/approvals.js';
+import { requestApprovalOp, listApprovalsOp } from '../../services/organism/operations/approvals.js';
 import { isKeyArchived, isRecordArchived, RECORD_ARCHIVED } from '../../services/archive.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
-import { canReadWorkspace } from '../../services/workspace/access.js';
+import { canReadWorkspace } from '../../services/place/access.js';
 import { resolveSpaceNamespace, type UndeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
-import { filePublishApproval, publishGateOf } from '../../services/organism/publish-approval.js';
-import { workflowSpaceRefusal } from '../../services/workspace/workflow-space.js';
+import { filePublishApproval, publishGateOf } from '../../services/workspace/operations/publish-approval.js';
+import { workflowSpaceRefusal } from '../../services/workspace/operations/workflow-space.js';
 import { roleSatisfies, type OrganismHelpers } from './shared.js';
-import { decideSuggestion, isMemberChangeAction } from '../../services/workspace/suggestions.js';
+import { decideSuggestion, isMemberChangeAction } from '../../services/workspace/operations/suggestions.js';
 import { logger } from '../../utils/logger.js';
 import { callerOf } from '../../middleware/caller.js';
 import { workspaceCallerOf, publishRecordsBatchOp } from '../../services/workspace/tool-ops.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { fencedSpaceRefusal } from '../../services/fenced-space.js';
-import { checkOrganismNamespaceAccess } from '../../services/organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../../services/place/namespace-access.js';
 import { isTeamGateAction } from '../../services/team/action-gate.js';
-import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/organism/agent-policy.js';
+import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/place/agent-policy.js';
 import { siemEmit } from '../../services/node-admin/siem-export.js';
-import { takeDecision } from '../../services/organism/approval-decision.js';
-import { cleanApprovalNote } from '../../services/organism/approval-context.js';
-import { draftBindingOf } from '../../services/organism/draft-binding.js';
+import { takeDecision } from '../../services/place/approval-decision.js';
+import { cleanApprovalNote } from '../../services/organism/operations/approval-context.js';
+import { draftBindingOf } from '../../services/place/draft-binding.js';
 
 export function registerOrganismGateRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
   const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, draftedInstances, reopenRefusal, publishDraft, revertToDraft } = H;
@@ -142,7 +142,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     return true;
   };
   /**
-   * The organism rule's write test for the record's draft key (services/organism/namespace-access.ts):
+   * The organism rule's write test for the record's draft key (services/place/namespace-access.ts):
    * in a workspace, its creator, an organism admin, or a holder of the creator's contributor grant.
    * A publish consumes the draft and writes the record, and a reopen writes a draft, so both ask the
    * test a draft write asks. The flat organism namespace (no ws) keeps its membership rule. True when
@@ -151,7 +151,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
   const refusedWorkspaceWrite = async (req: Request, res: Response, orgId: string, wsId: string | undefined, namespace: string, instance: string, act: 'publish' | 'write' | undefined, note?: string): Promise<boolean> => {
     if (!wsId) return false;
     const who = callerOf(req, config.nodeId, storage);
-    // `act` is what the route is about to do, for the agent policy (services/organism/agent-policy.ts);
+    // `act` is what the route is about to do, for the agent policy (services/place/agent-policy.ts);
     // undefined when the route already knows the act cannot happen, so no approval is filed for it.
     // `note` is the requester's note to the approver, stored on an approval the act files.
     const refusal = await checkOrganismNamespaceAccess({ storage, config },
@@ -166,7 +166,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
   router.post('/v1/organisms/:id/approvals', requireAuth(), requireScope('organism:write'), async (req, res) => {
     const id = req.params.id as string;
     // Membership, the actions filed elsewhere, the organism's and the workspace's policy, and the
-    // record: services/organism/approvals.ts requestApprovalOp, which aimeat_organism_approval_request
+    // record: services/organism/operations/approvals.ts requestApprovalOp, which aimeat_organism_approval_request
     // runs too.
     const out = await requestApprovalOp({ storage, config }, req.auth!, id, req.body ?? {});
     if (!out.ok) {
@@ -180,7 +180,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     ]));
   });
 
-  // GET /v1/organisms/:id/approvals — the approval inbox (members): services/organism/approvals.ts
+  // GET /v1/organisms/:id/approvals — the approval inbox (members): services/organism/operations/approvals.ts
   // listApprovalsOp, which aimeat_organism_approvals runs too.
   router.get('/v1/organisms/:id/approvals', requireAuth(), requireScope('organism:read'), async (req, res) => {
     const out = await listApprovalsOp({ storage, config }, req.auth!, req.params.id as string, req.query.status as string | undefined);
@@ -255,7 +255,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     // Config decides whether publishing needs a review gate. Absent / disabled = publish now.
     const pg = publishGateOf(await readConfig(id));
     if (pg) {
-      // services/organism/publish-approval.ts: the undeclared-space refusal, then the approval with
+      // services/workspace/operations/publish-approval.ts: the undeclared-space refusal, then the approval with
       // the draft's binding and the note; aimeat_workspace_publish files it there too.
       const filed = await filePublishApproval(storage, { organismId: id, ws: wsId, namespace, instance, actor: publisher, expectedVersion, ...(note ? { note } : {}) }, pg);
       if (!filed.ok) { sendRefusal(res, filed.refusal); return; }
@@ -456,7 +456,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
 
     // Approver must be an active member whose role satisfies the approval's approverRole.
     const role = await memberRole(req, organism, id);
-    // An act the agent policy held (services/organism/agent-policy.ts) is decided by the agent's own
+    // An act the agent policy held (services/place/agent-policy.ts) is decided by the agent's own
     // person or an organism creator or admin, and only by a person in person: an AI never approves
     // what an AI was asked to wait for.
     if (isAgentPolicyAction(approval.action)) {
@@ -493,7 +493,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     // A publish gate executes the publish on approve/edit. The decision is TAKEN first, so of two people
     // who decide at the same moment one decides and nothing is published against a rejection, and a
     // publish that does not happen (no draft / invalid) puts the approval back to pending rather than
-    // leaving it falsely approved (services/organism/approval-decision.ts).
+    // leaving it falsely approved (services/place/approval-decision.ts).
     const pargs = approval.arguments as Record<string, unknown> | undefined;
     const ns = typeof pargs?.namespace === 'string' ? pargs.namespace : undefined;
     const inst = typeof pargs?.instance === 'string' ? pargs.instance : undefined;

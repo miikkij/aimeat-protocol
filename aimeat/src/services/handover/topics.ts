@@ -40,7 +40,7 @@ import type { MemoryRecord, OrganismRecord, Storage } from '../../storage/interf
 import type { Locale } from '../../i18n.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
-import { organismNamespace } from '../organism/own-namespace.js';
+import { organismNamespace } from '../place/own-namespace.js';
 import {
   HandoverError, TOPIC_PREFIX, isWaiting, parseTopic, topicKey, topicSlugOf,
   type HandedOverRef, type HandoverTopic, type PlaceState, type TopicStatus,

@@ -22,10 +22,10 @@
  *   2026-12-15 — aimeat_workspace_object_delete asks the workflow check of the key it removes as well
  *     (workflowKeyRefusal), so a dotted ws or a space name in place of the namespace no longer deletes
  *     a workflow record past the workflow service (security review M16, F-f573d38502, coherence K2).
- *     The access request's record write and consent moved to services/workspace/access-request.ts with
+ *     The access request's record write and consent moved to services/workspace/operations/access-request.ts with
  *     the request itself, so the local writeRecord and ensureConsent helpers are gone.
  *   2026-12-14 — aimeat_workspace_publish with the publish review gate on files the approval the REST
- *     publish files (services/organism/publish-approval.ts) and answers `PUBLISH_APPROVAL_REQUIRED: …`
+ *     publish files (services/workspace/operations/publish-approval.ts) and answers `PUBLISH_APPROVAL_REQUIRED: …`
  *     with the approval's id and where it is decided; it answered GATE_ENABLED and filed nothing.
  *   2026-12-13 — aimeat_workspace_object_delete runs afterRecordsGone (services/workspace/records-delete-op.ts)
  *     after the rows go, the function the batch delete runs too: the document's marks and its section
@@ -40,9 +40,9 @@
  *     when the caller is an organism owner or admin or the workspace's creator
  *     (services/workspace/place-held.ts managesPlaceHeld), in its rows check and in the delete.
  *   2026-12-06 — _revert_to_draft reopens a record stored only under its bare key, and its refusal names both keys.
- *   2026-12-05 — _revert_to_draft and _object_delete refuse a workspace workflow's record and name the workflow tool (services/workspace/workflow-space.ts).
- *   2026-12-03 — Reopening a record meets the workspace's agent policy (services/organism/agent-policy.ts).
- *   2026-11-21 — A refusal of a space's writeRole (services/organism/write-role.ts) reads
+ *   2026-12-05 — _revert_to_draft and _object_delete refuse a workspace workflow's record and name the workflow tool (services/workspace/operations/workflow-space.ts).
+ *   2026-12-03 — Reopening a record meets the workspace's agent policy (services/place/agent-policy.ts).
+ *   2026-11-21 — A refusal of a space's writeRole (services/place/write-role.ts) reads
  *     `ACCESS_DENIED: …`, as the fenced-space refusals do.
  *   2026-11-21 — aimeat_workspace_update takes expected_version: a stale manifest version answers
  *     VERSION_CONFLICT, the refusal PUT /v1/organisms/:id/workspace answers 409.
@@ -63,7 +63,7 @@
  *   2026-11-08 — findWsEntry is the gate's (services/organism-gate.ts, workspaceRegistrations), so the
  *     access, member and transfer tools name the creator the REST gate and the access layer name
  *     (secaudit2026nov08 round 14, mcp/workspaces.ts:findWsEntry:first-store-order-registry-copy).
- *   2026-11-24 — aimeat_workspace_read is the bounded read (services/workspace/read-page.ts): limit,
+ *   2026-11-24 — aimeat_workspace_read is the bounded read (services/workspace/internal/read-page.ts): limit,
  *     cursor and q page the index, and a batch-open stops at the tool answer budget.
  *   2026-10-27 — aimeat_workspace_object_delete and _revert_to_draft ask the fenced-space rule for the
  *     workspace the record's key lies in, not the ws argument (secaudit2026oct26,
@@ -236,19 +236,19 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { canWriteNamespaceRule } from '../services/organism/record-helpers.js';
-import { createOrganismGate } from '../services/organism/gate.js';
+import { canWriteNamespaceRule } from '../services/place/record-helpers.js';
+import { createOrganismGate } from '../services/workspace/operations/gate.js';
 import { registerWorkspaceCreateTool } from './workspace-create.js';
 import { registerWorkspaceRowTools } from './workspace-rows.js';
 import { registerWorkspaceDocumentTools } from './workspace-documents.js';
-import { archivedRefusal } from '../services/workspace/write-guards.js';
+import { archivedRefusal } from '../services/workspace/operations/write-guards.js';
 import { resolveSpaceNamespace } from '../services/workspace/write-items.js';
-import { workflowSpaceRefusal, workflowKeyRefusal } from '../services/workspace/workflow-space.js';
+import { workflowSpaceRefusal, workflowKeyRefusal } from '../services/workspace/operations/workflow-space.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { checkDeleteGuard } from '../services/write-guards.js';
-import { canReadWorkspace } from '../services/workspace/access.js';
+import { canReadWorkspace } from '../services/place/access.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { buildOrganismOverview, buildWorkspaceOverview } from '../services/structure/overview.js';
 import { updateWorkspaceMeta, WorkspaceMetaError, listOrganismWorkspaceEntries } from '../services/workspace/meta.js';
@@ -259,7 +259,7 @@ import { classifyContainerAfterWrite } from '../services/classify-on-write.js';
 import { deleteWorkspaceInstance, workspaceInstanceHasRows } from '../services/workspace/write.js';
 import { managesPlaceHeld } from '../services/workspace/place-held.js';
 import { workspaceCallerOf, readWorkspaceOp, writeWorkspaceDraftsOp, publishWorkspaceOp, type WorkspaceOpsCaller } from '../services/workspace/tool-ops.js';
-import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, type WsRole } from '../services/workspace/roles.js';
+import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, type WsRole } from '../services/place/roles.js';
 import { registerWorkspaceMemberTools } from './workspace-members.js';
 import { registerWorkspaceMemberChangeTools } from './workspace-member-changes.js';
 import { afterRecordsGone } from '../services/workspace/records-delete-op.js';
@@ -269,12 +269,12 @@ import { logger } from '../utils/logger.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { fencedSpaceRefusal } from '../services/fenced-space.js';
-import { checkOrganismNamespaceAccess } from '../services/organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../services/place/namespace-access.js';
 import { toolError } from './tool-error.js';
 import { setWorkspaceShareOp } from '../services/workspace/share.js';
-import { cleanApprovalNote } from '../services/organism/approval-context.js';
+import { cleanApprovalNote } from '../services/organism/operations/approval-context.js';
 import { organismMemberGate } from '../services/organism-read/member.js';
-import { shareBodyFromToolInput } from '../services/workspace/share-input.js';
+import { shareBodyFromToolInput } from '../services/workspace/operations/share-input.js';
 import { teamDeleteGate } from '../services/team/action-gate.js';
 
 type TextResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -332,9 +332,9 @@ export function registerWorkspaceTools(
             // A scope refusal is new on these tools (F2), so it takes the toolError shape the REST
             // door's code reads in: `SCOPE_DENIED: what happened`. The two refusals of the
             // fenced-space rule (services/fenced-space.ts) are new too and take the same shape, and
-            // so does the space's writeRole (services/organism/write-role.ts, 2026-11-21).
-            // The agent policy's hold (services/organism/agent-policy.ts) is new as well, and so is the
-            // publish review gate's filed approval (services/organism/publish-approval.ts, 2026-12-14).
+            // so does the space's writeRole (services/place/write-role.ts, 2026-11-21).
+            // The agent policy's hold (services/place/agent-policy.ts) is new as well, and so is the
+            // publish review gate's filed approval (services/workspace/operations/publish-approval.ts, 2026-12-14).
             : r.code === 'SCOPE_DENIED' || r.details?.reason === 'FENCED_SPACE' || r.details?.reason === 'FENCE_CHANGE' || r.details?.reason === 'WRITE_ROLE'
                 || r.code === 'AGENT_APPROVAL_REQUIRED' || r.code === 'AGENT_APPROVAL_DECLINED' || r.code === 'PUBLISH_APPROVAL_REQUIRED'
                 ? fail(`${r.code}: ${r.message}`) : fail(r.message);
@@ -421,7 +421,7 @@ export function registerWorkspaceTools(
     // ── aimeat_workspace_read ──
     // Two modes, one tool. DEFAULT (no `ids`) → the INDEX: per space, the newest instances' id + title +
     // updated + version + byte-size — titles only, NO bodies — plus the manifest + pinned apps, one
-    // page per space (`limit`, `cursor`, `q`; services/workspace/read-page.ts). BATCH-OPEN (`ids`
+    // page per space (`limit`, `cursor`, `q`; services/workspace/internal/read-page.ts). BATCH-OPEN (`ids`
     // given) → the FULL value of the requested instances, up to the tool answer budget, with the rest
     // named in `not_opened`. So the flow is: read the index → pick the ids that likely hold what you
     // need → read those ids. Both calls are bounded by models/answer-budget.ts; until 2026-11-24 the
@@ -489,7 +489,7 @@ export function registerWorkspaceTools(
             // services/workspace/tool-ops.ts: membership, the meta.* role, the archive flag, the
             // publish gate (read across every owner), then the same publishDraft POST
             // /v1/organisms/:id/publish calls, the decision-log entry and the timeline snapshot.
-            // `note` is checked as the route checks it (services/organism/approval-context.ts).
+            // `note` is checked as the route checks it (services/organism/operations/approval-context.ts).
             const cleaned = cleanApprovalNote(note);
             if (!cleaned.ok) return toolError('INVALID_INPUT', cleaned.message);
             // onGate 'ask': with the publish review gate on, the approval the REST route files is filed
@@ -631,7 +631,7 @@ export function registerWorkspaceTools(
     // the REST routes call too, so neither door can answer differently from the other.
     registerWorkspaceRowTools(mcp, { storage, config, agentGaii, writerGaii, scopes }, caller);
     // The two in-place DOCUMENT edits, extracted for the same reason and calling the same service
-    // the REST routes call: services/workspace/doc-edit.ts.
+    // the REST routes call: services/workspace/operations/doc-edit.ts.
     registerWorkspaceDocumentTools(mcp, { storage, config }, caller);
 
     mcp.registerTool('aimeat_workspace_object_delete', { description: descriptionFor('aimeat_workspace_object_delete'),
@@ -650,7 +650,7 @@ export function registerWorkspaceTools(
                 ?? workflowKeyRefusal(base, 'delete', id);
             if (heldWorkflow) return failRefusal(heldWorkflow);
             // Removing a record is a write: the workspace's creator, an organism manager, or a member
-            // holding the creator's contributor role (services/organism/namespace-access.ts), the rule
+            // holding the creator's contributor role (services/place/namespace-access.ts), the rule
             // aimeat_workspace_write and DELETE /v1/memory/:key ask. Organism membership alone let a
             // member whose role was revoked, or a viewer, delete records over this tool.
             const delCaller = opsCaller();

@@ -19,8 +19,8 @@ import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/ris
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { riskTextOf } from '../../src/services/content/risk-text.js';
 import { collectWorkspaceSummary } from '../../src/services/structure/overview.js';
-import { WS_EXPORT_VERSION } from '../../src/services/workspace/export.js';
-import { restoreWorkspace } from '../../src/services/workspace/import.js';
+import { WS_EXPORT_VERSION } from '../../src/services/workspace/operations/export.js';
+import { restoreWorkspace } from '../../src/services/workspace/operations/import.js';
 import { INJECTION, ORG, PHRASE, ROOT, SYSTEM, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 let w: RiskWorld;

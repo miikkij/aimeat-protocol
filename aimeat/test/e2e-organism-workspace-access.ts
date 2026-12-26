@@ -339,7 +339,7 @@ await test('17c. A plain member who creates a workspace still writes that worksp
     assert(c.status === 201, `B creates a workspace ${c.status}: ${JSON.stringify(c.body.error)}`);
     const own = c.body.data.ws as string;
     // The organism holds the provisioned readme since 2026-12-05, so the creator's write is a new copy
-    // under B's own name (201), which the workspace shows as the newer copy (services/workspace/meta-read.ts).
+    // under B's own name (201), which the workspace shows as the newer copy (services/place/meta-read.ts).
     const r = await json('/v1/memory', { method: 'POST', headers: auth(B.token), body: JSON.stringify({ key: `organism.${orgId}.w.${own}.meta.readme`, value: '# B own\n\nWritten by the workspace\'s creator.', visibility: 'private' }) });
     assert(r.status === 200, `the creator's own meta write ${r.status}: ${JSON.stringify(r.body.error)}`);
     const read = await json(`/v1/organisms/${orgId}/workspace?ws=${own}`, { headers: auth(B.token) });

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Express wrapper over the organism-namespace access rule. The rule itself lives in
- *   services/organism/namespace-access.ts, because it is not about HTTP: the MCP write path needs
+ *   services/place/namespace-access.ts, because it is not about HTTP: the MCP write path needs
  *   the same answer and could not call a RequestHandler. This file turns a request into a caller and
  *   a refusal into a response, and decides nothing on its own.
  * @structure
@@ -12,7 +12,7 @@
  * @usage const ws = workspaceAccessMiddleware(config, storage); router.get('/v1/memory/:key', ws, ...);
  * @version-history
  *   v1.1.0 -- 2026-12-03 -- A write meets the organism's and the workspace's agent policy
- *     (services/organism/agent-policy.ts); a DELETE meets it in the delete gate.
+ *     (services/place/agent-policy.ts); a DELETE meets it in the delete gate.
  *   v1.0.0 -- 2026-02 -- Phase 2.3 organism workspace access control.
  *   v1.1.0 -- 2026-06-07 -- Key the membership lookup by bare owner name (was full GHII → 403'd members).
  *   v1.2.0 -- 2026-06-09 -- A same-owner agent (the workspace creator's own agent) bypasses the consent
@@ -40,7 +40,7 @@ import type { RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { error } from './envelope.js';
-import { checkOrganismNamespaceAccess } from '../services/organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../services/place/namespace-access.js';
 import { decodeUriSegment } from '../utils/uri-decode.js';
 
 /**
@@ -75,7 +75,7 @@ export function workspaceAccessMiddleware(
         roles: req.auth?.roles ?? [],
         scopes: req.auth?.scopes ?? [],
       }, key, ['GET', 'HEAD'].includes(req.method) ? 'read' : 'write', undefined,
-        // A write meets the agent policy here (services/organism/agent-policy.ts); a DELETE meets it in
+        // A write meets the agent policy here (services/place/agent-policy.ts); a DELETE meets it in
         // the delete gate the route asks (services/team/action-gate.ts teamDeleteGate), as a delete.
         // A PUT and a PATCH ask again with the value they write (services/memory/write.ts,
         // services/memory-patch/patch.ts), and a structure write is asked about its value there, once.

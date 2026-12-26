@@ -5,7 +5,7 @@
  * @description The MCP tools that delete an organism and one workspace of it:
  *   aimeat_organism_delete (DELETE /v1/organisms/:id) and aimeat_workspace_delete
  *   (DELETE /v1/organisms/:id/workspace?ws=). Each calls the service function its route calls
- *   (services/organism/delete-op.ts) with the session's caller; this file decides nothing and reads
+ *   (operations/delete-op.ts of services/organism and services/workspace) with the session's caller; this file decides nothing and reads
  *   no storage. The scope words (organism:write and memory:purge) are the catalog entry's
  *   (tool-catalog/definitions/organism-delete.ts), asked where every tool's are.
  * @structure registerOrganismDeleteTools()
@@ -21,7 +21,8 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
-import { deleteOrganismOp, deleteWorkspaceOp } from '../services/organism/delete-op.js';
+import { deleteOrganismOp } from '../services/organism/operations/delete-op.js';
+import { deleteWorkspaceOp } from '../services/workspace/operations/delete-op.js';
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 

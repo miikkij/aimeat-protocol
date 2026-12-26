@@ -2,7 +2,7 @@
  * @file rows-calendar-share-entry.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description sharedRowSpace (services/workspace/rows-calendar.ts) opens a row space to the public
+ * @description sharedRowSpace (services/workspace/operations/rows-calendar.ts) opens a row space to the public
  *   calendar feed only for the share's own entry of that name, set to true. A space named after a key
  *   every object inherits (`constructor`, `toString`) was opened with no entry (F-2a3ddeb8d8).
  * @usage cd aimeat && pnpm exec vitest run test/unit/rows-calendar-share-entry.test.ts
@@ -13,7 +13,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { sharedRowSpace } from '../../src/services/workspace/rows-calendar.js';
+import { sharedRowSpace } from '../../src/services/workspace/operations/rows-calendar.js';
 import type { OrganismRecord, OrganismMembershipRecord, GHIIRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { ResolvedShare } from '../../src/routes/organisms/share-types.js';

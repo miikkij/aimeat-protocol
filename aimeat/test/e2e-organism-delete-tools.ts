@@ -3,7 +3,7 @@
  * @description aimeat_organism_delete and aimeat_workspace_delete on the three surfaces: the node MCP,
  *   the CLI dispatch handler run as itself (what the connector MCP and /local/call run), and the REST
  *   routes behind both (DELETE /v1/organisms/:id, DELETE /v1/organisms/:id/workspace?ws=). One
- *   implementation, services/organism/delete-op.ts.
+ *   implementation, operations/delete-op.ts of services/organism and services/workspace.
  *
  *   Each delete is read back as the readers who need it: the owner and a member no longer list the
  *   workspace or read its record, or no longer read the organism, while the organism and its other

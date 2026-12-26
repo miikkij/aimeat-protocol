@@ -8,7 +8,7 @@
  *   sections or fields that changed, and the requester's own note to the approver. A delete is named
  *   by its items' titles and what is stored of each, or by the workspace when all of it goes. The server reads
  *   all of it when the inbox is listed (GET /v1/organisms/:id/approvals `context`,
- *   services/organism/approval-context.ts); an approval without it keeps the node's one line.
+ *   services/organism/operations/approval-context.ts); an approval without it keeps the node's one line.
  *
  *   Opening the item: inside its workspace the row sends `aimeat-open-doc`; from the organism page it
  *   primes the workspace's openDoc request and opens the workspace (workspace-open-doc.js).
@@ -23,7 +23,7 @@
  *   v1.2.1 — 2026-12-12 — An objective's statement loses its closing stop in the line, which ends with one.
  *   v1.2.0 — 2026-12-12 — An agent's structure change of a workspace or the organism is named by what it
  *     does: the spaces, objectives and AI rules it adds, removes or changes (`context.change`,
- *     services/organism/manifest-change.ts; wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
+ *     services/place/manifest-change.ts; wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.1.0 — 2026-12-07 — A delete is named by its items' titles (published, draft only, gone) or by
  *     the workspace when the whole workspace goes (wish-poistopyynt-kertoo-mit-poistetaan).
  *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).

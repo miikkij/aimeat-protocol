@@ -5,7 +5,7 @@
  * @description Reads the rows of the approvals export from the stores that already hold them. No
  *   store of its own: reviews of AI decisions (table ai_decisions, `record.review`), an organism's
  *   decided approvals (table pending_approvals; a team's approval gate files `team:` actions there),
- *   an organism's decision log and its archive (services/organism/decision-archive.ts), the answers
+ *   an organism's decision log and its archive (services/workspace/operations/decision-archive.ts), the answers
  *   given to workflow questions (the run logs, workflow-answers.ts), and the approval acts in the action
  *   trail (services/place-trail.ts over usage_calls).
  *
@@ -46,7 +46,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isTeamGateAction } from '../team/action-gate.js';
-import { readDecisionArchive } from '../organism/decision-archive.js';
+import { readDecisionArchive } from '../workspace/operations/decision-archive.js';
 import { DEF_LIST_PREFIX } from '../workflow/store.js';
 import { readTrail } from '../place-trail.js';
 import { holderAnswerRows, teamAnswerRows } from './workflow-answers.js';

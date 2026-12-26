@@ -6,7 +6,7 @@
  *   request in an organism and reading its approval inbox, for an AI. On all three surfaces: the
  *   node's MCP endpoint (src/mcp/organism-approvals.ts), the connector MCP and the CLI dispatch
  *   (src/tool-dispatch/tool-call-defs-organism-approvals.ts), the last two over POST and GET
- *   /v1/organisms/:id/approvals. One implementation: services/organism/approvals.ts. A person resolves
+ *   /v1/organisms/:id/approvals. One implementation: services/organism/operations/approvals.ts. A person resolves
  *   a request on the workspace page or over REST, never an agent, so no tool resolves one.
  * @structure organismApprovalTools
  * @usage imported by tool-catalog/definitions.ts

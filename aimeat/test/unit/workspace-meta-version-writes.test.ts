@@ -22,7 +22,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, GHIIRecord, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { nameSpaceExtensions } from '../../src/services/workspace/space-extensions.js';
+import { nameSpaceExtensions } from '../../src/services/workspace/operations/space-extensions.js';
 import { updateWorkspaceMeta } from '../../src/services/workspace/meta.js';
 import { setRegistryWorkspaceArchived } from '../../src/services/archive.js';
 import { workspaceCallerOf, publishRecordsBatchOp } from '../../src/services/workspace/tool-ops.js';

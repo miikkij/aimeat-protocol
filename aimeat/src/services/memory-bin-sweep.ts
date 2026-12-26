@@ -24,7 +24,7 @@
  *   2026-12-23 — A purged record takes the content risk marks that stayed with it in the bin
  *     (services/content/risk-bin.ts; security review portion 41).
  *   2026-12-16 — A workspace document the sweep ends for good (no copy left live or in the bin) takes
- *     its comment thread (services/workspace/document-purge.ts); the thread stayed for ever
+ *     its comment thread (services/workspace/operations/document-purge.ts); the thread stayed for ever
  *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   2026-10-16 — The cutoff is computed inside the try, so a grace that is not a number logs a warning
  *     and removes nothing instead of throwing from the timer (QA audit F05a-02).
@@ -34,7 +34,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { binnedRowsBefore, settleRiskOfPurged } from './content/risk-bin.js';
-import { binnedDocumentsBefore, dropThreadsOfPurgedDocuments } from './workspace/document-purge.js';
+import { binnedDocumentsBefore, dropThreadsOfPurgedDocuments } from './workspace/operations/document-purge.js';
 
 /**
  * Remove everything that has been in the bin longer than the grace window.
@@ -66,7 +66,7 @@ export async function sweepMemoryBin(storage: Storage, config: AimeatConfig): Pr
         logger.warn('memory bin: the risk marks of purged records stay until the daily run', { error: String(err) }));
     }
     if (docs.length) {
-      // A document no copy of which is left takes its comment thread (services/workspace/document-purge.ts).
+      // A document no copy of which is left takes its comment thread (services/workspace/operations/document-purge.ts).
       const comments = await dropThreadsOfPurgedDocuments(storage, config, docs).catch((err: unknown) => {
         logger.warn('memory bin: the comment threads of purged documents stay', { error: String(err) });
         return 0;

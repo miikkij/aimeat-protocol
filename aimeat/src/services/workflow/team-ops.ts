@@ -20,7 +20,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { decidePublishRequest } from '../publish-requests/decide.js';
 import { getWorkflow } from './store.js';
 import { readTeamEntry, readAllTeamEntries, readTeamDrafts } from './team-registry.js';
-import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { consentFingerprint, consentKindOf, type TeamWhere } from './team-rules.js';
 import { DAILY_STARTS_MAX, usedToday } from './team-daily-limit.js';
 import {

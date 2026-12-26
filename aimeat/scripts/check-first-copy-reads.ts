@@ -8,8 +8,8 @@
  *
  *   WHY IT EXISTS. A memory row is held by the identity that wrote it, so a key in an organism's key
  *   space can be stored under several identities, and only one of those copies counts: the readers
- *   for that are readOrganismMetaCopy (services/organism/record-helpers.ts), workspaceRegistrations
- *   and the workspace meta reader (services/workspace/meta-read.ts). The audit of 2026-11-23 and the
+ *   for that are readOrganismMetaCopy (services/place/record-helpers.ts), workspaceRegistrations
+ *   and the workspace meta reader (services/place/meta-read.ts). The audit of 2026-11-23 and the
  *   unit review of 2026-12-10 found eleven readers that took the first copy instead, one of which let
  *   an admin's copy of the team record make another person an owner (round "Tiimin tietuekopiot ja
  *   poistetun pääsy", 2026-12-11). Every one of them was written after the shared readers existed.
@@ -87,7 +87,7 @@ function main(): void {
   for (const [file, lines] of found) {
     const allowed = baseline.files[file]?.count ?? 0;
     if (lines.length > allowed) {
-      problems.push(`${file}: ${lines.length} first-copy read(s) at line ${lines.join(', ')}, ${allowed} listed. Read the copy that counts: readOrganismMetaCopy (services/organism/record-helpers.ts), workspaceRegistrations or workspaceMetaReader (services/workspace/meta-read.ts); or, when one holder writes the key, add the file with the reason to security/first-copy-reads-baseline.json.`);
+      problems.push(`${file}: ${lines.length} first-copy read(s) at line ${lines.join(', ')}, ${allowed} listed. Read the copy that counts: readOrganismMetaCopy (services/place/record-helpers.ts), workspaceRegistrations or workspaceMetaReader (services/place/meta-read.ts); or, when one holder writes the key, add the file with the reason to security/first-copy-reads-baseline.json.`);
     }
   }
   for (const [file, entry] of Object.entries(baseline.files)) {

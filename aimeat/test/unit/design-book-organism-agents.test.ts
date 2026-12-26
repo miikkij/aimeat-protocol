@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An organism's style kits follow the organism's agent list (agentAccess 'listed',
- *   services/organism/agent-access.ts), on real SQLite storage through the Design Book services every
+ *   services/place/agent-access.ts), on real SQLite storage through the Design Book services every
  *   REST route (routes/designbook.ts, at /v1/designbook, outside the /v1/organisms/:id guard) and MCP
  *   tool (mcp/designbook.ts, which names the organism `organism`) calls.
  *   - an agent the organism does not admit does not choose the organism's default kit, build with it,

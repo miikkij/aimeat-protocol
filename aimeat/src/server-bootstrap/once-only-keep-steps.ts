@@ -32,7 +32,7 @@
  *   2026-12-24 -- keepAppAiScheduleRecordsOnce and keepAiRecordsForAppsOnce: the ai schedules of apps and the
  *     published apps from before an AI call asked memory:read for the record it names (services/ai/use-reach.ts).
  *   2026-12-24 -- dropTemplatePolicyOnce, last: the AI rules the project template wrote leave the places
- *     where nobody has saved rules of their own (services/workspace/template-policy-drop.ts).
+ *     where nobody has saved rules of their own (services/workspace/operations/template-policy-drop.ts).
  *   2026-12-24 -- tellSignatoriesShownOnce, near the end: the owners of companies the register confirms are told
  *     that their signatories can be looked up by the business id (services/company-verification/signatory-lookup.ts).
  *   2026-12-23 -- moveRowLabelsBeforeServing: the start waits for the process that moves the row labels
@@ -217,7 +217,7 @@ import { reportAnonymousPrincipalRecordsOnce } from '../services/anonymous-princ
 import { reportStrayAgentFacesOnce } from '../services/app/stray-agent-faces.js';
 import { assignAppIdsOnce } from '../services/app-space/id-migration.js';
 import { reportErasureLeftoverSchedulesOnce } from '../services/erasure-leftover-schedules.js';
-import { reportLostWorkspacesOnce } from '../services/workspace/lost-workspaces.js';
+import { reportLostWorkspacesOnce } from '../services/workspace/operations/lost-workspaces.js';
 import { moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
 import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
 import { moveLocksToAccountsOnce } from '../services/schema-lock/move-to-accounts.js';
@@ -232,7 +232,7 @@ import { givePlaceDefaultToEveryAgent } from '../services/place-agent-scopes.js'
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
 import { syncStandingAccounts } from '../services/ai-standing/node-switch.js';
 import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-members.js';
-import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-hold.js';
+import { holdMemberWrittenSpacesOnce } from '../services/workspace/operations/write-role-hold.js';
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
@@ -245,7 +245,7 @@ import { moveAllowancesOnce } from '../services/ai/allowance.js';
 import { movePublishRequestsOnce } from '../services/publish-requests/records.js';
 import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
 import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
-import { dropTemplatePolicyOnce } from '../services/workspace/template-policy-drop.js';
+import { dropTemplatePolicyOnce } from '../services/workspace/operations/template-policy-drop.js';
 import { closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
@@ -434,7 +434,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .catch(err => logger.error('Failed to look for the schedules older account erasures left; the next boot tries again', { error: String(err) }));
   // The workspaces account erasures before 2026-12-05 left without a manifest are named on the
   // Security page, one entry per workspace whose shape its records show, nothing changed
-  // (services/workspace/lost-workspaces.ts). Not awaited: the finder reads every workspace's rows,
+  // (services/workspace/operations/lost-workspaces.ts). Not awaited: the finder reads every workspace's rows,
   // and no request needs its answer, so it runs in the background once the node listens.
   queueAfterListen('lost workspaces', () => reportLostWorkspacesOnce(storage, config));
   // What removed ecosystem apps and their subscriptions left in accounts erased before 2026-12-25 goes,
@@ -504,7 +504,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .catch(err => logger.error('Failed to look for the older accountant grants to ask about; the next boot tries again', { error: String(err) }));
   // The memory spaces that declare writeRole "owner" or "admin" and that members who do not meet it
   // already wrote into keep working as before, each named on the Security page for the operator's
-  // decision; every other space takes the rule at once (services/workspace/write-role-hold.ts).
+  // decision; every other space takes the rule at once (services/workspace/operations/write-role-hold.ts).
   // Awaited, so no member meets the refusal before the hold exists.
   await holdMemberWrittenSpacesOnce(storage, config)
     .catch(err => logger.error('Failed to look for the workspace spaces members already write into; the next boot tries again', { error: String(err) }));
@@ -585,7 +585,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // time for another process that runs the move, and tells the operator when it did not finish.
   await moveRowLabelsBeforeServing(storage, config);
   // The AI rules the project template wrote, which nobody chose, leave the manifests that still hold
-  // them unchanged (services/workspace/template-policy-drop.ts): they made an agent's acts wait.
+  // them unchanged (services/workspace/operations/template-policy-drop.ts): they made an agent's acts wait.
   await dropTemplatePolicyOnce(storage, config)
     .catch(err => logger.error('Failed to clear the AI rules of the project template; the next boot tries again', { error: String(err) }));
   // The data map of an app that is not open to anyone was stored as a public record before 2026-12-24

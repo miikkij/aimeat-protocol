@@ -2,7 +2,7 @@
  * @file test/unit/organism-directives.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An organism's directive (services/organism/directives.ts): only a creator's or admin's
+ * @description An organism's directive (services/place/directives.ts): only a creator's or admin's
  *   copy counts, a member's copy of the key is never served; the creators see the answers of active
  *   members as counts; a directive nobody answered in 60 days is due for review, and one answered lately
  *   is not.
@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { directivesFor, directiveSummary, parseDirective } from '../../src/services/organism/directives.js';
+import { directivesFor, directiveSummary, parseDirective } from '../../src/services/place/directives.js';
 
 const N = 'aimeat-local-001-dev';
 const ORG = 'org-directive';

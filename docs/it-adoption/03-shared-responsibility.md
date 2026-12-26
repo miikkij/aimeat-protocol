@@ -46,7 +46,7 @@ This page says who does what when an organisation runs AIMEAT as its own system.
 
 ## Organism admins
 
-- Invite and remove members, grant each member `viewer` (read) or `contributor` (read and write) on a workspace (`aimeat/src/services/workspace/roles.ts`).
+- Invite and remove members, grant each member `viewer` (read) or `contributor` (read and write) on a workspace (`aimeat/src/services/place/roles.ts`).
 - Classify the organism and its workspaces; everything inside is classified at least that high ([Data classification](../data-classification.md)).
 - Transfer workspaces when a member leaves. When an account is erased, the organism passes to another admin or member, or is left without an owner when there is nobody (`aimeat/src/services/owner/erasure.ts`).
 

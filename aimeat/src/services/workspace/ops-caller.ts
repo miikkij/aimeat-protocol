@@ -16,7 +16,7 @@
  *   const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
  * @version-history
  *   v1.4.0 — 2026-11-21 — fencedOpRefusal hands the account name over too: the same call now asks the
- *     space's writeRole for that account (services/organism/write-role.ts; ruling 2026-11-21).
+ *     space's writeRole for that account (services/place/write-role.ts; ruling 2026-11-21).
  *   v1.3.0 — 2026-11-13 — memberRoleOf asks services/workspace-share.ts memberRoleOf, the rule the REST
  *     routes ask (structure programme 2026-11, unit 7). Its answer is unchanged.
  *   v1.2.0 — 2026-10-13 — fencedOpRefusal hands the session's `scopes` to the fenced-space rule: a

@@ -50,7 +50,7 @@
  *     9. the agent's own reads of new work: routes/agent-tasks/create-read.ts, routes/agent-messages.ts,
  *        routes/agent-integration.ts, routes/prompts-agent-handbook.ts, and the MCP tools
  *        aimeat_message_inbox and aimeat_task_list (agent/own-work-reads.ts) → isStopped;
- *    10. a write into a shared place: organism/namespace-access.ts placeStopRefusal → placeStopOf,
+ *    10. a write into a shared place: place/namespace-access.ts placeStopRefusal → placeStopOf,
  *        refused with PLACE_AGENTS_STOPPED for every caller that is not a person signed in. An incoming
  *        webhook decides as its owner in person and so asks placeStopRefusal itself, for a row space
  *        (workspace-rows/row-service.ts authorizeReceiver) and a record space (receivers/receive.ts

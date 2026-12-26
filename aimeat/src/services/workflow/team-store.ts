@@ -42,12 +42,12 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { decideWorkspaceRead } from '../access-guard.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { workspaceCallerOf, type WorkspaceOpsCaller } from '../workspace/ops-caller.js';
 import { writeWorkspaceDraftsOp, publishWorkspaceOp } from '../workspace/tool-ops.js';
 import { deleteRecordsBatchOp } from '../workspace/records-delete-op.js';
 import { addWorkspaceSpaces } from '../workspace/member-changes.js';
-import { isRefusal } from '../workspace/change-core.js';
+import { isRefusal } from '../workspace/operations/change-core.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import {
@@ -68,8 +68,8 @@ import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './te
 import { allowStepDirect, completeOldConsents, requestStepConsent, stepConsentOf, dropWorkflowConsents, type ConsentState } from './team-consent.js';
 import { endRunsOfGoneHolder } from './erased-holder.js';
 import { holderReads } from './team-holder.js';
-import { draftBindingOfRecord } from '../organism/draft-binding.js';
-import { fresherRec } from '../organism/record-helpers.js';
+import { draftBindingOfRecord } from '../place/draft-binding.js';
+import { fresherRec } from '../place/record-helpers.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import { groupAskees } from './team-groups.js';
 import { findGroupNow } from '../organism/groups.js';

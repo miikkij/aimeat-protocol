@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The organism's AI rules on its settings page: the AI autonomy level, the acts that
  *   always wait for a person, and the written rules every AI working in the organism gets
- *   (services/organism/agent-policy.ts). They hold in every workspace of the organism; a workspace may
+ *   (services/place/agent-policy.ts). They hold in every workspace of the organism; a workspace may
  *   only tighten them and add rules. A creator or an admin changes them (PUT /v1/organisms/:id
  *   agent_policy); a member reads them. Reads what is set from GET /v1/organisms/:id
  *   `agent_policy_settings`, whose `ask_acts` names the list entries behind each box, so the page

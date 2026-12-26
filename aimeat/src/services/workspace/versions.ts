@@ -49,10 +49,10 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { parseWorkspaceRecordKey } from '../write-guards.js';
-import { declaredNamespaceOf } from './record-key.js';
+import { declaredNamespaceOf } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';
 import { currentNodeId } from '../../utils/gaii.js';
-import { workspaceMetaReader } from './meta-read.js';
+import { workspaceMetaReader } from '../place/meta-read.js';
 
 /** The address of one `.version.N` history row — no value loaded. */
 export interface VersionRef {

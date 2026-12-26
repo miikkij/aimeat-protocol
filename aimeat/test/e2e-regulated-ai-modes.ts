@@ -73,7 +73,7 @@ const NOTE = 'Soita 040 123 4567, hetu 010190-123A, maija.meikalainen@example.co
 const NAME = 'Maija Meikäläinen';
 const ORG = () => ({ scope: 'organism', organism_id: orgId });
 const KEY = (ws: string, id: string) => `organism.${orgId}.w.${ws}.shared.items.${id}`;
-/** The stored key of a published record: the `latest` copy (workspace/public-collectors.ts). */
+/** The stored key of a published record: the `latest` copy (workspace/operations/public-collectors.ts). */
 const LATEST = (ws: string, id: string) => `${KEY(ws, id)}.latest`;
 const MANIFEST = (name: string) => ({
     manifestVersion: '1', name, kind: 'project',

@@ -20,7 +20,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { inviteEmailHash } from '../../src/services/invitations.js';
 import { promoteContactsForVerifiedEmail } from '../../src/services/contacts.js';
 import { ensureContact } from '../../src/services/outbound/outbound-service.js';
-import { holdForApproval, type HoldSpec } from '../../src/services/organism/held-approval.js';
+import { holdForApproval, type HoldSpec } from '../../src/services/place/held-approval.js';
 import type { PendingApprovalRecord } from '../../src/storage/types/approvals.js';
 
 requirePostgresWhenAsked('names-after-erasure');

@@ -44,20 +44,20 @@
  *   v1.0.0 — 2026-10-16 — Moved from services/workspace-tool-ops.ts (max-file-lines), no behaviour change.
  */
 import { checkDeleteGuard } from '../write-guards.js';
-import { workflowSpaceRefusal, workflowKeyRefusal } from './workflow-space.js';
+import { workflowSpaceRefusal, workflowKeyRefusal } from './operations/workflow-space.js';
 import { dropDeletedDocumentMarks } from './write.js';
 import { unfileDeletedDocument, refileRestoredDocument } from './member-changes.js';
-import { resolveDocumentSpace, isRefusal, type ChangeCaller } from './change-core.js';
+import { resolveDocumentSpace, isRefusal, type ChangeCaller } from './operations/change-core.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { logger } from '../../utils/logger.js';
 import { teamDeleteGate } from '../team/action-gate.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
-import { isOrganismNamespace } from '../organism/own-namespace.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
+import { isOrganismNamespace } from '../place/own-namespace.js';
 import { managesPlaceHeld } from './place-held.js';
 import { readWorkspaceManifest } from './meta.js';
-import { instanceFromKey } from './record-key.js';
+import { instanceFromKey } from '../place/record-key.js';
 import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
 import {
     refuse, denyReason, fencedOpRefusal,
@@ -136,7 +136,7 @@ export async function deleteRecordsBatchOp(
         if (fenced) return fenced;
     }
     // Removing a workspace record is a write: the workspace's creator, an organism manager, or a
-    // member holding the creator's contributor role (services/organism/namespace-access.ts), the rule
+    // member holding the creator's contributor role (services/place/namespace-access.ts), the rule
     // a draft write and DELETE /v1/memory/:key ask. Asked once per workspace, with a real key of it.
     // Organism membership alone let a member whose role was revoked, or a viewer, delete here.
     for (const keys of byWs.values()) {

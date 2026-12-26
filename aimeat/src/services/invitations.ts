@@ -119,13 +119,13 @@ import { notify } from './notify.js';
 import { accountsNow } from './account/late-write.js';
 import { emitChange } from './event-bus.js';
 import { organismLink } from './notifications/links.js';
-import { revokeWorkspaceRole } from './workspace/roles.js';
+import { revokeWorkspaceRole } from './place/roles.js';
 import { findPendingInvitation, membershipOwner } from './invitation-lookup.js';
-import { isOrganismOwner } from './organism/ownership.js';
+import { isOrganismOwner } from './place/owners.js';
 import { inMemberListOrder } from './organism/member-list-lock.js';
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
-import { workspaceRegistrations } from './workspace/meta-read.js';
+import { workspaceRegistrations } from './place/meta-read.js';
 import { findMemberAccount } from './federation/member-account/lookup.js';
 import { takeInviteNameOnNode } from './account/limits.js';
 import { blockedSenderAccount } from './contact/same-account.js';
@@ -294,7 +294,7 @@ export function normalizeWorkspaceGrants(raw: unknown): InvitationWorkspaceGrant
  * things outlive that row and both of them ARE access:
  *
  *   1. `organism.agentGaiis`. Every membership gate in the organism code treats a GAII listed there as
- *      a member in its own right (services/organism/gate.ts memberRole, the nine workspace read
+ *      a member in its own right (services/workspace/operations/gate.ts memberRole, the nine workspace read
  *      gates, the MCP workspace tools), so an ejected person kept the whole organism through their own
  *      agent's token while the roster showed them gone.
  *   2. The workspace-role consents granted to them. Those are owned by each workspace's CREATOR and
@@ -343,7 +343,7 @@ export async function revokeDepartedMemberAccess(
   // Which consent list to look in is decided by who CREATED each workspace, and the registry is what
   // says so — one registry record per creator, each listing the workspaces they made. revokeWorkspaceRole
   // is the same call the deny and revoke routes make, so what counts as a workspace-role grant stays
-  // defined in exactly one place (services/workspace/roles.ts).
+  // defined in exactly one place (services/place/roles.ts).
   // Each workspace once, under the registry copy that counts (workspace-meta-read.ts), the same copy
   // the grant was made under (secaudit2026oct26).
   const revokedWorkspaces: string[] = [];
@@ -722,7 +722,7 @@ export interface GrantMembership {
 
 /**
  * What a direct workspace-role grant does about the grantee's ORGANISM membership. A workspace role
- * is read only for an active member of the organism (services/workspace/access.ts, gate 1), so a
+ * is read only for an active member of the organism (services/place/access.ts, gate 1), so a
  * role granted to an account outside it opened nothing: the grant answered 200, the person was told
  * they were added, and every read answered "Not an active member of this organism". Both grant
  * endpoints (POST /v1/organisms/:id/workspace-access/grant and the MCP tool

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An organism's secret vault follows the organism's agent list (agentAccess 'listed',
- *   services/organism/agent-access.ts), on real SQLite storage through the one service every REST route
+ *   services/place/agent-access.ts), on real SQLite storage through the one service every REST route
  *   (routes/vault/secret-shares.ts), MCP tool (mcp/secret-shares.ts) and CLI command calls. The REST
  *   routes sit at /v1/secret-shares, outside the /v1/organisms/:id guard, and the MCP tools name the
  *   organism `organism`, which the MCP organism gate did not read: so the service decides.

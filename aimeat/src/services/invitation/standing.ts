@@ -32,7 +32,7 @@ import type { InvitationRecord } from '../../storage/repositories/invitation.rep
 import { localAccountName } from '../../utils/gaii.js';
 import { nameHeldSince } from '../account/instance.js';
 import { deactivatedSince } from '../account/deactivated.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 
 export type InviterStanding = 'ok' | 'waits' | 'ended';
 

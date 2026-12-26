@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryRecord } from '../../src/storage/interface.js';
-import { createOrganismGate } from '../../src/services/organism/gate.js';
+import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
 import { markText } from '../../src/services/content/risk-core.js';
 import { releaseHeldFor } from '../../src/services/content/risk-hold.js';
 import { heldFromReader } from '../../src/services/content/risk-read.js';

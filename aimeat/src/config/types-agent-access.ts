@@ -13,7 +13,7 @@
  *   2026-12-05 — approvedClients, approvedClientList: the operator's list of approved AI programs
  *     (services/ai-tools-inventory/approved-clients.ts).
  *   2026-12-03 — agentPolicyLevel, agentPolicyAlwaysAsk: the node's floor for the agent policy of
- *     every organism and workspace (services/organism/agent-policy.ts).
+ *     every organism and workspace (services/place/agent-policy.ts).
  *   2026-11-26 — operatorServices (agents.operator_services, config/operator-services.ts).
  *   2026-11-20 — standingEnabled, standingMoney, standingDelete (services/ai-standing/words.ts).
  *   2026-11-04 —CAPABILITY_USE_APPROVAL_LABEL moved here from services/mcp-client/capability-use-setting.ts
@@ -56,7 +56,7 @@ export interface AgentAccessConfig {
   standingMoney: boolean;
   /** An owner may give the delete permissions that way too (purge memory, delete an agent, delete mail). Default false. */
   standingDelete: boolean;
-  /** The node's floor for every organism's and workspace's agent policy (services/organism/agent-policy.ts):
+  /** The node's floor for every organism's and workspace's agent policy (services/place/agent-policy.ts):
    *  the loosest autonomy level any of them may have, L1 to L5, or '' for no floor. Default ''. */
   agentPolicyLevel: string;
   /** Acts every agent asks a person before on this node, whatever an organism or a workspace says

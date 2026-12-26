@@ -13,11 +13,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { writeSections } from '../../src/services/workspace/change-core.js';
-import { applySectionOps } from '../../src/services/workspace/sections.js';
+import { writeSections } from '../../src/services/workspace/operations/change-core.js';
+import { applySectionOps } from '../../src/services/workspace/operations/sections.js';
 import { setWorkspaceSections, isRefusal } from '../../src/services/workspace/member-changes.js';
-import { decideSuggestion } from '../../src/services/workspace/suggestions.js';
-import { grantWorkspaceRole } from '../../src/services/workspace/roles.js';
+import { decideSuggestion } from '../../src/services/workspace/operations/suggestions.js';
+import { grantWorkspaceRole } from '../../src/services/place/roles.js';
 import type { OrganismRecord, OrganismMembershipRecord, GHIIRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

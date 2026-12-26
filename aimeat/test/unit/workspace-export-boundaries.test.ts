@@ -2,7 +2,7 @@
  * @file workspace-export-boundaries.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a workspace export (services/workspace/export.ts collectWorkspace) takes out, for
+ * @description What a workspace export (services/workspace/operations/export.ts collectWorkspace) takes out, for
  *   whom, driven on SQLite with a reader that shows and lets out everything, so only the rules under
  *   test decide.
  *     - F-5491f50984 (security audit 2026-12-13): a file a document names was read from the exporter's
@@ -22,7 +22,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { collectWorkspace } from '../../src/services/workspace/export.js';
+import { collectWorkspace } from '../../src/services/workspace/operations/export.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';

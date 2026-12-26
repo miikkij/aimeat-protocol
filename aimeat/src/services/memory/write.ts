@@ -75,7 +75,7 @@
  *     again (services/home/welcome.ts).
  *   2026-12-08 — A write through an app grant marks the record with the app's stable id (writtenByApp).
  *   2026-12-03 — An organism key's write meets the organism's and the workspace's agent policy
- *     (services/organism/agent-policy.ts).
+ *     (services/place/agent-policy.ts).
  *   2026-11-28 — A knowledge package manifest that newly names an organism its writer is not an active
  *     member of is refused 400 NOT_ORGANISM_MEMBER (F5), and the schema check's exemption for a stored
  *     manifest that fails asks the stored record's tags (F9) (services/knowledge/manifest-write.ts;
@@ -237,7 +237,7 @@ import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
 import { logger } from '../../utils/logger.js';
 import { notifyDirectoryChange } from '../directory.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { misdirectedCrewKey, crewSitesWriteRefusal } from '../crews/def-envelope.js';
 import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { parseGAII, isForeignPrincipal, localAccountName } from '../../utils/gaii.js';
@@ -251,7 +251,7 @@ import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
 import { canonicalAppToolsKey } from '../app/tools-key.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
-import { organismVisibilityRefusal } from '../organism/visibility.js';
+import { organismVisibilityRefusal } from '../place/visibility.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import type { PublishAsk, publishRequestedBody } from '../publish-requests/ask.js';
@@ -388,10 +388,10 @@ async function writeOnVersionRead(
         };
     }
     // 1b'. A record made visible to one organism names an organism the writer's account is an active
-    //      member of, decided by services/audience.ts through services/organism/visibility.ts.
+    //      member of, decided by services/audience.ts through services/place/visibility.ts.
     //      A receiver writes for its owner, and its identity (receiver:<owner>/<name>@<node>, built by the
     //      server from the verified key) names no account, so the check reads the owner it writes for:
-    //      the namespace the record lands in, which services/organism/visibility.ts accepts as the writer.
+    //      the namespace the record lands in, which services/place/visibility.ts accepts as the writer.
     const writesForOwner = caller.roles.includes('receiver') && caller.principal.startsWith('receiver:');
     const audienceRefusal = await organismVisibilityRefusal(storage, input.visibility, {
         identity: writesForOwner ? caller.targetGaii : caller.principal, federated: isForeignPrincipal(caller),
@@ -399,7 +399,7 @@ async function writeOnVersionRead(
     if (audienceRefusal) return { ok: false, ...audienceRefusal };
 
     // 1c. An organism.* key belongs to a shared space, and who may write one is decided by
-    //     services/organism/namespace-access.ts — the whole rule, not a floor under it. This used to
+    //     services/place/namespace-access.ts — the whole rule, not a floor under it. This used to
     //     check only membership, because the rest of it lived in an Express middleware the MCP path
     //     could not call. What that cost: a member holding a VIEWER grant wrote another member's
     //     workspace content, any active member rewrote the meta.* workspace registry that every

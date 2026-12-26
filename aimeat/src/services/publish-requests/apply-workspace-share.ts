@@ -17,7 +17,7 @@
  */
 import type { PublishApplyResult, PublishRequest, PublishStoreCtx } from './store.js';
 import { readShareMetaOf, setWorkspaceShareOp, type SetShareBody } from '../workspace/share.js';
-import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
+import { readWorkspaceMetaRecord } from '../place/meta-read.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 export async function applyWorkspaceSharePublish(ctx: PublishStoreCtx, ownerGhii: string, request: PublishRequest): Promise<PublishApplyResult> {

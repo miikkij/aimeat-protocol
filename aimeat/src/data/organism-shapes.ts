@@ -19,7 +19,7 @@
  * @usage const input = shapeWorkspaceInput(shapeById('team')!, 0, 'fi');
  * @version-history
  *   2026-12-24 — The project shape sets no AI rules: its template held four kinds of act for a person
- *     that nobody had chosen (services/workspace/template-policy-drop.ts clears the stored copies).
+ *     that nobody had chosen (services/workspace/operations/template-policy-drop.ts clears the stored copies).
  *   2026-12-23 - Approved wording: the company shape's Finnish hint and the readme heading of current matters.
  *   2026-11-14 — A shaped workspace's manifest carries `i18n`: its spaces' and fields' labels in en, fi
  *     and es (data/shape-labels.ts), so every reader sees them in their own language, not as raw names.

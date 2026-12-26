@@ -27,7 +27,7 @@
  *     which each held a copy (structure programme 2026-11, unit 2b).
  */
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../storage/interface.js';
-import { agentBarred } from '../organism/agent-access.js';
+import { agentBarred } from '../place/agent-access.js';
 
 /**
  * The caller's pending name invitations, each with its organism, in the store's order. An organism

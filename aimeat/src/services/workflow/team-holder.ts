@@ -33,7 +33,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
-import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { readWorkflow } from './def-versions.js';
 import { listStoredRuns } from './run-store.js';
 import { loc } from './engine-util.js';

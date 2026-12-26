@@ -24,7 +24,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { ecoMayWriteKey } from '../ecosystem/access.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isKeyArchived } from '../archive.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';

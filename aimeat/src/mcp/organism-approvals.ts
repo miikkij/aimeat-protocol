@@ -5,7 +5,7 @@
  * @description The MCP tools for an organism's approval requests: aimeat_organism_approval_request
  *   (POST /v1/organisms/:id/approvals) and aimeat_organism_approvals (GET
  *   /v1/organisms/:id/approvals). Each calls the service function its route calls
- *   (services/organism/approvals.ts) with the session's own credential; this file decides nothing
+ *   (services/organism/operations/approvals.ts) with the session's own credential; this file decides nothing
  *   and reads no storage. A person resolves a request, never an agent, so no tool resolves one.
  * @structure registerOrganismApprovalTools()
  * @usage registerOrganismApprovalTools(mcp, storage, config, caller) — from mcp/register-all.ts
@@ -20,7 +20,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
-import { requestApprovalOp, listApprovalsOp } from '../services/organism/approvals.js';
+import { requestApprovalOp, listApprovalsOp } from '../services/organism/operations/approvals.js';
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 

@@ -20,7 +20,8 @@
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import type { ContentLabelTarget } from '../../storage/interface.js';
-import { isRowBackedSpace, readWorkspaceManifest } from '../workspace/meta.js';
+import { readWorkspaceManifest } from '../workspace/meta.js';
+import { isRowBackedSpace } from '../place/meta-read.js';
 import { resolveRowSpace, WorkspaceRowError, type RowObjectType } from '../workspace-rows/row-space.js';
 import { ClassificationError, type ClassificationDeps } from './label-core.js';
 import { parseRowKey, rowSpaceTarget, rowTarget } from './row-address.js';

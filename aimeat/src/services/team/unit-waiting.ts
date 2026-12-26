@@ -13,7 +13,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
 import { readUnitView, type UnitView } from './unit-view.js';
 

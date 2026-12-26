@@ -35,7 +35,7 @@ import { localAccountOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 
 /**
- * Where keys come from that nobody wrote one by one: a workspace publish (services/organism/gate.ts)
+ * Where keys come from that nobody wrote one by one: a workspace publish (services/workspace/operations/gate.ts)
  * stores `.latest` under the record's first publisher's account and `.version.N` under whoever
  * published that version. Named in the key-limit refusal and in the alarm, because an account
  * filled by published records was told to fold small keys it never wrote.

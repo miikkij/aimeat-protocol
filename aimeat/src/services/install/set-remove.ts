@@ -24,7 +24,7 @@
  *   SetClearResult · clearSetExamples(deps, caller, setId)
  * @usage const out = await removeSetInstall({ storage, config }, caller, setId, { dryRun: true });
  * @version-history
- *   2026-12-21 — A workspace goes through wipeWorkspaceStores (services/organism/delete-op.ts), the
+ *   2026-12-21 — A workspace goes through wipeWorkspaceStores (services/workspace/operations/delete-op.ts), the
  *     removal steps of DELETE /v1/organisms/:id/workspace, so its installed workflows go too
  *     (F-0b16de0f29). Nothing is deleted in a place the person no longer runs as its creator or an
  *     admin, and a place goes whole only for one of its owners, as DELETE /v1/organisms/:id asks
@@ -47,8 +47,8 @@ import { dependentsOf } from '../packages/install/package-dependencies.js';
 import { deleteOrganismRecords } from '../organism/lifecycle.js';
 import { retainedUntil } from '../kyc/store.js';
 import { teamDeleteGate } from '../team/action-gate.js';
-import { wipeWorkspaceStores } from '../organism/delete-op.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { wipeWorkspaceStores } from '../workspace/operations/delete-op.js';
+import { isOrganismOwner } from '../place/owners.js';
 import { memberRoleOf } from '../workspace/share.js';
 import { emitChange } from '../event-bus.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';

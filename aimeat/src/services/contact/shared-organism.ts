@@ -26,7 +26,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { isGEAI, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
-import { agentBarred } from '../organism/agent-access.js';
+import { agentBarred } from '../place/agent-access.js';
 
 /** Active memberships of one account, by organism id. Memberships are keyed by the bare account name. */
 async function activeOrganismIds(storage: Storage, account: string): Promise<Set<string>> {

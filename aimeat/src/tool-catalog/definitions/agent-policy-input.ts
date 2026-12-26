@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The `agent_policy` input field of aimeat_organism_update and aimeat_workspace_update:
- *   the AI rules of an organism or a workspace (services/organism/agent-policy-set.ts validates it).
+ *   the AI rules of an organism or a workspace (services/place/agent-policy-set.ts validates it).
  * @structure AGENT_POLICY_ZOD · AGENT_POLICY_FIELD_DESCRIPTION
  * @usage agent_policy: { type: 'object', description: AGENT_POLICY_FIELD_DESCRIPTION('workspace'), zod: AGENT_POLICY_ZOD }
  * @version-history

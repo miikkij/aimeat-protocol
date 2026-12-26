@@ -21,7 +21,7 @@ import { endCustomer, extendHold, listCustomers, openCustomer, readCustomer, upd
 import { closeSuspicion, listSuspicions, markSuspicion, readSuspicion, submitSuspicion } from '../../src/services/kyc/reports.js';
 import { appendVersion, keys, listHeads, organismsWithKyc, purgeCustomer, readSettings, writeReport, writeSettings } from '../../src/services/kyc/store.js';
 import { runKycDaily } from '../../src/services/kyc/jobs.js';
-import { deleteOrganismOp } from '../../src/services/organism/delete-op.js';
+import { deleteOrganismOp } from '../../src/services/organism/operations/delete-op.js';
 import { onChangeEvent, offChangeEvent, type ChangeEvent } from '../../src/services/event-bus.js';
 
 let f: KycFixture;

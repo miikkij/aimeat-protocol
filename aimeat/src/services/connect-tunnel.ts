@@ -147,7 +147,7 @@ import {
   onDeliveryEvent, offDeliveryEvent, type DeliveryEvent,
   onMemoryWrittenEvent, offMemoryWrittenEvent, type MemoryWriteEvent,
 } from './event-bus.js';
-import { canReadWorkspace } from './workspace/access.js';
+import { canReadWorkspace } from './place/access.js';
 import { resolveIdentity, runAsNode } from '../utils/gaii.js';
 
 export const CONNECT_TUNNEL_PROTOCOL_VERSION = '1.0';
