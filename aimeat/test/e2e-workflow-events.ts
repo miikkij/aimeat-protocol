@@ -12,12 +12,13 @@
  *   human-input step with no dependencies, so no agent is needed. Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflow-events
  * @version-history
+ *   2026-12-26 — To an outsider the workspace of an append reads as a missing one (404, was 403; consumer accounts phase 3).
  *   v1.0.0 — 2026-10-13 — Written before the code. On the engine as it stood every case but the
  *     registration failed: a run carried no event variable, `workspace.rows` was not an event, and
  *     an event that arrived during a run was dropped with no way to ask for it back.
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -268,7 +269,7 @@ async function run() {
 
   await test('the endpoints around it are fenced: an outsider appends no row and reads no run of another owner', async () => {
     const append = await appendRows(C, ['x-1']);
-    assert(append.status === 403, `an outsider's append: expected 403, got ${append.status} ${JSON.stringify(append.body.error)}`);
+    expectHiddenFromOther(append, 'an outsider\'s append');
     const anon = await json(`/v1/organisms/${orgId}/workspace/rows/inbox?ws=${WS}`, { method: 'POST', body: JSON.stringify({ rows: [{ row_id: 'x-2', body: { subject: 'x' } }] }) });
     assert(anon.status === 401, `an append with no token: expected 401, got ${anon.status}`);
     // A workflow lives in its owner's namespace: another owner asking for its runs is told of none.

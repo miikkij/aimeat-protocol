@@ -12,12 +12,13 @@
 // fixed 150 ms once, so an ack that suppressed the backlog late would still be seen.
 // 2026-12-13: tests 10 to 13. A v2 task (/v1/agents/v2/tasks) has no queued row in the backlog, so
 // one created while the agent is offline is announced on connect as the live v2.task.assigned frame.
+// 2026-12-26: test 9. Another owner reads the task as a missing one (404, was 403; consumer accounts phase 3).
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { wholeWait } from './helpers/whole-wait.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
@@ -238,7 +239,7 @@ await test('8. Start on a task the agent already took and proposed for wakes it 
 });
 
 await test('9. Another owner cannot start this agent\'s task, and nothing is pushed for it', async () => {
-  // The fence beside the wake: a second account's session is refused, and the agent's socket hears
+  // The fence beside the wake: a second account's session reads the task as a missing one, and the agent's socket hears
   // nothing, so a refused Start can never wake somebody else's agent.
   const strangerName = `delstranger${Date.now()}`;
   const strangerToken = (await registerOwner(BASE, strangerName)).token;
@@ -246,7 +247,7 @@ await test('9. Another owner cannot start this agent\'s task, and nothing is pus
   const t = await TunnelClient.connect(BASE, agentToken);
   await t.waitForBacklog(1500);
   const r = await json(`/v1/agents/${agentName}/tasks/${taskId}/start`, { method: 'POST', headers: { Authorization: `Bearer ${strangerToken}` } });
-  assert(r.status === 403, `a second owner is refused, got ${r.status}`);
+  expectHiddenFromOther(r, 'a second owner starts the task');
   const d = await wholeWait(() => t.waitForDeliver(500));
   assert(d === null, `nothing is pushed for a refused Start, got ${JSON.stringify(d)}`);
   await t.close();

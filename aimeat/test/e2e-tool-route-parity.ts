@@ -43,7 +43,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-tool-route-parity
  * @version-history
  *   2026-12-25 — An agent with no relation to a board is answered as for a missing one, 404, on REST and
- *     on the resource (consumer accounts phase 1, row 7).
+ *     on the resource (consumer accounts phase 1, row 7). 2026-12-26: B11's chat instance too.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — BOARD-MEMBERS reads the board's reader list on alice's GET /v1/boards after the
  *     allowed and the refused changes.
@@ -74,7 +74,7 @@ import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/ow
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
 import { makeAgent, openSession, callTool, mcpRpc, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 const stamp = Date.now().toString(36).slice(-6);
@@ -741,12 +741,12 @@ await test('B11 USE KEPT: alice\'s agent reads her chat instance on the route, a
     assert((await instanceResource(pbAliceMcp, pbInstance)).includes(pbInstance), 'resource');
 });
 
-await test('B11 REFUSED: bob\'s agent is refused alice\'s chat instance on all three', async () => {
-    const rest = await call('GET', `/v1/chat-instances/${encodeURIComponent(pbInstance)}`, pbBobAg.token);
-    assert(rest.status === 404, `route: ${show(rest)}`);
-    const tool = await callTool(pbBobMcp, 'aimeat_instance_status', { instance_id: pbInstance });
-    assert(tool.isError && tool.text === 'Access denied', `tool: ${tool.text.slice(0, 200)}`);
-    assert((await instanceResource(pbBobMcp, pbInstance)).includes('ACCESS_DENIED'), 'resource');
+await test('B11 REFUSED: alice\'s chat instance reads to bob\'s agent as one that does not exist, on all three', async () => {
+    const read = async (id: string) => [await call('GET', `/v1/chat-instances/${encodeURIComponent(id)}`, pbBobAg.token), await callTool(pbBobMcp, 'aimeat_instance_status', { instance_id: id }), await instanceResource(pbBobMcp, id)] as const;
+    const [hidden, missing] = [await read(pbInstance), await read(`${pbInstance}-none`)];
+    const nameless = ([rest, tool, resource]: typeof hidden) => [JSON.stringify(rest.body.error), tool.text, resource].join('\n').replaceAll(encodeURIComponent(pbInstance), '<id>').replaceAll(pbInstance, '<id>').replaceAll('<id>-none', '<id>');
+    expectHiddenFromOther(hidden[0], 'route');
+    assert(hidden[1].isError && hidden[2].includes('NOT_FOUND') && nameless(hidden) === nameless(missing), `hidden:\n${nameless(hidden)}\nmissing:\n${nameless(missing)}`);
 });
 
 await test('B11 FIXED: the operator\'s agent holding operator:admin reads alice\'s chat instance on the route, the tool and the resource alike', async () => {

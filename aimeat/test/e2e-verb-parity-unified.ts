@@ -15,13 +15,14 @@
  *   another owner, and for tasks another agent of the same owner.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=verb-parity-unified
  * @version-history
+ *   2026-12-26 — Another owner's delete reads the task as a missing one (404, was 403; consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: the task the owner deleted reads 404.
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 13a of 2026-11-05).
  */
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 /** One REST call with a bearer token; retries a 429, which is not what this suite tests. */
 async function rest(method: string, path: string, token: string, body?: unknown): Promise<{ status: number; body: any }> {
@@ -146,7 +147,7 @@ await test('4b. another agent of the same owner and another owner cannot delete 
     const asSibling = await rest('DELETE', `/v1/agents/${worker.name}/tasks/${id}`, bare.token);
     assert(asSibling.status === 403, `another agent of alice: expected 403, got ${asSibling.status}`);
     const asBob = await rest('DELETE', `/v1/agents/${worker.name}/tasks/${id}`, bob.token);
-    assert(asBob.status === 403, `another owner: expected 403, got ${asBob.status}`);
+    expectHiddenFromOther(asBob, 'another owner deletes the task');
     const still = await rest('GET', `/v1/agents/${worker.name}/tasks/${id}`, alice.token);
     assert(still.status === 200, `the task is still there: ${still.status}`);
     const byOwner = await rest('DELETE', `/v1/agents/${worker.name}/tasks/${id}`, alice.token);

@@ -19,6 +19,7 @@
  *   reaction and the inbox settings stay as they were.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-account
  * @version-history
+ *   2026-12-26 — Test 5: alice's personal node reads to bob as a missing one (404, was 403; consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: test 16 reads alice's connections after the agent's refused attach.
  *   v1.0.0 — 2026-12-15 — Initial
  */
@@ -109,15 +110,15 @@ await test('5. a personal node: bob may not change, read the notices of, or remo
     assert(made.status === 201, `alice anchors a node: ${show(made)}`);
 
     const vis = await call('PATCH', `/v1/personal/anchor/${nodeId}`, bob.token, { visibility: 'public' });
-    assert(vis.status === 403 && vis.code === 'FORBIDDEN', `bob changes the visibility: ${show(vis)}`);
+    expectHiddenFromOther(vis, 'bob changes the visibility');
     const agentVis = await call('PATCH', `/v1/personal/anchor/${nodeId}`, agent.token, { visibility: 'public' });
     assert(agentVis.status === 403 && agentVis.code === 'ACCESS_DENIED', `the agent changes the visibility: ${show(agentVis)}`);
     const notes = await call('GET', `/v1/personal/anchor/${nodeId}/notifications`, bob.token);
-    assert(notes.status === 403 && notes.code === 'FORBIDDEN', `bob reads the node's notification settings: ${show(notes)}`);
+    expectHiddenFromOther(notes, 'bob reads the node\'s notification settings');
     const ownNotes = await call('GET', `/v1/personal/anchor/${nodeId}/notifications`, alice.token);
     assert(ownNotes.status === 200, `alice reads them: ${show(ownNotes)}`);
     const gone = await call('DELETE', `/v1/personal/anchor/${nodeId}`, bob.token);
-    assert(gone.status === 403 && gone.code === 'FORBIDDEN', `bob removes the node: ${show(gone)}`);
+    expectHiddenFromOther(gone, 'bob removes the node');
     const agentGone = await call('DELETE', `/v1/personal/anchor/${nodeId}`, agent.token);
     assert(agentGone.status === 403 && agentGone.code === 'ACCESS_DENIED', `the agent removes the node: ${show(agentGone)}`);
 

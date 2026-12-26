@@ -19,6 +19,8 @@
  *   them only on the permission word its owner gave it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-commerce-2
  * @version-history
+ *   2026-12-26 — A proposal reads as a missing one to an account that is no party of it (404, was 403;
+ *     services/exchange/proposals.ts, consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: bob's delisting reads back on GET /v1/exchange/offerings/:id.
  *   v1.0.0 — 2026-12-15 — Initial
  */
@@ -264,14 +266,14 @@ await test("GET /v1/exchange/offerings/{id}/consumers: carol and alice get 404, 
     assert(own.status === 200 && own.body.data.count >= 1, `bob consumers: ${own.status} ${short(own.body)}`);
 });
 
-await test('POST /v1/exchange/proposals/{id}/decline: the proposer and carol get 403, the agent 403, it stays pending; alice declines', async () => {
+await test('POST /v1/exchange/proposals/{id}/decline: the proposer gets 403, carol 404, the agent 403, it stays pending; alice declines', async () => {
     const prop = await call(bob, 'POST', '/v1/exchange/proposals', { ...contract, consumer_gaii: alice.ghii, new_price_per_call: 7, note: 'volume up' });
     assert(prop.status === 201, `proposal: ${prop.status} ${short(prop.body)}`);
     const pid = prop.body.data.proposal.proposal_id as string;
     const byProposer = await call(bob, 'POST', `/v1/exchange/proposals/${pid}/decline`, {});
     assert(byProposer.status === 403 && byProposer.body?.error?.code === 'FORBIDDEN', `bob declines his own: ${byProposer.status} ${codeOf(byProposer)}`);
     const byStranger = await call(carol, 'POST', `/v1/exchange/proposals/${pid}/decline`, {});
-    assert(byStranger.status === 403 && byStranger.body?.error?.code === 'FORBIDDEN', `carol declines: ${byStranger.status} ${codeOf(byStranger)}`);
+    expectHiddenFromOther(byStranger, 'carol declines');
     const byAgent = await call(agent, 'POST', `/v1/exchange/proposals/${pid}/decline`, {});
     assert(byAgent.status === 403 && byAgent.body?.error?.code === 'SCOPE_DENIED', `agent declines: ${byAgent.status} ${codeOf(byAgent)}`);
     const pending = (await call(alice, 'GET', '/v1/exchange/proposals')).body.data.proposals.find((p: any) => p.proposal_id === pid);

@@ -9,6 +9,7 @@
  * @structure agentKinds · namedKinds
  * @usage import { agentKinds, namedKinds } from './kinds-work-3.js';
  * @version-history
+ *   2026-12-26 -- The goal is paused, as the one in kinds-core.ts is, so the node's own sweep does not change it.
  *   2026-12-26 -- Initial (consumer accounts phase 3).
  */
 import { randomUUID } from 'node:crypto';
@@ -230,10 +231,12 @@ export const namedKinds: Kind[] = [
     },
     {
         name: 'goal a new goal is part of',
-        make: async (w) => ({
-            real: (await w.post('/v1/goals', w.alice.token, { statement: `A closed goal, ${w.word}.`, works: [{ title: 'one' }], reason: 't' })).goal.id,
-            made: `goal-${randomUUID()}`,
-        }),
+        make: async (w) => {
+            const { goal } = await w.post('/v1/goals', w.alice.token, { statement: `A closed goal, ${w.word}.`, works: [{ title: 'one' }], reason: 't' });
+            // The minute sweep gives an active goal's open work to a free agent, and a paused one stays as it was made.
+            await w.post(`/v1/goals/${goal.id}/actions/pause`, w.alice.token, { reason: 't' });
+            return { real: goal.id, made: `goal-${randomUUID()}` };
+        },
         under: (p, m) => p === '/v1/goals' && m === 'post',
         params: () => ({}), args: () => null,
         fill: (_w, id) => ({ 'POST /v1/goals': { body: { statement: 'A part of another goal.', parent_goal_id: id, reason: 't' } } }),
