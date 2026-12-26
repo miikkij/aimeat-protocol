@@ -7,9 +7,14 @@
  *   installed name (routes/upload.ts) all call upsertCortex(). Extracted from src/routes/cortex.ts to
  *   satisfy max-file-lines, and moved from src/routes/cortex/upsert.ts to this service folder on
  *   2026-11-13 so the MCP tool imports no route file.
- * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers)
+ * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers) ·
+ *   redeployOneAtATime · redeployCortex
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-26 — Only the lib files the manifest declares are stored, with a warning naming the others
+ *     (dropUndeclaredLibs; F-77c7bfbc48, decision 13). The update branch runs one redeploy of a name at a
+ *     time (redeployOneAtATime: serialByKey and a held lease) on the record read under it, so two at once
+ *     no longer leave an activation recorded nowhere (F-22b07aeafc). Security review portion 71.
  *   2026-12-26 — One it creates carries the mark cortex.private_parts gives (services/cortex/parts.ts), and
  *     is placed once more when another install took its plain name meanwhile (create-placed.ts).
  *   2026-12-25 — A redeploy makes the parts at the visibility the stored record says (services/cortex/parts.ts).
@@ -87,9 +92,11 @@ import { keptPartsHolders } from './parts.js';
 import { createPlacedCortex } from './internal/create-placed.js';
 import { cortexInstallRefusal } from '../install/quotas.js';
 import {
-  accountGoneRefusal, libsWithoutContent, missingLibsMessage, reservedNameRefusal, type CortexCaller,
+  accountGoneRefusal, libsWithoutContent, missingLibsMessage, reservedNameRefusal, dropUndeclaredLibs, type CortexCaller,
   type CortexDeps, type CortexOutcome, type CortexRefusal,
 } from './lifecycle.js';
+import { serialByKey } from '../../utils/serial-by-key.js';
+import { waitForHeldLease, releaseHeldLease } from '../process-lease.js';
 import { activateExtension, activationRefusal, deactivateExtension, schemaLocksOf, type ActivationLocks } from './activation.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
@@ -196,6 +203,9 @@ export async function upsertCortex(
     });
   }
   const parsed = result.extension;
+  // Only the files the manifest declares are stored (lifecycle.ts dropUndeclaredLibs says why).
+  const undeclared = dropUndeclaredLibs(parsed.components, newLibs);
+  if (undeclared) (result.warnings ??= []).push(undeclared);
   const address = input.name ?? parsed.name;
 
   // The manifest's name identifies the resource — it must match the URL (either may carry the owner).
@@ -288,7 +298,49 @@ export async function upsertCortex(
     return { ok: true, value: { action: 'created', record, warnings: result.warnings, asked } };
   }
 
-  // ── UPDATE branch: only the installing owner, or an operator the door lets through, may replace it. ──
+  // ── UPDATE branch, one redeploy of a name at a time (redeployOneAtATime says why). ──
+  return redeployOneAtATime(deps, name, async () => {
+    // Read again under the lock: the record read above may be the one another redeploy just replaced.
+    const current = await storage.getCortexExtension(name);
+    if (!current) return upsertRefusal(404, 'NOT_FOUND', `The cortex "${name}" was removed while this redeploy waited. Install it again.`);
+    return redeployCortex(deps, caller, { manifest, newLibs, parsed, result, accounts }, current, mayReplaceOthers);
+  });
+}
+
+/**
+ * Run one redeploy of `name` at a time, across the processes that share the database. A redeploy
+ * reads the record, tears its activation down, activates its own and writes the artifacts whole, so
+ * two at once tore the same activation down twice and the last write recorded one new activation: the
+ * other's schema locks, boards and actions were recorded nowhere, and no deactivation or uninstall
+ * removed them (security review portion 71, F-22b07aeafc). serialByKey orders this process's
+ * redeploys and the held lease `cortex-redeploy.<name>` (services/process-lease.ts) another's.
+ */
+async function redeployOneAtATime<T>(deps: CortexDeps, name: string, work: () => Promise<T>): Promise<T> {
+  return serialByKey(`cortex-redeploy:${name}`, async () => {
+    const lease = `cortex-redeploy.${name}`;
+    await waitForHeldLease(deps.storage, deps.config, lease);
+    try {
+      return await work();
+    } finally {
+      await releaseHeldLease(deps.storage, deps.config, lease);
+    }
+  });
+}
+
+/** The update branch of upsertCortex, run under redeployOneAtATime on the record read under it. */
+async function redeployCortex(
+  deps: CortexDeps, caller: CortexCaller,
+  input: {
+    manifest: string; newLibs: Record<string, string>; parsed: CortexExtensionRecord;
+    result: { warnings?: string[] }; accounts: AccountsNow;
+  },
+  existing: CortexExtensionRecord, mayReplaceOthers: boolean,
+): Promise<CortexOutcome<CortexUpsertResult>> {
+  const { storage, config } = deps;
+  const { manifest, newLibs, parsed, result, accounts } = input;
+  const ownerName = caller.ownerName;
+  const name = existing.name;
+  // Only the installing owner, or an operator the door lets through, may replace it.
   if (existing.installedBy !== ownerName && !mayReplaceOthers) {
     return upsertRefusal(403, 'FORBIDDEN', 'Not your extension');
   }

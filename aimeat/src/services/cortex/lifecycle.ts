@@ -44,6 +44,8 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-26 — dropUndeclaredLibs(): an install stores only the lib files the manifest declares, and
+ *     answers a warning naming the others (security review portion 71, F-77c7bfbc48, decision 13).
  *   2026-12-26 — installCortex takes `restoreAs`, so a cortex in an app backup is restored by the
  *     install itself, with every name rule (security review portion 63).
  *   2026-12-26 — An installed cortex carries the mark cortex.private_parts gives (services/cortex/parts.ts).
@@ -303,6 +305,26 @@ export function libsWithoutContent(
 }
 
 /**
+ * Take out of `libs` every file the manifest does not declare as a lib component, and answer a warning
+ * that names them, or null. Such a file was stored and served, and no redeploy, uninstall or erasure on
+ * PostgreSQL looked for it, since each removes the files a manifest declares: a redeploy with new file
+ * names grew the shared database without a bound (security review portion 71, F-77c7bfbc48). Dropped
+ * with a warning, never refused, so an install call that succeeded before still succeeds (decision 13,
+ * 2026-12-26). A file a library needs beside its entry script is declared as a lib component with
+ * `asset: true`.
+ */
+export function dropUndeclaredLibs(components: CortexExtensionRecord['components'], libs: Record<string, string>): string | null {
+    const declared = new Set(components
+        .filter((c): c is Extract<typeof c, { type: 'lib' }> => c.type === 'lib')
+        .map(c => c.filename));
+    const extra = Object.keys(libs).filter(f => !declared.has(f));
+    for (const f of extra) delete libs[f];
+    if (extra.length === 0) return null;
+    return `libs ${extra.map(f => `"${f}"`).join(', ')} ${extra.length === 1 ? 'is' : 'are'} not a lib component of the manifest, so ${extra.length === 1 ? 'it was' : 'they were'} not stored. `
+        + 'Declare each file the library serves as a lib component; a file beside the entry script takes `asset: true`.';
+}
+
+/**
  * The refusal for a new cortex under a name the node ships (cortex-seeder.ts bundledCortexNames),
  * asked by installCortex and the PUT create branch once the name has no record. Apps load a shipped
  * library from its bare address, so the name stays the node's own; an operator may still use it.
@@ -422,6 +444,9 @@ export async function installCortex(
         });
     }
     const ext = result.extension;
+    // Only the files the manifest declares are stored (dropUndeclaredLibs says why).
+    const undeclared = dropUndeclaredLibs(ext.components, libs);
+    if (undeclared) (result.warnings ??= []).push(undeclared);
     if (input.restoreAs) {
         ext.name = input.restoreAs.name;
         if (ext.namespace === input.restoreAs.sourceOwner) ext.namespace = caller.ownerName;

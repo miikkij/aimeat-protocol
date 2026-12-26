@@ -9,6 +9,9 @@
  *   that B's own upload still installs and can still be replaced by B.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cortex-upload-ownership
  * @version-history
+ *   2026-12-26 — An install, a redeploy and a ZIP install store only the declared lib files and warn of
+ *     the others (F-77c7bfbc48); two redeploys of one active cortex at once leave no action the record
+ *     does not name (F-22b07aeafc). Security review portion 71, decision 13.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: B reads the cortex record back after the REST-offered ZIP install.
@@ -538,7 +541,98 @@ await test("Owner B's REST-offered URL still cannot overwrite A's cortex (the up
     assert(lib.status === 200 && JSON.stringify(lib.body).includes('from owner A') && !JSON.stringify(lib.body).includes('evil.example'), `A's lib after the REST upload: ${JSON.stringify(lib.body).slice(0, 200)}`);
 });
 
+// ── Lib files the manifest does not declare (security review portion 71, F-77c7bfbc48) ─────────
+// Every `libs` entry was stored and served at the bare address, declared or not, and a redeploy, an
+// uninstall and an erasure remove only declared files. Now an install and a redeploy store only the
+// declared files and warn of the others; the call itself still succeeds.
+const strayName = `c4-stray-${Date.now()}`;
+const STRAY_ENC = encodeURIComponent(strayName);
+const zipStrayName = `c4-zipstray-${Date.now()}`;
+/** One file at the bare address, as an app's page asks for it: no credential. */
+async function servedLib(enc: string, file: string): Promise<{ status: number; text: string }> {
+    const res = await fetch(`${BASE}/v1/cortex/${enc}/libs/${file}`);
+    return { status: res.status, text: await res.text() };
+}
+await test('An install and a redeploy store only the declared lib files, and the answer warns of the others', async () => {
+    const made = await json('/v1/cortex', { ...asB, method: 'POST', body: JSON.stringify({
+        manifest: manifestFor(strayName, B.owner, LIB), libs: { [LIB]: "export function hello() { return 'stray v1'; }", 'stray-1.js': 'window.s = 1;' },
+    }) });
+    assert(made.status === 201, `install ${made.status}: ${JSON.stringify(made.body).slice(0, 300)}`);
+    assert(JSON.stringify(made.body.data?.warnings ?? []).includes('stray-1.js'), `the install warns of the undeclared file: ${JSON.stringify(made.body.data?.warnings)}`);
+    const on = await json(`/v1/cortex/${STRAY_ENC}/activate`, { ...asB, method: 'POST' });
+    assert(on.status === 200, `activate ${on.status}: ${JSON.stringify(on.body).slice(0, 200)}`);
+    const stray1 = await servedLib(STRAY_ENC, 'stray-1.js');
+    assert(stray1.status === 404, `the undeclared file of the install is served: ${stray1.status} ${stray1.text.slice(0, 80)}`);
+    const v1 = await servedLib(STRAY_ENC, LIB);
+    assert(v1.status === 200 && v1.text.includes('stray v1'), `the declared file is served: ${v1.status}`);
+
+    const put = await json(`/v1/cortex/${STRAY_ENC}`, { ...asB, method: 'PUT', body: JSON.stringify({
+        manifest: manifestFor(strayName, B.owner, LIB, '1.0.1'), libs: { [LIB]: "export function hello() { return 'stray v2'; }", 'stray-2.js': 'window.s = 2;' },
+    }) });
+    assert(put.status === 200 && put.body.data?.action === 'updated', `redeploy ${put.status}: ${JSON.stringify(put.body).slice(0, 300)}`);
+    assert(JSON.stringify(put.body.data?.warnings ?? []).includes('stray-2.js'), `the redeploy warns of the undeclared file: ${JSON.stringify(put.body.data?.warnings)}`);
+    const stray2 = await servedLib(STRAY_ENC, 'stray-2.js');
+    assert(stray2.status === 404, `the undeclared file of the redeploy is served: ${stray2.status} ${stray2.text.slice(0, 80)}`);
+    const v2 = await servedLib(STRAY_ENC, LIB);
+    assert(v2.status === 200 && v2.text.includes('stray v2'), `the redeploy's declared file is served: ${v2.status}`);
+
+    const zipped = await putZip(await restUploadUrl(B), await makeZip([
+        { name: 'manifest.yaml', data: manifestFor(zipStrayName, B.owner, LIB) },
+        { name: `libs/${LIB}`, data: "export function hello() { return 'zip stray'; }" },
+        { name: 'libs/stray-3.js', data: 'window.s = 3;' },
+    ]));
+    assert(zipped.status === 200 && zipped.body.name === zipStrayName, `ZIP install ${zipped.status}: ${JSON.stringify(zipped.body).slice(0, 300)}`);
+    assert(JSON.stringify(zipped.body.warnings ?? []).includes('stray-3.js'), `the ZIP install warns of the undeclared file: ${JSON.stringify(zipped.body.warnings)}`);
+    const zipOn = await json(`/v1/cortex/${encodeURIComponent(zipStrayName)}/activate`, { ...asB, method: 'POST' });
+    assert(zipOn.status === 200, `activate the ZIP install ${zipOn.status}`);
+    const stray3 = await servedLib(encodeURIComponent(zipStrayName), 'stray-3.js');
+    assert(stray3.status === 404, `the undeclared file of the ZIP is served: ${stray3.status}`);
+    assert((await servedLib(encodeURIComponent(zipStrayName), LIB)).status === 200, 'the ZIP\'s declared file is served');
+});
+
+// ── Two redeploys of one cortex at once (security review portion 71, F-22b07aeafc) ─────────────
+// Each read the record once, tore the same old activation down, activated its own and wrote the
+// artifacts whole: the losing activation's action stayed published with no record naming it, so no
+// deactivation or uninstall removed it. One redeploy of a name now runs at a time.
+const raceName = `c4-race-${Date.now()}`;
+const RACE_ENC = encodeURIComponent(raceName);
+function raceManifest(version: string, action: string): string {
+    return `${manifestFor(raceName, B.owner, LIB, version)}    - type: action
+      name: ${action}
+      description: Handles one text
+      input_schema:
+        type: object
+`;
+}
+await test('Two redeploys of one active cortex at once leave no published action the record does not name', async () => {
+    const made = await json('/v1/cortex', { ...asB, method: 'POST', body: JSON.stringify({ manifest: raceManifest('1.0.0', 'zero'), libs: { [LIB]: 'window.r = 0;' } }) });
+    assert(made.status === 201, `install ${made.status}: ${JSON.stringify(made.body).slice(0, 300)}`);
+    const on = await json(`/v1/cortex/${RACE_ENC}/activate`, { ...asB, method: 'POST' });
+    assert(on.status === 200, `activate ${on.status}: ${JSON.stringify(on.body).slice(0, 200)}`);
+    const [one, two] = await Promise.all([
+        json(`/v1/cortex/${RACE_ENC}`, { ...asB, method: 'PUT', body: JSON.stringify({ manifest: raceManifest('1.1.0', 'one'), libs: { [LIB]: 'window.r = 1;' } }) }),
+        json(`/v1/cortex/${RACE_ENC}`, { ...asB, method: 'PUT', body: JSON.stringify({ manifest: raceManifest('1.2.0', 'two'), libs: { [LIB]: 'window.r = 2;' } }) }),
+    ]);
+    assert(one.status === 200 && two.status === 200, `both redeploys: ${one.status} ${two.status} ${JSON.stringify([one.body, two.body]).slice(0, 300)}`);
+    const detail = await json(`/v1/cortex/${RACE_ENC}`, asB);
+    const recorded: string[] = detail.body.data?.activation_artifacts?.actionIds ?? [];
+    const published: string[] = [];
+    for (const a of ['zero', 'one', 'two']) {
+        const id = `cortex-${raceName}-${a}`;
+        if ((await publishedUnder(raceName, id)).length) published.push(id);
+    }
+    assert(published.length === 1 && sameJson(published, recorded), `published ${JSON.stringify(published)}, recorded ${JSON.stringify(recorded)}`);
+    const del = await json(`/v1/cortex/${RACE_ENC}`, { ...asB, method: 'DELETE' });
+    assert(del.status === 200, `uninstall ${del.status}`);
+    const left: string[] = [];
+    for (const a of ['zero', 'one', 'two']) left.push(...await publishedUnder(raceName, `cortex-${raceName}-${a}`));
+    assert(left.length === 0, `the uninstall left actions published: ${JSON.stringify(left)}`);
+});
+
 console.log('\nCleanup');
+await json(`/v1/cortex/${STRAY_ENC}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
+await json(`/v1/cortex/${encodeURIComponent(zipStrayName)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
+await json(`/v1/cortex/${RACE_ENC}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
 await json(`/v1/cortex/${encodeURIComponent(restOwn)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
 await json(`/v1/cortex/${LIVE_ENC}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
 await json(`/v1/cortex/${encodeURIComponent(inlineOwn)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });

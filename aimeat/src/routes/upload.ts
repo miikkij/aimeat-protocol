@@ -24,6 +24,7 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-26 — A ZIP redeploy answers with the warnings of the files it dropped (security review U5, decision 13).
  *   2026-12-26 — The answer says who may open the app (services/app/access.ts openToAnswer).
  *   2026-12-25 — A ZIP under a plain name another account holds is installed as `<owner>/<name>` in place
  *     of 409 and 403, and the answer says so (component/address.ts).
@@ -703,7 +704,8 @@ async function handleCortexUpload(
         });
         return;
     }
-    respondCortexInstalled(res, out.value.record, true, sub);
+    // A redeploy names the library files it dropped because the manifest does not declare them.
+    respondCortexInstalled(res, out.value.record, true, sub, undefined, out.value.action !== 'unchanged' ? out.value.warnings : undefined);
 }
 
 /** The upload's answer, shared by the install branch and the replace branch above. */
