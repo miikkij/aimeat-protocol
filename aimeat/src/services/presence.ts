@@ -14,7 +14,7 @@
  *   status actually changes we mark it dirty; a flush loop (≤1/min) pushes the
  *   delta to active peers. An idle-but-online user therefore generates zero
  *   traffic. A peer receives a full snapshot once (on first flush after it goes
- *   active) and deltas thereafter. Only `visibility: 'everyone'` is federated —
+ *   active) and deltas thereafter; what a peer did not take is sent to it again. Only `visibility: 'everyone'` is federated —
  *   `contacts`/`nobody` never leave the home node (a remote `contacts` user reads
  *   as `unknown`). Stale remote entries are evicted when their source peer is no
  *   longer active, so a crashed home node's users drop network-wide without any
@@ -42,6 +42,9 @@
  *   v1.4.0 — 2026-10-06 — A presence push names the peer it is for (audienceProof; secaudit 2026-10 follow-up, A7).
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: applyRemoteUpdates keeps an update only for a person homed
  *     on the pushing peer and only with a defined status; the others are ignored and logged once.
+ *   2026-12-26 — setConfig changes the stored choice on its version, and the cache never goes back to an
+ *     older one; a change that a peer did not answer 2xx for is sent to it again on the next round, and a
+ *     withdrawn presence carries no time (security review portion 62, F-b103e8a03b and F-058a3fb423).
  *   2026-12-26 — With visibility.hide_unlisted_agents, an unlisted agent hidden from the viewer looks as an
  *     address nobody has (agent/known-to.ts).
  *   2026-12-25 — An agent's presence follows its owner's choice: getVisible answers it as it answers the
@@ -52,8 +55,9 @@
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  */
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { MemoryRecord, Storage } from '../storage/interface.js';
 import type { PeerInfo } from './federation.js';
+import { updateMemoryRecord } from './record-cas.js';
 import { sign } from '../auth/keypair.js';
 import { audienceProof } from './signed-node-request.js';
 import { validateOutboundUrl } from '../utils/url-validator.js';
@@ -133,6 +137,10 @@ interface RemoteEntry {
   receivedAt: number;
 }
 
+/** A choice kept for CONFIG_CACHE_TTL_MS, with the time and version of the record it was read from. */
+interface ConfigEntry { cfg: PresenceConfig; exp: number; at: string; version: number }
+type ChoiceRecord = Pick<MemoryRecord, 'value' | 'version' | 'updatedAt'>;
+
 /** Coerce an arbitrary stored value into a valid PresenceConfig (per-field fallback). */
 export function normalizeConfig(value: unknown): PresenceConfig {
   const v = (value && typeof value === 'object') ? value as Record<string, unknown> : {};
@@ -155,12 +163,16 @@ export class PresenceTracker {
   private localSince = new Map<string, string>();    // ghii → ISO time current raw status was entered
   private lastBroadcast = new Map<string, VisibleStatus>(); // ghii → last status pushed to peers
   private dirty = new Set<string>();                 // local ghiis with a pending delta
-  private configCache = new Map<string, { cfg: PresenceConfig; exp: number }>();
+  private configCache = new Map<string, ConfigEntry>();
   private agentSeenCache = new Map<string, { lastSeen: string | null; exp: number }>(); // agent GAII → lastSeen
 
   // ── Remote (federated) cache ──
   private remote = new Map<string, RemoteEntry>();   // full ghii (owner@remoteNode) → entry
   private snapshottedPeers = new Set<string>();      // peer nodeIds we've sent a full snapshot to
+  /** peer nodeId → the local ghiis whose state that peer has not answered 2xx for since it changed. Kept
+   *  while the peer is listed, out of reach or not, so at most one entry per account and peer. */
+  private unsent = new Map<string, Set<string>>();
+  private flushing = false;
 
   /** Wire runtime deps and start the throttled flush loop. Idempotent. */
   init(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
@@ -210,43 +222,48 @@ export class PresenceTracker {
   async getConfig(ghii: string): Promise<PresenceConfig> {
     const cached = this.configCache.get(ghii);
     if (cached && cached.exp > Date.now()) return cached.cfg;
-    let cfg = DEFAULT_PRESENCE_CONFIG;
+    let rec: ChoiceRecord | null = null;
     if (this.storage) {
       try {
-        const rec = await this.storage.getMemory(ghii, PRESENCE_CONFIG_KEY);
-        if (rec) cfg = normalizeConfig(rec.value);
+        rec = await this.storage.getMemory(ghii, PRESENCE_CONFIG_KEY);
       } catch (err) {
         // Not cached: choicesOf reads the same cache, and a default there would show a hidden agent.
         logger.warn('getConfig: defaults stand', { error: String(err) });
-        return cfg;
+        return DEFAULT_PRESENCE_CONFIG;
       }
     }
-    this.configCache.set(ghii, { cfg, exp: Date.now() + CONFIG_CACHE_TTL_MS });
+    return this.keepChoice(ghii, rec);
+  }
+
+  /**
+   * Put a choice read from the store, or just written, in the cache, and answer the one that holds. A
+   * read may end after a change that was stored while it ran, so an older record never replaces a newer
+   * one that the cache still has. No record is the default choice.
+   */
+  private keepChoice(ghii: string, rec: ChoiceRecord | null): PresenceConfig {
+    const now = Date.now();
+    const at = rec?.updatedAt ?? '';
+    const version = rec?.version ?? 0;
+    const held = this.configCache.get(ghii);
+    if (held && held.exp > now && (held.at > at || (held.at === at && held.version > version))) return held.cfg;
+    const cfg = rec ? normalizeConfig(rec.value) : DEFAULT_PRESENCE_CONFIG;
+    this.configCache.set(ghii, { cfg, exp: now + CONFIG_CACHE_TTL_MS, at, version });
     return cfg;
   }
 
-  /** Merge a partial config, persist it to the owner's memory, and recompute broadcast state. */
+  /**
+   * Merge a partial config into the STORED one, never into the cached copy, and recompute broadcast
+   * state. Two changes at the same moment, in one process or two, both stay (updateMemoryRecord).
+   */
   async setConfig(ghii: string, partial: Partial<PresenceConfig>): Promise<PresenceConfig> {
-    const current = await this.getConfig(ghii);
-    const next = normalizeConfig({ ...current, ...partial });
-    if (this.storage) {
-      const now = new Date().toISOString();
-      const existing = await this.storage.getMemory(ghii, PRESENCE_CONFIG_KEY).catch(err => { logger.warn('setConfig: continuing after a suppressed failure', { error: String(err) }); return null; });
-      await this.storage.setMemory({
-        key: PRESENCE_CONFIG_KEY,
-        ownerGaii: ghii,
-        value: next,
-        visibility: 'private',
-        tags: ['presence', 'settings'],
-        ttlHours: null,
-        version: (existing?.version ?? 0) + 1,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      });
-    }
-    this.configCache.set(ghii, { cfg: next, exp: Date.now() + CONFIG_CACHE_TTL_MS });
+    if (!this.storage) return normalizeConfig({ ...DEFAULT_PRESENCE_CONFIG, ...partial });
+    const written = await updateMemoryRecord(this.storage, ghii, PRESENCE_CONFIG_KEY, rec => ({
+      value: normalizeConfig({ ...normalizeConfig(rec?.value), ...partial }),
+      visibility: 'private', tags: ['presence', 'settings'], ttlHours: null,
+    }));
+    this.keepChoice(ghii, written);
     await this.recompute(ghii);
-    return next;
+    return normalizeConfig(written?.value);
   }
 
   // ── Status computation ──
@@ -362,15 +379,9 @@ export class PresenceTracker {
       try {
         // An archived choice still holds, as the getMemory of getConfig reads it.
         const rows = this.storage ? await this.storage.listMemoryForOwners(chunk, { prefix: PRESENCE_CONFIG_KEY, archived: 'include' }) : [];
-        const stored = new Map(rows.filter(r => r.key === PRESENCE_CONFIG_KEY).map(r => [r.ownerGaii, r.value]));
-        for (const owner of chunk) {
-          // A choice saved while this read ran is the newer one (setConfig put it in the cache).
-          const saved = this.configCache.get(owner);
-          if (saved && saved.exp > now) { out.set(owner, saved.cfg); continue; }
-          const cfg = stored.has(owner) ? normalizeConfig(stored.get(owner)) : DEFAULT_PRESENCE_CONFIG;
-          this.configCache.set(owner, { cfg, exp: now + CONFIG_CACHE_TTL_MS });
-          out.set(owner, cfg);
-        }
+        const stored = new Map(rows.filter(r => r.key === PRESENCE_CONFIG_KEY).map(r => [r.ownerGaii, r]));
+        // A choice saved while this read ran is the newer one, and keepChoice answers it.
+        for (const owner of chunk) out.set(owner, this.keepChoice(owner, stored.get(owner) ?? null));
       } catch (err) { logger.warn('presence: the choices could not be read; those agents are shown without a time', { owners: chunk.length, error: String(err) }); }
     }
     return out;
@@ -476,16 +487,23 @@ export class PresenceTracker {
     return out;
   }
 
-  private buildDelta(): PresenceUpdate[] {
-    const out: PresenceUpdate[] = [];
-    for (const ghii of this.dirty) {
-      out.push({ ghii, status: this.lastBroadcast.get(ghii) ?? 'unknown', since: this.localSince.get(ghii) ?? null });
-    }
-    return out;
+  /** What a peer is told of these accounts now. One whose presence peers are not told has no time either. */
+  private stateOf(ghiis: Iterable<string>): PresenceUpdate[] {
+    return [...ghiis].map(ghii => {
+      const status = this.lastBroadcast.get(ghii) ?? 'unknown';
+      return { ghii, status, since: status === 'unknown' ? null : this.localSince.get(ghii) ?? null };
+    });
   }
 
-  /** Throttled push loop: snapshot new peers, push deltas to all active peers, evict stale remotes. */
+  /** Throttled push loop: snapshot new peers, push deltas to all active peers, evict stale remotes. A
+   *  round that is due while one still runs is left out: what changed waits for the round after it. */
   async flush(): Promise<void> {
+    if (this.flushing) return;
+    this.flushing = true;
+    try { await this.flushRound(); } finally { this.flushing = false; }
+  }
+
+  private async flushRound(): Promise<void> {
     if (!this.config || !this.storage || !this.peers) return;
 
     const activePeers = [...this.peers.values()].filter(
@@ -498,6 +516,15 @@ export class PresenceTracker {
       if (!activeIds.has(id)) this.snapshottedPeers.delete(id);
     }
 
+    // Every change since the last round is owed to each listed peer until that peer has taken it. A peer
+    // out of reach keeps its list: it may still show what it heard before, and a snapshot does not name
+    // the people whose presence is no longer told.
+    const listed = new Set([...this.peers.values()].map(p => p.nodeId));
+    for (const id of [...this.unsent.keys()]) if (!listed.has(id)) this.unsent.delete(id);
+    for (const id of activeIds) if (!this.unsent.has(id)) this.unsent.set(id, new Set());
+    for (const owed of this.unsent.values()) for (const ghii of this.dirty) owed.add(ghii);
+    this.dirty.clear();
+
     // Evict cached remotes whose source peer is no longer active.
     for (const [ghii, entry] of [...this.remote]) {
       if (!activeIds.has(entry.node)) this.remote.delete(ghii);
@@ -506,9 +533,11 @@ export class PresenceTracker {
     // Memory audit 2026-08-17: these maps used to keep one entry per owner who had EVER
     // opened a stream. An owner who is offline, at the default raw status, with no pending
     // delta, is indistinguishable from one we never saw — drop the state and let a future
-    // connect rebuild it. Entries still in `dirty` wait for their delta to go out first.
+    // connect rebuild it. Entries an active peer has not taken wait for their delta to go out first;
+    // one owed only to a peer out of reach goes, and that peer is told "unknown" when it is back.
+    const waiting = [...activeIds].map(id => this.unsent.get(id)!);
     for (const [ghii, raw] of [...this.localRaw]) {
-      if (raw === 'offline' && !this.isOnline(ghii) && !this.dirty.has(ghii)) {
+      if (raw === 'offline' && !this.isOnline(ghii) && !waiting.some(owed => owed.has(ghii))) {
         this.localRaw.delete(ghii);
         this.localSince.delete(ghii);
         this.lastBroadcast.delete(ghii);
@@ -522,18 +551,19 @@ export class PresenceTracker {
       if (v.exp <= nowMs) this.agentSeenCache.delete(k);
     }
 
-    if (activePeers.length === 0) { this.dirty.clear(); return; }
+    if (activePeers.length === 0) return;
 
     const nodeKey = await this.storage.getNodeKey();
-    const delta = this.buildDelta();
-    this.dirty.clear();
-
     for (const peer of activePeers) {
-      const isNew = !this.snapshottedPeers.has(peer.nodeId);
-      const updates = isNew ? this.getSnapshot() : delta;
-      if (updates.length === 0) { if (isNew) this.snapshottedPeers.add(peer.nodeId); continue; }
-      const sent = await this.pushToPeer(peer, updates, nodeKey?.privateKey);
-      if (sent && isNew) this.snapshottedPeers.add(peer.nodeId);
+      const owed = this.unsent.get(peer.nodeId)!;
+      // A new peer is owed the snapshot. A push that got no answer may have arrived, so what it named
+      // stays owed too.
+      if (!this.snapshottedPeers.has(peer.nodeId)) for (const u of this.getSnapshot()) owed.add(u.ghii);
+      const sent = [...owed];
+      // The state of now, not of the first try. A change made while the push runs is in `dirty`.
+      if (sent.length > 0 && !(await this.pushToPeer(peer, this.stateOf(sent), nodeKey?.privateKey))) continue;
+      for (const ghii of sent) owed.delete(ghii);
+      this.snapshottedPeers.add(peer.nodeId);
     }
   }
 

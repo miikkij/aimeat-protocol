@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — The actions of an imported bundle are held to the number, the trust score, the pacing
+ *     ceiling and the field lengths a publish asks, and the refused ones are named in
+ *     imported.actions_failed; export and import keep a private action private (importActions; security
+ *     review portion 62).
  *   2026-12-25 — An imported agent is stored while its account stands (services/account/late-write.ts;
  *     security review portion 58, F-041e263869).
  *   2026-12-25 — The export's code for the 3.x `baseMorsels` mirror of an action's pacing is gone.
@@ -156,11 +160,10 @@ import { emitChange } from '../../services/event-bus.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { announceScopes } from './announce-scopes.js';
 import { registerRekeyRoute } from './rekey.js';
-import { logger } from '../../utils/logger.js';
 import { presentMemories } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { leaveMemories } from '../../services/classification-exits.js';
-import { actionPricingFromRecord } from '../../services/action-pacing.js';
+import { importActions } from '../../services/catalogue/action-publish.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
@@ -238,6 +241,8 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
         // tollMorsels is the pacing amount.
         pricing: a.pricing,
         tags: a.tags,
+        // An action a private cortex made is listed to its own account only, and stays so where it is imported.
+        ...(a.visibility === 'private' ? { visibility: 'private' } : {}),
       })),
       trust_history: {
         total_deliveries: trust.totalDeliveries,
@@ -386,30 +391,8 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       }
     }
 
-    // Import actions
-    let actionsImported = 0;
-    if (Array.isArray(actionData)) {
-      for (const a of actionData) {
-        if (!a.id || !a.display_name) continue;
-        try {
-          await storage.createAction({
-            id: a.id,
-            providerGaii: newGaii,
-            displayName: a.display_name,
-            description: a.description ?? '',
-            category: a.category,
-            inputSchema: a.input_schema ?? {},
-            outputSchema: a.output_schema ?? {},
-            // A 3.x bundle carries baseMorsels, the old morsel price: it is the pacing amount now.
-            pricing: actionPricingFromRecord(a.pricing),
-            tags: a.tags ?? [],
-            createdAt: now,
-            updatedAt: now,
-          });
-          actionsImported++;
-        } catch (err) { logger.warn('POST /v1/agents/import: skip duplicates', { error: String(err) }); }
-      }
-    }
+    // Import actions, each held to what POST /v1/actions asks (services/catalogue/action-publish.ts).
+    const importedActions = await importActions(storage, config, newGaii, actionData);
 
     // SECURITY: Prevent caching of response containing private key
     res.set('Cache-Control', 'no-store');
@@ -424,7 +407,8 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       imported: {
         memories: memoriesImported,
         memories_failed: memoriesFailed,
-        actions: actionsImported,
+        actions: importedActions.imported,
+        actions_failed: importedActions.failed,
       },
       private_key: keyPair.privateKey,
       public_key: keyPair.publicKey,
