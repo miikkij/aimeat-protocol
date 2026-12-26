@@ -19,6 +19,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-26 — Another owner's schedule is a missing one to a stranger: 404, was 403 (consumer accounts phase 3).
  *   2026-12-26 — action_execute: bob publishes the action the callback test asks for, because work for an action never published is refused since F-ac955dbe77; the assertions are unchanged.
  *   2026-12-25 — Rule 2b: the private board holds no post after both refusals.
  *   2026-12-24 — capabilities_update on another account's private capability answers 404, as a missing id does (F-d22a50e729).
@@ -307,7 +308,7 @@ console.log('\naimeat_schedule_create, aimeat_schedule_update');
     await test('schedule_update: another owner\'s agent is refused through the tool as through REST', async () => {
         const bobs = await agentOf(bob, bobAgents, 'sched', ['task:write', 'workflow:read', 'workflow:write']);
         const rest = await json(`/v1/schedules/${scheduleId}`, { method: 'PATCH', headers: auth(bobs.agent.token), body: JSON.stringify({ purpose: 'hijacked' }) });
-        assert(rest.status === 403, `REST: ${rest.status} ${rest.body.error?.code}`);
+        assert(rest.status === 404, `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(bobs.session, 'aimeat_schedule_update', { schedule_id: scheduleId, purpose: 'hijacked' });
         assert(tool.isError && toolCode(tool) === rest.body.error?.code, `tool: ${tool.text}, REST: ${rest.body.error?.code}`);
         const job = (await get(`/v1/schedules/${scheduleId}`, alice.token)).body.data.schedule;

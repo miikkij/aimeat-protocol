@@ -41,6 +41,7 @@
  *   const out = await createScheduleRecord({ storage, config, scheduler }, caller, body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — Editing, deleting or running another account's schedule answers as for an id that names nothing (known-to.ts).
  *   2026-12-24 — A new time for a workflow's timer, and its removal, are made in the workflow (workflow-timer.ts):
  *     the workflow's next save undid both. Pause, resume and Run now are as before.
  *   2026-12-23 — Security review portion 40, second round. What each kind's input is moved to kind-input.ts,
@@ -127,6 +128,7 @@ import { isKeptExtensionSchedule } from './extension-keep.js';
 import { findExtension } from '../component/address.js';
 import { HELD_KINDS, instructionHoldNeeded, holdInstruction, clearInstructionHold } from './instruction-hold.js';
 import { forgetSchedule } from './forget.js';
+import { knownSchedule } from './known-to.js';
 import { workflowTimerRefusal, agentRunsWorkflowTimers, isPauseOrResume } from './workflow-timer.js';
 import { scheduleInputOf } from './kind-input.js';
 import type { ScheduleWriteCaller, ScheduleWriteRefusal } from './write-types.js';
@@ -399,7 +401,7 @@ export async function updateScheduleRecord(
 ): Promise<ScheduleUpdateResult> {
     const { storage, config } = deps;
     const ownerScope = `${caller.owner}@${config.nodeId}`;
-    const job = await storage.getScheduledJob(id);
+    const job = await knownSchedule(deps, caller, id);
     if (!job) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Schedule "${id}" not found` };
     if (!canManageSchedule(caller, ownerScope, job)) {
         // An agent with workflow:write pauses and resumes a workflow's timer; the rest of it is in the workflow.
@@ -511,7 +513,7 @@ export async function deleteScheduleRecord(
 ): Promise<ScheduleWriteResult> {
     const { storage, config } = deps;
     const ownerScope = `${caller.owner}@${config.nodeId}`;
-    const job = await storage.getScheduledJob(id);
+    const job = await knownSchedule(deps, caller, id);
     if (!job) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Schedule "${id}" not found` };
     if (!canManageSchedule(caller, ownerScope, job)) {
         const where = agentRunsWorkflowTimers(caller, ownerScope, job) ? await workflowTimerRefusal(storage, job) : null;
@@ -546,7 +548,7 @@ export async function triggerScheduleRecord(
 ): Promise<ScheduleTriggerResult> {
     const { storage, config } = deps;
     const ownerScope = `${caller.owner}@${config.nodeId}`;
-    const job = await storage.getScheduledJob(id);
+    const job = await knownSchedule(deps, caller, id);
     if (!job) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Schedule "${id}" not found` };
     if (!canManageSchedule(caller, ownerScope, job)) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Not allowed to trigger this schedule' };
