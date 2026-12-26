@@ -8,6 +8,9 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-26 — A schema with too many fields at one level for the first-violation validator is refused
+ *     where it is set, and a stored one governs its writes through the full validator; every write under
+ *     such a lock failed (security review portion 72).
  *   2026-12-26 — The two caches of compiled schemas are bounded by the size of the schemas too, not by
  *     their number alone (security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 — The validator that stops at the first violation and the one that lists every violation
@@ -98,8 +101,11 @@ interface Validator {
   addFormat: (name: string, format: { type: 'string'; validate: (value: string) => boolean }) => void;
 }
 
-/** What a new validator of either kind is told about the schema it compiles. */
-const VALIDATOR_BASE = { verbose: true, code: { regExp: schemaRegExp } };
+/**
+ * What a new validator of either kind is told about the schema it compiles. It logs nothing: the library
+ * prints all the code it made of a schema that fails, 400 kB for a wide one, and the error is thrown anyway.
+ */
+const VALIDATOR_BASE = { verbose: true, logger: false, code: { regExp: schemaRegExp } };
 
 /**
  * A validator that lists every violation. It and firstViolationValidator are made in two functions,
@@ -231,6 +237,27 @@ function getFirstErrorValidator(schema: Record<string, unknown>): ValidateFuncti
   return compiled;
 }
 
+// The schemas getFirstErrorValidator does not compile, so a write under one does not try again each time.
+const tooWideForFirst = new Map<string, true>();
+
+/**
+ * getFirstErrorValidator, or null for a schema with too many fields at one level. The library nests the
+ * code of a first-violation validator one block per field, and from about a thousand fields the engine
+ * does not read it (RangeError). Any other compile error is thrown, as before.
+ */
+function firstErrorValidatorOrNull(schema: Record<string, unknown>): ValidateFunction | null {
+  const key = JSON.stringify(schema);
+  if (tooWideForFirst.has(key)) return null;
+  try {
+    return getFirstErrorValidator(schema);
+  } catch (err) {
+    if (!(err instanceof RangeError)) throw err;
+    makeRoom(tooWideForFirst, key);
+    tooWideForFirst.set(key, true);
+    return null;
+  }
+}
+
 /** Drop the least recently used keys until `next` fits. It reads keys only, never a validator. */
 function makeRoom(cache: Map<string, unknown>, next: string): void {
   let chars = next.length;
@@ -307,7 +334,7 @@ export function validateValueAgainstSchema(
   // prerequisites, a workflow signal — and a full violation list costs an object per violation, so
   // a value with a hundred thousand refused fields is a hundred thousand objects this node builds
   // on a stranger's say-so (CodeQL resource-exhaustion-from-deep-object-traversal, alert 1643).
-  try { getFirstErrorValidator(schema); }
+  try { if (!firstErrorValidatorOrNull(schema)) getValidator(schema); }
   catch (err) { return { ok: false, errors: [`invalid schema: ${(err as Error).message}`] }; }
   if (exceedsMaxDepth(value, 64)) {
     return { ok: false, errors: ['/ value is nested too deeply (max 64 levels)'] };
@@ -328,12 +355,14 @@ export function validateValueAgainstSchema(
  * is wrong and small enough that the answer cannot be turned into a denial of service does the second
  * list every violation; above the ceiling the first violation is the answer (`firstOnly`). A pattern
  * match that cannot be decided in time refuses the value (undecidedViolation). Runs inside the
- * caller's withPatternBudget; a schema that does not compile throws, as it did on both doors.
+ * caller's withPatternBudget; a schema that does not compile throws, as it did on both doors. A schema
+ * too wide for the first validator, which only a lock stored before 2026-12-26 is, gets the second alone.
  */
 function violationsOf(
   value: unknown, schema: Record<string, unknown>,
 ): { ok: true } | { ok: false; violations: SchemaViolation[]; firstOnly: boolean } {
-  const first = getFirstErrorValidator(schema);
+  const first = firstErrorValidatorOrNull(schema);
+  if (!first) return fullPassOf(value, schema);
   let firstOk: boolean;
   try { firstOk = first(value) as boolean; }
   catch (err) { return { ok: false, violations: [undecidedViolation(err, value)], firstOnly: false }; }
@@ -349,6 +378,19 @@ function violationsOf(
   }
   if (ok) return { ok: true };
   return { ok: false, violations: toViolations(validate.errors), firstOnly: false };
+}
+
+/** The second pass alone. A value over the listing ceiling is answered with its first violation, as above. */
+function fullPassOf(
+  value: unknown, schema: Record<string, unknown>,
+): { ok: true } | { ok: false; violations: SchemaViolation[]; firstOnly: boolean } {
+  const validate = getValidator(schema);
+  let ok: boolean;
+  try { ok = validate(value) as boolean; }
+  catch (err) { return { ok: false, violations: [undecidedViolation(err, value)], firstOnly: false }; }
+  if (ok) return { ok: true };
+  const firstOnly = sizeOf(value) > FULL_ERRORS_MAX_BYTES;
+  return { ok: false, violations: toViolations(firstOnly ? validate.errors?.slice(0, 1) : validate.errors), firstOnly };
 }
 
 /**
@@ -372,6 +414,7 @@ export function removeFromCache(schema: Record<string, unknown>): void {
   const key = JSON.stringify(schema);
   validatorCache.delete(key);
   firstErrorCache.delete(key);
+  tooWideForFirst.delete(key);
 }
 
 /**
@@ -552,11 +595,18 @@ export function exceedsMaxDepth(value: unknown, max: number): boolean {
 /**
  * Why a schema does not compile, in the library's words, or null. Nothing of the schema is kept. The
  * cortex manifest reads it on its own, because there it is a warning and an unsafe pattern an error.
+ * It compiles both validators, because a value is checked with the first-violation one before the other
+ * (firstErrorValidatorOrNull says which schema passes only one of them).
  */
 export function schemaCompileError(schema: Record<string, unknown>): string | null {
   try {
     compileForEvery(schema);
+    compileForFirst(schema);
   } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      return 'the schema has too many fields at one level, or is nested too deeply, to be checked. '
+        + 'Keep one object under 800 fields: group related fields in objects of their own.';
+    }
     return (err as Error).message;
   }
   return null;
