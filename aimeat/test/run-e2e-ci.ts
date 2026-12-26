@@ -13,6 +13,7 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-26 -- Add e2e-extension-source-answer.ts: the source of a large extension is read whole, one answer at a time.
+ *   2026-12-26 -- Add e2e-stranger-lists.ts: no list, search or tool shows a stranger another account's closed things.
  *   2026-12-26 -- Add e2e-stranger-work.ts, -market.ts, -money.ts, -network.ts and -personal.ts: the same for every other kind of thing.
  *   2026-12-25 -- Add e2e-stranger-answers.ts: a closed thing and a made-up one give a stranger the same answer.
  *   2026-12-25 -- Add e2e-cortex-parts-visibility.ts: what an activated cortex makes takes the visibility of the cortex.
@@ -2904,6 +2905,8 @@ const ALL_SUITES = [
     'test/e2e-stranger-money.ts',
     'test/e2e-stranger-network.ts',
     'test/e2e-stranger-personal.ts',
+    // Every list, search and tool that names nothing, with alice's closed things in the node.
+    'test/e2e-stranger-lists.ts',
     'test/e2e-schema-lock-list.ts',
     // How many cortexes and extensions one account and one node hold (services/install/quotas.ts).
     'test/e2e-install-limits.ts',
