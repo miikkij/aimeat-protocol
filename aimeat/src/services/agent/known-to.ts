@@ -16,10 +16,12 @@
  *   sends accepts its recipient), an account that is an active member of one organism with the owner, and
  *   anybody at all when the agent has a published offering, because its owner put it up for hire. The
  *   caller's own contacts give none: anybody can save an address.
- * @structure AgentAsker · agentHiddenFrom(storage, config, agent, who) → boolean ·
+ * @structure AgentAsker · agentAskerOf(auth, nodeId) · agentHiddenFrom(storage, config, agent, who) → boolean ·
  *   agentAddressHidden(storage, config, gaii, who) → boolean
  * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
  * @version-history
+ *   2026-12-26 — agentAskerOf; the routes where an agent signs in with its key, the federation resolve and
+ *     the owner's trust figures ask the question too.
  *   2026-12-26 — agentAddressHidden: the same question by an agent's address, for the MCP tools, a saved or
  *     blocked contact, a group's member and presence. A contact counts only on the agent's side, and the
  *     operator is recognised by identity where the caller passes no session.
@@ -27,7 +29,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountName, ownerGhiiOf, resolveIdentity } from '../../utils/gaii.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { actsForOperatorAccount, type OperatorAuth } from '../operator/override.js';
 import { offeringsForAgent } from '../a2a/offering.js';
 
@@ -36,6 +39,11 @@ export interface AgentAsker {
   /** The resolved identity (resolveIdentity): a GHII, a GAII or a GEAI, of this node or another. */
   principal: string;
   auth?: OperatorAuth | null | undefined;
+}
+
+/** The asker of a request's session: null when it is signed out or the shared anonymous identity. */
+export function agentAskerOf(auth: Parameters<typeof resolveIdentity>[0] & OperatorAuth | null | undefined, nodeId: string): AgentAsker | null {
+  return auth && !isAnonymousPrincipal(auth) ? { principal: resolveIdentity(auth, nodeId), auth } : null;
 }
 
 async function shareOrganism(storage: Storage, a: string, b: string): Promise<boolean> {

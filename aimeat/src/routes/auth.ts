@@ -10,6 +10,8 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-26 — POST /v1/auth/token: with visibility.hide_unlisted_agents on, a wrong signature for an
+ *     agent hidden from the caller answers AGENT_NOT_FOUND, as for no agent.
  *   2026-12-25 — The owner branch of POST /v1/auth/token holds only its 410 answer: the owner-key sign-in
  *     behind it, which no setting reached since node 4.0.0, is deleted.
  *   2026-12-25 — POST /v1/auth/revoke takes `for_app` from the sign-out bridge: an app ends the browser's
@@ -144,6 +146,7 @@ import { randomBytes } from 'node:crypto';
 import { AuthTokenRequestSchema, validateBody } from '../models/schemas.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
 import { agentKeySignIn } from '../services/agent/key-sign-in.js';
+import { agentAskerOf, agentHiddenFrom } from '../services/agent/known-to.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
 import { signOutProofOwner } from '../services/app/sign-out-proof.js';
 import { endDevicesAtSignOut, endDevicesOfSessions, signedOutBearer } from '../services/notifications/sign-out-devices.js';
@@ -270,6 +273,12 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       const message = gaii + timestamp;
       const valid = await verify(agent.publicKey, message, signature);
       if (!valid) {
+        // Without the agent's key this caller proved nothing, so an agent this node hides from them
+        // answers as one that does not exist (services/agent/known-to.ts).
+        if (await agentHiddenFrom(storage, config, agent, agentAskerOf(req.auth, config.nodeId))) {
+          res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${gaii}`));
+          return;
+        }
         res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid signature'));
         return;
       }

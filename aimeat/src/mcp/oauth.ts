@@ -12,6 +12,8 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-26 — With visibility.hide_unlisted_agents on, a wrong signature and a consent for an agent
+ *     hidden from the caller answer "Agent not found".
  *   2026-12-25 — The record of an approval is stored only while the account stands (security review
  *     portion 58, C1).
  *   2026-12-25 — PKCE and the resource are checked without asking the version; the counting of requests
@@ -128,6 +130,7 @@ import { signatureTimestampFresh, spendSignature } from '../auth/signed-request.
 import { verify } from '../auth/keypair.js';
 import { accountsNow } from '../services/account/late-write.js';
 import { agentKeySignIn } from '../services/agent/key-sign-in.js';
+import { agentAskerOf, agentHiddenFrom } from '../services/agent/known-to.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { registerOAuthMetadataRoutes } from './oauth-metadata.js';
 import { resolveClientIdMetadata, isClientIdUrl } from '../services/oauth/client-metadata.js';
@@ -284,6 +287,11 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             const message = gaii + config.nodeId + timestamp;
             const isValid = await verify(agent.publicKey, message, signature);
             if (!isValid) {
+                // As on POST /v1/auth/token: an agent hidden from the caller answers as none.
+                if (await agentHiddenFrom(storage, config, agent, agentAskerOf(req.auth, config.nodeId))) {
+                    res.status(400).json({ error: 'invalid_request', error_description: 'Agent not found' });
+                    return;
+                }
                 res.status(401).json({ error: 'access_denied', error_description: 'Invalid signature' });
                 return;
             }
@@ -505,6 +513,11 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         }
         // The second and narrower question, once the principal is settled: WHICH owner.
         if (agent.owner !== ownerPayload.owner) {
+            const asker = agentAskerOf({ ...current, scopes: current.scopes ?? [] } as unknown as Request['auth'], config.nodeId);
+            if (await agentHiddenFrom(storage, config, agent, asker)) {
+                res.status(400).json({ error: 'invalid_request', error_description: 'Agent not found' });
+                return;
+            }
             res.status(403).json({ error: 'access_denied', error_description: 'Agent does not belong to you' });
             return;
         }

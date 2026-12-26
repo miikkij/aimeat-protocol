@@ -19,15 +19,15 @@
  *   router.use('/v1/agents/:name', agentKnownGate(config, storage));
  *   router.use(['/v1/a2a/:owner/:agent', '/v1/agui/:owner/:agent', '/v1/oasf/:owner/:agent'], agentKnownGate(config, storage));
  * @version-history
+ *   2026-12-26 — The asker of the session comes from known-to.ts agentAskerOf.
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).
  */
 import type { RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { error } from './envelope.js';
-import { buildGAII, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
-import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { agentHiddenFrom } from '../services/agent/known-to.js';
+import { buildGAII, ownerGhiiOf } from '../utils/gaii.js';
+import { agentAskerOf, agentHiddenFrom } from '../services/agent/known-to.js';
 import { portRedirectFor } from '../services/agent/port-redirect.js';
 
 export function agentKnownGate(config: AimeatConfig, storage: Storage): RequestHandler {
@@ -36,8 +36,7 @@ export function agentKnownGate(config: AimeatConfig, storage: Storage): RequestH
     const { name, owner, agent: agentName } = req.params as Record<string, string | undefined>;
     const gaii = name ?? (owner && agentName ? buildGAII(agentName, owner, config.nodeId) : '');
     if (!gaii.includes('#') || !gaii.endsWith(`@${config.nodeId}`)) { next(); return; }
-    const who = req.auth && !isAnonymousPrincipal(req.auth)
-      ? { principal: resolveIdentity(req.auth, config.nodeId), auth: req.auth } : null;
+    const who = agentAskerOf(req.auth, config.nodeId);
     if (who && ownerGhiiOf(who.principal) === ownerGhiiOf(gaii)) { next(); return; }
     const agent = await storage.getAgent(gaii);
     if (agent ? !(await agentHiddenFrom(storage, config, agent, who)) : !!(await portRedirectFor(storage, gaii))) { next(); return; }

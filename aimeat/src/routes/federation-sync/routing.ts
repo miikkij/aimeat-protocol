@@ -5,6 +5,8 @@
  * @description Cross-node query routing — multi-hop relay with signed route manifest + routing-fee debit,
  *   GAII→node resolution, and cross-node work submission. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — GET /v1/federation/resolve/:gaii answers 404 for an agent hidden from the caller
+ *     (visibility.hide_unlisted_agents; services/agent/known-to.ts).
  *   2026-12-24 — A home computer is no relay hop.
  *   2026-12-23 — The relay claim covers the body that is sent and the hop count, direct and over other
  *     nodes (services/relay-claim.ts; security review portion 46).
@@ -70,6 +72,7 @@ import { isHomePeer } from '../../services/federation/tiers.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { addOwnHop, readRouteManifest, relayHopsLeft } from '../../services/federation/relay-route.js';
+import { agentAskerOf, agentHiddenFrom } from '../../services/agent/known-to.js';
 import { emitChange } from '../../services/event-bus.js';
 import { buildRelayClaim } from '../../services/relay-claim.js';
 import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
@@ -409,6 +412,11 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
 
         // Check if agent is local
         const localAgent = await storage.getAgent(gaii);
+        if (localAgent && await agentHiddenFrom(storage, config, localAgent, agentAskerOf(req.auth, config.nodeId))) {
+            // As for an agent nobody has: the words of the 404 below, and no peer is asked.
+            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent ${gaii} not found on this node or any active peer`));
+            return;
+        }
         if (localAgent) {
             res.json(success(config.nodeId, {
                 gaii,
