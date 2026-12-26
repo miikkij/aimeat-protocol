@@ -16,10 +16,11 @@
  *   A BOOKING WORKSPACE IS NAMED, NEVER MADE HERE. Creating a workspace needs organism:write, and
  *   this endpoint is behind company:write. The refusal BOOKING_NEEDS_WORKSPACE carries the manifest to
  *   create with the workspace tools, so a caller holding that permission does it in one more call.
- * @structure CompanyPublicView · PublicWriter · getCompanyPublic · setCompanyPublic ·
+ * @structure CompanyPublicView · PublicWriter · getCompanyPublic · checkCompanyPublic · setCompanyPublic ·
  *   removeCompanyPublicData · BOOKING_SPACE_MANIFEST
  * @usage const out = await setCompanyPublic(deps, writer, company, { facts, booking });
  * @version-history
+ *   2026-12-26 — checkCompanyPublic(): the checks of a save without the save (security review portion 78).
  *   2026-12-26 — One save of a company's public settings runs at a time (security review portion 79, F-e1dd4ae99b).
  *   v1.1.0 — 2026-12-05 — `answers`: the owner's switch for answering with no sign-in. Off writes the
  *     facts record at the owner's level; on writes it public through the same publish gate.
@@ -126,9 +127,15 @@ export async function setCompanyPublic(
   return withSettingsLock(company.id, () => saveCompanyPublic(deps, writer, company, input));
 }
 
-async function saveCompanyPublic(
-  deps: MemoryWriteFanout, writer: PublicWriter, company: CompanyRecord, input: SetCompanyPublicInput,
-): Promise<SetCompanyPublicResult> {
+/**
+ * Every check of a save, with nothing stored: what was sent validates and the booking workspace can be
+ * used. Answers the settings as they would be, which a booking decision of the same call is checked with.
+ */
+export async function checkCompanyPublic(deps: CompanyPublicDeps, company: CompanyRecord, input: SetCompanyPublicInput): Promise<CompanySettings> {
+  return (await planCompanyPublic(deps, company, input)).settings;
+}
+
+async function planCompanyPublic(deps: CompanyPublicDeps, company: CompanyRecord, input: SetCompanyPublicInput) {
   const hasFacts = input.facts !== undefined;
   const hasSettings = input.booking !== undefined;
   const hasAnswers = input.answers !== undefined;
@@ -140,6 +147,13 @@ async function saveCompanyPublic(
   const merged = hasSettings ? mergeSettings(current, input.booking, now) : current;
   const settings: CompanySettings = hasAnswers ? { ...merged, answers: input.answers, updated_at: now } : merged;
   if (hasSettings) await proveWorkspace(deps, company, settings);
+  return { factsInput, settings, hasSettings, hasAnswers, now };
+}
+
+async function saveCompanyPublic(
+  deps: MemoryWriteFanout, writer: PublicWriter, company: CompanyRecord, input: SetCompanyPublicInput,
+): Promise<SetCompanyPublicResult> {
+  const { factsInput, settings, hasSettings, hasAnswers, now } = await planCompanyPublic(deps, company, input);
 
   // The facts to store: the ones sent, or the stored ones with the reader's copy of the booking rules.
   const own = await readOwnFacts(deps, company);

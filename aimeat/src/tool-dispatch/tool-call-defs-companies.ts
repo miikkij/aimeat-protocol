@@ -16,6 +16,8 @@
  * @structure companyCliTools[] — the handler table, spread by index.ts
  * @usage import { companyCliTools } from './tool-call-defs-companies.js';
  * @version-history
+ *   2026-12-26 — aimeat_company_update with several parts asks POST /v1/companies/:id/update-check before
+ *     the first write (security review portion 78).
  *   2026-12-26 — aimeat_company_update sends only the fields the caller sent (security review portion 79, C7).
  *   2026-12-24 — aimeat_company_update forwards the actions signatories_show and signatories_hide to
  *     PUT /v1/companies/:id/signatories/visibility.
@@ -34,6 +36,7 @@
  *     open the page); without `html` the welcome-page tool writes it through PUT /v1/portfolio/config (V3.10).
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP modules (wish: every MCP tool on aimeat connect serve).
  */
+import type { ApiResponse } from './api-client.js';
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { inputError, query, requiredString, optionalString, optionalNumber, optionalBoolean, withProvenanceFields } from './tool-call-helpers.js';
 
@@ -52,6 +55,13 @@ function sentFields(input: JsonObject): JsonObject {
     }
     return out;
 }
+
+/** The node's answer for an address it has no route for names the path (middleware/fallback-handlers.ts); a refusal by a route does not. */
+const noSuchRoute = (r: ApiResponse): boolean => r.error?.code === 'NOT_FOUND' && (r.error.details as { path?: unknown } | undefined)?.path !== undefined;
+
+/** The acts one call may carry (the `action` parameter), each with a route of its own. */
+const ACTIONS = ['verify', 'signatories_propose', 'signatories_discard', 'signatories_show', 'signatories_hide', 'statement'];
+const UNKNOWN_ACTION = 'action is verify, signatories_propose, signatories_discard, signatories_show, signatories_hide or statement.';
 
 export const companyCliTools: ConnectCliToolDefinition[] = [
     {
@@ -112,11 +122,11 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
                     case 'signatories_show':
                     case 'signatories_hide': return client.put(`/v1/companies/${id}/signatories/visibility`, { shown: input.action === 'signatories_show' });
                     case 'statement': return client.post(`/v1/companies/${id}/statement`, input.include_signatories === true ? { include_signatories: true } : {});
-                    default: throw inputError('action is verify, signatories_propose, signatories_discard, signatories_show, signatories_hide or statement.');
+                    default: throw inputError(UNKNOWN_ACTION);
                 }
             };
             const fieldsSent = input.name !== undefined || Object.keys(sentFields(input)).length > 0;
-            const publicSent = input.public_facts !== undefined || input.booking !== undefined || input.public_answers !== undefined || input.booking_decision !== undefined;
+            const publicSent = input.public_facts !== undefined || input.booking !== undefined || input.public_answers !== undefined || input.booking_decision !== undefined || input.mail_without_protection !== undefined;
             if (input.action !== undefined && !fieldsSent && !publicSent) {
                 const done = (await act())!;
                 if (done.ok === false) return done;
@@ -124,6 +134,19 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
             }
             const current = await client.get(`/v1/companies/${id}`);
             if (current.ok === false) return current;
+            // Several parts are several calls: the node checks them all before the first one stores
+            // anything. An older node has no such route, and the calls go one by one as before.
+            const settingsSent = input.public_facts !== undefined || input.booking !== undefined || input.public_answers !== undefined;
+            if ([fieldsSent, settingsSent, input.booking_decision !== undefined, input.mail_without_protection !== undefined, input.action !== undefined].filter(Boolean).length > 1) {
+                if (input.action !== undefined && !ACTIONS.includes(String(input.action))) throw inputError(UNKNOWN_ACTION);
+                const details = sentFields(input);
+                const checked = await client.post(`/v1/companies/${id}/update-check`, {
+                    update: { ...(input.name !== undefined ? { name: input.name } : {}), ...('description' in details ? withProvenanceFields(details, input) : details) },
+                    ...Object.fromEntries(['public_facts', 'booking', 'public_answers', 'booking_decision', 'mail_without_protection', 'action', 'storage_key']
+                        .filter(k => input[k] !== undefined).map(k => [k, input[k]])),
+                });
+                if (checked.ok === false && !noSuchRoute(checked)) return checked;
+            }
             // The company's public side: PUT /v1/companies/:id/public and
             // POST /v1/companies/:id/bookings/:bookingId/decision, as the node MCP tool calls the same services.
             const publicSide: JsonObject = {};
@@ -143,6 +166,12 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
                 });
                 if (decided.ok === false) return decided;
                 publicSide.booking_decision = decided.data as JsonObject;
+            }
+            // Whether the company's mail password may go without a protected connection: PATCH /v1/companies/:id/smtp.
+            if (input.mail_without_protection !== undefined) {
+                const mail = await client.patch(`/v1/companies/${id}/smtp`, { allow_unprotected: input.mail_without_protection });
+                if (mail.ok === false) return mail;
+                publicSide.company_mail = (mail.data as { smtp: unknown }).smtp;
             }
             // A call that carries only the public side leaves the registry record as it is.
             if (Object.keys(publicSide).length > 0 && input.name === undefined && Object.keys(sentFields(input)).length === 0) {

@@ -26325,7 +26325,12 @@ paths:
             workspace's creator or an organism admin, `admin` an organism admin; the message names the
             space and its writeRole). An agent's `owner_scope` without `memory:write-as-owner`, or its
             `ai_provenance` without `provenance:write`, is SCOPE_DENIED with `details.allow_url`, where
-            its person allows the permission with one press.
+            its person allows the permission with one press. The public facts of a company of the account
+            (`company.public.<slug>`, what PUT /v1/companies/{id}/public writes) need `company:write` on
+            every memory route that writes, patches, copies, restores or deletes them, and in a workflow
+            step: SCOPE_DENIED. An agent gets `details.allow_url`; for an app the message names the
+            request that asks the owner, kind `company-facts-write`, once per app and company. The owner
+            in person needs nothing.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -27788,7 +27793,7 @@ paths:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '403':
-          description: Scope missing, RESERVED_KEY, or SECRET_RECORD (a credential record, removed on its own route)
+          description: Scope missing (a company's public facts need `company:write`, see POST /v1/memory), RESERVED_KEY, or SECRET_RECORD (a credential record, removed on its own route)
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
@@ -28122,7 +28127,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: ecosystem principal, or writing under an agent that is not the caller's
+          description: ecosystem principal, or writing under an agent that is not the caller's. An entry for a company's public facts without `company:write` fails alone, with SCOPE_DENIED in its reason (see POST /v1/memory).
 
   /v1/memory/import:
     post:
@@ -28272,7 +28277,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: A named key is a credential record (SECRET_RECORD), a reserved owner key named by an app grant (RESERVED_KEY), or service-owned (RESERVED_KEY).
+          description: A named key is a credential record (SECRET_RECORD), a reserved owner key named by an app grant (RESERVED_KEY), service-owned (RESERVED_KEY), or a company's public facts without `company:write` (SCOPE_DENIED, see POST /v1/memory). One a prefix matched stays in place.
         '409':
           description: A named key is an event of an append-only workspace space (WRITE_CONFLICT, `details.violations`).
 
@@ -41853,6 +41858,9 @@ paths:
         With a `key` or `prefix` target, the verbs `read` and `delete` ask what the same act asks without a webhook: an agent or an
         ecosystem app holds `memory:read-as-owner` for `read` and `memory:write-as-owner` for `delete`, a narrow access token of the owner or
         a hosted app `memory:read` and `memory:delete` (403 SCOPE_DENIED). A proposal needs neither: the owner approves it.
+        A `key` or `prefix` that reaches the public facts of the owner's companies (`company.public.<slug>`) asks `company:write`
+        (403 SCOPE_DENIED); so do a new verb and a new API key for such a webhook. One that works keeps working, and a proposal
+        needs no permission.
       tags: [Receivers]
       security: [{ BearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
@@ -118952,7 +118960,7 @@ paths:
       operationId: createCompany
       tags: [Companies]
       summary: Register a company (claims {slug}.co.<apex>)
-      description: 'A company is a first-class entity like an app, and registering one reserves its address. The slug defaults to a normalised form of the name; the unique index arbitrates concurrent claims (409 SLUG_TAKEN), reserved infrastructure labels answer 409 SLUG_RESERVED. The legal-identity fields are the seller-party snapshot invoices prefill from. The address answers not-found until a page is published there; while it serves no page, the answer carries `address_shows` (what the address shows now) and `next_step` (PUT /v1/companies/{id}/portfolio, or PUT /v1/companies/{id}/front-page with kind app). On a node that serves no company addresses the company has no address: `address` is null, and `address_shows` and `next_step` say the company has no public address on this node. Requires scope company:write.'
+      description: 'A company is a first-class entity like an app, and registering one reserves its address. The slug defaults to a normalised form of the name; the unique index arbitrates concurrent claims (409 SLUG_TAKEN), reserved infrastructure labels answer 409 SLUG_RESERVED. The legal-identity fields are the seller-party snapshot invoices prefill from. The address answers not-found until a page is published there; while it serves no page, the answer carries `address_shows` (what the address shows now) and `next_step` (PUT /v1/companies/{id}/portfolio, or PUT /v1/companies/{id}/front-page with kind app). On a node that serves no company addresses the company has no address: `address` is null, and `address_shows` and `next_step` say the company has no public address on this node. An account has at most `companies.max_per_owner` companies (100, set by the operator; 0 is no limit): past it a new one answers 409 COMPANY_LIMIT and the companies that exist stay. Requires scope company:write.'
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -119078,6 +119086,50 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/companies/{id}/update-check:
+    post:
+      operationId: checkCompanyUpdate
+      tags: [Companies]
+      summary: Check a change of several parts of a company, storing nothing
+      description: >-
+        Makes every check that PUT /v1/companies/{id}, PUT /v1/companies/{id}/public, the decision on a
+        booking and the acts on the checked details make before they store something, and stores nothing.
+        A client whose one action needs several of those calls sends their parts here first, so a bad part
+        is refused before the first one is stored; aimeat_company_update does the same. The answer is the
+        refusal the bad part gives on its own route, or `{ checked: true }`. A part left out is not
+        checked. Requires scope company:write.
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                update: { type: object, additionalProperties: true, description: 'The body of PUT /v1/companies/{id}.' }
+                public_facts: { description: 'As in PUT /v1/companies/{id}/public.' }
+                booking: { description: 'As in PUT /v1/companies/{id}/public.' }
+                public_answers: { type: boolean }
+                booking_decision:
+                  type: object
+                  additionalProperties: true
+                  description: 'The booking and the decision on it.'
+                  properties:
+                    booking_id: { type: string }
+                    decision: { type: string, enum: [accept, decline, cancel] }
+                    message: { type: string }
+                action: { type: string, maxLength: 60, description: 'verify, signatories_propose, signatories_discard, signatories_show, signatories_hide or statement.' }
+                storage_key: { type: string, maxLength: 1024, description: 'The extract file of signatories_propose.' }
+                mail_without_protection: { type: boolean, description: 'As allow_unprotected in PATCH /v1/companies/{id}/smtp.' }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /v1/companies/{id}/portfolio:
     get:
       operationId: getCompanyPortfolio
@@ -119148,7 +119200,7 @@ paths:
       operationId: setCompanySmtp
       tags: [Companies]
       summary: Store the company's own sending identity
-      description: "Outbound messages sent with this company_id then leave through this server instead of the node's shared sender. The password is stored as AES-256-GCM ciphertext; a node without AIMEAT_ENCRYPTION_KEY REFUSES the write (503 NO_ENCRYPTION_KEY) rather than storing it in the clear. Omitting password on an update keeps the stored one while the host and the sign-in method stay the same. When the host changes, the stored password is not kept: the settings are saved without one, and the answer has password_needed true and a note that says which server's password to give; send host and password together to change both in one save. With auth_method entra a new host without client_secret is 400 INVALID_SMTP and nothing changes. A host at an address outside the public internet (loopback, private, link-local or reserved) is refused with 400 SMTP_HOST_NOT_ALLOWED unless the operator lists the host, the address or its network in email.company_smtp_private_hosts (AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS); loopback is allowed on a node in local mode. A host name that does not resolve is accepted, and the same check runs again before each send, which connects to the checked address. A failed send reports the failure in fixed words by its code, never with the mail server's own reply text. With auth_method entra there is no mailbox password: an Entra ID app registration (entra_tenant_id, entra_client_id, client_secret) gets an app-only token for Exchange Online (scope https://outlook.office365.com/.default, from the node's email.entra_authority) and the server signs in with XOAUTH2 as the mailbox in username (the from address when empty). Changing auth_method drops the stored secret unless a new one comes with it; switching to entra without client_secret is 400 INVALID_SMTP. A password with auth_method entra, or client_secret without it, is refused. A refused token request fails the send in fixed words with its ENTRA_* code."
+      description: "Outbound messages sent with this company_id then leave through this server instead of the node's shared sender. The password is stored as AES-256-GCM ciphertext; a node without AIMEAT_ENCRYPTION_KEY REFUSES the write (503 NO_ENCRYPTION_KEY) rather than storing it in the clear. Omitting password on an update keeps the stored one while the host and the sign-in method stay the same. When the host changes, the stored password is not kept: the settings are saved without one, and the answer has password_needed true and a note that says which server's password to give; send host and password together to change both in one save. With auth_method entra a new host without client_secret is 400 INVALID_SMTP and nothing changes. A host at an address outside the public internet (loopback, private, link-local or reserved) is refused with 400 SMTP_HOST_NOT_ALLOWED unless the operator lists the host, the address or its network in email.company_smtp_private_hosts (AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS); loopback is allowed on a node in local mode. A host name that does not resolve is accepted, and the same check runs again before each send, which connects to the checked address. A failed send reports the failure in fixed words by its code, never with the mail server's own reply text. With auth_method entra there is no mailbox password: an Entra ID app registration (entra_tenant_id, entra_client_id, client_secret) gets an app-only token for Exchange Online (scope https://outlook.office365.com/.default, from the node's email.entra_authority) and the server signs in with XOAUTH2 as the mailbox in username (the from address when empty). Changing auth_method drops the stored secret unless a new one comes with it; switching to entra without client_secret is 400 INVALID_SMTP. A password with auth_method entra, or client_secret without it, is refused. A refused token request fails the send in fixed words with its ENTRA_* code. The password goes only over a protected connection (TLS on connect, or STARTTLS): a server that gives none fails the send, unless allow_unprotected is true. Loopback and a private server the operator listed are not held to it."
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:
@@ -119171,6 +119223,7 @@ paths:
                 from_address: { type: string, format: email }
                 from_name: { type: string, nullable: true }
                 reply_to: { type: string, format: email, nullable: true }
+                allow_unprotected: { type: boolean, description: 'Send the password also when the server gives no protected connection; it then goes in plain text. Omit on an update to keep the choice, which stays only for the same host. False on a new identity.' }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -119183,6 +119236,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+    patch:
+      operationId: setCompanySmtpProtection
+      tags: [Companies]
+      summary: Choose whether the company's mail may go without a protected connection
+      description: "Changes that one choice and leaves the rest of the sending identity as it is. True sends the mailbox password in plain text when the company's mail server offers no protection; false sends nothing then. The answer is `{ smtp }` without the password. A company with no mail server of its own answers 409 NO_COMPANY_MAIL, and one that signs in with an app registration 400 INVALID_SMTP. aimeat_company_update does the same with mail_without_protection. Requires scope company:write."
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [allow_unprotected]
+              properties:
+                allow_unprotected: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AccountGone' }
     delete:
       operationId: deleteCompanySmtp
       tags: [Companies]
@@ -119537,7 +119615,7 @@ paths:
       description: >-
         `public_facts` replaces the company's public facts whole: one public memory record in the owner's
         namespace, `company.public.<slug>`, written through the node's memory write (size ceiling,
-        quota, provenance). A field the schema does not know, a bookable service with no
+        quota, provenance). The memory routes ask `company:write` for that record too. A field the schema does not know, a bookable service with no
         `duration_minutes` and a window that closes before it opens answer 400 INVALID_PUBLIC_FACTS
         naming each field. On a node that asks the owner before something becomes public, a write by
         an agent or an app answers 202 with `publish_request` and the record stays at the level it

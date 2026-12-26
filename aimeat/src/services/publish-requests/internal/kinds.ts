@@ -7,6 +7,7 @@
  * @structure PublishKind
  * @usage import type { PublishKind } from '../store.js';
  * @version-history
+ *   v1.5.0 — 2026-12-26 — The kind `company-facts-write`.
  *   v1.4.0 — 2026-12-13 — The kind `public-update`.
  *   v1.3.0 — 2026-12-05 — The kind `workflow-step`.
  *   v1.2.0 — 2026-11-21 — The kind `extension-decision`.
@@ -54,6 +55,8 @@ export type PublishKind =
   | 'living-ai-spend'
   // A writer without company:write changing a company's page through the file routes (services/company/company-page-key.ts).
   | 'company-page-write'
+  // An app without company:write changing a company's public facts through the memory routes (services/company/company-facts-key.ts).
+  | 'company-facts-write'
   // Another account's capability running a remote MCP tool with the caller's own sign-in (services/mcp-client/capability-consent.ts).
   | 'mcp-capability-use'
   // The balancing test of an app (legitimate interests), approved by its owner in person when an agent asked (services/compliance/lia-ops.ts).

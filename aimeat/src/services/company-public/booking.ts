@@ -41,6 +41,8 @@
  *   confirmBooking · listBookings · wholeBody · decideBooking · bookingCaller
  * @usage const out = await requestBooking(deps, slug, body, { locale });
  * @version-history
+ *   2026-12-26 — A confirmed request whose time was taken meanwhile leaves the count of unconfirmed requests;
+ *     checkBookingDecision(): the checks of a decision without the decision (security review portions 78, 79).
  *   2026-12-26 — The confirmation mail is the company owner's: it is refused while their mail sending is
  *     blocked, and their companies share one limit. A request that was not mailed gives its counts back,
  *     and unconfirmed requests are counted per network address (security review portion 79). A decision
@@ -74,6 +76,7 @@ import { readerForCaller } from '../classification/reader.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
 import type { ContentRisk } from '../content/risk-types.js';
+import { placeStopRefusal } from '../place/namespace-access.js';
 import { receiverPrincipalOf } from '../receivers/contract.js';
 import { appendRows, readRows, readRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import {
@@ -353,7 +356,11 @@ export async function confirmBooking(deps: CompanyPublicDeps, token: string, see
     const busy = await busyOf(deps, b, p.start, p.end).catch(rowRefusal);
     // The notice time was met when the request was made; here the start only has to be ahead still.
     const refusal = await slotRefusal({ facts: b.facts, rules: { ...b.settings.booking, min_notice_minutes: 0 }, durationMinutes: minutes, busy, now, start: p.start });
-    if (refusal) throw slotError(refusal);
+    if (refusal) {
+      // The visitor confirmed, and somebody else had the time first: it is not an unconfirmed request.
+      if (refusal === 'SLOT_TAKEN') await releaseUnconfirmed(p.network);
+      throw slotError(refusal);
+    }
 
     const id = `bk_${randomBytes(12).toString('hex')}`;
     const status: BookingStatus = b.settings.booking.approval === 'owner' ? 'requested' : 'confirmed';
@@ -417,10 +424,14 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 /** The company's booking space, or the refusal that names what the owner sets first. */
 async function ownTarget(deps: CompanyPublicDeps, company: CompanyRecord): Promise<{ settings: CompanySettings; target: BookingRowRef }> {
   const settings = await readSettings(deps.storage, company);
+  return { settings, target: targetOf(settings) };
+}
+
+function targetOf(settings: CompanySettings): BookingRowRef {
   if (!settings.booking.workspace) {
     throw new CompanyPublicError('BOOKING_NOT_SET_UP', 409, 'This company has no booking workspace yet. Set booking.workspace in the company\'s public settings first.');
   }
-  return { settings, target: settings.booking.workspace };
+  return settings.booking.workspace;
 }
 
 /** The owner's list: the rows of the booking space between two instants, each with its booker's contact. */
@@ -519,9 +530,7 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
     // The same decision again, for a booker its mail did not reach: only the mail goes. The row is
     // written as it is, so this meets the same row gate and place stop as the decision itself.
     const mailOnly = contact?.untold === decision && status === rule.to;
-    if (!mailOnly && !(rule.from as readonly string[]).includes(status)) {
-      throw new CompanyPublicError('INVALID_STATE', 409, `This booking is ${status || 'not a booking'}, so it cannot be ${decision === 'accept' ? 'accepted' : decision === 'decline' ? 'declined' : 'cancelled'}.`, { status });
-    }
+    mustBeDecidable(decision, status, mailOnly);
     const at = new Date().toISOString();
     const next: Record<string, unknown> = mailOnly ? body : { ...body, status: rule.to, decided_at: at, ...(rule.to === 'confirmed' ? {} : { cancelled: true }) };
     const out = await appendRows(rowDepsOf(deps), caller, {
@@ -559,6 +568,34 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
     time_zone: str(done.body.timeZone) ?? 'UTC', locale: done.contact.locale, reply_to: facts?.contact?.email ?? company.email,
   }, message, { turn: done.turn });
   return { ...answer, booker_told: mailed };
+}
+
+/** The refusal of a decision the booking's status does not take. `mailOnly`: the same decision again, for the mail. */
+function mustBeDecidable(decision: BookingDecision, status: string, mailOnly: boolean): void {
+  if (mailOnly || (DECISIONS[decision].from as readonly string[]).includes(status)) return;
+  throw new CompanyPublicError('INVALID_STATE', 409, `This booking is ${status || 'not a booking'}, so it cannot be ${decision === 'accept' ? 'accepted' : decision === 'decline' ? 'declined' : 'cancelled'}.`, { status });
+}
+
+/**
+ * Every check of decideBooking, with nothing stored and no mail: the booking is there, its status takes the
+ * decision, and an agent meets the place stop. `settings` are the company's as the same call leaves them.
+ */
+export async function checkBookingDecision(
+  deps: CompanyPublicDeps, company: CompanyRecord, settings: CompanySettings | null, bookingId: string, decision: BookingDecision, by: BookingDecider,
+): Promise<void> {
+  const target = settings ? targetOf(settings) : (await ownTarget(deps, company)).target;
+  const caller = bookingCaller(company, deps.config.nodeId, by.inPerson ? 'in-person' : undefined);
+  const row = await readRow(rowDepsOf(deps), caller, target.organism_id, target.ws, target.space, bookingId, readerOf(deps, caller)).catch((err: unknown) => {
+    if (err instanceof WorkspaceRowError) throw new CompanyPublicError(err.code, err.statusCode, err.message, err.details);
+    throw err;
+  });
+  const body = await wholeBody(deps, target, row);
+  const status = STATUSES.find(s => s === body.status) ?? '';
+  const start = str(body.start_at) ?? row.occurredAt;
+  const contact = (await contactsOf(deps.storage, company.ownerGhii, company.id, start, start)).get(bookingId);
+  mustBeDecidable(decision, status, contact?.untold === decision && status === DECISIONS[decision].to);
+  const stopped = by.inPerson ? null : await placeStopRefusal(deps.storage, target.organism_id);
+  if (stopped) throw new CompanyPublicError(stopped.code, stopped.status, stopped.message, stopped.details);
 }
 
 export type { Slot };

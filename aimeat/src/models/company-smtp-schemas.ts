@@ -8,6 +8,7 @@
  *   is decrypted only at send time, so no read path can return it.
  * @structure CompanySmtpAuthMethod · CompanySmtpRecord (stored) · CompanySmtpPublic (what any read returns)
  * @version-history
+ *   v1.2.0 — 2026-12-26 — allowUnprotected: the owner's choice to send without a protected connection.
  *   v1.1.0 — 2026-12-20 — authMethod 'entra': the server is signed in to with an access token from an
  *     Entra ID app registration (client credentials, SMTP XOAUTH2), so Exchange Online keeps taking the
  *     company's mail after Basic authentication for SMTP AUTH is turned off. The client secret is stored
@@ -43,6 +44,8 @@ export interface CompanySmtpRecord {
   fromAddress: string;
   fromName: string | null;
   replyTo: string | null;
+  /** The owner's choice to send the password also when the server gives no protected connection. Absent is no. */
+  allowUnprotected?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -52,5 +55,5 @@ export type CompanySmtpPublic = Omit<CompanySmtpRecord, 'passwordEnc'> & { passw
 
 export function toPublicSmtp(row: CompanySmtpRecord): CompanySmtpPublic {
   const { passwordEnc, ...rest } = row;
-  return { ...rest, passwordSet: !!passwordEnc };
+  return { ...rest, allowUnprotected: rest.allowUnprotected === true, passwordSet: !!passwordEnc };
 }

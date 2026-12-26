@@ -42,6 +42,7 @@
  *   const reserved = reservedKeysInComponent(comp.type, comp.content, registeredAs);
  *   if (reserved.length > 0) return refusal;   // before the first write
  * @version-history
+ *   v1.6.0 — 2026-12-26 — An entry that is a company's public facts costs company:write as well (F-625e24d7b2).
  *   v1.5.0 — 2026-12-04 — A skill component costs skills:write, what POST /v1/skills asks now; memory:write
  *     still covers it (utils/scope-coverage.ts).
  *   v1.4.0 — 2026-10-20 — A memory component may write neither `skills.` nor `organism.` keys
@@ -73,6 +74,8 @@ import type { PackageComponentType } from '../../../storage/interface.js';
 import { isReservedServerKey } from '../../../utils/reserved-keys.js';
 import { scopeIsCovered, WRITE_AS_OWNER_SCOPE } from '../../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
+import { isCompanyFactsKey } from '../../company/company-facts-key.js';
+import { COMPANY_PAGE_WRITE_SCOPE } from '../../company/company-page-key.js';
 
 export interface MemoryComponentEntry { key: string; value: unknown; visibility?: string; tags?: string[] }
 
@@ -105,6 +108,14 @@ function refusedKind(key: string): RefusedKind | null {
     return null;
 }
 
+/** The entries of a component's body, or none when the registrar cannot read it as a list of entries. */
+function readableEntries(content: string, registeredAs: string): unknown[] {
+    let entries: unknown;
+    // eslint-disable-next-line aimeat/no-silent-catch -- a body the registrar cannot read is refused there, with its own reason
+    try { entries = memoryComponentEntries(content, registeredAs); } catch { return []; }
+    return Array.isArray(entries) ? entries : [];
+}
+
 /**
  * The keys this component would write that a package may not write: one the node itself reads and
  * trusts, one in the installer's skill registry, and one in an organism's namespace (the file header
@@ -113,11 +124,7 @@ function refusedKind(key: string): RefusedKind | null {
  */
 export function reservedKeysInComponent(type: PackageComponentType, content: string, registeredAs: string): string[] {
     if (type !== 'memory') return [];
-    let entries: unknown;
-    // eslint-disable-next-line aimeat/no-silent-catch -- a body the registrar cannot read is refused there, with its own reason
-    try { entries = memoryComponentEntries(content, registeredAs); } catch { return []; }
-    if (!Array.isArray(entries)) return [];
-    return entries
+    return readableEntries(content, registeredAs)
         .map(e => (e && typeof e === 'object' ? (e as { key?: unknown }).key : undefined))
         .filter((k): k is string => typeof k === 'string' && refusedKind(k) !== null);
 }
@@ -164,6 +171,12 @@ export function memoryWordsFor(caller: ComponentWriteCaller, ownerGhii: string):
     return caller.sub === ownerGhii ? ['memory:write'] : ['memory:write', WRITE_AS_OWNER_SCOPE];
 }
 
+/** Whether a memory component names the key of a company's public facts. A body that cannot be read names none. */
+function writesCompanyFacts(c: { id: string; type: PackageComponentType; content?: string }): boolean {
+    if (c.type !== 'memory' || !c.content) return false;
+    return readableEntries(c.content, c.id).some(e => isCompanyFactsKey((e as { key?: unknown } | null)?.key));
+}
+
 /**
  * What the memory door would ask of this caller before these components write into the owner's
  * namespace, or null when the caller holds it.
@@ -177,7 +190,7 @@ export function memoryWordsFor(caller: ComponentWriteCaller, ownerGhii: string):
  * guards with skills:write (memory:write still covers it), so that is what it costs.
  */
 export function memoryComponentWriteRefusal(
-    components: Array<{ id: string; type: PackageComponentType }>,
+    components: Array<{ id: string; type: PackageComponentType; content?: string }>,
     caller: ComponentWriteCaller,
     ownerGhii: string,
 ): { status: 403; code: 'SCOPE_DENIED' | 'FORBIDDEN'; message: string; missing: string[] } | null {
@@ -191,6 +204,8 @@ export function memoryComponentWriteRefusal(
         };
     }
     const words = memory.type === 'memory' ? memoryWordsFor(caller, ownerGhii) : ['skills:write'];
+    // An entry that is a company's public facts costs what the company route asks (services/company/company-facts-key.ts).
+    if (writers.some(c => writesCompanyFacts(c))) words.push(COMPANY_PAGE_WRITE_SCOPE);
     const missing = words.filter(s => !scopeIsCovered(caller.scopes, s));
     if (missing.length === 0) return null;
     return {

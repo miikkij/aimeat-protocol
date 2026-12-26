@@ -15,6 +15,7 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-26 — aimeat_company_update takes mail_without_protection (security review portion 79, F-2a53943bdb).
  *   2026-12-26 — IDENTITY_FIELDS says the limits of the address, the IBAN and the description.
  *   2026-12-26 — aimeat_company_list can hold another account's text: the bookings are visitors' words
  *     (security review portion 79, lead 2).
@@ -138,6 +139,7 @@ export const companyTools = [
             booking: { type: 'object', description: 'Booking settings; only the fields sent change: { enabled?: boolean, approval?: "auto" (accepted at once) | "owner" (waits for the owner), workspace?: { organism_id, ws, space }, min_notice_minutes?, max_days_ahead?, slot_step_minutes? }.' },
             public_answers: { type: 'boolean', description: 'Whether the company answers anyone, with no sign-in, from its public facts. False keeps the facts for the owner only, and booking stops with it. True is the default.' },
             booking_decision: { type: 'object', description: 'The owner\'s decision on one booking: { booking_id, decision: "accept" | "decline" | "cancel", message?: a sentence for the booker }. Take booking_id from aimeat_company_list { public_for }. The answer\'s booker_told says whether the booker was mailed; when booker_mail is there, the decision holds and the mail waits for the account\'s mail limit: send the same decision again after retry_after_sec, and only the mail goes. While a lead has stopped the agents\' work in the booking workspace\'s organism, your decision is refused with PLACE_AGENTS_STOPPED: tell the owner, who decides it signed in themselves, or decide after a lead starts the work again.' },
+            mail_without_protection: { type: 'boolean', description: 'Whether the company\'s mail may go through its own mail server when that server gives no protected connection. True: the mailbox password then goes in plain text, so ask the owner first. False (the default) sends nothing without protection. It is for the server that is set now: a change of server turns it off.' },
             ai_onboarding_reminder: { type: 'boolean', description: 'True sends a reminder to the people of the company who have no recorded AI onboarding (aimeat_company_list with ai_act names them) and changes nothing else. It records nothing for them: each person records their own. One person gets at most one reminder a week per company; `recently_reminded` in the answer names who got none now for that reason. Only an owner who also leads the linked shared place can send it.' },
             // About the description, when this call writes one.
             ...aiProvenanceCatalogInput,

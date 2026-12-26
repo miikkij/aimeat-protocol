@@ -19,10 +19,12 @@
  *      refused with PERSON_REQUIRED. Nothing a model wrote is on the list before this step.
  *
  *   A new extract replaces the list: the newest extract a person confirmed is what the list says.
- * @structure isPersonAtPage · proposeSignatories · confirmSignatories · discardProposal ·
+ * @structure isPersonAtPage · readExtractFile · proposeSignatories · confirmSignatories · discardProposal ·
  *   removeSignatory · linkSignatoryAccount · releaseSignatoryAccount · setSignatoriesShown
  * @usage const p = await proposeSignatories(deps, caller, companyId, { storage_key });
  * @version-history
+ *   v1.2.2 — 2026-12-26 — readExtractFile(): the extract's own refusals, asked before a call stores anything
+ *     (security review portion 78).
  *   v1.2.1 — 2026-12-26 — Every change of the list is written only over the list it was made from
  *     (changeSignatories), on every process of the node, and a link is stored only while its account stands
  *     (security review portion 79, change prover).
@@ -156,6 +158,19 @@ async function readExtract(deps: VerificationDeps, caller: CallerContext, compan
   }
 }
 
+/** The extract a proposal names, read as the caller may read it, or the refusal. Nothing is stored. */
+export async function readExtractFile(deps: VerificationDeps, caller: CallerContext, storageKey: unknown) {
+  const key = typeof storageKey === 'string' ? storageKey.trim() : '';
+  if (!key) throw new CompanyError('INVALID_INPUT', 400, 'storage_key is needed: the trade register extract as a file in your storage. Upload it first with aimeat_storage_upload, as a private file.');
+  // A public file is refused before it is read: the extract names people.
+  const meta = await deps.storage.getStorageFileMeta(caller.principal, key);
+  if (meta && meta.visibility === 'public') {
+    throw new CompanyError('EXTRACT_IS_PUBLIC', 400, 'This file is stored as public. A trade register extract names people, so store it as a private file and name that one.');
+  }
+  try { return { key, meta, file: await readOwnFile(deps, caller, key) }; }
+  catch (err) { throw new CompanyError((err as { code?: string }).code ?? 'NOT_FOUND', (err as { status?: number }).status ?? 404, (err as Error).message); }
+}
+
 /**
  * A trade register extract came in: read a proposal from it and leave it for the owner to confirm.
  * Any caller that may write the company (the owner, or their agent with company:write) may bring
@@ -164,16 +179,7 @@ async function readExtract(deps: VerificationDeps, caller: CallerContext, compan
 export async function proposeSignatories(deps: VerificationDeps, caller: CallerContext, companyId: string, body: { storage_key?: unknown }): Promise<{ company: CompanyRecord; signatories: CompanySignatories }> {
   const account = watchAccount(deps.storage, caller.ownerGhii);
   const company = await requireOwnCompany(deps.storage, caller.ownerGhii, companyId);
-  const key = typeof body.storage_key === 'string' ? body.storage_key.trim() : '';
-  if (!key) throw new CompanyError('INVALID_INPUT', 400, 'storage_key is needed: the trade register extract as a file in your storage. Upload it first with aimeat_storage_upload, as a private file.');
-  // A public file is refused before it is read: the extract names people.
-  const meta = await deps.storage.getStorageFileMeta(caller.principal, key);
-  if (meta && meta.visibility === 'public') {
-    throw new CompanyError('EXTRACT_IS_PUBLIC', 400, 'This file is stored as public. A trade register extract names people, so store it as a private file and name that one.');
-  }
-  let file;
-  try { file = await readOwnFile(deps, caller, key); }
-  catch (err) { throw new CompanyError((err as { code?: string }).code ?? 'NOT_FOUND', (err as { status?: number }).status ?? 404, (err as Error).message); }
+  const { key, meta, file } = await readExtractFile(deps, caller, body.storage_key);
   const reading = await readExtract(deps, caller, company, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key, workspaceRef: meta?.workspaceRef }, account);
   await account.mustBeThere();
   const own = finnishBusinessId(company.businessId);

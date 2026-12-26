@@ -13,6 +13,8 @@
  * @structure PUBLISH_APPLIERS
  * @usage const applied = await PUBLISH_APPLIERS[request.kind]?.(ctx, ownerGhii, request);
  * @version-history
+ *   v1.27.0 — 2026-12-26 — An app without company:write changing a company's public facts through the
+ *     memory routes, allowed by the owner (apply-company-page-write.ts).
  *   v1.26.0 — 2026-12-13 — New content for public records and files, grouped per asking agent or app
  *     (apply-public-update.ts; finding f-portionm2-public-bytes-replace).
  *   v1.25.0 — 2026-12-05 — A member allowing their agent or their AI account to do a step of a workspace
@@ -100,7 +102,7 @@ import { applyExtensionCode } from './apply-extension-code.js';
 import { applyCortexHolder } from './apply-cortex-holder.js';
 import { applyConnectorProgram, declineConnectorProgram } from './apply-connector-program.js';
 import { applyLivingAiSpend } from './apply-living-ai-spend.js';
-import { applyCompanyPageWrite } from './apply-company-page-write.js';
+import { applyCompanyFactsWrite, applyCompanyPageWrite } from './apply-company-page-write.js';
 import { applyMcpCapabilityUse } from './apply-mcp-capability-use.js';
 import { applyLiaApproval } from './apply-lia-approval.js';
 import { applyExtensionDecision } from './apply-extension-decision.js';
@@ -141,6 +143,7 @@ export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
   'connector-program': applyConnectorProgram,
   'living-ai-spend': applyLivingAiSpend,
   'company-page-write': applyCompanyPageWrite,
+  'company-facts-write': applyCompanyFactsWrite,
   'mcp-capability-use': applyMcpCapabilityUse,
   'lia-approval': applyLiaApproval,
   'extension-decision': applyExtensionDecision,

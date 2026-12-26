@@ -9,6 +9,8 @@
  *   company owner's account settles the rows too, because nothing leads to them afterwards.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-booking-rows-settled.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A row in an organism the owner has left is settled on time; the row that waits is
+ *     one the workspace refuses its member (security review portion 79).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +18,8 @@ import type { OrganismMembershipRecord } from '../../src/storage/interface.js';
 import type { CompanyRecord } from '../../src/models/company-schemas.js';
 import { contactMonths, contactsOf, CONTACTS_PREFIX, putContact } from '../../src/services/company-public/booking-store.js';
 import { runCompanyBookingRetention } from '../../src/services/company-public/retention.js';
-import { bookingCaller } from '../../src/services/company-public/booking.js';
+import { bookingCaller, decideBooking, listBookings } from '../../src/services/company-public/booking.js';
+import { readSettings, writeSettings } from '../../src/services/company-public/settings.js';
 import { serviceNamespaceOf } from '../../src/services/service-records.js';
 import { appendRows, type RowCaller } from '../../src/services/workspace-rows/row-service.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
@@ -50,13 +53,22 @@ const membership = (status: 'active' | 'left') => (status === 'active'
   ? w.storage.createMembership({ id: 'm-bob', organismId: ORG, ghii: 'bob', role: 'member', status: 'active', joinedAt: START } as OrganismMembershipRecord)
   : w.storage.deleteMembership('m-bob'));
 
+/** Who may write in the booking space: a plain member, or an admin only. */
+const writeRole = (role: 'member' | 'admin') => w.put(ghii('alice'), `organism.${ORG}.w.${WS}.meta.manifest`, {
+  manifestVersion: '1', name: 'Notes', kind: 'project', objectTypes: [{ name: 'inbound', namespace: NS, backing: 'rows', writeRole: role }],
+});
+const setBookingWorkspace = async (): Promise<void> => {
+  const settings = await readSettings(w.storage, company);
+  await writeSettings(w.storage, company, { ...settings, booking: { ...settings.booking, workspace: { organism_id: ORG, ws: WS, space: 'inbound' } } });
+};
+
 beforeEach(async () => { w = await makeRiskWorld(); });
 afterEach(() => { vi.restoreAllMocks(); w.close(); });
 
 describe('a row that cannot be settled when the contact\'s time ends', () => {
   it('the contact details go at once, and a later round takes the name out of the row', async () => {
     await booking('bk_1');
-    await membership('left');
+    await writeRole('admin');
     expect(await runCompanyBookingRetention(w.deps)).toEqual({ contacts: 1, archived: 0, removed: 0 });
     expect(await contactRecords()).not.toMatch(/vera|Ring twice/i);
     expect([...(await contactsOf(w.storage, BOB, 'c1', START, START)).keys()]).toEqual([]);
@@ -64,11 +76,35 @@ describe('a row that cannot be settled when the contact\'s time ends', () => {
     expect(await runCompanyBookingRetention(w.deps)).toEqual({ contacts: 0, archived: 0, removed: 0 });
     expect(JSON.stringify((await row('bk_1'))!.body)).toContain('Vera Visitor');
 
-    await membership('active');
+    await writeRole('member');
     expect(await runCompanyBookingRetention(w.deps)).toEqual({ contacts: 0, archived: 1, removed: 0 });
     expect((await row('bk_1'))!.body).toMatchObject({ status: 'archived', title: 'Haircut' });
     expect(JSON.stringify((await row('bk_1'))!.body)).not.toMatch(/Vera|Ring twice/);
     expect(await contactMonths(w.storage, BOB, 'c1')).toEqual([]);
+  });
+
+  it('the names go on time also when the company\'s owner has left the organism', async () => {
+    await booking('bk_1');
+    await booking('bk_2', { status: 'declined' });
+    await booking('bk_ahead', { removeAfter: AHEAD });
+    await membership('left');
+    expect(await runCompanyBookingRetention(w.deps)).toEqual({ contacts: 2, archived: 1, removed: 1 });
+    expect((await row('bk_1'))!.body).toMatchObject({ status: 'archived', title: 'Haircut', service_name: 'Haircut' });
+    expect(JSON.stringify(await row('bk_1'))).not.toMatch(/Vera|Ring twice/);
+    expect(await row('bk_2')).toBeNull();
+    // USE KEPT: a booking whose time has not ended keeps its name and its contact.
+    expect(JSON.stringify((await row('bk_ahead'))!.body)).toContain('Vera Visitor');
+    expect(await contactRecords()).toContain('vera@example.test');
+  });
+
+  it('DENIAL: an owner who has left reads and decides no booking there', async () => {
+    await booking('bk_1', { removeAfter: AHEAD });
+    await setBookingWorkspace();
+    expect((await listBookings(w.deps, company, {}, { inPerson: true })).bookings).toBeDefined();
+    await membership('left');
+    await expect(listBookings(w.deps, company, {}, { inPerson: true })).rejects.toMatchObject({ code: expect.stringMatching(/NOT_FOUND|DENIED/) });
+    await expect(decideBooking(w.deps, company, 'bk_1', 'cancel', null, { inPerson: true, principal: BOB })).rejects.toThrow();
+    expect(JSON.stringify((await row('bk_1'))!.body)).toContain('Vera Visitor');
   });
 
   it('an error on one row does not stop the round for the others', async () => {

@@ -1280,6 +1280,7 @@ export interface Company {
 
 /** A company's own sending identity; passwordEnc is AES-256-GCM ciphertext, never plaintext. */
 export interface CompanySmtp {
+  allowUnprotected: Generated<boolean>;
   authMethod: string | null;
   companyId: string;
   createdAt: string;

@@ -13,6 +13,7 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-26 — maxCompaniesPerOwner (100): the most companies one account has (security review portion 79).
  *   2026-12-26 — cortexPrivateParts (off): the parts of a cortex take its visibility (Jouni, 2026-12-25).
  *   2026-12-25 — maxCortexPerOwner (-1, automatic): the most cortexes one account installs (Jouni, 2026-12-25).
  *   2026-12-24 — reuseCatalogues: the open data catalogues a material search asks (content reuse).
@@ -179,6 +180,12 @@ export interface NodeLimitsConfig {
    */
   maxCortexPerOwner: number;
   /**
+   * The most companies one account has (services/company/company-service.ts createCompany).
+   * AIMEAT_MAX_COMPANIES_PER_OWNER, default 100; 0 is no limit. Companies that exist stay; the limit
+   * decides only the next one.
+   */
+  maxCompaniesPerOwner: number;
+  /**
    * The parts of a cortex installed from now on take its visibility (services/cortex/parts.ts).
    * AIMEAT_CORTEX_PRIVATE_PARTS, default false: they are public whatever the cortex says, because the
    * visitors of an app may read them. A cortex installed while it was off keeps its public parts until
@@ -325,6 +332,7 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     appRendersAtOnce: wholeOr(env.AIMEAT_APP_RENDERS_AT_ONCE, 4),
     scheduleMaxPerOwner: wholeOr(env.AIMEAT_SCHEDULE_MAX_PER_OWNER, 1000),
     maxCortexPerOwner: wholeOr(env.AIMEAT_MAX_CORTEX_PER_OWNER, -1),
+    maxCompaniesPerOwner: wholeOr(env.AIMEAT_MAX_COMPANIES_PER_OWNER, 100),
     cortexPrivateParts: env.AIMEAT_CORTEX_PRIVATE_PARTS === 'true',
     scheduleMinIntervalSeconds: wholeOr(env.AIMEAT_SCHEDULE_MIN_INTERVAL_SECONDS, 60),
     scheduleMaxInputKb: wholeOr(env.AIMEAT_SCHEDULE_MAX_INPUT_KB, 256),

@@ -7,6 +7,7 @@
  *   Real TCP servers on loopback: one is silent, one sends a byte now and then, one takes the mail.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-smtp-limits.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A mailbox password is held as the token is (F-2a53943bdb).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79).
  */
 import { randomUUID } from 'node:crypto';
@@ -115,15 +116,28 @@ describe('a mail through a company\'s own server ends', () => {
   });
 });
 
-describe('the token of an app registration', () => {
+describe('the secret of a company\'s mail goes only over a protected connection', () => {
   it.each([
     ['a public mail server without TLS from the start', 'entra', false, 'smtp.office365.com', '203.0.113.5', [], true],
     ['one with TLS from the start', 'entra', true, 'smtp.office365.com', '203.0.113.5', [], false],
     ['a server the operator lists as private', 'entra', false, 'relay.internal', '10.0.0.5', ['relay.internal'], false],
     ['loopback', 'entra', false, '127.0.0.1', '127.0.0.1', [], false],
-    ['a mailbox password, as today', 'password', false, 'smtp.example.test', '203.0.113.5', [], false],
+    ['a server that takes mail with no sign-in', 'password', false, 'smtp.example.test', '203.0.113.5', [], false],
   ] as const)('%s', (_what, authMethod, secure, host, address, privateHosts, expected) => {
     expect(mustUseTls({ authMethod, secure, host }, address, privateHosts)).toBe(expected);
+  });
+
+  it('a mailbox password is held as the token is, until the owner allows otherwise', () => {
+    const box = { authMethod: 'password', secure: false, host: 'smtp.example.test', username: 'alice' } as const;
+    expect(mustUseTls(box, '203.0.113.5', [])).toBe(true);
+    expect(mustUseTls({ ...box, allowUnprotected: false }, '203.0.113.5', [])).toBe(true);
+    // USE KEPT: the owner's choice, TLS from the start, loopback and a server the operator listed.
+    expect(mustUseTls({ ...box, allowUnprotected: true }, '203.0.113.5', [])).toBe(false);
+    expect(mustUseTls({ ...box, secure: true }, '203.0.113.5', [])).toBe(false);
+    expect(mustUseTls(box, '127.0.0.1', [])).toBe(false);
+    expect(mustUseTls({ ...box, host: 'relay.internal' }, '10.0.0.5', ['relay.internal'])).toBe(false);
+    // The choice is about a password: the token stays held.
+    expect(mustUseTls({ ...box, authMethod: 'entra', allowUnprotected: true }, '203.0.113.5', [])).toBe(true);
   });
 });
 

@@ -7,6 +7,7 @@
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain.html and re-run
  *   `node packages/build-company-brain-pkg.mjs`.
  * @version-history
+ *   v1.3.1 - 2026-12-26 - Version 1.3.1 of the page asks for workflow:read.
  *   v1.3.0 - 2026-12-26 - Version 1.3.0 of the page; what changed is in company-brain-space.ts.
  *   v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes; finding the workspace is in company-brain-space.ts.
  *   v1.2.0 - 2026-12-23 - A refused source, check or read of the register is shown, in the page's language.
@@ -19,7 +20,7 @@ import { BRAIN_WORDS } from './company-brain-words.js';
 export const APP_BRAIN = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Company brain
-version: 1.3.0
+version: 1.3.1
 description: What your company knows, where each piece came from, what needs checking again, and what feeds it. Your details become its first facts, and it says out loud what its sources do not cover.
 entry: index.html
 -->
@@ -48,6 +49,8 @@ entry: index.html
   @structure boot -> pickCompany -> findWorkspace | renderSetup -> render (three sections)
   @usage published app; open it at your company's address, or let it ask which company.
   @version-history
+    v1.3.1 - 2026-12-26 - Asks for workflow:read, which GET /v1/schedules needs: the source register says
+      with it whether a source's automation still runs.
     v1.3.0 - 2026-12-26 - In a company's shared place the brain this copy was set up with opens, or the
       person's own. One that another account made opens after a yes, which is asked once and names the maker.
       The page asks for ext:invoke, which every call to the caretaker needs since node 4.0.
@@ -70,8 +73,10 @@ entry: index.html
        memory:delete is here for ONE act: clearing findings the owner has already decided about.
        Measured reason, not tidiness — a published record costs two keys and the default ceiling is
        a thousand, and findings are the only space here that grows without anybody choosing to grow
-       it. Without this the queue is a one-way door. -->
-  <meta name="aimeat-scopes" content="memory:read memory:write memory:delete organism:read organism:write company:read company:write ext:invoke" />
+       it. Without this the queue is a one-way door.
+       ext:invoke runs the caretaker extension: every read and change of the sources goes through it.
+       workflow:read is for GET /v1/schedules, which says whether a source's automation still runs. -->
+  <meta name="aimeat-scopes" content="memory:read memory:write memory:delete organism:read organism:write company:read company:write ext:invoke workflow:read" />
   <title>Company brain</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />
@@ -380,8 +385,8 @@ ${BRAIN_SPACE}    function manifest(name) {
         });
       }
       brainState = await AIMEAT.brain.state(session).catch(function () { return null; });
-      // THE LIVE STATE, JOINED AT READ TIME. GET /v1/schedules needs no scope beyond being signed
-      // in, so a stopped clock shows the second somebody opens this page rather than a week later
+      // THE LIVE STATE, JOINED AT READ TIME. GET /v1/schedules needs workflow:read, which the meta tag
+      // above asks for, so a stopped clock shows the second somebody opens this page rather than a week later
       // when the caretaker next runs. The caretaker itself is in this list too.
       var sch = await session.fetch('/v1/schedules').catch(function () { return null; });
       var sd = (sch && sch.data) ? sch.data : sch;

@@ -7,6 +7,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-26 — company_smtp carries allowUnprotected (migration 0196); setCompanySmtpUnprotected.
  *   2026-12-26 — replaceCompanySignatories: written only over the list the change was made from.
  *   2026-12-23 — vatStatus (schema.ts safeAddColumn).
  *   2026-12-20 — company_smtp carries authMethod, entraTenantId and entraClientId (migration 0170).
@@ -178,20 +179,20 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
     this.db.prepare(`
       INSERT INTO company_smtp (companyId, ownerGhii, host, port, secure, username, passwordEnc,
                                 authMethod, entraTenantId, entraClientId,
-                                fromAddress, fromName, replyTo, createdAt, updatedAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                fromAddress, fromName, replyTo, allowUnprotected, createdAt, updatedAt)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(companyId) DO UPDATE SET
         ownerGhii = excluded.ownerGhii, host = excluded.host, port = excluded.port,
         secure = excluded.secure, username = excluded.username, passwordEnc = excluded.passwordEnc,
         authMethod = excluded.authMethod, entraTenantId = excluded.entraTenantId,
         entraClientId = excluded.entraClientId,
         fromAddress = excluded.fromAddress, fromName = excluded.fromName,
-        replyTo = excluded.replyTo, updatedAt = excluded.updatedAt
+        replyTo = excluded.replyTo, allowUnprotected = excluded.allowUnprotected, updatedAt = excluded.updatedAt
     `).run(
       row.companyId, row.ownerGhii, row.host, row.port, row.secure ? 1 : 0,
       row.username, row.passwordEnc, row.authMethod === 'entra' ? 'entra' : null,
       row.entraTenantId, row.entraClientId, row.fromAddress, row.fromName, row.replyTo,
-      row.createdAt, row.updatedAt,
+      row.allowUnprotected ? 1 : 0, row.createdAt, row.updatedAt,
     );
   },
 
@@ -208,9 +209,14 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
       entraClientId: (r.entraClientId as string | null) ?? null,
       fromAddress: r.fromAddress as string,
       fromName: (r.fromName as string | null) ?? null,
-      replyTo: (r.replyTo as string | null) ?? null,
+      replyTo: (r.replyTo as string | null) ?? null, allowUnprotected: Number(r.allowUnprotected) === 1,
       createdAt: r.createdAt as string, updatedAt: r.updatedAt as string,
     };
+  },
+
+  async setCompanySmtpUnprotected(this: SqliteStorage, companyId: string, allowed: boolean, at: string): Promise<boolean> {
+    return this.db.prepare('UPDATE company_smtp SET allowUnprotected = ?, updatedAt = ? WHERE companyId = ?')
+      .run(allowed ? 1 : 0, at, companyId).changes > 0;
   },
 
   async deleteCompanySmtp(this: SqliteStorage, companyId: string): Promise<boolean> {

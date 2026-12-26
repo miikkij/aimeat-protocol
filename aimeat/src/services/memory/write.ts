@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — A company's public facts (`company.public.<slug>`) are written with company:write
+ *     (services/company/company-facts-key.ts; security review portion 79, F-625e24d7b2).
  *   2026-12-26 — The room of a write is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — A write of a team's record that turns its approval gate off, by anything but a person in
  *     person, waits for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
@@ -258,6 +260,7 @@ import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { appMayWriteKey, isAiJobRecordKey, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { companyFactsWriteRefusal } from '../company/company-facts-key.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
 import { canonicalAppToolsKey } from '../app/tools-key.js';
@@ -381,6 +384,9 @@ async function writeOnVersionRead(
     // EXCHANGE listing, need or bid is refused to an agent and an app, in its own namespace too.
     const written = writtenKeyRefusal(input.key, caller);
     if (written) return { ok: false, status: 403, code: written.code, message: written.message };
+    // A company's public facts answer to the company permission (services/company/company-facts-key.ts).
+    const facts = await companyFactsWriteRefusal({ storage, config }, caller.targetGaii, input.key, caller);
+    if (facts) return facts;
     // An AI job's record, which the node runs the job from: refused to an agent, an app and a visitor in
     // every namespace. The surfaces that resolve a target ask it too; a write into the caller's own
     // namespace over MCP meets it here.

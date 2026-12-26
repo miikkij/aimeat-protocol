@@ -11,6 +11,7 @@
  *   saves of the public settings both stand.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-booking-limits.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A confirmed request whose time was taken gives its place back.
  *   v1.1.0 — 2026-12-26 — The mail turn of a request that was not mailed, and a decision beside the
  *     retention job (change prover).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79).
@@ -169,6 +170,22 @@ describe('what a request uses up', () => {
     const token = tokenOf(sent[0]!.body);
     await confirmBooking(w.deps, token, (await store.getPending(token))!);
     await ask(c, 'n22@example.test', '203.0.113.7');
+  });
+
+  it('a confirmed request whose time somebody else got first gives its place back, once', async () => {
+    const c = await company();
+    const start = startAt(slot++);
+    const same = (email: string, network: string) => requestBooking(w.deps, c, { service_id: 'haircut', start, name: 'Visitor', email }, { locale: 'en', network });
+    const open = async (i: number) => { const token = tokenOf(sent[i]!.body); return confirmBooking(w.deps, token, (await store.getPending(token))!); };
+    await same('late@example.test', '203.0.113.7');
+    await same('first@example.test', '198.51.100.4');
+    await ask(c, 'other@example.test', '203.0.113.7');
+    const held = async () => (await windowCounter('company-booking-unconfirmed').read(store.unconfirmedKey(c.id, '203.0.113.7')))?.count ?? 0;
+    expect(await held()).toBe(2);
+    await open(1);
+    expect(await codeOf(open(0))).toBe('SLOT_TAKEN');
+    // The one that was never opened still counts.
+    expect(await held()).toBe(1);
   });
 });
 

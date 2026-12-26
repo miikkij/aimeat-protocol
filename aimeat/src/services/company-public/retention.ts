@@ -18,13 +18,17 @@
  *   cleaned. The row is changed through the row service on the receiver path, as it was written.
  *
  *   THE ENTRY IS THE ONLY WAY TO THE ROW, so it goes after the row is settled. While the row cannot be
- *   (the owner has no access to the workspace now, a quota or a rule refuses the write, the store
+ *   (the owner may not write in the workspace now, a quota or a rule refuses the write, the store
  *   fails), the entry loses the name, the email and the note at once and keeps where the row is, and
  *   every later round tries the row again. The earlier contents kept of an archived row go with the name.
  *
  *   A DECISION TAKES TURNS WITH THE JOB. Each booking is settled under the company's lock, which the owner's
  *   decision holds too (./booking.ts decideBooking): both read the row and write it whole, so the later of
  *   two side by side put the booker's name back.
+ *
+ *   THE OWNER HAS LEFT THE ORGANISM: the row service opens nothing for them, and the booker's time still
+ *   ends. The node then settles the row itself, as it does when the account is erased. Nothing else passes
+ *   this way: the owner reads and decides no booking there until they are a member again.
  *
  *   THE OWNER'S ACCOUNT IS ERASED: settleBookingsOfOwner settles every booking of theirs, whatever its
  *   time. Nobody is left afterwards who could take a booker's name out of a workspace that lives on, so it
@@ -34,6 +38,8 @@
  * @structure runCompanyBookingRetention · settleBookingsOfOwner
  * @usage const done = await runCompanyBookingRetention({ storage, config });
  * @version-history
+ *   2026-12-26 — A row in an organism the owner has left is settled on time too, by the node itself
+ *     (security review portion 79).
  *   2026-12-26 — The erasure of the owner's account settles the rows itself, with no membership asked, and an
  *     error ends it instead of leaving a row behind; a booking is settled under the company's lock
  *     (security review portion 79, change prover).
@@ -50,6 +56,7 @@
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { ownerOfServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../service-records.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { readerForCaller } from '../classification/reader.js';
 import { appendRows, deleteRow, readRow, WorkspaceRowError } from '../workspace-rows/row-service.js';
@@ -86,8 +93,13 @@ function archivedBody(body: Record<string, unknown>, at: string): Record<string,
 /** Whether a decision ended the booking, so its row is removed and not archived. */
 const ended = (body: Record<string, unknown>): boolean => body.status === 'declined' || body.status === 'cancelled';
 
+/** Whether the account is an active member of the organism its booking row is in. A question the store does not answer counts as yes: the next round asks again. */
+const isStillMember = async (deps: CompanyPublicDeps, organismId: string, ownerGhii: string): Promise<boolean> =>
+  deps.storage.getMembership(organismId, localAccountName(ownerGhii)).then(m => m?.status === 'active', () => true);
+
 /**
- * Archive or remove the row of one booking as the node, for an account that is being erased. The row is
+ * Archive or remove the row of one booking as the node, for an account that is being erased or that is no
+ * longer a member of the organism the row is in. The row is
  * looked for in every row space of its workspace by the booking's own id, so a space that was renamed or
  * taken out of the manifest hides none. Throws when the store does not answer.
  */
@@ -146,10 +158,16 @@ async function settleRow(deps: CompanyPublicDeps, ownerGhii: string, ref: Bookin
       logger.warn('company booking retention: it is not known whether a booking row is still stored', { booking: bookingId, error: String(e) });
       return true;
     });
-    if (err instanceof WorkspaceRowError && (err.code === 'NOT_FOUND' || err.code === 'WS_NOT_FOUND') && !(await stands())) return 'none';
+    let failed: unknown = err;
+    if (err instanceof WorkspaceRowError) {
+      if ((err.code === 'NOT_FOUND' || err.code === 'WS_NOT_FOUND') && !(await stands())) return 'none';
+      if (!(await isStillMember(deps, ref.organism_id, ownerGhii))) {
+        try { return await settleRowAsNode(deps, ref, bookingId, at); } catch (e) { failed = e; }
+      }
+    }
     // Every hour until it succeeds, so the log names the booking and the reason and no person.
     logger.warn('company booking retention: a booking row was not settled, and the next round tries it again', {
-      booking: bookingId, ...(err instanceof WorkspaceRowError ? { code: err.code } : { error: String(err) }),
+      booking: bookingId, ...(failed instanceof WorkspaceRowError ? { code: failed.code } : { error: String(failed) }),
     });
     return 'waits';
   }

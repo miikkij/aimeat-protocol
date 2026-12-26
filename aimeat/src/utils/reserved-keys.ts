@@ -28,6 +28,7 @@
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-26 -- The way on for a company's public facts names the company permission (security review portion 79).
  *   2026-12-26 -- The list of the records a package brought (`_pkg:<registered name>`) is reserved
  *     (isPackageListKey; security review portion 72). The lists here are unchanged; the account holder in
  *     person and an agent holding `memory:write-reserved` write it as before.
@@ -633,7 +634,7 @@ const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
   ['datapkg-audience.', 'who reads a data package, and only the data package service writes it. Publish with POST /v1/datapackages or the aimeat_datapackage_publish MCP tool, which takes the visibility.'],
   ['datapkg-exchange.', 'the EXCHANGE sale terms of a data package, and only the data package service writes it. Set them with PUT /v1/datapackages/{owner}/{name}/exchange or the aimeat_datapackage_sell MCP tool.'],
   ['living-spend-hold.', 'whether a living document may refresh itself with your AI, and only the node writes it. You allow it with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
-  ['company-page-writers.', 'which apps and agents may change your company\'s page through the file routes, and only the node writes it. You allow one with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
+  ['company-page-writers.', 'which apps and agents may change your company\'s page and its public facts through the file and memory routes, and only the node writes it. You allow one with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
   ['mcp-capability-consents.', 'which capabilities of other accounts may run a tool with your own sign-in at a shared MCP server, and only the node writes it. You allow one with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
   ['workflows.', 'a record of the workflow service (a definition, a run, its history or a consent), and only the workflow service writes it. Save, publish, run, restore and delete a workflow with /v1/workflows or the aimeat_workflow_* MCP tools.'],
 ];

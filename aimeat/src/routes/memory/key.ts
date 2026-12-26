@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A delete and a restore name the app of an app grant to the bin service, and a refused
+ *     restore answers its details (F-625e24d7b2).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-26 — A record's origin list has at most 300 origins of 300 characters (utils/origin-list.ts;
  *     security review portion 76).
@@ -391,6 +393,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // An agent's reach to a record under its owner's own identity is decided from these in the
       // service (memory:write-as-owner), as the write under the owner is.
       scopes: req.auth!.scopes ?? [],
+      ...(req.auth!.app ? { app: req.auth!.app } : {}),
     };
 
     // Who to ask, if somebody later wonders where it went. The principal, not the owner name:
@@ -463,6 +466,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // The organism namespace rule inside the service reads the roles, as the delete's does.
       roles: req.auth!.roles,
       scopes: req.auth!.scopes ?? [],
+      ...(req.auth!.app ? { app: req.auth!.app } : {}),
     });
     if (!out.ok) {
       // A refusal about the key and the caller (the organism rule, the append-only guard) is said
@@ -472,7 +476,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // two apart without turning this route into a way to ask whether somebody else's key exists.
       if (out.code !== 'NOT_RESTORABLE') {
         res.status(out.status ?? 404).json(error(config.nodeId, out.code, out.message,
-          out.status ?? 404, out.violations ? { violations: out.violations } : undefined));
+          out.status ?? 404, out.violations ? { violations: out.violations } : out.details));
         return;
       }
       res.status(404).json(error(config.nodeId, 'NOT_RESTORABLE',

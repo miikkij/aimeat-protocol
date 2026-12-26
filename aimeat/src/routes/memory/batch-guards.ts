@@ -3,9 +3,10 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Identical entry guards used by the memory batch routes (bulk, import) and the copy.
- * @structure batchKeyRefusal; storageReferenceRefusal; visibilityRefusal; organismWriteRefusalFor;
+ * @structure batchKeyRefusal; factsWriterOf; storageReferenceRefusal; visibilityRefusal; organismWriteRefusalFor;
  *   routePublishAsk; batchCapRefusalFor; batchWriteAsks; fileBatchWriteAsks; batchPublishAnswer
  * @version-history
+ *   2026-12-26 — factsWriterOf: who writes, for the rule of a company's public facts (services/company/company-facts-key.ts).
  *   2026-12-26 — An import with content_only still brings the list of the records a package brought, which
  *     is reserved now (security review portion 72).
  *   2026-12-26 — batchWriteAsks: an entry that turns a team's approval gate off, by anything but a person in
@@ -43,6 +44,8 @@ import { publishAskOf, type PublishAsk } from '../../services/publish-requests/a
 import { callerOf } from '../../middleware/caller.js';
 import { batchKeyRefusal } from '../../services/memory/key-refusal.js';
 import { isSecretRecordKey } from '../../services/secret/records.js';
+import type { CompanyFactsWriter } from '../../services/company/company-facts-key.js';
+import { resolveIdentity } from '../../utils/gaii.js';
 import { MemoryWriteSchema } from '../../models/schemas.js';
 import { MEMORY_WRITE_VISIBILITIES } from '../../utils/visibility-words.js';
 import { memoryCapRefusal } from '../../services/memory/publish-gate.js';
@@ -52,6 +55,12 @@ import { memoryWriteAsks, fileMemoryWriteAsks, type MemoryWriteAsk } from '../..
 
 // The key rule is a service, so that a home move asks the same one (services/memory/key-refusal.ts).
 export { batchKeyRefusal };
+
+/** The caller of this request, as the rule of a company's public facts reads a writer. */
+export function factsWriterOf(req: Request, nodeId: string): CompanyFactsWriter {
+  const auth = req.auth!;
+  return { principal: resolveIdentity(auth, nodeId), roles: auth.roles, scopes: auth.scopes ?? [], federated: auth.federated, app: auth.app };
+}
 
 /**
  * A record the server acts on or makes itself: a setting, a waiting job, a publish request, a

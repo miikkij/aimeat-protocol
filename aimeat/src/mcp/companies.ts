@@ -14,6 +14,9 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-26 — aimeat_company_update takes mail_without_protection (security review portion 79, F-2a53943bdb).
+ *   2026-12-26 — aimeat_company_update checks every part of a call before it stores the first one
+ *     (services/company-public/update-check.ts; security review portion 78).
  *   2026-12-26 — aimeat_company_list states who wrote its answer, so the bookings, which are visitors'
  *     words, carry the notice about other people's text (security review portion 79, lead 2).
  *   2026-12-26 — The owner's pages are told after each write, and of the front page and the company page
@@ -56,7 +59,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { CompanyRecord } from '../models/company-schemas.js';
+import type { CompanyRecord, NewCompanyInput } from '../models/company-schemas.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
@@ -77,7 +80,9 @@ import { toolError } from './tool-error.js';
 import { withWriters } from './others-text-writers.js';
 import { CompanyPublicError } from '../services/company-public/facts.js';
 import { getCompanyPublic, setCompanyPublic } from '../services/company-public/manage.js';
-import { listBookings, decideBooking, isBookingDecision } from '../services/company-public/booking.js';
+import { listBookings, decideBooking } from '../services/company-public/booking.js';
+import { checkCompanyUpdate } from '../services/company-public/update-check.js';
+import { setCompanySmtpProtection } from '../services/company/company-smtp.js';
 import { runCompanyAction, companyVerificationBlock } from './company-verification.js';
 import { companyAiActForCaller, inviteMissingToOnboarding } from '../services/compliance/ai-act-status.js';
 
@@ -204,7 +209,7 @@ export function registerCompanyTools(
             try {
                 const company = await createCompany(storage, ownerGhii(), {
                     name, slug, ...toRecordFields(identity as IdentityInput),
-                } as never, provenanceOf(ai_provenance, ai_provenance_id));
+                } as never, provenanceOf(ai_provenance, ai_provenance_id), config);
                 tellPages();
                 // What the reserved address shows now and the step that puts a page there.
                 return ok({
@@ -223,7 +228,7 @@ export function registerCompanyTools(
             inputSchema: zodShapeFor('aimeat_company_update'),
             annotations: annotationsFor('aimeat_company_update'),
         },
-        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, public_answers, booking_decision, action, storage_key, include_signatories, ai_onboarding_reminder, ...identity }) => {
+        async ({ company_id, name, ai_provenance, ai_provenance_id, public_facts, booking, public_answers, booking_decision, mail_without_protection, action, storage_key, include_signatories, ai_onboarding_reminder, ...identity }) => {
             // The reminder to the people without a recorded AI onboarding: it changes no detail.
             if (ai_onboarding_reminder === true) {
                 const out = await inviteMissingToOnboarding({ storage, config }, caller(), company_id);
@@ -237,13 +242,19 @@ export function registerCompanyTools(
                     tellPages();
                     return { action_result };
                 };
-                const hasPublicSide = public_facts !== undefined || booking !== undefined || public_answers !== undefined || booking_decision !== undefined;
+                const hasPublicSide = public_facts !== undefined || booking !== undefined || public_answers !== undefined || booking_decision !== undefined
+                    || mail_without_protection !== undefined;
                 if (action && !hasPublicSide && name === undefined && Object.keys(toRecordFields(identity as IdentityInput)).length === 0) {
                     return ok({ company: wire(await requireOwnCompany(storage, ownerGhii(), company_id)), updated_fields: [], ...(await act()) });
                 }
-                // The company the public side below belongs to, and the answer of a call that carries only that.
-                const current = await requireOwnCompany(storage, ownerGhii(), company_id);
                 const patch = toRecordFields(identity as IdentityInput);
+                const update = { ...(name !== undefined ? { name } : {}), ...patch } as Partial<NewCompanyInput>;
+                const provenance = provenanceOf(ai_provenance, ai_provenance_id);
+                // Every part of the call is checked before the first one is stored (company-public/update-check.ts).
+                // `current` is the company the public side belongs to, and the answer of a call that carries only that.
+                const { company: current, decision } = await checkCompanyUpdate({ storage, config }, ownerGhii(), caller(), company_id, {
+                    update, provenance, public_facts, booking, public_answers, booking_decision, action, storage_key, mail_without_protection,
+                });
                 // The company's public side (services/company-public/): the same functions as
                 // PUT /v1/companies/:id/public and POST /v1/companies/:id/bookings/:bookingId/decision.
                 const publicSide: Record<string, unknown> = {};
@@ -257,15 +268,16 @@ export function registerCompanyTools(
                     });
                     tellPages();
                 }
-                if (booking_decision !== undefined) {
-                    const d = booking_decision as { booking_id?: unknown; decision?: unknown; message?: unknown };
-                    if (typeof d.booking_id !== 'string' || !isBookingDecision(d.decision)) {
-                        return toolError('INVALID_INPUT', 'booking_decision is { booking_id, decision: "accept" | "decline" | "cancel", message? }.');
-                    }
+                if (decision) {
                     // Who decides: the owner in person passes a place stop, an agent meets it (decided 2026-12-13).
-                    publicSide.booking_decision = await decideBooking({ storage, config }, current, d.booking_id, d.decision, typeof d.message === 'string' ? d.message : null,
+                    publicSide.booking_decision = await decideBooking({ storage, config }, current, decision.booking_id, decision.decision, decision.message,
                         { inPerson: caller().inPerson, principal: caller().principal });
                     emitChange('organisms');
+                    tellPages();
+                }
+                if (typeof mail_without_protection === 'boolean') {
+                    // The same function as PATCH /v1/companies/:id/smtp; the answer never has the password.
+                    publicSide.company_mail = await setCompanySmtpProtection(storage, ownerGhii(), company_id, mail_without_protection);
                     tellPages();
                 }
                 // A call that carries only the public side leaves the registry record as it is.
@@ -275,9 +287,7 @@ export function registerCompanyTools(
                 // Only what the caller sent: the service keeps a field it is not given. Sending back the
                 // record read above undid a change another write stored in between, and a description it
                 // IS given gets a new provenance record.
-                const company = await updateCompany(storage, ownerGhii(), company_id, {
-                    ...(name !== undefined ? { name } : {}), ...patch,
-                } as never, provenanceOf(ai_provenance, ai_provenance_id));
+                const company = await updateCompany(storage, ownerGhii(), company_id, update, provenance);
                 tellPages();
                 const wroteDescription = 'description' in patch;
                 return ok({

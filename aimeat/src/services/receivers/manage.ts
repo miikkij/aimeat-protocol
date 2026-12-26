@@ -31,6 +31,8 @@
  *   operatorSetStopped · operatorDecide · mintReceiverKey · receiversUsingCsm
  * @usage const out = await createOrPropose(deps, caller, body, { propose: false });
  * @version-history
+ *   2026-12-26 — A webhook that reaches a company's public facts is made, widened or given a new key with
+ *     company:write; one that works keeps working (needCompanyFacts, F-625e24d7b2).
  *   2026-12-25 — Where the operator approves incoming webhooks, a change that gives an approved one more
  *     waits for the operator, and it keeps working as approved meanwhile (./pending-change.ts; security
  *     review, decisions of portions 53 and 54).
@@ -60,6 +62,8 @@ import { emitChange } from '../event-bus.js';
 import { appMayWriteKey, isServerWrittenKey } from '../../utils/reserved-keys.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isSecretRecordKey } from '../secret/records.js';
+import { companyFactsReachRefusal } from '../company/company-facts-key.js';
+import { COMPANY_PAGE_WRITE_SCOPE } from '../company/company-page-key.js';
 import { newPartyKey, hashPartyKey } from '../parties/keys.js';
 import { getCsmCompiled, csmMayRead, type CsmUse } from '../csm-service.js';
 import {
@@ -124,6 +128,22 @@ function needVerbs(caller: CallerContext, target: ReceiverRecord['target'], verb
             `An incoming webhook with the verb "${w.verb}" ${w.does} at its place, so making one, adding the verb or getting its API key needs the "${word}" permission, which the owner gives. Without it, leave the verb out, or propose the incoming webhook (action propose, POST /v1/receivers/proposals): the owner approves it and gets the API key.`,
             { needs: word });
     }
+}
+
+/**
+ * A webhook into a company's public facts changes them with its API key, so making one, widening its verbs
+ * or getting its key asks what the company route asks (services/company/company-facts-key.ts). A webhook
+ * that works already keeps working, and a proposal the owner approves needs no permission.
+ */
+async function needCompanyFacts(deps: ReceiverDeps, caller: CallerContext, target: ReceiverRecord['target']): Promise<void> {
+    if (target.kind !== 'key' && target.kind !== 'prefix') return;
+    const refused = await companyFactsReachRefusal(deps, caller.ownerGhii, target.kind === 'key' ? target.key : `${target.prefix}.`, {
+        principal: caller.principal, roles: caller.auth.roles, scopes: caller.auth.scopes ?? [], federated: caller.auth.federated,
+    });
+    if (!refused) return;
+    throw new ReceiverError(refused.status, refused.code,
+        `${refused.message} You can also propose the incoming webhook (action propose, POST /v1/receivers/proposals): the owner approves it and gets the API key.`,
+        { needs: COMPANY_PAGE_WRITE_SCOPE, ...refused.details });
 }
 
 /** The summary of the log a list row shows. */
@@ -273,7 +293,10 @@ export async function createOrPropose(
     if (mode === 'off') throw new ReceiverError(403, 'RECEIVERS_OFF', 'The operator of this server has switched incoming webhooks off.');
     const input = normalizeReceiverInput(body);
     if (typeof input === 'string') throw new ReceiverError(400, 'INVALID_INPUT', input);
-    if (!opts.propose) needVerbs(caller, input.target, input.verbs);
+    if (!opts.propose) {
+        needVerbs(caller, input.target, input.verbs);
+        await needCompanyFacts(deps, caller, input.target);
+    }
     input.target = await checkTarget(deps, caller, input.target);
     const schema = await resolveSchema(deps, caller, input.csm, input.csmVersion);
     const now = new Date();
@@ -370,6 +393,7 @@ export async function updateSettings(deps: ReceiverDeps, caller: CallerContext, 
     // Merged onto the record the write replaces, not onto the one read above: a change that landed in
     // between keeps every setting this one does not name.
     const operatorApproves = receiversModeOf(deps.config) === 'operator';
+    if (mergedSettings(seen, patch).verbs.some(v => !seen.verbs.includes(v))) await needCompanyFacts(deps, caller, seen.target);
     let waits = false;
     const out = await updateReceiver(deps.storage, caller.ownerGhii, name, r => {
         const merged = mergedSettings(r, patch);
@@ -429,6 +453,8 @@ export async function rotateKey(deps: ReceiverDeps, caller: CallerContext, name:
     if (!Number.isInteger(overlap) || overlap < 0 || overlap > RECEIVER_MAXIMA.rotateOverlapMinutes) {
         throw new ReceiverError(400, 'INVALID_INPUT', `overlap_minutes is a whole number from 0 to ${RECEIVER_MAXIMA.rotateOverlapMinutes}.`);
     }
+    const seen = await mustGet(deps, caller.ownerGhii, name);
+    if (seen.keyAnsweredTo !== caller.principal) await needCompanyFacts(deps, caller, seen.target);
     const k = mintReceiverKey();
     const now = Date.now();
     const out = await updateReceiver(deps.storage, caller.ownerGhii, name, r => {

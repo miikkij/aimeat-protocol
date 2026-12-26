@@ -38,6 +38,7 @@
  *   2026-12-22 — The peer columns moved to schema-columns-peers.ts unchanged (max-file-lines).
  *   2026-12-22 — board_subscriptions.appGrantId and failureCount, and the reply index of board_posts (migration 0173).
  *   2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
+ *   2026-12-26 — company_smtp.allowUnprotected (migration 0196).
  *   2026-12-20 — company_smtp.authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — agent_v2_push_configs.registeredBy and registeredCredentialIssuedAt (migration 0169).
  *   2026-12-15 — oauth_refresh_tokens.grantId, indexed (migration 0168).
@@ -231,6 +232,8 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('company_smtp', 'authMethod', 'TEXT');
   safeAddColumn('company_smtp', 'entraTenantId', 'TEXT');
   safeAddColumn('company_smtp', 'entraClientId', 'TEXT');
+  // The owner's choice to send a password without a protected connection (0196).
+  safeAddColumn('company_smtp', 'allowUnprotected', 'INTEGER NOT NULL DEFAULT 0');
 
   // Owner session refresh tokens — add columns to existing sessions tables, then
   // index the lookup columns (must run AFTER the ALTERs so the columns exist).

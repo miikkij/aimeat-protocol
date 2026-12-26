@@ -23,6 +23,7 @@
  * @version-history
  *   2026-12-26 — A restore of a team's record that turns its approval gate off, by anything but a person in
  *     person, waits for a lead (team/gate-hold.ts teamRecordWriteGate; security review portion 80).
+ *   2026-12-26 — A company's public facts are removed and put back with company:write (F-625e24d7b2).
  *   2026-12-23 — The KYC_RETAINED answer names the clock of a suspicion and an officer's hold too (security
  *     review portion 44).
  *   2026-12-23 — A delete and a restore tell the removal hooks (./removal-hooks.ts), so what the content
@@ -126,6 +127,7 @@
  *   v1.0.0 — 2026-09-03 — Initial, with the delete and restore it exists to hold.
  */
 import { isKycKey } from '../kyc/store.js';
+import { companyFactsWriteRefusal } from '../company/company-facts-key.js';
 
 const KYC_RETAINED_MESSAGE = 'A customer due diligence record is kept by the anti-money-laundering law (AMLR art. 77) and is deleted only by the retention purge: a customer card five years after the relationship ends, a suspicion five years after it was reported or closed, and later when the compliance officer has recorded a hold. End the relationship on the customer card (POST /v1/kyc/{organism}/customers/{id}/end).';
 import type { AimeatConfig } from '../../config.js';
@@ -176,7 +178,7 @@ export interface MemoryBinRefusal {
   code: 'NOT_FOUND' | 'NOT_RESTORABLE' | 'WRITE_CONFLICT' | 'AUTH_REQUIRED' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED' | 'RESERVED_KEY' | 'SECRET_RECORD'
     | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE' | 'SERVICE_RECORD' | 'QUOTA_EXCEEDED' | 'KYC_RETAINED'
     | LegacyPacingWriteRefusal['code'] | TeamGateRefusal['code'] | DecisionToolRefusal['code'] | typeof OPERATOR_SERVICE_PREFIX_CODE
-    | 'SESSION_COMPLETED' | 'SESSION_COMPLETING' | 'WORKFLOW_SPACE' | 'OWNER_APPROVES_SITES';
+    | 'SESSION_COMPLETED' | 'SESSION_COMPLETING' | 'WORKFLOW_SPACE' | 'OWNER_APPROVES_SITES' | 'SCOPE_DENIED';
   message: string;
   /** The team gate's approval: its id and where a lead decides it (services/team/action-gate.ts). */
   details?: Record<string, unknown>;
@@ -232,6 +234,14 @@ export interface MemoryBinRequest {
    * owner's agents'.
    */
   scopes?: string[];
+  /** `owner/filename` of an app grant, so a question to the owner names the app. */
+  app?: string;
+}
+
+/** A company's public facts are removed and put back with the company permission (company/company-facts-key.ts). */
+function factsRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, holder: string, act: 'write' | 'remove') {
+  if (req.ownerOverride) return null;
+  return companyFactsWriteRefusal(deps, holder, req.key, { principal: req.caller, roles: req.roles ?? [], scopes: req.scopes ?? [], app: req.app }, act);
 }
 
 /**
@@ -467,6 +477,8 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
   // entry's prefixes (services/operator-services/write-fence.ts).
   const fenced = found !== req.caller && !req.ownerOverride ? await operatorServiceWriteRefusal(deps.storage, deps.config, req.caller, req.key) : null;
   if (fenced) return { ok: false, code: fenced.code, message: fenced.message, status: fenced.status };
+  const facts = await factsRefusal(deps, req, found, 'remove');
+  if (facts) return facts;
   // A delete in a team's workspaces by anything but the person in person waits for a lead
   // (services/team/action-gate.ts, team setup T7). Asked after every refusal and after the record is
   // found, so neither a refused delete nor a delete of a key that is not there files an approval, and
@@ -608,6 +620,8 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
   // entry's prefixes (services/operator-services/write-fence.ts).
   const fenced = found && found !== req.caller && !req.ownerOverride ? await operatorServiceWriteRefusal(deps.storage, deps.config, req.caller, req.key) : null;
   if (fenced) return { ok: false, code: fenced.code, message: fenced.message, status: fenced.status };
+  const facts = found ? await factsRefusal(deps, req, found, 'write') : null;
+  if (facts) return facts;
   // A restore writes the record back, so it answers to the write path's rule on the old morsel
   // price: a tool manifest or an offers document deleted with `price.morsels` in it stays in the
   // bin from 4.0.0, as the same document is refused on POST, PUT and PATCH (feature-list audit #205).

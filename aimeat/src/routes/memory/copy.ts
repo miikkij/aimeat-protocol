@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-26 — A copy onto a company's public facts asks company:write (F-625e24d7b2).
  *   2026-12-26 — The room of a copy is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-26 — The picture of an agent the node hides is not copied (services/known/agent-records.ts).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
@@ -115,7 +116,8 @@ import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../
 import { holdMemoryUpdate, memoryContentChanges, publicUpdateAsker } from '../../services/publish-requests/public-update.js';
 import { memoryWriteAsks, fileMemoryWriteAsks } from '../../services/memory/write-asks.js';
 import { callerOf } from '../../middleware/caller.js';
-import { organismWriteRefusalFor, routePublishAsk } from './batch-guards.js';
+import { factsWriterOf, organismWriteRefusalFor, routePublishAsk } from './batch-guards.js';
+import { companyFactsWriteRefusal } from '../../services/company/company-facts-key.js';
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { type MemoryRouteCtx, isAnonymousGaii } from './shared.js';
 import { withoutHiddenAgents } from '../../services/known/agent-records.js';
@@ -155,6 +157,11 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     const refusal = writtenKeyRefusal(key, req.auth!);
     if (refusal) {
       res.status(403).json(error(config.nodeId, refusal.code, refusal.message));
+      return;
+    }
+    const facts = await companyFactsWriteRefusal({ storage, config }, callerGaii, key, factsWriterOf(req, config.nodeId));
+    if (facts) {
+      res.status(facts.status).json(error(config.nodeId, facts.code, facts.message, facts.status, facts.details));
       return;
     }
     // Nor may a copy make an AI job's record, which the node runs, in the caller's own namespace.

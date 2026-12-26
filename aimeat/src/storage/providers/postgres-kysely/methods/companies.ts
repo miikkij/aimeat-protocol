@@ -8,6 +8,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-26 — CompanySmtp carries allowUnprotected (migration 0196); setCompanySmtpUnprotected.
  *   2026-12-26 — replaceCompanySignatories: written only over the list the change was made from.
  *   2026-12-23 — vatStatus (migration 0177).
  *   2026-12-20 — CompanySmtp carries authMethod, entraTenantId and entraClientId (migration 0170).
@@ -100,6 +101,7 @@ function toSmtp(r: Selectable<CompanySmtpRow>): CompanySmtpRecord {
     authMethod: r.authMethod === 'entra' ? 'entra' : 'password',
     entraTenantId: r.entraTenantId ?? null, entraClientId: r.entraClientId ?? null,
     fromAddress: r.fromAddress, fromName: r.fromName ?? null, replyTo: r.replyTo ?? null,
+    allowUnprotected: r.allowUnprotected,
     createdAt: r.createdAt, updatedAt: r.updatedAt,
   };
 }
@@ -194,7 +196,7 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
       authMethod: row.authMethod === 'entra' ? 'entra' : null,
       entraTenantId: row.entraTenantId, entraClientId: row.entraClientId,
       fromAddress: row.fromAddress,
-      fromName: row.fromName, replyTo: row.replyTo, updatedAt: row.updatedAt,
+      fromName: row.fromName, replyTo: row.replyTo, allowUnprotected: row.allowUnprotected === true, updatedAt: row.updatedAt,
     };
     await this.db.insertInto('CompanySmtp')
       .values({ companyId: row.companyId, createdAt: row.createdAt, ...fields })
@@ -206,6 +208,12 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
     const r = await this.db.selectFrom('CompanySmtp').selectAll()
       .where('companyId', '=', companyId).executeTakeFirst();
     return r ? toSmtp(r) : undefined;
+  },
+
+  async setCompanySmtpUnprotected(this: PostgresKyselyStorage, companyId: string, allowed: boolean, at: string): Promise<boolean> {
+    const r = await this.db.updateTable('CompanySmtp').set({ allowUnprotected: allowed, updatedAt: at })
+      .where('companyId', '=', companyId).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
   },
 
   async deleteCompanySmtp(this: PostgresKyselyStorage, companyId: string): Promise<boolean> {

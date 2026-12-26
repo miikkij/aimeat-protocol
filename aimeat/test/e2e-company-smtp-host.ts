@@ -14,6 +14,7 @@
  *   - an agent of the owner gets the same answer over MCP (aimeat_invoke on the route).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=company-smtp-host
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The choice to send without a protected connection (security review portion 79).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 31, D4).
  */
 import { createServer, type AddressInfo, type Socket } from 'node:net';
@@ -130,6 +131,21 @@ async function recordingServer(): Promise<{ port: number; lines: string[]; close
         assert(s?.host === '127.0.0.1' && s?.authMethod === 'entra' && s?.passwordSet === true, `nothing changed: ${JSON.stringify(s)}`);
         const both = await put({ host: 'localhost', ...entra, client_secret: 'client-secret-2' });
         assert(both.status === 200 && both.body.data.smtp.host === 'localhost' && both.body.data.smtp.passwordSet === true, `with the secret it is saved: ${JSON.stringify(both.body)}`);
+    });
+
+    await test('the choice to send without protection: made alone, kept with the password, for one server only', async () => {
+        assert((await put({ host: '127.0.0.1', username: 'laskut', auth_method: 'password', password: PASSWORD })).status === 200, 'a password sign-in');
+        assert((await read())?.allowUnprotected === false, 'no until it is chosen');
+        const choose = (allow_unprotected: unknown) => json(url, { method: 'PATCH', headers: A, body: JSON.stringify({ allow_unprotected }) });
+        const on = await choose(true);
+        assert(on.status === 200 && on.body.data.smtp.allowUnprotected === true && on.body.data.smtp.passwordSet === true, `chosen: ${on.status} ${JSON.stringify(on.body)}`);
+        expectRefusal(await choose('yes'), 400, 'INVALID_SMTP');
+        assert((await put({ host: '127.0.0.1', username: 'laskut', from_name: 'Posti' })).body.data.smtp.allowUnprotected === true, 'a save that leaves it out keeps it');
+        assert((await put({ host: 'localhost', username: 'laskut', password: PASSWORD })).body.data.smtp.allowUnprotected === false, 'another server starts without it');
+        const agent = await makeAgent(BASE, alice, ['company:read', 'company:write']);
+        const session = await openSession(BASE, agent.token);
+        const r = await callTool(session, 'aimeat_company_update', { company_id: companyId, mail_without_protection: true });
+        assert(!r.isError && r.data?.company_mail?.allowUnprotected === true && !r.text.includes(PASSWORD), `by tool: ${r.text.slice(0, 300)}`);
     });
 
     await test('over MCP an agent of the owner gets the same answer', async () => {

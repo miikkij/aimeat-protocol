@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-26 — A patch of a company's public facts asks company:write (F-625e24d7b2).
  *   2026-12-26 — The limit of `ttl_hours` is the one of every write (100 years, and the lifetime the record
  *     has is accepted); a second one of a year was here (utils/memory-lifetime.ts).
  *   2026-12-26 — The room of a patch is asked with its key (services/quota/room.ts; change-prover).
@@ -126,6 +127,7 @@ import { crewSitesWriteRefusal } from '../crews/def-store.js';
 import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
+import { companyFactsWriteRefusal } from '../company/company-facts-key.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 import { resolveWriteTarget, type WriteTargetAuth } from '../write-target.js';
@@ -283,6 +285,10 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         return fail(403, 'RESERVED_KEY', reservedKeyRefusalText(key));
     }
     if (isSecretRecordKey(key)) return fail(403, 'SECRET_RECORD', secretRecordWriteRefusal(key).message);
+    const facts = await companyFactsWriteRefusal({ storage, config }, gaii, key, {
+        principal: resolveIdentity(auth, config.nodeId), roles: auth.roles, scopes: auth.scopes ?? [], federated: auth.federated, app: auth.app,
+    });
+    if (facts) return fail(facts.status, facts.code, facts.message, facts.details);
     if (isAnonymousGaii(gaii) && !key.startsWith('anonymous.')) {
         return fail(403, 'FORBIDDEN', 'Anonymous agents can only write to keys prefixed with "anonymous."');
     }

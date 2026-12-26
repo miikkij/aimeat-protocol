@@ -18,9 +18,15 @@
  *      token for Exchange Online (services/email/entra-app-token.ts, scope ENTRA_SMTP_SCOPE) and signs
  *      in with XOAUTH2. The token is kept per company until shortly before it expires.
  *
- * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
+ *   4. The password goes only over a protected connection, unless the owner chose otherwise for a mail
+ *      server that has none (allowUnprotected; mustUseTls). The choice is for one server: another host
+ *      starts without it.
+ *
+ * @structure setCompanySmtp · setCompanySmtpProtection · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-26 — A password goes only over a protected connection, unless the owner allows sending without
+ *     one: allowUnprotected, setCompanySmtpProtection (security review portion 79, F-2a53943bdb).
  *   2026-12-26 — A send has the node's connect and socket limits and a limit for the whole send, which ends
  *     the connection; an app registration's token is sent only over TLS (security review portion 79).
  *   2026-12-25 — A sending identity is stored only while the company's owner has the account it had when the
@@ -96,6 +102,8 @@ export interface CompanySmtpInput {
   fromAddress: string;
   fromName?: string | null;
   replyTo?: string | null;
+  /** Send the password also when the server gives no protected connection. Omitted keeps the choice while the host stays. */
+  allowUnprotected?: boolean;
 }
 
 
@@ -176,6 +184,8 @@ export async function setCompanySmtp(
     fromAddress,
     fromName: input.fromName?.trim() || null,
     replyTo: input.replyTo?.trim().toLowerCase() || null,
+    // The choice was made about one server; an app registration's token never goes without protection.
+    allowUnprotected: authMethod === 'password' && (input.allowUnprotected ?? (!otherHost && existing?.allowUnprotected === true)),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
@@ -187,6 +197,28 @@ export async function setCompanySmtp(
       note: `The settings are saved for the mail server ${host}, without a password. The stored password was given for ${existing!.host} and is not used for another server. Give the password of ${host} to send with it.`,
     } : {}),
   };
+}
+
+/** The company's sending identity whose protection can be chosen: its own, with a password sign-in. Throws the refusal. */
+export async function mustHavePasswordMail(storage: Storage, companyId: string): Promise<CompanySmtpRecord> {
+  const row = await storage.getCompanySmtp(companyId);
+  if (!row) {
+    throw new CompanyError('NO_COMPANY_MAIL', 409, 'This company has no mail server of its own, so its mail goes through this server\'s shared sender and there is nothing to choose. Save the mail server first (PUT /v1/companies/<id>/smtp, or the company\'s mail settings).');
+  }
+  if (row.authMethod === 'entra') {
+    throw new CompanyError('INVALID_SMTP', 400, 'This company signs in to its mail server with an app registration, whose token is sent only over a protected connection.');
+  }
+  return row;
+}
+
+/** Store the owner's choice to send without a protected connection, and nothing else of the identity. */
+export async function setCompanySmtpProtection(storage: Storage, ownerGhii: string, companyId: string, allowUnprotected: boolean): Promise<CompanySmtpPublic> {
+  const accounts = await accountsNow(storage, ownerGhii);
+  await requireOwnCompany(storage, ownerGhii, companyId);
+  const row = await mustHavePasswordMail(storage, companyId);
+  const updatedAt = new Date().toISOString();
+  await accounts.write(async () => { await storage.setCompanySmtpUnprotected(companyId, allowUnprotected, updatedAt); });
+  return toPublicSmtp({ ...row, allowUnprotected, updatedAt });
 }
 
 /** Whether two host names are one server: letter case, blanks and a final dot make no difference. */
@@ -226,6 +258,8 @@ export interface CompanySender {
   entraAuthority?: string;
   /** How long a send may take (sendLimitsOf); the node's defaults without it. */
   limits?: SendLimits;
+  /** The page with the company's mail settings, for a refusal the owner can change there. */
+  settingsUrl?: string;
 }
 
 /** The time limits of one send, in ms. */
@@ -256,10 +290,15 @@ function sendLimitsOf(config: Pick<AimeatConfig, 'smtpConnectTimeoutMs' | 'smtpS
  * Whether a send must have TLS before it signs in. The mail library uses STARTTLS only when the server
  * offers it, and somebody on the way can take the offer out of the server's answer. An app registration's
  * token is for Exchange Online, which always offers it, so without TLS the token is not sent. A mailbox
- * password goes as before: a company's own server can be without TLS, and refusing it is a decision.
+ * password is held the same way, unless the owner allowed it for this server (allowUnprotected). A server
+ * that takes mail with no sign-in gets no password, so nothing is asked of it.
  */
-export function mustUseTls(smtp: Pick<CompanySmtpRecord, 'authMethod' | 'secure' | 'host'>, address: string, privateHosts: readonly string[]): boolean {
-  return smtp.authMethod === 'entra' && !smtp.secure && !isLoopbackIp(address) && !isListedPrivateHost(smtp.host, address, privateHosts);
+export function mustUseTls(
+  smtp: Pick<CompanySmtpRecord, 'authMethod' | 'secure' | 'host'> & Partial<Pick<CompanySmtpRecord, 'username' | 'allowUnprotected'>>,
+  address: string, privateHosts: readonly string[],
+): boolean {
+  const heldSecret = smtp.authMethod === 'entra' || (!!smtp.username && smtp.allowUnprotected !== true);
+  return heldSecret && !smtp.secure && !isLoopbackIp(address) && !isListedPrivateHost(smtp.host, address, privateHosts);
 }
 
 /**
@@ -291,7 +330,10 @@ export async function resolveCompanySender(
         'The company\'s stored mail password cannot be opened, because the server\'s encryption key has changed. Nothing was sent. Enter the password again in the company\'s mail settings.');
     }
   }
-  return { smtp, password, privateHosts: config.companySmtpPrivateHosts, entraAuthority: config.entraAuthority, limits: sendLimitsOf(config) };
+  return {
+    smtp, password, privateHosts: config.companySmtpPrivateHosts, entraAuthority: config.entraAuthority, limits: sendLimitsOf(config),
+    settingsUrl: `${config.baseUrl}/v1/profile?tab=companies`,
+  };
 }
 
 /** Token sources kept per company and credential, so a send reuses a token until it nears expiry. */
@@ -357,7 +399,7 @@ function tokenFailureText(err: unknown): string {
  * what the remote end said (nodemailer puts a refused greeting's first line in it), and that is
  * never passed back: it read the first line of whatever service a host and port pointed at.
  */
-function sendFailureText(err: unknown, host: string, port: number, authMethod: CompanySmtpAuthMethod = 'password'): string {
+function sendFailureText(err: unknown, host: string, port: number, authMethod: CompanySmtpAuthMethod = 'password', settingsUrl?: string): string {
   const e = (err ?? {}) as { code?: unknown; originalCode?: unknown; responseCode?: unknown };
   const code = typeof e.code === 'string' ? e.code : 'ERROR';
   const sys = typeof e.originalCode === 'string' ? ` ${e.originalCode}` : '';
@@ -367,7 +409,8 @@ function sendFailureText(err: unknown, host: string, port: number, authMethod: C
       ? `The company's mail server refused the app registration's token (${code}${smtp}). In Exchange Online the app's service principal must be registered and given access to the mailbox, and SMTP AUTH must be on for that mailbox.`
       : `The company's mail server refused the sign-in (${code}${smtp}).`;
     case 'EENVELOPE': return `The company's mail server refused the sender or the recipient (${code}${smtp}).`;
-    case 'ETLS': return `The company's mail server ${host}:${port} gave no protected connection (${code}${smtp}), so nothing was sent. Use the server's TLS port, or a server that offers STARTTLS.`;
+    case 'ETLS': return `The company's mail server ${host}:${port} gave no protected connection (${code}${smtp}), so nothing was sent. Use the server's TLS port, or a server that offers STARTTLS.`
+      + (authMethod === 'entra' ? '' : ` When this server has no protection at all, the company's owner can allow sending without it in the company's mail settings${settingsUrl ? ` (${settingsUrl})` : ''}, and their AI with aimeat_company_update { mail_without_protection: true }: the password then goes in plain text.`);
     case 'EMESSAGE': return `The company's mail server did not take the message (${code}${smtp}).`;
     default: return `The company's mail server ${host}:${port} did not accept the connection as a mail server (${code}${sys}${smtp}).`;
   }
@@ -448,7 +491,7 @@ export async function sendAsCompany(
       ok: false,
       error: tookTooLong
         ? `The company's mail server ${smtp.host}:${smtp.port} did not finish taking the mail in ${Math.ceil(limits.totalMs / 60_000)} minutes, so the send was ended.`
-        : sendFailureText(err, smtp.host, smtp.port, smtp.authMethod),
+        : sendFailureText(err, smtp.host, smtp.port, smtp.authMethod, sender.settingsUrl),
     };
   } finally {
     clearTimeout(total);

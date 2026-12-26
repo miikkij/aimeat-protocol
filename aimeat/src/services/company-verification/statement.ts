@@ -19,9 +19,10 @@
  *   A STATEMENT IS NOT ACCESS. It tells a counterparty a fact as it stood on the day it was issued.
  *   It opens nothing on this node, and it does not follow later changes: a new check is a new
  *   statement.
- * @structure COMPANY_STATEMENT_KIND · issueCompanyStatement · companyStatementDisclosure
+ * @structure COMPANY_STATEMENT_KIND · checkCompanyStatement · issueCompanyStatement · companyStatementDisclosure
  * @usage const s = await issueCompanyStatement(deps, ownerGhii, companyId, { includeSignatories: false });
  * @version-history
+ *   v1.3.0 — 2026-12-26 — checkCompanyStatement(): the refusal of a statement, asked before a call stores anything.
  *   v1.2.0 — 2026-12-26 — A statement says that the account behind the company is not checked, and the names
  *     are no longer disclosed after the owner's account is erased (security review portion 79).
  *   v1.1.0 — 2026-12-06 — The signatories' names are disclosed beside the signed record, not inside it:
@@ -30,6 +31,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
+import type { CompanyRecord } from '../../models/company-schemas.js';
 import type { CompanyVerification, DisclosedSignatory } from '../../models/company-verification-schemas.js';
 import { isErasedPartyPseudonym } from '../../storage/erased-party.js';
 import { CompanyError, requireOwnCompany } from '../company/company-service.js';
@@ -57,17 +59,28 @@ function statedCheck(identifier: 'business_id' | 'vat_id', c: CheckWire | null):
   };
 }
 
-/** Issue one statement about the company's confirmed identifiers and keep its id on the company. */
-export async function issueCompanyStatement(
-  deps: VerificationDeps, ownerGhii: string, companyId: string, opts: { includeSignatories?: boolean } = {},
-): Promise<{ id: string; verify_url: string; payload_hash: string; issued_at: string; payload: unknown }> {
-  const company = await requireOwnCompany(deps.storage, ownerGhii, companyId);
-  const fields = await readFields(deps.storage, companyId);
+/** What a statement about `company` says of its identifiers. Refused while no register confirmed either. */
+async function statedOf(deps: VerificationDeps, company: CompanyRecord) {
+  const fields = await readFields(deps.storage, company.id);
   const checks = currentChecks(company, fields.verification);
   const stated = [statedCheck('business_id', checks.business_id), statedCheck('vat_id', checks.vat_id)].filter(Boolean);
   if (!stated.length) {
     throw new CompanyError('NOTHING_VERIFIED', 409, 'No register has confirmed this company\'s business id or VAT number yet, so there is nothing to state. Check the company against the registers first.');
   }
+  return { fields, stated };
+}
+
+/** The statement's one refusal, asked with nothing issued, of the company as the same call leaves it. */
+export async function checkCompanyStatement(deps: VerificationDeps, company: CompanyRecord): Promise<void> {
+  await statedOf(deps, company);
+}
+
+/** Issue one statement about the company's confirmed identifiers and keep its id on the company. */
+export async function issueCompanyStatement(
+  deps: VerificationDeps, ownerGhii: string, companyId: string, opts: { includeSignatories?: boolean } = {},
+): Promise<{ id: string; verify_url: string; payload_hash: string; issued_at: string; payload: unknown }> {
+  const company = await requireOwnCompany(deps.storage, ownerGhii, companyId);
+  const { fields, stated } = await statedOf(deps, company);
   const list = fields.signatories?.list ?? [];
   const issuedAt = new Date().toISOString();
   const disclosed: DisclosedSignatory[] = opts.includeSignatories ? list.map(s => ({

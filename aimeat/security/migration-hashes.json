@@ -202,6 +202,7 @@
     "0200_package_held_back.sql": "4c57bd9065e1bf0e58c748af23cf98af256462ee5587e4a9e2593348b2feb2d9",
     "0202_skill_versions_and_grant_end.sql": "95964022c420585bb738fbf00a61add3e43a76f5b808cf024d6864c43e86ad6e",
     "0204_storage_file_size_bytes.sql": "a63bee54cc927f82a4ecf59ab9323937fca494050246c3c18ea3916188784ddc",
-    "0205_schema_lock_bytes.sql": "414e733c4aa0358569719760fc3816345f0afd3bbf3564c6a21dba50db80259d"
+    "0205_schema_lock_bytes.sql": "414e733c4aa0358569719760fc3816345f0afd3bbf3564c6a21dba50db80259d",
+    "0206_company_smtp_unprotected.sql": "8abcadc62b46d22091747cb4114d84839de812d009cb873df81b4486c8fe79ec"
   }
 }

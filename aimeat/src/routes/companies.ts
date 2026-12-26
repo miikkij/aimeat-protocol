@@ -13,6 +13,12 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-26 — New PATCH /v1/companies/:id/smtp, and allow_unprotected on PUT: whether the password may go
+ *     to a mail server that gives no protected connection (security review portion 79, F-2a53943bdb).
+ *   2026-12-26 — New POST /v1/companies/:id/update-check: the checks of a change of several parts, with
+ *     nothing stored (security review portion 78). POST /v1/companies refuses a new company past
+ *     companies.max_per_owner with 409 COMPANY_LIMIT (portion 79).
+ *   2026-12-26 — Deleting a company removes the record of which apps may change its public facts.
  *   2026-12-26 — An IBAN written with spaces is taken when the number itself fits.
  *   2026-12-26 — The page of an erased account's company opens for nobody, as its address does (security
  *     review portion 79, lead 1).
@@ -86,7 +92,7 @@ import { callerOf } from '../middleware/caller.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import type { CompanyRecord } from '../models/company-schemas.js';
 import {
-  setCompanySmtp, getCompanySmtpPublic, deleteCompanySmtp,
+  setCompanySmtp, setCompanySmtpProtection, getCompanySmtpPublic, deleteCompanySmtp,
 } from '../services/company/company-smtp.js';
 import {
   setCompanyEinvoiceAccount, getCompanyEinvoiceAccountPublic, deleteCompanyEinvoiceAccount,
@@ -97,6 +103,9 @@ import {
 } from '../services/company/company-portfolio.js';
 import { companyAtAddress } from '../utils/company-served.js';
 import { COMPANY_PAGE_WRITERS_PREFIX } from '../services/company/company-page-key.js';
+import { COMPANY_FACTS_WRITERS_PREFIX } from '../services/company/company-page-key.js';
+import { checkCompanyUpdate } from '../services/company-public/update-check.js';
+import { CompanyPublicError } from '../services/company-public/facts.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { resolveIdentity, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
 import { parsePageAccessInput, pageAccessOf } from '../services/page/access.js';
@@ -151,6 +160,21 @@ const UpdateSchema = z.object({
   ...ProvenanceFields,
 }).strict();
 
+/** One call that changes several parts, as aimeat_company_update names them. The services check what a part holds. */
+const UpdateCheckSchema = z.object({
+  update: UpdateSchema.optional(),
+  public_facts: z.unknown().optional(),
+  booking: z.unknown().optional(),
+  public_answers: z.boolean().optional(),
+  booking_decision: z.unknown().optional(),
+  action: z.string().max(60).optional(),
+  storage_key: z.string().max(1024).optional(),
+  mail_without_protection: z.boolean().optional(),
+}).strict();
+
+/** PATCH /v1/companies/:id/smtp: the one field of the sending identity that changes alone. */
+const SmtpProtectionSchema = z.object({ allow_unprotected: z.boolean() }).strict();
+
 const SmtpSchema = z.object({
   host: z.string().min(1).max(253),
   port: z.number().int().min(1).max(65535).optional(),
@@ -167,6 +191,8 @@ const SmtpSchema = z.object({
   from_address: z.string().email().max(200),
   from_name: z.string().max(140).nullish(),
   reply_to: z.string().email().max(200).nullish(),
+  /** Send the password also when the server gives no protected connection. Absent keeps the choice for the same host. */
+  allow_unprotected: z.boolean().optional(),
 }).strict();
 
 const PortfolioSchema = z.object({
@@ -199,6 +225,11 @@ const EinvoiceAccountSchema = z.object({
 function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
   if (e instanceof CompanyError) {
     res.status(e.statusCode).json(error(config.nodeId, e.code, e.message));
+    return true;
+  }
+  // The public side's refusal, which POST /v1/companies/:id/update-check gives too.
+  if (e instanceof CompanyPublicError) {
+    res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, e.details));
     return true;
   }
   return false;
@@ -349,7 +380,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
         res.status(400).json(error(config.nodeId, 'INVALID_PROVENANCE', 'The ai_provenance block does not validate.', undefined, { violations: provenance.invalid }));
         return;
       }
-      const company = await createCompany(storage, resolve(req), toInput(parsed.data) as never, provenance);
+      const company = await createCompany(storage, resolve(req), toInput(parsed.data) as never, provenance, config);
       emitChange('companies', resolve(req));
       // What the reserved address shows now and the step that puts a page there. A node that serves no
       // company addresses has no page step to offer, so the one link left is the company's own details.
@@ -404,6 +435,30 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       const company = await updateCompany(storage, resolve(req), req.params.id as string, toUpdateInput(parsed.data) as never, provenance);
       emitChange('companies', resolve(req));
       res.json(success(config.nodeId, { company: withAddress(config, company) }));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  // The checks of one call that changes several parts of a company, with nothing stored: the connector's
+  // aimeat_company_update asks it before its separate calls (tool-dispatch/tool-call-defs-companies.ts).
+  router.post('/v1/companies/:id/update-check', requireAuth(), requireScope('company:write'), async (req, res) => {
+    try {
+      const parsed = UpdateCheckSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_COMPANY', parsed.error.message));
+        return;
+      }
+      const { update = {}, ...parts } = parsed.data;
+      const provenance = provenanceOf(req, update);
+      if ('invalid' in provenance) {
+        res.status(400).json(error(config.nodeId, 'INVALID_PROVENANCE', 'The ai_provenance block does not validate.', undefined, { violations: provenance.invalid }));
+        return;
+      }
+      await checkCompanyUpdate({ storage, config }, resolve(req), callerOf(req, config.nodeId, storage), req.params.id as string, {
+        ...parts, update: toUpdateInput(update) as never, provenance,
+      });
+      res.json(success(config.nodeId, { checked: true }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -518,12 +573,13 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       await removeCompanyPublicData(storage, company);
       // Then what is kept beside the company row under its id and has no foreign key to it: its own
       // sending identity (host, user name and encrypted password or client secret, and the token kept
-      // in memory for it), the page its address served, the record of who may change that page and the
-      // switch for showing its signatories (services/company-verification/signatory-lookup.ts).
+      // in memory for it), the page its address served, the records of who may change that page and its
+      // public facts, and the switch for showing its signatories (services/company-verification/signatory-lookup.ts).
       await deleteCompanySmtp(storage, resolve(req), company.id);
       await forgetSignatoryLookup(storage, company);
       await deleteCompanyPortfolio(storage, resolve(req), company.id);
       await storage.deleteMemory(company.ownerGhii, `${COMPANY_PAGE_WRITERS_PREFIX}${company.id}`);
+      await storage.deleteMemory(company.ownerGhii, `${COMPANY_FACTS_WRITERS_PREFIX}${company.id}`);
       await deleteCompany(storage, resolve(req), company.id);
       emitChange('companies', resolve(req));
       res.json(success(config.nodeId, { removed: req.params.id }));
@@ -566,9 +622,26 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
         authMethod: b.auth_method ?? (b.password ? 'password' : undefined),
         entraTenantId: b.entra_tenant_id, entraClientId: b.entra_client_id,
         fromAddress: b.from_address, fromName: b.from_name ?? null, replyTo: b.reply_to ?? null,
+        allowUnprotected: b.allow_unprotected,
       });
       emitChange('companies', resolve(req));
       res.json(success(config.nodeId, { ...saved }));
+    } catch (e) {
+      if (!sendErr(res, config, e)) throw e;
+    }
+  });
+
+  // Whether the password may go to a mail server without protection, with the rest of the settings as they are.
+  router.patch('/v1/companies/:id/smtp', requireAuth(), requireScope('company:write'), async (req, res) => {
+    try {
+      const parsed = SmtpProtectionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_SMTP', parsed.error.message));
+        return;
+      }
+      const smtp = await setCompanySmtpProtection(storage, resolve(req), req.params.id as string, parsed.data.allow_unprotected);
+      emitChange('companies', resolve(req));
+      res.json(success(config.nodeId, { smtp }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

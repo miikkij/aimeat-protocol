@@ -17,10 +17,13 @@
  *   - Deleting a company frees its slug. That is deliberate: an address nobody claims should
  *     be claimable again, and the registry is not an archive.
  *
- * @structure CompanyError · slugify · createCompany · updateCompany · setFrontPage · resolveFrontPage ·
+ * @structure CompanyError · slugify · createCompany · updateCompany · planCompanyUpdate · setFrontPage · resolveFrontPage ·
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-26 — createCompany refuses a new company past companies.max_per_owner (409 COMPANY_LIMIT;
+ *     security review portion 79, F-848f8aaf49).
+ *   2026-12-26 — planCompanyUpdate(): updateCompany's checks without the write (security review portion 78).
  *   2026-12-26 — A detail over its limit, a country that is no two-letter code and an email that is no address
  *     are refused (400 INVALID_COMPANY); each was cut and stored with no word (security review U8).
  *   2026-12-25 — A company is stored only while its owner's account stands, 410 ACCOUNT_GONE
@@ -67,6 +70,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
 import { AccountGoneError, accountsNow } from '../account/late-write.js';
+import { takeLock } from '../ephemeral-claims.js';
 import { resolveAppFilename } from '../app/app-ref.js';
 import { tellSignatoriesShown } from '../company-verification/signatory-lookup.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
@@ -288,7 +292,31 @@ async function descriptionProvenance(
   return id ?? null;
 }
 
-export async function createCompany(storage: Storage, ownerGhii: string, input: NewCompanyInput, provenance?: CompanyProvenanceInput): Promise<CompanyRecord> {
+/** How long the count of an account's companies and the new one hold their place, and how long another waits. */
+const NEW_COMPANY_LOCK = { standMs: 15_000, waitMs: 10_000 };
+
+/**
+ * Store a new company while the account holds fewer than companies.max_per_owner. The count and the write
+ * run one at a time per account, or companies made at the same moment all count before any is stored. An
+ * account past the limit keeps what it has: only the next new one is refused. 0 is no limit.
+ */
+async function storeWithinLimit(storage: Storage, ownerGhii: string, max: number, store: () => Promise<void>): Promise<void> {
+  if (!max) return store();
+  const lock = await takeLock('company-new', ownerGhii, NEW_COMPANY_LOCK);
+  if (!lock) throw new CompanyError('BUSY', 429, 'Many calls make a new company at the same moment. Try again in a few seconds. Nothing was written.');
+  try {
+    const held = await storage.countCompanies({ ownerGhii });
+    if (held >= max) {
+      throw new CompanyError('COMPANY_LIMIT', 409, `This account has ${held} companies, and one account may have ${max} on this node. `
+        + 'Delete one you no longer need (DELETE /v1/companies/<id>, or the Companies page) and make this one again. The operator sets this limit (companies.max_per_owner).');
+    }
+    await store();
+  } finally { await lock.release(); }
+}
+
+export async function createCompany(
+  storage: Storage, ownerGhii: string, input: NewCompanyInput, provenance?: CompanyProvenanceInput, limits?: Pick<AimeatConfig, 'maxCompaniesPerOwner'>,
+): Promise<CompanyRecord> {
   const accounts = await accountsNow(storage, ownerGhii);
   const name = (input.name ?? '').trim();
   if (name.length < 2 || name.length > 140) throw new CompanyError('INVALID_NAME', 400, 'name must be 2-140 characters');
@@ -327,9 +355,9 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
     createdAt: now, updatedAt: now,
   };
   try {
-    await accounts.write(() => storage.createCompany(record));
+    await storeWithinLimit(storage, ownerGhii, limits?.maxCompaniesPerOwner ?? 0, () => accounts.write(() => storage.createCompany(record)));
   } catch (e) {
-    if (e instanceof AccountGoneError) throw e;
+    if (e instanceof AccountGoneError || e instanceof CompanyError) throw e;
     // The unique index is the arbitration; a duplicate surfaces here and only here.
     const taken = await storage.getCompanyBySlug(slug);
     if (taken) throw new CompanyError('SLUG_TAKEN', 409, `The address "${slug}" is already taken`);
@@ -340,6 +368,23 @@ export async function createCompany(storage: Storage, ownerGhii: string, input: 
 }
 
 export async function updateCompany(storage: Storage, ownerGhii: string, id: string, input: Partial<NewCompanyInput>, provenance?: CompanyProvenanceInput): Promise<CompanyRecord> {
+  const { company, patch, held } = await planCompanyUpdate(storage, ownerGhii, id, input, provenance);
+  // The slug is the published address: renaming the company never silently moves it.
+  await storage.patchCompany(company.id, patch);
+  await storeHeldProvenance(storage, held);
+  const updated = { ...company, ...patch };
+  // A name or a business id that agrees with the stored register check again shows the signatories again.
+  if (patch.name !== undefined || patch.businessId !== undefined) await tellSignatoriesShown(storage, updated);
+  return updated;
+}
+
+/**
+ * Every check of an update and what it would write, with nothing stored: updateCompany writes it, and a
+ * call that changes more than the company record asks it first (company-public/update-check.ts).
+ */
+export async function planCompanyUpdate(
+  storage: Storage, ownerGhii: string, id: string, input: Partial<NewCompanyInput>, provenance?: CompanyProvenanceInput,
+): Promise<{ company: CompanyRecord; patch: CompanyPatch; held: AiProvenanceRecordRow[] }> {
   const company = await requireOwnCompany(storage, ownerGhii, id);
   const newName = input.name !== undefined ? (input.name ?? '').trim() : company.name;
   if (newName.length < 2 || newName.length > 140) throw new CompanyError('INVALID_NAME', 400, 'name must be 2-140 characters');
@@ -362,13 +407,7 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
   }
   if (input.vatStatus !== undefined) patch.vatStatus = vatStatus;
   if (input.peppolId !== undefined) patch.peppolId = peppolId;
-  // The slug is the published address: renaming the company never silently moves it.
-  await storage.patchCompany(company.id, patch);
-  await storeHeldProvenance(storage, held);
-  const updated = { ...company, ...patch };
-  // A name or a business id that agrees with the stored register check again shows the signatories again.
-  if (patch.name !== undefined || patch.businessId !== undefined) await tellSignatoriesShown(storage, updated);
-  return updated;
+  return { company, patch, held };
 }
 
 /**

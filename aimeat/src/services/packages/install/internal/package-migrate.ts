@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-26 — The memory part's refusal reads the content too, so a company's public facts in a package
+ *     ask for company:write (security review portion 79, F-625e24d7b2).
  *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
  *     consumer accounts phase 3).
  *   2026-12-26 — An update installs a stored version with an ODPS address from before the http(s) rule, and
@@ -469,7 +471,7 @@ async function migrateNow(
             const fenced = type === 'memory' || type === 'skill'
                 ? await operatorServiceWholeRefusal(storage, config, caller.sub, 'a package component that writes into the person\'s memory') : null;
             if (fenced) return { ok: false, status: fenced.status, code: fenced.code, message: `${fenced.message} Nothing was changed.` };
-            const writeRefusal = memoryComponentWriteRefusal([{ id: compId, type }], caller, ownerGhii);
+            const writeRefusal = memoryComponentWriteRefusal([{ id: compId, type, content }], caller, ownerGhii);
             if (writeRefusal && writeRefusal.missing.length === 0) {
                 return { ok: false, status: writeRefusal.status, code: writeRefusal.code, message: `${writeRefusal.message} Nothing was changed.` };
             }

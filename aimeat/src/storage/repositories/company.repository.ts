@@ -9,6 +9,7 @@
  *   not both win.
  * @usage Storage interface composes this; providers implement in methods/companies.ts.
  * @version-history
+ *   2026-12-26 — setCompanySmtpUnprotected: writes the one choice of a sending identity.
  *   2026-12-26 — replaceCompanySignatories: a write that holds only for the list it was made from
  *     (security review portion 79, change prover).
  *   2026-12-16 — patchCompany: writes only the columns a patch names (portion 17: an update from a
@@ -55,6 +56,8 @@ export interface CompanyRepository {
   /** Upsert: one sending identity per company. */
   setCompanySmtp(row: CompanySmtpRecord): Promise<void>;
   getCompanySmtp(companyId: string): Promise<CompanySmtpRecord | undefined>;
+  /** Write the owner's choice about an unprotected connection and nothing else. False: the company has no sending identity. */
+  setCompanySmtpUnprotected(companyId: string, allowed: boolean, at: string): Promise<boolean>;
   deleteCompanySmtp(companyId: string): Promise<boolean>;
 
   // ── A company's own account at the e-invoice operator ─────────────────────

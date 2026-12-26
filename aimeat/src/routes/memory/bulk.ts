@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A company's public facts are written and removed with company:write (F-625e24d7b2).
  *   2026-12-26 — An entry is not bound to a sharing group the writer neither owns nor is in, unless its
  *     record has that group already, as the single write allows.
  *   2026-12-26 — GET /v1/memory/discover hands on the caller's session (services/memory/discover.ts).
@@ -192,9 +193,10 @@ import type { BulkWriteItem } from '../../services/db/memory-db-service.js';
 import { type MemoryRouteCtx } from './shared.js';
 import { logger } from '../../utils/logger.js';
 import {
-  batchKeyRefusal, isServerActsOnKey, storageReferenceRefusal, visibilityRefusal, organismWriteRefusalFor, routePublishAsk, batchPublishAnswer,
+  batchKeyRefusal, factsWriterOf, isServerActsOnKey, storageReferenceRefusal, visibilityRefusal, organismWriteRefusalFor, routePublishAsk, batchPublishAnswer,
   batchCapRefusalFor, batchWriteAsks, fileBatchWriteAsks, type BatchWriteAsks,
 } from './batch-guards.js';
+import { companyFactsWriteRefusal } from '../../services/company/company-facts-key.js';
 import { registerCopyRoute } from './copy.js';
 import { writeMemoryBatch } from '../../services/memory/batch-write.js';
 import { restoredVisibility } from '../../services/memory/key-refusal.js';
@@ -316,6 +318,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // raise their record to public is decided by the batch write, which reads what each key holds.
     const publishAsk = routePublishAsk({ storage, config }, req);
     const capRefusal = batchCapRefusalFor({ storage, config }, req, 'POST /v1/memory/bulk');
+    const factsWriter = factsWriterOf(req, config.nodeId);
     const ownerAsks: BatchWriteAsks[] = [];
     for (const e of rawEntries) {
       const key = e?.key;
@@ -323,6 +326,8 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       if (key.startsWith('organism.')) { preFailed.push({ key, status: 'failed', reason: 'organism.* keys use the workspace publish path' }); continue; }
       const keyRefusal = batchKeyRefusal(req.auth!.roles, gaii, key);
       if (keyRefusal) { preFailed.push({ key, status: 'failed', reason: keyRefusal }); continue; }
+      const facts = await companyFactsWriteRefusal({ storage, config }, gaii, key, factsWriter);
+      if (facts) { preFailed.push({ key, status: 'failed', reason: `${facts.code}: ${facts.message}` }); continue; }
       const lifetime = lifetimeFormProblem(e.ttl_hours);
       if (lifetime) { preFailed.push({ key, status: 'failed', reason: lifetime }); continue; }
       // An EXCHANGE listing source past an ODPS cap (2026-09-13), or an offer's signal over its limit,
@@ -541,12 +546,15 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // The publish gate, asked once for the caller, as on POST /v1/memory/bulk.
     const publishAsk = routePublishAsk({ storage, config }, req);
     const capRefusal = batchCapRefusalFor({ storage, config }, req, 'POST /v1/memory/import');
+    const factsWriter = factsWriterOf(req, config.nodeId);
     for (const entry of entries) {
       const key = entry?.key;
       if (typeof key !== 'string' || !key) { failed.push({ key: String(key), reason: 'missing key' }); continue; }
       if (contentOnly && isServerActsOnKey(key)) { leftOut++; continue; }
       const keyRefusal = batchKeyRefusal(req.auth!.roles, gaii, key);
       if (keyRefusal) { failed.push({ key, reason: keyRefusal }); continue; }
+      const facts = await companyFactsWriteRefusal({ storage, config }, gaii, key, factsWriter);
+      if (facts) { failed.push({ key, reason: `${facts.code}: ${facts.message}` }); continue; }
       if (key.startsWith('organism.')) {
         // Membership, the organism's and a workspace's meta namespaces, the member namespaces and the
         // consent layer: the same answer POST /v1/memory gets. Without it a member stored a copy of a
@@ -764,11 +772,12 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         keep.add(`${r.ownerGaii}\u0000${r.key}`);
         continue;
       }
-      const refusal = await bulkDeleteKeyRefusal({ storage }, { key: r.key, roles: session.roles }, appendOnlySpaces);
+      const facts = await companyFactsWriteRefusal({ storage, config }, r.ownerGaii, r.key, factsWriterOf(req, config.nodeId), 'remove');
+      const refusal = facts ?? await bulkDeleteKeyRefusal({ storage }, { key: r.key, roles: session.roles }, appendOnlySpaces);
       if (!refusal) continue;
       if (keys) {
         res.status(refusal.status ?? 403).json(error(config.nodeId, refusal.code, refusal.message,
-          refusal.status ?? 403, refusal.violations ? { violations: refusal.violations } : undefined));
+          refusal.status ?? 403, 'violations' in refusal && refusal.violations ? { violations: refusal.violations } : refusal.details));
         return;
       }
       keep.add(`${r.ownerGaii}\u0000${r.key}`);

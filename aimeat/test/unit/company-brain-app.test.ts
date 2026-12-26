@@ -12,6 +12,7 @@
  * @structure the page stub · findings · which workspace is opened · the escape helper of every package app
  * @usage pnpm exec vitest run test/unit/company-brain-app.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-26 - The permissions the page asks for.
  *   v1.2.0 - 2026-12-26 - Club Board's escape helper is held too.
  *   v1.1.0 - 2026-12-26 - The links to the node's own pages name the node's address.
  *   v1.0.0 - 2026-12-26 - Initial.
@@ -22,6 +23,7 @@ import vm from 'node:vm';
 import { parseFragment } from 'parse5';
 import { companyBrainPackage } from '../../src/data/company-brain-package.js';
 import { getExamplePackages } from '../../src/data/example-packages.js';
+import { isAppGrantable } from '../../src/services/app/grant-vocabulary.js';
 
 const APP = String(companyBrainPackage().components.find((c) => c.id === 'app-brain.html')?.content);
 /** The app's own script: the last one in the page. */
@@ -140,6 +142,24 @@ describe('company brain: a finding is text on the owner\'s page', () => {
             const links = tags((await page(good)).html()).filter((el) => el.name === 'a' && el.attrs.target === '_blank');
             expect(links.map((l) => l.attrs.href)).toEqual([good]);
         }
+    });
+});
+
+describe('company brain: the permissions the page asks for', () => {
+    const asked = (/name="aimeat-scopes" content="([^"]+)"/.exec(APP)?.[1] ?? '').split(' ');
+    const scopeOf = (file: string, route: string): string => {
+        const line = readFileSync(new URL(`../../src/routes/${file}`, import.meta.url), 'utf8').split('\n').find((l) => l.includes(`'${route}'`))!;
+        return /require(?:Rest)?Scope\('([^']+)'/.exec(line)![1]!;
+    };
+
+    it('are those of the routes it calls: the caretaker extension and the schedules', () => {
+        expect(asked).toContain(scopeOf('extensions/actions.ts', '/v1/ext/:extName/:actionId'));
+        expect(asked).toContain(scopeOf('schedules.ts', '/v1/schedules'));
+        for (const s of asked) expect(isAppGrantable(s), s).toBe(true);
+    });
+
+    it('USE KEPT: it still asks for everything it asked for before', () => {
+        for (const s of ['memory:read', 'memory:write', 'memory:delete', 'organism:read', 'organism:write', 'company:read', 'company:write']) expect(asked).toContain(s);
     });
 });
 

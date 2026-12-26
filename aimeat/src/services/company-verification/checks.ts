@@ -17,9 +17,11 @@
  *   THE LIMIT. One owner starts at most rate_limits.company_register checks (10 by default; the
  *   operator sets it, config/usage-limits.ts) in ten minutes, counted here so the REST route and the
  *   MCP tool share it. The registers are public services with limits of their own.
- * @structure readFields · confirmedSignatories · withCompanyLock · verifyCompany · namesMatch
+ * @structure readFields · confirmedSignatories · withCompanyLock · mustHaveIdToCheck · verifyCompany · namesMatch
  * @usage const view = await verifyCompany({ storage, config }, ownerGhii, companyId);
  * @version-history
+ *   v1.2.1 — 2026-12-26 — mustHaveIdToCheck(): the refusal of a company with nothing to check, for a call that
+ *     asks before it stores anything (security review portion 78).
  *   v1.2.0 — 2026-12-24 — A check that confirms the company tells the owner once that the confirmed
  *     signatories are shown by the business id (signatory-lookup.ts). namesMatch moved to register-name.ts.
  *   v1.1.1 — 2026-12-24 — A check keeps the name it compared, so a later rename is seen
@@ -135,15 +137,19 @@ async function checkVatId(deps: VerificationDeps, company: CompanyRecord, now: s
   return fromAnswer('vies', raw, company, await lookupVatNumber(deps.config, vat), now, earlier);
 }
 
+/** Refuses a register check of a company with nothing to look up. */
+export function mustHaveIdToCheck(company: CompanyRecord): void {
+  if (company.businessId?.trim() || company.vatId?.trim()) return;
+  throw new CompanyError('NOTHING_TO_CHECK', 409, 'This company has no business id and no VAT number yet. Add one of them to the company, then check it.');
+}
+
 /**
  * Check the company's business id with YTJ and its VAT number with VIES, and keep both results.
  * Answers the company and the stored record. Never throws for a register that does not answer.
  */
 export async function verifyCompany(deps: VerificationDeps, ownerGhii: string, companyId: string): Promise<{ company: CompanyRecord; verification: CompanyVerification }> {
   const company = await requireOwnCompany(deps.storage, ownerGhii, companyId);
-  if (!company.businessId?.trim() && !company.vatId?.trim()) {
-    throw new CompanyError('NOTHING_TO_CHECK', 409, 'This company has no business id and no VAT number yet. Add one of them to the company, then check it.');
-  }
+  mustHaveIdToCheck(company);
   countLookup(deps.config, ownerGhii);
   const before = (await readFields(deps.storage, companyId)).verification ?? {};
   const now = new Date().toISOString();

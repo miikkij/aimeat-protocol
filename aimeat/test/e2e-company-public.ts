@@ -16,6 +16,8 @@
  *   booking on; a record that is not public is not served; the public routes take no write.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=company-public
  * @version-history
+ *   2026-12-26 — The facts change with the company permission only, and a call with one bad part stores none
+ *     of its parts (security review portions 78 and 79).
  *   2026-12-24 — Security review, item 50.5a: the operator's agent holding operator:admin switches the
  *     feature on; the suite asserted PERSON_REQUIRED.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -248,6 +250,39 @@ async function run(): Promise<void> {
         const served = await call(pub());
         // The record was public already, so the agent's write raises nothing and no publish request is filed.
         assert(served.body.data.company.description === 'A bakery by the harbour, open early.' && wrote.data?.company_public?.publish_request === undefined, `what anyone reads now: ${show(served)}`);
+    });
+
+    await test('DENIAL: an agent with the memory permissions alone does not change the facts, by REST or by tool, and is told where to allow it', async () => {
+        const scopes = ['memory:read', 'memory:write', 'memory:delete', 'memory:read-as-owner', 'memory:write-as-owner'];
+        const key = `company.public.${slug}`;
+        const other = { ...FACTS, description: 'Changed without the company permission.' };
+        const agent = await makeAgent(BASE, A, scopes);
+        const rest = await call('/v1/memory', { token: agent.token, body: { key, value: other, visibility: 'public', owner_scope: true } });
+        assert(rest.status === 403 && codeOf(rest) === 'SCOPE_DENIED' && String(rest.body.error.details?.allow_url).includes('company'), `the memory write: ${show(rest)}`);
+        const session = await openSession(BASE, agent.token, 'company-public-memory-only');
+        const tool = await callTool(session, 'aimeat_memory_write', { key, value: other, visibility: 'public', owner_scope: true });
+        assert(tool.isError, `the memory tool: ${tool.text.slice(0, 300)}`);
+        const gone = await call(`/v1/memory/${key}?owner_scope=true`, { token: agent.token, method: 'DELETE' });
+        assert(gone.status === 403, `the delete: ${show(gone)}`);
+        assert((await call(pub())).body.data.company.description !== other.description, 'the facts were changed');
+        // USE KEPT: another key of the same agent, and the same write by an agent that holds the company permission.
+        const mine = await call('/v1/memory', { token: agent.token, body: { key: `notes.${slug}`, value: 'x', owner_scope: true } });
+        assert(mine.body.ok === true, `another key: ${show(mine)}`);
+        const holder = await makeAgent(BASE, A, [...scopes, 'company:write']);
+        const ok = await call('/v1/memory', { token: holder.token, body: { key, value: (await call(`/v1/memory/${key}`, { token: A.token })).body.data.value, visibility: 'public', owner_scope: true } });
+        assert(ok.status === 200, `an agent with company:write: ${show(ok)}`);
+    });
+
+    await test('DENIAL: a call with one bad part stores none of its parts', async () => {
+        const agent = await makeAgent(BASE, A, ['company:read', 'company:write']);
+        const session = await openSession(BASE, agent.token, 'company-public-parts');
+        const before = (await call(pub())).body.data.company.description;
+        const out = await callTool(session, 'aimeat_company_update', { company_id: companyId, public_facts: { ...FACTS, description: 'Half stored.' }, peppol_id: 'not a peppol id' });
+        assert(out.isError && /PEPPOL/i.test(out.text), `refused for the bad part: ${out.text.slice(0, 300)}`);
+        assert((await call(pub())).body.data.company.description === before, 'the good part of a refused call was stored');
+        const checked = await call(`/v1/companies/${companyId}/update-check`, { token: agent.token, body: { public_facts: FACTS, update: { phone: '+358 1' } } });
+        assert(checked.status === 200 && checked.body.data.checked === true, `the check of good parts: ${show(checked)}`);
+        expectRefusal(await call(`/v1/companies/${companyId}/update-check`, { token: B.token, body: { update: { phone: '+358 1' } } }), 404, 'NOT_FOUND');
     });
 
     console.log('\nA record written past the company endpoint');

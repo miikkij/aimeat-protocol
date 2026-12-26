@@ -37,6 +37,7 @@
  *   await writeStepValue(deps, ownerGhii, run, { key, value, visibility: 'private', tags: ['workflow-extension-result'],
  *     authorisingScope: 'ext:invoke', pipeline: `workflow:${run.workflowId}/${stepId}` });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A step's answer at a company's public facts asks company:write (F-625e24d7b2).
  *   v1.1.0 — 2026-12-23 — A run in the owner's name with a list of words writes with those words, not as
  *     the owner in person, and a refusal names the word and where it is added (coherence review, portion 39, C2).
  *   v1.0.1 — 2026-12-23 — The step's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
@@ -46,6 +47,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { DIRECT_WRITE_SCOPE } from '../fenced-space.js';
+import { companyFactsWriteRefusal, isCompanyFactsKey } from '../company/company-facts-key.js';
 import { functionListNote, listedRights } from './step-authority.js';
 import { saverAuthority } from './trigger-authority.js';
 
@@ -133,6 +135,12 @@ export async function writeStepValue(
 ): Promise<void> {
   const { storage, config } = deps;
   if (!w.key.startsWith('organism.')) {
+    // A company's public facts ask the company permission here too (services/company/company-facts-key.ts).
+    if (isCompanyFactsKey(w.key)) {
+      const as = await stepWriter(storage, ownerGhii, run, { answeredInPerson: w.answeredInPerson });
+      const facts = await companyFactsWriteRefusal(deps, ownerGhii, w.key, as);
+      if (facts) throw new StepWriteRefused(facts.code, facts.status, `"${w.key}" was not written for ${as.principal}: ${facts.message}`);
+    }
     const existing = await storage.getMemory(ownerGhii, w.key);
     const now = new Date().toISOString();
     await storage.setMemory({
