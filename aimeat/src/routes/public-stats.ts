@@ -8,6 +8,7 @@
  *   Both endpoints are cached in-process (ticker 10 s, stats 60 s) and rate-limited.
  * @structure publicStatsRouter() — GET /v1/public/activity-ticker, GET /v1/public/node-stats-today
  * @version-history
+ *   2026-12-26 — The ticker has no row for an agent the node hides (visibility.hide_unlisted_agents).
  *   v1.0.0 — 2026-06-10 — Initial: landing redesign (live ticker + today's counters).
  *   v1.1.0 — 2026-06-16 — Exclude synthetic 'activity/' public-activity-feed entries from
  *     both the ticker and today's public_writes count (they have their own feed).
@@ -44,6 +45,8 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { cached, TTL } from '../services/cache.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
+import { withoutHiddenAgents } from '../services/agent/hidden-records.js';
+import { agentAddressHidden } from '../services/agent/known-to.js';
 import { readNodeTotals } from '../services/live/node-totals.js';
 
 export function publicStatsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -73,16 +76,21 @@ export function publicStatsRouter(config: AimeatConfig, storage: Storage): Route
         const result = await storage.listAllMemoryMeta({
           visibility: 'public', excludeOwnerPrefix: SYSTEM_OWNER, newestFirst: true, limit: 100,
         });
-        items = result.items
+        const newest = (await withoutHiddenAgents(storage, config, result.items, null))
           .filter(m => m.updatedAt)
-          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
-          .slice(0, 10)
-          .map(m => ({
-            actor: agentNameOf(m.ownerGaii || ''),
-            // Only the key TAIL — full keys can encode organism/workspace structure.
-            key: m.key.split('.').slice(-2).join('.'),
-            at: m.updatedAt!,
-          }));
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+        // The row names the writer, so an agent the node hides has none (services/agent/known-to.ts).
+        const shown: typeof newest = [];
+        for (const m of newest) {
+          if (shown.length === 10) break;
+          if (!m.ownerGaii.includes('#') || !(await agentAddressHidden(storage, config, m.ownerGaii, null))) shown.push(m);
+        }
+        items = shown.map(m => ({
+          actor: agentNameOf(m.ownerGaii || ''),
+          // Only the key TAIL — full keys can encode organism/workspace structure.
+          key: m.key.split('.').slice(-2).join('.'),
+          at: m.updatedAt!,
+        }));
       } catch (err) { logger.warn('GET /v1/public/activity-ticker: fall through to empty — frontend has a static fallback', { error: String(err) }); }
       try {
         const agents = await storage.listAgents();

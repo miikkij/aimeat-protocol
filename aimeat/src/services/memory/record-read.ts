@@ -22,6 +22,7 @@
  *   const d = await readStoredRecord({ storage, config }, { auth: req.auth, accessorGaii, hasReadWord }, stored);
  *   if (d.ok) send(d.record); else if (d.refusal === 'miss') miss(); …
  * @version-history
+ *   2026-12-26 — The picture and the statistics of an agent the node hides answer 'miss' (consumer accounts phase 3).
  *   v1.1.0 — 2026-12-11 — A reader the guard refuses gets 'miss', the answer of a missing record, on
  *     every branch: CONSENT_DENIED and NOT_ORGANISM_MEMBER told a stranger that a private record exists
  *     under a known key. The guard now decides before the memory:read word, so a session without the
@@ -31,6 +32,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { authorizeRead } from '../access-guard.js';
+import { withoutHiddenAgents } from '../agent/hidden-records.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { readerFor } from '../classification/reader.js';
 import { shareCarriesKey } from '../group-shares-classification.js';
@@ -78,6 +80,9 @@ export async function readStoredRecord(
     // runs below, only for a reader admitted here, so an outsider leaves no classification audit row
     // in the owner's log (TARGET-082 review).
     if (stored.visibility === 'public') {
+        // What the node keeps in public about an unlisted agent it hides (services/agent/hidden-records.ts).
+        const who = isAnonymousReader ? null : { principal: accessorGaii, auth };
+        if ((await withoutHiddenAgents(storage, config, [stored], who)).length === 0) return { ok: false, refusal: 'miss' };
         // Shared guard: audits the public read when the consent layer is enabled.
         await authorizeRead(storage, config, { ownerGaii: stored.ownerGaii, accessorGaii, resourceKey: key, visibility: 'public', action: 'read' });
         // Public visibility is the holder's word about their copy; an organism's record still leaves

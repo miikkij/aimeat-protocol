@@ -16,6 +16,7 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
  *   2026-12-26 — A description's links are read in one pass (utils/markdown-link.ts), in time in
  *     proportion to the record's size (security review portion 65).
  *   2026-12-26 — The public scope reads every level the node serves as public (publicLevelsServed): 'members'
@@ -98,6 +99,7 @@ import { appIdFromToolsKey } from '../../../models/app-tool-schemas.js';
 import type { DiscoveryPlace } from '../types.js';
 import { withoutFlagHiddenMemory } from '../../moderation-flags.js';
 import { isPublicActivityRecord } from '../../public-activity.js';
+import { withoutHiddenAgents } from '../../agent/hidden-records.js';
 import { withoutHiddenToolManifests } from '../../app/tools-manifest-reach.js';
 import { MANIFEST_KEY_RE, WS_MANIFEST_KEY_RE, manifestKeyOfPart } from '../../skill/refs.js';
 import { manifestsAcrossOwners } from '../../skill/records.js';
@@ -466,6 +468,8 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       // The public scope is other accounts' public records: an organism's record among them reaches a
       // caller outside that organism only when its label lets it leave (TARGET-082 review, item 1).
       if (!ownerGaiis) candidates = (await organismKeysCarried({ storage, config }, candidates, ctx.caller.gaii)).kept;
+      // And what the node keeps in public about an agent it hides (services/agent/hidden-records.ts).
+      if (!ownerGaiis) candidates = await withoutHiddenAgents(storage, config, candidates, ctx.reader.identity ? { principal: ctx.caller.gaii, auth: ctx.reader.auth } : null);
       // The workspace links of an app behind an access code are another account's only to its owner
       // and an operator, as GET /v1/memory/:gaii/:key answers them (services/app/tools-manifest-reach.ts).
       if (!ownerGaiis) candidates = await withoutHiddenToolManifests(storage, candidates, ctx.caller.ownerName || null);

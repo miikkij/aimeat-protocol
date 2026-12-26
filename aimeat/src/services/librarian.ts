@@ -16,6 +16,7 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
  *   2026-12-26 — A document's first heading is read by utils/markdown-heading.ts, in time in proportion
  *     to the line; the answers are the same (security review portion 63, F-8e0cbc9f81).
  *   2026-12-24 — The hits given to an operator service's agent are one line on the person's feed
@@ -59,6 +60,7 @@ import type { AimeatConfig } from '../config.js';
 import { presentHits } from './classification/present-memory.js';
 import type { ContentReader } from './classification/reader.js';
 import { ownDoorRefusal } from '../utils/own-door-keys.js';
+import { withoutHiddenAgents } from './agent/hidden-records.js';
 import { firstHeading } from '../utils/markdown-heading.js';
 import { organismKeysCarried } from './group-shares-classification.js';
 import { ownerScopeView } from './owner/scope-read.js';
@@ -225,6 +227,9 @@ export async function librarianSearch(
   if (opts.scope === 'public') {
     const carried = new Set((await organismKeysCarried({ storage, config }, candidates.map(h => h.record), opts.viewerGaii)).kept);
     candidates = candidates.filter(h => carried.has(h.record));
+    const asker = opts.reader.identity ? { principal: opts.viewerGaii, auth: opts.reader.auth } : null;
+    const known = new Set(await withoutHiddenAgents(storage, config, candidates.map(h => h.record), asker));
+    candidates = candidates.filter(h => known.has(h.record));
   }
   // THE OWN SCOPE IS THE OWNER'S WHOLE IDENTITY SET, AND NOT EVERY CALLER READS ALL OF IT. The owner
   // in person, an app grant and an agent holding memory:read-as-owner read every record; any other

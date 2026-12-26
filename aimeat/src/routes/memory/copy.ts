@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-26 — The picture of an agent the node hides is not copied (services/agent/hidden-records.ts).
  *   2026-12-25 — The schema check names the namespace it writes to, whose account's own locks govern.
  *   2026-12-24 — A copy of another account's record gets its content risk marks as received content, off
  *     the request path (content/risk-intake.ts contentRiskAfterWrite).
@@ -102,6 +103,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { organismWriteRefusalFor, routePublishAsk } from './batch-guards.js';
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { type MemoryRouteCtx, isAnonymousGaii } from './shared.js';
+import { withoutHiddenAgents } from '../../services/agent/hidden-records.js';
 import { toolsManifestHiddenFrom } from '../../services/app/tools-manifest-reach.js';
 
 export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
@@ -173,7 +175,8 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     const stored = await storage.getMemory(source_gaii, key);
     const appRecordClosed = stored ? await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
       { owner: req.auth!.owner as string, auth: req.auth }) : false;
-    const sourceRecord = stored && !appRecordClosed && stored.visibility === 'public'
+    const agentHidden = !!stored && (await withoutHiddenAgents(storage, config, [stored], { principal: callerGaii, auth: req.auth })).length === 0;
+    const sourceRecord = stored && !appRecordClosed && !agentHidden && stored.visibility === 'public'
       ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
     if (!stored || !sourceRecord) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public memory entry not found'));

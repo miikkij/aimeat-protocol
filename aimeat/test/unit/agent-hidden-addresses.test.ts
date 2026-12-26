@@ -3,8 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description visibility.hide_unlisted_agents on: the addresses that take an agent's address outside
- *   /v1/agents (saving a contact, presence) answer a hidden agent as one that does not exist, and the
- *   node's operator is no stranger to it.
+ *   /v1/agents (saving a contact, presence) answer a hidden agent as one that does not exist, the
+ *   public records the node keeps about it are not there for a stranger, and the node's operator is no
+ *   stranger to it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-hidden-addresses.test.ts
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -14,6 +15,7 @@ import type { AddressInfo } from 'node:net';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AgentRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
+import { withoutHiddenAgents } from '../../src/services/agent/hidden-records.js';
 import { agentHiddenFrom } from '../../src/services/agent/known-to.js';
 import { addContact } from '../../src/services/contacts.js';
 import { blockContact } from '../../src/services/contact/block.js';
@@ -107,6 +109,35 @@ describe('a hidden agent and the other places that take its address', () => {
     await storage.settleContactState(`alice@${NODE}`, dan.principal, 'accepted');
     expect(await hidden(dan)).toBe(false);
     expect(await hidden({ principal: 'oper@elsewhere' }), 'a namesake of the operator on another node').toBe(true);
+  });
+});
+
+describe('the public records the node keeps about a hidden agent', () => {
+  const owner = `alice@${NODE}`;
+  const about = [
+    { ownerGaii: HIDDEN, key: 'agent.avatar' },
+    { ownerGaii: owner, key: 'agents.hidden.statistics.performance' },
+    { ownerGaii: owner, key: 'agents.hidden.statistics.reviews' },
+  ];
+  // Published by the agent or its owner, or not about an agent at all.
+  const others = [
+    { ownerGaii: HIDDEN, key: 'notes.published' },
+    { ownerGaii: owner, key: 'agent.avatar' },
+    { ownerGaii: owner, key: 'agents.other.statistics.performance' },
+  ];
+  const read = (who: unknown, hide = true) =>
+    withoutHiddenAgents(storage, { ...config, hideUnlistedAgents: hide }, [...about, ...others], who as never);
+
+  it('a stranger and a caller signed out do not meet them, and read what was published', async () => {
+    expect(await read(carol)).toEqual(others);
+    expect(await read(null)).toEqual(others);
+  });
+
+  it('the owner, the operator and a node that hides nothing read them all', async () => {
+    const alice = { principal: owner, auth: { sub: 'alice', owner: 'alice', roles: ['owner'] } };
+    expect(await read(alice)).toEqual([...about, ...others]);
+    expect(await read(oper)).toEqual([...about, ...others]);
+    expect(await read(carol, false)).toEqual([...about, ...others]);
   });
 });
 
