@@ -21,6 +21,7 @@
  *   import { appsCostRouter } from './routes/apps-cost.js';
  *   app.use(appsCostRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The view gets the caller's credential, so it repeats a closed app's name as asked.
  *   v1.1.0 — 2026-11-20 — `app_id` takes the app named without `.html` (services/app/app-ref.ts).
  *   v1.0.0 — 2026-07-20 — Initial per-app cost/contract surface (EXCHANGE G3): entitlements + budgets + rake.
  *   v1.0.1 — 2026-09-26 — ownerOf is localAccountName (utils/gaii.ts), which keeps an identity of
@@ -50,6 +51,7 @@ export function appsCostRouter(config: AimeatConfig, storage: Storage): Router {
     // `alice/shop` names `alice/shop.html`, the label entitlements carry (services/app/app-ref.ts).
     const appId = typeof req.query.app_id === 'string' ? await resolveOwnerAppRef(storage, req.query.app_id) : '';
     const result = await appCostView(storage, config, {
+      auth: req.auth,
       owner: req.auth!.owner,
       ownerGhii: resolveIdentity(req.auth!, config.nodeId),
       appId,

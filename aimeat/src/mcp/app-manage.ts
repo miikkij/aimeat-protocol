@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-26 — cost passes the session's credential, so the answer does not say that a closed app exists.
  *   2026-12-25 — agent_instances names the viewer, so an instance's activity is told as its owner shows
  *     their presence (services/presence.ts).
  *   2026-12-25 — visitors without a filename passes the config and whose posts the session may read.
@@ -428,7 +429,7 @@ export function registerAppManageTool(
                 return out.ok ? answer(out.view) : toolError(out.code, out.message);
             }
             case 'cost': {
-                const out = await appCostView(storage, config, { owner: callerOwner, ownerGhii, appId: `${localAccountName(appOwner)}/${filename}` });
+                const out = await appCostView(storage, config, { auth: sessionAudienceAuth(), owner: callerOwner, ownerGhii, appId: `${localAccountName(appOwner)}/${filename}` });
                 return out.ok ? answer(out.view) : refusalText(out);
             }
             case 'agent_deploy':

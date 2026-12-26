@@ -19,11 +19,13 @@
  * @usage
  *   const out = await appParts({ storage, config }, caller, 'alice', 'reader.html');
  * @version-history
+ *   2026-12-26 — The 404 of appParts names the app without `.html`, so it does not say that the app exists
+ *     (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { appFilenameCandidates } from '../app/app-ref.js';
+import { appDisplayName, appFilenameCandidates } from '../app/app-ref.js';
 import { logger } from '../../utils/logger.js';
 import { blocksIn } from './marks.js';
 import { summarise } from './promise-run.js';
@@ -110,7 +112,9 @@ export async function appParts(deps: CultivarDeps, c: CallerContext, owner: stri
   if (isRefusal(actor)) return actor;
   // No owner, or "-" in the route's owner place, is the caller's own account.
   const ownerName = localAccountName(owner && owner !== '-' ? owner : actor.ownerGhii);
-  const notFound = refuse(404, 'NOT_FOUND', `No published app "${name}" under "${ownerName}" that you own.`);
+  // `name` can arrive with the `.html` that the path middleware or the MCP input rule added, which only an
+  // existing app gets, so the message holds the name without it.
+  const notFound = refuse(404, 'NOT_FOUND', `No published app "${appDisplayName(name)}" under "${ownerName}" that you own.`);
   let app = null;
   for (const filename of appFilenameCandidates(name)) {
     app = await deps.storage.getAppByOwnerName(ownerName, filename);

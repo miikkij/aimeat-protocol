@@ -11,6 +11,7 @@
  * @structure dependenciesRouter(config, storage) → Router
  * @usage app.use(dependenciesRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-26 — The 404 of ?app= names the app as the caller sent it (consumer accounts phase 3).
  *   2026-12-26 — The apps named are the ones the app list shows the reader, and a private cortex is
  *     named to its owner and to an operator only; `cortexes_total` counts them all (security review
  *     portion 63, CB1, F-8c9788387e).
@@ -68,8 +69,9 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
       }
       // The same rule the dependants lists follow: a parked or operator-hidden app is named only to
       // its owner, so its requirements are too. It answered any signed-in caller (feature-list audit 113).
+      // The name is repeated as sent: the resolved one says by its `.html` that the app exists.
       if (!visible.has(app)) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No app ${app} that you can see`));
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No app ${askedApp} that you can see`));
         return;
       }
       res.json(success(config.nodeId, { app, requires: await requirementsOf(storage, 'app', app) }));

@@ -14,10 +14,12 @@
  *   - appCostView() — the view GET /v1/apps/cost answers, plus its next-step links, or a refusal
  *   - AppCostRefusal — { ok: false, status, code, message }; the caller renders it
  * @usage
- *   const r = await appCostView(storage, config, { owner: req.auth!.owner, ownerGhii, appId });
+ *   const r = await appCostView(storage, config, { auth: req.auth, owner: req.auth!.owner, ownerGhii, appId });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  *   res.json(success(config.nodeId, r.view, r.links));
  * @version-history
+ *   2026-12-26 — `app_id` does not say that a closed app exists: it repeats the name as the caller may
+ *     read it (name-shown.ts; consumer accounts phase 3).
  *   v1.1.1 — 2026-12-25 — The code for the 3.x `price_per_call` mirror on a morsel contract is gone.
  *   v1.1.0 — 2026-10-11 — A morsel contract's per-call amount is `toll_morsels` (a morsel is pacing,
  *     not a price); `price_per_call` stays on it as a deprecated mirror until 4.0.0. Money rows unchanged.
@@ -30,6 +32,9 @@ import { localAccountName } from '../../utils/gaii.js';
 import { commerceFeePercent } from '../marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';
 import { listEntitlementsByApp, type MeteredEntitlement } from '../metered/entitlements.js';
+import type { OperatorAuth } from '../operator/override.js';
+import { splitAppRef } from './app-ref.js';
+import { appNameShown } from './name-shown.js';
 
 /** A refusal the caller renders: REST as the envelope error, MCP as `CODE: message`. */
 export interface AppCostRefusal {
@@ -117,14 +122,20 @@ export interface AppCostViewBody {
 export async function appCostView(
   storage: Storage,
   config: AimeatConfig,
-  args: { owner: string; ownerGhii: string; appId: string },
+  args: { auth: OperatorAuth | null | undefined; owner: string; ownerGhii: string; appId: string },
 ): Promise<{ ok: true; view: AppCostViewBody; links: AppCostLink[] } | AppCostRefusal> {
-  const { owner, ownerGhii, appId } = args;
-  if (!appId) return { ok: false, status: 400, code: 'BAD_REQUEST', message: 'app_id query parameter is required' };
+  const { owner, ownerGhii } = args;
+  if (!args.appId) return { ok: false, status: 400, code: 'BAD_REQUEST', message: 'app_id query parameter is required' };
 
   // Only surface entitlements whose CONSUMER is this owner (strictly cross-owner).
-  const all = await listEntitlementsByApp(storage, appId);
+  const all = await listEntitlementsByApp(storage, args.appId);
   const mine = all.filter(e => ownerOf(e.consumerGaii) === owner);
+
+  // The caller's own contracts name the app already. Without one, the answer repeats the name as the
+  // caller may read it (name-shown.ts), so it does not say that a closed app exists.
+  const named = splitAppRef(args.appId);
+  const appId = mine.length || !named.owner ? args.appId
+    : `${named.owner}/${await appNameShown(storage, config, { auth: args.auth, owner }, localAccountName(named.owner), named.name)}`;
 
   const contracts = mine.map(e => toContractView(config, e));
 
