@@ -68,7 +68,8 @@ content (a hidden app is visible again when the backup is older than the hiding)
 restore, and take away again what must not be there.
 
 A name that was erased and taken again is another account. The earlier account comes back as the backup
-has it, and the later holder's sessions and the tokens of its agents end.
+has it, and the later holder's sessions end. So do the tokens of every agent under that name, and the
+earlier holder connects those agents again.
 
 Going back to the copy the restore made (`before-restore-…`) loses nothing that was made in between: the
 server keeps a list of its restores in the backup folder (`restores.json`) and in every backup, and does
@@ -82,6 +83,10 @@ was made works again too, because an empty machine cannot know of it: an access 
 make the backup you move with last, when the old server no longer takes changes. When the old server
 still runs, a restore on it keeps those ended (**What stays ended**, above). Point the address (DNS) to
 the new machine, and do not run the old one beside it.
+
+You can also start the new machine first, make an account there and restore on the Maintenance page. The
+account you made is replaced by the backup's, also when both have the same name: you sign in with the
+old server's password, and the agents and AI programs of the old server stay connected.
 
 **In a container** the filled-in settings go to a `.env` file in the working directory, which
 disappears with the container. The page names them; move them to the container's environment.

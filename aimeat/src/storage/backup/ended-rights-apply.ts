@@ -13,7 +13,15 @@
  *
  *   THE SAME NAME, ANOTHER ACCOUNT (one erased and its name taken again). A token of the present holder
  *   carries the name only, so it would act for the earlier holder once that account is back. Its sessions
- *   go in as revoked, and a token of an agent of that name made before the restore stops working.
+ *   go in as revoked, and a token of an agent of that name made before the restore stops working. That
+ *   reaches every agent of the name, the earlier holder's too: a signed token without a session leaves no
+ *   row, so nothing here says which agents the present holder had. What is stored and looked up by its
+ *   hash (a refresh token, a personal access token) needs no cut: the present holder's is not in the backup.
+ *
+ *   A MOVE TO A NEW MACHINE looks the same: whoever sets it up makes an account first, often with the old
+ *   name. Its tokens were signed with the new machine's own node key, and after the restore the server
+ *   signs and verifies with the backup's, so they open nothing. There is no cut, and the agents of the
+ *   account stay connected (`signedElsewhere`).
  *
  *   WHAT THE REPLACED DATABASE NEVER HELD. When an earlier restore took the server back in time, or the
  *   backup comes from another machine that went on by itself, a right made after the two parted is
@@ -24,6 +32,7 @@
  *   const present = await readPresentRights(db, nodeId);           // before the tables are dropped
  *   await applyPresentRights(db, nodeId, present, SAME_HISTORY);   // after the backup's rows are in
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A move to a new machine keeps the agents' connections of an account whose name is taken there.
  *   v1.0.0 — 2026-12-25 — Initial: a restore keeps every ended right ended.
  */
 import { generateKeyPair } from '../../auth/keypair.js';
@@ -46,6 +55,16 @@ export interface PresentRights {
   accounts: Map<string, number>;
   /** Per right (PostgreSQL table name): its rows by key. A table that is not there has no entry. */
   rows: Map<string, Map<string, Row>>;
+  /** The public half of the key the server signs its tokens with, null when the database holds none. */
+  nodeKey: string | null;
+}
+
+/** A start signs with the key in the database before any key file (auth/node-keys.ts). */
+async function nodeKeyOf(db: RightsDb): Promise<string | null> {
+  const table = ['NodeKey', 'node_key'][db.side];
+  if (!(await db.columns(table)).has('publicKey')) return null;
+  const [row] = await db.rows(table, ['publicKey']);
+  return row?.publicKey ? String(row.publicKey) : null;
 }
 
 const keyOf = (right: Right, row: Row): string => JSON.stringify(right.key.map(k => String(row[k])));
@@ -76,7 +95,7 @@ export function readPresentRights(db: RightsDb, nodeId: string): Promise<Present
       if (!right.key.every(k => cols.has(k))) continue;
       rows.set(right.tables[0], new Map((await db.rows(table, wanted(right, cols), right.where)).map(r => [keyOf(right, r), r])));
     }
-    return { accounts, rows };
+    return { accounts, rows, nodeKey: await nodeKeyOf(db) };
   });
 }
 
@@ -225,8 +244,19 @@ async function keepAnOperator(table: string, rows: Row[], inBackup: Array<{ row:
   }
 }
 
+/**
+ * No token of the replaced database verifies after the restore: it signed with another node key than the
+ * backup's. A key that is not known counts as the same one. So does another key on a server that shares an
+ * account with the backup: its key was replaced, and the restore puts back the one it signed with before.
+ */
+async function signedElsewhere(s: State): Promise<boolean> {
+  const restored = await nodeKeyOf(s.c.db);
+  return s.present.nodeKey !== null && restored !== null && s.present.nodeKey !== restored && s.holder(NODE_ITSELF) !== 'same';
+}
+
 /** The name is another account now: what the present holder has out there must not open the earlier holder's data. */
 async function endEarlierHolders(s: State): Promise<void> {
+  if (await signedElsewhere(s)) return;
   const { db, at } = s.c;
   const agents = ['Agent', 'agents'][db.side];
   if ((await db.columns(agents)).has('credentialsValidAfter')) {

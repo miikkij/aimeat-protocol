@@ -16,6 +16,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/node-backup-ended-rights.test.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/node-backup-ended-rights.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A move to a new machine that already has an account of the same name.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -27,6 +28,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
+import { recordIssuedAt } from '../../src/auth/credential-age.js';
 import { credentialRevoked } from '../../src/auth/credential-revoked.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT, verifyJWT } from '../../src/auth/jwt.js';
@@ -35,6 +37,7 @@ import { connectForBackup } from '../../src/storage/backup/pg-backup.js';
 import { createBackup } from '../../src/services/node-backup/create.js';
 import { restoreFromFile } from '../../src/services/node-backup/restore.js';
 import { backupDir } from '../../src/services/node-backup/folder.js';
+import { grantCutRefusal } from '../../src/services/mcp/oauth-grant-cut.js';
 
 requirePostgresWhenAsked('node-backup-ended-rights');
 
@@ -101,7 +104,7 @@ async function put(s: Server, tables: [string, string], values: Record<string, s
     await sql(s, `INSERT INTO {${tables[0]}|${tables[1]}} (${named.map(c => `"${c.name}"`).join(', ')}) VALUES (${named.map(c => (c.name in values ? lit(values[c.name]) : plain(c))).join(', ')})`);
 }
 
-const key = { publicKey: '' };
+const key = { publicKey: '', privateKey: '' };
 async function person(st: Storage, name: string, over: { createdAt?: string; roles?: string[]; password?: string; emailHash?: string } = {}): Promise<void> {
     const createdAt = over.createdAt ?? LONG_AGO;
     await st.createOwner({ name, publicKey: key.publicKey, roles: over.roles ?? ['owner'], createdAt });
@@ -110,7 +113,7 @@ async function person(st: Storage, name: string, over: { createdAt?: string; rol
 const agent = (st: Storage, name: string, owner: string, createdAt = LONG_AGO, publicKey = 'agent-key-1') =>
     st.createAgent({ name, owner, gaii: `${name}#${ghii(owner)}`, displayName: name, capabilities: [], publicKey, trustScore: 0, morselBalance: 0, createdAt, lastSeen: createdAt, defaultScopes: ['memory:read'] } as never);
 const session = (st: Storage, sessionId: string, owner: string, gaii = ghii(owner)) => st.createSession({ sessionId, gaii, owner, issuedAt: LONG_AGO, expiresAt: IN_A_YEAR });
-const tokenOf = (owner: string, sessionId: string, agentGaii?: string) =>
+const tokenOf = (owner: string, sessionId?: string, agentGaii?: string) =>
     issueJWT({ sub: agentGaii ?? owner, owner, node: NODE, roles: [agentGaii ? 'agent' : 'owner'], scopes: ['memory:read'] } as never, 3600, sessionId);
 /** What every authenticated request asks: does this token still work here. */
 const works = (s: Server, token: string) => on(s, async st => {
@@ -121,10 +124,25 @@ const works = (s: Server, token: string) => on(s, async st => {
     } finally { registerSessionAuth(null, null); }
 });
 
+/** A start reads the signing key from the database (auth/node-keys.ts). */
+async function start(s: Server): Promise<void> {
+    const held = await on(s, st => st.getNodeKey());
+    await initNodeKeys(held!.publicKey, held!.privateKey);
+}
+/** The server gets a signing key of its own, as at its first start, and signs with it. */
+async function firstStart(s: Server): Promise<void> {
+    const pair = await generateKeyPair();
+    await on(s, st => st.setNodeKey(pair.publicKey, pair.privateKey));
+    await start(s);
+}
+/** The refresh token of an AI program connected as alice's helper, and an access token of alice's. Both are looked up by their hash. */
+const refresh = (tokenHash: string, createdAt: string) => ({ tokenHash, clientId: 'client', gaii: `helper#${ghii('alice')}`, owner: 'alice', roles: ['agent'], createdAt });
+const pat = (id: string, createdAt: string) => ({ id, tokenHash: id, label: 'l', owner: 'alice', scopes: [], grantOwner: false, grantOperator: false, readOwnerData: false, gaii: ghii('alice'), createdAt, expiresAt: null, lastUsedAt: null, revoked: false, parentId: null });
+
 beforeAll(async () => {
     const pair = await generateKeyPair();
     await initNodeKeys(pair.publicKey, pair.privateKey);
-    key.publicKey = pair.publicKey;
+    Object.assign(key, pair);
 });
 afterAll(async () => {
     if (databases.length) {
@@ -343,6 +361,81 @@ describe.each(kinds)('after a restore on a running server on %s', (kind) => {
         expect(await works(s, first)).toBe(true);
         expect((await on(s, st => st.getGHII(A)))?.passwordHash).toBe('the-first-alice');
         expect((await on(s, st => st.getAgent(gaii)))?.publicKey).toBe('agent-key-1');
+    });
+
+    it('a new machine with an account of the same name: the agents of the old server stay connected', async () => {
+        const [old, fresh] = [await server(kind), await server(kind)];
+        const gaii = `helper#${A}`;
+        try {
+            await firstStart(old);
+            await on(old, async st => {
+                await person(st, 'alice', { password: 'the-old-server' });
+                await agent(st, 'helper', 'alice');
+                await session(st, 's-helper', 'alice', gaii);
+                await st.createOAuthRefreshToken(refresh('r-old', LONG_AGO));
+                await st.createPat(pat('pat-old', LONG_AGO));
+            });
+            // An agent's own token, and the access token of a connected AI program, which names no session.
+            const mine = [await tokenOf('alice', 's-helper', gaii), await tokenOf('alice', undefined, gaii)];
+            const file = await backup(old);
+            await new Promise(done => setTimeout(done, 5));
+
+            await firstStart(fresh);
+            const now = new Date().toISOString();
+            await on(fresh, async st => {
+                await person(st, 'alice', { password: 'the-new-machine', roles: ['owner', 'operator'], createdAt: now });
+                await agent(st, 'helper', 'alice', now, 'agent-key-2');
+                await session(st, 's-setup', 'alice');
+                await st.createOAuthRefreshToken(refresh('r-fresh', now));
+            });
+            const theirs = [await tokenOf('alice', 's-setup'), await tokenOf('alice', undefined, gaii)];
+            for (const t of theirs) expect(await works(fresh, t)).toBe(true);
+            await new Promise(done => setTimeout(done, 5));
+
+            await restore(fresh, file);
+            await start(fresh);
+            for (const t of mine) expect(await works(fresh, t)).toBe(true);
+            for (const t of theirs) expect(await works(fresh, t)).toBe(false);
+            await on(fresh, async st => {
+                const row = await st.getOAuthRefreshToken('r-old');
+                expect(await grantCutRefusal(st, gaii, recordIssuedAt(row?.createdAt))).toMatchObject({ ok: true });
+                expect(await st.getOAuthRefreshToken('r-fresh')).toBeNull();
+                expect(await st.getPatByHash('pat-old')).toMatchObject({ id: 'pat-old', revoked: false });
+                expect(await st.getAgent(gaii)).toMatchObject({ publicKey: 'agent-key-1' });
+                expect((await st.getGHII(A))?.passwordHash).toBe('the-old-server');
+            });
+        } finally { await initNodeKeys(key.publicKey, key.privateKey); }
+    });
+
+    it.each([['with the same node key', false], ['whose node key was replaced since the backup', true]])('a name with a new holder on the same server, %s: the tokens of the new holder end', async (_, replaced) => {
+        const s = await server(kind);
+        const gaii = `helper#${A}`;
+        try {
+            await firstStart(s);
+            await on(s, async st => { await person(st, 'bob'); await person(st, 'alice'); await agent(st, 'helper', 'alice'); });
+            const file = await backup(s);
+            for (const t of ['Agent|agents', 'Ghii|ghiis', 'Owner|owners']) await sql(s, `DELETE FROM {${t}} WHERE ${t.startsWith('Owner') ? '"name"' : t.startsWith('Ghii') ? '"ownerName"' : '"owner"'} = 'alice'`);
+            const second = new Date().toISOString();
+            await on(s, async st => {
+                await person(st, 'alice', { createdAt: second });
+                await agent(st, 'helper', 'alice', second, 'agent-key-2');
+                // What is stored and looked up, not signed.
+                await st.createOAuthRefreshToken(refresh('r-second', second));
+                await st.createPat(pat('pat-second', second));
+            });
+            await new Promise(done => setTimeout(done, 5));
+            const helper = await tokenOf('alice', undefined, gaii);
+            expect(await works(s, helper)).toBe(true);
+            await new Promise(done => setTimeout(done, 5));
+            if (replaced) await firstStart(s);
+            await restore(s, file);
+            await start(s);
+            expect(await works(s, helper)).toBe(false);
+            await on(s, async st => {
+                expect(await st.getOAuthRefreshToken('r-second')).toBeNull();
+                expect(await st.getPatByHash('pat-second')).toBeNull();
+            });
+        } finally { await initNodeKeys(key.publicKey, key.privateKey); }
     });
 
     it('going back to the copy the restore made loses nothing that was made in between', async () => {

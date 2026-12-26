@@ -214,7 +214,7 @@
       "digest": "sha256:28bc13bea85e07fe4916ea16"
     },
     "11-backup-recovery.md": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "docs/operations/backup-and-restore.md",
         "aimeat/src/auth/node-keys.ts",
@@ -224,7 +224,7 @@
         "aimeat/src/server-bootstrap/bus-relay-start.ts",
         "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:04c2855444f3e0dd5b9ab7a6"
+      "digest": "sha256:d61fa0dc685f6a96051e9015"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-26",
@@ -603,7 +603,7 @@
       "aimeat/src/services/agent/stop-report.ts": "088aa6c579975318"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "7f681bad6cc7d27e",
+      "docs/operations/backup-and-restore.md": "f67201b77af663e9",
       "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "364da33fcd28ddcc",
