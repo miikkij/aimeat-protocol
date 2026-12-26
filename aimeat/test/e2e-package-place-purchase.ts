@@ -24,6 +24,7 @@
  *   - Phase 7: when the updates ended, a newer version is not offered and the install keeps working
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-place-purchase
  * @version-history
+ *   2026-12-26 — Phase 6b: another node's key that names P reads nothing of P's purchase in the offers.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-12 — Phase 8: a full refund told by the seller's signed Stripe webhook revokes the place's grant and
  *     ends its renewal; a partial one ends nothing (Jouni's decision after the real-node test).
@@ -397,6 +398,16 @@ await test('Only the person who paid, or P\'s operator, changes the renewal; ano
     assert(forged.status === 403 && forged.body.error?.code === 'NOT_THE_PLACE', `another node's key stops P's renewal: ${forged.status} ${JSON.stringify(forged.body.error)}`);
     const still = (await getApps()).find(p => p.group_id === kit);
     assert(still.place_sale.held.auto_renew === true, 'a refused request changed the renewal');
+    // The same key names P in the read of the offers: the state of P's purchase stays untold.
+    const offersPath = '/v1/federation/package-place/offers';
+    const ask = { node_id: P.nodeId, url: P.baseUrl, public_key: fake.publicKey, repository: R.nodeId, group_ids: [kit] };
+    const read = await S.json(offersPath, {
+        method: 'POST', body: JSON.stringify(ask),
+        headers: await signedSaleHeaders(signer, { nodeId: P.nodeId } as AimeatConfig, S.nodeId, 'POST', offersPath, ask, PLACE_PURCHASE_PURPOSE),
+    });
+    const told = read.body.data?.offers?.[0];
+    assert(read.status === 200 && told?.group_id === kit && told.held?.renews_by === null && told.held.updates_until === null && told.held.card_kept === false && told.held.auto_renew === false,
+        `another node's key reads P's purchase: ${read.status} ${JSON.stringify(told ?? read.body.error)}`);
 });
 
 await test('Bob stops it: the renewal job charges nothing, and the updates paid for stay', async () => {

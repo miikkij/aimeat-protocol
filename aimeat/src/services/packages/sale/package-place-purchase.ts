@@ -37,6 +37,8 @@
  *   setPlacePurchasePeers · placePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   2026-12-26 — placeOffers tells the state of a purchase (its dates, its card and who renews it) only to
+ *     an asker that signs with the key of the node that holds the package.
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   2026-12-25 — The sweep reads by the last row of each page (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
@@ -147,6 +149,20 @@ async function holding(storage: Storage, repository: string, groupId: string, no
     const sub = holder ? await subscriptionFor(storage, holder, repository, groupId, nodeId) : null;
     return { holder, sub };
 }
+type HeldSubscription = Awaited<ReturnType<typeof holding>>['sub'];
+
+/**
+ * The asker signs with the key of the node it names: the key the package was granted to, or the key this
+ * node knows that node by. Any node can sign a request that names another node's id with a key of its own.
+ */
+const holdsKeyOf = (deps: Deps, node: PlaceNode, sub: HeldSubscription): boolean =>
+    !!node.public_key && (sub?.node_key === node.public_key || deps.peers.get(node.node_id)?.publicKey === node.public_key);
+
+/** What a place reads of its own purchase. Without the place's key only that a renewal is possible. */
+const heldView = (sub: HeldSubscription, own: boolean): Record<string, unknown> => ({
+    updates_until: (own && sub?.updates_until) || null, auto_renew: own && sub?.auto_renew === true, renewable: !!sub?.renewal,
+    card_kept: own && !!sub?.payment?.payment_method, renews_by: (own && sub?.renews_by) || null,
+});
 
 /**
  * What this node sells `node`, one row per asked group: whether it is sold now, the price, the
@@ -174,7 +190,7 @@ export async function placeOffers(deps: Deps, node: PlaceNode, repository: strin
         out.push({
             group_id: groupId, state, price: entry.price, renewal: entry.renewal, updates_included_days: included,
             seller: sellerView(await readSellerProfile(deps.storage, entry.seller_of_record)),
-            ...(holder ? { held: { updates_until: sub?.updates_until ?? null, auto_renew: sub?.auto_renew === true, renewable: !!sub?.renewal, card_kept: !!sub?.payment?.payment_method, renews_by: sub?.renews_by ?? null } } : {}),
+            ...(holder ? { held: heldView(sub, holdsKeyOf(deps, node, sub)) } : {}),
         });
     }
     return out;
