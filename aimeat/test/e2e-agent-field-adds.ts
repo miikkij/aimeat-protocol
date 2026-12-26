@@ -19,6 +19,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-26 — action_execute: bob publishes the action the callback test asks for, because work for an action never published is refused since F-ac955dbe77; the assertions are unchanged.
  *   2026-12-25 — Rule 2b: the private board holds no post after both refusals.
  *   2026-12-24 — capabilities_update on another account's private capability answers 404, as a missing id does (F-d22a50e729).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -575,6 +576,9 @@ console.log('\nThe other write tools');
 
     await test('action_execute: the tool takes a callback address as REST does, and refuses one that is no URL', async () => {
         const w = await agentOf(alice, agents, 'work', ['work:request']);
+        // Work is asked only for an action the provider published (F-ac955dbe77), so bob publishes the one asked for.
+        const act = await post('/v1/actions', bob.token, { id: `none-${suffix}`, display_name: 'Callback probe', description: 'For the callback test', input_schema: { type: 'object' }, output_schema: { type: 'object' }, pricing: { toll_morsels: 0 } });
+        assert(act.status === 201, `bob publishes the action: ${act.status} ${JSON.stringify(act.body.error)}`);
         const bad = await post('/v1/work/request', w.agent.token, { action_id: `none-${suffix}`, provider_gaii: bob.ghii, input: {}, callback_url: 'not a url' });
         assert(bad.status === 400, `REST with a bad address: ${bad.status}`);
         const badTool = await callTool(w.session, 'aimeat_action_execute', { action_id: `none-${suffix}`, provider_gaii: bob.ghii, input: {}, callback_url: 'not a url' });

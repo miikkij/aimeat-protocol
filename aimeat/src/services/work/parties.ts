@@ -7,14 +7,17 @@
  *   EXCHANGE agent work (POST /v1/exchange/work in routes/exchange-agent-work.ts, and the
  *   aimeat_exchange_work MCP tool in mcp/exchange-run.ts). Each caller names both parties by their
  *   full identities before it asks.
- * @structure WorkPartiesRefusal · refuseWorkBetween(requester, provider)
+ * @structure WorkPartiesRefusal · refuseWorkBetween(requester, provider) · providerExists(storage, nodeId, gaii)
  * @usage
  *   const refused = refuseWorkBetween(requesterGaii, providerGaii);
  *   if (refused) return res.status(400).json(error(config.nodeId, refused.code, refused.message));
  * @version-history
+ *   v1.1.0 — 2026-12-26 — providerExists, moved here from federation/work/provider.ts so local work asks it
+ *     too, and an ecosystem app's GEAI counts as a provider (security review portion 69, coherence C1).
  *   v1.0.0 — 2026-09-26 — Who may request work from whom, in one place for the work queue and EXCHANGE
  *     agent work (secaudit 2026-09, R4 5).
  */
+import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 
 /** Why work between two parties is refused, with the error code every work endpoint returns. */
@@ -44,4 +47,16 @@ export function refuseWorkBetween(requester: string, provider: string): WorkPart
     };
   }
   return null;
+}
+
+/**
+ * Whether `gaii` is a principal of this node that can provide work: an agent, an ecosystem app, or a
+ * person's GHII. Both intakes ask it, work from this node (create-work-item.ts) and work from another
+ * server (federation/work/provider.ts), so a request to an identity nobody holds is refused rather than
+ * stored for whoever takes that name later (security review portion 69, coherence C1).
+ */
+export async function providerExists(storage: Storage, nodeId: string, gaii: string): Promise<boolean> {
+  if (await storage.getAgent(gaii)) return true;
+  if (gaii.startsWith('eco:')) return !!await storage.getEcosystemApp(gaii);
+  return !gaii.includes('#') && gaii.endsWith(`@${nodeId}`) && !!await storage.getGHII(gaii);
 }

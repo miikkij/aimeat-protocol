@@ -42309,6 +42309,12 @@ paths:
             one is (SAME_OWNER_WORK).
         '402':
           $ref: '#/components/responses/PaymentRequired'
+        '404':
+          description: >
+            NOT_FOUND: `provider_gaii` names no person, agent or ecosystem app of this server.
+            ACTION_NOT_FOUND: the provider on this server publishes no action with this `action_id`.
+            Nothing is held and no work item is made. Work for an agent on a personal node anchored
+            here is taken without these checks, because that agent publishes its actions on its own node.
         '429':
           $ref: '#/components/responses/RateLimited'
         '502':
@@ -42348,6 +42354,8 @@ paths:
           description: The same refusals as POST /v1/work/request (VALIDATION_ERROR, INVALID_INPUT, SELF_WORK, SAME_OWNER_WORK).
         '402':
           $ref: '#/components/responses/PaymentRequired'
+        '404':
+          description: NOT_FOUND or ACTION_NOT_FOUND, as POST /v1/work/request answers them.
 
   /v1/work/batch:
     post:
@@ -42357,7 +42365,7 @@ paths:
         Up to ten work requests in one call. Each one is created as POST /v1/work/request creates it,
         and each has its own entry in `results`: its tracking code, or its `error` and `code` when it
         is refused (INVALID_INPUT when `provider_gaii` is not a full identity, SELF_WORK,
-        SAME_OWNER_WORK and the rest of that route's refusals). A refused request holds nothing.
+        SAME_OWNER_WORK, NOT_FOUND, ACTION_NOT_FOUND and the rest of that route's refusals). A refused request holds nothing.
       tags: [Work Queue]
       security:
         - BearerAuth: []
@@ -64898,7 +64906,7 @@ paths:
         '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED, or NOT_POSSIBLE (one of the two has blocked the other)' }
         '404': { description: NO_SUCH_PERSON }
         '409': { description: NOT_ON_THIS_NODE }
-        '429': { description: START_LIMIT }
+        '429': { description: "START_LIMIT, or TOO_MANY_UNANSWERED: the other person has not joined, or has said no to, 100 of the matters the caller started with them" }
 
   /v1/matters/{id}:
     get:
@@ -64991,6 +64999,7 @@ paths:
         '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED, NOT_YOURS (another person''s words or task), or NOT_POSSIBLE (one of the two has blocked the other)' }
         '404': { description: 'NOT_FOUND, NO_SUCH_POINT or NO_SUCH_TASK' }
         '409': { description: 'ENDED, DRAFT (the work has not been sent), NOT_A_DRAFT, NO_PROPOSAL, PROPOSAL_CHANGED (the revision is not the open one), PROPOSAL_RETURNED, NOT_A_QUESTION, OWN_QUESTION or MATTER_FULL' }
+        '429': { description: "TOO_MANY_UNANSWERED (send): the other person has not joined, or has said no to, 100 of the matters the sender started with them" }
 
   /v1/help/me:
     get:

@@ -7,9 +7,15 @@
  *   MCP tool renders a refusal with workErrorText. Moved out of routes/work.ts unchanged, so an MCP
  *   tool no longer imports a route file (CLAUDE.md, Backend; dependency-cruiser rule
  *   mcp-does-not-import-routes). The history of both functions is in routes/work.ts's header.
- * @structure workErrorText · createWorkItem
+ * @structure workErrorText · WORK_TTL_MAX_HOURS · lifetimeRefusal · createWorkItem
  * @usage const result = await createWorkItem(config, storage, requesterGaii, body, peers, notificationService);
  * @version-history
+ *   v1.3.0 — 2026-12-26 — Local work for a provider this node does not hold is refused with 404 NOT_FOUND (providerExists,
+ *     shared with the federation intake; coherence C1), and for an action the provider never published with 404 ACTION_NOT_FOUND
+ *     (it held nothing and filled the provider's queue); the action is read by its key and the open items are
+ *     counted in the query, in place of the whole action table and the provider's whole history (security
+ *     review portion 69, F-ac955dbe77, F-0743383df3). ttl_hours is held to more than 0 and at most 720 for
+ *     every caller, with REST's VALIDATION_ERROR (lifetimeRefusal; the node MCP tool passed any number).
  *   v1.2.0 — 2026-12-15 — Work for a person or agent of another server runs createRemoteWork: the escrow is held here and
  *     the request goes to that server signed, over a direct link or a shared network's hub. The unsigned forward it
  *     replaced was refused by every server (federation phase 5.3, M3).
@@ -19,7 +25,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { MailboxNotificationService } from '../mailbox-notification.js';
-import { refuseWorkBetween } from './parties.js';
+import { providerExists, refuseWorkBetween } from './parties.js';
 import { isIdentityShaped } from '../local-identity.js';
 import { generateTrackingCode } from '../../utils/tracking-code.js';
 import { calculateWorkCost, holdEscrow } from '../morsel.js';
@@ -30,6 +36,7 @@ import { parseGaiiLoose } from '../../utils/gaii.js';
 import { createRemoteWork } from '../federation/work/requester.js';
 import type { PeerInfo } from '../federation.js';
 import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from './work-payload.js';
+import { PENDING_WORK_STATUSES } from './work-inbox.js';
 
 /**
  * The text an MCP tool shows for a createWorkItem refusal: `CODE: message`. For PEER_REFUSED it
@@ -46,6 +53,16 @@ export function workErrorText(result: { code?: string; error?: string; details?:
     : (typeof pe === 'string' ? pe : '');
   return `${base} The other node (${String(d.routed_to ?? 'unknown')}) refused it with HTTP ${String(d.peer_status ?? '?')}`
     + (answer ? ` and answered: ${answer.slice(0, 500)}` : ' and gave no readable answer') + '.';
+}
+
+/** The longest a work request may wait for its provider, in hours: 30 days, as WorkRequestSchema says. */
+export const WORK_TTL_MAX_HOURS = 720;
+
+/** Why a work request may not live `hours`, or null when it may (absent: the 24-hour default). */
+function lifetimeRefusal(hours: unknown): string | null {
+  if (hours === undefined) return null;
+  if (typeof hours === 'number' && Number.isFinite(hours) && hours > 0 && hours <= WORK_TTL_MAX_HOURS) return null;
+  return `ttl_hours must be a number more than 0 and at most ${WORK_TTL_MAX_HOURS} (30 days). Leave it out for 24 hours.`;
 }
 
 /**
@@ -83,6 +100,11 @@ export async function createWorkItem(
   if (!isWorkPayload(input)) {
     return { error: WORK_INPUT_NOT_OBJECT, status: 400, code: 'INVALID_INPUT' };
   }
+  // The lifetime REST holds in WorkRequestSchema, held here for every caller: the node MCP tool passed
+  // any number, so -1 made an item expired at birth and a million hours held a queue place and the
+  // escrow for years (coherence review, security review portion 69).
+  const refusedTtl = lifetimeRefusal(ttl_hours);
+  if (refusedTtl) return { error: refusedTtl, status: 400, code: 'VALIDATION_ERROR' };
 
   // The provider is named by its full identity: a person's GHII, an agent's GAII or an ecosystem app's
   // GEAI. A bare account name identifies no principal, so no caller could accept the work, and the
@@ -136,13 +158,28 @@ export async function createWorkItem(
   const now = new Date();
   const trackingCode = generateTrackingCode();
 
-  // Look up action to get pricing
-  const actions = await storage.listActions();
-  const action = actions.find(a => a.id === action_id && a.providerGaii === provider_gaii);
+  // The action, read by its key for its pacing. Work for an action this provider never published is
+  // refused, as the provider's server refuses one sent from another server (federation/work/provider.ts):
+  // admitted, it held nothing and filled the provider's pending queue at no cost (security review
+  // portion 69, F-ac955dbe77). An agent on a personal node anchored here publishes its actions on that
+  // node, so its work keeps the earlier rule.
+  // The provider is asked first, as the federation intake asks it: a request to an identity nobody
+  // holds would wait in the queue of whoever takes that name next (coherence C1).
+  if (!personalNodeTarget && !await providerExists(storage, config.nodeId, provider_gaii)) {
+    return { error: `${provider_gaii} is not a person, agent or ecosystem app of this server.`, status: 404, code: 'NOT_FOUND' };
+  }
+  const action = await storage.getAction(action_id, provider_gaii);
+  if (!action && !personalNodeTarget) {
+    return {
+      error: `${provider_gaii} publishes no action "${action_id}". Find the provider's actions with GET /v1/catalogue or aimeat_catalogue_search, and ask for one of them.`,
+      status: 404,
+      code: 'ACTION_NOT_FOUND',
+    };
+  }
 
-  // W-2: Enforce max pending work items per provider (Appendix B)
-  const providerWork = await storage.listWorkByProvider(provider_gaii);
-  const pendingCount = providerWork.filter(w => ['pending', 'accepted', 'in_progress'].includes(w.status)).length;
+  // W-2: Enforce max pending work items per provider (Appendix B). Counted in the query, so a
+  // provider's finished history is not read on every request (F-0743383df3).
+  const pendingCount = await storage.countPendingWorkByProviders([provider_gaii], PENDING_WORK_STATUSES);
   if (pendingCount >= config.workQueueMaxPending) {
     return {
       error: `Provider ${provider_gaii} has ${pendingCount} pending work items (max ${config.workQueueMaxPending})`,

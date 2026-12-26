@@ -29,6 +29,8 @@
  *   (settlement-ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   2026-12-26 — providerExists is the one in services/work/parties.ts, which local work asks too; it also counts an
+ *     ecosystem app's GEAI (security review portion 69, coherence C1).
  *   2026-12-25 — A request for a private cortex's action is answered as for an action that does not exist.
  *   2026-12-24 — A paid request over a link that settles nothing is refused before it is stored.
  *   v1.3.0 — 2026-12-23 — A row is cancelled only on the home's signed refusal; one other server fills at most half of a
@@ -45,7 +47,7 @@ import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
 import { isIdentityShaped } from '../../local-identity.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
-import { refuseWorkBetween } from '../../work/parties.js';
+import { providerExists, refuseWorkBetween } from '../../work/parties.js';
 import { isWorkPayload } from '../../work/work-payload.js';
 import { executeHooks } from '../../hooks.js';
 import { emitChange } from '../../event-bus.js';
@@ -64,12 +66,6 @@ type Refusal = { ok: false; status: number; code: string; message: string; detai
 const TRACKING_CODE = /^tc-\d{10,16}-[0-9a-f]{8}$/;
 /** The longest a requester's home may ask the work to stay open, as one server allows (routes/work.ts ttl_hours). */
 const MAX_TTL_MS = 30 * 24 * 3600_000;
-
-/** A person or agent of this node who can provide work. */
-async function providerExists(storage: Storage, nodeId: string, gaii: string): Promise<boolean> {
-  if (await storage.getAgent(gaii)) return true;
-  return !gaii.includes('#') && gaii.endsWith(`@${nodeId}`) && !!await storage.getGHII(gaii);
-}
 
 /**
  * Why `provider`'s queue takes no more from server `node` now, or null. The queue holds
