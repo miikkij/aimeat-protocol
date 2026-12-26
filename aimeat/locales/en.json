@@ -13786,7 +13786,7 @@
   "privacyProof.doc.calls.agents": "Calls that the account's agents made with a model of their own and reported to the server: {n}. The server did not make these calls and did not record where they were processed.",
   "privacyProof.doc.conf.title": "Confidential content",
   "privacyProof.doc.conf.count": "Calls in which the server gave stored content classified {label} or higher to a model outside its own machine: {n}.",
-  "privacyProof.doc.conf.off": "On {date} the classification of content was switched off for this account. While it is off the server records no classification for a call, so this figure does not count such calls.",
+  "privacyProof.doc.conf.off": "The classification of content was not on for this account on {date}. While it is off the server records no classification for a call, so this figure does not count such calls.",
   "privacyProof.doc.conf.since": "The server can show that the classification of content has been on for this account without a break only since {date}. While it is off the server records no classification for a call, so this figure does not count such calls.",
   "privacyProof.doc.conf.scope": "The server classifies stored content, which is records and files. Text that a person or a program writes directly into a call has no classification, and this figure does not count it.",
   "privacyProof.doc.cover.title": "Scope",

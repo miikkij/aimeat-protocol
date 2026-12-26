@@ -120,7 +120,7 @@ describe('since when the classification of an account has been on without a brea
   it('switched off, the document says that and not a day it began', async () => {
     const f = await facts('off');
     expect(f.calls).toMatchObject({ classification_on: false, classification_since: null });
-    expect(conf(f)[1]).toMatch(/was switched off for this account/);
+    expect(conf(f)[1]).toMatch(/was not on for this account/);
   });
 
   it('a proof signed before the field existed reads as it did', async () => {
