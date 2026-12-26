@@ -19,6 +19,7 @@
  *      as proof of a new deployment. Phase 3 therefore reads the server back and INVOKES the action
  *      after every upsert — the response is exactly the thing that was lying.
  * @version-history
+ *   2026-12-26 — A ZIP under a name another account holds makes the uploader's own `<account>/<name>`; it was 403.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.1 — 2026-11-15 — Audit M103: the fixture writes ext memory, read back after the update:true
  *     upsert. Audit L108: activate:true is read back from GET /v1/extensions/:name.
@@ -338,9 +339,10 @@ async function main() {
 
         const url = await presignedExtensionUrl({ update: true, as: otherToken });
         const r = await putZip(url, makeZip({ 'manifest.yaml': manifest('9.9.9'), 'scripts/ping.js': PING_JS }));
-        assert(r.status === 403, `expected 403 for a cross-owner upsert, got ${r.status} ${JSON.stringify(r.body)}`);
+        // The other owner gets an extension of their own under their account's name.
+        assert(r.status === 200 && r.body.name === `${other}/${EXT}`, `the cross-owner ZIP: ${r.status} ${JSON.stringify(r.body)}`);
 
-        // And the victim's extension is untouched.
+        // And the first owner's extension is untouched.
         const g = await json(`/v1/extensions/${EXT}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
         assert(g.body.data.extension.version === '2.0.0', `version changed to ${g.body.data.extension.version}`);
     });

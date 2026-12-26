@@ -27,7 +27,7 @@ import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harne
 
 type Mode = 'shared' | 'own';
 type Person = Pick<RegisteredOwner, 'name' | 'token' | 'ghii'>;
-type Answer = Awaited<ReturnType<typeof json>>;
+type Answer = Awaited<ReturnType<typeof json<any>>>;
 
 const stamp = Date.now().toString(36).slice(-6);
 const q = encodeURIComponent;
