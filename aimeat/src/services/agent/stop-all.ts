@@ -36,6 +36,7 @@
  * @usage
  *   const out = await stopReach({ storage, config }, caller, { reach: 'own', mode: 'dry_run' });
  * @version-history
+ *   2026-12-26 — A private place the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-24 — An agent that may stop a reach starts it again and starts a drill, unless it is stopped
  *     itself (security review, item 50.5c; Jouni, 2026-12-24).
  *   2026-12-23 — A stop-all holds also the agents a usage watch step had stopped, and its start leaves an
@@ -55,6 +56,7 @@ import { logger } from '../../utils/logger.js';
 import { leaveToStopStep, setAgentStopped, wakeStartedAgent } from './stop.js';
 import { isStopped, ownStopped, stopIsOwners, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
 import { changeStopState } from './stop-state.js';
+import { knownOrganism } from '../place/known-to.js';
 import { surveyAgents, surveyPlace, nodeAgents, type StopSurvey } from './stop-survey.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { reportBody, writeStopReport, endStopReport, siemState, type StopReport, type StopReach, type StopKind } from './stop-report.js';
@@ -125,7 +127,8 @@ async function admit(deps: StopAllDeps, caller: StopCaller, reach: StopReach, or
   }
   if (reach === 'place') {
     if (!organismId) return refuse(400, 'INVALID_INPUT', 'reach "place" needs organism_id: the shared place whose agents\' work is stopped.');
-    const organism = await deps.storage.getOrganism(organismId);
+    // A private place the caller has no relation to is missing for them: the refusal below names it.
+    const organism = await knownOrganism(deps.storage, organismId, { principal: caller.principal, owner: caller.owner });
     if (!organism) return refuse(404, 'NOT_FOUND', `Organism not found: ${organismId}`);
     if (!(await leadOf(deps.storage, organismId, caller.owner))) {
       return refuse(403, 'ACCESS_DENIED', `Only a lead of ${organism.name} (its creator or an admin) stops or starts the agents' work in it. You can stop your own agents everywhere with reach "own".`);
