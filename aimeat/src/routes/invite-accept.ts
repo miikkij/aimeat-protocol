@@ -25,6 +25,8 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-26 — An accept that names a person of another node is refused as registration refuses it, and the
+ *     invitation stays open (security review portion 76, coherence C9).
  *   2026-12-24 — Neither the link's details nor an accept with a wrong code tells that the invited address has
  *     an account here; the right code still answers EMAIL_TAKEN (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-23 — An account made for an outsider gets its last day at once, also when the join is then refused; a
@@ -139,6 +141,7 @@ import { sendInvitationCode, checkInvitationCode } from '../services/invitation/
 import { homeOfMemberAccount } from '../services/federation/member-account/lookup.js';
 import { markExternal, isExternalAccount } from '../services/account/external.js';
 import { googleSignInOffered } from '../services/oidc-providers.js';
+import { readInvitedName, remoteNameRefusal } from '../utils/login-identifier.js';
 
 /**
  * The sign-in way an invitation asks, as this node can keep it: a Google invitation on a node that no longer
@@ -481,8 +484,13 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       let { username } = req.body ?? {};
       const { password, display_name, locale, code } = req.body ?? {};
       if (!username || typeof username !== 'string') { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'username is required')); return; }
-      username = username.trim().toLowerCase();
-      if (username.includes('@')) username = username.split('@')[0];
+      const typed = readInvitedName(username, config.nodeId);
+      username = typed.name;
+      if (typed.remoteNode) {
+        const remote = remoteNameRefusal(typed.name, typed.remoteNode);
+        res.status(400).json(error(config.nodeId, remote.code, remote.message));
+        return;
+      }
       const nameErr = validateOwnerName(username);
       if (nameErr) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameErr)); return; }
       // TWO WAYS IN. With `code` (the six digits `request_code` mailed to the invited address) the account

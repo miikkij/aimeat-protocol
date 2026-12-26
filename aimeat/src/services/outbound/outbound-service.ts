@@ -24,6 +24,8 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-26 — The reply address is checked here, so the MCP tool refuses one that is no email address as
+ *     POST /v1/outbound/send does (security review portion 76, coherence C7).
  *   2026-12-26 — The row of a sent mail and the return of its daily place are one step, so a mail the
  *     allowance has room for is not refused beside it (daily-limit.ts settle).
  *   2026-12-25 — A card is stored without its link when the account it resolved to is erased meanwhile
@@ -577,6 +579,10 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
   // A lead image the caller named but that cannot be shown is a mistake in the request, refused before anything is counted or logged.
   if (input.image && !(safeHttpsUrl(input.image.url) && input.image.alt?.trim())) {
     throw new OutboundError('INVALID_IMAGE', 400, 'The lead image needs an https address and alt text (image_url and image_alt).');
+  }
+  // Here for every surface: a reply address that is no address loses the recipient's answer.
+  if (input.replyTo && !isValidEmail(input.replyTo)) {
+    throw new OutboundError('INVALID_INPUT', 400, 'reply_to must be one email address, for example alice@example.com. Nothing was sent.');
   }
   // The account's send allowance, here rather than on a route, so POST /v1/outbound/send, the MCP
   // tool aimeat_mail_send and a contact message draw on one count for the owner and all their agents

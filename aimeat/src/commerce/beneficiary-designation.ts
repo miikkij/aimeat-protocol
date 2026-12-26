@@ -27,19 +27,18 @@
  * @structure REVENUE_KEY · takeDesignations
  * @usage const { designations, result } = takeDesignations(raw);  // then: await outcome.accrue(designations)
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The name of a payee is checked by utils/gaii.ts isValidGHII: an e-mail address
+ *     and an agent's name cannot be paid (security review portion 76, coherence C8).
  *   v1.0.0 — 2026-07-30 — Initial: the per-call half of multi-beneficiary revenue splitting.
  */
+import { isValidGHII } from '../utils/gaii.js';
 import { BENEFICIARIES_MAX, type DynamicDesignation } from './beneficiary-split.js';
 
 /** The reserved key a capability puts its designations under, in the object it returns. */
 export const REVENUE_KEY = '_revenue';
 
-/** A GHII is `owner@node`. Anything that is not shaped like one cannot be paid, so it is dropped. */
-function isGhii(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const at = value.indexOf('@');
-  return at > 0 && at === value.lastIndexOf('@') && at < value.length - 1 && value.length <= 200;
-}
+/** A person's identity, `owner@node`. Anything that is not shaped like one cannot be paid, so it is dropped. */
+const isGhii = (value: unknown): value is string => typeof value === 'string' && isValidGHII(value);
 
 /**
  * Pull this call's beneficiary designations out of a capability's result, and hand back the result

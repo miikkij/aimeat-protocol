@@ -6,6 +6,8 @@
  *   extension through the node's own route in process, a manual webhook, an ecosystem app over the connect-tunnel,
  *   or a tool on an MCP server this node has attached.
  * @version-history
+ *   2026-12-26 — A capability of kind mcp tells the remote call which publisher's app asks (security review
+ *     portion 76).
  *   2026-12-25 — A plain extension name in a capability registered after its owner installed their own of
  *     that name means theirs (component/name-context.ts writtenInCapability).
  *   2026-12-25 — `case 'app-model'`: a tool made from an app's data model runs as its caller
@@ -150,6 +152,8 @@ export interface CallAuthority {
    * applies here as on POST /v1/mcp-servers/:id/call. Left out, the caller identity is used.
    */
   principal?: string;
+  /** The `publisher/filename` of the app under a grant that calls (callAuthority), which such a grant may name. */
+  app?: string;
   /**
    * The caller an AI function runs as (services/ai-functions/run.ts): the session's caller object and
    * who asks as the model policy reads it. Only the capability route and the MCP tool set it.
@@ -460,6 +464,7 @@ export async function invokeCapability(
         // The grant is matched against the acting principal: for an app under a grant that is its
         // eco: identity, not the owner's GHII that `callerGhii` holds (secaudit2026oct26).
         caller: authority.principal ?? callerGhii,
+        ...(authority.app ? { app: authority.app } : {}),
         scopes: authority.scopes,
         // `callerGhii` is the resolved identity, which for an app under a grant is its owner's
         // GHII. Whether the caller is that owner IN PERSON is the door's to say, never this name's.

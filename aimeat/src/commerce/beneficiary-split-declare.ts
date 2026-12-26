@@ -19,6 +19,8 @@
  *   const out = await declareSplit(storage, { providerGhii, createdBy: principal }, body);
  *   if (!out.ok) refuse(400, out.code, out.message); else answer(splitView(out.split));
  * @version-history
+ *   2026-12-26 — A new payee has the form of a person's identity (utils/gaii.ts isValidGHII): a share for an
+ *     e-mail address or an agent was booked and could never be paid (security review portion 76, coherence C8).
  *   2026-12-23 — A declaration has a largest weight, text lengths and a number of splits per account, and a
  *     role name is compared as it is stored. Splits stored before keep working (security review portion 43,
  *     F-dc545d91dd, F-fc3216e7c9).
@@ -29,7 +31,7 @@
  */
 import type { Storage } from '../storage/interface.js';
 import { findExtension, isNamespacedName, namespacedName } from '../services/component/address.js';
-import { localAccountName } from '../utils/gaii.js';
+import { isValidGHII, localAccountName } from '../utils/gaii.js';
 import { BENEFICIARY_WEIGHT_MAX, SPLIT_TEXT_MAX, SPLITS_PER_ACCOUNT_MAX } from '../models/tool-input-vocabulary.js';
 import {
   putSplit, deleteSplit, listSplitsByProvider, readSplit, BENEFICIARIES_MAX,
@@ -86,8 +88,20 @@ export function describeSplit(s: BeneficiarySplit): string {
     + (s.dynamic ? ', plus any the sale itself names' : '') + '.';
 }
 
+const NONE: ReadonlySet<string> = new Set();
+const PAYEE_FORM = 'the account name in small letters, @ and the node id, for example alice@aimeat-fi-001. An e-mail address and an agent\'s name cannot be paid.';
+
+/**
+ * May a declaration name this payee: a person's identity on this node or another. A share booked under
+ * any other name can never be paid, because no account has it. A name the split already holds is taken
+ * again, so an old declaration can still be changed.
+ */
+function isPayee(ghii: unknown, stored: ReadonlySet<string>): ghii is string {
+  return typeof ghii === 'string' && ghii.length <= SPLIT_TEXT_MAX.ghii && (isValidGHII(ghii) || stored.has(ghii));
+}
+
 /** Parse and validate the role rows. A chain that promises more than exists is refused outright. */
-export function parseRoles(raw: unknown): { rows: BeneficiaryRole[] } | { bad: string } {
+export function parseRoles(raw: unknown, stored: ReadonlySet<string> = NONE): { rows: BeneficiaryRole[] } | { bad: string } {
   if (raw === undefined || raw === null) return { rows: [] };
   if (!Array.isArray(raw)) return { bad: '`roles` must be an array' };
   if (raw.length > BENEFICIARIES_MAX) return { bad: `At most ${BENEFICIARIES_MAX} roles per split` };
@@ -105,8 +119,8 @@ export function parseRoles(raw: unknown): { rows: BeneficiaryRole[] } | { bad: s
     if (!Number.isFinite(pct) || pct <= 0 || pct > 100) {
       return { bad: `Role "${role}" needs a \`percent\` between 0 and 100` };
     }
-    if (ghii !== undefined && ghii !== null && (typeof ghii !== 'string' || ghii.indexOf('@') < 1 || ghii.length > SPLIT_TEXT_MAX.ghii)) {
-      return { bad: `Role "${role}" has a \`ghii\` that is not an owner GHII` };
+    if (ghii !== undefined && ghii !== null && !isPayee(ghii, stored)) {
+      return { bad: `Role "${role}" has a \`ghii\` that is not an owner GHII: ${PAYEE_FORM}` };
     }
     rows.push({ role: role.trim(), percent: pct, ghii: (ghii as string) ?? null, note: typeof note === 'string' ? note : '' });
   }
@@ -119,7 +133,7 @@ export function parseRoles(raw: unknown): { rows: BeneficiaryRole[] } | { bad: s
 }
 
 /** Parse and validate the beneficiary rows off a request body. Rejects rather than silently dropping. */
-export function parseBeneficiaries(raw: unknown): { rows: BeneficiaryShare[] } | { bad: string } {
+export function parseBeneficiaries(raw: unknown, stored: ReadonlySet<string> = NONE): { rows: BeneficiaryShare[] } | { bad: string } {
   if (raw === undefined || raw === null) return { rows: [] };
   if (!Array.isArray(raw)) return { bad: '`beneficiaries` must be an array' };
   if (raw.length > BENEFICIARIES_MAX) return { bad: `At most ${BENEFICIARIES_MAX} beneficiaries per split` };
@@ -127,8 +141,8 @@ export function parseBeneficiaries(raw: unknown): { rows: BeneficiaryShare[] } |
   for (const item of raw) {
     if (!item || typeof item !== 'object') return { bad: 'Each beneficiary must be an object' };
     const { ghii, weight, note } = item as Record<string, unknown>;
-    if (typeof ghii !== 'string' || ghii.indexOf('@') < 1 || ghii.length > SPLIT_TEXT_MAX.ghii) {
-      return { bad: 'Each beneficiary needs a `ghii` in the form owner@node-id' };
+    if (!isPayee(ghii, stored)) {
+      return { bad: `Each beneficiary needs a \`ghii\` in the form owner@node-id: ${PAYEE_FORM}` };
     }
     const w = weight === undefined ? 1 : Number(weight);
     if (!Number.isFinite(w) || w <= 0) return { bad: `Weight for ${ghii} must be a positive number` };
@@ -181,9 +195,11 @@ export async function declareSplit(
 
   const mode = body.mode === 'roles' ? 'roles' : 'pool';
   const dynamic = body.dynamic === true;
-  const roles = parseRoles(body.roles);
+  const before = await readSplit(storage, who.providerGhii, ext, action);
+  const stored = new Set([...(before?.beneficiaries ?? []), ...(before?.roles ?? [])].flatMap(r => (r.ghii ? [r.ghii] : [])));
+  const roles = parseRoles(body.roles, stored);
   if ('bad' in roles) return refuse(roles.bad);
-  const parsed = parseBeneficiaries(body.beneficiaries);
+  const parsed = parseBeneficiaries(body.beneficiaries, stored);
   if ('bad' in parsed) return refuse(parsed.bad);
 
   let pool = 0;
@@ -204,7 +220,7 @@ export async function declareSplit(
   }
 
   // A split that exists can always be changed; only a further one is counted.
-  if (!await readSplit(storage, who.providerGhii, ext, action)
+  if (!before
     && (await listSplitsByProvider(storage, who.providerGhii)).length >= SPLITS_PER_ACCOUNT_MAX) {
     return refuse(`An account has at most ${SPLITS_PER_ACCOUNT_MAX} revenue splits. Remove one that is no longer used, or change an existing one.`);
   }

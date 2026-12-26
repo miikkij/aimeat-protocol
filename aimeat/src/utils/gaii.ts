@@ -20,6 +20,8 @@
  *   - Chat instance + device-auth user-code helpers
  * @usage import { resolveIdentity, parseGEAI, isGEAI } from '../utils/gaii.js';
  * @version-history
+ *   2026-12-26 -- The comments of appSlug and appGranteeAsGeai say what the name of an app does not hold:
+ *     its publisher (security review portion 76).
  *   2026-12-23 -- mayActForPartyAccount: who acts for one side of a dispute about work (security review portion 43).
  *   2026-12-17 -- 'usage-watch' is a reserved name: the usage watch acts as usage-watch@<node>.
  *   2026-12-16 -- mayActOnAgent: the node's shared anonymous agent is not "the agent itself" to any
@@ -513,6 +515,10 @@ export function resolveIdentity(
  * Two app ids that differ only in a character this flattens would collide (`a.b` and `a-b`). That is
  * accepted here rather than hidden: the alternative is a stored slug, and a stored slug is a
  * migration and a second source of truth for a name the filename already fixes.
+ *
+ * The publisher is not in the name either: two publishers' `notes.html` in one account are one slug.
+ * Attribution lives with that; a decision about access compares `auth.app` (`publisher/filename`) as
+ * well (services/mcp-client/grants.ts, services/publish-requests/decide.ts).
  */
 export function appSlug(appId: string): string {
   const base = appId.includes('/') ? (appId.split('/').pop() as string) : appId;
@@ -530,13 +536,15 @@ function trimHyphens(s: string): string {
 }
 
 /**
- * The GEAI an app calls with, for a grantee written in the documented app form `app:{owner}/{file}`
- * (the MCP grant tools and the mcp-servers skill name an app that way). Returns null for any other
- * string, so a GAII, a GEAI or `*` passes through the caller's own comparison unchanged.
+ * The GEAI an app has in its PUBLISHER's own account, for a grantee written in the documented app form
+ * `app:{publisher}/{file}` (the MCP grant tools and the mcp-servers skill name an app that way).
+ * Returns null for any other string, so a GAII, a GEAI or `*` passes through the caller's own
+ * comparison unchanged.
  *
- * An app under an owner's grant calls as `eco:{appSlug(file)}#{owner}@{node}` (callerPrincipal), so
- * a grant stored as `app:alice/notes.html` matched no caller until 2026-10-15 and the app kept the
- * whole server (feature-list audit #12).
+ * An app under a grant calls as `eco:{appSlug(file)}#{the account it acts for}@{node}`
+ * (callerPrincipal), so this name is the caller only when the publisher uses the app in their own
+ * account. Which grant decides for an app is services/mcp-client/grants.ts grantDecidingFor, which
+ * compares the app's own reference.
  */
 export function appGranteeAsGeai(grantee: string, nodeId: string): string | null {
   if (!grantee.startsWith('app:')) return null;

@@ -22,6 +22,7 @@
  *   const raise = await fileRaiseAsk(ctx, ownerGaii, key, closed.visibility, gate);
  *   if (raise.kind === 'ask') { ...store at keptFileLevel(raise.existing)..., then fileFilePublishRequest(...) }
  * @version-history
+ *   2026-12-26 — requesterFromMeta keeps the app a presigned token names (security review portion 76).
  *   v1.4.0 — 2026-12-13 — publicFileUpdateAsker: new bytes for a file that is public already wait for
  *     the owner when the gate asks the writer (publish-requests/public-update.ts).
  *   v1.3.0 — 2026-10-21 — fileFilePublishRequest takes `partOf`: the request is filed as a part of a
@@ -166,7 +167,7 @@ export async function publicFileUpdateAsker(
 export function requesterFromMeta(value: unknown): PublishRequester | undefined {
     const v = value as Partial<PublishRequester> | null | undefined;
     if (!v || typeof v.principal !== 'string' || typeof v.sub !== 'string' || (v.kind !== 'agent' && v.kind !== 'app')) return undefined;
-    return { principal: v.principal, kind: v.kind, sub: v.sub };
+    return { principal: v.principal, kind: v.kind, sub: v.sub, ...(typeof v.app === 'string' ? { app: v.app } : {}) };
 }
 
 /** What filing answers: the request body for the caller, or the warning a write carries instead. */

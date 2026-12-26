@@ -20,6 +20,8 @@
  *   import { evaluateSignal } from '../workflow/signal-eval.js';
  *   const { ok, observed } = await evaluateSignal(step.success_signal, ctx);
  * @version-history
+ *   2026-12-26 — An `llm` leaf with a glob judges no record the node keeps for itself (security review
+ *     portion 76, coherence C2).
  *   2026-12-23 — SignalEvalCtx.readInput: a record that becomes the step's input, read for the run's principal
  *     (security review portion 39, coherence C3).
  *   2026-12-23 — signalKeyRefusal: the rule of a key that cannot be built, in one place for the evaluation and for
@@ -42,6 +44,7 @@ import { createHash } from 'node:crypto';
 import type { Signal, DeterministicSignal } from '../../models/workflow-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { lit, starPart, walkGlob } from '../../utils/glob-match.js';
+import { isReservedServerKey } from '../../utils/reserved-keys.js';
 
 /** A value read from owner memory (just the parts the evaluator needs). */
 export interface MemoryValue {
@@ -331,7 +334,9 @@ export async function evaluateSignal(signal: Signal, ctx: SignalEvalCtx): Promis
       // Disabled (no OpenRouter / no owner consent) → degrade to pass; never break the workflow.
       return { ok: true, observed: { op: 'llm', key, disabled: true } };
     }
-    const rec = signal.key ? await ctx.read(key) : (await ctx.listGlob(key))[0] ?? null;
+    // A key the node keeps for itself is refused by name (store.ts reservedStepKeys); a glob that grows
+    // over one (`part*` over `parties`) skips it, because what this leaf reads goes to an AI model.
+    const rec = signal.key ? await ctx.read(key) : (await ctx.listGlob(key)).find(r => !isReservedServerKey(r.key)) ?? null;
     const content = rec?.value ?? null;
     // The same question of the same record as it stood: the verdict the step has is the answer. The
     // watchdog asks every minute, and each question is a paid call (security review portion 39, F-d0051034e2).

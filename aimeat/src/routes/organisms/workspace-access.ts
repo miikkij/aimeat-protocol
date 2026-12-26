@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A key for a name of another node is refused as registration refuses it (security review
+ *     portion 76, coherence C9).
  *   2026-12-25 — The code key cancel takes the key in one conditional write before it removes the account
  *     (withdrawCodeKey): a first sign-in at the same moment that took it first keeps its account, and the
  *     cancel answers 409 ALREADY_ACTIVATED (security review portion 61a, coherence C1).
@@ -187,6 +189,7 @@ import { newPasswordRefusal } from '../../services/sign-in-policy.js';
 import { sendMail } from '../../services/mail-gate.js';
 import { mailRefusalStatus, takeInviteEmailOnNode } from '../../services/account/limits.js';
 import { accountMadeBy, withdrawCodeKey, restoreCodeKey } from '../../services/key-credentials.js';
+import { readInvitedName, remoteNameRefusal } from '../../utils/login-identifier.js';
 
 /**
  * Where a code key's mail may send its reader: an emailed invitation's return address (the node or an
@@ -667,8 +670,12 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // or for operators only (services/sign-in-policy.ts). The guest account is never an operator.
     const noPassword = newPasswordRefusal(config, false);
     if (noPassword) { res.status(noPassword.status).json(error(config.nodeId, noPassword.code, noPassword.message)); return; }
-    let uname = typeof username === 'string' ? username.trim().toLowerCase() : '';
-    if (uname.includes('@')) uname = uname.split('@')[0];
+    const { name: uname, remoteNode } = readInvitedName(typeof username === 'string' ? username : '', config.nodeId);
+    if (remoteNode) {
+      const remote = remoteNameRefusal(uname, remoteNode);
+      res.status(400).json(error(config.nodeId, remote.code, remote.message));
+      return;
+    }
     const nameErr = validateOwnerName(uname);
     if (nameErr) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameErr)); return; }
 

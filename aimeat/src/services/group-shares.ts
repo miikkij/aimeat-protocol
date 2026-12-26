@@ -16,6 +16,8 @@
  *   import { isKeyShared } from '../services/group-shares.js';
  *   const hit = await isKeyShared(storage, record.ownerGaii, key, accessorGaii);
  * @version-history
+ *   2026-12-26 — A share covers no key the node keeps for itself, asked of every reserved list when it is
+ *     made and again when a key is read through it (security review portion 76, coherence C1).
  *   2026-12-25 — A share is stored only while the account that makes it stands (security review portion 58, C1).
  *   2026-12-23 — An agent admitted on share:manage writes the owner's feed line (security review portion
  *     38, F-910faa33af).
@@ -33,7 +35,7 @@
 import type { Storage, GroupShareRecord, SharingGroupRecord } from '../storage/interface.js';
 import { consentMatchPattern } from '../storage/pattern-utils.js';
 import { parseGaiiLoose, ownerGhiiOf } from '../utils/gaii.js';
-import { RESERVED_OWNER_KEY_PREFIXES } from '../utils/reserved-keys.js';
+import { isReservedServerKey, serverKeysReachedBy } from '../utils/reserved-keys.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { accountsNow } from './account/late-write.js';
 import type { CallerContext } from './caller-context.js';
@@ -60,7 +62,8 @@ export const MAX_SHARES_PER_OWNER = 500;
  * 2. **Anything reaching a reserved server key.** `openrouter.*` holds the URL a decrypted AI key is
  *    posted to, `ai-usage.*` the spend cap, `profile.*` the public directory inputs. These are
  *    server-trusted config the node itself reads; handing them to another account is not a sharing
- *    decision an owner can meaningfully make, so it is not offered.
+ *    decision an owner can meaningfully make, so it is not offered. The records one service writes
+ *    (`parties`, `identity.adult.*`) are the same: `parties` holds outside people's contact data.
  */
 export function validateSharePattern(pattern: string): { ok: true } | { ok: false; code: string; message: string } {
   const p = (pattern ?? '').trim();
@@ -77,17 +80,30 @@ export function validateSharePattern(pattern: string): { ok: true } | { ok: fals
     };
   }
 
-  for (const reserved of RESERVED_OWNER_KEY_PREFIXES) {
-    // Either direction is a hit: the pattern sits inside the reserved space ("openrouter.key"), or
-    // its literal head is short enough that the pattern would reach into one ("open*").
-    if (p.startsWith(reserved) || reserved.startsWith(literalHead)) {
-      return {
-        ok: false, code: 'RESERVED_KEY',
-        message: `"${reserved}*" is managed by AIMEAT on your behalf and cannot be shared.`,
-      };
-    }
+  // Every list of utils/reserved-keys.ts, in both directions (serverKeysReachedBy). This looped over one
+  // of its lists, so the records only a service writes were shareable (security review portion 76, C1).
+  const reserved = serverKeysReachedBy(p).find(space => !SHAREABLE_SERVER_PREFIXES.some(open => space === open));
+  if (reserved) {
+    return {
+      ok: false, code: 'RESERVED_KEY',
+      message: `"${reserved}${reserved.endsWith('.') ? '*' : ''}" is managed by AIMEAT on your behalf and cannot be shared.`,
+    };
   }
   return { ok: true };
+}
+
+/**
+ * Server-written key spaces an owner may still share: their notifications, and the data space
+ * negotiations and transfers of their data packages, are theirs to show to somebody who helps them.
+ */
+const SHAREABLE_SERVER_PREFIXES: readonly string[] = ['notif.', 'dsp.'];
+
+/**
+ * May a share carry this key at all? A share made before its key was reserved, or with a pattern wide
+ * enough to grow over one, stands for every other key it covers and never for a server key.
+ */
+function shareMayCarry(key: string): boolean {
+  return !isReservedServerKey(key) || SHAREABLE_SERVER_PREFIXES.some(open => key.startsWith(open));
 }
 
 /** Live = not past its expiry. A share with no expiry runs until it is revoked. */
@@ -150,7 +166,7 @@ export async function isKeyShared(
   key: string,
   accessorGaii: string,
 ): Promise<{ shared: boolean; shareId?: string }> {
-  if (!accessorGaii || accessorGaii === 'anonymous') return { shared: false };
+  if (!accessorGaii || accessorGaii === 'anonymous' || !shareMayCarry(key)) return { shared: false };
 
   const groups = (await accessorGroups(storage, accessorGaii))
     // Only groups belonging to the owner of the record can reach it. A group of the reader's own

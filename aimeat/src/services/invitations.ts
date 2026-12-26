@@ -22,6 +22,8 @@
  * @version-history
  *   2026-12-26 — revokeDepartedMemberAccess withdraws the sends and payments of the departing member's agents
  *     that wait for a lead (team/departed-approvals.ts; security review portion 62).
+ *   2026-12-26 — normalizeInviteeName reads the name with utils/login-identifier.ts readAccountName; the
+ *     answers are unchanged (security review portion 76, coherence C9).
  *   2026-12-25 — A departing member's agents go off the agent list as it is stored at the write (security
  *     review portion 58, coherence C3).
  *   2026-12-25 — An invitation by name is stored only while the invited person's account stands (security
@@ -141,6 +143,7 @@ import { withdrawDepartedApprovals } from './team/departed-approvals.js';
 import type { CallerContext } from './caller-context.js';
 import { ownerActRefusal } from './agent/acts-for-owner.js';
 import { recordAgentAct } from './agent/act-feed.js';
+import { readAccountName } from '../utils/login-identifier.js';
 
 export { applyInvitationWorkspaceGrants, findWorkspaceEntry } from './invitation/grants.js';
 
@@ -249,13 +252,8 @@ export function normalizeOrgRole(role: unknown): 'member' | 'admin' {
  * (`someone@other-node`), which name-invites don't support.
  */
 export function normalizeInviteeName(raw: string, nodeId: string): string | null {
-  let name = raw.trim().toLowerCase();
-  const atIdx = name.indexOf('@');
-  if (atIdx !== -1) {
-    if (name.substring(atIdx + 1) !== nodeId) return null;
-    name = name.substring(0, atIdx);
-  }
-  return name;
+  const { name, remoteNode } = readAccountName(raw, nodeId);
+  return remoteNode ? null : name;
 }
 
 /** Normalize a raw workspaces input into de-duplicated { ws, role } grants. */

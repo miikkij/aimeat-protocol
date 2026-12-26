@@ -24,6 +24,8 @@
  * @structure remoteFunctionRef · localFunctionId · remoteCallerOf · runRemoteFunction
  * @usage const remote = remoteFunctionRef(id, config.nodeId); if (remote) return runRemoteFunction(deps, call, remote, input, opts);
  * @version-history
+ *   2026-12-26 — The caller also names the publisher's app, so a grant the owner wrote for that app decides
+ *     here too (security review portion 76).
  *   v1.1.0 — 2026-12-13 — The door names the acting principal (an app by its GEAI), so the owner's per-server
  *     grant narrows an app here as on POST /v1/mcp-servers/:id/call; only an enabled server, the node's
  *     registry when it takes only the operator's servers, and a node-wide server only where each person
@@ -78,6 +80,8 @@ export interface RemoteCaller {
   callerKind: 'owner' | 'agent' | 'app' | 'eco' | 'operator';
   scopes: string[];
   ownerInPerson: boolean;
+  /** The `publisher/filename` of an app under a grant (callAuthority), which the owner's grant may name. */
+  app?: string;
 }
 
 /**
@@ -87,7 +91,7 @@ export interface RemoteCaller {
  */
 export function remoteCallerOf(
   session: Pick<CallerContext, 'principal' | 'ownerGhii' | 'kind' | 'visitor' | 'anonymous' | 'has'>,
-  authority: { scopes: string[]; ownerInPerson: boolean },
+  authority: { scopes: string[]; ownerInPerson: boolean; app?: string },
   /**
    * Who acts, as the door names it for the MCP proxy: an app grant by its GEAI (callerPrincipal), whose
    * `sub` is its owner's GHII, so the owner's grant for that app narrows it here as on
@@ -104,7 +108,7 @@ export function remoteCallerOf(
       { required: 'ai:use' });
   }
   const callerKind = session.kind === 'ecosystem' ? 'eco' : session.kind === 'agent' || session.kind === 'app' ? session.kind : 'owner';
-  return { ownerGhii: session.ownerGhii, principal: actingAs, callerKind, scopes: authority.scopes, ownerInPerson: authority.ownerInPerson };
+  return { ownerGhii: session.ownerGhii, principal: actingAs, callerKind, scopes: authority.scopes, ownerInPerson: authority.ownerInPerson, ...(authority.app ? { app: authority.app } : {}) };
 }
 
 /**
@@ -158,7 +162,7 @@ export async function runRemoteFunction(
   };
   const r = await callRemoteTool({
     storage: deps.storage, config: deps.config, server, tool: 'aimeat_capabilities_invoke', args,
-    caller: caller.principal, callerKind: caller.callerKind, scopes: caller.scopes, ownerInPerson: caller.ownerInPerson,
+    caller: caller.principal, callerKind: caller.callerKind, scopes: caller.scopes, ownerInPerson: caller.ownerInPerson, app: caller.app,
   });
   if (!r.ok) throw new FunctionRunError(r.code, statusForRemoteRefusal(r.code), `${ref.node}: ${r.message}`, { node: ref.node });
   if (r.isError) {

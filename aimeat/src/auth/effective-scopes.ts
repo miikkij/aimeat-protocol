@@ -12,6 +12,8 @@
  *   callAuthority(auth) → both, for the remote MCP chokepoint
  * @usage req.auth = await withCurrentScopes(storage, verified);
  * @version-history
+ *   2026-12-26 -- callAuthority names the app of an app grant, for a grant on a remote MCP server written
+ *     for one publisher's app (security review portion 76).
  *   2026-12-25 -- withCurrentScopes narrows an ecosystem app's token to the scopes on its record now, as
  *     for an agent (security review portion 54, F-af09345751).
  *   2026-12-23 -- agentScopesNow(): the list behind agentHoldsWordNow, for the unattended pulse of a
@@ -272,11 +274,16 @@ export function heldScopes(
  * What a call may do on the strength of the HTTP session that makes it, for a service that asks
  * the question itself (the remote MCP chokepoint): whether the caller is the account holder in
  * person, and every scope it holds. One helper, so no door can answer one half and forget the other.
+ * For an app under a grant it also says which app (`publisher/filename`): its caller name holds no
+ * publisher, and a grant on a remote server may name one (services/mcp-client/grants.ts).
  */
 export function callAuthority(
-  auth: { roles: string[]; scopes?: string[]; federated?: boolean },
-): { ownerInPerson: boolean; scopes: string[] } {
-  return { ownerInPerson: isOwnerInPerson(auth), scopes: heldScopes(auth) };
+  auth: { roles: string[]; scopes?: string[]; federated?: boolean; app?: string },
+): { ownerInPerson: boolean; scopes: string[]; app?: string } {
+  return {
+    ownerInPerson: isOwnerInPerson(auth), scopes: heldScopes(auth),
+    ...(auth.app && auth.roles.includes('app') ? { app: auth.app } : {}),
+  };
 }
 
 /**

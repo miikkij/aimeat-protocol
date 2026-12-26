@@ -19,6 +19,8 @@
  * @structure RemoteCallResult · callRemoteTool · listRemoteTools · toolCacheHash
  * @usage const r = await callRemoteTool({ storage, config, server, tool, args, caller, scopes });
  * @version-history
+ *   2026-12-26 — A call by an app says which publisher's app it is, for the grant that decides it
+ *     (security review portion 76).
  *   2026-12-25 — A 401, or a credential that does not open, marks only the credential the call spent, so
  *     a late answer about an old sign-in no longer marks the new one. A person who signed out while the
  *     renewal ran is answered as not signed in, and a server detached meanwhile is SERVER_DISABLED
@@ -226,6 +228,11 @@ export interface RemoteCallInput {
    * wrote for this particular agent.
    */
   caller: string;
+  /**
+   * The `publisher/filename` of the hosted app that asks (callAuthority reads it from the session). The
+   * app's caller name holds no publisher, so a grant written for one publisher's app is matched on this.
+   */
+  app?: string;
   /** What kind of principal it is, for the usage row. */
   callerKind?: 'owner' | 'agent' | 'app' | 'eco' | 'operator';
   /**
@@ -694,7 +701,7 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
   // the usage stream on purpose: the system worked, and what it recorded is a demand signal saying
   // which agent wanted which tool it could not have.
   const access = await resolveMcpAccess({
-    storage, server, grantee: caller, tool,
+    storage, server, grantee: caller, tool, app: input.app,
     // Required by the type. A caller the compiler never saw (a script, a test) that leaves it out
     // holds nothing, and is refused like one that holds nothing, rather than breaking the call.
     scopes: input.scopes ?? [],

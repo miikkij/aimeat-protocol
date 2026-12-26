@@ -32,6 +32,8 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-26 — A proposal with commerce:*, exchange:* or connections:* also warns that every task waits for
+ *     the owner (security review portion 76, coherence C10).
  *   2026-12-22 — forgetProposer() and `proposer_removed`: a proposal of a removed agent still waits for the
  *     owner, and approving it gives no later agent of the proposer's name the right to remove the new
  *     agent (security review portion 31).
@@ -133,7 +135,9 @@ import { serviceNameRefusal } from '../operator-services/service-key.js';
  * exchange:invoke was enough for the app tools it calls, waited for the owner on every run.
  */
 export function heldTaskWarnings(scopes: readonly string[]): CrewDefWarning[] {
-  const held = TASK_START_FLOOR.filter(f => scopes.includes(f.scope)).map(f => f.scope);
+  // The question floorScopesOf asks of a stored agent: a domain wildcard names the permission, a bare `*` does not.
+  const named = scopes.filter(s => s !== '*');
+  const held = TASK_START_FLOOR.filter(f => scopeIsCovered(named, f.scope)).map(f => f.scope);
   if (held.length === 0) return [];
   return [{
     code: 'TASKS_WAIT_FOR_OWNER',

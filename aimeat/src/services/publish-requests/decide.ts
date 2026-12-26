@@ -19,6 +19,8 @@
  * @structure PublishViewer · listPublishRequestsFor · readPublishRequestFor · decidePublishRequest
  * @usage const out = await decidePublishRequest({ storage, config }, viewer, id, 'approve');
  * @version-history
+ *   2026-12-26 — An app sees and answers for its own requests only: another publisher's app of the same
+ *     file name in the account is a different one (security review portion 76, F-22f28f9f61).
  *   v1.10.0 — 2026-12-17 — A question about a program on a computer is read with every agent's text under
  *     its hash, each named (`programs`), and the agent that asked (`asked_by`), in the list and read alone
  *     (apply-connector-program.ts connectorProgramDetail; decision 2026-12-17, F-9a22ea9dc4).
@@ -54,7 +56,7 @@ import { callerPrincipal } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import {
   settlePublishRequest, readPublishRequest, listPublishRequests, summarizePublishRequest,
-  effectiveState, inPublishQueue, requesterName,
+  effectiveState, inPublishQueue, requesterName, sameRequester,
   type PublishRequest, type PublishRequestFail, type PublishStoreCtx,
 } from './store.js';
 import { publishDecisionRefusal, approvalDecisionRefusal, publishRequestExpired } from './policy.js';
@@ -87,11 +89,14 @@ export interface PublishViewer {
 const NO_REQUESTS_HERE = 'A session from another node, or one signed in as nobody, has no requests here.';
 const outside = (v: PublishViewer) => v.caller.kind === 'visitor' || v.caller.anonymous;
 
-/** An app sees the requests it filed; the owner and the owner's agents see all of the account's. */
+/**
+ * An app sees the requests it filed; the owner and the owner's agents see all of the account's. Its
+ * own reference is compared beside its name, which another publisher's app may share (sameRequester).
+ */
 function visibleTo(ctx: PublishStoreCtx, v: PublishViewer, r: PublishRequest): boolean {
   if (v.caller.kind !== 'app' && v.caller.kind !== 'ecosystem') return true;
-  const me = callerPrincipal({ ...v.caller.auth, ...(v.app ? { app: v.app } : {}) }, ctx.config.nodeId);
-  return r.requested_by.principal === me;
+  const app = v.app ? { app: v.app } : {};
+  return sameRequester(r.requested_by, { principal: callerPrincipal({ ...v.caller.auth, ...app }, ctx.config.nodeId), ...app });
 }
 
 export async function listPublishRequestsFor(ctx: PublishStoreCtx, viewer: PublishViewer) {

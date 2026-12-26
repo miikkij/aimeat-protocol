@@ -33,6 +33,8 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-26 — PublishRequester.app and sameRequester(): two publishers' apps of one file name no longer
+ *     share a request (security review portion 76, F-22f28f9f61).
  *   2026-12-23 — settleRequestsForRemovedTarget takes a deleted schedule (schedule/forget.ts; security review portion 40, C7).
  *   2026-12-23 — ApprovalAsk.approve_scopes: a question may name several words (security review portion 40, F-b358c26174).
  *   2026-12-22 — settleRequestsForRemovedAgent: the same settling for a removed agent, which throws, so
@@ -181,6 +183,17 @@ export interface PublishRequester {
   kind: 'agent' | 'app' | 'person';
   /** The token's subject. */
   sub: string;
+  /** The app of an app grant, `publisher/filename`: `principal` holds no publisher. Absent on a request filed before 2026-12-26. */
+  app?: string;
+}
+
+/**
+ * Did the same agent, person or app ask both? Two publishers' apps of one file name have one
+ * `principal` in an account, so the app's own reference is compared where both carry it. A request
+ * filed before it was recorded is known by its principal alone, as it was.
+ */
+export function sameRequester(a: Pick<PublishRequester, 'principal' | 'app'>, b: Pick<PublishRequester, 'principal' | 'app'>): boolean {
+  return a.principal === b.principal && (!a.app || !b.app || a.app === b.app);
 }
 
 /**
@@ -464,7 +477,7 @@ export async function filePublishRequest(
       await settlePublishRequest(ctx, ownerGhii, old, 'expired', { by: null });
     }
     const waiting = all.filter(r => r.state === 'awaiting_owner' && !publishRequestExpired(r, now));
-    const same = waiting.find(r => r.fingerprint === fingerprint);
+    const same = waiting.find(r => r.fingerprint === fingerprint && sameRequester(r.requested_by, draft.requested_by));
     if (same) {
       if (stableStringify(same.target) === stableStringify(draft.target)) return { ok: true as const, request: same, alreadyWaiting: true };
       const moved: PublishRequest = { ...same, target: draft.target, change: draft.change };

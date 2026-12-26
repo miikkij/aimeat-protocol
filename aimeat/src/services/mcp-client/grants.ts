@@ -31,6 +31,9 @@
  * @version-history
  *   2026-12-26 — invalidGrantCallCap(): a call cap with no usable count or window is refused when the grant
  *     is written (security review portion 66, F-22ca962f85).
+ *   2026-12-26 — A grant for `app:{publisher}/{file}` is compared with the calling app's own reference
+ *     (AccessInput.app), so it narrows another publisher's app and never a namesake (security review
+ *     portion 76, F-82f08939ef, F-22f28f9f61).
  *   2026-12-23 — The call cap counts a call that is being written from the buffer (usage-buffer.ts
  *     readWithWaitingCalls, security review portion 49).
  *   2026-12-22 — removeMcpGrantsForAccount(): the grants other owners wrote for an erased person, their
@@ -71,7 +74,7 @@ import type { McpServerRecord } from '../../models/mcp-server-schemas.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';
 import { readWithWaitingCalls } from '../usage/usage-buffer.js';
-import { appGranteeAsGeai, ownerGhiiOf } from '../../utils/gaii.js';
+import { appGranteeAsGeai, appSlug, ownerGhiiOf } from '../../utils/gaii.js';
 
 /**
  * Why a grant on this server would narrow nobody, or null when it would.
@@ -367,6 +370,8 @@ export interface AccessInput {
   server: McpServerRecord;
   /** The exact principal asking: a GAII, a GEAI, or the owner's own GHII. */
   grantee: string;
+  /** The `publisher/filename` of the hosted app that asks, from its token; left out for every other caller. */
+  app?: string;
   /** The tool it wants, or omitted when it is only asking to LIST. */
   tool?: string;
   /** What the session holds, so the default path can be answered without a grant. */
@@ -426,6 +431,39 @@ function releaseCall(key: string, ticket: number): void {
   if (held.size === 0) heldCalls.delete(key);
 }
 
+/** Whether the grantee `app:{publisher}/{file}` names this app; the file as appSlug reads it, as it always was. */
+function namesApp(grantee: string, app: string): boolean {
+  if (!grantee.startsWith('app:')) return false;
+  const [named, own] = [grantee.slice('app:'.length), app].map((ref) => {
+    const slash = ref.indexOf('/');
+    return slash > 0 && slash < ref.length - 1 ? `${ref.slice(0, slash).toLowerCase()}/${appSlug(ref.slice(slash + 1))}` : null;
+  });
+  return !!named && named === own;
+}
+
+/**
+ * The grant that decides for this caller, of the ones that decide on this server, or undefined.
+ *
+ * A hosted app calls as `eco:{file}#{account}@{node}`, which holds the account it acts for and not
+ * who published it. `app:{publisher}/{file}` names one publisher's app, so it is compared with the
+ * app's own reference: written for another publisher's app it matched nobody, and written for the
+ * account's own app it matched every app of that file name (security review portion 76). A grant in
+ * the `eco:` form names no publisher and means every app of that name, as before. When none of these
+ * and no `*` grant is there, a grant that decided by the file name alone until 2026-12-26 still does,
+ * so no app reaches more than it did.
+ */
+function grantDecidingFor(grants: McpGrant[], grantee: string, app?: string): McpGrant | undefined {
+  const node = grantee.slice(grantee.lastIndexOf('@') + 1);
+  const byName = (g: McpGrant) => g.grantee === grantee || appGranteeAsGeai(g.grantee, node) === grantee;
+  const wildcard = grants.find((g) => g.grantee === '*');
+  if (!app) return grants.find(byName) ?? wildcard;
+  return grants.find((g) => g.grantee === `app:${app}`)
+    ?? grants.find((g) => namesApp(g.grantee, app))
+    ?? grants.find((g) => g.grantee === grantee)
+    ?? wildcard
+    ?? grants.find(byName);
+}
+
 /**
  * May this principal call this tool on this server, and with what already decided?
  *
@@ -471,12 +509,7 @@ export async function resolveMcpAccess(input: AccessInput): Promise<McpAccess> {
   const grants = await grantsForServer(storage, grantOwnerFor(server, grantee), server);
   // No grant for this pair at all: the scope already said yes, and that is the phase-1 default the
   // first grant replaces.
-  // A grant written in the documented app form `app:{owner}/{file}` names the GEAI the app calls
-  // with, so it is compared in that form (feature-list audit #12).
-  const callerNode = grantee.slice(grantee.lastIndexOf('@') + 1);
-  const exact = grants.find((g) => g.grantee === grantee || appGranteeAsGeai(g.grantee, callerNode) === grantee);
-  const wildcard = grants.find((g) => g.grantee === '*');
-  const grant = exact ?? wildcard;
+  const grant = grantDecidingFor(grants, grantee, input.app);
   if (!grant) return { allowed: true };
 
   // An end date that does not parse counts as passed: a grant stored before the write refused one

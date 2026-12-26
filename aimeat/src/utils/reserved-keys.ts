@@ -18,9 +18,11 @@
  *   SERVER_WRITTEN_KEYS · SERVER_WRITTEN_KEY_PREFIXES · SERVICE_OWNED_KEY_PREFIXES · SERVICE_OWNED_KEYS ·
  *   MARKET_KEY_PREFIXES · isMarketKey(key) · writtenKeyRefusal(key, caller) · reservedKeyRefusalText(key) ·
  *   isServiceOwnedKey(key) · isServerWrittenKey(key) · serverWrittenKeyRefusal(key) ·
- *   isAiJobRecordKey(key) · appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
+ *   serverKeysReachedBy(pattern) · isAiJobRecordKey(key) · appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-26 -- serverKeysReachedBy(): the question a pattern asks of all the lists, for a group share
+ *     (security review portion 76, coherence C1).
  *   2026-12-23 -- `commerce.possible.payout.` is service-owned: the seller could write another address into the
  *     record the operator confirms a payout by (security review portion 43, F-3193f2048f).
  *   2026-12-22 -- An AI job's record is refused to an agent, an ecosystem app and a visitor in their own
@@ -671,6 +673,23 @@ export function isServerWrittenKey(key: unknown): boolean {
  */
 export function isReservedServerKey(key: string): boolean {
   return RESERVED_OWNER_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) || isServerWrittenKey(key);
+}
+
+/**
+ * The keys and key prefixes of isReservedServerKey that a key or a `*` pattern can reach, for a caller
+ * that is given a pattern and not a finished key: the pattern lies inside one (`openrouter.key`), or
+ * the text before its first star is short enough to grow into one (`open*`, `identity.**`). Read from
+ * the same lists as isReservedServerKey, so a prefix added to one of them is seen here too.
+ */
+export function serverKeysReachedBy(pattern: string): string[] {
+  const star = pattern.indexOf('*');
+  const head = star < 0 ? pattern : pattern.slice(0, star);
+  const inside = (prefix: string): boolean => pattern.startsWith(prefix) || (star >= 0 && prefix.startsWith(head));
+  const names = (key: string): boolean => (star < 0 ? key === pattern : key.startsWith(head));
+  return [...new Set([
+    ...[...RESERVED_OWNER_KEY_PREFIXES, ...SERVER_WRITTEN_KEY_PREFIXES, ...SERVICE_OWNED_KEY_PREFIXES].filter(inside),
+    ...[...SERVER_WRITTEN_KEYS, ...SERVICE_OWNED_KEYS].filter(names),
+  ])];
 }
 
 /** What a memory door answers when asked to write one of them, and which act writes it instead. */

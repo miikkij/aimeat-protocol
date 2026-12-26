@@ -6,6 +6,8 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — The typed name is read by utils/login-identifier.ts readAccountName; the answers are
+ *     unchanged (security review portion 76, coherence C9).
  *   2026-12-25 — A new app agent is stored while its account stands (services/account/late-write.ts;
  *     security review portion 58, F-041e263869).
  *   2026-12-25 — The proven address is linked in address books only while the account it was read for stands
@@ -164,6 +166,7 @@ import { signInHomeOf } from '../../services/owner/session.js';
 import { refuseSignInAtHome } from '../../middleware/refusals.js';
 import { holdNameFree, removedNameRefusal } from '../../services/agents/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { readAccountName, remoteNameRefusal } from '../../utils/login-identifier.js';
 
 /** The second-factor codes one sign-in link takes at GET /v1/ghii/magic-link/verify before it ends. */
 const LINK_CODE_TRIES = 5;
@@ -304,16 +307,12 @@ export function registerWebVerifyRoutes(
         }
 
         // Accept full GHII -- strip @node-id
-        username = username.trim().toLowerCase();
-        if (username.includes('@')) {
-            const atIdx = username.indexOf('@');
-            const nodePart = username.substring(atIdx + 1);
-            username = username.substring(0, atIdx);
-            if (nodePart !== config.nodeId) {
-                res.status(400).json(error(config.nodeId, 'FEDERATION_REGISTER_UNSUPPORTED',
-                    `Cannot register here with a remote identity. "${username}" belongs to node ${nodePart}. Try signing in instead.`));
-                return;
-            }
+        const typed = readAccountName(username, config.nodeId);
+        username = typed.name;
+        if (typed.remoteNode) {
+            const remote = remoteNameRefusal(typed.name, typed.remoteNode);
+            res.status(400).json(error(config.nodeId, remote.code, remote.message));
+            return;
         }
 
         const nameError = validateOwnerName(username);

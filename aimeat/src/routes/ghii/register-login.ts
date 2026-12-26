@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — Registration reads the typed name with utils/login-identifier.ts readAccountName, as an
+ *     invitation does; the answers are unchanged (security review portion 76, coherence C9).
  *   2026-12-25 — POST /v1/ghii/login has no code left that sends a password to another node: a person of
  *     a peer got 409 FEDERATED_SIGN_IN_AT_HOME already, by the node's version. The answers are unchanged.
  *   2026-12-25 — POST /v1/ghii/login answers an unknown name, an unknown address and an account with no
@@ -127,7 +129,7 @@ import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { GhiiRegistrationSchema, GhiiLoginSchema, validateBody } from '../../models/schemas.js';
 import { findCodeKeyInvitation } from '../../services/owner/code-key-lookup.js';
 import { resolveOwnerByVerifiedEmail } from '../../services/contacts.js';
-import { parseLoginIdentifier } from '../../utils/login-identifier.js';
+import { parseLoginIdentifier, readAccountName, remoteNameRefusal } from '../../utils/login-identifier.js';
 import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
@@ -173,16 +175,12 @@ export function registerRegisterLoginRoutes(
         // enforces ahead of this handler; the guard that used to sit here could not fire.
 
         // Accept full GHII (e.g. "alice@node-id") -- strip @node-id for local registration
-        username = username.trim().toLowerCase();
-        if (username.includes('@')) {
-            const atIdx = username.indexOf('@');
-            const nodePart = username.substring(atIdx + 1);
-            username = username.substring(0, atIdx);
-            if (nodePart !== config.nodeId) {
-                res.status(400).json(error(config.nodeId, 'FEDERATION_REGISTER_UNSUPPORTED',
-                    `Cannot register here with a remote identity. "${username}" belongs to node ${nodePart}. Try signing in instead.`));
-                return;
-            }
+        const typed = readAccountName(username, config.nodeId);
+        username = typed.name;
+        if (typed.remoteNode) {
+            const remote = remoteNameRefusal(typed.name, typed.remoteNode);
+            res.status(400).json(error(config.nodeId, remote.code, remote.message));
+            return;
         }
 
         const nameError = validateOwnerName(username);

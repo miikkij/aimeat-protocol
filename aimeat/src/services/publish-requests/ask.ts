@@ -20,6 +20,7 @@
  *   ... store at the level it had ...
  *   if (ask.kind === 'ask') { const filed = await fileAsk(ctx, caller.owner, ask.requester, draft); ... 202 }
  * @version-history
+ *   2026-12-26 — The requester of an app grant names the app (`app`, security review portion 76).
  *   2026-12-14 — A cortex request whose library had already moved past the named version when it was
  *     filed binds NO_CONTENT_AT_FILING, a digest no content matches. It was filed with no digest and
  *     held to its version alone, and a cortex's version is whatever its manifest says, so a redeploy
@@ -84,7 +85,7 @@ export function publishAskOf(ctx: PublishStoreCtx, caller: CallerContext, app?: 
   const principal = d.ask === 'app'
     ? callerPrincipal({ ...caller.auth, ...(app ? { app } : {}) }, ctx.config.nodeId)
     : caller.principal;
-  return { kind: 'ask', requester: { principal, kind: d.ask, sub: caller.auth.sub } };
+  return { kind: 'ask', requester: { principal, kind: d.ask, sub: caller.auth.sub, ...(d.ask === 'app' && app ? { app } : {}) } };
 }
 
 /**
@@ -175,7 +176,7 @@ export async function fileAsk(
  */
 export function requesterOf(ctx: PublishStoreCtx, caller: CallerContext, app?: string): PublishRequester {
   if (caller.kind === 'app' || caller.kind === 'ecosystem') {
-    return { principal: callerPrincipal({ ...caller.auth, ...(app ? { app } : {}) }, ctx.config.nodeId), kind: 'app', sub: caller.auth.sub };
+    return { principal: callerPrincipal({ ...caller.auth, ...(app ? { app } : {}) }, ctx.config.nodeId), kind: 'app', sub: caller.auth.sub, ...(app ? { app } : {}) };
   }
   return { principal: caller.kind === 'agent' ? caller.principal : caller.ownerGhii, kind: caller.kind === 'agent' ? 'agent' : 'person', sub: caller.auth.sub };
 }

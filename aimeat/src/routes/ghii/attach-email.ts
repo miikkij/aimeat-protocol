@@ -10,6 +10,8 @@
  * @structure registerAttachEmailRoute(router, config, storage, emailService).
  * @usage registerAttachEmailRoute(router, config, storage, emailService);
  * @version-history
+ *   2026-12-26 — The typed name is read by utils/login-identifier.ts readAccountName; the answers are
+ *     unchanged (security review portion 76, coherence C9).
  *   2026-12-25 — A missing account and one with no password are refused in the time of a wrong password
  *     (checkSignInPassword).
  *   2026-12-24 — An address another account proved gets the answer of a free one, and its holder a notice,
@@ -40,6 +42,7 @@ import { registrationAddressHolder, startRegistrationAddress } from '../../servi
 import { isValidEmail } from '../../utils/email-validator.js';
 import { passwordSignInRefusal, passwordWayInRefusal } from '../../services/sign-in-policy.js';
 import { takeSignInMail, recipientKey } from '../../services/email/sign-in-mail-limit.js';
+import { readAccountName } from '../../utils/login-identifier.js';
 
 export function registerAttachEmailRoute(
     router: Router,
@@ -64,16 +67,11 @@ export function registerAttachEmailRoute(
         }
 
         // Accept full GHII — strip @node-id for local lookup (federated accounts are managed by their home node)
-        let loginName = username.trim().toLowerCase();
-        if (loginName.includes('@')) {
-            const atIdx = loginName.indexOf('@');
-            const nodePart = loginName.substring(atIdx + 1);
-            loginName = loginName.substring(0, atIdx);
-            if (nodePart !== config.nodeId) {
-                res.status(400).json(error(config.nodeId, 'FEDERATION_UNSUPPORTED',
-                    'Email is set up on your own AIMEAT rather than here. Finish it there and come back.'));
-                return;
-            }
+        const { name: loginName, remoteNode } = readAccountName(username, config.nodeId);
+        if (remoteNode) {
+            res.status(400).json(error(config.nodeId, 'FEDERATION_UNSUPPORTED',
+                'Email is set up on your own AIMEAT rather than here. Finish it there and come back.'));
+            return;
         }
 
         // Password sign-in policy (services/sign-in-policy.ts): this route takes the password as a

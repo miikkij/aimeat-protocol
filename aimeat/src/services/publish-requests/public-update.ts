@@ -31,6 +31,8 @@
  *   }
  * @version-history
  *   v1.3.2 — 2026-12-26 — A held direct upload over the per-file ceiling stays in its store, as a stored one does.
+ *   2026-12-26 — A patch merges onto a held change of the same app, never of another publisher's app of
+ *     the same file name (sameRequester, security review portion 76).
  *   v1.3.1 — 2026-12-22 — The sweep reads the request records itself (records.ts); no change here.
  *   v1.3.0 — 2026-12-14 — A held memory change records the app that wrote it (`written_by_app`, null
  *     for a write no app made), so the approval marks the record with the writer's app and not with
@@ -52,7 +54,7 @@ import { adoptStorageObject } from '../../storage/blob/file-store-wrap.js';
 import { publishAskOf } from './ask.js';
 import {
   filePublishRequest, readPublishRequest, putRequest, inPublishQueue, approveUrl, listPublishRequests,
-  memoryValueDigest, requesterName, effectiveState, settlePublishRequest,
+  memoryValueDigest, requesterName, sameRequester, effectiveState, settlePublishRequest,
   type PublishRequest, type PublishRequester, type PublishStoreCtx,
 } from './store.js';
 import { refreshPublicUpdateNotice } from './internal/public-update-notice.js';
@@ -230,7 +232,7 @@ export async function heldMemoryChangeFor(
 ): Promise<{ rev: string | null; held: HeldMemoryChange | null }> {
   const now = Date.now();
   for (const r of await listPublishRequests(ctx.storage, ownerGhiiOf(existing.ownerGaii))) {
-    if (r.kind !== 'public-update' || r.requested_by.principal !== requester.principal || effectiveState(r, now) !== 'awaiting_owner') continue;
+    if (r.kind !== 'public-update' || !sameRequester(r.requested_by, requester) || effectiveState(r, now) !== 'awaiting_owner') continue;
     const item = r.updates?.find(u => u.kind === 'memory' && u.namespace === existing.ownerGaii && u.key === existing.key);
     if (!item) continue;
     const rev = revOf(item);

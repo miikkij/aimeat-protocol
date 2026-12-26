@@ -26,6 +26,8 @@
  *   mapExternalIdentity; finalizeExternalSignup. (safeRedirectPath is utils/same-origin-path.ts.)
  * @usage const mapped = await mapExternalIdentity(storage, { providerId: 'google', … });
  * @version-history
+ *   2026-12-26 — normalizeUsername reads the name with utils/login-identifier.ts readAccountName; the
+ *     answers are unchanged (security review portion 76, coherence C9).
  *   2026-12-15 — A deactivated account, and one whose home is another node, are refused before any
  *     write: establishForGhii before the login count, mapExternalIdentity before it links a provider
  *     subject (steps 2 and 3) or starts the code step. The refusal is the error establishOwnerSession
@@ -83,6 +85,7 @@ import { safeRedirectPath } from '../utils/same-origin-path.js';
 import { twoStepArmed } from './passkeys.js';
 import { logger } from '../utils/logger.js';
 import { cookieSecure, cookieValue } from '../utils/cookies.js';
+import { readAccountName } from '../utils/login-identifier.js';
 
 /** Name of the short-lived, signed cookie that carries a not-yet-finalized external signup. */
 export const PENDING_COOKIE = 'aimeat_pending_signup';
@@ -125,14 +128,8 @@ export function emailHashOf(email: string): string {
 
 /** Normalize a user-typed username the same way registration does: trim, lowercase, strip a same-node @suffix. */
 export function normalizeUsername(raw: unknown, nodeId: string): { username: string; remoteNode?: string } {
-  let username = String(raw ?? '').trim().toLowerCase();
-  if (username.includes('@')) {
-    const atIdx = username.indexOf('@');
-    const nodePart = username.substring(atIdx + 1);
-    username = username.substring(0, atIdx);
-    if (nodePart && nodePart !== nodeId) return { username, remoteNode: nodePart };
-  }
-  return { username };
+  const { name, remoteNode } = readAccountName(String(raw ?? ''), nodeId);
+  return remoteNode ? { username: name, remoteNode } : { username: name };
 }
 
 /** Sign the verified external identity into a short-lived EdDSA token (node key). */

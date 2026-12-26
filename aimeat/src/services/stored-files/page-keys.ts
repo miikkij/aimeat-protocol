@@ -27,6 +27,7 @@
  * @version-history
  *   v1.1.1 — 2026-12-26 — A write hands over its bytes and a delete says it is one, because a remover
  *     answers for no page it did not write (security review U9).
+ *   2026-12-26 — The writer in a presigned token keeps the app's own reference (security review portion 76).
  *   v1.1.0 — 2026-11-01 — The welcome page key: notePageKeyChange, and the writer carried in a presigned
  *     token (secaudit2026oct31w2 round 11, portfolio-read-hold:absent-record-adopted-at-first-read).
  *   v1.0.0 — 2026-11-01 — Initial (secaudit2026oct31w2 round 11,
@@ -70,7 +71,7 @@ export function pageWriterOf(ctx: Ctx, gate: { caller: CallerContext; app?: stri
 export function pageWriterMeta(key: string, writer: PageWriter | null): Record<string, unknown> | undefined {
     if (key !== PORTFOLIO_HTML_KEY || !writer) return undefined;
     const r = writer.requester;
-    return { principal: r.principal, kind: r.kind, sub: r.sub, reads_memory: writer.readsMemory };
+    return { principal: r.principal, kind: r.kind, sub: r.sub, ...(r.app ? { app: r.app } : {}), reads_memory: writer.readsMemory };
 }
 
 /** The writer a presigned token carries (pageWriterMeta), or undefined when it carries none. */
@@ -79,7 +80,7 @@ export function pageWriterFromMeta(v: unknown): PageWriter | undefined {
     const m = v as Record<string, unknown>;
     if (typeof m.principal !== 'string' || typeof m.sub !== 'string' || !['agent', 'app', 'person'].includes(String(m.kind))) return undefined;
     return {
-        requester: { principal: m.principal, kind: m.kind as PublishRequester['kind'], sub: m.sub },
+        requester: { principal: m.principal, kind: m.kind as PublishRequester['kind'], sub: m.sub, ...(typeof m.app === 'string' ? { app: m.app } : {}) },
         // The mint asked the company page key itself; only the welcome page key carries a writer.
         inPerson: false, writesCompany: false, readsMemory: m.reads_memory === true,
     };

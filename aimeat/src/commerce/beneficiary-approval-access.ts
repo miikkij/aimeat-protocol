@@ -25,6 +25,8 @@
  *   const out = await readApprovalState({ storage, config }, req.auth, self, asked);
  *   const put = await recordApprovalAs({ storage, config }, req.auth, self, resolveIdentity(req.auth!, config.nodeId), input);
  * @version-history
+ *   2026-12-26 — A new approval is for a person's identity (utils/gaii.ts isValidGHII), the name a split may
+ *     name (security review portion 76, coherence C8).
  *   2026-12-16 — recordApprovalAs checks the input for both surfaces: the MCP tool stored an approval under
  *     any non-empty `ghii`, and one under a bare name was never read by the eligibility check. It refuses
  *     INVALID_INPUT (400) as the REST route did (portion 17 coherence remark 19).
@@ -34,6 +36,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { isValidGHII } from '../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../services/operator/override.js';
 import { readApproval, putApproval, beneficiaryEligibility, type BeneficiaryApproval } from './beneficiary-release.js';
 
@@ -96,7 +99,8 @@ export async function recordApprovalAs(
 ): Promise<ApprovalRecordResult> {
   const { storage, config } = deps;
   const ghii = typeof raw.ghii === 'string' ? raw.ghii.trim() : '';
-  if (!ghii || ghii.indexOf('@') < 1) {
+  // An approval that is stored under another form of name can still be taken back.
+  if (!isValidGHII(ghii) && !(ghii.indexOf('@') > 0 && await readApproval(storage, ghii))) {
     return { ok: false, status: 400, code: 'INVALID_INPUT', message: '`ghii` must be an owner GHII (owner@node-id)' };
   }
   const state = raw.state;
