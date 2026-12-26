@@ -42,7 +42,7 @@ import { isEncryptedValue, SECRET_MASK, SECRET_KEYS_FIELD } from '../extension/s
 import { toPublicMcpServer } from '../../models/mcp-server-schemas.js';
 import { PERSON_PERMISSION_PURPOSE } from '../extension/person-space-key.js';
 import { listMcpGrants } from '../mcp-client/grants.js';
-import { draftBindingOf } from '../organism/draft-binding.js';
+import { draftBindingOf } from '../place/draft-binding.js';
 import { ExportList } from './export-list.js';
 import { cultivarExportOf } from '../cultivar/erasure.js';
 

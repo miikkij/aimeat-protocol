@@ -21,7 +21,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import type { GHIIRecord, OrganismMembershipRecord, OrganismRecord, Storage } from '../../src/storage/interface.js';
-import { organismNamespace } from '../../src/services/organism/own-namespace.js';
+import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { placeKeepsDemotedMeta } from '../../src/services/workspace/place-held.js';
 import { structureKey } from '../../src/services/structure/snapshot.js';
 import { removeLeftVersionsOnce } from '../../src/services/memory-versions/left-versions-once.js';

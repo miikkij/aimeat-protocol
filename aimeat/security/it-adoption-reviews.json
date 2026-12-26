@@ -307,7 +307,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:523b25e0f79bedb5e5b0531a"
+      "digest": "sha256:cfc7327191666c4739cd4c06"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-26",
@@ -664,7 +664,7 @@
       "aimeat/src/services/job-seeding.ts": "515810a9f8479bd2"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "2dc81cafde027304",
+      "docs/data-ownership.md": "0aa9aa50e62cb916",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "b1ceeaa6849fb41e",
