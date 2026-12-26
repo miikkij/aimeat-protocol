@@ -10,10 +10,12 @@
  * @structure PortfolioResolution · resolvePublishedPortfolio()
  * @usage const resolved = await resolvePublishedPortfolio(storage, username); if (resolved.ok && resolved.html) …
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The settings come from portfolioConfigInForce, as the settings page reads them:
+ *     a page switched off or limited in the newer record is off or limited here (security review U9).
  *   v1.0.0 — 2026-11-12 — Extracted from routes/portfolio.ts; agents through loadOwnerAgents.
  */
 import type { Storage, GHIIRecord, AgentRecord } from '../../storage/interface.js';
-import { PORTFOLIO_HTML_KEY, PORTFOLIO_CONFIG_KEY } from './config.js';
+import { PORTFOLIO_HTML_KEY, portfolioConfigInForce } from './config.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 
 /** Result of resolving a username to their published portfolio. */
@@ -42,13 +44,8 @@ export async function resolvePublishedPortfolio(
   const agents = await loadOwnerAgents(storage, username);
   const candidates = [...agents.map(a => a.gaii), ghii.ghii];
 
-  let portfolioConfig: Record<string, unknown> | null = null;
-  for (const gaii of candidates) {
-    const mem = await storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY);
-    const val = (mem?.value ?? null) as Record<string, unknown> | null;
-    if (val?.enabled) { portfolioConfig = val; break; }
-  }
-  if (!portfolioConfig) return { ok: false, reason: 'not_enabled' };
+  const portfolioConfig = await portfolioConfigInForce(storage, candidates);
+  if (!portfolioConfig?.enabled) return { ok: false, reason: 'not_enabled' };
 
   let html: string | null = null;
   let aiProvenanceId: string | undefined;

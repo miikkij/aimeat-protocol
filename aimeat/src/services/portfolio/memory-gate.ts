@@ -7,9 +7,8 @@
  *   PUT /v1/portfolio/config (secaudit2026oct26, services/portfolio/config.ts:portfolio.config:
  *   unreserved-key-bypasses-publish-gate).
  *
- *   WHY. The switch is the ordinary memory record `portfolio.config`, and the page is served from the
- *   first identity of the owner whose record says `enabled` (routes/portfolio.ts
- *   resolvePublishedPortfolio). With the node's publish gate on, PUT /v1/portfolio/config files a
+ *   WHY. The switch is the ordinary memory record `portfolio.config`, and the page is served by what
+ *   the owner's records of it say together (config.ts configInForce). With the node's publish gate on, PUT /v1/portfolio/config files a
  *   one-press request before an agent (or an app, under 'agents-and-apps') switches the page on or
  *   opens it to anyone (services/portfolio/publish-gate.ts). The same change written as a memory record
  *   asked nothing, so an agent without publish:public made the page public by writing its own copy.
@@ -25,11 +24,13 @@
  *   const gate = await portfolioMemoryWriteGate(ctx, writer, key, value);
  *   if (gate.kind === 'refused') refuse(gate); if (gate.kind === 'ask') { store gate.value; then filePortfolioAsk(ctx, gate.ownerName, gate) }
  * @version-history
+ *   2026-12-26 — Measured on the settings in force (config.ts configInForce), as the page is served now;
+ *     the write counts as the newest record, which it is once it is stored (security review U9).
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { memoryWriterAsk, type MemoryPublishWriter } from '../memory/publish-gate.js';
-import { PORTFOLIO_CONFIG_KEY, portfolioReadGaiis } from './config.js';
+import { PORTFOLIO_CONFIG_KEY, configInForce, portfolioReadGaiis, type PortfolioConfigRow } from './config.js';
 import { pageAccessOf } from '../page/access.js';
 import type { PortfolioChange } from './publish-gate.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';
@@ -43,16 +44,7 @@ export type PortfolioMemoryGate =
 
 const asConfig = (v: unknown): Config | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Config : null);
 
-/** The config the page is served from: the first identity, in the resolver's order, whose record is enabled. */
-function served(order: readonly string[], configs: ReadonlyMap<string, Config | null>): Config | null {
-  for (const gaii of order) {
-    const c = configs.get(gaii);
-    if (c?.enabled) return c;
-  }
-  return null;
-}
-
-const isPublic = (c: Config | null): boolean => !!c && pageAccessOf(c.access) === 'anyone';
+const isPublic = (c: Config | null): boolean => !!c?.enabled && pageAccessOf(c.access) === 'anyone';
 
 /**
  * Does this memory write of the welcome page's switch make the served page public, and may this
@@ -71,34 +63,30 @@ export async function portfolioMemoryWriteGate(
 
   const ownerName = localAccountName(ownerGhiiOf(writer.targetGaii));
   const order = await portfolioReadGaiis(ctx.storage, ownerName, ctx.config.nodeId);
-  const now = new Map<string, Config | null>();
-  for (const gaii of order) now.set(gaii, asConfig((await ctx.storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY))?.value));
-  const before = served(order, now);
-  const after = served(order, new Map(now).set(writer.targetGaii, config));
-  if (isPublic(before) || !isPublic(after)) return { kind: 'go' };
+  // A namespace the page is not served from (an ecosystem app's own) changes nothing.
+  if (!order.includes(writer.targetGaii)) return { kind: 'go' };
+  const rows = new Map<string, PortfolioConfigRow>(
+    (await ctx.storage.getMemoryForOwners(order, PORTFOLIO_CONFIG_KEY)).map((r) => [r.ownerGaii, r]));
+  const before = configInForce(order.map((g) => rows.get(g)));
+  // The settings once `value` is stored: this write is then the newest record of all.
+  const others = order.filter((g) => g !== writer.targetGaii).map((g) => rows.get(g));
+  const withWrite = (written: Config): Config | null =>
+    configInForce([{ value: written, updatedAt: new Date(8.64e15).toISOString() }, ...others]);
+  if (isPublic(before) || !isPublic(withWrite(config))) return { kind: 'go' };
   if (ask.kind === 'refused') return ask;
 
-  // Everything but the one change: a record that was already switched on keeps its switch and who
-  // may open it; any other record is stored without the switch.
-  const old = now.get(writer.targetGaii) ?? null;
-  let kept: Config = { ...config };
-  if (old?.enabled) {
-    kept.enabled = old.enabled;
-    if ('access' in old) kept.access = old.access; else delete kept.access;
-  } else {
-    delete kept.enabled;
-  }
-  if (isPublic(served(order, new Map(now).set(writer.targetGaii, kept)))) {
-    kept = { ...config };
-    delete kept.enabled;
-  }
-  // `from` is the switch as the owner's page and the applier read it once this write is stored
-  // (portfolioSwitchState: the first identity holding a config), so the approval finds it unchanged.
-  const stored = new Map(now).set(writer.targetGaii, kept);
-  const firstPresent = order.map((g) => stored.get(g)).find((c) => !!c) ?? null;
-  const from = firstPresent?.enabled === true ? true : firstPresent?.enabled === false ? false : null;
-  const change: PortfolioChange = before
-    ? { field: 'access', from: typeof before.access === 'string' ? before.access : null, to: 'anyone' }
-    : { field: 'enabled', from, to: true };
+  // Everything but the one change: who may open the page when it is on, else the switch. The field is
+  // left out of the record, and when an older record would then answer for it differently, it is stored
+  // as it was in force.
+  const field = before?.enabled ? 'access' as const : 'enabled' as const;
+  const kept: Config = { ...config };
+  delete kept[field];
+  const was = before?.[field];
+  if (withWrite(kept)?.[field] !== was) kept[field] = was ?? null;
+  // `from` as the applier reads it once this write is stored (portfolioSwitchState), so the approval
+  // finds it unchanged.
+  const change: PortfolioChange = field === 'access'
+    ? { field, from: typeof was === 'string' ? was : null, to: 'anyone' }
+    : { field, from: was === false ? false : null, to: true };
   return { kind: 'ask', value: kept, ownerName, requester: ask.requester, change };
 }

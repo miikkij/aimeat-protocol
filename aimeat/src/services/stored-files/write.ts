@@ -37,6 +37,7 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.24.1 — 2026-12-26 — The delete of the welcome page key says it is a delete (page-keys.ts; security review U9).
  *   v1.24.0 — 2026-12-23 — A general write to a key of exactly the content pipeline's own shape is refused
  *     (content/own-files.ts): the pipeline read it back as the words of another file (security review
  *     portion 41, F-fe9e7db167). `pipelineFile` is the pipeline's own write; a delete stays open.
@@ -612,7 +613,7 @@ export async function writeStorageFile(
         // The data counts: a file of this size arrived in this namespace (services/value/data-buffer.ts).
         recordDataWrite({ ownerGaii, principal: ownerGaii, kind: 'file', bytes: size });
         // A welcome page notes its writer before the answer, so the next read meets the record (storage-page-keys.ts).
-        await notePageKeyChange(deps, ownerGaii, input.key, writer, input.data);
+        await notePageKeyChange(deps, ownerGaii, input.key, writer, input.data?.length ? { written: input.data } : { writtenUnseen: true });
     }
 
     // The request the publish gate asked for, now that the file it names exists.
@@ -702,8 +703,8 @@ export async function removeStorageFile(
         emitRecordChange('memory', ownerGaii, existing.visibility);
     }
     fileRemoved({ storage, config: deps.config }, ownerGaii, key);
-    // A removed welcome page can uncover another copy, which the remover then put on show (storage-page-keys.ts).
-    await notePageKeyChange(deps, ownerGaii, key, writer);
+    // A removed welcome page can uncover another copy, which the remover did not write (page-keys.ts).
+    await notePageKeyChange(deps, ownerGaii, key, writer, { removed: true });
 
     return {
         ok: true, key, size: existing.size, mimeType: existing.mimeType, visibility: existing.visibility,

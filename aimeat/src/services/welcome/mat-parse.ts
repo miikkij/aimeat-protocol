@@ -21,6 +21,8 @@
  *   import { parseWelcomeMat } from './mat-parse.js';
  *   const parsed = parseWelcomeMat(req.body.paste);
  * @version-history
+ *   2026-12-26 — The private profile block ends at every end tag a browser accepts, and at the end of the
+ *     page when nothing ends it: such a block stayed in the stored page (security review, unit 9).
  *   2026-12-23 — hasVisibleContent reads the page with the one-pass helpers of utils/html-blocks.ts, and
  *     takeProfileBlock finds the profile block in one pass: a pasted page of openers that nothing closes took quadratic time (security review portion 42, F-b495286978).
  *   2026-12-22 — fromCodeBlock reads the blocks with llm-strip.ts fencedBlocks: a fence followed by a
@@ -228,11 +230,13 @@ const PROFILE_ID_RE = new RegExp(`\\bid\\s*=\\s*["']?${PROFILE_BLOCK_ID}["']?`, 
 /**
  * Every `<script … id="aimeat-profile" …>…</script>` put through `take` and removed, in one pass. An
  * opener that is not the profile's is passed by its own `>` only, so a block that stands after a
- * script nobody closed is still found.
+ * script nobody closed is still found. The block ends where a browser ends a script: at `</script`
+ * followed by a space, a slash or `>`, up to the next `>`. A block with no such end takes the rest of the
+ * page with it, because a browser reads that rest as the block and the answers must not be stored.
  */
 function withoutProfileBlocks(html: string, take: (body: string) => void): string {
     const opener = /<script\b/gi;
-    const closer = /<\/script\s*>/gi;
+    const closer = /<\/script(?=[\s/>])/gi;
     let out = '';
     let at = 0;
     while (opener.exec(html)) {
@@ -244,10 +248,10 @@ function withoutProfileBlocks(html: string, take: (body: string) => void): strin
         if (!isProfile) continue;
         closer.lastIndex = gt + 1;
         const end = closer.exec(html);
-        if (!end) break;
-        take(html.slice(gt + 1, end.index));
+        const endGt = end ? html.indexOf('>', closer.lastIndex) : -1;
+        take(html.slice(gt + 1, end ? end.index : html.length));
         out += html.slice(at, start);
-        at = opener.lastIndex = closer.lastIndex;
+        at = opener.lastIndex = endGt < 0 ? html.length : endGt + 1;
     }
     return out + html.slice(at);
 }

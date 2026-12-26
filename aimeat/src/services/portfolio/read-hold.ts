@@ -19,8 +19,12 @@
  *     Until then the page is served as before, signed out: it reads no memory through the owner.
  *     When the question cannot be filed (the account's queue is full), the page waits all the same,
  *     and the next read files it.
- *   - The page routes note their writer (notePortfolioWriter), and so do the generic file write and
- *     delete (notePortfolioFileChange, from services/stored-files/page-keys.ts).
+ *   - The page routes note their writer (notePortfolioWriter), and so does the generic file write
+ *     (notePortfolioFileChange, from services/stored-files/page-keys.ts). A writer answers for the bytes
+ *     it wrote and for no others: when another page is served by the time the note is made, that page's
+ *     own writer decides.
+ *   - A delete can uncover another copy of the page. The remover did not write that copy, so it reads
+ *     only when it was allowed before; otherwise the owner is asked.
  *   - A page whose bytes changed by a write this module did not see waits the same way, with the
  *     request naming no writer.
  *   - A page that existed at the update (secaudit2026oct31w2 round 11) was recorded as allowed once at
@@ -29,15 +33,18 @@
  *     where it failed), a page with no record is adopted as allowed on its first read, as before.
  *
  *   THE RECORD is service-owned (utils/reserved-keys.ts `portfolio-read-hold.`), in the owner's own
- *   namespace, so no memory route writes it: { allowed: digest|null, waiting: { digest, requestId|null,
- *   writer }|null }.
+ *   namespace, so no memory route writes it: { allowed: digest|null, before: digest[], waiting: { digest,
+ *   requestId|null, writer }|null }.
  * @structure PORTFOLIO_READ_HOLD_KEY · PORTFOLIO_PAGES_MARKED_KEY · PortfolioWriter · portfolioPageDigest ·
  *   notePortfolioWriter · notePortfolioFileChange · portfolioReadHold · adoptPageAtUpdate ·
  *   allowOwnersOwnPage · allowPortfolioRead
  * @usage
- *   const asked = await notePortfolioWriter(ctx, ownerName, caller, req.auth?.app);  // after a page write
+ *   const asked = await notePortfolioWriter(ctx, ownerName, caller, req.auth?.app, html);  // after a page write
  *   const held = await portfolioReadHold(ctx, ownerName);                          // before a read for the page
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The permission goes to the bytes the writer wrote, never to the page that is
+ *     served at that moment, and a delete gives none: the pages allowed before are kept by digest, and
+ *     another uncovered page asks the owner (security review U9, F-667caf9c3b and F-9a98781fdf).
  *   v1.1.0 — 2026-11-01 — A page with no record waits once the node marked the pages of the update
  *     (PORTFOLIO_PAGES_MARKED_KEY, adoptPageAtUpdate); notePortfolioFileChange for the generic file write
  *     and delete; a question that could not be filed leaves the page waiting, and the next read files it
@@ -70,6 +77,8 @@ type Ctx = { storage: Storage; config: AimeatConfig };
 interface Hold {
   /** The digest of the page bytes that may read the owner's memory. */
   allowed: string | null;
+  /** Digests that were allowed earlier, newest first: a page of theirs that is served again reads as it did. */
+  before: string[];
   /** The page that waits for the owner, and the request that asks (null: not filed yet). */
   waiting: { digest: string; requestId: string | null; writer: string | null } | null;
 }
@@ -79,15 +88,28 @@ export interface PortfolioWriter { requester: PublishRequester; readsMemory: boo
 
 const parseHold = (v: unknown): Hold => {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<Hold>;
-  return { allowed: typeof o.allowed === 'string' ? o.allowed : null, waiting: o.waiting && typeof o.waiting === 'object' ? o.waiting : null };
+  const before = Array.isArray(o.before) ? o.before.filter((d): d is string => typeof d === 'string') : [];
+  return { allowed: typeof o.allowed === 'string' ? o.allowed : null, before, waiting: o.waiting && typeof o.waiting === 'object' ? o.waiting : null };
 };
 const ghiiOf = (ctx: Ctx, ownerName: string) => `${ownerName}@${ctx.config.nodeId}`;
 
-/** The page served now and its sha256, or null when there is no page. */
-async function servedPage(ctx: Ctx, ownerName: string): Promise<{ digest: string; createdAt: string } | null> {
+/** How many earlier allowed pages the record remembers. One owner has one copy per identity at most. */
+const BEFORE_KEPT = 20;
+
+/** The page with `digest` may read from now on; the one it replaces is remembered. */
+const allowing = (cur: Hold, digest: string): Hold => ({
+  allowed: digest,
+  before: (cur.allowed && cur.allowed !== digest ? [cur.allowed, ...cur.before] : cur.before).filter(d => d !== digest).slice(0, BEFORE_KEPT),
+  waiting: cur.waiting?.digest === digest ? null : cur.waiting,
+});
+
+const digestOf = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
+
+/** The page served now, its sha256 and the identity it is stored under, or null when there is no page. */
+async function servedPage(ctx: Ctx, ownerName: string): Promise<{ digest: string; createdAt: string; gaii: string } | null> {
   for (const gaii of await portfolioReadGaiis(ctx.storage, ownerName, ctx.config.nodeId)) {
     const file = await ctx.storage.getStorageFile(gaii, PORTFOLIO_HTML_KEY);
-    if (file) return { digest: createHash('sha256').update(file.data).digest('hex'), createdAt: file.createdAt };
+    if (file) return { digest: digestOf(file.data), createdAt: file.createdAt, gaii };
   }
   return null;
 }
@@ -160,37 +182,48 @@ async function holdForOwner(ctx: Ctx, ownerName: string, digest: string, writer:
 /** A writer with memory:read allows the page with `digest`; one without it files the owner's question. */
 async function noteWriter(ctx: Ctx, ownerName: string, digest: string, writer: PortfolioWriter) {
   if (writer.readsMemory) {
-    await writeHold(ctx, ownerName, cur => ({ allowed: digest, waiting: cur.waiting?.digest === digest ? null : cur.waiting }));
+    await writeHold(ctx, ownerName, cur => allowing(cur, digest));
     return null;
   }
   return holdForOwner(ctx, ownerName, digest, writer);
 }
 
 /**
- * After a page write by a caller this door knows: a writer with memory:read allows the new page, a
- * writer without it files the owner's question. Answers the request for the door's reply, or undefined.
+ * After a page write by a caller this door knows, with the bytes it wrote: a writer with memory:read
+ * allows them, a writer without it files the owner's question. Another page served by now has a writer of
+ * its own, and this one says nothing about it. Answers the request for the door's reply, or undefined.
  */
-export async function notePortfolioWriter(ctx: Ctx, ownerName: string, caller: CallerContext, app?: string): Promise<AppPublishAsked | undefined> {
+export async function notePortfolioWriter(ctx: Ctx, ownerName: string, caller: CallerContext, app?: string, written?: Buffer): Promise<AppPublishAsked | undefined> {
   const digest = await portfolioPageDigest(ctx, ownerName);
-  if (!digest) return undefined;
+  if (!digest || (written && digest !== digestOf(written))) return undefined;
   const filed = await noteWriter(ctx, ownerName, digest, { requester: requesterOf(ctx, caller, app), readsMemory: caller.has('memory:read') });
   return filed ? askedOf(ctx, filed, 'The page is stored, and it reads your memory once you allow it') : undefined;
 }
 
+/** What a generic file write or delete did to the page key: the bytes it stored, a write whose bytes went past the node, or a delete. */
+export type PortfolioFileChange = { written: Buffer } | { writtenUnseen: true } | { removed: true };
+
 /**
- * After a generic file write or delete of the page key (services/stored-files/page-keys.ts). `writtenDigest`
- * is the sha256 of the bytes a write stored (null for a delete, or bytes the node did not hold); a write
- * whose bytes are not the page served now changed nothing the owner sees, and a page already allowed
- * stays allowed. `writer` null: the door named no caller, and the question names no writer. Never
- * throws: a failure is logged, and the next read decides from the record as it is.
+ * After a generic file write or delete of the page key in `gaii`'s files (services/stored-files/page-keys.ts).
+ * A write that is not the page served now changed nothing the owner sees, and a page already allowed
+ * stays allowed. A delete that uncovers another copy gives it no right: it reads when it was allowed
+ * before, else the owner is asked. `writer` null: the door named no caller, and the question names no
+ * writer. Never throws: a failure is logged, and the next read decides from the record as it is.
  */
-export async function notePortfolioFileChange(ctx: Ctx, ownerName: string, writer: PortfolioWriter | null, writtenDigest: string | null): Promise<void> {
+export async function notePortfolioFileChange(ctx: Ctx, ownerName: string, gaii: string, writer: PortfolioWriter | null, change: PortfolioFileChange): Promise<void> {
   try {
-    const digest = await portfolioPageDigest(ctx, ownerName);
-    if (!digest || (writtenDigest !== null && writtenDigest !== digest)) return;
+    const page = await servedPage(ctx, ownerName);
+    if (!page) return;
+    const { digest } = page;
+    if ('written' in change && digestOf(change.written) !== digest) return;
+    // The bytes are not known here, so the page counts as this writer's only from the namespace it wrote in.
+    if ('writtenUnseen' in change && page.gaii !== gaii) return;
     const hold = parseHold((await ctx.storage.getMemory(ghiiOf(ctx, ownerName), PORTFOLIO_READ_HOLD_KEY))?.value);
     if (hold.allowed === digest || (hold.waiting?.digest === digest && hold.waiting.requestId)) return;
-    if (writer) await noteWriter(ctx, ownerName, digest, writer);
+    if ('removed' in change) {
+      if (hold.before.includes(digest)) await writeHold(ctx, ownerName, cur => allowing(cur, digest));
+      else await holdForOwner(ctx, ownerName, digest, null);
+    } else if (writer) await noteWriter(ctx, ownerName, digest, writer);
     else await holdForOwner(ctx, ownerName, digest, null);
   } catch (err) {
     logger.warn('portfolio: the writer of the page could not be noted; the next read decides', { owner: ownerName, error: String(err) });
@@ -209,7 +242,7 @@ export async function portfolioReadHold(ctx: Ctx, ownerName: string): Promise<{ 
     const stored = await ctx.storage.getMemory(ghiiOf(ctx, ownerName), PORTFOLIO_READ_HOLD_KEY);
     if (!stored && !await pagesMarked(ctx)) {
       // The pages of the update are not marked yet (the step failed at this start): adopted as it is, as before.
-      await writeHold(ctx, ownerName, cur => (cur.allowed ? UNCHANGED : { allowed: digest, waiting: null }));
+      await writeHold(ctx, ownerName, cur => (cur.allowed ? UNCHANGED : { ...allowing(cur, digest), waiting: null }));
       return null;
     }
     const hold = parseHold(stored?.value);
@@ -239,20 +272,19 @@ export async function adoptPageAtUpdate(ctx: Ctx, ownerName: string, cutoff: num
   await writeHold(ctx, ownerName, cur => {
     if (cur.allowed || cur.waiting) return UNCHANGED;
     adopted = true;
-    return { allowed: page.digest, waiting: null };
+    return { ...allowing(cur, page.digest), waiting: null };
   });
   return adopted;
 }
 
-/** The owner wrote the page served now in person (the welcome mat): it reads their memory as before. */
-export async function allowOwnersOwnPage(ctx: Ctx, ownerName: string): Promise<void> {
-  const digest = await portfolioPageDigest(ctx, ownerName);
-  if (digest) await allowPortfolioRead(ctx, ownerName, digest);
+/** The owner wrote the page `written` in person (the welcome mat): it reads their memory as before. */
+export async function allowOwnersOwnPage(ctx: Ctx, ownerName: string, written: Buffer): Promise<void> {
+  await allowPortfolioRead(ctx, ownerName, digestOf(written));
 }
 
 /** The owner allowed the page with `digest`. False when the page served now is another one. */
 export async function allowPortfolioRead(ctx: Ctx, ownerName: string, digest: string): Promise<boolean> {
   if (await portfolioPageDigest(ctx, ownerName) !== digest) return false;
-  await writeHold(ctx, ownerName, cur => ({ allowed: digest, waiting: cur.waiting?.digest === digest ? null : cur.waiting }));
+  await writeHold(ctx, ownerName, cur => allowing(cur, digest));
   return true;
 }

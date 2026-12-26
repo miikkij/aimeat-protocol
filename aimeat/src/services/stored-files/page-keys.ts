@@ -23,14 +23,15 @@
  *   const writer = pageWriterOf(deps, input.publishGate);
  *   const refused = await pageKeyWriteRefusal(deps, ownerGaii, key, writer);
  *   ...store...
- *   await notePageKeyChange(deps, ownerGaii, key, writer, data);
+ *   await notePageKeyChange(deps, ownerGaii, key, writer, data ? { written: data } : { writtenUnseen: true });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A write hands over its bytes and a delete says it is one, because a remover
+ *     answers for no page it did not write (security review U9).
  *   v1.1.0 — 2026-11-01 — The welcome page key: notePageKeyChange, and the writer carried in a presigned
  *     token (secaudit2026oct31w2 round 11, portfolio-read-hold:absent-record-adopted-at-first-read).
  *   v1.0.0 — 2026-11-01 — Initial (secaudit2026oct31w2 round 11,
  *     storage-file-write:company-front-page-key-unfenced-below-company-write).
  */
-import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
@@ -38,7 +39,7 @@ import type { PublishRequester } from '../publish-requests/store.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import { companyPageIdOf, companyPageWriteRefusal, COMPANY_PAGE_WRITE_SCOPE, type CompanyPageRefusal } from '../company/company-page-key.js';
 import { PORTFOLIO_HTML_KEY } from '../portfolio/config.js';
-import { notePortfolioFileChange } from '../portfolio/read-hold.js';
+import { notePortfolioFileChange, type PortfolioFileChange } from '../portfolio/read-hold.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 type Ctx = { storage: Storage; config: AimeatConfig };
@@ -91,12 +92,10 @@ export async function pageKeyWriteRefusal(ctx: Ctx, ownerGaii: string, key: stri
 }
 
 /**
- * After `key` was written (`data`: the bytes, when the node held them) or deleted (no data) in
- * `ownerGaii`'s files: the welcome page notes its writer. Never throws.
+ * After `key` was written or deleted in `ownerGaii`'s files: the welcome page notes its writer. Never throws.
  */
-export async function notePageKeyChange(ctx: Ctx, ownerGaii: string, key: string, writer: PageWriter | null, data?: Buffer): Promise<void> {
+export async function notePageKeyChange(ctx: Ctx, ownerGaii: string, key: string, writer: PageWriter | null, change: PortfolioFileChange): Promise<void> {
     if (key !== PORTFOLIO_HTML_KEY) return;
-    const digest = data && data.length ? createHash('sha256').update(data).digest('hex') : null;
-    await notePortfolioFileChange(ctx, localAccountName(ownerGaii),
-        writer ? { requester: writer.requester, readsMemory: writer.readsMemory } : null, digest);
+    await notePortfolioFileChange(ctx, localAccountName(ownerGaii), ownerGaii,
+        writer ? { requester: writer.requester, readsMemory: writer.readsMemory } : null, change);
 }

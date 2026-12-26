@@ -21,6 +21,7 @@
  * @structure registerPortfolioTools(mcp, storage, config, getAgentGaii, caller)
  * @usage registerPortfolioTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-26 — The note about the page's writer names the bytes this call wrote (security review U9).
  *   2026-12-14 — `published` is true only when the stored page is served at `url`; `stored` says the page
  *     was saved. A saved page that was not switched on answered published: true (third walk, 14.12).
  *   2026-10-31 — aimeat_portfolio_publish by a writer without memory:read files the owner's question whether
@@ -135,7 +136,7 @@ export function registerPortfolioTools(
             const held = gate.kind === 'ask' ? gate.change.field : null;
             if (data) await writePortfolioHtml(storage, target, data, { config, principal: getAgentGaii(), pipeline: 'mcp.portfolio_publish' });
             // A writer without memory:read: the page reads the owner's memory once the owner allows it (audit H-9).
-            const readAsk = data ? await notePortfolioWriter({ storage, config }, owner, caller()) : undefined;
+            const readAsk = data ? await notePortfolioWriter({ storage, config }, owner, caller(), undefined, data) : undefined;
             if (access && held !== 'access') await mergePortfolioConfig(storage, target, { access: access.store });
             const served = await switchPortfolioOnUnlessTurnedOff(storage, config.nodeId, owner, target, enable === true && held !== 'enabled');
             const asked = gate.kind === 'ask' ? await filePortfolioAsk({ storage, config }, owner, gate) : undefined;

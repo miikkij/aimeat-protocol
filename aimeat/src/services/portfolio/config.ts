@@ -7,10 +7,20 @@
  *   request applier, services/publish-requests/apply-portfolio.ts) switches the page on through the
  *   same function PUT /v1/portfolio/config uses, without importing a route. routes/portfolio.ts
  *   re-exports every name for its importers.
+ *
+ *   ONE ANSWER ABOUT THE SETTINGS. The record can exist under several identities of one owner: under
+ *   the account from before the first agent, and under an agent after it. portfolioConfigInForce is
+ *   what they say together, and everything that shows, serves, lists or gates the page reads it. When
+ *   the settings page read the first record and the page origin the first ENABLED one, a page its
+ *   owner had switched off or limited stayed open to everyone (security review U9, F-b7f4a7f168).
  * @structure PORTFOLIO_HTML_KEY · PORTFOLIO_CONFIG_KEY · portfolioWriteGaii · portfolioReadGaiis ·
- *   mergePortfolioConfig · portfolioSwitchState · switchPortfolioOnUnlessTurnedOff
+ *   PortfolioConfigRow · configInForce · portfolioConfigInForce · mergePortfolioConfig ·
+ *   portfolioSwitchState · switchPortfolioOnUnlessTurnedOff
  * @usage await mergePortfolioConfig(storage, await portfolioWriteGaii(storage, owner, nodeId), { enabled: true });
  * @version-history
+ *   v1.4.0 — 2026-12-26 — portfolioConfigInForce: one answer from all the owner's settings records, used
+ *     by every reader. A write starts from it, and brings the owner's other records to the same settings
+ *     (security review U9).
  *   v1.3.0 — 2026-11-09 — portfolioReadGaiis reads the agents through the request's read scope
  *     (loadOwnerAgents), so the home state reads the list once.
  *   v1.2.0 — 2026-10-18 — mergePortfolioConfig and switchPortfolioOnUnlessTurnedOff write the config
@@ -23,8 +33,9 @@
  *     mergePortfolioConfig); portfolioSwitchState added for the publish gate (plan doc-mvcn6c7e4e5q, V4).
  */
 import type { Storage } from '../../storage/interface.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { updateRecord, casPause, CAS_ATTEMPTS, UNCHANGED } from '../record-cas.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 
 /** Where this owner's portfolio file and config live. */
 export const PORTFOLIO_HTML_KEY = 'portfolio/index.html';
@@ -62,42 +73,86 @@ export async function portfolioReadGaiis(
   return [...agents.map(a => a.gaii), `${ownerName}@${nodeId}`];
 }
 
-/** The stored config as an object to merge onto; nothing stored reads as empty. */
-const configOf = (v: unknown): Record<string, unknown> => ((v ?? {}) as Record<string, unknown>);
+type PortfolioConfig = Record<string, unknown>;
+
+/** One stored settings record, as much of it as the decision needs. */
+export interface PortfolioConfigRow { value: unknown; updatedAt: string }
+
+const configOrNull = (v: unknown): PortfolioConfig | null =>
+  (v && typeof v === 'object' && !Array.isArray(v) ? v as PortfolioConfig : null);
 
 /**
- * The PUT /v1/portfolio/config write: MERGES `patch` onto what is stored under `target`. A caller
- * that wants a field gone sends it as null rather than omitting it.
+ * What an owner's settings records say together, or null when there is none. Each field comes from the
+ * record written last that has it, so a switch-off or a limited access in the newer record wins over
+ * an older record, and a newer record that does not name a field hides nothing. A field stored as null
+ * is a field that its owner cleared, and it counts. `rows` in the order of portfolioReadGaiis, which
+ * decides between two records of the same moment.
+ */
+export function configInForce(rows: ReadonlyArray<PortfolioConfigRow | null | undefined>): PortfolioConfig | null {
+  const stored = rows.flatMap((r) => { const value = configOrNull(r?.value); return value ? [{ value, at: Date.parse(r!.updatedAt) || 0 }] : []; });
+  if (stored.length === 0) return null;
+  return stored.sort((a, b) => b.at - a.at).reduceRight<PortfolioConfig>((all, r) => ({ ...all, ...r.value }), {});
+}
+
+/** The settings of this owner's page as they are in force now (configInForce), from storage. */
+export async function portfolioConfigInForce(storage: Storage, gaiis: readonly string[]): Promise<PortfolioConfig | null> {
+  const rows = new Map((await storage.getMemoryForOwners([...gaiis], PORTFOLIO_CONFIG_KEY)).map(r => [r.ownerGaii, r]));
+  return configInForce(gaiis.map(g => rows.get(g)));
+}
+
+/** Every identity of the owner whose settings `target` holds, `target` among them. */
+async function identitiesOf(storage: Storage, target: string): Promise<string[]> {
+  const ghii = ownerGhiiOf(target);
+  return [...new Set([...(await loadOwnerAgents(storage, localAccountName(ghii))).map(a => a.gaii), ghii, target])];
+}
+
+/**
+ * After a write to `target`, which then holds all the settings: the owner's other settings records say
+ * the same, with the same time. Without this an older record, for example a page that is on, came back
+ * in force when the agent whose record was newer was removed.
+ */
+async function alignOtherConfigs(storage: Storage, target: string, gaiis: readonly string[]): Promise<void> {
+  for (const gaii of gaiis) {
+    if (gaii === target) continue;
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const rec = await storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY);
+      const now = rec && await storage.getMemory(target, PORTFOLIO_CONFIG_KEY);
+      if (!rec || !now || JSON.stringify(rec.value) === JSON.stringify(now.value)) break;
+      if (await storage.setMemoryIfVersion({ ...rec, value: now.value, updatedAt: now.updatedAt, version: rec.version + 1 }, rec.version)) break;
+      await casPause(attempt);
+    }
+  }
+}
+
+/**
+ * The PUT /v1/portfolio/config write: MERGES `patch` onto the settings in force and stores the result
+ * under `target`. A caller that wants a field gone sends it as null rather than omitting it.
  */
 export async function mergePortfolioConfig(
   storage: Storage, target: string, patch: Record<string, unknown>,
 ): Promise<void> {
-  // On the record's version: two saves at the same moment each merge onto what the other wrote.
-  await updateRecord(storage, target, PORTFOLIO_CONFIG_KEY, configOf, (prev) => ({ ...prev, ...patch }),
+  const gaiis = await identitiesOf(storage, target);
+  // On the record's version: two saves at the same moment each merge onto what the other wrote. The
+  // settings are read again inside each try, so the version that is checked covers what was merged.
+  await updateRecord<PortfolioConfig>(storage, target, PORTFOLIO_CONFIG_KEY, (v) => configOrNull(v) ?? {},
+    async () => ({ ...await portfolioConfigInForce(storage, gaiis), ...patch }),
     { tag: 'portfolio', tags: (patch.tags as string[] | undefined) || ['portfolio'], visibility: 'owner' });
+  await alignOtherConfigs(storage, target, gaiis);
 }
 
 /**
- * The switch as the reader sees it (the first identity holding a config), and when the stored page
- * was written: `enabled` true (served), false (the owner switched it off) or null (never set).
+ * The switch as the page is served (the settings in force), and when the stored page was written:
+ * `enabled` true (served), false (the owner switched it off) or null (never set).
  * `access` is who may open the page as stored (null for anyone; services/page/access.ts).
  */
 export async function portfolioSwitchState(
   storage: Storage, ownerName: string, nodeId: string,
 ): Promise<{ enabled: boolean | null; pageAt: string | null; access: string | null }> {
   const gaiis = await portfolioReadGaiis(storage, ownerName, nodeId);
-  let enabled: boolean | null = null;
-  let access: string | null = null;
-  for (const gaii of gaiis) {
-    const mem = await storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY);
-    if (mem?.value && typeof mem.value === 'object') {
-      const value = mem.value as Record<string, unknown>;
-      const v = value.enabled;
-      enabled = v === true ? true : v === false ? false : null;
-      access = typeof value.access === 'string' ? value.access : null;
-      break;
-    }
-  }
+  const config = await portfolioConfigInForce(storage, gaiis);
+  // Any truthy switch is on: that is how the page is served (resolvePublishedPortfolio).
+  const enabled = config?.enabled ? true : config?.enabled === false ? false : null;
+  const access = typeof config?.access === 'string' ? config.access : null;
   let pageAt: string | null = null;
   for (const gaii of gaiis) {
     const meta = await storage.getStorageFileMeta(gaii, PORTFOLIO_HTML_KEY);
@@ -120,24 +175,21 @@ export async function portfolioSwitchState(
 export async function switchPortfolioOnUnlessTurnedOff(
   storage: Storage, nodeId: string, ownerName: string, target: string, enable: boolean,
 ): Promise<boolean> {
-  let current: Record<string, unknown> | null = null;
-  for (const gaii of await portfolioReadGaiis(storage, ownerName, nodeId)) {
-    const mem = await storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY);
-    if (mem?.value && typeof mem.value === 'object') { current = mem.value as Record<string, unknown>; break; }
-  }
+  const gaiis = await portfolioReadGaiis(storage, ownerName, nodeId);
+  const current = await portfolioConfigInForce(storage, gaiis);
   if (current?.enabled === false) return false;
-  if (current?.enabled === true) return true;
+  if (current?.enabled) return true;
   if (!enable) return false;
-  // Decided again on the target's record as it is stored, and written on its version: an owner who
+  // Decided again on the settings as they are stored, and written on the target's version: an owner who
   // switches the page off at the same moment keeps it off, and this caller is told so.
   let on = true;
-  await updateRecord<Record<string, unknown> | null>(storage, target, PORTFOLIO_CONFIG_KEY,
-    (v) => (v && typeof v === 'object' ? v as Record<string, unknown> : null),
-    (stored) => {
-      on = stored?.enabled !== false;
-      if (stored?.enabled === false || stored?.enabled === true) return UNCHANGED;
-      const prev = stored ?? current ?? {};
-      return { ...prev, enabled: true, source: prev.source ?? 'ai' };
+  await updateRecord<PortfolioConfig | null>(storage, target, PORTFOLIO_CONFIG_KEY, configOrNull,
+    async () => {
+      const now = await portfolioConfigInForce(storage, gaiis);
+      on = now?.enabled !== false;
+      if (now?.enabled === false || now?.enabled) return UNCHANGED;
+      return { ...now, enabled: true, source: now?.source ?? 'ai' };
     }, { tag: 'portfolio', visibility: 'owner' });
+  if (on) await alignOtherConfigs(storage, target, gaiis);
   return on;
 }

@@ -24,6 +24,8 @@
  * @structure registerWelcomeMatRoutes(router, ctx): POST /v1/home/welcome-mat, POST /v1/home/ai-client
  * @usage Registered from src/routes/home.ts.
  * @version-history
+ *   v1.4.3 — 2026-12-26 — A new mat keeps who may open the page, also when the settings are stored under
+ *     another identity, and only the accepted bytes may read the owner's memory (security review U9).
  *   v1.4.2 — 2026-10-31 — A mat the owner accepted in person is recorded as a page that reads their
  *     memory (services/portfolio-read-hold.ts allowOwnersOwnPage; audit H-9).
  *   v1.4.1 — 2026-10-19 — The portfolio settings are merged on the record's version (mergePortfolioConfig)
@@ -125,13 +127,15 @@ async function storeMatAsPortfolio(
     const data = Buffer.from(html, 'utf-8');
 
     await writePortfolioHtml(storage, target, data);
-    // The owner accepted the mat in person, so the page reads their memory as before (audit H-9).
-    await allowOwnersOwnPage({ storage, config }, owner);
+    // The owner accepted this mat in person, so it reads their memory as before (audit H-9): these
+    // bytes, and no page another writer stored meanwhile.
+    await allowOwnersOwnPage({ storage, config }, owner, data);
 
     // Enable the portfolio, preserving whatever settings are already there. The mat is meant to be
     // looked at the moment it lands — an accepted mat behind a disabled portfolio would be the
-    // "nothing happened" screen this whole step exists to avoid. mergePortfolioConfig merges on the
-    // settings record's version, so a settings save that lands meanwhile is kept.
+    // "nothing happened" screen this whole step exists to avoid. mergePortfolioConfig starts from
+    // the settings in force, also when they are stored under another identity of the owner, and merges
+    // on the record's version, so a settings save that lands meanwhile is kept.
     await mergePortfolioConfig(storage, target, { enabled: true, source: 'welcome-mat', ...(title ? { title } : {}) });
 }
 

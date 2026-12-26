@@ -13,11 +13,14 @@
  * @usage
  *   const members = await listPublishedMembers(storage);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A member is listed by the settings in force (config.ts configInForce), the ones
+ *     the page is served by (security review U9).
  *   v1.0.0 — 2026-09-24 — Extracted from routes/portfolio.ts (the /v1/members page body reads it too).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { portfolioSeoIndexable, type PortfolioSeoConfig } from './seo.js';
+import { configInForce, PORTFOLIO_CONFIG_KEY } from './config.js';
 
 export interface PublishedMember {
   username: string;
@@ -68,23 +71,19 @@ async function memberRows(storage: Storage): Promise<MemberRow[]> {
   }
   const cfgRows = await storage.listMemoryForOwners(
     [...new Set([...candidatesByOwner.values()].flat())],
-    { prefix: 'portfolio.config' },
+    { prefix: PORTFOLIO_CONFIG_KEY },
   );
-  const enabledConfigs = new Map<string, PortfolioSeoConfig>();
-  for (const m of cfgRows) {
-    const value = m.value as PortfolioSeoConfig | null;
-    if (m.key === 'portfolio.config' && value?.enabled) enabledConfigs.set(m.ownerGaii, value);
-  }
+  const configs = new Map(cfgRows.filter(m => m.key === PORTFOLIO_CONFIG_KEY).map(m => [m.ownerGaii, m]));
   const rows: MemberRow[] = [];
   for (const g of ghiis) {
-    const gaii = (candidatesByOwner.get(g.username) ?? []).find(c => enabledConfigs.has(c));
-    if (gaii) {
+    const portfolioConfig = configInForce((candidatesByOwner.get(g.username) ?? []).map(c => configs.get(c)));
+    if (portfolioConfig?.enabled) {
       // `ghii` is the member's full identifier (owner@node). The showcase renders each member
       // as an ID card, and the identifier is the part that makes it one — a name is a label,
       // an identifier is addressable: other people and their agents reach you by it.
       rows.push({
         member: { username: g.username, ghii: g.ghii, display_name: g.displayName, avatar: g.avatar, bio: g.bio },
-        portfolioConfig: enabledConfigs.get(gaii)!,
+        portfolioConfig,
       });
     }
   }

@@ -9,6 +9,8 @@
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
  *   (both in services/portfolio/config.ts, re-exported here)
  * @version-history
+ *   2026-12-26 — GET /v1/portfolio/config answers the settings in force, and an upload's writer is noted
+ *     for the bytes it wrote (security review U9).
  *   2026-12-23 — GET /v1/portfolio/data/:username decides the AI label of a page that opens for anyone as
  *     public (serve-portfolio.ts pageSurface; security review portion 38, coherence C1).
  *   2026-11-13 — portfolioStandaloneUrl moves unchanged to services/portfolio/standalone-url.ts and is
@@ -112,8 +114,8 @@ import { portfolioStandaloneUrl } from '../services/portfolio/standalone-url.js'
 import { validateBody } from '../models/schemas.js';
 import { AccessRequestBody } from '../models/write-body-schemas.js';
 import {
-  PORTFOLIO_HTML_KEY, PORTFOLIO_CONFIG_KEY, portfolioWriteGaii, portfolioReadGaiis, switchPortfolioOnUnlessTurnedOff,
-  mergePortfolioConfig,
+  PORTFOLIO_HTML_KEY, portfolioWriteGaii, portfolioReadGaiis, switchPortfolioOnUnlessTurnedOff,
+  mergePortfolioConfig, portfolioConfigInForce,
 } from '../services/portfolio/config.js';
 import { callerOf } from '../middleware/caller.js';
 import { portfolioRaiseAsk, filePortfolioAsk } from '../services/portfolio/publish-gate.js';
@@ -281,12 +283,9 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     const ownerName = req.auth!.owner;
     // Read across every identity this owner's portfolio could live under: the mat is written
     // under the GHII before any agent exists, and must stay visible once one does.
-    let value: unknown = null;
+    // The settings in force, the ones the page is served by (services/portfolio/config.ts).
     const candidates = await portfolioReadGaiis(storage, ownerName, config.nodeId);
-    for (const gaii of candidates) {
-      const mem = await storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY);
-      if (mem?.value) { value = mem.value; break; }
-    }
+    const value = await portfolioConfigInForce(storage, candidates);
     // The stored page itself, wherever it lives. Metadata only: the tab fetches the bytes from the
     // public-file address when it previews, and a config read stays a config read.
     let html: { url: string; size_kb: number; stored_at: string } | null = null;
@@ -305,7 +304,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     res.json(success(config.nodeId, {
       config: value,
       // Who may open the page: 'anyone', 'signed-in' or 'organism:<id>' (services/page/access.ts).
-      access: pageAccessOf((value as Record<string, unknown> | null)?.access),
+      access: pageAccessOf(value?.access),
       // Where the portfolio is (or would be) served standalone — null when the
       // portfolio origin is disabled or the username isn't a valid DNS label.
       standalone_url: portfolioStandaloneUrl(config, ownerName),
@@ -429,7 +428,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     await writePortfolioHtml(storage, target, fileData,
       { config, principal: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.portfolio.upload' });
     // A writer without memory:read: the page reads the owner's memory once the owner allows it (audit H-9).
-    const readAsk = await notePortfolioWriter({ storage, config }, ownerName, callerOf(req, config.nodeId, storage), req.auth?.app);
+    const readAsk = await notePortfolioWriter({ storage, config }, ownerName, callerOf(req, config.nodeId, storage), req.auth?.app, fileData);
     if (access && !(gate.kind === 'ask' && gate.change.field === 'access')) await mergePortfolioConfig(storage, target, { access: access.store });
     const served = isJson ? await switchPortfolioOnUnlessTurnedOff(storage, config.nodeId, ownerName, target, enable) : undefined;
     const asked = gate.kind === 'ask' ? await filePortfolioAsk({ storage, config }, ownerName, gate) : undefined;
